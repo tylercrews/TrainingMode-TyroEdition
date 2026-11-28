@@ -1112,8 +1112,10 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
     countof(General_Events) + countof(CharacterSpecific_Events) + countof(Doubles_Events) &&
     countof(AllEvents_Events) <= 64) ? 1 : -1];
 /* Persisted score identities do not follow menu insertion order. The original
- * 28 scores retain slots 0..27; Ledgechase owns slot 50. Slots 28..49 hold the
- * versioned preferences extension. Further catalogue changes need a mapping. */
+ * 28 events keep slots 0..27, but since T11 only the seven that save a high
+ * score own theirs (Events_ScoreIndex); the other slots are free. Slots 28..50
+ * hold the versioned preferences extension. Further catalogue changes need a
+ * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
     countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 11 &&
     countof(Doubles_Events) == 2) ? 1 : -1];
@@ -1135,19 +1137,24 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     /* All Events shares each event's own page's score. */
     Events_Home(&page, &event);
     if (page == TM_EVENT_PAGE_ALL) return UINT32_MAX;
-    /* Ledgegrab Speedrun (5) only keeps session bests, in RAM, and Grabs-ercise
-     * (6, T10) and Target Practice (7, T10) keep their bests in the TYEX
-     * extension. */
+    /* Only the events that save a high score keep a slot, each the one it
+     * always had (T11). Eggs-ercise (0), Slalom (1) and Under Fire (4) save
+     * theirs in C, and Shined Blind (2) in the legacy event code. Reaction
+     * Test (3) never saved one, Ledgegrab Speedrun (5) only keeps session
+     * bests, in RAM, and Grabs-ercise (6, T10) and Target Practice (7, T10)
+     * keep their bests in the TYEX extension. notes/SCORE-STORAGE-AUDIT.md
+     * has what writes each slot. */
     if (page == 0)
-        return event < 5 ? event : UINT32_MAX;
-    if (page == 1) /* Grab Punish was 17 here, unscored, until it moved to Doubles in T10. */
-        return event == 16 ? TM_EVENT_LEDGECHASE_SCORE_SLOT : event < 16 ? 5 + event : UINT32_MAX;
-    if (page == 3) /* Both Doubles events are unscored free practice. */
-        return UINT32_MAX;
-    /* Up-B Sweetspot (3), Low Laser (8), Escape Samus Up-B (9) and Escape IC
-     * Grab (10) are unscored free practice; the events after Up-B Sweetspot
-     * keep their original slots. */
-    return event == 3 || event > 7 ? UINT32_MAX : 21 + event - (event > 3);
+        return event < 5 && event != 3 ? event : UINT32_MAX;
+    /* Combo Training (5, slot 10), SDI Training (8, slot 13) and Ledgetech
+     * Training (10, slot 15) save theirs in the legacy event code; no other
+     * General Tech event ever saved one. Ledgechase (16) had slot 50, which is
+     * the TYEX extension's since T11. */
+    if (page == 1)
+        return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
+    /* No Character-specific or Doubles event saves a score: slots 21..27 were
+     * the first seven Character-specific events'. */
+    return UINT32_MAX;
 }
 
 ////////////////////////

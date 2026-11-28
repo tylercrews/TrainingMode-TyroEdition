@@ -124,7 +124,7 @@ enum move { MOVE_STAND, MOVE_WALK, MOVE_RUN, MOVE_DASH, MOVE_DASH_FULL, MOVE_DAS
 #define TIMED_FRAMES 3600  // The timed run's minute.
 
 enum options_main {
-    OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT, OPT_MASH, OPT_DI,
+    OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_MASH, OPT_DI,
     OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING,
     OPT_WALK, OPT_RUN, OPT_DASH, OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION,
     OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT, OPT_COUNT
@@ -150,7 +150,8 @@ static void ChangeCollision(GOBJ *menu, int value);
 static void ChangeMovement(GOBJ *menu, int value);
 static void ChangeStanding(GOBJ *menu, int value);
 static void ChangeSuccess(GOBJ *menu, int value);
-static void ChangePercent(GOBJ *menu, int value);
+static void ChangePercentMin(GOBJ *menu, int value);
+static void ChangePercentMax(GOBJ *menu, int value);
 static void ChangeMash(GOBJ *menu, int value);
 static void ChangeDI(GOBJ *menu, int value);
 static void ChangeSDIAmount(GOBJ *menu, int value);
@@ -161,9 +162,6 @@ static void ChangeCounterPosition(GOBJ *menu, int value);
 static void ResetSettings(GOBJ *menu);
 
 static const char *SuccessText[TM_GRABS_SUCCESS_COUNT] = { "Throw", "Hit" };
-static const char *PercentText[TM_GRABS_PERCENT_COUNT] = {
-    "Random", "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%", "110%", "120%",
-};
 /* Trajectory DI's choices in menu order, the Training Lab's with None first,
  * and the value each is saved as (TMGrabsDI keeps T11's first two). */
 enum tdi { TDI_NONE, TDI_RANDOM, TDI_IN, TDI_OUT, TDI_NATURAL, TDI_COUNT };
@@ -234,16 +232,30 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeSuccess,
     },
     {
-        .kind = OPTKIND_STRING,
-        .name = "CPU Percent",
-        .value_num = countof(PercentText),
-        .values = PercentText,
-        .desc = {"The CPU's percent each time it appears, for Hit",
-                 "mode's juggles. Random picks 0% to 120%, in",
-                 "steps of 10, each time it appears.",
+        .kind = OPTKIND_INT,
+        .name = "CPU Percent Min",
+        .value_num = TM_GRABS_PERCENT_RANGE_COUNT,
+        .val = TM_GRABS_PERCENT_MIN_DEFAULT,
+        .format = "%d%%",
+        .desc = {"The lowest percent the CPU appears at, for Hit",
+                 "mode's juggles. Each time it appears it picks one",
+                 "from Min to Max; set both the same for one percent.",
                  "Hit only: Throw and timed runs are always 0%."},
         .disable = 1,
-        .OnChange = ChangePercent,
+        .OnChange = ChangePercentMin,
+    },
+    {
+        .kind = OPTKIND_INT,
+        .name = "CPU Percent Max",
+        .value_num = TM_GRABS_PERCENT_RANGE_COUNT,
+        .val = TM_GRABS_PERCENT_MAX_DEFAULT,
+        .format = "%d%%",
+        .desc = {"The highest percent the CPU appears at, for Hit",
+                 "mode's juggles, up to 256%. Each time it appears",
+                 "it picks one from Min to Max.",
+                 "Hit only: Throw and timed runs are always 0%."},
+        .disable = 1,
+        .OnChange = ChangePercentMax,
     },
     {
         .kind = OPTKIND_STRING,
@@ -497,18 +509,21 @@ static struct target {
 
 static bool FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COUNTUP; }
 
-static const u8 saved_rows[] = {OPT_SUCCESS, OPT_PERCENT, OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD,
-    OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH, OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION};
-static const u8 saved_ids[] = {TM_GRABS_SUCCESS, TM_GRABS_PERCENT, TM_GRABS_DI, TM_GRABS_SDI_AMOUNT, TM_GRABS_SDI_DIR,
+static const u8 saved_rows[] = {OPT_SUCCESS, OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR,
+    OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH, OPT_DASH_FULL, OPT_DASH_HALF,
+    OPT_ROLL, OPT_COLLISION};
+static const u8 saved_ids[] = {TM_GRABS_SUCCESS, TM_GRABS_PERCENT_MIN, TM_GRABS_PERCENT_MAX, TM_GRABS_DI,
+    TM_GRABS_SDI_AMOUNT, TM_GRABS_SDI_DIR,
     TM_GRABS_ASDI, TM_GRABS_LATE_OSD, TM_GRABS_MOVEMENT, TM_GRABS_STANDING, TM_GRABS_WALK, TM_GRABS_RUN,
     TM_GRABS_DASH, TM_GRABS_DASH_FULL, TM_GRABS_DASH_HALF, TM_GRABS_ROLL, TM_GRABS_COLLISION};
 typedef char grabercise_saved_rows[countof(saved_rows) == countof(saved_ids) ? 1 : -1];
-/* Each saved row's default, as saved: Throw, Random percents, no DI of any
- * kind (Smash DI Direction and ASDI Auto), Random movement and standing, every
- * movement and Late Frames OSD on, Fighter Collision off. */
+/* Each saved row's default, as saved: Throw, percents from 0% to 120%, no DI
+ * of any kind (Smash DI Direction and ASDI Auto), Random movement and
+ * standing, every movement and Late Frames OSD on, Fighter Collision off. */
 static int SavedDefault(unsigned row) {
     if (row == OPT_SUCCESS) return TM_GRABS_SUCCESS_THROW;
-    if (row == OPT_PERCENT) return TM_GRABS_PERCENT_RANDOM;
+    if (row == OPT_PERCENT_MIN) return TM_GRABS_PERCENT_MIN_DEFAULT;
+    if (row == OPT_PERCENT_MAX) return TM_GRABS_PERCENT_MAX_DEFAULT;
     if (row == OPT_DI) return TM_GRABS_DI_NONE;
     if (row == OPT_SDI_AMOUNT) return 0;
     if (row == OPT_SDI_DIR) return TM_GRABS_SDI_AUTO;
@@ -526,11 +541,11 @@ static int MenuValue(unsigned row, int saved) {
 }
 // Hit mode: a grab counts once a hit follows its throw. Free Practice only.
 static bool HitMode(void) { return FreePractice() && Options_Main[OPT_SUCCESS].val == TM_GRABS_SUCCESS_HIT; }
-/* CPU Percent, CPU Mashing, the DI rows and Late Frames OSD only do anything in
- * Hit mode, so they're greyed out otherwise, and Smash DI Direction is with no
- * Smash DI. */
+/* CPU Percent Min and Max, CPU Mashing, the DI rows and Late Frames OSD only
+ * do anything in Hit mode, so they're greyed out otherwise, and Smash DI
+ * Direction is with no Smash DI. */
 static void GateHitRows(void) {
-    static const u8 rows[] = {OPT_PERCENT, OPT_MASH, OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD};
+    static const u8 rows[] = {OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_MASH, OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD};
     for (unsigned i = 0; i < countof(rows); ++i) Options_Main[rows[i]].disable = !HitMode();
     if (!Options_Main[OPT_SDI_AMOUNT].val) Options_Main[OPT_SDI_DIR].disable = 1;
 }
@@ -559,9 +574,22 @@ static void ChangeSuccess(GOBJ *menu, int value) {
     GateHitRows();
     ApplyPercent();
 }
-static void ChangePercent(GOBJ *menu, int value) {
-    TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_PERCENT, value);
+/* Min and Max stay in order: moving one past the other takes the other with
+ * it, as Edgeguard's Percent Min and Max do, and both are saved. */
+static void SavePercents(void) {
+    TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_PERCENT_MIN, Options_Main[OPT_PERCENT_MIN].val);
+    TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_PERCENT_MAX, Options_Main[OPT_PERCENT_MAX].val);
     ApplyPercent();
+}
+static void ChangePercentMin(GOBJ *menu, int value) {
+    EventOption *max = &Options_Main[OPT_PERCENT_MAX];
+    if (max->val < value) max->val = max->val_prev = value;
+    SavePercents();
+}
+static void ChangePercentMax(GOBJ *menu, int value) {
+    EventOption *min = &Options_Main[OPT_PERCENT_MIN];
+    if (min->val > value) min->val = min->val_prev = value;
+    SavePercents();
 }
 /* CPU Mashing is Grab Punish's saved setting, so a change here is one there too.
  * The next frame of a hold mashes as it says (MashInputs). */
@@ -817,16 +845,16 @@ static void SetPercent(FighterData *ft, float percent) {
     Fighter_SetHUDDamage(ft->ply, percent);
 }
 
-/* The CPU's percent as it appears: CPU Percent's in Hit mode, a new pick each
- * time for Random, and 0% otherwise. */
+/* The CPU's percent as it appears: in Hit mode a new pick each time from CPU
+ * Percent Min to Max, both included, and 0% otherwise. A save with the two out
+ * of order still picks between them. */
 static int SpawnPercent(void) {
     if (!HitMode()) return 0;
-    int choice = Options_Main[OPT_PERCENT].val;
-    if (choice <= TM_GRABS_PERCENT_RANDOM || choice >= TM_GRABS_PERCENT_COUNT)
-        choice = 1 + HSD_Randi(TM_GRABS_PERCENT_COUNT - 1);
-    return (choice - 1) * TM_GRABS_PERCENT_STEP;
+    int low = Options_Main[OPT_PERCENT_MIN].val, high = Options_Main[OPT_PERCENT_MAX].val;
+    if (low > high) { int swap = low; low = high; high = swap; }
+    return low + HSD_Randi(high - low + 1);
 }
-/* A change to Success Criteria or CPU Percent reaches a CPU that's waiting to
+/* A change to Success Criteria or CPU Percent Min or Max reaches a CPU that's waiting to
  * be grabbed at once. One that's been hit, grabbed or juggled keeps its damage
  * until it comes back. */
 static void ApplyPercent(void) {

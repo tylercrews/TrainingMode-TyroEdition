@@ -1,6 +1,35 @@
 # Spare event-score storage audit
 
-**Current capacity (October 15, 2026):** `TYEX` version 12 owns 24 of the audited 88 bytes, leaving **64 contiguous bytes unallocated**, plus eighteen unused bits within its allocated payload. See the [version-12 addendum](#version-12-shield-di-and-expanded-reversal-actions); earlier version-specific totals below are historical.
+**Current capacity (T11, November 27, 2026):** `TYEX` version 26 owns all 92 bytes of slots 28..50 (`0x1AE0..0x1B3B`), with 20 spare bits inside. Of the 28 original score slots, only 7 are written, so 21 (84 bytes) are free but not yet claimed. See [T11: which score slots are written](#t11-which-score-slots-are-written) and the [save data memory map](SAVE-DATA-MEMORY-MAP.md#free-score-slots). Everything after that section is the October 2026 audit, and its version-specific totals are historical.
+
+## T11: which score slots are written
+
+The save was full in T11 (2 spare bits), so every score slot was checked for anything that writes it. A slot nothing writes holds 0 in every Tyro save, and gives the Event Select Screen nothing to show, so it can hold settings instead.
+
+**How a score is written.** All writes go through the native setter `Events_StoreEventScore` (`0x8015CF70`), which Tyro's hook at `0x8015CF74` sends to `Settings_EventScoreSlot` and `Events_ScoreIndex`. The getter (`0x8015CF5C`) is hooked the same way at `0x8015CF60`. Four things call the setter:
+
+1. **C events**, through `Events_StoreEventScore`: only `src/eggs.c` (Eggs-ercise), `src/slalom.c` (Slalom) and `src/events.c` (Under Fire's refresh count). No other source file calls it, the getter's hook, or `Settings_EventScoreSlot`.
+2. **The legacy event code** (`ASM/training-mode/Custom Events/Custom Event Code - Rewrite.asm`), for the 15 events with no `.dat`. Its `Event_ExitFunction` saves the KO counter's session best on exit, but only for an event whose load calls `InitializeHighScore`, the one routine that installs it. Four do: Multishine (Shined Blind), SDI Training, Ledgetech Training and Combo Training. Ledgetech Marth Counter shows the KO counter but never installs the exit function.
+3. **The native event scene**, `SceneDecide_EventMode_InGame` (`0x801BB93C`), saves the event result's score when the result's "won" flag (`0x40` at `stc_memcard + 0x53B`) is set. Only `EventMatch_OnWinCondition` (`0x801BC4F4`) sets it, and only the vanilla events' own win checks call it, apart from Multishine's time-up in the legacy code. No C event refers to it. `jumpTableIndex` only picks a legacy event's code, never a vanilla event's.
+4. **Nothing else**: a scan of `build/Start.dol` for branches to the setter found only the scene above, and no gecko code in `ASM/` calls the getter or setter but the hooks and the legacy event code.
+
+The legacy code that once had scores for events now written in C (Powershield, for one) was removed upstream in October 2024 and February 2025, before Tyro started in September 2026. Ledgechase never had score code in any commit, so slot 50, reserved for it since it was added, has always been 0.
+
+**Result.** 7 of the 29 slots are written:
+
+| Slot | Event | Writer |
+| --- | --- | --- |
+| 0 | Eggs-ercise | C, at match end |
+| 1 | Slalom | C, at match end |
+| 2 | Shined Blind | Legacy code: `EventMatch_OnWinCondition` at time-up, and `Event_ExitFunction` |
+| 4 | Under Fire | C, on Exit (refresh count) |
+| 10 | Combo Training | Legacy code: `Event_ExitFunction` |
+| 13 | SDI Training | Legacy code: `Event_ExitFunction` |
+| 15 | Ledgetech Training | Legacy code: `Event_ExitFunction` |
+
+The other 22 are never written: 3, 5..9, 11, 12, 14, 16..27 and 50. Since T11, `Events_ScoreIndex` maps only these seven events to a slot, so the other events read 0 and refuse writes, as the free practice events added later always did. The Event Select Screen shows what it showed before, since those slots held 0. Version 26 then claimed slot 50 for the `TYEX` record: it sits right after the record, so the region grew from 88 to 92 bytes with no new access path. Reset Records keeps it with the rest of the record. The other 21 slots are free. The [save map](SAVE-DATA-MEMORY-MAP.md#free-score-slots) lists what claiming one takes.
+
+**Tests.** `tests/test_score_storage.py` drives the hooked native getter and setter for every event on every page: the seven read and write their own slots, and every other event, and each index past a page's end, reads 0 and leaves all 51 slots alone. It also checks that Reset Records keeps slot 50 for every save format, and that the native serializer, checksum and decoder cover all 92 bytes. `tests/test_all_events.py` checks that All Events gives the same seven events the same slots. What the audit can't rule out is a write from code it didn't read; the resolver refusing the free slots covers that from now on.
 
 Verified October 14, 2026 against the current event catalogue, `build/Start.dol`,
 the optimized shared event DAT and the compiled native hooks. The original

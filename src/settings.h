@@ -343,18 +343,21 @@ enum TMEscapeICPreference {
 #define TM_ESC_GOAL_COUNT 2 /* Escape, Punish. */
 /* Grabs-ercise (T10): its timed best, then its saved menu rows, in word 76's
  * spare bits 16..30 and byte 51's bits 3-4 (Standing CPU), with no version
- * bump, and CPU Percent in word 80's bits 0-3, which version 23 appends, and
- * CPU Movement in its bits 7-8, with no bump, and the DI rows and Late Frames
- * OSD (T11) in word 84's bits 16-28, which version 25 appends, with no bump.
- * Every row is stored as its distance from its default, as the escape events'
- * are, so the zeros every record has there read as the defaults: no best yet,
- * timed mode, Throw, a Random percent, standing CPUs Random, every movement on,
- * Fighter Collision off, CPU Movement Random, Trajectory DI None, no Smash DI,
- * Smash DI Direction and ASDI Auto, Late Frames OSD On. The IDs follow the
- * menu but for CPU Movement and the T11 rows, appended after; each row's bits
- * are its own
+ * bump, and CPU Movement in word 80's bits 7-8, which version 23 appends, with
+ * no bump, and the DI rows and Late Frames OSD (T11) in word 84's bits 16-28,
+ * which version 25 appends, with no bump, and CPU Percent Min and Max (T11) in
+ * word 88, which version 26 appends. Every row is stored as its distance from
+ * its default, as the escape events' are, so the zeros every record has there
+ * read as the defaults: no best yet, timed mode, Throw, percents from 0% to
+ * 120%, standing CPUs Random, every movement on, Fighter Collision off, CPU
+ * Movement Random, Trajectory DI None, no Smash DI, Smash DI Direction and
+ * ASDI Auto, Late Frames OSD On. The IDs follow the menu but for CPU Movement
+ * and the T11 rows, appended after; each row's bits are its own
  * (the two in-place dash dances came later, in bits 29 and 30, and Success
- * Criteria later still, in bit 22, the best's old top bit). */
+ * Criteria later still, in bit 22, the best's old top bit). TM_GRABS_PERCENT,
+ * the CPU Percent row the range replaced, is retired: it reads 0 and takes no
+ * writes, and migrating to version 26 turns its word 80 bits 0-3 into the
+ * range and frees them. */
 enum TMGrabercisePreference {
     TM_GRABS_BEST, TM_GRABS_FREE_PRACTICE, TM_GRABS_SUCCESS, TM_GRABS_PERCENT, TM_GRABS_STANDING,
     /* The movements, in menu order. */
@@ -366,6 +369,8 @@ enum TMGrabercisePreference {
     TM_GRABS_SDI_AMOUNT, /* Smash DI Amount (T11): word 84 bits 20-22, 0 stored as 0; its row sits under Trajectory DI. */
     TM_GRABS_SDI_DIR, /* Smash DI Direction (T11): word 84 bits 23-25, Auto stored as 0. */
     TM_GRABS_ASDI, /* ASDI (T11): word 84 bits 26-28, Auto stored as 0. */
+    TM_GRABS_PERCENT_MIN, /* CPU Percent Min (T11): word 88 bits 0-8 (version 26), 0% stored as 0; its row sits under Success Criteria. */
+    TM_GRABS_PERCENT_MAX, /* CPU Percent Max (T11): word 88 bits 9-17, 120% stored as 0; its row sits under Min. */
     TM_GRABS_PREF_COUNT
 };
 #define TM_GRABS_MOVES 6 /* Walk to Roll, from TM_GRABS_WALK. */
@@ -374,7 +379,13 @@ enum TMGrabercisePreference {
 #define TM_GRABS_BEST_MAX 63
 /* What counts: a grab, or a hit after a grab's throw. */
 enum TMGrabsSuccess { TM_GRABS_SUCCESS_THROW, TM_GRABS_SUCCESS_HIT, TM_GRABS_SUCCESS_COUNT };
-/* The CPU's percent in Hit mode: Random, then 0% to 120% in steps of 10. */
+/* The CPU's percent in Hit mode: a new pick from Min to Max, both included,
+ * each time it appears. Each is 0% to 256%, 9 bits. */
+#define TM_GRABS_PERCENT_RANGE_COUNT 257
+#define TM_GRABS_PERCENT_MIN_DEFAULT 0
+#define TM_GRABS_PERCENT_MAX_DEFAULT 120
+/* The retired CPU Percent row (T10), which version 26 migrates: Random (0 to
+ * 120 in steps of 10), then 0% to 120% in steps of 10. */
 #define TM_GRABS_PERCENT_RANDOM 0
 #define TM_GRABS_PERCENT_COUNT 14
 #define TM_GRABS_PERCENT_STEP 10

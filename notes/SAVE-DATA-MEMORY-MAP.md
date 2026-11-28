@@ -1,6 +1,6 @@
 # Save data memory map
 
-What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T11 (core settings format 3, `TYEX` extension version 25).
+What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T11 (core settings format 3, `TYEX` extension version 26).
 
 Everything here is inside Melee's existing main save entry, so it uses the game's own save, checksum and encryption. Tyro never adds a new file or grows the save. Offsets are from the start of the game-data object (`stc_memcard`), not raw GCI offsets.
 
@@ -10,14 +10,13 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | --- | --- | --- | --- | --- |
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
-| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..27 | `0x1A70..0x1ADF` | 112 bytes | 28 scores | none |
-| [`TYEX` extension record](#tyex-extension-record-0x1ae00x1b37) | `0x1AE0..0x1B37` | 88 bytes | 88 bytes | **1 spare bit** in word 80 (31) and **1** in word 84 (31) |
-| Ledgechase high score (slot 50) | `0x1B38..0x1B3B` | 4 bytes | 1 score | none |
+| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..27 | `0x1A70..0x1ADF` | 112 bytes | 7 scores | **21 slots (84 bytes)** no event writes ([free score slots](#free-score-slots)) |
+| [`TYEX` extension record](#tyex-extension-record-0x1ae00x1b3b) | `0x1AE0..0x1B3B` | 92 bytes | 92 bytes | **14 spare bits** in word 88 (18-31), **5** in word 80 (0-3, 31) and **1** in word 84 (31) |
 | Native completion word | `0x1B3C..0x1B3F` | 4 bytes | native | not ours |
 
-**Bottom line:** no whole bytes are free. Version 25 (T10) took the last 4, `0x1B34..0x1B37`, for Target Practice's line colors in word 84. Target Practice's Target Pointers took word 84's bit 8 after that, its Lowest Laser Lines bits 9-12, and in T11 Escape IC Grab's Handoff bits 13-15, Grabs-ercise's DI rows and Late Frames OSD bits 16-28, and Powershield's Samus Pattern bits 29-30. Low Laser Puff Practice's Lowest Laser Lines took word 12's bit 15, and Edgeguard's Player and CPU Up-B Overlays its bits 16-17. What's left is 2 spare bits: word 80's bit 31 and word 84's bit 31, each free for any setting whose stored 0 is its default, with no version bump. The core record is full.
+**Bottom line:** the `TYEX` record has 20 spare bits, and 21 score slots (84 bytes) are free but not yet claimed. T11's [score audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) found that only 7 of the 29 score slots are ever written: Eggs-ercise's, Slalom's, Shined Blind's, Under Fire's, Combo Training's, SDI Training's and Ledgetech Training's. `Events_ScoreIndex` gives the other 22 events no slot since T11, so the game reads 0 for them and never writes them. Version 26 (T11) took one of those 22, slot 50 (`0x1B38..0x1B3B`, Ledgechase's, which no build ever wrote), as word 88, for Grabs-ercise's CPU Percent Min and Max. That freed CPU Percent's old bits 0-3 in word 80. Word 80's bit 31, word 84's bit 31, and word 88's bits 18-31 are free too. Each is free for any setting whose stored 0 is its default, with no version bump. The core record is full.
 
-The `TYEX` record fills 88 bytes (`0x1AE0..0x1B37`) that used to be unused event score slots 28..49. See the [score storage audit](SCORE-STORAGE-AUDIT.md) for how that space was proven safe. In particular, "Reset records" keeps these bytes on Tyro saves.
+The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score slots 28..50: 28..49 were never used, and Ledgechase never wrote slot 50. See the [score storage audit](SCORE-STORAGE-AUDIT.md) for how that space was proven safe. In particular, "Reset records" keeps these bytes on Tyro saves.
 
 ### Growth of the `TYEX` record
 
@@ -37,7 +36,8 @@ The `TYEX` record fills 88 bytes (`0x1AE0..0x1B37`) that used to be unused event
 | 22 | T10 | 80 bytes | Escape Samus Up-B and Escape IC Grab settings |
 | 23 | T10 | 84 bytes | Grabs-ercise's CPU Percent. Version 22 never shipped, but T10 builds wrote it, so it migrates |
 | 24 | T10 | 84 bytes | Target Practice's FH Multi Lasers, in word 12's retired bits 6-8, which every migration to 24 zeroes (with 15-17). No bytes appended |
-| 25 | T10 | 88 bytes | Target Practice's line colors, in word 84, the region's last 4 bytes. Migrating version 24 keeps FH Multi Lasers' bits; only versions 23 and older have the retired bits cleared |
+| 25 | T10 | 88 bytes | Target Practice's line colors, in word 84, the last 4 bytes before slot 50. Migrating version 24 keeps FH Multi Lasers' bits; only versions 23 and older have the retired bits cleared |
+| 26 | T11 | 92 bytes | Grabs-ercise's CPU Percent Min and Max, in word 88: score slot 50, which Ledgechase held but never wrote. Every migration to 26 zeroes word 88, turns the old CPU Percent (word 80 bits 0-3, in versions 23 to 25) into the range, and zeroes those 4 bits |
 
 ## Core settings record (`0x1F24..0x1F4F`)
 
@@ -84,43 +84,53 @@ Each high score is a 4-byte slot at `0x1A70 + slot × 4`. Score slots don't foll
 
 `0x1A68..0x1A6F` is the game's 64-bit event-played field: the game sets bit N when the event at index N on its page finishes a run, record or not, and the Event Select Screen shows a high score only when its bit is set (a dash otherwise). The four categorized pages share each index's bit. All Events (Alphabetized) uses its events' own pages' bits (T10), so it shows a score exactly when that page does.
 
-| Slot | Offset | Event |
-| --- | --- | --- |
-| 0 | `0x1A70` | Eggs-ercise |
-| 1 | `0x1A74` | Slalom |
-| 2 | `0x1A78` | Shined Blind |
-| 3 | `0x1A7C` | Reaction Test |
-| 4 | `0x1A80` | Under Fire (perfect-refresh count) |
-| 5 | `0x1A84` | Training Lab |
-| 6 | `0x1A88` | L-Cancel Training |
-| 7 | `0x1A8C` | Ledgedash Training |
-| 8 | `0x1A90` | Wavedash Training |
-| 9 | `0x1A94` | Techchase Training |
-| 10 | `0x1A98` | Combo Training |
-| 11 | `0x1A9C` | Attack on Shield |
-| 12 | `0x1AA0` | Reversal Training |
-| 13 | `0x1AA4` | SDI Training |
-| 14 | `0x1AA8` | Powershield Training |
-| 15 | `0x1AAC` | Ledgetech Training |
-| 16 | `0x1AB0` | Amsah-Tech Training |
-| 17 | `0x1AB4` | Shield Drop Training |
-| 18 | `0x1AB8` | Waveshine SDI |
-| 19 | `0x1ABC` | Slide-Off Training |
-| 20 | `0x1AC0` | Grab Mash Training |
-| 21 | `0x1AC4` | Ledgetech Marth Counter |
-| 22 | `0x1AC8` | Edgeguard Training |
-| 23 | `0x1ACC` | Side-B Sweetspot |
-| 24 | `0x1AD0` | Laser Land Training |
-| 25 | `0x1AD4` | Escape Sheik Techchase |
-| 26 | `0x1AD8` | Escape DThrow Knee |
-| 27 | `0x1ADC` | Float Cancel Training |
-| 28..49 | `0x1AE0..0x1B37` | `TYEX` record (next section). Slot 49 was the last free one until version 25 |
-| 50 | `0x1B38` | Ledgechase Training |
-| — | — | Low Laser Puff Practice is free practice and has no score |
-| — | — | Grabs-ercise (T10) keeps its timed best in `TYEX` word 76 bits 16-21, not a score slot |
-| — | — | Target Practice (T10) keeps its timed best in `TYEX` word 80 bits 10-17, not a score slot |
+Slots 0..27 were the original 28 events' (each event's slot is in the table). Since T11 only the seven events that save a high score have a slot (`Events_ScoreIndex` in [src/events.c](../src/events.c)); the "Written by" column says what writes it. Every other event reads 0 through the native getter and writes nothing through the setter, which is what it always read, since nothing ever wrote its slot.
 
-## `TYEX` extension record (`0x1AE0..0x1B37`)
+| Slot | Offset | Event | Written by |
+| --- | --- | --- | --- |
+| 0 | `0x1A70` | Eggs-ercise | `src/eggs.c` at match end |
+| 1 | `0x1A74` | Slalom | `src/slalom.c` at match end |
+| 2 | `0x1A78` | Shined Blind | Legacy event code: `EventMatch_OnWinCondition` at time-up, then `Event_ExitFunction` |
+| 3 | `0x1A7C` | Reaction Test | **Free** since T11: nothing ever wrote it |
+| 4 | `0x1A80` | Under Fire (perfect-refresh count) | `src/events.c` on Exit |
+| 5 | `0x1A84` | Training Lab | **Free** since T11 |
+| 6 | `0x1A88` | L-Cancel Training | **Free** since T11 |
+| 7 | `0x1A8C` | Ledgedash Training | **Free** since T11 |
+| 8 | `0x1A90` | Wavedash Training | **Free** since T11 |
+| 9 | `0x1A94` | Techchase Training | **Free** since T11 |
+| 10 | `0x1A98` | Combo Training | Legacy event code: its KO counter, by `Event_ExitFunction` |
+| 11 | `0x1A9C` | Attack on Shield | **Free** since T11 |
+| 12 | `0x1AA0` | Reversal Training | **Free** since T11 |
+| 13 | `0x1AA4` | SDI Training | Legacy event code: its KO counter, by `Event_ExitFunction` |
+| 14 | `0x1AA8` | Powershield Training | **Free** since T11 (its legacy code had a score, but was rewritten in C in February 2025, before Tyro) |
+| 15 | `0x1AAC` | Ledgetech Training | Legacy event code: its KO counter, by `Event_ExitFunction` |
+| 16 | `0x1AB0` | Amsah-Tech Training | **Free** since T11 |
+| 17 | `0x1AB4` | Shield Drop Training | **Free** since T11 |
+| 18 | `0x1AB8` | Waveshine SDI | **Free** since T11 |
+| 19 | `0x1ABC` | Slide-Off Training | **Free** since T11 |
+| 20 | `0x1AC0` | Grab Mash Training | **Free** since T11 |
+| 21 | `0x1AC4` | Ledgetech Marth Counter | **Free** since T11 (it shows a KO count, but never sets up the exit function that saves it) |
+| 22 | `0x1AC8` | Edgeguard Training | **Free** since T11 |
+| 23 | `0x1ACC` | Side-B Sweetspot | **Free** since T11 |
+| 24 | `0x1AD0` | Laser Land Training | **Free** since T11 |
+| 25 | `0x1AD4` | Escape Sheik Techchase | **Free** since T11 |
+| 26 | `0x1AD8` | Escape DThrow Knee | **Free** since T11 |
+| 27 | `0x1ADC` | Float Cancel Training | **Free** since T11 |
+| 28..50 | `0x1AE0..0x1B3B` | `TYEX` record (next section). Slot 50 was Ledgechase Training's until T11, which never wrote it; version 26 made it word 88 | — |
+| — | — | No event added after the original 28 but Ledgechase ever had a slot | — |
+| — | — | Grabs-ercise (T10) keeps its timed best in `TYEX` word 76 bits 16-21, not a score slot | — |
+| — | — | Target Practice (T10) keeps its timed best in `TYEX` word 80 bits 10-17, not a score slot | — |
+
+### Free score slots
+
+The 21 slots marked **Free** (84 bytes) belong to no event and no setting yet. They're spread out: 3, 5..9, 11, 12, 14, then 16..27, which are 48 bytes in a row (`0x1AB0..0x1ADF`) ending right where the `TYEX` record starts. A setting that claims any of them has to:
+
+1. **Zero them when it claims them.** They're 0 in every Tyro save, as far as the [audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) can tell, but the claiming version's migration zeroes them anyway, the way version 26 zeroed slot 50.
+2. **Survive Reset Records.** `Settings_ResetEventRecords` ([src/settings_game.c](../src/settings_game.c)) clears all of `0x1A68..0x1ADF`, played flags and slots 0..27, so it has to skip a claimed slot. Older builds clear it all the same, so a setting stored there resets to its default (stored as 0) if someone resets records in an older build.
+3. **Stay out of `Events_ScoreIndex`.** A slot an event maps to is written by the native setter.
+4. **Teach the codec where they are.** The `TYEX` codec reads one contiguous buffer, `0x1AE0..0x1B3B`. Slots 16..27 can extend it downward. The others would need their own access.
+
+## `TYEX` extension record (`0x1AE0..0x1B3B`)
 
 Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_extension.c). Byte numbers are relative to `0x1AE0`. Multi-byte words are little-endian, and "word N" means the 4 bytes starting at byte N.
 
@@ -128,7 +138,7 @@ Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_ex
 
 | Bytes | Owner | Contents | Free inside |
 | --- | --- | --- | --- |
-| 0..7 | Header | `TYEX`, version (25), payload size (80), marker `A5 5A` | — |
+| 0..7 | Header | `TYEX`, version (26), payload size (84), marker `A5 5A` | — |
 | 8 | Global OSDs / overlays / gameplay | bits 0-2 A-Smash Release color, bit 3 Randall Overlay, bits 4-6 Act OoAttack color, bit 7 Don't Reset Timers (T8, no version bump: every record zeroed byte 8 and nothing ever set bit 7) | — |
 | 9..11 | Techchase, Under Fire | word 9 bits 0-23, fully used (table below). Bit 15 (byte 10 bit 7) is Player Distance's top bit since T10, and bit 14 CPU Followup Action's low bit | — |
 | 12..15 | Ledgechase, Under Fire, Low Laser, Target Practice, Edgeguard | word 12 (table below) | — |
@@ -144,10 +154,11 @@ Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_ex
 | 68..71 | 2v1 Grab Punish, Up-B Sweetspot, Edgeguard (Fox's and Falco's side-B rows, Knockback Distance) | word 68 (table below) | — |
 | 72..75 | Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice, Up-B Sweetspot, Side-B Sweetspot | word 72 (table below) | — |
 | 76..79 | Escape Samus Up-B, Escape IC Grab, Grabs-ercise | word 76 (table below) | — |
-| 80..83 | Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot | word 80 (table below) | bit 31 |
+| 80..83 | Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot | word 80 (table below) | bits 0-3 (CPU Percent's until version 26) and 31 |
 | 84..87 | Target Practice, Escape IC Grab, Grabs-ercise, Powershield | word 84: the Hop Peak Lines' colors, Target Pointers, Lowest Laser Lines, the Handoff, the DI rows and Late Frames OSD, and Samus Pattern (table below) | bit 31 |
+| 88..91 | Grabs-ercise | word 88, score slot 50 until version 26: CPU Percent Min and Max (table below) | bits 18-31 |
 
-Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **1 spare bit** (31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape IC Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31).
+Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **5 spare bits** (0-3, which version 26 freed, and 31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape IC Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31). Version 26 appended word 88 for Grabs-ercise's CPU Percent Min and Max, which take bits 0-17, leaving its **14 spare bits** (18-31).
 
 ### Bit fields in the words
 
@@ -348,11 +359,11 @@ Escape IC Grab's Handoff (T11) had no room left here: it's word 84's bits 13-15 
 
 **Word 80: Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot** (T10, version 23)
 
-Every migration to version 23 zeroes this word, and rows are stored as their distance from their default, like word 76's, so those zeros read as the defaults. Techchase's CPU Followup Action took bits 4-5 that way, the Invincibility Stoplight bit 6, Grabs-ercise's CPU Movement bits 7-8, Disable Dev Debug Menu bit 9, Target Practice bits 10-19, the Randall Timer Minimap bit 20, All Events bits 21-27, Up-B Sweetspot's Landing Line bit 28 and Target Practice's Hop Peak Lines bit 29 and Double Jump Height bit 30; bit 31 can take a setting whose stored 0 is its default with no version bump. Version 22 and older records read the defaults (for the followup, word 9's bit alone).
+Every migration to version 23 zeroes this word, and rows are stored as their distance from their default, like word 76's, so those zeros read as the defaults. Grabs-ercise's CPU Percent was bits 0-3 until version 26 moved it to word 88. Techchase's CPU Followup Action took bits 4-5 that way, the Invincibility Stoplight bit 6, Grabs-ercise's CPU Movement bits 7-8, Disable Dev Debug Menu bit 9, Target Practice bits 10-19, the Randall Timer Minimap bit 20, All Events bits 21-27, Up-B Sweetspot's Landing Line bit 28 and Target Practice's Hop Peak Lines bit 29 and Double Jump Height bit 30; bits 0-3 and 31 can take a setting whose stored 0 is its default with no version bump. Version 22 and older records read the defaults (for the followup, word 9's bit alone).
 
 | Bits | Setting |
 | --- | --- |
-| 0-3 | Grabs-ercise: CPU Percent (Random, then 0% to 120% in steps of 10; default Random, stored as 0). 14 and 15 aren't choices and read as Random |
+| 0-3 | Free since version 26 (T11). Grabs-ercise's CPU Percent until then (Random, then 0% to 120% in steps of 10; default Random, stored as 0). Every migration to 26 turns it into CPU Percent Min and Max (word 88) and zeroes these bits. Only a version 26 record owns them free |
 | 4-5 | Techchase: CPU Followup Action's high bits (T10, no version bump), above word 9 bit 14: 0 None (default), 1 Spotdodge, 2 Roll Away, 3 Roll In, 4 Shine, 5 Random. A stored 6 or 7 repairs to None. Older records read word 9's bit alone |
 | 6 | Global: Invincibility Stoplight (`TM_FLAG_INVINCIBILITY_ENDING`, T10, no version bump; Off is 0). Older records read Off |
 | 7-8 | Grabs-ercise: CPU Movement (T10, no version bump): 0 Random (default), 1 Still Only, 2 Moving Only. A stored 3 isn't a choice and reads as Random. Older records read Random |
@@ -372,7 +383,7 @@ Both events' totals and session bests are RAM-only (below).
 
 **Word 84: Target Practice's line colors, Target Pointers and Lowest Laser Lines, Escape IC Grab's Handoff, Grabs-ercise's DI rows and Late Frames OSD, and Powershield's Samus Pattern** (T10, version 25)
 
-The region's last 4 bytes, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape IC Grab's Handoff bits 13-15 and Grabs-ercise's Trajectory DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
+The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape IC Grab's Handoff bits 13-15 and Grabs-ercise's Trajectory DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
 
 | Bits | Setting |
 | --- | --- |
@@ -381,7 +392,7 @@ The region's last 4 bytes, appended by version 25. Every migration to 25 zeroes 
 | 8 | Target Practice: Target Pointers (`TM_TARGETS_POINTERS`, appended after the colors, no version bump): On (default) or Off, stored as its distance from On, so 0 is On and 1 Off. Older records read On |
 | 9-12 | Target Practice: Lowest Laser Lines (`TM_TARGETS_LOW_LINE`, appended after Target Pointers, no version bump, though the menu lists it after the hop colors): 0 Off (default), else the line color plus one, White (1) to Lavender (15), stored as itself. The 16 values fill the bits. Older records read Off |
 | 13-15 | Escape IC Grab: Handoff (`TM_ESC_IC_HANDOFF`, T11, no version bump, appended to `TMEscapeICPreference`; its other row is word 76's): 0 None (default), 1 Down Throw, stored as itself. A stored 2 to 7 isn't a choice yet: the repair pass sets it back to None, as it does word 76's rows, so a later handoff can take the next value with no migration. Older records read None |
-| 16-17 | Grabs-ercise: Trajectory DI's low bits (`TM_GRABS_DI`, T11, no version bump, appended to `TMGrabercisePreference` though the menu lists it under CPU Percent; its other rows are words 76 and 80 and byte 51's), with its top bit in bit 19: 0 None (default), 1 Natural, 2 Inwards, 3 Outwards, 4 Random, stored as itself. 0 and 1 were CPU DI's None and Random (a way of eight) before it took the Training Lab's choices, so they keep their meaning; the menu lists None, Random, Inwards, Outwards, Natural. A stored 5 to 7 isn't a choice yet and reads as None without being repaired, like Grabs-ercise's other spare values, so a later choice can take it with no migration. Older records read None |
+| 16-17 | Grabs-ercise: Trajectory DI's low bits (`TM_GRABS_DI`, T11, no version bump, appended to `TMGrabercisePreference` though the menu lists it under CPU Percent Max; its other rows are words 76 and 80 and byte 51's), with its top bit in bit 19: 0 None (default), 1 Natural, 2 Inwards, 3 Outwards, 4 Random, stored as itself. 0 and 1 were CPU DI's None and Random (a way of eight) before it took the Training Lab's choices, so they keep their meaning; the menu lists None, Random, Inwards, Outwards, Natural. A stored 5 to 7 isn't a choice yet and reads as None without being repaired, like Grabs-ercise's other spare values, so a later choice can take it with no migration. Older records read None |
 | 18 | Grabs-ercise: Late Frames OSD (`TM_GRABS_LATE_OSD`, T11, no version bump, appended after CPU DI): On (default) or Off, stored as its distance from On, so 0 is On and 1 Off. Older records read On |
 | 19 | Grabs-ercise: Trajectory DI's top bit (T11, no version bump: no record ever wrote it). An older T11 build reads only bits 16-17, so it reads Random (4) as None |
 | 20-22 | Grabs-ercise: Smash DI Amount (`TM_GRABS_SDI_AMOUNT`, T11, no version bump, appended after Late Frames OSD): 0 (default) to 7 Smash DI inputs a hit, stored as itself. Older records read 0 |
@@ -389,6 +400,20 @@ The region's last 4 bytes, appended by version 25. Every migration to 25 zeroes 
 | 26-28 | Grabs-ercise: ASDI (`TM_GRABS_ASDI`, T11, no version bump): 0 Auto (default), 1 Away, 2 Towards, 3 Left, 4 Right, 5 Up, 6 Down, stored as itself. A stored 7 isn't a choice yet and reads as Auto without being repaired. Older records read Auto |
 | 29-30 | Powershield Training: Samus Pattern (`TM_PS_SAMUS_PATTERN`, T11, no version bump, appended to `TMPowershieldPreference`, whose other rows fill word 16): 0 Short Hop (default), 1 Platform, 2 Random, stored as itself. A stored 3 isn't a choice yet: the repair pass sets it back to Short Hop, as it does the Handoff, so a later pattern can take it with no migration. Older records read Short Hop |
 | 31 | Free |
+
+**Word 88: Grabs-ercise's CPU Percent Min and Max** (T11, version 26)
+
+Score slot 50 until version 26. Ledgechase held it from when it was added but never saved a score there, and no other build wrote it. Version 26 appended it to the record. Every migration to 26 zeroes the word, then writes the range the old CPU Percent row becomes. Both rows are stored as their distance from their default, like Grabs-ercise's other rows, so zeros read as 0% to 120%. Bits 18-31 can take a setting whose stored 0 is its default with no version bump.
+
+| Bits | Setting |
+| --- | --- |
+| 0-8 | Grabs-ercise: CPU Percent Min (`TM_GRABS_PERCENT_MIN`, appended to `TMGrabercisePreference` though the menu lists it under Success Criteria): 0% (default) to 256%, stored as itself. A stored 257 to 511 reads as 0% |
+| 9-17 | Grabs-ercise: CPU Percent Max (`TM_GRABS_PERCENT_MAX`): 0% to 256%, default 120%, stored as `(value + 257 - 120) % 257`, so 0 is 120%. A stored 257 to 511 reads as 120% |
+| 18-31 | Free |
+
+Each time the CPU appears in Hit mode it takes a new percent from Min to Max, both included. The menu keeps Min at or below Max, but a save with them the other way still picks between them. Migrating a version 23 to 25 record turns its CPU Percent into the range: Random (and the unused 14 and 15) becomes 0% to 120%, and a fixed percent becomes Min and Max both. Version 22 and older records, which have no CPU Percent, read 0% to 120%. Reading an older record without migrating it gives the same range. `TM_GRABS_PERCENT`, the old row's ID, stays in the enum (it's append-only) but has no bits: it reads 0 and takes no writes.
+
+The range takes 18 bits, two 9-bit numbers, since 0% to 256% is 257 values. 0% to 255% would have fit 16. CPU Percent's 4 bits are free again, so it costs 14 more bits than before.
 
 ## Not saved
 
@@ -399,10 +424,10 @@ These live in RAM only and reset when the game closes:
 - The Global Settings page, the manual OSD page, Techchase/Ledgechase manual chances, and custom camera coordinates.
 - Passing Practice's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
 - Escape Samus Up-B's escape and SDI totals, and Escape IC Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
-- All Training Lab menu options. Saving them was estimated at about 100 bytes, and no whole bytes are left.
+- All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 84 bytes of [free score slots](#free-score-slots).
 
 ## Adding something new
 
-1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. Word 80's bit 31 and word 84's bit 31 are all that's left.
-2. **Whole bytes:** none are left. The record fills the 88-byte region since version 25, and the static assert in [src/settings_extension.h](../src/settings_extension.h) stops the build if it outgrows it. Version 25 shows how the last append went: bump `TM_EXTENSION_VERSION` and `TM_EXTENSION_SIZE`, add a `versionN()` check for the previous version (and to every "this version or later" list in `settings_extension.c`), and zero the new bytes in `TMExtension_Prepare` when migrating.
-3. **More bytes:** would mean taking over real high-score slots, or a separate save file. Neither has been designed.
+1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. What's left: word 88's bits 18-31, word 80's bits 0-3 and 31, and word 84's bit 31, 20 in all.
+2. **Whole bytes:** the record fills the 92-byte region (`0x1AE0..0x1B3B`) since version 26, and the static assert in [src/settings_extension.h](../src/settings_extension.h) stops the build if it outgrows it; past `0x1B3B` is the game's own completion word. Versions 25 and 26 show how an append goes: bump `TM_EXTENSION_VERSION` and `TM_EXTENSION_SIZE`, add a `versionN()` check for the previous version (and to every "this version or later" list in `settings_extension.c`), and zero the new bytes in `TMExtension_Prepare` when migrating. Version 26 also moved a setting (CPU Percent) out of its old bits, which its migration converts and then zeroes.
+3. **More bytes:** the 21 [free score slots](#free-score-slots) (84 bytes). Slots 16..27 are 48 bytes in a row just below the record. None is claimed yet, and claiming one takes the four steps listed there. Past that, Tyro would need a separate save file, which hasn't been designed.

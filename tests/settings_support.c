@@ -42,14 +42,11 @@ int sprintf(char *out, const char *format, ...) {
     *out = 0; va_end(args); return out - start;
 }
 int TestDirty(void) { return stc_memcard_state->memcard_changed; }
+/* events.c's map: only the seven events that save a high score have a slot. */
 unsigned Events_ScoreIndex(unsigned page, unsigned event) {
-    static const unsigned counts[3] = {5, 17, 8};
-    if (page >= 3 || event >= counts[page]) return UINT32_MAX;
-    if(page==1 && event==16) return 50;
-    if(page==2 && event==3) return UINT32_MAX; /* Up-B Sweetspot is unscored. */
-    unsigned index = event - (page==2 && event>3);
-    for (unsigned p = 0; p < page; ++p) index += p==1?16:counts[p];
-    return index;
+    if (page == 0) return event < 5 && event != 3 ? event : UINT32_MAX;
+    if (page == 1) return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
+    return UINT32_MAX;
 }
 unsigned Events_HomeEvent(unsigned page, unsigned event) { (void)page; return event; } /* No All Events here. */
 unsigned test_character_steps; /* Each hook call's step + 1, a nibble each. */

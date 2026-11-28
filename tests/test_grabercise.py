@@ -37,18 +37,19 @@ LATE_PULSE = [180, 140, 100, 60, 20, 60, 100, 140]  # and its pulse (TM_CUE_RED_
 LATE_Y, LATE_UNDER_COUNTER = 12.9, 6.65  # Late Frames OSD: under the match timer, or a grid row lower.
 COUNTER_UNDER_TIMER = 4  # Counter Position's Under Timer.
 # Menu rows and saved preferences.
-(OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT, OPT_MASH, OPT_DI,
- OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH,
- OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT) = range(24)
-OPT_COUNT = 24
-# CPU Movement came last, then CPU DI (now Trajectory DI) and Late Frames OSD, then the other DI rows.
-(BEST, FREE_PRACTICE, SUCCESS, PERCENT, STANDING, PREF_WALK, PREF_RUN, PREF_DASH, PREF_DASH_FULL, PREF_DASH_HALF,
- PREF_ROLL, COLLISION, MOVEMENT, DI, LATE_OSD, SDI_AMOUNT, SDI_DIR, ASDI) = range(18)
-PREF_COUNT = 18
+(OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_MASH,
+ OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH,
+ OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT) = range(25)
+OPT_COUNT = 25
+# CPU Movement came last, then CPU DI (now Trajectory DI) and Late Frames OSD, then the other DI rows, then
+# CPU Percent Min and Max (T11), which replaced CPU Percent: OLD_PERCENT is retired.
+(BEST, FREE_PRACTICE, SUCCESS, OLD_PERCENT, STANDING, PREF_WALK, PREF_RUN, PREF_DASH, PREF_DASH_FULL, PREF_DASH_HALF,
+ PREF_ROLL, COLLISION, MOVEMENT, DI, LATE_OSD, SDI_AMOUNT, SDI_DIR, ASDI, PERCENT_MIN, PERCENT_MAX) = range(20)
+PREF_COUNT = 20
 STAND_STILL, STAND_SHIELD, STAND_RANDOM = range(3)  # Standing CPU's choices.
 MOVEMENT_RANDOM, MOVEMENT_STILL, MOVEMENT_MOVING = range(3)  # CPU Movement's.
 THROW, HIT = range(2)  # Success Criteria's.
-RANDOM_PERCENT = 0  # CPU Percent's first choice; choice n > 0 is (n - 1) * 10%.
+MIN_PERCENT, MAX_PERCENT = 0, 120  # CPU Percent Min's and Max's defaults; each is 0% to 256%.
 # Trajectory DI as saved: None and Natural were CPU DI's None and Random, its first two.
 DI_NONE, DI_NATURAL, DI_IN, DI_OUT, DI_RANDOM = range(5)
 TDI_MENU = ['None', 'Random', 'Inwards', 'Outwards', 'Natural']  # Its menu, and each choice as saved.
@@ -111,7 +112,8 @@ class Probe:
         self.m = fixtures.Machine()
         load_probe(self.m, 'grabercise-probe.elf', 'TestGrabsLoaded')
         self.m.call('TestGrabsMashPref', mash)
-        defaults = {BEST: 0, FREE_PRACTICE: 0, SUCCESS: THROW, PERCENT: RANDOM_PERCENT, STANDING: STAND_RANDOM,
+        defaults = {BEST: 0, FREE_PRACTICE: 0, SUCCESS: THROW, PERCENT_MIN: MIN_PERCENT, PERCENT_MAX: MAX_PERCENT,
+                    STANDING: STAND_RANDOM,
                     COLLISION: 0, MOVEMENT: MOVEMENT_RANDOM, DI: DI_NONE, LATE_OSD: 1, SDI_AMOUNT: 0,
                     SDI_DIR: SDI_AUTO, ASDI: ASDI_AUTO,
                     **{pref: 1 for pref in MOVE_PREFS}}
@@ -157,7 +159,8 @@ class GrabSettingsTests(unittest.TestCase):
         p = Probe()
         names = [p.string(p.m.call('TestGrabsRowName', row)) for row in range(OPT_COUNT)]
         self.assertEqual(names, ['Retry', 'Change Stage', 'Change Characters', 'Free Practice',
-                                 'Success Criteria', 'CPU Percent', 'CPU Mashing', 'Trajectory DI', 'Smash DI Amount',
+                                 'Success Criteria', 'CPU Percent Min', 'CPU Percent Max', 'CPU Mashing',
+                                 'Trajectory DI', 'Smash DI Amount',
                                  'Smash DI Direction', 'ASDI', 'Late Frames OSD', 'CPU Movement', 'Standing CPU',
                                  'Full Speed Walk', 'Full Speed Run', 'Traveling Dash Dance',
                                  'Full Dash Dance', 'Half Dash Dance', 'Rolling',
@@ -274,25 +277,44 @@ class GrabSettingsTests(unittest.TestCase):
         self.assertEqual((p.pref(SUCCESS), p.info(0)), (HIT, 0))  # Saved, and the count starts over.
         self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT}).row(OPT_SUCCESS), HIT)
 
-    def test_cpu_percent_is_random_or_0_to_120_and_saved(self):
+    def range_(self, p): return (p.row(OPT_PERCENT_MIN), p.row(OPT_PERCENT_MAX), p.pref(PERCENT_MIN), p.pref(PERCENT_MAX))
+
+    def test_cpu_percent_min_and_max_are_0_to_256_and_saved(self):
         p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT})
-        self.assertEqual([p.string(p.m.call('TestGrabsRowChoice', OPT_PERCENT, i)) for i in range(14)],
-                         ['Random'] + ['%d%%' % (10 * i) for i in range(13)])
-        self.assertEqual(p.row(OPT_PERCENT), RANDOM_PERCENT)  # The default.
-        for choice in (13, 1, RANDOM_PERCENT):
-            p.menu(OPT_PERCENT, choice)
-            self.assertEqual(p.pref(PERCENT), choice)
-        self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT: 7}).row(OPT_PERCENT), 7)
+        for row in (OPT_PERCENT_MIN, OPT_PERCENT_MAX):
+            self.assertEqual((p.row(row, 2), p.row(row, 3)), (2, 257))  # OPTKIND_INT, 0% to 256%.
+            self.assertEqual(p.string(p.m.call('TestGrabsRowFormat', row)), '%d%%')
+        self.assertEqual(self.range_(p), (MIN_PERCENT, MAX_PERCENT, MIN_PERCENT, MAX_PERCENT))  # The defaults.
+        p.menu(OPT_PERCENT_MIN, 50)
+        self.assertEqual(self.range_(p), (50, 120, 50, 120))
+        p.menu(OPT_PERCENT_MAX, 256)
+        self.assertEqual(self.range_(p), (50, 256, 50, 256))
+        p.menu(OPT_PERCENT_MIN, 0)
+        self.assertEqual(self.range_(p), (0, 256, 0, 256))
+        self.assertEqual(self.range_(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 40, PERCENT_MAX: 70})),
+                         (40, 70, 40, 70))
+
+    def test_cpu_percent_min_and_max_stay_in_order(self):
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 40, PERCENT_MAX: 70})
+        p.menu(OPT_PERCENT_MIN, 90)  # Past Max takes Max with it,
+        self.assertEqual(self.range_(p), (90, 90, 90, 90))
+        p.menu(OPT_PERCENT_MAX, 20)  # and under Min takes Min.
+        self.assertEqual(self.range_(p), (20, 20, 20, 20))
+        p.menu(OPT_PERCENT_MAX, 20)
+        p.menu(OPT_PERCENT_MIN, 20)  # Equal is one percent.
+        self.assertEqual(self.range_(p), (20, 20, 20, 20))
 
     def test_cpu_percent_is_greyed_out_but_in_hit_mode(self):
-        self.assertEqual(Probe(prefs={SUCCESS: HIT}).row(OPT_PERCENT, 1), 1)  # Timed runs.
-        p = Probe(prefs={FREE_PRACTICE: 1})
-        self.assertEqual(p.row(OPT_PERCENT, 1), 1)  # Throw.
-        p.menu(OPT_SUCCESS, HIT)
-        self.assertEqual(p.row(OPT_PERCENT, 1), 0)
-        p.menu(OPT_SUCCESS, THROW)
-        self.assertEqual(p.row(OPT_PERCENT, 1), 1)
-        self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT}).row(OPT_PERCENT, 1), 0)
+        for row in (OPT_PERCENT_MIN, OPT_PERCENT_MAX):
+            with self.subTest(row=row):
+                self.assertEqual(Probe(prefs={SUCCESS: HIT}).row(row, 1), 1)  # Timed runs.
+                p = Probe(prefs={FREE_PRACTICE: 1})
+                self.assertEqual(p.row(row, 1), 1)  # Throw.
+                p.menu(OPT_SUCCESS, HIT)
+                self.assertEqual(p.row(row, 1), 0)
+                p.menu(OPT_SUCCESS, THROW)
+                self.assertEqual(p.row(row, 1), 1)
+                self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT}).row(row, 1), 0)
 
     def test_standing_cpu_is_stand_shield_or_random_and_saved(self):
         p = Probe(prefs={FREE_PRACTICE: 1})
@@ -322,14 +344,16 @@ class GrabSettingsTests(unittest.TestCase):
         self.assertEqual(Probe(prefs={COLLISION: 1}).info(16), 0)  # Timed runs never show it.
 
     def test_reset_event_settings_restores_the_defaults_but_keeps_your_best(self):
-        p = Probe(prefs={BEST: 17, FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT: 9, PREF_WALK: 0, PREF_DASH: 0,
+        p = Probe(prefs={BEST: 17, FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 30, PERCENT_MAX: 90, PREF_WALK: 0,
+                         PREF_DASH: 0,
                          COLLISION: 1, MOVEMENT: MOVEMENT_STILL, DI: DI_RANDOM, LATE_OSD: 0, SDI_AMOUNT: 5,
                          SDI_DIR: SDI_UP, ASDI: ASDI_DOWN}, mash=INHUMAN)
         p.menu(OPT_COUNTER, 3)
         p.select(OPT_DEFAULTS)
         self.assertEqual([p.pref(i) for i in range(PREF_COUNT)],
-                         [17, 0, THROW, RANDOM_PERCENT, STAND_RANDOM, 1, 1, 1, 1, 1, 1, 0, MOVEMENT_RANDOM, DI_NONE, 1,
-                          0, SDI_AUTO, ASDI_AUTO])
+                         [17, 0, THROW, 0, STAND_RANDOM, 1, 1, 1, 1, 1, 1, 0, MOVEMENT_RANDOM, DI_NONE, 1,
+                          0, SDI_AUTO, ASDI_AUTO, MIN_PERCENT, MAX_PERCENT])  # The retired CPU Percent is never written.
+        self.assertEqual([p.row(row) for row in (OPT_PERCENT_MIN, OPT_PERCENT_MAX)], [MIN_PERCENT, MAX_PERCENT])
         self.assertEqual([p.row(row) for row in (OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI)], [0, 0, 0, 0])
         self.assertEqual((p.info(17), p.info(4)), (3, 1))
         self.assertEqual(p.row(OPT_FREEPRACTICE), 0)
@@ -400,46 +424,59 @@ class GrabSpawnTests(unittest.TestCase):
             spawns.append(p.info(3))
         return spawns
 
-    def test_hit_mode_cpus_appear_at_cpu_percent(self):
-        for choice, percent in ((1, 0), (9, 80), (13, 120)):
-            p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT: choice})
+    def test_hit_mode_cpus_appear_at_one_percent_when_min_and_max_match(self):
+        for percent in (0, 80, 256):
+            p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: percent, PERCENT_MAX: percent})
             self.assertEqual(set(self.percents(p, 5)), {percent})
 
-    def test_a_random_percent_is_a_new_pick_from_0_to_120_in_tens_every_time(self):
-        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT})
-        spawns = self.percents(p, 300)
-        self.assertEqual(set(spawns), set(range(0, 130, 10)))
-        self.assertGreater(sum(a != b for a, b in zip(spawns, spawns[1:])), 200)
+    def test_each_spawn_is_a_new_pick_from_min_to_max(self):
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT})  # 0% to 120%, the defaults.
+        spawns = self.percents(p, 400)
+        self.assertTrue(set(spawns) <= set(range(121)))
+        self.assertGreater(len(set(spawns)), 90)
+        self.assertLessEqual(min(spawns), 3)
+        self.assertGreaterEqual(max(spawns), 117)
+        self.assertGreater(sum(a != b for a, b in zip(spawns, spawns[1:])), 380)
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 40, PERCENT_MAX: 43})
+        self.assertEqual(set(self.percents(p, 100)), {40, 41, 42, 43})  # Both ends included.
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 255, PERCENT_MAX: 256})
+        self.assertEqual(set(self.percents(p, 50)), {255, 256})
+
+    def test_a_save_with_min_over_max_picks_between_them(self):
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 62, PERCENT_MAX: 60})
+        self.assertEqual(set(self.percents(p, 60)), {60, 61, 62})
 
     def test_throw_mode_and_timed_runs_appear_at_0(self):
-        for prefs in ({FREE_PRACTICE: 1, PERCENT: 9}, {FREE_PRACTICE: 1, PERCENT: RANDOM_PERCENT},
-                      {SUCCESS: HIT, PERCENT: 9}):
+        for prefs in ({FREE_PRACTICE: 1, PERCENT_MIN: 80, PERCENT_MAX: 80}, {FREE_PRACTICE: 1},
+                      {SUCCESS: HIT, PERCENT_MIN: 80, PERCENT_MAX: 80}):
             p = Probe(prefs=prefs)
             p.m.call('TestGrabsPercent', 45)
             self.assertEqual(set(self.percents(p, 20)), {0}, prefs)
 
     def test_a_change_reaches_a_cpu_waiting_to_be_grabbed_at_once(self):
-        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT: 2})
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 10, PERCENT_MAX: 10})
         p.run(1)  # The first spawn.
         self.assertEqual(p.info(3), 10)
-        p.menu(OPT_PERCENT, 7)
+        p.menu(OPT_PERCENT_MIN, 60)  # Max follows it up.
         self.assertEqual(p.info(3), 60)
+        p.menu(OPT_PERCENT_MAX, 30)  # Min follows it down.
+        self.assertEqual(p.info(3), 30)
         p.menu(OPT_SUCCESS, THROW)  # Throw is 0%,
         self.assertEqual(p.info(3), 0)
-        p.menu(OPT_SUCCESS, HIT)  # and Hit CPU Percent's again.
-        self.assertEqual(p.info(3), 60)
+        p.menu(OPT_SUCCESS, HIT)  # and Hit the range's again.
+        self.assertEqual(p.info(3), 30)
 
     def test_a_change_leaves_a_hit_grabbed_or_juggled_cpu_its_damage(self):
-        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT: 2})
+        p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, PERCENT_MIN: 10, PERCENT_MAX: 10})
         p.place(-20, MAIN_LEFT, STAND, 1)
         p.m.call('TestGrabsPercent', 33)
         p.set_state(ASID_DAMAGEN1, hitlag=4)  # Hit, before any grab.
         p.run(1)
-        p.menu(OPT_PERCENT, 7)
+        p.menu(OPT_PERCENT_MIN, 60)
         self.assertEqual(p.info(3), 33)
         p.set_state(ASID_CAPTUREPULLEDHI)  # Grabbed.
         p.run(1)
-        p.menu(OPT_PERCENT, 8)
+        p.menu(OPT_PERCENT_MIN, 70)
         self.assertEqual(p.info(3), 33)
         p.set_state(ASID_THROWNF)
         p.run(10)
@@ -448,7 +485,7 @@ class GrabSpawnTests(unittest.TestCase):
         p.run(1)
         p.menu(OPT_SUCCESS, THROW)
         p.menu(OPT_SUCCESS, HIT)
-        p.menu(OPT_PERCENT, 9)
+        p.menu(OPT_PERCENT_MIN, 80)
         self.assertEqual((p.info(3), p.info(23)), (33, 1))
         p.respawn()  # Its next appearance is at the new percent.
         self.assertEqual(p.info(3), 80)

@@ -213,31 +213,26 @@ int Settings_Status(void) {
 }
 void *Settings_EventScoreSlot(unsigned event) {
     unsigned slot = Events_ScoreIndex(Settings_Get(TM_SETTING_EVENT_PAGE, 0), event);
-    /* Older opaque extensions were allowed to occupy all 92 spare bytes.
-     * Claim slot 50 only when this build understands the owning save format. */
-    if(slot==TM_EVENT_LEDGECHASE_SCORE_SLOT && extension_view()==extension_fallback) return 0;
     /* Under Fire now records perfect-refresh counts. Keep old time records
      * untouched and invisible until the first counter record replaces one.
      * Never claim an opaque future/foreign record for the new score format. */
     if(slot==TM_EVENT_UNDERFIRE_SCORE_SLOT && (extension_view()==extension_fallback ||
         !Settings_Get(TM_SETTING_UNDERFIRE,TM_UNDERFIRE_COUNTER_SCORE))) return 0;
-    return slot<TM_EVENT_LEGACY_SCORE_SLOTS || slot==TM_EVENT_LEDGECHASE_SCORE_SLOT
-        ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
+    /* Slot 50, Ledgechase's until T11, is the TYEX record's since version 26. */
+    return slot<TM_EVENT_LEGACY_SCORE_SLOTS ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
 }
 void Settings_ResetEventRecords(void *card) {
     u8 *bytes = card;
     if (!bytes) return;
     if (same_bytes((const u8 *)0x80000000, (const u8 *)TM_GAME_ID, 6)) {
-        /* Validate private copies: records erasure must neither migrate the
-         * preferences nor claim the final four bytes of an opaque old record. */
-        u8 core[TM_SETTINGS_SIZE], extension[TM_EXTENSION_SIZE];
-        memcpy(core,bytes+TM_SETTINGS_OFFSET,sizeof(core));
-        memcpy(extension,bytes+TM_EXTENSION_OFFSET,sizeof(extension));
-        int understood=TMSettings_Prepare(core,1)!=TM_SETTINGS_UNSUPPORTED &&
-            TMExtension_Prepare(extension)!=TM_EXTENSION_UNSUPPORTED;
+        /* Clear the played flags and score slots 0..27, and the native word
+         * after slot 50, but keep slots 28..50, the TYEX record, whatever its
+         * version. Until T11 a record this build couldn't read kept slot 50
+         * and one it could lost it, as Ledgechase's score; since version 26
+         * every record keeps it. Slots 0..27 that no event writes any more
+         * are cleared with the scores until a setting claims one. */
         memset(bytes+0x1A68,0,TM_EXTENSION_OFFSET-0x1A68);
-        if(understood) memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
-        else memset(bytes+0x1B3C,0,4);
+        memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
     } else memset(bytes + 0x1A68, 0, 216);
 }
 

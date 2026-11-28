@@ -88,10 +88,12 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         self.assertEqual(machine.call(functions[12], 0, 5), 0xFFFFFFFF)  # no CPU
         machine.call(functions[28], 2, 0, 0)  # TM_SETTING_EVENT_PAGE
         self.assertEqual(machine.call(functions[43], 5), 0)
-        reaction = machine.call(functions[43], 3)
-        self.assertNotEqual(reaction, 0)
+        shined_blind = machine.call(functions[43], 2)
+        self.assertNotEqual(shined_blind, 0)
+        self.assertEqual(machine.call(functions[43], 3), 0)  # Reaction Test never saved a score (T11).
         machine.call(functions[28], 2, 0, 1)
-        self.assertEqual(machine.call(functions[43], 0), reaction + 2 * 4)  # Slot 5 stays Training Lab's.
+        self.assertEqual(machine.call(functions[43], 0), 0)  # Nor did Training Lab: slot 5 is free.
+        self.assertEqual(machine.call(functions[43], 5), shined_blind + 8 * 4)  # Combo Training keeps slot 10.
 
     def test_grabercise_stays_seventh_on_the_minigames_page_with_a_cpu_stage_select_and_no_score_slot(self):
         functions, machine = self.functions, self.m

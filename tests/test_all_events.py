@@ -90,7 +90,7 @@ class CatalogueTests(unittest.TestCase):
 
     def test_each_event_is_its_own_page_s_with_its_score_slot(self):
         a = self.a
-        scored = 0
+        scored = set()
         for index, descriptor in enumerate(a.events(ALL_EVENTS)):
             page, event = a.home(descriptor)
             with self.subTest(event=a.name(descriptor)):
@@ -101,8 +101,12 @@ class CatalogueTests(unittest.TestCase):
                 shared = a.m.call(a.f[43], index)  # Settings_EventScoreSlot
                 a.set(PAGE, 0, page)
                 self.assertEqual(shared, a.m.call(a.f[43], event))
-                scored += shared != 0
-        self.assertGreaterEqual(scored, 20)
+                if shared: scored.add(a.name(descriptor))
+        # Only the events that save a high score keep a slot (T11). Under Fire's
+        # shows only once its save holds a refresh count.
+        self.assertEqual(scored - {'Under Fire - Ledgestall Training'},
+                         {'Eggs-ercise', 'Slalom', 'Shined Blind', 'Combo Training', 'SDI Training',
+                          'Ledgetech Training'})
 
     def test_doubles_events_still_open_the_team_select(self):
         a, css = self.a, 0x80497758

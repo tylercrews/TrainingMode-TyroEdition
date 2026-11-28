@@ -24,8 +24,8 @@ PS_PATTERN, PS_PATTERNS, PS_PATTERN_SHIFT = 10, 3, 29
 SHIELD_DEFAULT_BYTES = bytes.fromhex("00000100")
 SHIELD_FIELDS = ((33,(17,4,2,2,2),(0,0,0,0,0)), (34,(15,5,2,4,2),(0,0,1,0,0)))
 PS_DEFAULT_BYTES = bytes.fromhex("0014B000")
-CURRENT, PAYLOAD = 25, 80  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
-HEADER = b'TYEX\x19\x50\xA5\x5A'
+CURRENT, PAYLOAD = 26, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
+HEADER = b'TYEX\x1A\x54\xA5\x5A'
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -119,13 +119,30 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # default), in bit 18, On stored as 0. CPU DI became Trajectory DI (T11), with
 # the Training Lab's five choices and bit 19 as its top bit, and Smash DI
 # Amount, Smash DI Direction and ASDI were appended in bits 20-28, each 0 by
-# default. (offset, shift, width), and Trajectory DI's top bit.
-GRABS_COUNTS = (64, 2, 2, 14, 3, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7)
-GRABS_DEFAULTS = (0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0)
-GRABS_FIELDS = ((76, 16, 6), (76, 23, 1), (76, 22, 1), (80, 0, 4), (48, 27, 2), (76, 24, 1), (76, 25, 1),
+# default. CPU Percent became CPU Percent Min and Max (T11, version 26), 0% to 256%
+# each, in word 88 (the score slot Ledgechase never used) bits 0-8 and 9-17,
+# stored as their distances from 0% and 120%. The old row, index 3, is retired:
+# it reads 0 and takes no writes (count 0), and migrating to version 26 turns
+# its word 80 bits 0-3 (Random, then 0% to 120% in tens) into the range.
+# (offset, shift, width), and Trajectory DI's top bit.
+GRABS_COUNTS = (64, 2, 2, 0, 3, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7, 257, 257)
+GRABS_DEFAULTS = (0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 120)
+GRABS_FIELDS = ((76, 16, 6), (76, 23, 1), (76, 22, 1), None, (48, 27, 2), (76, 24, 1), (76, 25, 1),
                 (76, 26, 1), (76, 29, 1), (76, 30, 1), (76, 27, 1), (76, 28, 1), (80, 7, 2), (84, 16, 2), (84, 18, 1),
-                (84, 20, 3), (84, 23, 3), (84, 26, 3))
-GRABS_SUCCESS, GRABS_PERCENT, GRABS_STANDING, GRABS_WALK, GRABS_MOVEMENT, GRABS_DI = 2, 3, 4, 5, 12, 13
+                (84, 20, 3), (84, 23, 3), (84, 26, 3), (88, 0, 9), (88, 9, 9))
+GRABS_SUCCESS, GRABS_OLD_PERCENT, GRABS_STANDING, GRABS_WALK, GRABS_MOVEMENT, GRABS_DI = 2, 3, 4, 5, 12, 13
+GRABS_PERCENT_MIN, GRABS_PERCENT_MAX = 18, 19
+
+
+def range_word(low, high):
+    """Word 88 holding CPU Percent Min and Max, each stored as its distance from its default."""
+    return low | (high + 257 - 120) % 257 << 9
+
+
+def with_old_percent(old, choice=9):
+    """A version 23 to 25 record's CPU Percent (word 80 bits 0-3), 9 being 80%."""
+    old[80] = old[80] & 0xF0 | choice
+    return old
 GRABS_LATE_OSD, GRABS_SDI_AMOUNT, GRABS_SDI_DIR, GRABS_ASDI = 14, 15, 16, 17
 GRABS_DIS, GRABS_DI_SHIFT, GRABS_LATE_OSD_SHIFT, GRABS_DI_TOP_SHIFT = 5, 16, 18, 19
 GRABS_DI_NATURAL, GRABS_DI_RANDOM = 1, 4  # CPU DI's old Random, a way of eight, and the Training Lab's Random.
@@ -162,7 +179,7 @@ ALL_EVENTS = 4  # TM_EVENT_PAGE_ALL
 # team select's characters (none yet), the escape events' menus,
 # Grabs-ercise's CPU Percent (Random) and Target Practice's line colors (Orange
 # and Teal, stored as 0).
-COLOR_BYTES = bytes(28) + EDGEGUARD_BYTES + EDGEGUARD2_BYTES + EVENT_MENU_BYTES + bytes(4) + bytes(4) + bytes(4) + bytes(4)
+COLOR_BYTES = bytes(28) + EDGEGUARD_BYTES + EDGEGUARD2_BYTES + EVENT_MENU_BYTES + bytes(4) + bytes(4) + bytes(4) + bytes(4) + bytes(4)
 RANDALL = 0x08  # Byte 8 bit 3, claimed by version 13 and cleared by older migrations.
 ATTACK = 0x70  # Byte 8 bits 4-6: Act OoAttack palette, claimed by version 14.
 NEW_BITS = RANDALL | ATTACK  # Padding that pre-13 records never owned.
@@ -183,7 +200,7 @@ def upgraded(raw):
     return bytes(value)
 
 FIELDS = ((27, COUNTS, DEFAULTS), (28, LEDGE_COUNTS, LEDGE_DEFAULTS), (29, (2,2), (0,0)), (30, (2,2,10,5), (1,0,0,0)), (31, PS_COUNTS, PS_DEFAULTS))
-REGION_SIZE, OWNED_SIZE = 88, 88
+REGION_SIZE, OWNED_SIZE = 92, 92  # Slot 50 joined the region in version 26 (T11).
 # Under Fire's Lava Overlay (index 2) and Remove Fleshy Pillars (index 3) live outside
 # FIELDS' tables: word 20 and word 9. Low Laser's Lowest Laser Lines (index 4) is word 12's
 # bit 15, which only version 24 and later records own, so the old-version migrations
@@ -775,7 +792,8 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 76, 4), 'little'), 0)
         self.assertEqual(self.grabs(), GRABS_DEFAULTS)
         snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
-        m.call('Settings_Set', GRABS, len(GRABS_COUNTS), 1)  # Not a row.
+        m.call('Settings_Set', GRABS, len(GRABS_COUNTS), 1)  # Not a row,
+        m.call('Settings_Set', GRABS, GRABS_OLD_PERCENT, 0)  # nor is the retired CPU Percent.
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
 
     def test_grabercise_round_trips_in_word_76_bits_16_to_28_alone(self):
@@ -785,6 +803,7 @@ class ExtensionTests(unittest.TestCase):
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         values = list(GRABS_DEFAULTS)
         for index, count in enumerate(GRABS_COUNTS):
+            if not count: continue  # Retired.
             for value in sorted({0, 1, count - 1, count // 2, GRABS_DEFAULTS[index]}) + [GRABS_DEFAULTS[index]]:
                 m.call('Settings_Set', GRABS, index, value)
                 values[index] = value
@@ -812,7 +831,8 @@ class ExtensionTests(unittest.TestCase):
                 self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
         m.call('Settings_Set', GRABS, 0, 63)
         m.call('Settings_Set', GRABS, GRABS_SUCCESS, 1)  # Hit
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 13)  # 120%
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 40)
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 256)
         m.call('Settings_Set', GRABS, GRABS_STANDING, 1)  # Shield
         m.call('Settings_Set', GRABS, 7, 0)
         m.call('Settings_Set', GRABS, 9, 0)
@@ -822,7 +842,8 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', GRABS, GRABS_SDI_AMOUNT, 6)
         m.call('Settings_Set', GRABS, GRABS_SDI_DIR, 7)  # Down
         m.call('Settings_Set', GRABS, GRABS_ASDI, 2)  # Towards
-        self.assertEqual(self.grabs(), (63, 0, 1, 13, 1, 1, 1, 0, 1, 0, 1, 0, 2, GRABS_DI_RANDOM, 0, 6, 7, 2))
+        self.assertEqual(self.grabs(), (63, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 2, GRABS_DI_RANDOM, 0, 6, 7, 2, 40, 256))
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), range_word(40, 256))
         self.assertEqual((self.escape(ESCAPE_SAMUS, 5), self.escape(ESCAPE_IC, 1)), ((0, 1, 0, 20, 0), (13,)))
 
     def test_standing_cpu_shares_byte_51_with_the_cpu_costume_and_egg_counter(self):
@@ -898,10 +919,12 @@ class ExtensionTests(unittest.TestCase):
     def test_version_22_migration_keeps_every_byte_and_claims_only_word_80(self):
         m = self.m
         old = self.version_22_record()
-        old[80:84] = b'\xFF' * 4  # Version 22 never owned word 80.
+        old[80:84] = b'\xFF' * 4  # Version 22 never owned word 80,
+        old[88:92] = b'\xFF' * 4  # nor word 88.
         m.cpu.mem_write(EXT, bytes(old))
-        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT), 0)  # Random.
-        expected = bytearray(old); expected[4:6] = bytes((CURRENT, PAYLOAD)); expected[80:84] = bytes(4)
+        self.assertEqual((m.call('Settings_Get', GRABS, GRABS_PERCENT_MIN), m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX)),
+                         (0, 120))  # Random's range.
+        expected = bytearray(old); expected[4:6] = bytes((CURRENT, PAYLOAD)); expected[80:92] = bytes(12)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(expected))
         self.assertEqual(self.word_76_settings(lambda f, i: m.call('Settings_Get', f, i)), (20, 13, 41, 1, 1, 12, 2))
 
@@ -909,42 +932,73 @@ class ExtensionTests(unittest.TestCase):
         m = self.m
         old = self.version_22_record()
         for spare in (bytes(4), b'\xFF' * 4):  # Spare score bytes are not a percent.
-            old[80:84] = spare
+            old[80:84] = old[88:92] = spare
             m.cpu.mem_write(EXT, bytes(old))
             read = lambda field, index: m.call('TMExtension_Read', EXT, field, index)
-            self.assertEqual(read(GRABS, GRABS_PERCENT), 0)
+            self.assertEqual((read(GRABS, GRABS_PERCENT_MIN), read(GRABS, GRABS_PERCENT_MAX)), (0, 120))
             self.assertEqual(self.word_76_settings(read), (20, 13, 41, 1, 1, 12, 2))
             self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
 
-    def test_cpu_percent_reads_random_from_word_80s_zeros_and_its_two_spare_values(self):
+    def percent_range(self, read):
+        return read(GRABS, GRABS_PERCENT_MIN), read(GRABS, GRABS_PERCENT_MAX)
+
+    def test_cpu_percent_range_reads_0_to_120_from_word_88s_zeros_and_ignores_values_past_256(self):
         m = self.m
         m.call('Settings_Set', COSTUME, 0, 1)  # Create the record.
-        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 80, 4), 'little'), 0)
-        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT), 0)
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # 80%
-        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 80, 4), 'little'), 9)
-        for stored in (14, 15):  # No choice: they read as Random, and the rest of word 80 stays.
-            m.cpu.mem_write(EXT + 80, (stored | 0xABCDE0).to_bytes(4, 'little'))
-            self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT), 0)
-            self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 80, 4), 'little'), stored | 0xABCDE0)
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), 0)
+        get = lambda f, i: m.call('Settings_Get', f, i)
+        self.assertEqual(self.percent_range(get), (0, 120))
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 80); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 80)
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), range_word(80, 80))
+        for stored in (257, 511):  # No percent: each reads as its default, and the rest of word 88 stays.
+            word = stored | stored << 9 | 0x2AB << 18
+            m.cpu.mem_write(EXT + 88, word.to_bytes(4, 'little'))
+            self.assertEqual(self.percent_range(get), (0, 120))
+            self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), word)
+
+    def test_version_23_to_25_records_turn_cpu_percent_into_the_range_and_free_its_bits(self):
+        # Random was 0% to 120% in tens; a fixed percent is Min and Max both. 14 and 15 weren't choices.
+        for version, payload, record in ((23, 76, 'version_23_record'), (24, 76, 'version_24_record'),
+                                         (25, 80, 'version_25_record')):
+            for choice, expected in ((0, (0, 120)), (1, (0, 0)), (9, (80, 80)), (13, (120, 120)), (14, (0, 120)),
+                                     (15, (0, 120))):
+                with self.subTest(version=version, choice=choice):
+                    self.setUp()
+                    m = self.m
+                    old = with_old_percent(getattr(self, record)(), choice)
+                    old[4:6] = bytes((version, payload))
+                    old[88:92] = b'\xFF' * 4  # No older record owns word 88.
+                    m.cpu.mem_write(EXT, bytes(old))
+                    read = lambda f, i: m.call('TMExtension_Read', EXT, f, i)
+                    self.assertEqual(self.percent_range(read), expected)
+                    self.assertEqual(read(GRABS, GRABS_OLD_PERCENT), 0)
+                    self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))  # Reading writes nothing.
+                    get = lambda f, i: m.call('Settings_Get', f, i)
+                    self.assertEqual(self.percent_range(get), expected)  # Migrated.
+                    after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+                    self.assertEqual(after[:8], HEADER)
+                    self.assertEqual(int.from_bytes(after[80:84], 'little'),
+                                     int.from_bytes(old[80:84], 'little') & ~15)  # Bits 0-3 are free now.
+                    self.assertEqual(int.from_bytes(after[88:92], 'little'), range_word(*expected))
+                    self.assertEqual(after[16:80], old[16:80])  # (Version 23 also clears word 12's retired bits.)
 
     def test_cpu_movement_shares_word_80_and_reads_random_from_zeros_and_its_spare_value(self):
         m = self.m
         m.call('Settings_Set', COSTUME, 0, 1)  # Create the record.
         self.assertEqual(m.call('Settings_Get', GRABS, GRABS_MOVEMENT), 0)  # Random.
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # Bits 0-3.
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 200)  # Word 88; bits 0-3 are free.
         m.call('Settings_Set', 27, TECH_FOLLOWUP, 4)  # Bits 4-5 (and word 9 bit 14).
         m.call('Settings_Set', 11, 12, 1)  # TM_FLAG_INVINCIBILITY_ENDING: bit 6.
         word = lambda: int.from_bytes(m.cpu.mem_read(EXT + 80, 4), 'little')
         for choice in (1, 2, 0):  # Still Only, Moving Only, Random: stored as themselves.
             m.call('Settings_Set', GRABS, GRABS_MOVEMENT, choice)
-            self.assertEqual(word(), choice << 7 | 1 << 6 | 2 << 4 | 9)
-            self.assertEqual((m.call('Settings_Get', GRABS, GRABS_MOVEMENT), m.call('Settings_Get', GRABS, GRABS_PERCENT),
-                              m.call('Settings_Get', 27, TECH_FOLLOWUP), m.call('Settings_Get', 11, 12)), (choice, 9, 4, 1))
+            self.assertEqual(word(), choice << 7 | 1 << 6 | 2 << 4)
+            self.assertEqual((m.call('Settings_Get', GRABS, GRABS_MOVEMENT), m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX),
+                              m.call('Settings_Get', 27, TECH_FOLLOWUP), m.call('Settings_Get', 11, 12)), (choice, 200, 4, 1))
         m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 2)
         m.cpu.mem_write(EXT + 80, (word() | 3 << 7).to_bytes(4, 'little'))  # 3 isn't a choice: it reads as Random.
         self.assertEqual(m.call('Settings_Get', GRABS, GRABS_MOVEMENT), 0)
-        self.assertEqual((m.call('Settings_Get', GRABS, GRABS_PERCENT), m.call('Settings_Get', 27, TECH_FOLLOWUP)), (9, 4))
+        self.assertEqual((m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX), m.call('Settings_Get', 27, TECH_FOLLOWUP)), (200, 4))
 
     # Target Practice (T10): word 80 bits 10-19, no version bump.
     def test_target_practice_reads_its_defaults_from_word_80s_zeros(self):
@@ -957,7 +1011,7 @@ class ExtensionTests(unittest.TestCase):
 
     def test_target_practice_round_trips_in_word_80_bits_10_to_19_alone(self):
         m = self.m
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # Bits 0-3.
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 200)  # Word 88; bits 0-3 are free.
         m.call('Settings_Set', 27, TECH_FOLLOWUP, 4)  # Bits 4-5.
         m.call('Settings_Set', 11, STOPLIGHT, 1)  # Bit 6.
         m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 2)  # Bits 7-8.
@@ -970,15 +1024,15 @@ class ExtensionTests(unittest.TestCase):
                 m.call('Settings_Set', TARGETS, index, value)
             self.assertEqual(word(), below | best << 10 | free << 18 | shdl << 19)
             self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in range(3)), (best, free, shdl))
-        self.assertEqual((m.call('Settings_Get', GRABS, GRABS_PERCENT), m.call('Settings_Get', 27, TECH_FOLLOWUP),
+        self.assertEqual((m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX), m.call('Settings_Get', 27, TECH_FOLLOWUP),
                           m.call('Settings_Get', 11, STOPLIGHT), m.call('Settings_Get', GRABS, GRABS_MOVEMENT),
-                          m.call('Settings_Get', 11, DEBUG_OFF)), (9, 4, 1, 2, 1))
+                          m.call('Settings_Get', 11, DEBUG_OFF)), (200, 4, 1, 2, 1))
         # Bits 20-28 (the Randall Timer Minimap's 20, All Events' 21-27 and Up-B's
         # Landing Line 28), 30 (Double Jump Height) and 31 (spare) keep what
         # they hold, and the neighbors' writes leave Target Practice alone.
         m.call('Settings_Set', TARGETS, 0, 200); m.call('Settings_Set', TARGETS, 2, 1)
         m.cpu.mem_write(EXT + 80, (word() | 0xDFF00000).to_bytes(4, 'little'))
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 3); m.call('Settings_Set', 11, DEBUG_OFF, 0)
+        m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 1); m.call('Settings_Set', 11, DEBUG_OFF, 0)
         self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in range(4)), (200, 0, 1, 0))
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_DOUBLE_JUMP), 1)  # Bit 30 is its own.
         self.assertEqual(word() >> 20, 0xDFF)
@@ -1085,7 +1139,7 @@ class ExtensionTests(unittest.TestCase):
         12 set, as a record that came up from versions 2-8 can have them."""
         m = self.m
         m.call('Settings_Set', TARGETS, 0, 200); m.call('Settings_Set', TARGETS, 2, 1)
-        m.call('Settings_Set', TARGETS, TARGETS_LINES, 1); m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)
+        m.call('Settings_Set', TARGETS, TARGETS_LINES, 1)
         m.call('Settings_Set', TARGETS, TARGETS_DOUBLE_JUMP, 1)
         # Ledgechase's side, distance, CPU action and entry, all in word 12.
         m.call('Settings_Set', 28, 0, 2); m.call('Settings_Set', 28, 4, 3)
@@ -1094,10 +1148,10 @@ class ExtensionTests(unittest.TestCase):
         old[4:6] = bytes((23, 76))
         old[12:16] = (int.from_bytes(old[12:16], 'little') | RETIRED_LEDGE_BITS).to_bytes(4, 'little')
         old[84:88] = b'\xFF' * 4  # Version 23 never owned word 84.
-        return old
+        return with_old_percent(old)  # 80%.
 
     def word_80_and_12_settings(self, read):
-        return (read(TARGETS, 0), read(TARGETS, 2), read(TARGETS, TARGETS_LINES), read(GRABS, GRABS_PERCENT),
+        return (read(TARGETS, 0), read(TARGETS, 2), read(TARGETS, TARGETS_LINES), self.percent_range(read),
                 read(28, 0), read(28, 4), read(28, 6), read(28, 8), read(TARGETS, TARGETS_DOUBLE_JUMP))
 
     def test_version_23_migration_claims_only_word_12s_retired_bits(self):
@@ -1107,9 +1161,10 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_FULL_HOP), 0)  # Off, not the old bits' 7.
         expected = bytearray(old); expected[4:6] = bytes((CURRENT, PAYLOAD)); expected[84:88] = bytes(4)
         expected[12:16] = (int.from_bytes(old[12:16], 'little') & ~RETIRED_LEDGE_BITS).to_bytes(4, 'little')
+        expected[80] &= 0xF0; expected[88:92] = range_word(80, 80).to_bytes(4, 'little')  # CPU Percent's range.
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(expected))
         self.assertEqual(self.word_80_and_12_settings(lambda f, i: m.call('Settings_Get', f, i)),
-                         (200, 1, 1, 9, 2, 3, 5, 1, 1))
+                         (200, 1, 1, (80, 80), 2, 3, 5, 1, 1))
         self.assertEqual((m.call('Settings_Get', TARGETS, TARGETS_SH_COLOR), m.call('Settings_Get', TARGETS, TARGETS_FH_COLOR),
                           m.call('Settings_Get', TARGETS, TARGETS_POINTERS), m.call('Settings_Get', TARGETS, TARGETS_LOW_LINE)),
                          (ORANGE, TEAL, 1, 0))
@@ -1126,7 +1181,7 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual((read(TARGETS, TARGETS_SH_COLOR), read(TARGETS, TARGETS_FH_COLOR)), (ORANGE, TEAL))
             self.assertEqual(read(TARGETS, TARGETS_POINTERS), 1)  # Word 84's 1s aren't Off,
             self.assertEqual(read(TARGETS, TARGETS_LOW_LINE), 0)  # nor a lowest laser line.
-            self.assertEqual(self.word_80_and_12_settings(read), (200, 1, 1, 9, 2, 3, 5, 1, 1))
+            self.assertEqual(self.word_80_and_12_settings(read), (200, 1, 1, (80, 80), 2, 3, 5, 1, 1))
             self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
 
     def test_fh_multi_lasers_uses_only_word_12_bits_6_to_8(self):
@@ -1282,7 +1337,31 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE))
         old[4:6] = bytes((24, 76))
         old[84:88] = b'\xFF' * 4  # Version 24 never owned word 84.
-        return old
+        return with_old_percent(old)  # 80%.
+
+    def version_25_record(self):
+        """A version 25 record with settings in words 80, 84 and 12, and the spare score slot after it set."""
+        m = self.m
+        self.version_23_record()  # Its settings, in the current record.
+        m.call('Settings_Set', TARGETS, TARGETS_FULL_HOP, 5); m.call('Settings_Set', TARGETS, TARGETS_SH_COLOR, 3)
+        m.call('Settings_Set', GRABS, GRABS_DI, GRABS_DI_RANDOM); m.call('Settings_Set', 31, PS_PATTERN, 2)
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE))
+        old[4:6] = bytes((25, 80))
+        old[88:92] = b'\xFF' * 4  # Version 25 never owned word 88.
+        return with_old_percent(old)  # 80%.
+
+    def test_version_25_migration_keeps_every_byte_and_claims_only_word_88(self):
+        m = self.m
+        old = self.version_25_record()
+        m.cpu.mem_write(EXT, bytes(old))
+        get = lambda f, i: m.call('Settings_Get', f, i)
+        self.assertEqual(self.percent_range(get), (80, 80))
+        expected = bytearray(old); expected[4:6] = bytes((CURRENT, PAYLOAD))
+        expected[80] &= 0xF0; expected[88:92] = range_word(80, 80).to_bytes(4, 'little')
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(expected))  # Word 84 and word 12 stay.
+        self.assertEqual((get(TARGETS, TARGETS_FULL_HOP), get(TARGETS, TARGETS_SH_COLOR), get(GRABS, GRABS_DI),
+                          get(31, PS_PATTERN)), (5, 3, GRABS_DI_RANDOM, 2))
+        self.assertEqual(self.word_80_and_12_settings(get), (200, 1, 1, (80, 80), 2, 3, 5, 1, 1))
 
     def test_version_24_migration_keeps_every_byte_and_claims_only_word_84(self):
         m = self.m
@@ -1292,9 +1371,10 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_POINTERS), 1)
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_LOW_LINE), 0)
         expected = bytearray(old); expected[4:6] = bytes((CURRENT, PAYLOAD)); expected[84:88] = bytes(4)
+        expected[80] &= 0xF0; expected[88:92] = range_word(80, 80).to_bytes(4, 'little')  # CPU Percent's range.
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(expected))  # FH Multi Lasers' bits stay.
         self.assertEqual(self.word_80_and_12_settings(lambda f, i: m.call('Settings_Get', f, i)),
-                         (200, 1, 1, 9, 2, 3, 5, 1, 1))
+                         (200, 1, 1, (80, 80), 2, 3, 5, 1, 1))
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_FULL_HOP), 5)
 
     def test_version_24_records_read_the_default_colors_and_the_rest_without_writing(self):
@@ -1308,7 +1388,7 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual(read(TARGETS, TARGETS_POINTERS), 1)  # nor Target Pointers Off,
             self.assertEqual(read(TARGETS, TARGETS_LOW_LINE), 0)  # nor a lowest laser line.
             self.assertEqual(read(TARGETS, TARGETS_FULL_HOP), 5)
-            self.assertEqual(self.word_80_and_12_settings(read), (200, 1, 1, 9, 2, 3, 5, 1, 1))
+            self.assertEqual(self.word_80_and_12_settings(read), (200, 1, 1, (80, 80), 2, 3, 5, 1, 1))
             self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
         # Migrating zeroes word 84, and a write lands in its bits alone.
         m.call('Settings_Set', TARGETS, TARGETS_FH_COLOR, 0)  # White: 5 past Teal, wrapping.
@@ -1508,7 +1588,7 @@ class ExtensionTests(unittest.TestCase):
     def test_grabercise_trajectory_di_uses_only_word_84_bits_16_17_and_19_with_none_stored_as_0(self):
         m = self.m
         self.version_23_record()  # Settings in words 80 and 12,
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # its own event's in word 80 and 76,
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 80)  # its own event's in words 88 and 76,
         m.call('Settings_Set', GRABS, GRABS_SUCCESS, 1)
         m.call('Settings_Set', TARGETS, TARGETS_LOW_LINE, 11); m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 1)
         word = lambda record: int.from_bytes(record[84:88], 'little')
@@ -1541,18 +1621,19 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT + 84, word(snapshot).to_bytes(4, 'little'))
         # Its neighbors' writes keep it, and they read as they were.
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 0); m.call('Settings_Set', TARGETS, TARGETS_LOW_LINE, 3)
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 2); m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 1)
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 200); m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 1)
         m.call('Settings_Set', GRABS, GRABS_LATE_OSD, 1); m.call('Settings_Set', GRABS, GRABS_SDI_AMOUNT, 3)
         self.assertEqual(m.call('Settings_Get', GRABS, GRABS_DI), 4)
         self.assertEqual((m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_HANDOFF), m.call('Settings_Get', TARGETS, TARGETS_LOW_LINE),
-                          m.call('Settings_Get', GRABS, GRABS_PERCENT), m.call('Settings_Get', GRABS, GRABS_SUCCESS)),
-                         (0, 3, 2, 1))
+                          self.percent_range(lambda f, i: m.call('Settings_Get', f, i)),
+                          m.call('Settings_Get', GRABS, GRABS_SUCCESS)),
+                         (0, 3, (80, 200), 1))
         self.assertEqual(word(bytes(m.cpu.mem_read(EXT, REGION_SIZE))) >> 23, 0xABC >> 3)  # Smash DI Amount changed.
 
     def test_grabercise_smash_di_and_asdi_use_only_word_84_bits_20_to_28_each_0_by_default(self):
         m = self.m
         self.version_23_record()  # Settings in words 80 and 12,
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # its own event's in words 80 and 76,
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 80)  # its own event's in words 88 and 76,
         m.call('Settings_Set', TARGETS, TARGETS_LOW_LINE, 11); m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 1)
         m.call('Settings_Set', GRABS, GRABS_DI, GRABS_DI_RANDOM)  # and the rows under them in word 84,
         m.call('Settings_Set', GRABS, GRABS_LATE_OSD, 0)
@@ -1582,12 +1663,11 @@ class ExtensionTests(unittest.TestCase):
         # The rows under them still read as they were, and the spare bits stay.
         self.assertEqual((m.call('Settings_Get', GRABS, GRABS_DI), m.call('Settings_Get', GRABS, GRABS_LATE_OSD),
                           m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_HANDOFF), m.call('Settings_Get', TARGETS, TARGETS_LOW_LINE),
-                          m.call('Settings_Get', GRABS, GRABS_PERCENT)), (GRABS_DI_RANDOM, 0, 1, 11, 9))
+                          m.call('Settings_Get', GRABS, GRABS_PERCENT_MIN)), (GRABS_DI_RANDOM, 0, 1, 11, 80))
         self.assertEqual(word(bytes(m.cpu.mem_read(EXT, REGION_SIZE))) >> 29, 5)
 
     def test_records_before_version_25_read_the_di_rows_as_their_defaults_without_writing(self):
         m = self.m
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # A percent in word 80, which versions 23 and 24 own.
         # What a version 25 record would read as Natural, 6 Smash DIs Down and ASDI Towards.
         di = (1 << GRABS_DI_SHIFT | 6 << 20 | 7 << 23 | 2 << 26).to_bytes(4, 'little')
         for version, old in ((24, self.version_24_record()), (23, None), (22, self.version_22_record())):
@@ -1705,14 +1785,14 @@ class ExtensionTests(unittest.TestCase):
 
     def test_tech_followup_keeps_spotdodge_punishs_bit_and_takes_word_80_bits_4_and_5(self):
         m = self.m
-        m.call('Settings_Set', GRABS, GRABS_PERCENT, 9)  # Word 80's bits 0-3 are Grabs-ercise's.
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 200)  # Word 88. Word 80's bits 0-3 are free (T11).
         word = lambda offset: int.from_bytes(m.cpu.mem_read(EXT + offset, 4), 'little')
         for value in list(range(6)) + [0]:  # None, Spotdodge, Roll Away, Roll In, Shine, Random.
             m.call('Settings_Set', 27, TECH_FOLLOWUP, value)
             self.assertEqual(m.call('Settings_Get', 27, TECH_FOLLOWUP), value)
             self.assertEqual(word(9) >> 14 & 1, value & 1)  # Spotdodge Punish's bit is the low bit.
-            self.assertEqual(word(80), (value >> 1) << 4 | 9)
-            self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT), 9)
+            self.assertEqual(word(80), (value >> 1) << 4)
+            self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX), 200)
         for value in (6, 7):  # Not choices: ignored.
             m.call('Settings_Set', 27, TECH_FOLLOWUP, value)
             self.assertEqual(m.call('Settings_Get', 27, TECH_FOLLOWUP), 0)
@@ -1721,10 +1801,10 @@ class ExtensionTests(unittest.TestCase):
         word9 = word(9)
         for stored in (6, 7):
             m.cpu.mem_write(EXT + 9, (word9 | (stored & 1) << 14).to_bytes(4, 'little'))
-            m.cpu.mem_write(EXT + 80, ((stored >> 1) << 4 | 9 | 0xABCD00).to_bytes(4, 'little'))
+            m.cpu.mem_write(EXT + 80, ((stored >> 1) << 4 | 0xABCD00).to_bytes(4, 'little'))
             self.assertEqual(m.call('Settings_Get', 27, TECH_FOLLOWUP), 0)
-            self.assertEqual((word(9), word(80)), (word9, 9 | 0xABCD00))
-            self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT), 9)
+            self.assertEqual((word(9), word(80)), (word9, 0xABCD00))
+            self.assertEqual(m.call('Settings_Get', GRABS, GRABS_PERCENT_MAX), 200)
 
     def test_older_records_read_the_followup_from_word_9_alone(self):
         m = self.m
@@ -1744,8 +1824,8 @@ class ExtensionTests(unittest.TestCase):
     def test_version_21_records_read_the_grabercise_defaults_without_writing(self):
         m = self.m
         old = self.version_21_record()
-        for spare in (bytes(8), b'\xFF' * 8):  # Version 21 never owned words 76 and 80.
-            old[76:84] = spare
+        for spare in (bytes(8), b'\xFF' * 8):  # Version 21 never owned words 76 and 80, nor 88.
+            old[76:84] = spare; old[88:92] = spare[:4]
             m.cpu.mem_write(EXT, bytes(old))
             read = lambda index: m.call('TMExtension_Read', EXT, GRABS, index)
             self.assertEqual(tuple(read(i) for i in range(len(GRABS_COUNTS))), GRABS_DEFAULTS)
@@ -2910,7 +2990,7 @@ class ExtensionTests(unittest.TestCase):
     def test_invincibility_stoplight_flag_lives_in_word_80_bit_6(self):
         m = self.m
         m.call('Settings_Set',27,TECH_FOLLOWUP,5)  # Word 80 bits 4-5 and word 9 bit 14.
-        m.call('Settings_Set',GRABS,GRABS_PERCENT,13)  # Word 80 bits 0-3.
+        m.call('Settings_Set',GRABS,GRABS_PERCENT_MAX,200)  # Word 88 (word 80 bits 0-3 are free).
         m.call('Settings_Set',11,BLAST_ZONES,1)
         self.assertEqual(m.call('Settings_Get',11,STOPLIGHT), 0)
         core = m.record()
@@ -2922,7 +3002,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(after[:8], HEADER)  # Still the current version.
         self.assertEqual(m.record(), core)
         self.assertEqual([m.call('Settings_Get',*key) for key in ((11,STOPLIGHT), (27,TECH_FOLLOWUP),
-            (GRABS,GRABS_PERCENT), (11,BLAST_ZONES), (11,10), (11,9))], [1,5,13,1,0,0])
+            (GRABS,GRABS_PERCENT_MAX), (11,BLAST_ZONES), (11,10), (11,9))], [1,5,200,1,0,0])
         m.call('Settings_Set',11,STOPLIGHT,2)  # Out of range is ignored.
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), after)
         m.call('Settings_Set',16,36,0)  # Its logical editor row, as the native hooks write it.
@@ -2950,7 +3030,7 @@ class ExtensionTests(unittest.TestCase):
     def test_debug_menu_flag_lives_in_word_80_bit_9_above_cpu_movement(self):
         m = self.m
         m.call('Settings_Set',GRABS,GRABS_MOVEMENT,2)  # Word 80 bits 7-8, just below it.
-        m.call('Settings_Set',GRABS,GRABS_PERCENT,13)  # Bits 0-3.
+        m.call('Settings_Set',GRABS,GRABS_PERCENT_MAX,200)  # Word 88 (bits 0-3 are free).
         m.call('Settings_Set',11,STOPLIGHT,1)  # Bit 6.
         self.assertEqual(m.call('Settings_Get',11,DEBUG_OFF), 0)
         core = m.record()
@@ -2962,7 +3042,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(after[:8], HEADER)  # Still the current version.
         self.assertEqual(m.record(), core)
         self.assertEqual([m.call('Settings_Get',*key) for key in ((11,DEBUG_OFF), (GRABS,GRABS_MOVEMENT),
-            (GRABS,GRABS_PERCENT), (11,STOPLIGHT))], [1,2,13,1])
+            (GRABS,GRABS_PERCENT_MAX), (11,STOPLIGHT))], [1,2,200,1])
         m.call('Settings_Set',GRABS,GRABS_MOVEMENT,0)  # Its neighbor's writes keep it.
         self.assertEqual(m.call('Settings_Get',11,DEBUG_OFF), 1)
         m.call('Settings_Set',GRABS,GRABS_MOVEMENT,2)

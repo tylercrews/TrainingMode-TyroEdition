@@ -924,6 +924,7 @@ int TestGrabsRow(int row, int key) {
     return -1;
 }
 unsigned TestGrabsRowName(int row) { return (unsigned)Options_Main[row].name; }
+unsigned TestGrabsRowFormat(int row) { return (unsigned)Options_Main[row].format; }
 unsigned TestGrabsRowChoice(int row, int i) { return (unsigned)Options_Main[row].values[i]; }
 int TestGrabsChooseMove(void) { return ChooseMove(); }
 int TestGrabsChooseShield(void) { return ChooseShield(); }
