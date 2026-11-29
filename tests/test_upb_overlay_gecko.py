@@ -25,6 +25,10 @@ _spec.loader.exec_module(numbers)
 FOLDER = numbers.FOLDER
 CODES = {c.key: c for c in numbers.CODES}
 STOP, R13, FIFO, SCRATCH = 0x80004000, 0x804DB6A0, 0xCC008000, 0x80F00000
+# The game's small data base, and the ftCommonData the knockback codes read
+# through r13 (stc_ftcommon, -0x514C): kb_frameDecay at 0x204, meteor_lockout at 0x1C.
+R2, COMMON = 0x804DF9E0, 0x80E80000
+DECAY = struct.unpack('>f', struct.pack('>f', .051))[0]
 GX = {'GX_LINES': 0xA8, 'GX_LINESTRIP': 0xB0, 'GX_POINTS': 0xB8}
 # External stage ID: (left line, right line), live ledges (x, y) from
 # scripts/sweetspot_dj_platforms.py.
@@ -88,13 +92,15 @@ def shapes(slug):
     return found
 
 
-def expected(slug, left, right):
-    """Each ledge's shapes in order: left (points mirrored), then right."""
+def expected(slug, left, right, offset=(0.0, 0.0)):
+    """Each ledge's shapes in order: left (points mirrored), then right, all
+    moved by offset (the knockback ring's, in world space, not mirrored)."""
     drawn = []
     for (x, y), outward in ((left, -1.0), (right, 1.0)):
+        x, y = f32(f32(x) + offset[0]), f32(f32(y) + offset[1])
         for kind, width, count, color, points in shapes(slug):
             drawn.append((kind, width, count,
-                          [(f32(f32(dx * outward) + f32(x)), f32(dy + f32(y)), 0.0, color) for dx, dy in points]))
+                          [(f32(f32(dx * outward) + x), f32(dy + y), 0.0, color) for dx, dy in points]))
     return drawn
 
 
@@ -106,6 +112,9 @@ class Machine:
         self.cpu.reg_write(reg.UC_PPC_REG_MSR, 1 << 13)  # Floating point on.
         self.cpu.reg_write(gpr(1), 0x817F0000)
         self.cpu.reg_write(gpr(13), R13)
+        self.cpu.reg_write(gpr(2), R2)
+        self.w(R13 - 0x514C, COMMON)
+        self.common(DECAY)
         self.allocations, self.gobjs, self.originals = {}, {}, {}
         for i, slug in enumerate(slugs):
             hook, words = code(slug)
@@ -159,9 +168,18 @@ class Machine:
     def named(self, name):
         return [args for called, args in self.calls if called == name]
 
+    def common(self, decay, lockout=40):
+        self.w(COMMON + 0x204, decay, 'f')
+        self.w(COMMON + 0x1C, lockout)
+
+    @staticmethod
+    def data(slot):
+        return 0x80C80000 + slot * 0x3000  # Room for FighterData's 0x2400 bytes.
+
     def add_player(self, slot, kind, userdata=True):
         gobj = 0x80C00000 + slot * 0x100
-        data = 0x80C80000 + slot * 0x1000
+        data = self.data(slot)
+        self.cpu.mem_write(data, bytes(0x2400))  # Standing still, on the ground.
         self.w(gobj + 0x2C, data if userdata else 0)
         self.w(data + 0x4, kind)
         self.players[slot] = (gobj, kind)
@@ -233,8 +251,10 @@ class HookTests(unittest.TestCase):
     def test_hooks_are_distinct_and_outside_the_other_codes(self):
         hooks = [c.hook for c in numbers.CODES]
         self.assertEqual(len(hooks), len(set(hooks)))
-        # Slippi's own, then the Randall Timer Minimap's, Blast Zone, Randall and Double-Jump codes.
-        taken = {0x8016E748, 0x8016E74C, 0x8016E904, 0x8016E750, 0x8016E8C0, 0x8016E8C8, 0x8016E8E0, 0x8016E8E8}
+        # Slippi's own, then the Randall Timer Minimap's, Blast Zone, Randall and Double-Jump codes,
+        # Training Mode's frame counter and the Hop Peak Lines.
+        taken = {0x8016E748, 0x8016E74C, 0x8016E904, 0x8016E750, 0x8016E8C0, 0x8016E8C8, 0x8016E8E0, 0x8016E8E8,
+                 0x8016E744, 0x8016E740, 0x8016E930}
         self.assertFalse(taken & set(hooks))
         self.assertTrue(all(0x8016E730 <= hook < 0x8016E934 for hook in hooks), 'inside StartMelee')
 
@@ -267,6 +287,14 @@ class HookTests(unittest.TestCase):
                 m.cpu.emu_start(hook, hook + 4)
                 self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_CR) >> 28 & 0b1110, flags)
 
+    def test_the_fox_knockback_hook_still_loads_f1(self):
+        # 8016E774 is lfs f1, -22328(r2): the float StartMelee divides by next.
+        m = Machine(('fox-knockback',))
+        m.w(R2 - 22328, 1.25, 'f')
+        m.created = m.gobjs['fox-knockback']
+        m.start_match('fox-knockback')
+        self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR1), 0x3FF4000000000000)  # 1.25
+
     def test_failed_gobj_creation_skips_the_draw_link(self):
         for slug in CODES:
             with self.subTest(slug=slug):
@@ -298,6 +326,8 @@ class DrawTests(unittest.TestCase):
     def test_every_legal_stage_draws_the_shapes_at_both_ledges(self):
         m = self.m
         for slug, character in CODES.items():
+            if character.knockback:
+                continue  # Only with knockback left: KnockbackTests.
             m.players = {}
             m.add_player(1, character.kind)
             for stage, ((left_line, right_line), (x, y)) in STAGES.items():
@@ -465,6 +495,155 @@ class DrawTests(unittest.TestCase):
                 with self.subTest(slug=slug, pass_number=pass_number):
                     m.draw(slug, pass_number)
                     self.assertEqual(m.calls, [])
+
+
+def carry(speed, decays=0, decay=DECAY):
+    """How far knockback of `speed` carries, after `decays` frames take it
+    down first: each frame it loses `decay`, or stops under it."""
+    speed = f32(speed)
+    for _ in range(decays):
+        if speed < decay:
+            return 0.0
+        speed = f32(speed - decay)
+    total = 0.0
+    while speed >= decay:
+        speed = f32(speed - decay)
+        total = f32(total + speed)
+    return total
+
+
+class KnockbackTests(unittest.TestCase):
+    """The Knockback Ring codes: each Fox (or Falco) with knockback left gets
+    the ring and ticks again in dim blue, moved back against how far it will
+    still carry them, as Up-B Sweetspot's UpB_DrawKnockbackRing does."""
+    FALL, DAMAGE_FLY_N, FIREFOX = 29, 88, 354
+    LEDGES = ((-85.5657, 0.0), (85.5657, 0.0))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = Machine()
+        for slug in CODES:
+            cls.m.start_match(slug)
+
+    def setUp(self):
+        self.m.players, self.m.stage, self.m.ledges = {}, 32, self.LEDGES
+        self.m.common(DECAY)
+
+    def fighter(self, slot, kb, slug='fox', state=FALL, air=1, hitstun=0.0, meteor=0, countdown=0, since=255):
+        """A fighter in slot with knockback kb left, in `state`; with hitstun
+        left, the damage state's meteor bytes and frames since up-B was pressed."""
+        m = self.m
+        m.add_player(slot, CODES[slug].kind)
+        data = m.data(slot)
+        m.w(data + 0x10, state)
+        m.w(data + 0x8C, kb[0], 'f')
+        m.w(data + 0x90, kb[1], 'f')
+        m.w(data + 0xE0, air)
+        m.w(data + 0x221C, 0x2 if hitstun else 0, 'B')
+        m.w(data + 0x2340, hitstun, 'f')
+        m.w(data + 0x235A, meteor, 'B')
+        m.w(data + 0x235B, countdown, 'B')
+        m.w(data + 0x686, since, 'B')
+
+    def moved(self, slug, kb, distance):
+        """The code's shapes, moved back `distance` against knockback kb."""
+        size = math.hypot(*kb)
+        return expected(slug, *self.LEDGES, (-distance * kb[0] / size, -distance * kb[1] / size))
+
+    def drawn(self, slug='fox-knockback'):
+        self.m.draw(slug)
+        return self.m.drawn()
+
+    def assertMoved(self, actual, wanted):
+        DrawTests.assertDrawn(self, actual, wanted)
+
+    def test_knocked_straight_down_the_ring_is_higher_by_the_carry(self):
+        for slug, kind in ('fox-knockback', 'fox'), ('falco-knockback', 'falco'):
+            with self.subTest(slug=slug):
+                self.m.players = {}
+                self.fighter(0, (0, -1), kind)
+                batches = self.drawn(slug)
+                self.assertAlmostEqual(carry(1), 9.31, 2)
+                self.assertMoved(batches, self.moved(slug, (0, -1), carry(1)))
+                # The ring's 3 stretches, its 3 bits through the ticks and the ticks, at both ledges.
+                self.assertEqual([batch[:3] for batch in batches[:7]],
+                                 [(0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)])
+                self.assertEqual(len(batches), 14)
+                self.assertTrue(all(v[3] == numbers.DIM_BLUE for batch in batches for v in batch[3]))
+
+    def test_its_the_static_codes_ring_moved(self):
+        self.fighter(0, (0, -1))
+        rings = [batch for batch in expected('fox', *self.LEDGES) if batch[2] not in (2, 4)]  # less the bar and X
+        lift = carry(1)
+        for got, want in zip(self.drawn(), rings):
+            self.assertEqual(got[:3], want[:3])
+            for g, w in zip(got[3], want[3]):
+                self.assertAlmostEqual(g[0], w[0], places=3)
+                self.assertAlmostEqual(g[1], w[1] + lift, places=3)
+
+    def test_it_moves_back_along_the_knockbacks_angle_the_same_way_off_both_ledges(self):
+        self.fighter(0, (0.9, -1.2))  # 1.5 a frame, down and to the right.
+        # Left and up by 0.6 and 0.8 of the carry off both ledges: the move isn't mirrored.
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0.9, -1.2), carry(1.5)))
+
+    def test_the_decay_is_the_games(self):
+        self.m.common(f32(.102))
+        self.fighter(0, (0, -1))
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1), carry(1, decay=f32(.102))))
+
+    def test_in_hitstun_its_where_it_will_be_when_hitstun_ends(self):
+        for hitstun in 10.0, 9.5:  # Acting 10 frames from now, after 9 frames of decay.
+            with self.subTest(hitstun=hitstun):
+                self.fighter(0, (0, -1.5), state=self.DAMAGE_FLY_N, hitstun=hitstun)
+                self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1.5), carry(1.5, 9)))
+
+    def test_a_meteor_that_up_b_can_cancel_draws_none(self):
+        # Up-B cancels it once its countdown is done (here from 5 frames on), if up-B
+        # wasn't pressed in the 40 frames before: 36 frames ago is 40 by then.
+        for countdown, since in (0, 255), (5, 36):
+            with self.subTest(countdown=countdown, since=since):
+                self.fighter(0, (0, -1.5), state=self.DAMAGE_FLY_N, hitstun=20.0, meteor=1,
+                             countdown=countdown, since=since)
+                self.assertEqual(self.drawn(), [])
+        # Pressed 35 frames ago it isn't there yet: until it is, where hitstun ends.
+        self.fighter(0, (0, -1.5), state=self.DAMAGE_FLY_N, hitstun=20.0, meteor=1, countdown=5, since=35)
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1.5), carry(1.5, 19)))
+        # Hitstun ending on the frame it could cancel: no cancel.
+        self.fighter(0, (0, -1.5), state=self.DAMAGE_FLY_N, hitstun=5.0, meteor=1, countdown=5)
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1.5), carry(1.5, 4)))
+        # Out of hitstun the meteor bytes mean nothing.
+        self.fighter(0, (0, -1.5), meteor=1)
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1.5), carry(1.5)))
+
+    def test_nothing_without_a_ring_to_draw(self):
+        for what, kb, kwargs in (('no knockback', (0, 0), {}), ('on the ground', (0, -1), {'air': 0}),
+                                 ('under a unit of carry', (0, -.25), {}),
+                                 ('in Firefox', (0, -1), {'state': self.FIREFOX}),
+                                 ('Falco, for the Fox code', (0, -1), {'slug': 'falco'})):
+            with self.subTest(what):
+                self.m.players = {}
+                self.fighter(0, kb, **kwargs)
+                self.assertEqual(self.drawn(), [])
+                self.assertEqual(self.m.named('Stage_GetExternalID'), [])
+
+    def test_each_fox_gets_its_own_ring(self):
+        # A ditto or doubles: the code can't tell which is you, so each Fox
+        # with knockback left gets one, in slot order.
+        self.fighter(0, (0, -1))
+        self.fighter(1, (0, -2), 'falco')
+        self.fighter(2, (.6, -.8))
+        self.fighter(3, (0, 0))
+        self.assertMoved(self.drawn(), self.moved('fox-knockback', (0, -1), carry(1)) +
+                         self.moved('fox-knockback', (.6, -.8), carry(1)))
+        self.assertEqual(len(self.m.named('Stage_GetLeftOfLineCoordinates')), 1)  # The ledges once.
+
+    def test_other_stages_draw_nothing(self):
+        self.fighter(0, (0, -1))
+        for stage in (0, 4, 22, 255):
+            with self.subTest(stage=stage):
+                self.m.stage = stage
+                self.assertEqual(self.drawn(), [])
+                self.assertEqual(self.m.named('Stage_GetLeftOfLineCoordinates'), [])
 
 
 @unittest.skipUnless((ROOT / "melee.iso").exists(), "needs a vanilla melee.iso at the repo root")

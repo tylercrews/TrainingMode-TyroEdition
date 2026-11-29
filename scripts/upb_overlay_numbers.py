@@ -32,6 +32,10 @@ does:
 - Landing Line codes, for Fox and Falco: an add-on to either code, a pink line
   for the lowest they can up-B from and still land on the stage, for each angle
   up toward it and straight across. See LANDING_ECB.
+- Knockback Ring codes, for Fox and Falco: an add-on to either code, the ring
+  and its ticks again in dim blue, for each of them in the match with knockback
+  left, moved back against how far it will still carry them. The code works
+  the move out live each frame; only the shapes are fixed. See KNOCKBACK_HOOKS.
 - Path up-Bs (Mario, Dr. Mario, Luigi, Marth, Roy, Falcon, Ganondorf, Peach,
   Kirby, Samus): a blue dot where to up-B for the fastest grab, and a line to
   where the slower grab, falling back at the end, starts. Mario, Dr. Mario,
@@ -115,13 +119,27 @@ LANDING_HOOKS = {
     'fox': (0x8016E754, 'addi r3, r3, -17676'),
     'falco': (0x8016E758, 'addi r4, r4, -17484'),
 }
-# Every code: key names its text file, and b0xx or landing says which kind it is.
-Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing')
+# The Knockback Ring codes' hooks. Every unconditional instruction in StartMelee
+# outside its prologue that isn't a branch is taken, but for 8016E774: it loads
+# f1 just after a call, so no float register is live across it. 8016E73C, in
+# the prologue, saves the caller's r31, which the hook keeps. Training Mode's
+# frame counter uses 8016E744 and the Hop Peak Lines 8016E740 and 8016E930.
+KNOCKBACK_HOOKS = {
+    'fox': (0x8016E774, 'lfs f1, -22328(r2)'),
+    'falco': (0x8016E73C, 'stw r31, 28(r1)'),
+}
+# Their up-Bs' action states, first and last: UpB_Info in src/upb_guides.h.
+# Once the up-B has started, where it starts is set, so no knockback ring.
+UPB_STATES = {'fox': (353, 359), 'falco': (353, 359)}
+# Every code: key names its text file, and b0xx, landing or knockback says which kind it is.
+Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing knockback', defaults=(False,))
 CODES = [Code(c[0], *c, False, False) for c in CHARACTERS] + [
     Code(f'{slug}-b0xx', slug, name, kind, dat, *B0XX_HOOKS[slug], ecb, True, False)
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in B0XX_HOOKS] + [
     Code(f'{slug}-landing', slug, name, kind, dat, *LANDING_HOOKS[slug], ecb, False, True)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS]
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS] + [
+    Code(f'{slug}-knockback', slug, name, kind, dat, *KNOCKBACK_HOOKS[slug], ecb, False, False, True)
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in KNOCKBACK_HOOKS]
 
 # Aimed up-Bs. Fox and Falco: travel speed 0x74 for 0x68 frames, slowing by
 # 0x78 a frame from frame 0x70. The rest: (frames, speed per tilt, base
@@ -421,12 +439,21 @@ def landing_shapes(n):
     ]
 
 
-def shapes(slug, n, b0xx=False, landing=False):
+def knockback_shapes(slug, n):
+    """The ring and its ticks, all in dim blue, as UpB_DrawKnockbackRing draws
+    them: the shapes the code moves back against each fighter's knockback."""
+    return [(shape, width, DIM_BLUE, points, f'knockback ring: {comment}')
+            for shape, width, _, points, comment in aimed_shapes(slug, n, False)]
+
+
+def shapes(slug, n, b0xx=False, landing=False, knockback=False):
     """(GX shape, width, color, points, comment), drawn in order: dim first,
     then blue, then white, then the snap's bar and the X. A Landing Line code
-    draws only its line."""
+    draws only its line, and a Knockback Ring code only its ring."""
     if landing:
         return landing_shapes(n)
+    if knockback:
+        return knockback_shapes(slug, n)
     tx, ty = n['target']
     drawn = aimed_shapes(slug, n, b0xx) if 'rings' in n else []
     if 'rings' in n:
@@ -450,7 +477,8 @@ def shapes(slug, n, b0xx=False, landing=False):
 
 
 def title(code):
-    return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing else '')
+    return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing
+                                          else ' Knockback Ring' if code.knockback else '')
 
 
 def asm(code, n):
@@ -458,15 +486,33 @@ def asm(code, n):
     what = ("Sweetspot event's B0XX Angles at both ledges. Written by" if code.b0xx else
             "Sweetspot event's Landing Line at both ledges. Written by" if code.landing else
             "Sweetspot event's targets at both ledges. Written by")
-    lines = [
-        f'    # To be inserted at {code.hook:08x}',
-        f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
-        f'    # While {code.name} is in the match on a legal stage, draws the Up-B',
-        f'    # {what}',
-        '    # scripts/upb_overlay_numbers.py from the ISO; the drawing is shared',
-        '    # in up-b-overlay.inc.',
-        '',
-        f'    .set FIGHTER_KIND, {code.kind}',
+    if code.knockback:
+        lines = [
+            f'    # To be inserted at {code.hook:08x}',
+            f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
+            f'    # On a legal stage, for each {code.name} in the match with knockback left,',
+            "    # draws the Up-B Sweetspot event's knockback ring at both ledges: the",
+            '    # ring again in dim blue, moved back against how far the knockback will',
+            '    # still carry them. Written by scripts/upb_overlay_numbers.py from the',
+            '    # ISO; the drawing is shared in up-b-overlay.inc.',
+            '',
+            f'    .set FIGHTER_KIND, {code.kind}',
+            '    .set KNOCKBACK, 1',
+            '    .set UPB_FIRST, {}'.format(UPB_STATES[code.slug][0]),
+            '    .set UPB_LAST, {}'.format(UPB_STATES[code.slug][1]),
+        ]
+    else:
+        lines = [
+            f'    # To be inserted at {code.hook:08x}',
+            f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
+            f'    # While {code.name} is in the match on a legal stage, draws the Up-B',
+            f'    # {what}',
+            '    # scripts/upb_overlay_numbers.py from the ISO; the drawing is shared',
+            '    # in up-b-overlay.inc.',
+            '',
+            f'    .set FIGHTER_KIND, {code.kind}',
+        ]
+    lines += [
         '',
         '    # Points are (out from the right ledge, up from it); the left ledge',
         '    # mirrors them.',
@@ -486,7 +532,7 @@ def asm(code, n):
         ]
         if 'rings' in n:
             lines.append(f'    # Snap: the top of the box, {snap_h / 2:g} above that.')
-    for shape, width, color, points, comment in shapes(code.slug, n, code.b0xx, code.landing):
+    for shape, width, color, points, comment in shapes(code.slug, n, code.b0xx, code.landing, code.knockback):
         lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}    # {comment}')
         lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
     lines += [
@@ -528,6 +574,8 @@ def main():
             elif code.landing:
                 guide = 'landing line, clearing the ledge by ' + ', '.join(
                     f'{landing_clearance(n["landing"], rise):+.2f} at {rise:g}' for rise in (0, 45, 73.16))
+            elif code.knockback:
+                guide = f'knockback ring {n["rings"][0]:.2f}, moved live'
             elif 'rings' in n:
                 guide = ', '.join(f'{r:.2f}' for r in n['rings']) + ' rings'
             else:

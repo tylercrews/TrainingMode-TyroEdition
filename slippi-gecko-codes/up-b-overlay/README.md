@@ -1,8 +1,8 @@
 # Up-B Overlay (Slippi Gecko codes)
 
-Standalone versions of the line guides from Tyro Edition's **Up-B Sweetspot** event, for vanilla NTSC 1.02 Melee, including Slippi netplay. There is one code for each of the 17 characters the event has a guide for, a **B0XX** code for each of the 7 that aim their up-B, which draws the event's **B0XX Angles** instead, and a **Landing Line** add-on for Fox and Falco. Each draws its character's targets at both ledges on the six legal stages, while that character is in the match (any port). Enable the ones for the characters you play, the regular code or the B0XX one, plus the Landing Line if you want it (it goes with either). All 26 can be on at once, and each stays hidden until its character is in the match, but a character's regular and B0XX codes draw over each other.
+Standalone versions of the line guides from Tyro Edition's **Up-B Sweetspot** event, for vanilla NTSC 1.02 Melee, including Slippi netplay. There is one code for each of the 17 characters the event has a guide for, a **B0XX** code for each of the 7 that aim their up-B, which draws the event's **B0XX Angles** instead, and **Landing Line** and **Knockback Ring** add-ons for Fox and Falco. Each draws its character's targets at both ledges on the six legal stages, while that character is in the match (any port). Enable the ones for the characters you play, the regular code or the B0XX one, plus the add-ons if you want them (they go with either). All 28 can be on at once, and each stays hidden until its character is in the match, but a character's regular and B0XX codes draw over each other.
 
-They only draw: they read the stage's ledges and which characters are playing, and never change game state, so they can't cause a desync. Your opponent doesn't need them.
+They only draw: they read the stage's ledges and which characters are playing (and the Knockback Ring codes, those characters' knockback), and never change game state, so they can't cause a desync. Your opponent doesn't need them.
 
 ## Reading the marks
 
@@ -18,6 +18,12 @@ The aimed up-Bs also get a **white bar** over the X, at the top of the box. The 
 - **Fixed paths** (Mario, Dr. Mario, Luigi, Marth, Roy, Captain Falcon, Ganondorf, Peach, Kirby, Samus): a **blue dot** where to up-B from for the fastest grab, at the top of the up-B, and a line up from it to where it still grabs, more slowly, on the way back down.
   - Mario, Dr. Mario, Marth and Roy also get a **dim dot and line** for holding the stick toward the stage during the up-B.
 - **Landing Line codes** (Fox and Falco, an add-on to either of their codes): a **pink line** for the lowest you can up-B from and still land on the stage, for each angle the stick can aim up toward it, and a pink tick for straight across. From above it, aim just over the ledge and the travel carries you onto the stage without touching its side. Below it, only the ledge is in reach. It doesn't count on what's left of your speed after the travel, or on wallriding up the stage's side, so it's the safe line.
+
+- **Knockback Ring codes** (Fox and Falco, an add-on to either of their codes): the blue ring and its ticks again in **dim blue** while you have knockback left, moved back by how far it will still carry you. Knockback keeps carrying you through Firefox (about 9 units at 1 a frame, 38 at 2), so when you're knocked down, the blue ring is too far: up-B from the dim one instead.
+  - In hitstun, it's where the ring will be when hitstun ends.
+  - In a meteor smash's hitstun it isn't drawn, because an up-B then cancels the knockback.
+  - It's worked out each frame, the way the event does it, and it goes once the up-B starts.
+  - Every Fox in the match with knockback left gets one, so in a ditto, your opponent's shows too when they're hit.
 
 What the event shows on top of this, and these codes leave out: the line out from each ledge, the lines for the angle you're holding and the angle you need, the Held / Need row, and the yellow X where your up-B started.
 
@@ -55,21 +61,28 @@ For the aimed up-Bs, the bar is over the X at the top of the grab box: Fox and F
 | Pichu B0XX | [pichu-b0xx-up-b-overlay.txt](pichu-b0xx-up-b-overlay.txt) | `8016E760` | 5.50 out, 6 down | 46 dots |
 | Fox Landing Line | [fox-landing-up-b-overlay.txt](fox-landing-up-b-overlay.txt) | `8016E754` | (none: add-on) | 81.5 back from crossing the ledge's x 2.2 below it, 0.2 at the steepest |
 | Falco Landing Line | [falco-landing-up-b-overlay.txt](falco-landing-up-b-overlay.txt) | `8016E758` | (none: add-on) | 60.1 back from crossing it 2.5 below, 1.0 at the steepest |
+| Fox Knockback Ring | [fox-knockback-up-b-overlay.txt](fox-knockback-up-b-overlay.txt) | `8016E774` | (none: add-on) | the 81.5 ring and ticks, moved by each Fox's knockback |
+| Falco Knockback Ring | [falco-knockback-up-b-overlay.txt](falco-knockback-up-b-overlay.txt) | `8016E73C` | (none: add-on) | the 60.1 ring and ticks, moved by each Falco's knockback |
 
-There are no codes for Donkey Kong, Bowser, Link, Young Link, Ness, Game & Watch or the Ice Climbers, because the event has no guide for them yet. Yoshi and Jigglypuff don't recover with up-B. The B0XX codes' dot counts are after merging spots under a unit apart: holding B moves Fox's and Falco's angles under half a degree, so they get one dot per angle. Only Fox and Falco have a Landing Line: it needs their travel's ECB, posed at each angle.
+There are no codes for Donkey Kong, Bowser, Link, Young Link, Ness, Game & Watch or the Ice Climbers, because the event has no guide for them yet. Yoshi and Jigglypuff don't recover with up-B. The B0XX codes' dot counts are after merging spots under a unit apart: holding B moves Fox's and Falco's angles under half a degree, so they get one dot per angle. Only Fox and Falco have a Landing Line: it needs their travel's ECB, posed at each angle. Only they have a Knockback Ring. Their 42-frame charge can't drift, and it spends any knockback under about 220 before the travel starts, so the knockback only moves where the travel starts. The teleports' and Quick Attack's startups are shorter, and some of them can drift.
 
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Use the code's first line, without the `$`, as the name (for example `Fox Up-B Overlay (Slippi NTSC 1.02)`, `Fox Up-B Overlay B0XX (Slippi NTSC 1.02)` or `Fox Up-B Overlay Landing Line (Slippi NTSC 1.02)`), and paste the hex lines from its text file into the code field. Save and enable it. The `$` title and `*` description lines are metadata, not hex code. Repeat for each character you want.
+2. Use the code's first line, without the `$`, as the name (for example `Fox Up-B Overlay (Slippi NTSC 1.02)`, `Fox Up-B Overlay B0XX (Slippi NTSC 1.02)`, `Fox Up-B Overlay Landing Line (Slippi NTSC 1.02)` or `Fox Up-B Overlay Knockback Ring (Slippi NTSC 1.02)`), and paste the hex lines from its text file into the code field. Save and enable it. The `$` title and `*` description lines are metadata, not hex code. Repeat for each character you want.
 3. Keep Slippi's standard required codes enabled and restart the game.
 
 On other stages they do nothing. Every code has its own hook, so they run alongside each other and alongside the other codes in this folder's parent: the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), [Actionable Yellow-Green](../actionable/README.md) and the [Invincibility Overlay](../invincibility-overlay/README.md).
 
 ## How it works
 
-- **Hooks:** each code replaces one instruction in StartMelee, which runs once per match, and creates its own GObj with a GX link 5 draw callback. The 26 hooks are unconditional instructions that aren't branches, with no float register live across them: 11 near the end of StartMelee and 15 before it loads the stage, the B0XX codes' 7 (`8016E760` to `8016E7D8`) and the Landing Line codes' 2 (`8016E754` and `8016E758`) earliest. The [Hop Peak Lines](../hop-peak-lines/README.md) codes took the last two, `8016E740` and StartMelee's final `blr` at `8016E930`. Slippi's own codes use `8016E748`, `8016E74C` and `8016E904`, and the [Randall Timer Minimap](../randall-timer-minimap/README.md) `8016E750`, not these. The hook keeps every register the native code might still need, including `r0` and the link register, then runs the instruction it replaced.
-- **Who's playing:** each frame the callback asks the game for each port's active fighter (`Player_GetEntity`, which follows Zelda and Sheik as they transform) and draws only if one of them is its character.
+- **Hooks:** each code replaces one instruction in StartMelee, which runs once per match, and creates its own GObj with a GX link 5 draw callback. The 28 hooks are unconditional instructions that aren't branches, with no float register live across them: 11 near the end of StartMelee and 17 before it loads the stage, the B0XX codes' 7 (`8016E760` to `8016E7D8`), the Landing Line codes' 2 (`8016E754` and `8016E758`) and the Knockback Ring codes' 2 earliest. Fox's, `8016E774`, loads `f1` just after a call, so nothing in a float register is live across it, and the code runs that load at its end. Falco's, `8016E73C`, is in the prologue: it saves the caller's `r31`, which the hook keeps. The [Hop Peak Lines](../hop-peak-lines/README.md) codes took the last two, `8016E740` and StartMelee's final `blr` at `8016E930`. Slippi's own codes use `8016E748`, `8016E74C` and `8016E904`, and the [Randall Timer Minimap](../randall-timer-minimap/README.md) `8016E750`, not these. The hook keeps every register the native code might still need, including `r0` and the link register, then runs the instruction it replaced.
+- **Who's playing:** each frame the callback asks the game for each port's active fighter (`Player_GetEntity`, which follows Zelda and Sheik as they transform) and draws only if one of them is its character. Nothing in the game says which port is you, and the codes don't need to know: the shapes are the same for every Fox, and a Knockback Ring code draws one ring for each Fox with knockback left.
+- **Knockback:** for each of them, every frame, a Knockback Ring code reads:
+  - FighterData's knockback velocity (`0x8C`), whether they're in the air (`0xE0`), the action state (`0x10`), the hitstun flag (`0x221C`) and what's left of it (`0x2340`), the damage state's meteor bytes (`0x235A`, `0x235B`) and the frames since up-B was pressed (`0x686`);
+  - `kb_frameDecay` and the meteor cancel's 40-frame lockout from `ftCommonData`.
+
+  It works out the carry the way `UpB_KnockbackAtUpB` does in the event ([upb_guides.h](../../src/upb_guides.h)). The speed loses `kb_frameDecay` a frame, from the next frame or from the one hitstun ends, and there's none once a meteor's up-B can cancel it. Then the code draws the ring's points moved back by the carry. It draws nothing for under 1 unit, or once the up-B starts. See [the research notes](../../notes/UPB-SWEETSPOT-RESEARCH.md#knockback-t11).
 - **Ledges:** it calls the game's `Stage_GetLeftOfLineCoordinates` and `Stage_GetRightOfLineCoordinates` with the line IDs the Tyro events use. The game walks to the end of the floor and returns the live ledge, already scaled for stages like Battlefield and Yoshi's Story.
 - **Drawing:** each code holds its shapes as a list of points for the right ledge, (out, up), and mirrors them for the left one. Depth testing is off through `HSD_StateSetZMode` (the same way as the Randall Overlay), so nothing hides them. Line widths, dot size and colors are the event's.
 - **Numbers:** [scripts/upb_overlay_numbers.py](../../scripts/upb_overlay_numbers.py) reads them from a vanilla ISO, the same way the event reads the live character data:
@@ -96,11 +109,12 @@ The first rewrites the `.asm` files from the ISO. The second assembles them with
 
 ## Tests
 
-[tests/test_upb_overlay_gecko.py](../../tests/test_upb_overlay_gecko.py) runs all 26 text codes in a PowerPC emulator, installed together the way the Gecko handler installs them. It checks that:
+[tests/test_upb_overlay_gecko.py](../../tests/test_upb_overlay_gecko.py) runs all 28 text codes in a PowerPC emulator, installed together the way the Gecko handler installs them. It checks that:
 
 - Every hook creates its own GObj and then leaves every register as the instruction it replaced would have, compares included.
 - Each legal stage draws the code's shapes at both ledges, mirrored for the left, with Fox's ring, gaps, ticks and bar, Fox's B0XX dots, Fox's and Falco's Landing Lines and Mario also worked out by hand.
 - A code draws nothing until its character is in the match, and nothing on other stages or render passes.
+- The Knockback Ring codes draw the regular code's ring and ticks in dim blue, moved by the carry. That's checked straight down and on an angle, in hitstun (from where it ends), with the game's decay, and with one ring per Fox in slot order. They draw nothing for a meteor an up-B can cancel, on the ground, under a unit, or in Firefox.
 - When `melee.iso` is at the repo root, each hook replaces exactly the instruction the vanilla DOL has there, the `.asm` files match what the ISO gives, and the stick deadzones are vanilla's 0.28.
 
 [tests/test_upbsweetspot.py](../../tests/test_upbsweetspot.py) checks that the event draws the same shapes as the script, gaps, B0XX dots, the quarter around the bar and the Landing Line included.
@@ -115,7 +129,8 @@ python tests/test_upb_overlay_gecko.py -v
 
 - **Untested in Dolphin and on Slippi.** They pass the emulator tests, but haven't been run in the real game yet.
 - **A fixed X.** The event moves the X with your ECB; these use a standing value, which can be a unit off for the widest characters.
-- **No knockback ring.** The rings are right from a standstill. Knockback that's left keeps carrying you through the up-B, so after being knocked down, Fox's and Falco's real ring is higher by about v² / 0.102 for a speed v left (9 units at 1 a frame). The event and Edgeguard's overlays draw that moved ring live, and these don't. See [the research notes](../../notes/UPB-SWEETSPOT-RESEARCH.md#knockback-t11).
+- **The regular rings are for a standstill.** Knockback that's left keeps carrying you through the up-B, so when you're knocked down, Fox's and Falco's real ring is higher by about v² / 0.102 for a speed v left (9 units at 1 a frame). The Knockback Ring add-ons draw that moved ring; the other characters have none. See [the research notes](../../notes/UPB-SWEETSPOT-RESEARCH.md#knockback-t11).
+- **Every Fox's knockback ring.** The code can't tell which port is you, so in a ditto (or doubles) each Fox with knockback left gets one, in the same dim blue.
 - **A posed Landing Line.** Its ECB comes from posing the skeleton, not from the game, and two numbers stand in for every angle's: within 0.3 of Fox's own and 0.6 of Falco's.
 - **B0XX V3 coordinates.** The B0XX codes use the B0XX V3's (HayBox's Melee mode). Older B0XX firmware, or a box with other coordinates, would need its own added to the script.
 - **Vanilla only.** The numbers are fixed, so a mod that changes a character's up-B or ledge grab would need them rebuilt.

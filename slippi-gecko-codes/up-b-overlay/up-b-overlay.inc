@@ -10,6 +10,13 @@
     # right ledge as (out from the ledge, up from it) and mirrored for the left.
     # Depth testing is off (HSD_StateSetZMode keeps HSD's state cache in sync).
     # Visual only: it never writes game state, so it cannot desync.
+    #
+    # A Knockback Ring code also sets KNOCKBACK, UPB_FIRST and UPB_LAST (the
+    # up-B's action states). Instead of drawing once while its character is in
+    # the match, it draws once for each fighter of FIGHTER_KIND with knockback
+    # left, moved back against how far that knockback will still carry them if
+    # they up-B as soon as they can (Carry below, UpB_KnockbackAtUpB in
+    # src/upb_guides.h).
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -84,6 +91,248 @@
     cmpwi r3, 0
     beq StartExit
     bl GetDraw                       # LR = Draw; GetDraw continues to StartExit.
+
+    .ifdef KNOCKBACK
+    .set D_ONE, D_RIGHT              # 1.0
+    .set OFFSET, 0x30                # Draw's frame: the ring's (x, y) offset
+    .set ASID_DAMAGEHI1, 75          # the damage states, where hitstun runs
+    .set ASID_DAMAGEFLYROLL, 91
+    .set KNOCKBACK_FRAMES, 400       # KNOCKBACK_FRAMES_MAX: longer than any knockback lasts
+
+#########################################
+## GX callback: void Draw(GOBJ *, int pass)
+#########################################
+Draw:
+    cmpwi r4, 2
+    bnelr
+    mflr r0
+    stw r0, 0x4(r1)
+    stwu r1, -0x60(r1)
+    stmw r25, 0x44(r1)
+
+    bl DataTable
+    mflr r31
+    lis r26, 0xCC00
+    ori r26, r26, 0x8000             # GX FIFO
+    li r25, 0                        # r25 = this stage's entry, once a ring needs it
+
+    # Each fighter of this kind with knockback left gets its own ring.
+    li r30, 0
+Fighter:
+    mr r3, r30
+    branchl r12, Player_GetEntity
+    cmpwi r3, 0
+    beq NextFighter
+    lwz r3, 0x2C(r3)                 # FighterData
+    cmpwi r3, 0
+    beq NextFighter
+    lwz r4, 0x4(r3)                  # kind
+    lwz r5, D_KIND(r31)
+    cmpw r4, r5
+    bne NextFighter
+    bl Carry
+    cmpwi r3, 0
+    beq NextFighter
+
+    cmpwi r25, 0
+    bne Ledges
+    branchl r12, Stage_GetExternalID
+    addi r25, r31, D_STAGES
+    li r4, STAGE_COUNT
+FindStage:
+    lbz r5, 0x0(r25)
+    cmpw r5, r3
+    beq FoundStage
+    addi r25, r25, 4
+    subic. r4, r4, 1
+    bgt FindStage
+    b DrawExit
+FoundStage:
+    lbz r3, 0x1(r25)
+    addi r4, r1, LEDGES
+    branchl r12, Stage_GetLeftOfLineCoordinates
+    lbz r3, 0x2(r25)
+    addi r4, r1, LEDGES + LEDGE_SIZE
+    branchl r12, Stage_GetRightOfLineCoordinates
+    lfs f0, D_LEFT(r31)
+    stfs f0, LEDGES + LEDGE_OUT(r1)
+    lfs f0, D_RIGHT(r31)
+    stfs f0, LEDGES + LEDGE_SIZE + LEDGE_OUT(r1)
+
+Ledges:
+    addi r29, r1, LEDGES             # r29 = this ledge
+Ledge:
+    addi r28, r31, D_SHAPES          # r28 = this shape
+Shape:
+    lbz r3, 0x0(r28)
+    cmpwi r3, 0
+    beq NextLedge
+    lbz r27, 0x2(r28)                # r27 = points left
+    mr r4, r27
+    lbz r5, 0x1(r28)
+    bl Begin
+    lwz r4, 0x4(r28)                 # color
+    addi r28, r28, 8
+    lfs f0, D_ZERO(r31)
+    lfs f3, 0x0(r29)
+    lfs f6, OFFSET(r1)
+    fadds f3, f3, f6                 # the ledge, moved back against the carry
+    lfs f4, 0x4(r29)
+    lfs f6, OFFSET + 4(r1)
+    fadds f4, f4, f6
+    lfs f5, LEDGE_OUT(r29)
+Point:
+    lfs f1, 0x0(r28)
+    lfs f2, 0x4(r28)
+    fmadds f1, f1, f5, f3            # x + out * outward
+    fadds f2, f2, f4                 # y + up
+    stfs f1, 0(r26)
+    stfs f2, 0(r26)
+    stfs f0, 0(r26)
+    stw r4, 0(r26)
+    addi r28, r28, 8
+    subic. r27, r27, 1
+    bgt Point
+    b Shape
+NextLedge:
+    addi r29, r29, LEDGE_SIZE
+    addi r3, r1, LEDGES + 2 * LEDGE_SIZE
+    cmpw r29, r3
+    blt Ledge
+
+NextFighter:
+    addi r30, r30, 1
+    cmpwi r30, PLAYER_COUNT
+    blt Fighter
+
+DrawExit:
+    lmw r25, 0x44(r1)
+    lwz r0, 0x64(r1)
+    addi r1, r1, 0x60
+    mtlr r0
+    blr
+
+####################################################################
+## Carry(r3 FighterData): r3 = 1, with Draw's OFFSET the ring's move,
+## when the knockback left will still carry them 1 or more if they
+## up-B as soon as they can; else r3 = 0. Leaf: r3-r9, f0-f12.
+## As UpB_KnockbackAtUpB and UpB_DrawKnockbackRing in src/upb_guides.h:
+## - none on the ground, or once the up-B has started;
+## - each frame the speed loses kb_frameDecay, or stops under it
+##   (Fighter_procUpdate), along the knockback's own direction;
+## - in hitstun, it's from the frame hitstun ends, ceil(hitstun) - 1
+##   frames of decay away;
+## - none in a meteor's hitstun once up-B can cancel it: the meteor's
+##   countdown done before hitstun ends, still going down, and up-B not
+##   pressed in the 40 frames (meteor_lockout) before.
+####################################################################
+Carry:
+    lwz r4, 0xE0(r3)                 # in the air
+    cmpwi r4, 0
+    beq NoRing
+    lwz r9, 0x10(r3)                 # r9 = action state
+    cmpwi r9, UPB_FIRST
+    blt NotUpB
+    cmpwi r9, UPB_LAST
+    ble NoRing
+NotUpB:
+    lfs f1, 0x8C(r3)                 # knockback (x, y)
+    lfs f2, 0x90(r3)
+    fmuls f3, f1, f1
+    fmadds f3, f2, f2, f3            # its speed, squared
+    lfs f0, D_ZERO(r31)
+    fcmpu cr0, f3, f0
+    ble NoRing
+    lfs f4, D_ONE(r31)
+    fadds f7, f4, f4                 # 2
+    fmr f12, f3                      # the speed by Newton's method, from max(squared, 1)
+    fcmpu cr0, f12, f4
+    bge SquareRoot
+    fmr f12, f4
+SquareRoot:
+    li r4, 12
+    mtctr r4
+SquareRootStep:
+    fdivs f6, f3, f12
+    fadds f6, f12, f6
+    fdivs f12, f6, f7
+    bdnz SquareRootStep
+    fmr f5, f12                      # f5 = speed left, f12 = speed now
+    lwz r7, -0x514C(r13)             # ftCommonData
+    lfs f8, 0x204(r7)                # kb_frameDecay
+    li r8, 0                         # r8 = frames of decay before the up-B can start
+
+    lbz r4, 0x221C(r3)
+    andi. r4, r4, 0x2                # hitstun
+    beq Sum
+    cmpwi r9, ASID_DAMAGEHI1
+    blt Sum
+    cmpwi r9, ASID_DAMAGEFLYROLL
+    bgt Sum
+    lfs f9, 0x2340(r3)               # hitstun left
+    fmr f10, f4
+CountFrame:                          # every whole frame under it
+    fcmpu cr0, f10, f9
+    bge Counted
+    fadds f10, f10, f4
+    addi r8, r8, 1
+    cmpwi r8, 255
+    blt CountFrame
+Counted:
+    lbz r4, 0x235A(r3)               # a meteor
+    cmpwi r4, 0
+    beq Decay
+    fcmpu cr0, f2, f0                # still taking them down
+    bge Decay
+    lbz r4, 0x235B(r3)               # frames to its first cancel, at least 1
+    cmpwi r4, 1
+    bge HaveCancel
+    li r4, 1
+HaveCancel:
+    cmpw r4, r8                      # hitstun ends first
+    bgt Decay
+    lbz r5, 0x686(r3)                # frames since up-B was pressed, by then
+    add r5, r5, r4
+    addi r5, r5, -1
+    lwz r6, 0x1C(r7)                 # meteor_lockout
+    cmpw r5, r6
+    bge NoRing                       # an up-B then cancels it all
+
+Decay:
+    cmpwi r8, 0
+    beq Sum
+    mtctr r8
+DecayFrame:
+    fcmpu cr0, f5, f8
+    blt NoRing
+    fsubs f5, f5, f8
+    bdnz DecayFrame
+Sum:
+    fmr f11, f0                      # f11 = how far it carries them
+    li r4, KNOCKBACK_FRAMES
+    mtctr r4
+SumFrame:
+    fcmpu cr0, f5, f8
+    blt Summed
+    fsubs f5, f5, f8
+    fadds f11, f11, f5
+    bdnz SumFrame
+Summed:
+    fcmpu cr0, f11, f4               # under 1 (KNOCKBACK_RING_MIN): none
+    blt NoRing
+    fdivs f12, f11, f12
+    fneg f12, f12                    # back against it
+    fmuls f1, f1, f12
+    stfs f1, OFFSET(r1)
+    fmuls f2, f2, f12
+    stfs f2, OFFSET + 4(r1)
+    li r3, 1
+    blr
+NoRing:
+    li r3, 0
+    blr
+
+    .else
 
 #########################################
 ## GX callback: void Draw(GOBJ *, int pass)
@@ -189,6 +438,7 @@ DrawExit:
     addi r1, r1, 0x50
     mtlr r0
     blr
+    .endif
 
 ########################################################
 ## Begin(r3 shape, r4 count, r5 line width and point size):
