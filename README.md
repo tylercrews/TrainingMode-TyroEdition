@@ -89,6 +89,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
 ### T11 (V1.4.1T11) - *2026-11-23*
 
+- **New events**
+    - **Co-op Passing** (Doubles): you and a second player on one team pass the enemy CPU back and forth. It hangs in the air until one of you hits it. It's for practicing passes with a real teammate instead of a CPU.
+        - Its VS team select keeps both humans on one team and the CPU on the other, and shares the Doubles events' saved teams.
+        - Under the match timer: the team's **Passes** this volley (each hit by the player who didn't touch it last), with a session best for each percent mode, then **Team Kills** (a KO before the volley ends is a kill for whoever touched the enemy last) and each player's passes and kills.
+        - Pick the enemy's percent (**Frozen %** or **Rising %**), **Reset If Hitstun Ends** and the distance (all Passing Practice's saved settings), which side the lower port starts on, each player's facing, where the enemy hangs (**Enemy Spot**, **Enemy Height**) and **Friendly Fire** (on by default, as in doubles). Either player's D-pad sets their own side (left/right) and facing (down).
 - **Globals and all events**
     - **Fixed Grid**'s bottom row (row 6) moved down below the stage, level with the percent display, because it covered characters standing on zoomed-out stages like Battlefield and Dream Land. It can overlap a percent a little, but it fits between them when there are two players. Rows 1–5 didn't move.
 - **Event changes**
@@ -107,7 +112,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - It now has a character select for the CPU (Falco or Samus, starting on Falco) and a stage select for the six legal stages. **Change Characters** and **Change Stage** in the pause menu restart without going back through them. Any other stage, which the stage select's Random can pick, restarts on Final Destination, the event's old stage, instead of Battlefield like the other events.
 - **Program changes**
     - Event high scores: the save was full, so every high-score slot was checked for anything that writes it ([the audit](notes/SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written)). Only seven events ever save one: Eggs-ercise, Slalom, Shined Blind, Under Fire, Combo Training, SDI Training and Ledgetech Training. They keep their scores. The other 22 slots were always empty, and they now belong to no event, which frees 88 bytes for settings. Nothing changes on the Event Select Screen.
-    - The save record is now version 26 (92 bytes), and older saves update on their own. The Handoff uses 3 of word 84's spare bits, Grabs-ercise's DI settings and Late Frames OSD 13, and Powershield's Samus Pattern 2. Grabs-ercise's CPU Percent Min and Max take 18 bits in slot 50, Ledgechase's unused high-score slot, and free CPU Percent's old 4. That leaves 20 spare bits in the record, plus 21 free high-score slots (84 bytes) ([the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots)). Grabs-ercise's CPU Mashing takes none, since it's Grab Punish's saved setting, and both events share its code ([src/grab_mash.h](src/grab_mash.h)).
+    - The save record is now version 26 (92 bytes), and older saves update on their own. The Handoff uses 3 of word 84's spare bits, Grabs-ercise's DI settings and Late Frames OSD 13, and Powershield's Samus Pattern 2. Grabs-ercise's CPU Percent Min and Max take 18 bits in slot 50, Ledgechase's unused high-score slot, and free CPU Percent's old 4. Co-op Passing's settings take 10 more there. That leaves 10 spare bits in the record, plus 21 free high-score slots (84 bytes) ([the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots)). Grabs-ercise's CPU Mashing takes none, since it's Grab Punish's saved setting, and both events share its code ([src/grab_mash.h](src/grab_mash.h)).
 
 ### T10 (V1.4.1T10) - *2026-11-08 to 2026-11-23*
 

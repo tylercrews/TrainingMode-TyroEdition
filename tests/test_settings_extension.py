@@ -82,6 +82,14 @@ PASSING_HITSTUN, PASSING_FACING = 3, 6
 # (shift, width) in word 72, in menu order.
 PASSING_FIELDS = ((14, 3), (17, 5), (22, 1), (29, 1), (23, 3), (26, 2), (30, 1))
 PASSING_MASK = 0x3FFF << 14 | 3 << 29
+# Co-op Passing (T11) takes word 88's spare bits 18-27 with no version bump:
+# P1 Side (Left), each player's Facing (Toward), Enemy Spot (Middle), Enemy
+# Height (Low) and Friendly Fire (On), each stored as its distance from its
+# default, so the zeros every migration to 26 left there read as the defaults.
+COOP = 56  # TM_SETTING_COOP_PASSING
+COOP_COUNTS, COOP_DEFAULTS = (3, 2, 2, 5, 4, 2), (0, 0, 0, 2, 0, 1)
+COOP_FIELDS = ((18, 2), (20, 1), (21, 1), (22, 3), (25, 2), (27, 1))  # (shift, width) in word 88, in menu order.
+COOP_MASK = 0x3FF << 18
 UPB_COUNTS, UPB_DEFAULTS = (2, 2, 3, 2, 2), (1, 0, 0, 0, 0)
 # TMUpBSweetspotPreference. Landing Line (T10) was appended, in word 80 bit 28,
 # though the menu lists it third.
@@ -690,6 +698,69 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT + 72, (word | 31 << 17).to_bytes(4, 'little'))  # Percent 21..31 isn't one either.
         self.assertEqual(self.passing()[1], PASSING_DEFAULTS[1])
 
+    def coop(self, read=None):
+        read = read or (lambda f, i: self.m.call('Settings_Get', f, i))
+        return tuple(read(COOP, i) for i in range(len(COOP_COUNTS)))
+
+    def test_coop_passing_menu_reads_its_defaults_without_a_record_and_from_word_88s_zeros(self):
+        m = self.m
+        self.assertEqual(self.coop(), COOP_DEFAULTS)
+        m.call('Settings_Set', COSTUME, 0, 1)  # Create the record.
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little') & COOP_MASK, 0)
+        self.assertEqual(self.coop(), COOP_DEFAULTS)
+        snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        m.call('Settings_Set', COOP, len(COOP_COUNTS), 1)  # Not a row.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
+
+    def test_coop_passing_menu_round_trips_in_word_88_bits_18_to_27_beside_the_percent_range(self):
+        m = self.m
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 256); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 37)
+        m.call('Settings_Set', PASSING, 1, 12)  # Passing Practice's own rows stay in word 72.
+        before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        neighbors = int.from_bytes(before[88:92], 'little')
+        values = list(COOP_DEFAULTS)
+        for index, count in enumerate(COOP_COUNTS):
+            for value in list(range(count)) + [COOP_DEFAULTS[index]]:
+                m.call('Settings_Set', COOP, index, value)
+                values[index] = value
+                self.assertEqual(self.coop(), tuple(values))
+                after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+                self.assertEqual(after[:88], before[:88])
+                word = int.from_bytes(after[88:92], 'little')
+                self.assertEqual(word & ~COOP_MASK, neighbors & ~COOP_MASK)
+                shift, width = COOP_FIELDS[index]
+                default = COOP_DEFAULTS[index]
+                self.assertEqual(word >> shift & ((1 << width) - 1), (value + count - default) % count)
+            snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+            for value in (count, 0xFFFFFFFF):  # Out of range is ignored.
+                m.call('Settings_Set', COOP, index, value)
+                self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
+        self.assertEqual(self.percent_range(lambda f, i: m.call('Settings_Get', f, i)), (256, 37))
+        self.assertEqual(m.call('Settings_Get', PASSING, 1), 12)
+
+    def test_coop_passing_menu_repairs_stored_values_past_its_choices_to_their_defaults(self):
+        m = self.m
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 40)
+        m.call('Settings_Set', COOP, 4, 3)  # Very High: a real choice to keep.
+        m.call('Settings_Set', COOP, 5, 0)  # Friendly Fire Off: one-bit rows are always valid.
+        word = int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little')
+        # Side 3 and Spot 5..7 aren't choices; the rest are kept.
+        damaged = word | 3 << 18 | 7 << 22
+        m.cpu.mem_write(EXT + 88, damaged.to_bytes(4, 'little'))
+        expected = list(COOP_DEFAULTS)
+        expected[4], expected[5] = 3, 0
+        self.assertEqual(self.coop(), tuple(expected))
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), word)  # The defaults' zeros, the rest kept.
+
+    def test_records_before_version_26_read_coop_passings_defaults_without_writing(self):
+        m = self.m
+        old = self.version_25_record()  # Word 88 is all ones: never owned.
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(self.coop(lambda f, i: m.call('TMExtension_Read', EXT, f, i)), COOP_DEFAULTS)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
+        self.assertEqual(self.coop(), COOP_DEFAULTS)  # Migrated: word 88's zeros.
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little') & COOP_MASK, 0)
+
     # Version 22 (T10): word 76, the escape events' menus.
     def version_21_record(self):
         """A version 21 record, with settings in word 72 and the words before it."""
@@ -951,7 +1022,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 80); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 80)
         self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), range_word(80, 80))
         for stored in (257, 511):  # No percent: each reads as its default, and the rest of word 88 stays.
-            word = stored | stored << 9 | 0x2AB << 18
+            word = stored | stored << 9 | 0x1A5 << 18 | 0xA << 28  # Co-op Passing's valid rows, and free bits.
             m.cpu.mem_write(EXT + 88, word.to_bytes(4, 'little'))
             self.assertEqual(self.percent_range(get), (0, 120))
             self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), word)

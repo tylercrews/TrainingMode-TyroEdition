@@ -319,6 +319,20 @@ static unsigned old_percent_range(unsigned choice,unsigned index) {
         return index==TM_GRABS_PERCENT_MIN?0:(TM_GRABS_PERCENT_COUNT-2)*TM_GRABS_PERCENT_STEP;
     return (choice-1)*TM_GRABS_PERCENT_STEP;
 }
+/* Co-op Passing (T11) takes word 88's spare bits 18..27, right above
+ * Grabs-ercise's percent range, with no version bump: every migration to 26
+ * zeroes word 88 before it writes the range. Each row is stored as its
+ * distance from its default, as Passing Practice's are, so those zeros read
+ * as the defaults. Only a version 26 record owns them; a stored value past a
+ * row's choices reads as invalid and is repaired to its default. */
+#define COOP_SHIFT 18
+static const ExtensionPreference coop_preferences[TM_COOP_PREF_COUNT] = {
+    {COOP_SHIFT,2,TM_COOP_SIDE_COUNT,0}, {COOP_SHIFT+2,1,TM_COOP_FACING_COUNT,0}, {COOP_SHIFT+3,1,TM_COOP_FACING_COUNT,0},
+    {COOP_SHIFT+4,3,TM_COOP_SPOT_COUNT,TM_COOP_DEFAULT_SPOT}, {COOP_SHIFT+7,2,TM_COOP_HEIGHT_COUNT,0},
+    {COOP_SHIFT+9,1,TM_COOP_FRIENDLY_FIRE_COUNT,TM_COOP_DEFAULT_FRIENDLY_FIRE},
+};
+typedef char TMExtension_CoopBits[(COOP_SHIFT==GRABS_RANGE_MAX_SHIFT+9 && COOP_SHIFT+10<=32 &&
+    TM_COOP_PREF_COUNT==6 && TM_COOP_SIDE_COUNT<=4 && TM_COOP_SPOT_COUNT<=8 && TM_COOP_HEIGHT_COUNT<=4) ? 1 : -1];
 /* Word 80: free bits 0..3 (CPU Percent's until version 26), the followup's
  * high bits 4..5, the Stoplight's 6, CPU Movement 7..8, Disable Dev Debug
  * Menu 9. */
@@ -588,7 +602,8 @@ static unsigned preference_count(unsigned field) {
         field==TM_SETTING_ESCAPE_IC ? TM_ESC_IC_PREF_COUNT :
         field==TM_SETTING_GRABERCISE ? TM_GRABS_PREF_COUNT :
         field==TM_SETTING_TARGETS ? TM_TARGETS_PREF_COUNT :
-        field==TM_SETTING_EVENT_LIST ? TM_EVENT_LIST_PREF_COUNT : 0;
+        field==TM_SETTING_EVENT_LIST ? TM_EVENT_LIST_PREF_COUNT :
+        field==TM_SETTING_COOP_PASSING ? TM_COOP_PREF_COUNT : 0;
 }
 static const ExtensionPreference *preference(unsigned field,unsigned index) {
     if(field==TM_SETTING_TECHCHASE && index<TM_TECHCHASE_PREF_COUNT) return &tech_preferences[index];
@@ -612,6 +627,7 @@ static const ExtensionPreference *preference(unsigned field,unsigned index) {
     if(field==TM_SETTING_GRABERCISE && index<TM_GRABS_PREF_COUNT && index!=TM_GRABS_PERCENT) return &grabercise_preferences[index];
     if(field==TM_SETTING_TARGETS && index<TM_TARGETS_PREF_COUNT) return &targets_preferences[index];
     if(field==TM_SETTING_EVENT_LIST && index<TM_EVENT_LIST_PREF_COUNT) return &event_list_preferences[index];
+    if(field==TM_SETTING_COOP_PASSING && index<TM_COOP_PREF_COUNT) return &coop_preferences[index];
     return 0;
 }
 static unsigned preference_offset(unsigned field, unsigned index) {
@@ -626,7 +642,7 @@ static unsigned preference_offset(unsigned field, unsigned index) {
     if(IS_TARGETS_WORD_84(field,index) || IS_ESCAPE_IC_HANDOFF(field,index) || IS_GRABS_WORD_84(field,index) ||
         IS_POWERSHIELD_WORD_84(field,index))
         return TARGETS_COLOR_OFFSET;
-    if(IS_GRABS_RANGE(field,index)) return GRABS_RANGE_OFFSET;
+    if(IS_GRABS_RANGE(field,index) || field==TM_SETTING_COOP_PASSING) return GRABS_RANGE_OFFSET;
     if((field==TM_SETTING_GRABERCISE && index==TM_GRABS_MOVEMENT) ||
         field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST) return GRABS_OFFSET;
     if(IS_ESCAPE(field)) return ESCAPES_OFFSET;
@@ -661,7 +677,8 @@ static unsigned preference_value(const uint8_t *r,unsigned field,unsigned index)
     if(field==TM_SETTING_EDGEGUARD && index==TM_EG_PLAYER_POSITION) value=EG_POSITION_READ(value);
     if(field==TM_SETTING_LEDGEGRAB_RESET) value=LEDGEGRAB_RESET_READ(value);
     if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_RELEASE_HITS) value=!value;
-    if(field==TM_SETTING_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index)) value=PASS_READ(p,value);
+    if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
+        value=PASS_READ(p,value);
     unsigned top=top_bit(field,index);
     if(top) value|=((r[top/8]>>(top%8))&1)<<p->width;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
@@ -676,7 +693,8 @@ static void set_preference(uint8_t *r,unsigned field,unsigned index,unsigned val
     if(field==TM_SETTING_LEDGEGRAB_RESET) value=LEDGEGRAB_RESET_STORED(value);
     if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_RELEASE_HITS) value=!value;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
-    if(field==TM_SETTING_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index)) value=PASS_STORED(p,value);
+    if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
+        value=PASS_STORED(p,value);
     unsigned offset=preference_offset(field,index), mask=((1u<<p->width)-1)<<p->shift;
     unsigned bits=(read_bits(r,offset)&~mask)|((value<<p->shift)&mask);
     if(field==TM_SETTING_REVERSAL && index==TM_REV_ATTACK) bits=(bits&~(1u<<20))|((value>>4)<<20);
@@ -853,7 +871,7 @@ int TMExtension_Prepare(uint8_t *r) {
     static const uint8_t fields[]={TM_SETTING_TECHCHASE,TM_SETTING_LEDGECHASE,TM_SETTING_UNDERFIRE,
         TM_SETTING_LOW_LASER,TM_SETTING_POWERSHIELD,TM_SETTING_REVERSAL,TM_SETTING_ATTACK_SHIELD,TM_SETTING_EDGEGUARD,
         TM_SETTING_GRAB_PUNISH,TM_SETTING_UPB_SWEETSPOT,TM_SETTING_EGGS_COUNTER,TM_SETTING_PASSING,
-        TM_SETTING_ESCAPE_SAMUS,TM_SETTING_ESCAPE_IC};
+        TM_SETTING_ESCAPE_SAMUS,TM_SETTING_ESCAPE_IC,TM_SETTING_COOP_PASSING};
     /* Grabs-ercise is left out: every value of each of its rows is valid but
      * Standing CPU's and CPU Movement's 3, Trajectory DI's 5 to 7, ASDI's 7
      * and the percents' 257 to 511, which read as their defaults (see
@@ -944,6 +962,11 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * record reads the range its CPU Percent becomes when it migrates. */
     if(IS_GRABS_RANGE(field,index) && !supported(r))
         return old_percent_range(v23||v24||v25?read_bits(r,GRABS_OFFSET)&OLD_GRABS_PERCENT_MASK:0,index);
+    /* Only a version 26 record owns Co-op Passing's bits in word 88. */
+    if(field==TM_SETTING_COOP_PASSING) {
+        unsigned value=supported(r)?preference_value(r,field,index):p->initial;
+        return value<p->count?value:p->initial;
+    }
     if(IS_ESCAPE(field)) {
         unsigned offset=preference_offset(field,index);
         int owned=supported(r)||(v25 && offset!=GRABS_RANGE_OFFSET)||((v23||v24) && offset!=TARGETS_COLOR_OFFSET)||

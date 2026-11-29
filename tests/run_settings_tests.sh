@@ -22,6 +22,7 @@ esac
     -t MexTK/evFunction.txt -o build/grabpunish-test.dat -i src/grabpunish.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/passing-test.dat -i src/passing.c
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction     -t MexTK/evFunction.txt -o build/cooppassing-test.dat -i src/coop_passing.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/escapesamus-test.dat -i src/escapesamus.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
@@ -68,6 +69,7 @@ python tests/test_eggs.py -v
 python tests/test_edgeguard.py -v
 python tests/test_grabpunish.py -v
 python tests/test_passing.py -v
+python tests/test_coop_passing.py -v
 python tests/test_escapesamus.py -v
 python tests/test_escapeic.py -v
 python tests/test_grabercise.py -v

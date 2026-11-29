@@ -17,7 +17,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
 
     def test_general_seventeenth_entry_preserves_existing_order(self):
         pages = self.functions[0]
-        self.assertEqual([self.word(self.word(pages + page * 4) + 4) for page in range(4)], [8, 17, 11, 2])
+        self.assertEqual([self.word(self.word(pages + page * 4) + 4) for page in range(4)], [8, 17, 11, 3])
         general = self.word(pages + 4)
         events = self.word(general + 8)
         expected = ['Training Lab', 'L-Cancel Training', 'Ledgedash Training',
@@ -29,24 +29,30 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         self.assertEqual(self.text(self.word(descriptor)).strip(), 'Ledgechase Training')
         self.assertEqual(self.text(self.word(descriptor + 8)), 'ledgechase')
 
-    def test_the_doubles_page_has_both_2v1_events_on_the_team_select(self):
+    def test_the_doubles_page_has_its_three_events_on_the_team_select(self):
         pages = self.functions[0]
         doubles = self.word(pages + 3 * 4)
         self.assertEqual(self.text(self.word(doubles)), 'Doubles')
+        self.assertEqual(self.word(doubles + 4), 3)
         events = self.word(doubles + 8)
-        for index, (name, file) in enumerate((('Grab Punish Practice', 'grabpunish'), ('Passing Practice', 'passing'))):
+        for index, (name, file, css) in enumerate((
+                ('Grab Punish Practice', 'grabpunish', 'TM/grabpunishCSS.dat'),
+                ('Passing Practice', 'passing', 'TM/grabpunishCSS.dat'),
+                ('Co-op Passing', 'cooppassing', 'TM/coopCSS.dat'))):
             descriptor = self.word(events + index * 4)
             self.assertEqual(self.text(self.word(descriptor)).strip(), name)
             self.assertEqual(self.text(self.word(descriptor + 8)), file)
             self.assertEqual(self.m.call(self.functions[10], 3, index), 0)  # SLCHRKIND_VS
             self.assertEqual(self.m.call(self.functions[11], 3, index), 1)  # stage select
-            self.assertEqual(self.text(self.m.call(self.functions[15], 3, index)), 'TM/grabpunishCSS.dat')
+            self.assertEqual(self.text(self.m.call(self.functions[15], 3, index)), css)
 
     def test_only_the_team_select_opens_its_doors(self):
         machine, functions = self.m, self.functions
         css, memcard = 0x80497758, self.word(machine.cpu.reg_read(gpr(13)) - 30656)
-        # Grab Punish and Passing Practice (Doubles), then Ledgechase (General Tech).
-        for page, event, kinds in ((3, 0, (0, 1, 1, 3)), (3, 1, (0, 1, 1, 3)), (1, 16, (3, 3, 3, 3))):
+        # Grab Punish and Passing Practice (Doubles) open you and two CPUs, Co-op
+        # Passing you, a second human and a CPU; Ledgechase (General Tech) none.
+        for page, event, kinds in ((3, 0, (0, 1, 1, 3)), (3, 1, (0, 1, 1, 3)), (3, 2, (0, 0, 1, 3)),
+                                   (1, 16, (3, 3, 3, 3))):
             with self.subTest(page=page, event=event):
                 machine.call(functions[28], 2, 0, page)  # TM_SETTING_EVENT_PAGE
                 machine.cpu.mem_write(memcard + 0x535, bytes((event,)))
@@ -163,9 +169,9 @@ class LedgechaseCatalogueTests(unittest.TestCase):
             machine.cpu.mem_write(scroll-4,b'\xA5'*0x84)
             machine.call(0x8024E420,scroll,event)
             self.assertEqual((bytes(machine.cpu.mem_read(scroll,1)), self.word(scroll+4)), (bytes((row,)), 2))
-        # The Doubles page's two events never scroll.
+        # The Doubles page's three events never scroll.
         machine.call(functions[28],2,0,3)
-        for event in (0, 1):
+        for event in (0, 1, 2):
             machine.cpu.mem_write(scroll-4,b'\xA5'*0x84)
             machine.call(0x8024E420,scroll,event)
             self.assertEqual((bytes(machine.cpu.mem_read(scroll,1)), self.word(scroll+4)), (bytes((event,)), 0))

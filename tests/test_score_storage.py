@@ -24,7 +24,7 @@ SCORE_START, SPARE_START, SCORE_END = 0x1A70, 0x1AE0, 0x1B3C
 SPARE_END, SPARE_SIZE = 0x1B3C, 92  # Slots 28..50: the TYEX record since version 26 (T11).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
-PAGE_SIZES = (8, 17, 11, 2)
+PAGE_SIZES = (8, 17, 11, 3)
 SAVE_START, SAVE_SIZE = 0x1868, 0x1790
 STOP = 0x100000
 
@@ -128,7 +128,8 @@ class ScoreStorageAudit(unittest.TestCase):
             counts.append(len(re.findall(r"&\w+", body)))
         # Grab Punish moved from General Tech's end to the Doubles page in T10,
         # and Grabs-ercise, then Target Practice, joined the end of Minigames.
-        self.assertEqual(counts, [8, 17, 11, 2])
+        # Co-op Passing (T11) joined the end of Doubles, which saves no score.
+        self.assertEqual(counts, [8, 17, 11, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)
         self.assertEqual(SCORE_START + 51 * 4, SPARE_END)
         self.assertEqual(SPARE_END, SCORE_END)

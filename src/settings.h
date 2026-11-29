@@ -166,6 +166,7 @@ enum TMSettingsField {
     TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
+    TM_SETTING_COOP_PASSING, /* Co-op Passing's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -318,6 +319,22 @@ enum TMPassingPreference {
 #define TM_PASS_DEFAULT_AERIAL 2 /* Back Air */
 #define TM_PASS_DEFAULT_PERCENT 4 /* 40% */
 #define TM_PASS_DEFAULT_DISTANCE 2 /* Medium */
+/* Co-op Passing (T11): its own menu rows, in row order, in word 88's spare
+ * bits 18-27 (version 26, no bump). Each is stored as its distance from its
+ * default, as Passing Practice's are, so the zeros every migration to 26 left
+ * there read as the defaults. Its Enemy Percent, Percent Mode, Reset If
+ * Hitstun Ends and Distance are Passing Practice's own (TM_SETTING_PASSING). */
+enum TMCoopPassingPreference {
+    TM_COOP_SIDE, TM_COOP_P1_FACING, TM_COOP_P2_FACING, TM_COOP_SPOT, TM_COOP_HEIGHT, TM_COOP_FRIENDLY_FIRE,
+    TM_COOP_PREF_COUNT
+};
+#define TM_COOP_SIDE_COUNT 3 /* The first player's side: Left, Right, Random. */
+#define TM_COOP_FACING_COUNT 2 /* Toward, Away from the other player. */
+#define TM_COOP_SPOT_COUNT 5 /* Where the enemy hangs: Near P1, Toward P1, Middle, Toward P2, Near P2. */
+#define TM_COOP_HEIGHT_COUNT 4 /* Low, Medium, High, Very High. */
+#define TM_COOP_FRIENDLY_FIRE_COUNT 2 /* Off, On. */
+#define TM_COOP_DEFAULT_SPOT 2 /* Middle */
+#define TM_COOP_DEFAULT_FRIENDLY_FIRE 1 /* On, as in a doubles match. */
 /* Escape Samus Up-B and Escape IC Grab (T10): their saved menu rows, in row
  * order, in word 76, which version 22 appends. Each is stored as its distance
  * from its default, as Passing Practice's are, so the word's zeros read as the
@@ -520,7 +537,9 @@ void Settings_CommitPending(void);
  * one isn't on it; 0 (or one not on the list) takes the list's lowest ID. */
 void Settings_Characters(unsigned save, int hmn_mask, int cpu_mask, int cpu_selectable, int cpu_default);
 void Settings_RestoreCharacters(void);
-void Settings_OpenTeamSelect(void);
+/* humans: 1 opens you and two CPUs (your teammate and the enemy), 2 opens you,
+ * a second human and a CPU (Co-op Passing). */
+void Settings_OpenTeamSelect(int humans);
 void Settings_SaveTeamSelect(void);
 void Settings_LoadDoorForms(void);
 void Settings_ApplyDoorForms(void);

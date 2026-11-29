@@ -142,7 +142,7 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
         u32 extra=TMExtension_Read(extension_view(),TM_SETTING_OSD_COLOR_EXTRA,slot);
         return extra?TM_COLOR_LEGACY_COUNT-1+extra:base;
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST)
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_COOP_PASSING)
         return TMExtension_Read(extension_view(),field,index);
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index))
         return !!Settings_Get(TM_SETTING_OSD_COLOR,index);
@@ -187,7 +187,7 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
         extension_set(TM_SETTING_OSD_COLOR_EXTRA,slot,extended?value-TM_COLOR_LEGACY_COUNT+1:0);
         if(extended) value=legacy_color[value-TM_COLOR_LEGACY_COUNT];
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS) {
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_COOP_PASSING) {
         extension_set(field,index,value); return;
     }
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index)) {
@@ -348,7 +348,7 @@ void Settings_RestoreCharacters(void) {
  * simply P1 to P4. */
 #define EVENT_CSS ((VSMinorData *)0x80497758) /* Restore Event CPU.asm's CSS Match Info. */
 #define TEAM_SELECT_SHARED 2 /* The memories every event shares: yours and the CPU's. */
-#define TEAM_SELECT_OPEN 3 /* You and two CPUs, all the event uses. */
+#define TEAM_SELECT_OPEN 3 /* You and two others, all the event uses. */
 #define NO_NAMETAG 120
 static void team_select_doors(int doors[4]) {
     int hmn = EVENT_CSS->snglply_port - 1, slot = 1;
@@ -359,8 +359,10 @@ static void team_select_doors(int doors[4]) {
 /* Runs between the native character restore and the CSS's load, which builds
  * each door from its player, the same as coming back from a VS match. So the
  * pucks, portraits and door animations are all the native ones. P4 stays closed
- * but keeps their character, for grabpunish_css.c to open them with. */
-void Settings_OpenTeamSelect(void) {
+ * but keeps their character, for grabpunish_css.c to open them with. With two
+ * humans (Co-op Passing), the second door, the one the CPU teammate's memory
+ * goes to, is the other human's, and the third is the enemy CPU. */
+void Settings_OpenTeamSelect(int humans) {
     PlayerData *players = EVENT_CSS->vs_data.match_init.playerData;
     int doors[4];
     team_select_doors(doors);
@@ -377,7 +379,7 @@ void Settings_OpenTeamSelect(void) {
         door_zelda[doors[slot]] = saved == CKIND_ZELDA;
         if (player->c_kind == CKIND_SHEIK) player->c_kind = CKIND_ZELDA;
         if (slot) player->nametag = NO_NAMETAG; /* The native restore gives the CPU a stale one. */
-        if (slot < TEAM_SELECT_OPEN) player->p_kind = slot ? PKIND_CPU : PKIND_HMN;
+        if (slot < TEAM_SELECT_OPEN) player->p_kind = slot < humans ? PKIND_HMN : PKIND_CPU;
     }
 }
 /* Start on a team select. A closed door keeps its memory. Your character and the

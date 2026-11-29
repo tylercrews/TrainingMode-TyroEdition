@@ -77,14 +77,14 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(a.text(a.m.call(a.f[4], ALL_EVENTS)), NAME)
         listed = a.events(ALL_EVENTS)
         home = [d for page in range(ALL_EVENTS) for d in a.events(page)]
-        self.assertEqual(len(home), 38)
+        self.assertEqual(len(home), 39)
         # The same descriptors, not copies: each event once.
         self.assertEqual(sorted(listed), sorted(home))
         self.assertEqual(len(set(listed)), len(listed))
         names = [a.name(d) for d in listed]
         self.assertEqual(names, sorted(names, key=str.lower))
         self.assertEqual((names[0], names[-1]), ('Amsah-Tech Training', 'Waveshine SDI'))
-        self.assertEqual(a.m.call(a.f[5], ALL_EVENTS), 37)  # GetPageEventNum: the last event's index.
+        self.assertEqual(a.m.call(a.f[5], ALL_EVENTS), 38)  # GetPageEventNum: the last event's index.
         for index, descriptor in enumerate(listed):
             self.assertEqual(a.m.call(a.f[1], ALL_EVENTS, index), descriptor)  # GetEventDesc
 
@@ -113,7 +113,7 @@ class CatalogueTests(unittest.TestCase):
         memcard = a.word(a.m.cpu.reg_read(gpr(13)) - 30656)
         names = [a.name(d) for d in a.events(ALL_EVENTS)]
         for name, kinds in (('Grab Punish Practice', (0, 1, 1, 3)), ('Passing Practice', (0, 1, 1, 3)),
-                            ('Ledgechase Training', (3, 3, 3, 3))):
+                            ('Co-op Passing', (0, 0, 1, 3)), ('Ledgechase Training', (3, 3, 3, 3))):
             with self.subTest(event=name):
                 a.set(PAGE, 0, ALL_EVENTS)
                 a.m.cpu.mem_write(memcard + 0x535, bytes((names.index(name),)))
@@ -188,17 +188,17 @@ class PageSwitchTests(unittest.TestCase):
     def test_each_list_keeps_its_own_cursor(self):
         # Leaving Minigames' sixth event for All Events, which starts at the top.
         self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 0, (0, 0))
-        # All Events' 31st event, scrolled to the bottom row, back to Minigames' sixth.
-        self.assertShows(self.press(RIGHT, row=8, scroll=22), 0, 5, (5, 0))
-        # And back: 30 tops the window but 29 is the last scroll, so it's row 1.
-        self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 30, (1, 29))
+        # All Events' 32nd event, scrolled to the bottom row, back to Minigames' sixth.
+        self.assertShows(self.press(RIGHT, row=8, scroll=23), 0, 5, (5, 0))
+        # And back: 31 tops the window but 30 is the last scroll, so it's row 1.
+        self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 31, (1, 30))
         # Doubles wasn't the page All Events was entered from: the top.
-        self.assertShows(self.press(LEFT, row=1, scroll=29), 3, 0, (0, 0))
-        self.assertShows(self.press(RIGHT), ALL_EVENTS, 30, (1, 29))
+        self.assertShows(self.press(LEFT, row=1, scroll=30), 3, 0, (0, 0))
+        self.assertShows(self.press(RIGHT), ALL_EVENTS, 31, (1, 30))
         # Nor, now, is Minigames.
-        self.assertShows(self.press(RIGHT, row=1, scroll=29), 0, 0, (0, 0))
+        self.assertShows(self.press(RIGHT, row=1, scroll=30), 0, 0, (0, 0))
         # A cursor short of the last nine tops the window: leave All Events at 12.
-        self.assertShows(self.press(LEFT), ALL_EVENTS, 30, (1, 29))
+        self.assertShows(self.press(LEFT), ALL_EVENTS, 31, (1, 30))
         self.assertShows(self.press(LEFT, row=0, scroll=12), 3, 0, (0, 0))
         self.assertShows(self.press(RIGHT), ALL_EVENTS, 12, (0, 12))
         # The categorized pages still start at the top when you move between them.
@@ -277,14 +277,14 @@ class OpenTests(unittest.TestCase):
     def test_the_screen_opens_where_all_events_was_left(self):
         a = AllEventsMachine()
         a.set(PAGE, 0, ALL_EVENTS)
-        a.set(SELECTION, 0, 30)
+        a.set(SELECTION, 0, 31)
         a.m.install_hook(0x8024E858, 0x80610000)  # Remember Selected Event
         a.m.call(0x8024E858, 0, 0, stop=0x8024E85C)
-        self.assertEqual(a.m.cpu.reg_read(gpr(30)), 30)
+        self.assertEqual(a.m.cpu.reg_read(gpr(30)), 31)
         a.m.install_hook(0x8024E438, 0x80612000)
         a.m.install_hook(0x8024CFFC, 0x80614000)
         cursor = 0x8050A000
-        for event, row, scroll in ((30, 1, 29), (37, 8, 29), (3, 0, 3), (0, 0, 0)):
+        for event, row, scroll in ((31, 1, 30), (38, 8, 30), (3, 0, 3), (0, 0, 0)):
             a.m.call(0x8024E420, cursor, event)
             self.assertEqual((a.m.cpu.mem_read(cursor, 1)[0], a.word(cursor + 4)), (row, scroll))
 

@@ -1,5 +1,6 @@
 #include "events.h"
 #include "stage_points.h"
+#include "passing_common.h"
 
 /* Passing Practice (Doubles page): your CPU teammate passes the enemy CPU to
  * you with an aerial, you hit the enemy back, and your teammate jumps up and
@@ -72,19 +73,7 @@ void Exit(GOBJ *menu);
 enum menu_options { OPT_AERIAL, OPT_PERCENT, OPT_MODE, OPT_HITSTUN, OPT_DISTANCE, OPT_SIDE, OPT_FACING };
 enum aerial { AERIAL_NAIR, AERIAL_FAIR, AERIAL_BAIR, AERIAL_UAIR, AERIAL_DAIR };
 static const char *Values_Aerial[] = {"Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air"};
-enum mode { MODE_FROZEN, MODE_RISING, MODE_COUNT };
-static const char *Values_Mode[] = {"Frozen %", "Rising %"};
-static const char *Values_Percent[] = {
-    "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
-    "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%",
-};
-static const char *Values_OnOff[] = {"Off", "On"};
-static const char *Values_Distance[] = {"Very Close", "Close", "Medium", "Far", "Very Far"};
-static const float Distances[] = {20, 30, 42, 55, 70};
-enum side { SIDE_LEFT, SIDE_RIGHT, SIDE_RANDOM };
-static const char *Values_Side[] = {"Left", "Right", "Random"};
-enum facing { FACING_TOWARD, FACING_AWAY };
-static const char *Values_Facing[] = {"Toward", "Away"};
+// The other rows' values are in passing_common.h, shared with Co-op Passing.
 
 /* Before the first measurement, where each aerial is guessed to hit: in front
  * of and above your teammate's feet, at scale 1, this many frames in. */
@@ -227,15 +216,6 @@ static void LoadSettings(void) {
 static int hmn_ply = -1, mate_ply = -1, enemy_ply = -1;
 static bool roles_found;
 
-static GOBJ *Body(int ply, int ms) {
-    GOBJ *leader = Fighter_GetGObj(ply);
-    if (!ms) return leader;
-    // Zelda and Sheik's second GOBJ is a sleeping form; only Nana follows along.
-    if (!leader || !((FighterData *)leader->userdata)->flags.has_follower) return 0;
-    return Fighter_GetSubcharGObj(ply, ms);
-}
-static FighterData *Data(int ply) { return Fighter_GetGObj(ply)->userdata; }
-
 static void FindRoles(void) {
     roles_found = true;
     hmn_ply = mate_ply = enemy_ply = -1;
@@ -254,20 +234,8 @@ static void FindRoles(void) {
 }
 static bool RolesReady(void) { return hmn_ply >= 0 && mate_ply >= 0 && enemy_ply >= 0; }
 
-static void SetPercent(int ply, float percent) {
-    for (int ms = 0; ms < 2; ms++) {
-        GOBJ *fighter = Body(ply, ms);
-        if (!fighter) continue;
-        FighterData *ft = fighter->userdata;
-        ft->dmg.percent = percent;
-        // Pending damage to add, not a copy of the percent.
-        ft->dmg.percent_temp = 0;
-    }
-    Fighter_SetHUDDamage(ply, percent);
-}
 static float BasePercent(void) { return Options_Main[OPT_PERCENT].val * 10; }
 
-static float Sign(float x) { return x < 0 ? -1 : 1; }
 static float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int Ceil(float x) {
     int whole = (int)x;
@@ -330,93 +298,8 @@ static void ChooseLayout(void) {
     layout.floor = layout.you.Y < layout.mate.Y ? layout.you.Y : layout.mate.Y;
 }
 
-static void PlaceAt(GOBJ *fighter, Vec3 ground, int line, int facing) {
-    if (!fighter) return;
-    FighterData *ft = fighter->userdata;
-    GroundAt(fighter, ground, line);
-    ft->facing_direction = ft->facing_direction_prev = facing;
-    Fighter_EnterWait(fighter);
-    Fighter_UpdateCameraBox(fighter);
-}
-// The fighter, and Nana a little behind Popo.
-static void PlacePlayer(int ply, Vec3 ground, int line, int facing) {
-    PlaceAt(Body(ply, 0), ground, line, facing);
-    ground.X -= facing * 6;
-    Vec3 behind;
-    int behind_line;
-    GroundPoint(ground.X, &behind, &behind_line);
-    PlaceAt(Body(ply, 1), behind, behind_line, facing);
-}
-// A CPU's Nana sits out: only Popo passes, and only Popo is passed around.
-static void BenchFollower(int ply) {
-    GOBJ *nana = Body(ply, 1);
-    if (!nana) return;
-    FighterData *ft = nana->userdata;
-    if (ft->state_id != ASID_SLEEP) Fighter_EnterSleep(nana, 1);
-    ft->phys.pos.X = 999.f;
-    ft->phys.pos.Y = -999.f;
-}
-
-/* Where a fighter's body is: the middle of its hurtboxes, from its feet. */
-static Vec2 BodyOffset(FighterData *ft) {
-    float x = 0, y = 0;
-    int count = 0;
-    for (int i = 0; i < ft->hurt_num && i < 15; i++) {
-        FtHurt *hurt = &ft->hurtbox[i];
-        x += (hurt->hurt1_pos.X + hurt->hurt2_pos.X) * .5f;
-        y += (hurt->hurt1_pos.Y + hurt->hurt2_pos.Y) * .5f;
-        count++;
-    }
-    Vec2 standing = {0, 8 * ft->scale.Y};
-    if (!count) return standing;
-    Vec2 offset = {x / count - ft->phys.pos.X, y / count - ft->phys.pos.Y};
-    // Right after it's moved, the hurtboxes are still where it was.
-    if (fabs(offset.X) > 15 * ft->scale.Y || offset.Y < -10 * ft->scale.Y || offset.Y > 25 * ft->scale.Y)
-        return standing;
-    return offset;
-}
-
-// The floating enemy -------------------------------------------------------
-
-/* While it waits to be served, the enemy is held in Fall, as Low Laser Puff
- * Practice holds Puff: its own physics callback pins it, and a no-op
- * collision callback keeps it from landing. Any hit replaces both. */
-static Vec3 float_spot;   // Feet.
-static void HoldEnemy(GOBJ *fighter) {
-    FighterData *ft = fighter->userdata;
-    ft->phys.pos = float_spot;
-    ClearVelocity(ft);
-}
-static void HoldEnemyCollision(GOBJ *fighter) { }
-static bool Floating(FighterData *ft) { return ft->cb.Phys == HoldEnemy; }
-
-static void FloatEnemy(Vec3 feet) {
-    GOBJ *fighter = Body(enemy_ply, 0);
-    FighterData *ft = fighter->userdata;
-    float_spot = feet;
-    ft->phys.pos = feet;
-    ClearVelocity(ft);
-    ft->facing_direction = ft->facing_direction_prev = -layout.facing;
-    Fighter_SetAirborne(ft);
-    ActionStateChange(0, 1, -1, fighter, ASID_FALL, 0, 0);
-    ft->cb.Anim = 0;
-    ft->cb.IASA = 0;
-    ft->cb.Phys = HoldEnemy;
-    ft->cb.Coll = HoldEnemyCollision;
-    ft->cpu.ai = 15;
-    Fighter_ZeroCPUInputs(ft);
-    ft->hurt.kind_game = ft->hurt.kind_script = 0;
-    ft->hurt.intang_frames.ledge = ft->hurt.intang_frames.respawn = 0;
-    Fighter_SetAllHurtboxState(fighter, 0);
-    UpdatePosition(fighter);
-    Fighter_UpdateCameraBox(fighter);
-}
-// Puts the enemy's body, not its feet, at a spot.
-static void MoveFloat(Vec2 body) {
-    FighterData *ft = Data(enemy_ply);
-    Vec2 offset = BodyOffset(ft);
-    float_spot = (Vec3){body.X - offset.X, body.Y - offset.Y, 0};
-}
+/* Placing everyone, the floating enemy (FloatEnemy, MoveFloat) and its escape
+ * (CanAct, EnemyInputs) are in passing_common.h, shared with Co-op Passing. */
 
 // The volley ---------------------------------------------------------------
 
@@ -476,29 +359,13 @@ static void TrackHits(FighterData *enemy) {
     volley.enemy_pct = percent;
 }
 
-static bool OnLedge(FighterData *ft) { return ft->state_id >= ASID_CLIFFCATCH && ft->state_id <= ASID_CLIFFJUMPQUICK2; }
-
 /* Reset If Hitstun Ends: the frame the enemy can act in the air again, it
  * double jumps away from whichever of you is nearer, and the volley is over. */
-static struct escape { int dir, at; } escape;
-static bool CanAct(FighterData *enemy) {
-    return enemy->phys.air_state && !enemy->flags.hitstun && !enemy->flags.freeze && !Floating(enemy);
-}
 static void Escape(FighterData *enemy, FighterData *hmn, FighterData *mate) {
     float from_you = enemy->phys.pos.X - hmn->phys.pos.X, from_mate = enemy->phys.pos.X - mate->phys.pos.X;
     escape.dir = Sign(fabs(from_you) < fabs(from_mate) ? from_you : from_mate);
     escape.at = frame;
     EndVolley();
-}
-/* The enemy never acts on its own: no DI, no tech, no jump out of tumble. An
- * escape holds the stick away, and presses X on its first frame, which the
- * enemy's own input proc reads later this frame. */
-static void EnemyInputs(FighterData *enemy) {
-    enemy->cpu.ai = 15;
-    Fighter_ZeroCPUInputs(enemy);
-    if (!escape.dir) return;
-    enemy->cpu.lstickX = escape.dir > 0 ? 127 : -128;
-    if (frame == escape.at) enemy->cpu.held = PAD_BUTTON_X;
 }
 
 // Your teammate's aerial and jumps ------------------------------------------
@@ -801,7 +668,7 @@ static void MeasureAerial(FighterData *mate) {
     if (control.serving && index == measured.first && !measured.serve_known) {
         measured.serve_known = true;
         measured.serve_hit = (Vec2){(hit->pos.X - layout.mate.X) * layout.facing, hit->pos.Y - layout.mate.Y};
-        if (phase == PHASE_SERVE && Floating(Data(enemy_ply))) MoveFloat((Vec2){hit->pos.X, hit->pos.Y});
+        if (phase == PHASE_SERVE && Floating(Data(enemy_ply))) MoveFloat(enemy_ply, (Vec2){hit->pos.X, hit->pos.Y});
     }
 }
 
@@ -1173,12 +1040,6 @@ static void TeammateThink(FighterData *hmn, FighterData *mate, FighterData *enem
 
 // The HUD --------------------------------------------------------------------
 
-static GXColor White = {0xff, 0xff, 0xff, 0xff};
-static GXColor Cyan = {0x00, 0xff, 0xff, 0xff};
-static GXColor Red = {0xff, 0x28, 0x28, 0xff};
-static GXColor Gold = {0xff, 0xe1, 0x41, 0xff};
-static GXColor Outline = {0x00, 0x00, 0x00, 0xff};
-
 /* Under the match timer: its digits end 74 down the 640x480 screen, and the
  * count's start about 9.6 into its line at this size, so they clear it by 5.
  * A black outline of four, then the colored text on top, as in Ledgegrab
@@ -1255,14 +1116,6 @@ static void AfterHits(GOBJ *gobj) {
     MeasureAerial(Data(mate_ply));
 }
 
-#define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
-/* The savestate rewinds the fighter's buttons to none held, so the D-pad press
- * that restarted would look new again next frame. */
-static void KeepDPadHeld(FighterData *ft) {
-    int dpad = PadGetEngine(ft->pad_index)->held & DPAD_BUTTONS;
-    ft->input.held |= dpad;
-    ft->input.x664 |= dpad;
-}
 /* From the pad, not ft->input, which a restart rewinds. */
 static void ReadDPad(FighterData *hmn) {
     int down = PadGetEngine(hmn->pad_index)->down;
@@ -1298,8 +1151,8 @@ static void Reset(void) {
     phase_timer = 0;
     ResetControl();
     Vec2 spot = ServeSpot(mate);
-    FloatEnemy((Vec3){spot.X, spot.Y, 0});
-    MoveFloat(spot);
+    FloatEnemy(enemy_ply, (Vec3){spot.X, spot.Y, 0}, -layout.facing);
+    MoveFloat(enemy_ply, spot);
     Match_CorrectCamera();
     KeepDPadHeld(hmn);
 }
@@ -1333,7 +1186,7 @@ void Event_Think(GOBJ *gobj) {
     }
     GatherFloors();
     // Hold the floating enemy's body on its spot as its pose changes.
-    if (phase == PHASE_SERVE && Floating(enemy) && !control.serving) MoveFloat(ServeSpot(mate));
+    if (phase == PHASE_SERVE && Floating(enemy) && !control.serving) MoveFloat(enemy_ply, ServeSpot(mate));
     TrackHits(enemy);
     control.frozen_now = mate->flags.freeze;
 
@@ -1353,7 +1206,7 @@ void Event_Think(GOBJ *gobj) {
         Reset();
         return;
     }
-    EnemyInputs(enemy);
+    EnemyInputs(enemy, frame);
     TeammateThink(hmn, mate, enemy);
 }
 

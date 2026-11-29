@@ -288,6 +288,28 @@ EventDesc Passing = {
     .callbackPriority = 3,
     .matchData = &Passing_MatchData,
 };
+/* Co-op Passing (Doubles, T11): you and a second human on one team, the enemy
+ * CPU on another. Its CSS keeps the humans together (TM/coopCSS.dat), and
+ * TwoVsOne_PrepareMatch makes the match the same way, sharing the Doubles
+ * events' saved teams. */
+EventDesc CoopPassing = {
+    .tyro_edited = true,
+    .eventName = "Co-op Passing\n",
+    .eventDescription = "Pass the enemy back and forth with a friend,\nand count your passes and kills together!",
+    .eventFile = "cooppassing",
+    .jumpTableIndex = -1,
+    .eventCSSFile = "TM/coopCSS.dat",
+    .CSSType = SLCHRKIND_VS,
+    .allowed_characters = { .hmn = -1, .cpu = -1 },
+    .playerKind = -1,
+    .cpuKind = -1,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3,
+    .matchData = &Passing_MatchData,
+};
 
 // Float Cancel Training
 static EventMatchData FloatCancel_MatchData = {
@@ -1039,10 +1061,12 @@ static EventPage CharacterSpecific_Page = {
     .events = CharacterSpecific_Events,
 };
 
-// Page 4 Events: you, a CPU teammate and a CPU enemy, from the VS team select.
+// Page 4 Events: you and a teammate (a CPU, or a second human for Co-op
+// Passing) against a CPU enemy, from the VS team select.
 static EventDesc *Doubles_Events[] = {
     &GrabPunish,
     &Passing,
+    &CoopPassing,
 };
 static EventPage Doubles_Page = {
     .name = "Doubles",
@@ -1056,6 +1080,7 @@ static EventPage Doubles_Page = {
 static EventDesc *AllEvents_Events[] = {
     &AmsahTech,
     &AttackOnShield,
+    &CoopPassing,
     &Combo,
     &Edgeguard,
     &Eggs,
@@ -1118,7 +1143,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
     countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 11 &&
-    countof(Doubles_Events) == 2) ? 1 : -1];
+    countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events entry to where it sits on its own page. The caller has
  * checked page and event. */
 static void Events_Home(unsigned *page, unsigned *event) {
@@ -2260,8 +2285,10 @@ static int TeamCostume(int c_kind, int team) {
  * team match of you, a teammate CPU and an enemy CPU. The CPU on your team is
  * the teammate (their CSS keeps that to one), or else the first CPU; the next
  * CPU is the enemy, on another team. Anyone else sits out. Everyone wears
- * their team's costume. Both events share the saved teams. */
-static void TwoVsOne_PrepareMatch(MatchInit *match) {
+ * their team's costume. All three events share the saved teams. Co-op Passing
+ * (human_partner) is the same with the next human as your teammate: the first
+ * CPU is the enemy. */
+static void TwoVsOne_PrepareMatch(MatchInit *match, bool human_partner) {
     PlayerData *players = match->playerData;
     int hmn = -1, mate = -1, enemy = -1;
     for (int i = 0; i < 4; i++)
@@ -2272,11 +2299,13 @@ static void TwoVsOne_PrepareMatch(MatchInit *match) {
     int was_teams = match->is_teams;
     int team = was_teams ? players[hmn].team : TEAMKIND_RED;
     if (team > TEAMKIND_GREEN) team = TEAMKIND_RED;
-    for (int i = 0; i < 6 && was_teams && mate < 0; i++)
+    for (int i = hmn + 1; i < 6 && human_partner && mate < 0; i++)
+        if (players[i].p_kind == PKIND_HMN) mate = i;
+    for (int i = 0; i < 6 && was_teams && !human_partner && mate < 0; i++)
         if (players[i].p_kind == PKIND_CPU && players[i].team == team) mate = i;
     for (int i = 0; i < 6; i++) {
         if (players[i].p_kind != PKIND_CPU || i == mate) continue;
-        if (mate < 0) mate = i;
+        if (mate < 0 && !human_partner) mate = i;
         else if (enemy < 0) enemy = i;
     }
 
@@ -2297,7 +2326,7 @@ static void TwoVsOne_PrepareMatch(MatchInit *match) {
     match->is_teams = 1;
     match->hudPos = count;
 
-    // The next time, grabpunish_css.c starts from these teams.
+    // The next time, grabpunish_css.c and coop_passing_css.c start from these teams.
     Settings_Set(TM_SETTING_GRAB_PUNISH, TM_GP_YOUR_TEAM, team);
     if (enemy >= 0)
         Settings_Set(TM_SETTING_GRAB_PUNISH, TM_GP_ENEMY_TEAM, players[enemy].team);
@@ -2438,8 +2467,8 @@ void EventInit(int page, int eventID, MatchInit *matchData)
         matchData->hudPos = hudPos;
     }
 
-    if (event == &GrabPunish || event == &Passing)
-        TwoVsOne_PrepareMatch(matchData);
+    if (event == &GrabPunish || event == &Passing || event == &CoopPassing)
+        TwoVsOne_PrepareMatch(matchData, event == &CoopPassing);
 
     // set to enter fall on match start
     for (int i = 0; i < 6; i++)
@@ -3876,7 +3905,7 @@ int Settings_EventCharacters(unsigned step) {
     int team_select = desc->CSSType == SLCHRKIND_VS;
     switch (step) {
     case TM_CHARACTERS_OPEN:
-        if (team_select) Settings_OpenTeamSelect();
+        if (team_select) Settings_OpenTeamSelect(desc == &CoopPassing ? 2 : 1);
         break;
     case TM_CHARACTERS_CSS_LOADED:
         FormToggle_Start(desc);

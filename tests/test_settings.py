@@ -1158,15 +1158,25 @@ class CharacterPreferenceTests(unittest.TestCase):
         m=self.m
         m.call('Settings_Set',self.GP,self.P3,16+1);m.call('Settings_Set',self.GP,self.P4,15+1)  # Samus and Puff.
         self.native_css(m,0,1,20,9)  # Falco and Marth, from the shared memory.
-        m.call('Settings_OpenTeamSelect')
+        m.call('Settings_OpenTeamSelect',1)
         self.assertEqual([self.door(m,i) for i in range(4)],[(20,0),(9,1),(16,1),(15,3)])
         self.assertEqual(bytes(m.cpu.mem_read(self.PLAYERS+46,1)),b'\x78')  # No stale tag on the CPU.
         self.assertEqual(self.door(m,4),(self.NONE,3))  # The sixth-player slots stay out of it.
 
+    def test_co_op_passings_team_select_opens_you_a_second_human_and_a_cpu(self):
+        m=self.m
+        m.call('Settings_Set',self.GP,self.P3,16+1);m.call('Settings_Set',self.GP,self.P4,15+1)
+        for hmn,doors in ((0,[(20,0),(9,0),(16,1),(15,3)]),(1,[(9,0),(20,0),(16,1),(15,3)])):
+            with self.subTest(port=hmn+1):
+                # The second human's door has the CPU teammate's memory, and the enemy P3's.
+                self.native_css(m,hmn,0 if hmn else 1,20,9)
+                m.call('Settings_OpenTeamSelect',2)
+                self.assertEqual([self.door(m,i) for i in range(4)],doors)
+
     def test_a_team_select_on_a_fresh_save_starts_everyone_as_fox(self):
         m=self.m
         self.native_css(m,0,1)
-        m.call('Settings_OpenTeamSelect')
+        m.call('Settings_OpenTeamSelect',1)
         self.assertEqual([self.door(m,i) for i in range(4)],[(2,0),(2,1),(2,1),(2,3)])
 
     def test_a_team_select_keeps_you_on_your_own_port(self):
@@ -1175,13 +1185,13 @@ class CharacterPreferenceTests(unittest.TestCase):
         for hmn,doors in ((1,[(9,1),(20,0),(16,1),(15,3)]),(2,[(9,1),(16,1),(20,0),(15,3)]),(3,[(9,1),(16,1),(15,3),(20,0)])):
             with self.subTest(port=hmn+1):
                 self.native_css(m,hmn,0,20,9)
-                m.call('Settings_OpenTeamSelect')
+                m.call('Settings_OpenTeamSelect',1)
                 self.assertEqual([self.door(m,i) for i in range(4)],doors)
 
     def test_a_team_select_shows_a_saved_sheik_as_zelda(self):
         m=self.m
         self.native_css(m,0,1,19)
-        m.call('Settings_OpenTeamSelect')
+        m.call('Settings_OpenTeamSelect',1)
         self.assertEqual(self.door(m,0),(18,0))
 
     def test_starting_a_team_select_remembers_all_four_doors_across_a_reload(self):
@@ -1195,7 +1205,7 @@ class CharacterPreferenceTests(unittest.TestCase):
         fresh.call('Settings_Characters',0,-1,-1,0,0)
         self.assertEqual(bytes(fresh.cpu.mem_read(backup+104,1))+bytes(fresh.cpu.mem_read(backup+140,1)),bytes((20,9)))
         self.native_css(fresh,0,1,20,9)
-        fresh.call('Settings_OpenTeamSelect')
+        fresh.call('Settings_OpenTeamSelect',1)
         self.assertEqual([self.door(fresh,i) for i in range(4)],[(20,0),(9,1),(16,1),(15,3)])
 
     def test_a_closed_or_empty_door_keeps_its_memory(self):
@@ -1296,7 +1306,7 @@ class CharacterPreferenceTests(unittest.TestCase):
         self.assertEqual((m.call('Settings_Get',self.GP,self.P3),m.call('Settings_Get',self.GP,self.P4)),
                          (self.ZELDA+1,self.SHEIK+1))
         self.native_css(m,0,1,self.ZELDA,self.ZELDA)
-        m.call('Settings_OpenTeamSelect')
+        m.call('Settings_OpenTeamSelect',1)
         self.assertEqual([self.door(m,i)[0] for i in range(4)],[self.ZELDA]*4)  # All the icon the CSS has.
         self.assertEqual([self.door_zelda(m,i) for i in range(4)],[0,0,1,0])
 
@@ -3675,6 +3685,23 @@ class PassingSaveTests(EventMenuSaveTests, unittest.TestCase):
     natives = EventMenuSaveTests.natives + ('Text_CreateCanvas', 'Text_CreateText', 'Text_AddSubtext',
                                             'Text_SetColor', 'Text_SetScale', 'GObj_AddProc', 'memset')
     returns_null = ('Text_CreateText',)  # No HUD, as before a match has its text canvases.
+
+
+class CoopPassingSaveTests(EventMenuSaveTests, unittest.TestCase):
+    """Co-op Passing's first four rows are Passing Practice's own (field 48,
+    TMPassingPreference 1-4), and the rest its own field's."""
+    dat_path = ROOT / 'build/cooppassing-test.dat'
+    field = 56  # TM_SETTING_COOP_PASSING
+    saved = (('Enemy Percent', 21, 4), ('Percent Mode', 2, 0), ('Reset If Hitstun Ends', 2, 0), ('Distance', 5, 2),
+             ('P1 Side', 3, 0), ('P1 Facing', 2, 0), ('P2 Facing', 2, 0), ('Enemy Spot', 5, 2),
+             ('Enemy Height', 4, 0), ('Friendly Fire', 2, 1))
+    natives = EventMenuSaveTests.natives + ('Text_CreateCanvas', 'Text_CreateText', 'Text_AddSubtext',
+                                            'Text_SetColor', 'Text_SetScale', 'memset')
+    returns_null = ('Text_CreateText',)  # No HUD, as before a match has its text canvases.
+
+    def saved_values(self):
+        get = lambda field, index: self.m.call('Settings_Get', field, index)
+        return [get(48, i) for i in (1, 2, 3, 4)] + [get(self.field, i) for i in range(6)]
 
 
 class EscapeSamusSaveTests(EventMenuSaveTests, unittest.TestCase):

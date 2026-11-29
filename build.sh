@@ -126,12 +126,14 @@ queue_mex_build "evFunction" "build/ledgechase.dat" "src/ledgechase.c"
 queue_mex_build "evFunction" "build/slalom.dat" "src/slalom.c" "dats/wavedash.dat"
 queue_mex_build "evFunction" "build/grabpunish.dat" "src/grabpunish.c"
 queue_mex_build "evFunction" "build/passing.dat" "src/passing.c"
+queue_mex_build "evFunction" "build/cooppassing.dat" "src/coop_passing.c"
 queue_mex_build "evFunction" "build/ledgegrab.dat" "src/ledgegrab.c"
 queue_mex_build "evFunction" "build/escapesamus.dat" "src/escapesamus.c"
 queue_mex_build "evFunction" "build/escapeic.dat" "src/escapeic.c src/action_cues.c"
 queue_mex_build "evFunction" "build/grabercise.dat" "src/grabercise.c"
 queue_mex_build "evFunction" "build/targets.dat" "src/targets.c"
 queue_mex_build "cssFunction" "build/grabpunishCSS.dat" "src/grabpunish_css.c"
+queue_mex_build "cssFunction" "build/coopCSS.dat" "src/coop_passing_css.c"
 
 # wait for compilation to finish
 build_failed=false
@@ -180,12 +182,12 @@ ${gc_fst} fs "${tyro_output_iso}" \
     insert TM/ledgechase.dat build/ledgechase.dat \
     insert TM/slalom.dat build/slalom.dat \
     insert TM/grabpunish.dat build/grabpunish.dat \
-    insert TM/passing.dat build/passing.dat \
+    insert TM/passing.dat build/passing.dat     insert TM/cooppassing.dat build/cooppassing.dat \
     insert TM/escapesamus.dat build/escapesamus.dat \
     insert TM/escapeic.dat build/escapeic.dat \
     insert TM/grabercise.dat build/grabercise.dat \
     insert TM/targets.dat build/targets.dat \
-    insert TM/grabpunishCSS.dat build/grabpunishCSS.dat     insert TM/ledgegrab.dat build/ledgegrab.dat \
+    insert TM/grabpunishCSS.dat build/grabpunishCSS.dat     insert TM/coopCSS.dat build/coopCSS.dat     insert TM/ledgegrab.dat build/ledgegrab.dat \
     insert codes.gct build/codes.gct \
     insert Start.dol build/Start.dol \
     insert opening.bnr build/opening.bnr
