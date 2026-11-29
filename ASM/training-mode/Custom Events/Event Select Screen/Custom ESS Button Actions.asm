@@ -134,12 +134,24 @@ NotInHelp:
 
 CheckToSwitchPage:
     # Holding Z, D-pad left and right pick the highlighted event's name color
-    # instead of turning the page. The combined pad's low words are its raw
-    # buttons: held at 0x4, and the menu's repeat of them at 0x24, so holding
-    # the D-pad keeps stepping.
+    # instead of turning the page, and the description box names the color
+    # (Display Custom Event Descriptions.asm). The combined pad's low words are
+    # its raw buttons: held at 0x4, and the menu's repeat of them at 0x24, so
+    # holding the D-pad keeps stepping.
     load r3, 0x80479cf0         # combined pad
-    lwz r4, 0x4(r3)             # held
-    andi. r0, r4, 0x10          # Z
+    lwz r23, 0x4(r3)            # held
+    rlwinm r23, r23, 28, 31, 31 # Z
+    # r22 is 1 when Z changed since this last looked, which redraws the
+    # description. Help and the L/R menus skip this, so a change made while
+    # they're open shows once they close.
+    bl ColorHint_Z
+    .long 0                     # Z, the last time this looked
+ColorHint_Z:
+    mflr r4
+    lwz r22, 0(r4)
+    stw r23, 0(r4)
+    xor r22, r22, r23
+    cmpwi r23, 0
     beq CheckToSwitchPage_Turn
     lwz r4, 0x24(r3)            # repeated
     li r25, -1
@@ -148,7 +160,7 @@ CheckToSwitchPage:
     li r25, 1
     andi. r0, r4, 0x2           # D-pad right
     bne RecolorEvent
-    b exit
+    b RedrawColorHint
 
 CheckToSwitchPage_Turn:
     li r3, 4
@@ -161,6 +173,19 @@ CheckToSwitchPage_Turn:
     li r5, 1
     rlwinm. r0, r3, 0, 24, 24
     bne SwitchPage
+
+RedrawColorHint:
+    # Z went down or up: the box changes between the highlighted event's
+    # description and its name color. A page switch or a recolor redraws it
+    # on its own.
+    cmpwi r22, 0
+    beq exit
+    lwz r3, -0x4A40(r13)
+    lwz r4, 0x2C(r3)
+    lbz r5, 0(r4)               # row
+    lwz r4, 4(r4)               # scroll
+    add r4, r4, r5
+    branchl r12, 0x8024d7e0
     b exit
 
 OpenFDD:
@@ -430,10 +455,14 @@ RecolorEvent:
     add r3, r3, r25
     andi. r3, r3, 15
     SettingsToggle 24, 3, SettingsField_EventColor
-    # Redraw the row, which takes the new color.
+    # Redraw the row, which takes the new color, and the description box,
+    # which names it.
     mr r3, r26
     mr r4, r24
     branchl r12, 0x8024d15c
+    lwz r3, -0x4A40(r13)
+    mr r4, r24
+    branchl r12, 0x8024d7e0
     li r3, 2
     branchl r12, SFX_MenuCommonSound
     b exit

@@ -1220,6 +1220,19 @@ u32 Events_NameColor(unsigned page, unsigned event) {
     if (desc->tyro_edited) return 0x00FFFFFF;
     return desc->eventFile ? 0 : 0xB4B4B4FF;
 }
+/* What the Event Select Screen's description box shows while Z is held
+ * (GetEventDescription): the event's name color, by the name the OSD colors
+ * use, and how to change it. NULL for an event with no color slot. */
+static char *Events_ColorHint(unsigned page, unsigned event) {
+    static const char *const names[TM_EVENT_COLOR_COUNT] = { TM_OSD_COLOR_NAMES };
+    static char hint[80];
+    int slot = Events_ColorSlot(page, event);
+    if (slot < 0) return 0;
+    unsigned color = Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
+    sprintf(hint, "Name color: %s\nPress left or right on the D-pad to change it.",
+            color == TM_EVENT_COLOR_DEFAULT || color >= TM_EVENT_COLOR_COUNT ? "Default" : names[color]);
+    return hint;
+}
 
 ////////////////////////
 /// Static Variables ///
@@ -3738,10 +3751,13 @@ char *GetEventName(int page, int event)
     EventDesc *desc = GetEventDesc(page, event);
     return desc->eventName;
 }
-char *GetEventDescription(int page, int event)
+/* show_color: Z is held on the Event Select Screen, so the description box
+ * names the event's color instead (Display Custom Event Descriptions.asm). */
+char *GetEventDescription(int page, int event, int show_color)
 {
     EventDesc *desc = GetEventDesc(page, event);
-    return desc->eventDescription;
+    char *hint = show_color ? Events_ColorHint(page, event) : 0;
+    return hint ? hint : desc->eventDescription;
 }
 char *GetPageName(int page)
 {

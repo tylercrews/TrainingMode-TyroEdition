@@ -7,6 +7,7 @@ that tests/run_settings_tests.sh builds, against build/Start.dol. The native
 routines the page switch calls to draw are stubbed, and the stubs record what
 they're asked to draw.
 """
+import re
 import struct
 import unittest
 from test_score_storage import NativeMachine, gpr
@@ -415,7 +416,8 @@ class NameHookTests(unittest.TestCase):
 
 class RecolorTests(unittest.TestCase):
     """Custom ESS Button Actions.asm: holding Z, D-pad left and right pick the
-    highlighted event's name color instead of turning the page."""
+    highlighted event's name color instead of turning the page, and the
+    description box (redrawn by 'description') names the color."""
     setUp = PageSwitchTests.setUp
     stub = PageSwitchTests.stub
 
@@ -427,16 +429,17 @@ class RecolorTests(unittest.TestCase):
         cpu.mem_write(COMBINED_PAD + 0x24, struct.pack('>I', repeated))
         self.pressed, self.calls = stick, []
         self.a.m.call(0x8024D92C, stop=0x8024D930, count=5000000)
-        return [(name, r3, r4) if name == 'row' else (name, r3) for name, r3, r4, _ in self.calls]
+        return [(name, r3) if name == 'sfx' else (name, r3, r4) for name, r3, r4, _ in self.calls if name != 'input']
 
     def color(self, event):
         return self.a.get(EVENT_COLOR, event)
 
     def test_z_and_the_d_pad_step_through_the_sixteen_choices_both_ways(self):
+        recolored = [('row', 2, 2), ('description', ESS, 2), ('sfx', 2)]
         for step in range(1, 17):
-            self.assertEqual(self.frame(Z, DPAD_RIGHT, row=2), [('row', 2, 2), ('sfx', 2)])
+            self.assertEqual(self.frame(Z, DPAD_RIGHT, row=2), recolored)
             self.assertEqual(self.color(2), step % 16)
-        self.assertEqual(self.frame(Z, DPAD_LEFT, row=2), [('row', 2, 2), ('sfx', 2)])
+        self.assertEqual(self.frame(Z, DPAD_LEFT, row=2), recolored)
         self.assertEqual(self.color(2), 15)  # Left of Default is Lavender.
         self.assertEqual([self.color(i) for i in range(8)], [0, 0, 15, 0, 0, 0, 0, 0])
         self.assertEqual(self.a.get(PAGE), 0)  # Still Minigames.
@@ -444,23 +447,111 @@ class RecolorTests(unittest.TestCase):
     def test_the_highlighted_event_on_a_scrolled_page_is_the_one_colored(self):
         a = self.a
         a.set(PAGE, 0, ALL_EVENTS)
-        self.assertEqual(self.frame(Z, DPAD_RIGHT, row=3, scroll=10), [('row', 3, 13), ('sfx', 2)])
+        self.assertEqual(self.frame(Z, DPAD_RIGHT, row=3, scroll=10),
+                         [('row', 3, 13), ('description', ESS, 13), ('sfx', 2)])
         descriptor = a.events(ALL_EVENTS)[13]
         page, event = a.home(descriptor)
         a.set(PAGE, 0, page)
         self.assertEqual(self.color(event), 1)
         self.assertEqual(a.get(EVENT_COLOR_SLOT, COLOR_SLOT_NAMES.index(a.name(descriptor))), 1)
 
-    def test_z_alone_or_with_the_stick_does_nothing(self):
+    def test_z_alone_or_with_the_stick_only_swaps_the_description(self):
+        shown = [('description', ESS, 14)]
+        self.assertEqual(self.frame(0, row=4, scroll=10), [])
+        self.assertEqual(self.frame(Z, row=4, scroll=10), shown)  # Pressed: the color.
         for repeated, stick in ((0, 0), (0, LEFT), (0, RIGHT), (0x100, 0)):  # 0x100 is A.
-            self.assertEqual(self.frame(Z, repeated, stick=stick, row=4), [])
-        self.assertEqual((self.a.get(PAGE), self.color(4)), (0, 0))
+            self.assertEqual(self.frame(Z, repeated, stick=stick, row=4, scroll=10), [])
+        self.assertEqual(self.frame(0, row=4, scroll=10), shown)  # Released: the description again.
+        self.assertEqual(self.frame(0, row=4, scroll=10), [])
+        self.assertEqual((self.a.get(PAGE), self.color(14)), (0, 0))
+
+    def test_a_change_while_help_is_open_shows_once_it_closes(self):
+        cpu = self.a.m.cpu
+        self.assertEqual(self.frame(Z, row=1), [('description', ESS, 1)])
+        # The help screen's GObj: the three words StoreHelpGObjPtr's bl skips, then mflr r29.
+        hook = 0x80620000
+        body = bytes(cpu.mem_read(hook, 0x2000))
+        shape = re.compile(re.escape(struct.pack('>I', 0x48000011)) + b'.{12}' + re.escape(struct.pack('>I', 0x7FA802A6)), re.S)
+        found = [match.start() for match in shape.finditer(body)]
+        self.assertEqual(len(found), 1)
+        help_data = hook + found[0] + 4
+        cpu.mem_write(help_data, struct.pack('>IIB', 0x80700000, 0x80700100, 0))
+        cpu.mem_write(COMBINED_PAD + 0x8, bytes(24))  # Nothing pressed or let go, so it stays open.
+        self.assertEqual(self.frame(0, row=1), [])  # Released under help: not redrawn yet.
+        cpu.mem_write(help_data, bytes(8))
+        self.assertEqual(self.frame(0, row=1), [('description', ESS, 1)])
 
     def test_the_d_pad_without_z_still_turns_the_page(self):
         screen = self.frame(0, DPAD_LEFT, stick=LEFT, row=1)
         self.assertEqual(len([call for call in screen if call[0] == 'row']), 9)
+        self.assertEqual(len([call for call in screen if call[0] == 'description']), 1)
         self.assertEqual(self.a.get(PAGE), ALL_EVENTS)
         self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+
+
+class DescriptionHookTests(unittest.TestCase):
+    """Display Custom Event Descriptions.asm, at 8024d80c: holding Z, the
+    description box names the highlighted event's name color (GetEventDescription)."""
+    TEXT, ALLOCATION, BUFFER = 0x80608000, 0x80608100, 0x80608200
+    HOW = '\nPress left or right on the D-pad to change it.'
+    NAMES = ('Default', 'White', 'Red', 'Green', 'Blue', 'Yellow', 'Cyan', 'Magenta', 'Orange', 'Pink',
+             'Purple', 'Teal', 'Lime', 'Gold', 'Sky Blue', 'Lavender')
+
+    def setUp(self):
+        a = self.a = AllEventsMachine()
+        a.m.install_hook(0x8024D80C, 0x80620000)
+        stubs = {0x803A6754: 'create', 0x803A67EC: 'convert'}  # Text_CreateTextStruct, ASCII->MenuText
+        for address, name in stubs.items():
+            a.m.cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
+            a.m.cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
+
+    def stub(self, uc, address, size, name):
+        if name == 'create':
+            uc.reg_write(gpr(3), self.TEXT)
+        else:
+            self.shown.append(self.a.text(uc.reg_read(gpr(4))))
+            uc.reg_write(gpr(3), 0)  # Its menu text's length.
+
+    def describe(self, held, row=0, scroll=0):
+        """The text the box is given for the highlighted event, holding held."""
+        cpu = self.a.m.cpu
+        cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
+        cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
+        # The new text's allocation, with room for the box's header.
+        cpu.mem_write(self.TEXT + 0x5C, struct.pack('>I', self.BUFFER))
+        cpu.mem_write(self.TEXT + 0x64, struct.pack('>I', self.ALLOCATION))
+        cpu.mem_write(self.ALLOCATION, struct.pack('>III', self.BUFFER, self.BUFFER, 0x1000))
+        cpu.reg_write(gpr(31), CURSOR)  # The screen's data: row at 0, scroll at 4.
+        self.shown = []
+        self.a.m.call(0x8024D80C, stop=0x8024D84C, count=2000000)
+        self.assertEqual(len(self.shown), 1)
+        return self.shown[0]
+
+    def description(self, page, event):
+        return self.a.text(self.a.word(self.a.events(page)[event] + 4))
+
+    def test_holding_z_names_the_highlighted_event_s_color(self):
+        a = self.a
+        a.set(PAGE, 0, ALL_EVENTS)
+        slalom = [a.name(d) for d in a.events(ALL_EVENTS)].index('Slalom')
+        row, scroll = slalom - min(slalom, 30), min(slalom, 30)
+        self.assertEqual(self.describe(0, row, scroll), self.description(ALL_EVENTS, slalom))
+        self.assertEqual(self.describe(0x100, row, scroll), self.description(ALL_EVENTS, slalom))  # A isn't Z.
+        self.assertEqual(self.describe(Z, row, scroll), 'Name color: Default' + self.HOW)
+        a.set(EVENT_COLOR, slalom, 11)
+        self.assertEqual(self.describe(Z | 0x100, row, scroll), 'Name color: Teal' + self.HOW)
+        a.set(PAGE, 0, 0)  # And on its own page, the same color.
+        self.assertEqual(self.describe(Z, 1), 'Name color: Teal' + self.HOW)
+        self.assertEqual(self.describe(Z, 0), 'Name color: Default' + self.HOW)  # Eggs-ercise.
+        self.assertEqual(self.describe(0, 0), self.description(0, 0))
+
+    def test_every_color_has_its_name(self):
+        a = self.a
+        for value, name in enumerate(self.NAMES):
+            a.set(EVENT_COLOR, 2, value)
+            hint = a.text(a.m.call(a.f[3], 0, 2, 1))  # GetEventDescription(page, event, show_color)
+            self.assertEqual(hint, f'Name color: {name}' + self.HOW)
+        self.assertEqual(a.text(a.m.call(a.f[3], 0, 2, 0)), self.description(0, 2))
 
 
 class OpenTests(unittest.TestCase):

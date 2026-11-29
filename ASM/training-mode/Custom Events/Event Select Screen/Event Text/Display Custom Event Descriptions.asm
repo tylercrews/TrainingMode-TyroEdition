@@ -10,6 +10,11 @@
     lbz r3, 0x0(r31)
     lwz r4, 0x4(r31)
     add r4, r3, r4
+    # Holding Z, the box names the event's name color instead, which Z and
+    # D-pad left/right change (Custom ESS Button Actions.asm).
+    load r5, 0x80479cf0         # combined pad
+    lwz r5, 0x4(r5)             # held
+    rlwinm r5, r5, 28, 31, 31   # Z
     # Get page number
     lwz r3, MemcardData(r13)
     SettingsRead SettingsField_Page, 3
