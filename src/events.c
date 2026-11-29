@@ -253,7 +253,7 @@ EventDesc GrabPunish = {
     .matchData = &GrabPunish_MatchData,
 };
 
-// Passing Practice (Doubles)
+// Passing Practice CPU Partner (Doubles)
 static EventMatchData Passing_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
     .matchType = MATCH_MATCHTYPE_TIME,
@@ -272,7 +272,7 @@ static EventMatchData Passing_MatchData = {
  * and characters. */
 EventDesc Passing = {
     .tyro_edited = true,
-    .eventName = "Passing Practice\n",
+    .eventName = "Passing Practice CPU Partner\n",
     .eventDescription = "Your teammate passes the enemy to you. Hit it\nback and see how long you can keep it up!",
     .eventFile = "passing",
     .jumpTableIndex = -1,
@@ -288,13 +288,13 @@ EventDesc Passing = {
     .callbackPriority = 3,
     .matchData = &Passing_MatchData,
 };
-/* Co-op Passing (Doubles, T11): you and a second human on one team, the enemy
+/* Passing Practice Co-op (Doubles, T11): you and a second human on one team, the enemy
  * CPU on another. Its CSS keeps the humans together (TM/coopCSS.dat), and
  * TwoVsOne_PrepareMatch makes the match the same way, sharing the Doubles
  * events' saved teams. */
 EventDesc CoopPassing = {
     .tyro_edited = true,
-    .eventName = "Co-op Passing\n",
+    .eventName = "Passing Practice Co-op\n",
     .eventDescription = "Pass the enemy back and forth with a friend,\nand count your passes and kills together!",
     .eventFile = "cooppassing",
     .jumpTableIndex = -1,
@@ -1061,8 +1061,8 @@ static EventPage CharacterSpecific_Page = {
     .events = CharacterSpecific_Events,
 };
 
-// Page 4 Events: you and a teammate (a CPU, or a second human for Co-op
-// Passing) against a CPU enemy, from the VS team select.
+// Page 4 Events: you and a teammate (a CPU, or a second human for Passing
+// Practice Co-op) against a CPU enemy, from the VS team select.
 static EventDesc *Doubles_Events[] = {
     &GrabPunish,
     &Passing,
@@ -1080,7 +1080,6 @@ static EventPage Doubles_Page = {
 static EventDesc *AllEvents_Events[] = {
     &AmsahTech,
     &AttackOnShield,
-    &CoopPassing,
     &Combo,
     &Edgeguard,
     &Eggs,
@@ -1100,6 +1099,7 @@ static EventDesc *AllEvents_Events[] = {
     &TechCounter,
     &Ledgetech,
     &LowLaser,
+    &CoopPassing,
     &Passing,
     &Powershield,
     &Reaction,
@@ -2333,13 +2333,13 @@ static int TeamCostume(int c_kind, int team) {
     return CSS_GetCostumeRed(c_kind);
 }
 
-/* The Doubles events, Grab Punish Practice and Passing Practice, are always a
- * team match of you, a teammate CPU and an enemy CPU. The CPU on your team is
- * the teammate (their CSS keeps that to one), or else the first CPU; the next
- * CPU is the enemy, on another team. Anyone else sits out. Everyone wears
- * their team's costume. All three events share the saved teams. Co-op Passing
- * (human_partner) is the same with the next human as your teammate: the first
- * CPU is the enemy. */
+/* The Doubles events, Grab Punish Practice and Passing Practice CPU Partner,
+ * are always a team match of you, a teammate CPU and an enemy CPU. The CPU on
+ * your team is the teammate (their CSS keeps that to one), or else the first
+ * CPU; the next CPU is the enemy, on another team. Anyone else sits out.
+ * Everyone wears their team's costume. All three events share the saved teams.
+ * Passing Practice Co-op (human_partner) is the same with the next human as
+ * your teammate: the first CPU is the enemy. */
 static void TwoVsOne_PrepareMatch(MatchInit *match, bool human_partner) {
     PlayerData *players = match->playerData;
     int hmn = -1, mate = -1, enemy = -1;

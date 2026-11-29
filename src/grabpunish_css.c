@@ -1,10 +1,11 @@
 #include "events.h"
 
 /* Character select for the Doubles events, Grab Punish Practice and Passing
- * Practice, which share this file and its saved teams: the VS select, always in
- * Teams mode, with exactly one CPU on your team (your teammate) and every
- * other CPU (the enemy) on another team. It opens with you and two CPUs in,
- * on their last characters (Settings_OpenTeamSelect, before the CSS loads).
+ * Practice CPU Partner, which share this file and its saved teams: the VS
+ * select, always in Teams mode, with exactly one CPU on your team (your
+ * teammate) and every other CPU (the enemy) on another team. It opens with you
+ * and two CPUs in, on their last characters (Settings_OpenTeamSelect, before
+ * the CSS loads).
  * The team buttons still pick the colors:
  * - Your color: your teammate comes along.
  * - Your teammate's color: you come along.

@@ -1,4 +1,4 @@
-/* Production Passing Practice event, with a small engine at the native
+/* Production Passing Practice CPU Partner event, with a small engine at the native
  * boundaries: the teammate's jumpsquat, jump, drift and aerial, a scripted
  * hitbox, knockback that decays like the game's, landing on Final
  * Destination's floor, hitlag, the enemy's hitstun (floor(0.4 * knockback)

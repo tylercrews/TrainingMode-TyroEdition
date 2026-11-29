@@ -381,7 +381,7 @@ static void team_select_doors(int doors[4]) {
  * each door from its player, the same as coming back from a VS match. So the
  * pucks, portraits and door animations are all the native ones. P4 stays closed
  * but keeps their character, for grabpunish_css.c to open them with. With two
- * humans (Co-op Passing), the second door, the one the CPU teammate's memory
+ * humans (Passing Practice Co-op), the second door, the one the CPU teammate's memory
  * goes to, is the other human's, and the third is the enemy CPU. */
 void Settings_OpenTeamSelect(int humans) {
     PlayerData *players = EVENT_CSS->vs_data.match_init.playerData;

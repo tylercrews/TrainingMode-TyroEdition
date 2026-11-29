@@ -1,6 +1,6 @@
 #include "events.h"
 
-/* Character select for Co-op Passing (T11): the VS select, always in Teams
+/* Character select for Passing Practice Co-op (T11): the VS select, always in Teams
  * mode, with every human on one team and every CPU (the enemy) on another. It
  * opens with you, a second human and a CPU in, on their last characters
  * (Settings_OpenTeamSelect with two humans, before the CSS loads). The second

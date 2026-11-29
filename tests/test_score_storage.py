@@ -129,7 +129,7 @@ class ScoreStorageAudit(unittest.TestCase):
             counts.append(len(re.findall(r"&\w+", body)))
         # Grab Punish moved from General Tech's end to the Doubles page in T10,
         # and Grabs-ercise, then Target Practice, joined the end of Minigames.
-        # Co-op Passing (T11) joined the end of Doubles, which saves no score.
+        # Passing Practice Co-op (T11) joined the end of Doubles, which saves no score.
         self.assertEqual(counts, [8, 17, 11, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)
         self.assertEqual(SCORE_START + 51 * 4, SPARE_END)

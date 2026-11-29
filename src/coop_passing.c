@@ -2,7 +2,7 @@
 #include "stage_points.h"
 #include "passing_common.h"
 
-/* Co-op Passing (Doubles page, T11): you and a second human on one team pass
+/* Passing Practice Co-op (Doubles page, T11): you and a second human on one team pass
  * the enemy CPU between you. It hangs in the air until one of you hits it, and
  * from then on each hit by the player who didn't touch it last is a pass for
  * the team and for that player, however many times the other hit it first.
@@ -17,7 +17,7 @@
  * (coop_passing_css.c) keeps the humans on one team and the CPU on another,
  * and TwoVsOne_PrepareMatch in events.c makes the match the same way. P1 and
  * P2 are the two humans in port order, and the menu and the HUD name them by
- * their ports. The enemy floats and escapes as in Passing Practice
+ * their ports. The enemy floats and escapes as in Passing Practice CPU Partner
  * (passing_common.h), and this event shares its Enemy Percent, Percent Mode,
  * Reset If Hitstun Ends and Distance. Friendly Fire is the match's own rule
  * (Match_CheckIfFriendlyFire reads it on every hit), which EventInit turns on
@@ -32,12 +32,12 @@
 void Exit(GOBJ *menu);
 
 enum menu_options {
-    OPT_PERCENT, OPT_MODE, OPT_HITSTUN, OPT_DISTANCE, // Passing Practice's saved rows.
+    OPT_PERCENT, OPT_MODE, OPT_HITSTUN, OPT_DISTANCE, // Passing Practice CPU Partner's saved rows.
     OPT_SIDE, OPT_P1_FACING, OPT_P2_FACING, OPT_SPOT, OPT_HEIGHT, OPT_FRIENDLY_FIRE, // This event's own.
     OPT_SAVED,
 };
 #define OWN_FIRST OPT_SIDE
-// Each of Passing Practice's rows that this menu shows, by its preference ID.
+// Each of Passing Practice CPU Partner's rows that this menu shows, by its preference ID.
 static const u8 Passing_Rows[OWN_FIRST] = {TM_PASS_PERCENT, TM_PASS_MODE, TM_PASS_HITSTUN, TM_PASS_DISTANCE};
 
 /* The menu and the HUD name the players by their ports: P1 and P2 until the
@@ -73,9 +73,9 @@ static EventOption Options_Main[] = {
         .val_prev = TM_PASS_DEFAULT_PERCENT,
         .OnChange = ChangeSetting,
         .desc = {"The enemy's percent at the start of each volley.",
-                 "Higher percents fly farther. It's Passing",
-                 "Practice's setting too. Changing it starts a",
-                 "new volley."},
+                 "Higher percents fly farther, and changing it",
+                 "starts a new volley.",
+                 "Shared with Passing Practice CPU Partner."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -85,8 +85,8 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeSetting,
         .desc = {"Frozen %: every hit puts the enemy back at Enemy",
                  "Percent. Rising %: hits add up, so passes fly",
-                 "farther and kills come. Each keeps its own",
-                 "Session Best. It's Passing Practice's too."},
+                 "farther and kills come. Each has its own Session",
+                 "Best. Shared with Passing Practice CPU Partner."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -96,8 +96,8 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeSetting,
         .desc = {"On: if the enemy's hitstun runs out before the",
                  "next hit, it jumps away and the volley is over,",
-                 "as in a match. Off: it never acts. It's Passing",
-                 "Practice's setting too."},
+                 "as in a match. Off: it never acts.",
+                 "Shared with Passing Practice CPU Partner."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -108,8 +108,8 @@ static EventOption Options_Main[] = {
         .val_prev = TM_PASS_DEFAULT_DISTANCE,
         .OnChange = ChangeSetting,
         .desc = {"How far apart you two start: 20, 30, 42, 55 or",
-                 "70 units. Final Destination is 171 wide. It's",
-                 "Passing Practice's setting too."},
+                 "70 units. Final Destination is 171 wide.",
+                 "Shared with Passing Practice CPU Partner."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -195,7 +195,7 @@ static EventOption Options_Main[] = {
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
-    .name = "Co-op Passing",
+    .name = "Passing Practice Co-op",
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };
@@ -325,7 +325,7 @@ static struct volley {
 } volley;
 
 /* Session-only: this .dat reloads with each match, which clears them. The
- * best is kept per Percent Mode, as in Passing Practice; the kills and each
+ * best is kept per Percent Mode, as in Passing Practice CPU Partner; the kills and each
  * player's counts are for the whole session. */
 static struct record { int best; bool played; } records[MODE_COUNT];
 static struct tally { int passes, kills; } tally[2];
@@ -390,7 +390,7 @@ static bool ServeLost(FighterData *enemy) {
 
 // The HUD --------------------------------------------------------------------
 
-/* Under the match timer, as in Passing Practice: the team's passes this volley,
+/* Under the match timer, as in Passing Practice CPU Partner: the team's passes this volley,
  * then smaller, the session's best and kills and each player's counts in their
  * port's color. A black outline of four, then the colored text on top. */
 #define HUD_Y 70

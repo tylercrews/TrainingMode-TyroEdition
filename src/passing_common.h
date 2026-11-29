@@ -1,7 +1,7 @@
 #ifndef PASSING_COMMON_H
 #define PASSING_COMMON_H
 
-/* What Passing Practice (passing.c) and Co-op Passing (coop_passing.c) share:
+/* What Passing Practice CPU Partner (passing.c) and Passing Practice Co-op (coop_passing.c) share:
  * the menu values both show, placing the players, the floating enemy and the
  * enemy's escape when its hitstun ends. Everything is static, so each event's
  * DAT has its own copy, as with stage_points.h. */

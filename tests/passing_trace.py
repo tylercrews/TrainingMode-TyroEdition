@@ -1,4 +1,4 @@
-"""Trace one Passing Practice return in the probe, frame by frame.
+"""Trace one Passing Practice CPU Partner return in the probe, frame by frame.
 
 python tests/passing_trace.py MATE ENEMY AERIAL SPEED ANGLE
 

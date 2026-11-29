@@ -829,7 +829,7 @@ static GOBJ *Follower(int ply) {
     if (!leader || !((FighterData *)leader->userdata)->flags.has_follower) return 0;
     return Fighter_GetSubcharGObj(ply, 1);
 }
-// A CPU Nana sits out, as in Passing Practice: only Popo is there to grab.
+// A CPU Nana sits out, as in Passing Practice CPU Partner: only Popo is there to grab.
 static void BenchFollower(void) {
     GOBJ *nana = Follower(1);
     if (!nana) return;

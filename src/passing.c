@@ -2,7 +2,7 @@
 #include "stage_points.h"
 #include "passing_common.h"
 
-/* Passing Practice (Doubles page): your CPU teammate passes the enemy CPU to
+/* Passing Practice CPU Partner (Doubles page): your CPU teammate passes the enemy CPU to
  * you with an aerial, you hit the enemy back, and your teammate jumps up and
  * hits it back to you with the same aerial. Hits counts your hits in a row, and
  * the volley is over when the enemy lands. The VS character select picks the
@@ -73,7 +73,7 @@ void Exit(GOBJ *menu);
 enum menu_options { OPT_AERIAL, OPT_PERCENT, OPT_MODE, OPT_HITSTUN, OPT_DISTANCE, OPT_SIDE, OPT_FACING };
 enum aerial { AERIAL_NAIR, AERIAL_FAIR, AERIAL_BAIR, AERIAL_UAIR, AERIAL_DAIR };
 static const char *Values_Aerial[] = {"Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air"};
-// The other rows' values are in passing_common.h, shared with Co-op Passing.
+// The other rows' values are in passing_common.h, shared with Passing Practice Co-op.
 
 /* Before the first measurement, where each aerial is guessed to hit: in front
  * of and above your teammate's feet, at scale 1, this many frames in. */
@@ -190,7 +190,7 @@ static EventOption Options_Main[] = {
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
-    .name = "Passing Practice",
+    .name = "Passing Practice CPU Partner",
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };
@@ -299,7 +299,7 @@ static void ChooseLayout(void) {
 }
 
 /* Placing everyone, the floating enemy (FloatEnemy, MoveFloat) and its escape
- * (CanAct, EnemyInputs) are in passing_common.h, shared with Co-op Passing. */
+ * (CanAct, EnemyInputs) are in passing_common.h, shared with Passing Practice Co-op. */
 
 // The volley ---------------------------------------------------------------
 

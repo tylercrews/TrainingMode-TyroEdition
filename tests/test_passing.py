@@ -1,4 +1,4 @@
-"""Execute the production Passing Practice event against a small engine, frame by frame.
+"""Execute the production Passing Practice CPU Partner event against a small engine, frame by frame.
 
 tests/passing_probe.c supplies the teammate's jumpsquat, jump, drift and
 aerial (one scripted hitbox), knockback that decays like the game's, Final

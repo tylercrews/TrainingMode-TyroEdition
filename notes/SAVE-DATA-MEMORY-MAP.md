@@ -15,7 +15,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | [`TYEX` extension record](#tyex-extension-record-0x1ae00x1b3b) | `0x1AE0..0x1B3B` | 92 bytes | 92 bytes | **4 spare bits** in word 88 (28-31), **5** in word 80 (0-3, 31) and **1** in word 84 (31) |
 | Native completion word | `0x1B3C..0x1B3F` | 4 bytes | native | not ours |
 
-**Bottom line:** the `TYEX` record has 10 spare bits, and 13 score slots (52 bytes) are free but not yet claimed. Version 27 (T11) took 8 of the 21 the audit freed, slots 20..27 (`0x1AC0..0x1ADF`), for the event name colors: enough for 64 events, so every event added later already has its color. T11's [score audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) found that only 7 of the 29 score slots are ever written: Eggs-ercise's, Slalom's, Shined Blind's, Under Fire's, Combo Training's, SDI Training's and Ledgetech Training's. `Events_ScoreIndex` gives the other 22 events no slot since T11, so the game reads 0 for them and never writes them. Version 26 (T11) took one of those 22, slot 50 (`0x1B38..0x1B3B`, Ledgechase's, which no build ever wrote), as word 88, for Grabs-ercise's CPU Percent Min and Max. That freed CPU Percent's old bits 0-3 in word 80. Co-op Passing (T11) took word 88's bits 18-27. Word 80's bit 31, word 84's bit 31, and word 88's bits 28-31 are free too. Each is free for any setting whose stored 0 is its default, with no version bump. The core record is full.
+**Bottom line:** the `TYEX` record has 10 spare bits, and 13 score slots (52 bytes) are free but not yet claimed. Version 27 (T11) took 8 of the 21 the audit freed, slots 20..27 (`0x1AC0..0x1ADF`), for the event name colors: enough for 64 events, so every event added later already has its color. T11's [score audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) found that only 7 of the 29 score slots are ever written: Eggs-ercise's, Slalom's, Shined Blind's, Under Fire's, Combo Training's, SDI Training's and Ledgetech Training's. `Events_ScoreIndex` gives the other 22 events no slot since T11, so the game reads 0 for them and never writes them. Version 26 (T11) took one of those 22, slot 50 (`0x1B38..0x1B3B`, Ledgechase's, which no build ever wrote), as word 88, for Grabs-ercise's CPU Percent Min and Max. That freed CPU Percent's old bits 0-3 in word 80. Passing Practice Co-op (T11) took word 88's bits 18-27. Word 80's bit 31, word 84's bit 31, and word 88's bits 28-31 are free too. Each is free for any setting whose stored 0 is its default, with no version bump. The core record is full.
 
 The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score slots 28..50: 28..49 were never used, and Ledgechase never wrote slot 50. The event name colors fill the 32 bytes just below it, slots 20..27, which no event ever wrote either. See the [score storage audit](SCORE-STORAGE-AUDIT.md) for how that space was proven safe. In particular, "Reset records" keeps all these bytes on Tyro saves.
 
@@ -157,13 +157,13 @@ Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_ex
 | 52..63 | Edgeguard, Up-B Sweetspot | words 52, 56 and 60 (tables below) | — |
 | 64..67 | Edgeguard | word 64: recovery options of the later CPUs (table below) | — |
 | 68..71 | 2v1 Grab Punish, Up-B Sweetspot, Edgeguard (Fox's and Falco's side-B rows, Knockback Distance) | word 68 (table below) | — |
-| 72..75 | Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice, Up-B Sweetspot, Side-B Sweetspot | word 72 (table below) | — |
+| 72..75 | Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice CPU Partner, Up-B Sweetspot, Side-B Sweetspot | word 72 (table below) | — |
 | 76..79 | Escape Samus Up-B, Escape IC Grab, Grabs-ercise | word 76 (table below) | — |
 | 80..83 | Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot | word 80 (table below) | bits 0-3 (CPU Percent's until version 26) and 31 |
 | 84..87 | Target Practice, Escape IC Grab, Grabs-ercise, Powershield | word 84: the Hop Peak Lines' colors, Target Pointers, Lowest Laser Lines, the Handoff, the DI rows and Late Frames OSD, and Samus Pattern (table below) | bit 31 |
-| 88..91 | Grabs-ercise, Co-op Passing | word 88, score slot 50 until version 26: CPU Percent Min and Max, and Co-op Passing's own rows (table below) | bits 28-31 |
+| 88..91 | Grabs-ercise, Passing Practice Co-op | word 88, score slot 50 until version 26: CPU Percent Min and Max, and Passing Practice Co-op's own rows (table below) | bits 28-31 |
 
-Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **5 spare bits** (0-3, which version 26 freed, and 31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape IC Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31). Version 26 appended word 88 for Grabs-ercise's CPU Percent Min and Max, which take bits 0-17, and Co-op Passing (T11) took bits 18-27 with no version bump, leaving its **4 spare bits** (28-31).
+Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **5 spare bits** (0-3, which version 26 freed, and 31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape IC Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31). Version 26 appended word 88 for Grabs-ercise's CPU Percent Min and Max, which take bits 0-17, and Passing Practice Co-op (T11) took bits 18-27 with no version bump, leaving its **4 spare bits** (28-31).
 
 ### Bit fields in the words
 
@@ -316,7 +316,7 @@ Migrating to version 20 zeroes this word and then writes the defaults, so the sp
 | 24-28 | Edgeguard: Falco's side-B rows 8-12, the same way |
 | 29-31 | Edgeguard: Knockback Distance plus 1: 1 Random, 2 Close, 3 Near, 4 Medium, 5 Far. 0 means no choice saved yet, so word 60 bits 0-2 still hold Hit Strength |
 
-**Word 72: Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice, Up-B Sweetspot and Side-B Sweetspot** (T9, version 21)
+**Word 72: Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice CPU Partner, Up-B Sweetspot and Side-B Sweetspot** (T9, version 21)
 
 Every migration to version 21 zeroes this word, so its spare bits are zero in every record that owns it, and any event can grow into them with no version bump if the new setting's default is 0. Version 20 and older records read no character saved.
 
@@ -327,23 +327,23 @@ Every migration to version 21 zeroes this word, so its spare bits are zero in ev
 | 10 | Edgeguard: Firefox To Ledge, default off. No version bump |
 | 11 | Edgeguard: Firebird To Ledge, the same way |
 | 12-13 | Edgeguard: Luigi's Up B Sweetspot and Backflip Jump Sweetspot, default off, the same way |
-| 14-16 | Passing Practice (T10): Teammate Aerial (Neutral / Forward / Back / Up / Down Air, default Back Air). No version bump |
-| 17-21 | Passing Practice: Enemy Percent (0% to 200% in steps of 10, default 40%) |
-| 22 | Passing Practice: Percent Mode (Frozen % / Rising %, default Frozen %) |
-| 23-25 | Passing Practice: Distance (Very Close / Close / Medium / Far / Very Far, default Medium) |
-| 26-27 | Passing Practice: Your Side (Left / Right / Random, default Left) |
+| 14-16 | Passing Practice CPU Partner (T10): Teammate Aerial (Neutral / Forward / Back / Up / Down Air, default Back Air). No version bump |
+| 17-21 | Passing Practice CPU Partner: Enemy Percent (0% to 200% in steps of 10, default 40%) |
+| 22 | Passing Practice CPU Partner: Percent Mode (Frozen % / Rising %, default Frozen %) |
+| 23-25 | Passing Practice CPU Partner: Distance (Very Close / Close / Medium / Far / Very Far, default Medium) |
+| 26-27 | Passing Practice CPU Partner: Your Side (Left / Right / Random, default Left) |
 | 28 | Up-B Sweetspot (T10): B0XX Angles, default Off. No version bump. Its other rows are in word 68 (and Landing Line in word 80 bit 28); the menu lists it second, as `TMUpBSweetspotPreference` does |
-| 29 | Passing Practice (T10): Reset If Hitstun Ends (Off / On, default Off). It's fourth in the menu, and `TMPassingPreference` follows the menu |
-| 30 | Passing Practice (T10): Your Facing (Toward / Away from your teammate, default Toward), last in the menu |
+| 29 | Passing Practice CPU Partner (T10): Reset If Hitstun Ends (Off / On, default Off). It's fourth in the menu, and `TMPassingPreference` follows the menu |
+| 30 | Passing Practice CPU Partner (T10): Your Facing (Toward / Away from your teammate, default Toward), last in the menu |
 | 31 | Side-B Sweetspot (T10): Marth (Down Tilt / Off, default Down Tilt, stored as 0). No version bump. Its other rows are in word 20 |
 
-Passing Practice stores each row as its distance from its default, `(value + count - default) % count`, so the zeros every record has there read as the defaults. A stored value past the row's choices reads as invalid and is repaired to the default. Version 20 and older records read the defaults. Its Session Best and Previous counts are RAM-only (below).
+Passing Practice CPU Partner stores each row as its distance from its default, `(value + count - default) % count`, so the zeros every record has there read as the defaults. A stored value past the row's choices reads as invalid and is repaired to the default. Version 20 and older records read the defaults. Its Session Best and Previous counts are RAM-only (below).
 
 P1 and P2 use the normal saved characters (core bytes 6 and 37), which already tell Zelda and Sheik apart.
 
 **Word 76: Escape Samus Up-B, Escape IC Grab and Grabs-ercise** (T10, version 22)
 
-Every migration to version 22 zeroes this word, and each row is stored as its distance from its default, `(value + count - default) % count`, the way Passing Practice's are, so those zeros read as the defaults. A stored value past a row's choices reads as invalid and is repaired to the default. Version 21 and older records read the defaults.
+Every migration to version 22 zeroes this word, and each row is stored as its distance from its default, `(value + count - default) % count`, the way Passing Practice CPU Partner's are, so those zeros read as the defaults. A stored value past a row's choices reads as invalid and is repaired to the default. Version 21 and older records read the defaults.
 
 | Bits | Setting |
 | --- | --- |
@@ -388,7 +388,7 @@ Both events' totals and session bests are RAM-only (below).
 
 **Word 84: Target Practice's line colors, Target Pointers and Lowest Laser Lines, Escape IC Grab's Handoff, Grabs-ercise's DI rows and Late Frames OSD, and Powershield's Samus Pattern** (T10, version 25)
 
-The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape IC Grab's Handoff bits 13-15 and Grabs-ercise's CPU DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
+The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice CPU Partner's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape IC Grab's Handoff bits 13-15 and Grabs-ercise's CPU DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
 
 | Bits | Setting |
 | --- | --- |
@@ -406,23 +406,23 @@ The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes
 | 29-30 | Powershield Training: Samus Pattern (`TM_PS_SAMUS_PATTERN`, T11, no version bump, appended to `TMPowershieldPreference`, whose other rows fill word 16): 0 Short Hop (default), 1 Platform, 2 Random, stored as itself. A stored 3 isn't a choice yet: the repair pass sets it back to Short Hop, as it does the Handoff, so a later pattern can take it with no migration. Older records read Short Hop |
 | 31 | Free |
 
-**Word 88: Grabs-ercise's CPU Percent Min and Max, and Co-op Passing** (T11, version 26)
+**Word 88: Grabs-ercise's CPU Percent Min and Max, and Passing Practice Co-op** (T11, version 26)
 
-Score slot 50 until version 26. Ledgechase held it from when it was added but never saved a score there, and no other build wrote it. Version 26 appended it to the record. Every migration to 26 zeroes the word, then writes the range the old CPU Percent row becomes. Both rows are stored as their distance from their default, like Grabs-ercise's other rows, so zeros read as 0% to 120%. Co-op Passing's rows (field 56, `TM_SETTING_COOP_PASSING`, `TMCoopPassingPreference`, in menu order) took bits 18-27 after, with no version bump, each stored as its distance from its default, `(value + count - default) % count`, as Passing Practice's are, so the zeros read as the defaults. A stored value past a row's choices reads as invalid and is repaired to its default. Only a version 26 record owns them: an older one reads the defaults. Bits 28-31 can take a setting whose stored 0 is its default with no version bump.
+Score slot 50 until version 26. Ledgechase held it from when it was added but never saved a score there, and no other build wrote it. Version 26 appended it to the record. Every migration to 26 zeroes the word, then writes the range the old CPU Percent row becomes. Both rows are stored as their distance from their default, like Grabs-ercise's other rows, so zeros read as 0% to 120%. Passing Practice Co-op's rows (field 56, `TM_SETTING_COOP_PASSING`, `TMCoopPassingPreference`, in menu order) took bits 18-27 after, with no version bump, each stored as its distance from its default, `(value + count - default) % count`, as Passing Practice CPU Partner's are, so the zeros read as the defaults. A stored value past a row's choices reads as invalid and is repaired to its default. Only a version 26 record owns them: an older one reads the defaults. Bits 28-31 can take a setting whose stored 0 is its default with no version bump.
 
 | Bits | Setting |
 | --- | --- |
 | 0-8 | Grabs-ercise: CPU Percent Min (`TM_GRABS_PERCENT_MIN`, appended to `TMGrabercisePreference` though the menu lists it under Success Criteria): 0% (default) to 256%, stored as itself. A stored 257 to 511 reads as 0% |
 | 9-17 | Grabs-ercise: CPU Percent Max (`TM_GRABS_PERCENT_MAX`): 0% to 256%, default 120%, stored as `(value + 257 - 120) % 257`, so 0 is 120%. A stored 257 to 511 reads as 120% |
-| 18-19 | Co-op Passing: P1 Side, the lower port's (Left / Right / Random, default Left) |
-| 20 | Co-op Passing: P1 Facing (Toward / Away from the other player, default Toward) |
-| 21 | Co-op Passing: P2 Facing, the same way |
-| 22-24 | Co-op Passing: Enemy Spot (Near P1 / Toward P1 / Middle / Toward P2 / Near P2, default Middle) |
-| 25-26 | Co-op Passing: Enemy Height (Low / Medium / High / Very High, default Low) |
-| 27 | Co-op Passing: Friendly Fire (Off / On, default On) |
+| 18-19 | Passing Practice Co-op: P1 Side, the lower port's (Left / Right / Random, default Left) |
+| 20 | Passing Practice Co-op: P1 Facing (Toward / Away from the other player, default Toward) |
+| 21 | Passing Practice Co-op: P2 Facing, the same way |
+| 22-24 | Passing Practice Co-op: Enemy Spot (Near P1 / Toward P1 / Middle / Toward P2 / Near P2, default Middle) |
+| 25-26 | Passing Practice Co-op: Enemy Height (Low / Medium / High / Very High, default Low) |
+| 27 | Passing Practice Co-op: Friendly Fire (Off / On, default On) |
 | 28-31 | Free |
 
-Co-op Passing's Enemy Percent, Percent Mode, Reset If Hitstun Ends and Distance are Passing Practice's own (word 72), so a change in either event shows in both.
+Passing Practice Co-op's Enemy Percent, Percent Mode, Reset If Hitstun Ends and Distance are Passing Practice CPU Partner's own (word 72), so a change in either event shows in both.
 
 Each time the CPU appears in Hit mode it takes a new percent from Min to Max, both included. The menu keeps Min at or below Max, but a save with them the other way still picks between them. Migrating a version 23 to 25 record turns its CPU Percent into the range: Random (and the unused 14 and 15) becomes 0% to 120%, and a fixed percent becomes Min and Max both. Version 22 and older records, which have no CPU Percent, read 0% to 120%. Reading an older record without migrating it gives the same range. `TM_GRABS_PERCENT`, the old row's ID, stays in the enum (it's append-only) but has no bits: it reads 0 and takes no writes.
 
@@ -435,8 +435,8 @@ These live in RAM only and reset when the game closes:
 - The game's character-select backup (`stc_memcard + 0xD10`, 3344). Tyro restores it at boot from the saved character (core bytes 6/37) and costume (`TYEX` bytes 50/51).
 - Which form each character select door has on the Zelda icon (`TM_SETTING_DOOR_ZELDA`). It comes from the saved characters each time the select opens.
 - The Global Settings page, the manual OSD page, Techchase/Ledgechase manual chances, and custom camera coordinates.
-- Passing Practice's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
-- Co-op Passing's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
+- Passing Practice CPU Partner's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
+- Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
 - Escape Samus Up-B's escape and SDI totals, and Escape IC Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
 - All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 52 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32).
 

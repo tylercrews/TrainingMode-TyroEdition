@@ -31,7 +31,7 @@ She doesn't rise until frame 5. Then her root motion carries her up fast: 1.1 at
 
 The aerial loop's knockback growth is 0, so its hits knock you the same distance at any percent: that version traps you the same way at every percent. The grounded loop's growth is 100, so higher percents knock you farther out of it. The aerial version rises by physics (2.5 up against 0.066 gravity), not root motion. The event uses the grounded version, as when Samus up-Bs out of shield.
 
-**Why it pulls you in.** A hit's horizontal direction comes from the two fighters' positions, not the attacker's facing (`ftColl_8007A06C`, see [the Passing Practice notes](../DEVELOPMENT.md#passing-practice-t10)). Angles past 90 point back toward the attacker. So the loop's 100-110 degrees lift you and pull you slightly toward Samus, and the high column's 200 degrees in the second loop push you down and toward her. The launcher's 70 degrees sends you up and away. Its hitbox is about three times as wide as the loop's (6.9 at her scale) and centered 1.4 in front of her, so it still catches you at the edge of a column.
+**Why it pulls you in.** A hit's horizontal direction comes from the two fighters' positions, not the attacker's facing (`ftColl_8007A06C`, see [the Passing Practice CPU Partner notes](../DEVELOPMENT.md#passing-practice-cpu-partner-t10)). Angles past 90 point back toward the attacker. So the loop's 100-110 degrees lift you and pull you slightly toward Samus, and the high column's 200 degrees in the second loop push you down and toward her. The launcher's 70 degrees sends you up and away. Its hitbox is about three times as wide as the loop's (6.9 at her scale) and centered 1.4 in front of her, so it still catches you at the edge of a column.
 
 **Hitlag.** In Melee a hit's hitlag is `floor(damage / 3 + 3)` frames, so every Screw Attack hit gives 3 frames. Electric hits multiply it by 1.5, so the launcher gives 4.
 
@@ -49,7 +49,7 @@ The aerial loop's knockback growth is 0, so its hits knock you the same distance
 - **SDI inputs.** Each frame, before the physics proc, and again after the frame's damage, the event replaces your `cb.EveryHitlag` with a wrapper whenever it's the native `8008E4F0`. Each hit's damage entry puts the native one back. The wrapper calls the native function and counts the call if your position changed, because the native check only moves you when it takes an SDI. That's every input the game took, OSD or not.
 - **The last hit.** An s_link 15 proc runs after hit detection and damage. A hit on you that frame shows up as a rise in `dmg.percent + dmg.percent_temp`, and Samus's hitboxes are still the ones that hit. The launcher is her only Screw Attack hitbox with set knockback (`wdsk` 80), so a hit while one is active is the last hit.
 - **The result.** The attempt resolves once Samus's animation is past frame 33 (every hitbox is gone by 30) or she leaves the up-B. Launched if the last hit landed, Escaped if any other hit did, Samus Missed if none did. A miss isn't counted.
-- **Holding you still.** Until her first hit you can't act. In the air you're held in Fall the way Passing Practice floats its enemy. On the ground, Wait's interrupt callback is cleared every frame. Your stick still feeds the tilt timers, so SDIing the first hit works as it does in a match. Locking your controller instead would have handed you a free SDI on the first hit if you were holding a direction.
+- **Holding you still.** Until her first hit you can't act. In the air you're held in Fall the way Passing Practice CPU Partner floats its enemy. On the ground, Wait's interrupt callback is cleared every frame. Your stick still feeds the tilt timers, so SDIing the first hit works as it does in a match. Locking your controller instead would have handed you a free SDI on the first hit if you were holding a direction.
 
 ### Goal: Punish
 
@@ -235,8 +235,8 @@ These are the hints in the event's Help, with where each comes from.
 
 The event has only the down throw handoff because it's the one whose timing is fully known: the release frame from your weight, Nana on top of Popo, her grab on the release frame. The others need things no source documents:
 
-1. **Back and forward throw regrabs** need Nana to move to where you'll come down and grab you there. That means predicting your flight (Passing Practice's `PredictEnemy` does that), the grab geometry above, and a wavedash or dash for her. How a real Nana moves for "pitching" isn't written down, and the escape advice depends on it.
-2. **Down and forward air regrabs** need Nana's short hop aerial timed to the release (like Passing Practice's aerials), and Popo's regrab after his throw ends. What the down air does to you next ("forces a stand-up") needs checking in Dolphin.
+1. **Back and forward throw regrabs** need Nana to move to where you'll come down and grab you there. That means predicting your flight (Passing Practice CPU Partner's `PredictEnemy` does that), the grab geometry above, and a wavedash or dash for her. How a real Nana moves for "pitching" isn't written down, and the escape advice depends on it.
+2. **Down and forward air regrabs** need Nana's short hop aerial timed to the release (like Passing Practice CPU Partner's aerials), and Popo's regrab after his throw ends. What the down air does to you next ("forces a stand-up") needs checking in Dolphin.
 3. **Popo alone** needs Popo to react to your DI after his own throw ends: walking, dashing, turning and jump-canceled grabs, per Nicki's percent bands.
 4. **Ledge handoffs** need Popo to regrab Nana's back throw toward the ledge, which is where Nicki's back throw handoff list comes in.
 

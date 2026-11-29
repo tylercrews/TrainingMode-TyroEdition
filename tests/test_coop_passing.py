@@ -1,4 +1,4 @@
-"""Execute the production Co-op Passing event against a small engine, frame by frame.
+"""Execute the production Passing Practice Co-op event against a small engine, frame by frame.
 
 tests/coop_passing_probe.c supplies the enemy's flight (gravity, knockback
 that decays like the game's), hitlag, hitstun, its double jump, Final
@@ -29,7 +29,7 @@ DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN = 1, 2, 4
 RESULT_FRAMES = 45
 WHITE, CYAN, RED, GREEN = 0xFFFFFF, 0x00FFFF, 0xFF2828, 0x50FF50
 NEW_BEST_SFX = 303
-# Passing Practice's rows this menu shows (TMPassingPreference) and this
+# Passing Practice CPU Partner's rows this menu shows (TMPassingPreference) and this
 # event's own (TMCoopPassingPreference), with their defaults.
 PASS_PERCENT, PASS_MODE, PASS_HITSTUN, PASS_DISTANCE = 1, 2, 3, 4
 COOP_DEFAULTS = (LEFT, TOWARD, TOWARD, MIDDLE, 0, ON)

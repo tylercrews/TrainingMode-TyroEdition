@@ -37,8 +37,8 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         events = self.word(doubles + 8)
         for index, (name, file, css) in enumerate((
                 ('Grab Punish Practice', 'grabpunish', 'TM/grabpunishCSS.dat'),
-                ('Passing Practice', 'passing', 'TM/grabpunishCSS.dat'),
-                ('Co-op Passing', 'cooppassing', 'TM/coopCSS.dat'))):
+                ('Passing Practice CPU Partner', 'passing', 'TM/grabpunishCSS.dat'),
+                ('Passing Practice Co-op', 'cooppassing', 'TM/coopCSS.dat'))):
             descriptor = self.word(events + index * 4)
             self.assertEqual(self.text(self.word(descriptor)).strip(), name)
             self.assertEqual(self.text(self.word(descriptor + 8)), file)
@@ -49,8 +49,9 @@ class LedgechaseCatalogueTests(unittest.TestCase):
     def test_only_the_team_select_opens_its_doors(self):
         machine, functions = self.m, self.functions
         css, memcard = 0x80497758, self.word(machine.cpu.reg_read(gpr(13)) - 30656)
-        # Grab Punish and Passing Practice (Doubles) open you and two CPUs, Co-op
-        # Passing you, a second human and a CPU; Ledgechase (General Tech) none.
+        # Grab Punish and Passing Practice CPU Partner (Doubles) open you and two
+        # CPUs, Passing Practice Co-op you, a second human and a CPU; Ledgechase
+        # (General Tech) none.
         for page, event, kinds in ((3, 0, (0, 1, 1, 3)), (3, 1, (0, 1, 1, 3)), (3, 2, (0, 0, 1, 3)),
                                    (1, 16, (3, 3, 3, 3))):
             with self.subTest(page=page, event=event):

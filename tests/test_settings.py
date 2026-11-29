@@ -3688,7 +3688,7 @@ class PassingSaveTests(EventMenuSaveTests, unittest.TestCase):
 
 
 class CoopPassingSaveTests(EventMenuSaveTests, unittest.TestCase):
-    """Co-op Passing's first four rows are Passing Practice's own (field 48,
+    """Passing Practice Co-op's first four rows are Passing Practice CPU Partner's own (field 48,
     TMPassingPreference 1-4), and the rest its own field's."""
     dat_path = ROOT / 'build/cooppassing-test.dat'
     field = 56  # TM_SETTING_COOP_PASSING

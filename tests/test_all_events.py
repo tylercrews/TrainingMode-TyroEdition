@@ -44,7 +44,7 @@ COLOR_SLOT_NAMES = [
     'Shield Drop Training', 'Waveshine SDI', 'Slide-Off Training', 'Grab Mash Training', 'Ledgechase Training',
     'Ledgetech Marth Counter', 'Edgeguard Training', 'Side-B Sweetspot', 'Up-B Sweetspot', 'Laser Land Training',
     'Escape Sheik Techchase', 'Escape DThrow Knee', 'Float Cancel Training', 'Low Laser Puff Practice',
-    'Escape Samus Up-B', 'Escape IC Grab (Beta)', 'Grab Punish Practice', 'Passing Practice', 'Co-op Passing',
+    'Escape Samus Up-B', 'Escape IC Grab (Beta)', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op',
 ]
 COLOR_SLOTS = 64
 # OSD_PaletteColor: a saved color's RGBA, 1 White to 15 Lavender.
@@ -137,8 +137,8 @@ class CatalogueTests(unittest.TestCase):
         a, css = self.a, 0x80497758
         memcard = a.word(a.m.cpu.reg_read(gpr(13)) - 30656)
         names = [a.name(d) for d in a.events(ALL_EVENTS)]
-        for name, kinds in (('Grab Punish Practice', (0, 1, 1, 3)), ('Passing Practice', (0, 1, 1, 3)),
-                            ('Co-op Passing', (0, 0, 1, 3)), ('Ledgechase Training', (3, 3, 3, 3))):
+        for name, kinds in (('Grab Punish Practice', (0, 1, 1, 3)), ('Passing Practice CPU Partner', (0, 1, 1, 3)),
+                            ('Passing Practice Co-op', (0, 0, 1, 3)), ('Ledgechase Training', (3, 3, 3, 3))):
             with self.subTest(event=name):
                 a.set(PAGE, 0, ALL_EVENTS)
                 a.m.cpu.mem_write(memcard + 0x535, bytes((names.index(name),)))

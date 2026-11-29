@@ -75,7 +75,7 @@ GRAB_PUNISH_COUNTS, GRAB_PUNISH_DEFAULTS = (8, 8, 11, 11, 6, 3, 2, 3, 3, 27, 27)
 GP_PERCENT, GP_MATE_PERCENT, GP_MASH, GP_RELEASE_HITS, GP_YOUR_TEAM, GP_ENEMY_TEAM = 2, 3, 4, 6, 7, 8
 GP_P3_CHARACTER, GP_P4_CHARACTER = 9, 10
 LEDGEGRAB_RESET = 46  # TM_SETTING_LEDGEGRAB_RESET
-# Passing Practice (T10) takes word 72's spare bits 14-27, 29 and 30 with no
+# Passing Practice CPU Partner (T10) takes word 72's spare bits 14-27, 29 and 30 with no
 # version bump: Teammate Aerial (Back Air), Enemy Percent (40%), Percent Mode
 # (Frozen %), Reset If Hitstun Ends (Off), Distance (Medium), Your Side (Left)
 # and Your Facing (Toward), each stored as its distance from its default, so
@@ -86,7 +86,7 @@ PASSING_HITSTUN, PASSING_FACING = 3, 6
 # (shift, width) in word 72, in menu order.
 PASSING_FIELDS = ((14, 3), (17, 5), (22, 1), (29, 1), (23, 3), (26, 2), (30, 1))
 PASSING_MASK = 0x3FFF << 14 | 3 << 29
-# Co-op Passing (T11) takes word 88's spare bits 18-27 with no version bump:
+# Passing Practice Co-op (T11) takes word 88's spare bits 18-27 with no version bump:
 # P1 Side (Left), each player's Facing (Toward), Enemy Spot (Middle), Enemy
 # Height (Low) and Friendly Fire (On), each stored as its distance from its
 # default, so the zeros every migration to 26 left there read as the defaults.
@@ -720,7 +720,7 @@ class ExtensionTests(unittest.TestCase):
     def test_coop_passing_menu_round_trips_in_word_88_bits_18_to_27_beside_the_percent_range(self):
         m = self.m
         m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 256); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 37)
-        m.call('Settings_Set', PASSING, 1, 12)  # Passing Practice's own rows stay in word 72.
+        m.call('Settings_Set', PASSING, 1, 12)  # Passing Practice CPU Partner's own rows stay in word 72.
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         neighbors = int.from_bytes(before[88:92], 'little')
         values = list(COOP_DEFAULTS)
@@ -1027,7 +1027,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 80); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 80)
         self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), range_word(80, 80))
         for stored in (257, 511):  # No percent: each reads as its default, and the rest of word 88 stays.
-            word = stored | stored << 9 | 0x1A5 << 18 | 0xA << 28  # Co-op Passing's valid rows, and free bits.
+            word = stored | stored << 9 | 0x1A5 << 18 | 0xA << 28  # Passing Practice Co-op's valid rows, and free bits.
             m.cpu.mem_write(EXT + 88, word.to_bytes(4, 'little'))
             self.assertEqual(self.percent_range(get), (0, 120))
             self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little'), word)

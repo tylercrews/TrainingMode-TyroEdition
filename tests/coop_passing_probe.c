@@ -1,4 +1,4 @@
-/* Production Co-op Passing event, with a small engine at the native
+/* Production Passing Practice Co-op event, with a small engine at the native
  * boundaries: the enemy's flight (gravity, knockback that decays like the
  * game's), hitlag, hitstun (run down outside hitlag), its double jump once it
  * can act, landing on Final Destination's floor, catching the ledge and

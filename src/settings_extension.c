@@ -185,7 +185,7 @@ static unsigned top_bit(unsigned field,unsigned index) {
 static const ExtensionPreference upb_sweetspot_preferences[TM_UPB_PREF_COUNT] = {
     {16,1,2,1}, {28,1,2,0}, {17,1,TM_UPB_MARTH_COUNT,0}, {18,1,2,0}, {UPB_LANDING_SHIFT,1,2,0},
 };
-/* Passing Practice's menu takes word 72's spare bits 14..27, then 29 and 30
+/* Passing Practice CPU Partner's menu takes word 72's spare bits 14..27, then 29 and 30
  * for Reset If Hitstun Ends and Your Facing (bit 28 is Up-B Sweetspot's, and
  * 31 Side-B Sweetspot's Marth), with
  * no version bump: every migration to 21 zeroed them. Each row is stored as its
@@ -203,7 +203,7 @@ static const ExtensionPreference passing_preferences[TM_PASS_PREF_COUNT] = {
  * Position, Distance, Samus Side, Your Percent) and Escape IC Grab's in bits
  * 11..15 (Your Percent). Escape Samus's Goal, added after, takes bit 31 with
  * no version bump: Escape, its default, is stored as 0. Each row is stored as its distance from its default,
- * the way Passing Practice's are, so the zeros every migration to 22 writes
+ * the way Passing Practice CPU Partner's are, so the zeros every migration to 22 writes
  * read as the defaults, and bits 16..31 can take a setting whose stored 0 is
  * its default with no version bump. */
 #define ESCAPES_OFFSET 76
@@ -319,10 +319,10 @@ static unsigned old_percent_range(unsigned choice,unsigned index) {
         return index==TM_GRABS_PERCENT_MIN?0:(TM_GRABS_PERCENT_COUNT-2)*TM_GRABS_PERCENT_STEP;
     return (choice-1)*TM_GRABS_PERCENT_STEP;
 }
-/* Co-op Passing (T11) takes word 88's spare bits 18..27, right above
+/* Passing Practice Co-op (T11) takes word 88's spare bits 18..27, right above
  * Grabs-ercise's percent range, with no version bump: every migration to 26
  * zeroes word 88 before it writes the range. Each row is stored as its
- * distance from its default, as Passing Practice's are, so those zeros read
+ * distance from its default, as Passing Practice CPU Partner's are, so those zeros read
  * as the defaults. Only a version 26 record owns them; a stored value past a
  * row's choices reads as invalid and is repaired to its default. */
 #define COOP_SHIFT 18
@@ -374,7 +374,7 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
  * record: version 25 appends word 84, the last free score bytes until slot 50
  * (version 26), and
  * they're its bits 0..3 (short hop) and 4..7 (full hop). Each is stored as its
- * distance from its default, Orange and Teal, the way Passing Practice's rows
+ * distance from its default, Orange and Teal, the way Passing Practice CPU Partner's rows
  * are, so the zeros every migration to 25 writes read as the defaults, and a
  * stored 15, no color, reads as the default. Only a version 25 or later
  * record owns the word. Target Pointers (T10), appended after, is bit 8 with no version
@@ -992,7 +992,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * record reads the range its CPU Percent becomes when it migrates. */
     if(IS_GRABS_RANGE(field,index) && !full(r))
         return old_percent_range(v23||v24||v25?read_bits(r,GRABS_OFFSET)&OLD_GRABS_PERCENT_MASK:0,index);
-    /* Only a version 26 record owns Co-op Passing's bits in word 88. */
+    /* Only a version 26 record owns Passing Practice Co-op's bits in word 88. */
     if(field==TM_SETTING_COOP_PASSING) {
         unsigned value=full(r)?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;

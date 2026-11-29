@@ -158,7 +158,7 @@ enum TMSettingsField {
     TM_SETTING_EGGS_SPAWN, /* Free Practice's egg spots, TYEX byte 49 bits 6-7. */
     TM_SETTING_LEDGEGRAB_RESET, /* Index 0 only: Reset Speed, TYEX byte 34 bits 4-5. */
     TM_SETTING_DOOR_ZELDA, /* Index: CSS door. 1 if its Zelda icon means Zelda, not Sheik. Runtime-only. */
-    TM_SETTING_PASSING, /* Passing Practice's menu, TYEX word 72 bits 14-27, 29 and 30; see TMPassingPreference. */
+    TM_SETTING_PASSING, /* Passing Practice CPU Partner's menu, TYEX word 72 bits 14-27, 29 and 30; see TMPassingPreference. */
     TM_SETTING_ESCAPE_SAMUS, /* Escape Samus Up-B's menu, TYEX word 76 bits 0-10 and 31 (v22); see TMEscapeSamusPreference. */
     TM_SETTING_ESCAPE_IC, /* Escape IC Grab's menu, TYEX word 76 bits 11-15 (v22) and word 84 bits 13-15 (v25, T11); see TMEscapeICPreference. */
     TM_SETTING_GRABERCISE, /* Grabs-ercise's timed best and menu, TYEX word 76 bits 16-30, byte 51 bits 3-4 and word 80 bits 0-3 and 7-8 (T10), and word 84 bits 16-28 (T11); see TMGrabercisePreference. */
@@ -166,7 +166,7 @@ enum TMSettingsField {
     TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
-    TM_SETTING_COOP_PASSING, /* Co-op Passing's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
+    TM_SETTING_COOP_PASSING, /* Passing Practice Co-op's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
     TM_SETTING_EVENT_COLOR, /* Index: an event on the page shown. Its name's color on the Event Select Screen (T11), saved by its color slot; see TM_EVENT_COLOR_SLOTS. */
     TM_SETTING_EVENT_COLOR_SLOT, /* Internal: the same choice by color slot (Events_ColorSlot), 4 bits each below the TYEX record (v27). Use EVENT_COLOR. */
     TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
@@ -315,7 +315,7 @@ enum TMGrabPunishPreference {
 #define TM_GP_CHARACTER_COUNT 27 /* None yet, then the 26 external IDs. */
 #define TM_GP_DEFAULT_PERCENT 3 /* 60% */
 #define TM_GP_DEFAULT_MASH 2 /* Medium Mash (Light before T10) */
-/* Passing Practice: its menu rows in row order (Teammate Aerial, Enemy Percent,
+/* Passing Practice CPU Partner: its menu rows in row order (Teammate Aerial, Enemy Percent,
  * Percent Mode, Reset If Hitstun Ends, Distance, Your Side, Your Facing), in
  * word 72's spare bits 14-27, 29 and 30 (version 21, no bump). Each is stored
  * as its distance from its default, so a record that never wrote them, with
@@ -334,11 +334,11 @@ enum TMPassingPreference {
 #define TM_PASS_DEFAULT_AERIAL 2 /* Back Air */
 #define TM_PASS_DEFAULT_PERCENT 4 /* 40% */
 #define TM_PASS_DEFAULT_DISTANCE 2 /* Medium */
-/* Co-op Passing (T11): its own menu rows, in row order, in word 88's spare
+/* Passing Practice Co-op (T11): its own menu rows, in row order, in word 88's spare
  * bits 18-27 (version 26, no bump). Each is stored as its distance from its
- * default, as Passing Practice's are, so the zeros every migration to 26 left
+ * default, as Passing Practice CPU Partner's are, so the zeros every migration to 26 left
  * there read as the defaults. Its Enemy Percent, Percent Mode, Reset If
- * Hitstun Ends and Distance are Passing Practice's own (TM_SETTING_PASSING). */
+ * Hitstun Ends and Distance are Passing Practice CPU Partner's own (TM_SETTING_PASSING). */
 enum TMCoopPassingPreference {
     TM_COOP_SIDE, TM_COOP_P1_FACING, TM_COOP_P2_FACING, TM_COOP_SPOT, TM_COOP_HEIGHT, TM_COOP_FRIENDLY_FIRE,
     TM_COOP_PREF_COUNT
@@ -352,7 +352,7 @@ enum TMCoopPassingPreference {
 #define TM_COOP_DEFAULT_FRIENDLY_FIRE 1 /* On, as in a doubles match. */
 /* Escape Samus Up-B and Escape IC Grab (T10): their saved menu rows, in row
  * order, in word 76, which version 22 appends. Each is stored as its distance
- * from its default, as Passing Practice's are, so the word's zeros read as the
+ * from its default, as Passing Practice CPU Partner's are, so the word's zeros read as the
  * defaults, and the settings added to it later (Grabs-ercise in bits 16-30,
  * Escape Samus's Goal in 31) need no bump. Escape IC Grab's Handoff (T11) had
  * no room left there: it's word 84's bits 13-15, the same way. */
@@ -553,7 +553,7 @@ void Settings_CommitPending(void);
 void Settings_Characters(unsigned save, int hmn_mask, int cpu_mask, int cpu_selectable, int cpu_default);
 void Settings_RestoreCharacters(void);
 /* humans: 1 opens you and two CPUs (your teammate and the enemy), 2 opens you,
- * a second human and a CPU (Co-op Passing). */
+ * a second human and a CPU (Passing Practice Co-op). */
 void Settings_OpenTeamSelect(int humans);
 void Settings_SaveTeamSelect(void);
 void Settings_LoadDoorForms(void);
