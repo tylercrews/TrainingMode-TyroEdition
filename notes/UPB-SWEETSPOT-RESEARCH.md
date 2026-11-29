@@ -17,6 +17,7 @@ Sources: the Melee decompilation (doldecomp/melee, `src/melee/ft/kinds/*/ft*spec
 - **Camera:** reuse Edgeguard's setup unchanged: [`zoom_camera.h`](../src/zoom_camera.h) with the bottom blast zone in view (`ZoomCamera_Init(value, 1)` plus `ZoomCamera_Follow` every frame).
 - **Marth:** freeze his forward smash on its last active frame (frame 13), with the sword all the way down, the way Side-B freezes the down-tilt, and place him from where the tipper hitbox actually is at runtime.
 - **Stages:** limiting to the six legal stages is cheap: keep the stage select and restart on Battlefield if the stage isn't legal ([below](#stages)). There's no need to cut it down to Battlefield and Final Destination.
+- **Knockback that's left carries on through every up-B.** Falling speed doesn't, since the charge zeroes it. From speed v it moves you about v² / 0.102 more along its angle, so Fox's ring moves back that far, the same size. A meteor's up-B during hitstun cancels it. See [Knockback](#knockback-t11).
 
 ## How the game decides a ledge grab
 
@@ -370,6 +371,62 @@ From 60 degrees up the sides are at the game's 2-unit minimum, which is also whe
 
 The other aimed up-Bs don't get it yet: their travels don't turn the model the same way, so their ECBs would need their own posing.
 
+## Knockback (T11)
+
+**The problem.** Knocked down, Fox couldn't sweetspot from as far away as the ring said. The ring is right from a standstill. It isn't gravity: Firefox's charge zeroes your Y speed, so how fast you were falling doesn't matter. It's the knockback that's left.
+
+**Knockback has its own velocity.** Melee keeps it in `kb_vel`, apart from the fighter's own `self_vel`.
+
+- Every frame in the air, in every state, `Fighter_procUpdate` takes `kb_frameDecay` (0.051, PlCo.dat `ftLoadCommonData` 0x204) off `kb_vel` along its own angle, or zeroes it once it's under that. Then it moves you by `self_vel + kb_vel`.
+- The up-Bs only set `self_vel`. Firefox's charge zeroes its Y and divides its X by 1.25 (`ftFx_SpecialAirHiStart_Enter`), and the travel replaces it (`ftFx_SpecialAirHi_Enter`). None of the 21 `ft*specialhi.c` files touch `kb_vel`.
+- Only three things clear it: landing (`ftCommon_SetGroundedKnockbackIfLanded` turns it into a slide), the respawn reset (`ftCommon_8007E2FC`), and a [meteor cancel](#meteor-cancels).
+- **A double jump doesn't clear it either**, except as a meteor cancel. `ftCo_JumpAerial_Enter_Basic` only sets `self_vel` to the jump's speed (through `ftCo_800CBAC4`), so the knockback keeps carrying you and the jump's rise is added on top. Knocked down, the double jump rises less than usual. The knockback ring stays where it was, and it's still right: the jump's speed doesn't carry into Firefox, since the charge zeroes Y speed, so only the knockback left does.
+
+**How far it carries you.** From speed v, the next n = floor(v / 0.051) frames move you n·v − 0.051·n(n + 1)/2 farther along its angle, about v² / 0.102. That isn't infinite, and it isn't proportional to the knockback. It's the square of the speed that's left, and it runs out.
+
+Knockback speed starts at 0.03 a unit of knockback (0x100), and hitstun lasts floor(0.4 × knockback) frames (0x154). So on the first frame you can act, H − 1 frames of decay have passed, and the speed left is 0.03 K − 0.051 (H − 1), about 0.0096 K. Up-B on that frame:
+
+| Knockback | Hitstun | Speed left | Carry | Over |
+| --- | --- | --- | --- | --- |
+| 60 | 24 | 0.63 | 3.5 | 12 frames |
+| 80 | 32 | 0.82 | 6.2 | 16 |
+| 100 | 40 | 1.01 | 9.5 | 19 |
+| 120 | 48 | 1.20 | 13.6 | 23 |
+| 150 | 60 | 1.49 | 21.1 | 29 |
+| 200 | 80 | 1.97 | 37.1 | 38 |
+
+Each frame you wait after hitstun takes another 0.051 off the speed. By speed: 0.5 a frame carries 2.2, 1 carries 9.3, 1.5 carries 21.3, and 2 carries 38.2.
+
+**It moves the ring; it doesn't resize it.** Fox's and Falco's charge is 42 frames of physics with no drift. Any speed under 42 × 0.051 = 2.14 (about 220 knockback when hitstun ends) is spent before the travel starts. So the knockback only moves where the travel starts, by the carry along its angle. The ring of spots to up-B from moves back the other way by the same amount, the same size.
+
+- Knocked straight down at 1 a frame, the ring is 9.3 higher. From straight below you have to be 9.3 closer (72.2 instead of 81.5), and level with the X, 9.3 higher.
+- Knocked down and away from the stage, it also moves in toward the stage.
+- Over 2.14, some of the carry goes into the travel. That bends the path but ends it in the same place, so the ring is still right for where it ends. While the knockback still takes you down, every travel frame counts as moving down, so a level travel can grab on the way.
+
+### Meteor cancels
+
+A hit is a meteor smash when its hitbox's angle, before DI, is 260 to 280 (`meteor_angle_min` and `meteor_angle_max`, 0x7E8 and 0x7EC; `Hitbox_MeteorAttackCheck`, 8007AC68). In its hitstun, `doIasa` (`ftCo_Damage.c`) lets an up-B or a double jump cancel it:
+
+- From 8 frames in (0x7F0, `meteor_delay`, counted down in the damage state's `meteor_lockout` byte), while the knockback still takes you down, it zeroes `kb_vel` and starts the move. For the up-B that's `MetorCancel_ChecktoEnterUpB` (800D69C4), which calls the character's own air up-B.
+- It's refused if up-B was pressed in the 40 frames before (0x1C, `meteor_lockout` in `ftCommonData`). A press saves the frames since the last one (`timer_specialhi` into `timer_specialhi_lockout`, `Fighter_UnkIncrementCounters_8006ABEC`), so mashing early locks you out. The jump has its own 40 frames, counted from jump presses (`timer_jump` into `timer_jump_lockout`, `ft_did_jump`), so mashing one doesn't lock out the other.
+
+A cancelled up-B has no knockback left, and the plain ring is exact. It only works in hitstun: after hitstun, an up-B keeps what's left, even from a meteor. So against a meteor, up-B during hitstun (from 8 frames in, without mashing first) instead of waiting it out. Hits outside 260 to 280 can't be cancelled.
+
+### What the guides draw
+
+Up-B Sweetspot's line guides (with the ring, not B0XX Angles) and Edgeguard's Player and CPU Up-B Overlays draw Fox's and Falco's ring again, ticks included, in the guide's dim color (dim blue, or dim orange for the CPU). It's moved back against the carry for an up-B pressed as soon as you can (`UpB_KnockbackAtUpB` in [upb_guides.h](../src/upb_guides.h)):
+
+- **Out of hitstun:** next frame's.
+- **In hitstun:** the frame it ends. `ftCo_8008F744` counts hitstun down in the animation proc, before the IASA reads the stick, so you act on the frame it reaches 0, after ceil(hitstun) − 1 more frames of decay.
+- **In a meteor's hitstun:** none, once its countdown and the 40 frames since your last up-B press will both be done by the frame it can cancel. While you're locked out, it's hitstun's end.
+- **Not drawn** for under 1 unit, or once the up-B has started.
+
+During the charge, the event's white and live lines start where the knockback will carry the travel's start (`PredictLaunch` steps it with the charge's fall).
+
+- **Only Fox and Falco.** The teleports' and Quick Attack's startups (8 to 36 frames) can be shorter than the carry lasts, and some can drift, so how much of it lands before their travel depends on both. The path up-Bs grab partway up their path, so only part of the carry has landed by then.
+- **The Gecko codes** draw fixed numbers, so they don't draw it.
+- **Edgeguard's CPU.** `Reset_CPU` writes its knockback and hitstun directly, so the damage state's meteor bytes are whatever was there before. The game's own `doIasa` reads the same bytes, so the overlay and the game agree on whether it can cancel.
+
 ## Air up-Bs and the animation numbers
 
 `UpB_Info`'s rise and forward are the animation's whole root motion, and the air versions don't all follow it. Mario, Dr. Mario, Luigi, Marth, Roy and Peach only apply root motion once `cmd_var0` sets. Before that they fall (Mario, Dr. Mario and Peach at 0.5 a frame) and the root motion is lost, and after it the speed is scaled (0.95, or 1.1 for Marth and Roy). Falcon, Ganondorf and Game & Watch apply it from frame 1, unscaled, so their numbers are right.
@@ -400,6 +457,7 @@ Edgeguard's **Player Up-B Overlay** and **CPU Up-B Overlay** draw these guides f
 - **The X uses a standing ECB.** This event reads the ECB live while you stand on the platform. In Edgeguard nobody stands still near the ledge, and the ECB changes with every animation, so the X would wander. The overlays use the Gecko codes' standing values instead ([below](#slippi-gecko-codes)), so the X sits within about a unit of this event's.
 - **Game & Watch** has a path guide here but no Gecko code, so he had no standing value. Posed the same way (`python -I scripts/fighter_ecb_pose.py PlGw PlGwNr.dat Wait1`, averaged over the loop), his ECB front is **2.18**. The same command gives Captain Falcon's 4.07, matching the table.
 - **No guide, no overlay:** Donkey Kong, Bowser, Link, Young Link, Ness and the Ice Climbers only get this event's ledge target, and Yoshi and Jigglypuff aren't here at all, so their rows are greyed out. Of Edgeguard's CPUs, that's the Ice Climbers, Yoshi and Jigglypuff.
+- **Knockback (T11):** Fox's and Falco's overlays also draw the [knockback ring](#what-the-guides-draw), under the ring. A launched CPU Fox shows where it can still sweetspot from during its hitstun.
 
 ## Slippi Gecko codes
 
@@ -444,3 +502,4 @@ Most characters are at the 2 minimum. Since the X is half of (ECB front + ledge 
 18. [The landing line](#the-landing-line-t10): Fox and Falco, from a little above the pink line, aimed just over the ledge, land on the stage without touching its side; from a little below, they hit the corner or the wall. Check a steep angle (Mod Y up) as well as a shallow one, and straight across from the tick. If the line is a couple of units low everywhere, the travel's leftover speed is helping more than counted; if it's off only at steep angles, check `side_y`.
 19. The Landing Line codes' hooks, `8016E754` and `8016E758`, run right after Slippi's two and the Randall Timer Minimap's (`8016E750`), earlier than any other Up-B code: check one shows.
 20. [Edgeguard's Up-B Overlays](#edgeguards-up-b-overlays-t10): both show at both ledges on every legal stage, on Normal and Zoomed Out, and behind the pause menu. Yours is blue over the CPU's orange. The X should match this event's for the same character, and an up-B from the ring or dot should grab there. The rows are greyed out for the Ice Climbers, Yoshi and Jigglypuff, and Zelda's switches to Sheik's when she transforms.
+21. [The knockback ring](#knockback-t11): in Edgeguard with the CPU Up-B Overlay on and a Fox CPU, a downward launch should show a dim orange ring above the orange one during hitstun. It should slide back onto the orange one as the knockback runs out after hitstun. As your own Fox, get knocked down off the stage and Firefox from the dim ring as soon as hitstun ends: it should grab, where the blue ring comes up short. Hit by a meteor (260 to 280), the dim ring shouldn't show in its hitstun, and an up-B from 8 frames in should keep none of the knockback.

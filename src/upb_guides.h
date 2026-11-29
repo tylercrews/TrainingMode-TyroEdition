@@ -142,6 +142,87 @@ static inline float AimedDistance(FighterData *ft, float tilt) {
     return distance;
 }
 
+// Knockback -------------------------------------------------------------
+
+/* Knockback that's left keeps carrying you through an up-B, so a guide drawn
+ * from a standstill is off by however far it still takes you.
+ * - The up-Bs only ever set self_vel. Firefox's charge zeroes its Y and divides
+ *   its X by 1.25 (ftFx_SpecialAirHiStart_Enter), and the travel replaces it.
+ *   None of them touch kb_vel: only landing, a respawn and a meteor cancel do.
+ * - Every frame in the air, in any state, Fighter_procUpdate takes kb_frameDecay
+ *   (0.051) off kb_vel along its own direction, or zeroes it once it's less than
+ *   that, then moves you by self_vel + kb_vel.
+ * So how fast you were falling doesn't matter, since the charge zeroes it, but
+ * knockback does. From speed v it carries you n v - 0.051 n (n + 1) / 2 farther
+ * along its direction, n = floor(v / 0.051): about v^2 / 0.102. That's finite,
+ * and grows with the square of what's left: 1 a frame is 9 units, 2 is 38.
+ * Fox's and Falco's charge (42 frames of physics) outlasts anything under 2.14
+ * a frame, about 220 knockback when hitstun ends, so all of it lands before the
+ * travel starts. It only moves where the travel starts, so the ring of spots to
+ * up-B from moves back against it, the same size. See "Knockback" in
+ * notes/UPB-SWEETSPOT-RESEARCH.md. */
+#define KNOCKBACK_FRAMES_MAX 400 // Longer than any knockback lasts.
+
+// One frame of knockback decay, as Fighter_procUpdate does it in the air.
+static inline Vec2 KnockbackStep(Vec2 kb) {
+    float decay = (*stc_ftcommon)->kb_frameDecay;
+    float speed = sqrtf(kb.X * kb.X + kb.Y * kb.Y);
+    if (speed <= 0 || speed < decay)
+        return (Vec2) { 0, 0 };
+    return (Vec2) { kb.X - decay * kb.X / speed, kb.Y - decay * kb.Y / speed };
+}
+
+// How far knockback kb carries you over the next `frames` frames.
+static inline Vec2 KnockbackCarry(Vec2 kb, int frames) {
+    Vec2 carry = { 0, 0 };
+    while (frames-- > 0 && (kb.X || kb.Y)) {
+        kb = KnockbackStep(kb);
+        carry.X += kb.X;
+        carry.Y += kb.Y;
+    }
+    return carry;
+}
+
+/* The knockback still moving you if you up-B as soon as you can, on the frame
+ * after this one or the frame hitstun ends. ftCo_8008F744 counts hitstun down in
+ * the animation proc, before the IASA reads the stick, so you act on the frame it
+ * reaches 0, after the frames before that have each decayed it. It's none on the
+ * ground, where the game turns it into a slide, and none in a meteor's hitstun
+ * once an up-B can cancel it. A meteor is a hit whose hitbox angle, before DI,
+ * is 260 to 280 (meteor_angle_min and max, Hitbox_MeteorAttackCheck).
+ * - From 8 frames in (meteor_delay, counted down in FtDamage's meteor_lockout),
+ *   while it's still taking you down, an up-B or a jump zeroes kb_vel. That's
+ *   ftCo_Damage.c's doIasa, and for the up-B, MetorCancel_ChecktoEnterUpB at
+ *   800D69C4.
+ * - The cancel is refused if up-B was pressed in the 40 frames before it
+ *   (meteor_lockout in ftCommonData): a press saves the frames since the last
+ *   one (timer_specialhi into timer_specialhi_lockout).
+ * - It only works in hitstun: on the frame hitstun ends, the IASA is the usual
+ *   one, so after that an up-B keeps what's left, even from a meteor.
+ * Locked out, the cancel can still come later; until it can, this is hitstun's
+ * end. */
+static inline Vec2 UpB_KnockbackAtUpB(FighterData *ft) {
+    Vec2 kb = { ft->phys.kb_vel.X, ft->phys.kb_vel.Y };
+    int state = ft->state_id;
+    if (ft->phys.air_state == 0 || (!kb.X && !kb.Y))
+        return (Vec2) { 0, 0 };
+    if (!ft->flags.hitstun || state < ASID_DAMAGEHI1 || state > ASID_DAMAGEFLYROLL)
+        return kb;
+    FtDamage *dmg = (FtDamage *)&ft->state_var;
+    // Frames from now to the one hitstun ends on, and to the first one a meteor
+    // can cancel on, which has to come before it.
+    int left = (int)dmg->hitstun;
+    if (left < dmg->hitstun)
+        left++;
+    int cancel = dmg->meteor_lockout > 1 ? dmg->meteor_lockout : 1;
+    if (dmg->is_meteor && kb.Y < 0 && cancel < left
+        && (u8)ft->input.timer_specialhi + cancel - 1 >= (*stc_ftcommon)->meteor_lockout)
+        return (Vec2) { 0, 0 };
+    for (int i = 1; i < left && (kb.X || kb.Y); i++)
+        kb = KnockbackStep(kb);
+    return kb;
+}
+
 // The ledge target ------------------------------------------------------
 
 /* How far each fighter's ECB reaches toward the ledge standing: Wait1, which
@@ -360,6 +441,33 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
     }
 }
 
+/* Fox's and Falco's ring again for the knockback they have, moved back against
+ * how far it will still carry them (KnockbackCarry of UpB_KnockbackAtUpB). It
+ * uses the dim color, ticks included. Up-B from it and the carry brings the
+ * travel's start onto the ring. Knocked down, it's higher: from below, you
+ * have to be that much closer.
+ * - It isn't drawn for less than KNOCKBACK_RING_MIN, or once the up-B has
+ *   started, when where it starts is already set.
+ * - Only Fox and Falco get it. Their charge spends the carry before the travel
+ *   (see "Knockback" above). The teleports' and Quick Attack's startups are
+ *   shorter and can drift, so how much of it lands before their travel
+ *   depends. */
+#define KNOCKBACK_RING_MIN 1.0f
+
+static inline void UpB_DrawKnockbackRing(FighterData *ft, const UpBInfo *info, Vec2 target, Vec2 snap,
+                                         float outward, const UpBColors *colors) {
+    int state = ft->state_id;
+    if (!IsSpacie(ft) || (state >= info->first && state <= info->last))
+        return;
+    Vec2 carry = KnockbackCarry(UpB_KnockbackAtUpB(ft), KNOCKBACK_FRAMES_MAX);
+    if (carry.X * carry.X + carry.Y * carry.Y < KNOCKBACK_RING_MIN * KNOCKBACK_RING_MIN)
+        return;
+    UpBColors dim = { colors->dim, colors->dim, colors->dim };
+    target = (Vec2) { target.X - carry.X, target.Y - carry.Y };
+    snap = (Vec2) { snap.X - carry.X, snap.Y - carry.Y };
+    DrawAimedRing(ft, target, snap, UpB_Sweep(ft), true, outward, &dim);
+}
+
 // The bar over the X, where coming down snaps to the ledge.
 static inline void DrawSnapBar(Vec2 snap, GXColor color) {
     DrawLine((Vec2) { snap.X - TARGET_SIZE, snap.Y }, (Vec2) { snap.X + TARGET_SIZE, snap.Y }, color, 12, false);
@@ -390,6 +498,8 @@ static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 tar
 /* The whole guide at one ledge, as the Slippi Up-B Overlay codes draw it: the
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
+ * Fox's and Falco's ring is drawn again for the knockback they have, under it
+ * (UpB_DrawKnockbackRing), which the Gecko codes don't draw.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);
@@ -397,6 +507,7 @@ static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, c
         return;
     UpBTargets t = UpB_GetTargets(ft, ledge, outward, UpB_StandingECBFront(ft));
     if (info->guide == GUIDE_AIMED) {
+        UpB_DrawKnockbackRing(ft, info, t.target, t.snap, outward, colors);
         DrawAimedRing(ft, t.target, t.snap, UpB_Sweep(ft), IsSpacie(ft), outward, colors);
         DrawSnapBar(t.snap, colors->mark);
     } else {

@@ -383,6 +383,13 @@ void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) 
     ft->coll_data.cliffgrab_y_offset = y_offset / 10.f;
     ft->coll_data.cliffgrab_height = height / 10.f;
 }
+/* Fighter `ply` falling with knockback left, in thousandths a frame. */
+void TestOverlayKnockback(int ply, int x, int y) {
+    FighterData *ft = &fighters[ply];
+    ft->state_id = ASID_FALL;
+    ft->phys.air_state = 1;
+    ft->phys.kb_vel = (Vec3) { x / 1000.f, y / 1000.f, 0 };
+}
 void TestOverlayRows(int player, int cpu) {
     Options_Main[OPT_MAIN_UPB_PLAYER].val = player;
     Options_Main[OPT_MAIN_UPB_CPU].val = cpu;

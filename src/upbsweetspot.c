@@ -9,7 +9,10 @@
  * whenever you arrive and overshooting onto the stage gets you hit. The guides
  * and every number behind them are in notes/UPB-SWEETSPOT-RESEARCH.md; each
  * fighter's up-B and the guides Edgeguard's overlays share are in
- * upb_guides.h. */
+ * upb_guides.h. The guides are drawn for a standstill. Knockback that's left
+ * keeps carrying you through an up-B and moves where it starts, so Fox's and
+ * Falco's ring is drawn again moved back against it ("Knockback" in
+ * upb_guides.h). */
 
 // The angel platform's spot, out from the ledge and up from it, for anyone
 // Start_Spots leaves out: Ness and the Ice Climbers.
@@ -553,13 +556,15 @@ static void Finish(GOBJ *cpu, int result, int delay) {
 
 /* Fox and Falco can't drift while charging, so where the travel starts is
  * known: Y speed starts at 0, gravity (x60) waits x54 frames, and X speed
- * slows by x5C a frame. The others start where they are. */
+ * slows by x5C a frame. Knockback that's left carries on as well (KnockbackStep;
+ * see "Knockback" in upb_guides.h). The others start where they are. */
 static Vec2 PredictLaunch(FighterData *ft) {
     Vec2 pos = { ft->phys.pos.X, ft->phys.pos.Y };
     if (!IsSpacie(ft))
         return pos;
     float delay = ATTR_F(ft, 0x54), slow = ATTR_F(ft, 0x5C), fall = ATTR_F(ft, 0x60);
     float vx = ft->phys.self_vel.X, vy = ft->phys.self_vel.Y;
+    Vec2 kb = { ft->phys.kb_vel.X, ft->phys.kb_vel.Y };
     for (int f = ft->TM.state_frame + 1; f < SPACIES_CHARGE_FRAMES; f++) {
         if (f > delay) {
             vy -= fall;
@@ -567,8 +572,9 @@ static Vec2 PredictLaunch(FighterData *ft) {
                 vy = -ft->attr.terminal_velocity;
         }
         vx = vx > slow ? vx - slow : vx < -slow ? vx + slow : 0;
-        pos.X += vx;
-        pos.Y += vy;
+        kb = KnockbackStep(kb);
+        pos.X += vx + kb.X;
+        pos.Y += vy + kb.Y;
     }
     return pos;
 }
@@ -842,10 +848,13 @@ static void DrawAimedGuide(FighterData *ft) {
     float sweep = UpB_Sweep(ft);
     Vec2 target = attempt.target, snap = attempt.snap;
     DrawLandingLine(ft);
-    if (Options_Main[OPT_B0XX].val)
+    if (Options_Main[OPT_B0XX].val) {
         DrawB0XXGuide(ft, target, snap, sweep, spacie);
-    else
+    } else {
+        // Dim, under the ring: where it is for the knockback you have.
+        UpB_DrawKnockbackRing(ft, GetUpBInfo(ft), target, snap, Outward(), &UpB_Colors);
         DrawAimedRing(ft, target, snap, sweep, spacie, Outward(), &UpB_Colors);
+    }
     DrawSnapBar(snap, White);
     if (!upb.aiming)
         return;

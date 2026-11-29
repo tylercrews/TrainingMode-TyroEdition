@@ -115,6 +115,7 @@ python tests/test_upb_overlay_gecko.py -v
 
 - **Untested in Dolphin and on Slippi.** They pass the emulator tests, but haven't been run in the real game yet.
 - **A fixed X.** The event moves the X with your ECB; these use a standing value, which can be a unit off for the widest characters.
+- **No knockback ring.** The rings are right from a standstill. Knockback that's left keeps carrying you through the up-B, so after being knocked down, Fox's and Falco's real ring is higher by about v² / 0.102 for a speed v left (9 units at 1 a frame). The event and Edgeguard's overlays draw that moved ring live, and these don't. See [the research notes](../../notes/UPB-SWEETSPOT-RESEARCH.md#knockback-t11).
 - **A posed Landing Line.** Its ECB comes from posing the skeleton, not from the game, and two numbers stand in for every angle's: within 0.3 of Fox's own and 0.6 of Falco's.
 - **B0XX V3 coordinates.** The B0XX codes use the B0XX V3's (HayBox's Melee mode). Older B0XX firmware, or a box with other coordinates, would need its own added to the script.
 - **Vanilla only.** The numbers are fixed, so a mod that changes a character's up-B or ledge grab would need them rebuilt.

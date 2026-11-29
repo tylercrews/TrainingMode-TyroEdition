@@ -534,6 +534,74 @@ class UpBLineTests(unittest.TestCase):
         self.assertEqual(len(line), 3)
         self.assertTrue(-8.5 < line[1][1] < -6)
 
+    # Knockback that's left (TestUpBKnockback, thousandths a frame) carries Fox on
+    # through his up-B. It loses 0.051 a frame along its own direction, so from
+    # speed v the next n = floor(v / 0.051) frames move him n v - 0.051 n (n + 1) / 2.
+    FALL, DAMAGE_FLY_N = 29, 88
+
+    def carry(self, speed, decays=0):
+        """How far knockback of `speed` carries, once `decays` frames have taken it down."""
+        speed -= .051 * decays
+        n = int(speed / .051)
+        return n * speed - .051 * n * (n + 1) / 2
+
+    def knocked(self, x, y, state=None):
+        """Fox falling with knockback (x, y) left; his ring and ticks with none."""
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        self.m.call('TestUpBState', state or self.FALL)
+        ring = self.drawn(BLUE) + self.drawn(WHITE)[4:10]
+        self.assertEqual(self.drawn(DIM_BLUE), [])
+        self.m.call('TestUpBKnockback', x, y)
+        return ring
+
+    def test_knockback_left_draws_foxs_ring_again_moved_back_against_its_carry(self):
+        ring = self.knocked(0, -1000)  # Knocked straight down at 1 a frame: 9.3 more.
+        lift = self.carry(1)
+        self.assertAlmostEqual(lift, 9.31, 2)
+        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+        self.assert_at(self.drawn(BLUE) + self.drawn(WHITE)[4:10], ring)  # The ring itself stays.
+        self.assertEqual(self.on_top(), 2 * (53 + 6))  # Both over the stage.
+
+    def test_it_moves_back_along_the_knockbacks_own_angle(self):
+        ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.
+        back = self.carry(1.5)
+        self.assert_at(self.drawn(DIM_BLUE), [(x - .6 * back, y + .8 * back) for x, y in ring])
+
+    def test_under_a_unit_of_carry_draws_no_second_ring(self):
+        self.knocked(0, -250)  # 0.5 more.
+        self.assertEqual(self.drawn(DIM_BLUE), [])
+
+    def test_in_hitstun_its_the_carry_left_when_hitstun_ends(self):
+        ring = self.knocked(0, -1500, self.DAMAGE_FLY_N)
+        for tenths in 100, 95:  # Acting 10 frames from now, after 9 frames of decay.
+            with self.subTest(hitstun=tenths / 10):
+                self.m.call('TestUpBHitstun', tenths, 0, 0, 255)
+                lift = self.carry(1.5, 9)
+                self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+
+    def test_a_meteor_that_up_b_can_cancel_draws_no_second_ring(self):
+        ring = self.knocked(0, -1500, self.DAMAGE_FLY_N)
+        # Up-B cancels it from 8 frames in, here 5 from now, unless it was pressed in
+        # the 40 frames before. 36 frames since the last press is 40 by then.
+        for countdown, since in (0, 255), (5, 36):
+            with self.subTest(countdown=countdown, since=since):
+                self.m.call('TestUpBHitstun', 200, 1, countdown, since)
+                self.assertEqual(self.drawn(DIM_BLUE), [])
+        # Pressed 35 frames ago, the cancel isn't there yet: until it is, hitstun's end.
+        self.m.call('TestUpBHitstun', 200, 1, 5, 35)
+        lift = self.carry(1.5, 19)
+        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+        # Hitstun ending first, on the frame it could have cancelled, leaves the knockback on.
+        self.m.call('TestUpBHitstun', 50, 1, 5, 255)
+        lift = self.carry(1.5, 4)
+        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+
+    def test_once_the_up_b_starts_the_live_lines_take_the_knockback_instead(self):
+        self.knocked(0, -1000)
+        self.m.call('TestUpBState', FOX_UP_B)  # His charge: it launches 9.3 lower.
+        self.assert_at(self.charge((-150, 40), (0, 1000)), [(-150, 40 - self.carry(1)), self.SNAP])
+        self.assertEqual(self.drawn(DIM_BLUE), [])
+
     def landing(self, kind):
         """What the Gecko generator's Landing Line draws for the fixture."""
         slug, distance = self.FIXTURES[kind]

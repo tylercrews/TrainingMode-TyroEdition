@@ -665,6 +665,27 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
         self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
 
+    def test_knockback_left_draws_foxs_ring_again_under_it_moved_back_against_its_carry(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FOX)
+        self.m.call('TestOverlayRows', 1, 1)
+        before = self.drawn()
+        self.m.call('TestOverlayKnockback', self.CPU, 0, -1000)  # Straight down at 1 a frame: 9.3 more.
+        dim = self.CPUS[numbers.DIM_BLUE]
+        drawn = self.drawn()
+        # Each ledge: the CPU's ring and ticks again in its dim orange, then its own guide.
+        self.assertEqual(len(drawn), len(before) + 2 * (53 + 6))
+        self.assertEqual([v for v in drawn if v[2] != dim], before)
+        # The CPU's ring and ticks at each ledge, out of its 65 there with the bar and X.
+        cpu = [v[:2] for v in before if v[2] in (self.CPUS[numbers.BLUE], self.CPUS[numbers.WHITE])]
+        rings = cpu[:59] + cpu[65:124]
+        moved = [v[:2] for v in drawn if v[2] == dim]
+        self.assertEqual(len(moved), len(rings))
+        for (x, y), point in zip(moved, rings):
+            self.assertAlmostEqual(x, point[0], 1)
+            self.assertAlmostEqual(y, point[1] + 9.31, 1)
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * 2 * (53 + 6) + 2 * (53 + 6))
+
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.SHEIK)

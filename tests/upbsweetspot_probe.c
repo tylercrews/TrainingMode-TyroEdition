@@ -130,6 +130,8 @@ int TestUpBInit(int attack) {
     vars.GFX_Start = GFXStart;
     *stc_ftcommon = &common;
     common.x0 = common.x4 = .28f; /* PlCo.dat's stick deadzones. */
+    common.kb_frameDecay = .051f; /* And its knockback decay and meteor cancel lockout. */
+    common.meteor_lockout = 40;
     for (int i = 0; i < PLAYERS; ++i) {
         fighters[i].userdata = &ft[i];
         fighters[i].hsd_object = &joints[i];
@@ -199,6 +201,18 @@ void TestUpBBox(int width, int y_offset, int height) {
 }
 /* The processed stick, in thousandths. */
 void TestUpBStick(int x, int y) { ft[HMN].input.lstick = (Vec2){ x / 1000.f, y / 1000.f }; }
+/* Knockback left, in thousandths a frame. */
+void TestUpBKnockback(int x, int y) { ft[HMN].phys.kb_vel = (Vec3){ x / 1000.f, y / 1000.f, 0 }; }
+/* Hitstun left in tenths of a frame (0 for none), whether it was a meteor, the
+ * meteor's countdown to when it can cancel, and frames since up-B was pressed. */
+void TestUpBHitstun(int tenths, int meteor, int countdown, int since_up_b) {
+    FtDamage *dmg = (FtDamage *)&ft[HMN].state_var;
+    ft[HMN].flags.hitstun = tenths > 0;
+    dmg->hitstun = tenths / 10.f;
+    dmg->is_meteor = meteor;
+    dmg->meteor_lockout = countdown;
+    ft[HMN].input.timer_specialhi = since_up_b;
+}
 void TestUpBBlastBottom(int y) { blast_bottom = y; }
 void TestUpBBlastSide(int x) { blast_side = x; }
 void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(); }
