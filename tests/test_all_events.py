@@ -49,7 +49,7 @@ COLOR_SLOT_NAMES = [
 COLOR_SLOTS = 64
 # OSD_PaletteColor: a saved color's RGBA, 1 White to 15 Lavender.
 PALETTE = (None, 0xFFFFFFFF, 0xFF4646FF, 0x8DFF6EFF, 0x4691FFFF, 0xFFF000FF, 0x00FFFFFF, 0xFF50FFFF,
-           0xFF9628FF, 0xFF8CC8FF, 0xA064FFFF, 0x00B4A0FF, 0xC8FF32FF, 0xFFC832FF, 0x78C8FFFF, 0xC8A0FFFF)
+           0xFF9628FF, 0xFF8CC8FF, 0xA064FFFF, 0x00B4A0FF, 0xC8FF32FF, 0xA0A0A0FF, 0x78C8FFFF, 0xC8A0FFFF)
 # Default: the screen's own colors, by EventDesc's flag byte (0x14) and .dat (0x8).
 EDITED, MUTED = 0x20, 0x10
 GRAY, CYAN, MUTED_CYAN = 0xB4B4B4FF, 0x00FFFFFF, 0x00B4B4FF
@@ -585,7 +585,7 @@ class DescriptionHookTests(unittest.TestCase):
     TEXT, ALLOCATION, BUFFER = 0x80608000, 0x80608100, 0x80608200
     HOW = '\nPress left or right to change it.'
     NAMES = ('Default', 'White', 'Red', 'Green', 'Blue', 'Yellow', 'Cyan', 'Magenta', 'Orange', 'Pink',
-             'Purple', 'Teal', 'Lime', 'Gold', 'Sky Blue', 'Lavender')
+             'Purple', 'Teal', 'Lime', 'Gray', 'Sky Blue', 'Lavender')
 
     def setUp(self):
         a = self.a = AllEventsMachine()

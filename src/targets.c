@@ -179,7 +179,7 @@ static char FullHopName[] = "FH Multi Lasers";
  * color rows list them from White (LineColorText + 1). */
 static const char *LineColorText[TM_TARGETS_LOW_LINE_COUNT] = {
     "Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink", "Purple", "Teal", "Lime",
-    "Gold", "Sky Blue", "Lavender"
+    "Gray", "Sky Blue", "Lavender"
 };
 static char FullHopUnavailable[] = "FH Multi Lasers (N/A)";
 

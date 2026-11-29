@@ -3181,7 +3181,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(m.read(14, 20), 7)
         self.assertEqual(m.call("TestEditorChoiceChar", row, 0), ord("M"))
         # Orange..Lavender follow Magenta; the core keeps their nearest original color.
-        for color, initial, fallback in zip(range(8, 16), "OPPTLGSL", (5, 7, 7, 6, 3, 5, 4, 7)):
+        for color, initial, fallback in zip(range(8, 16), "OPPTLGSL", (5, 7, 7, 6, 3, 1, 4, 7)):
             self.assertEqual(m.call("TestEditorInput", MENU_A, row), 1)
             self.assertEqual(m.call("Settings_Get", 14, 20), color)
             self.assertEqual(m.read(14, 20), fallback)

@@ -346,7 +346,7 @@ class ExtensionTests(unittest.TestCase):
     def test_new_colors_use_nibbles_by_category_and_keep_a_close_original_color(self):
         m = self.m
         core = bytearray(m.record())
-        fallback = (5, 7, 7, 6, 3, 5, 4, 7)  # Orange..Lavender -> nearest original color.
+        fallback = (5, 7, 7, 6, 3, 1, 4, 7)  # Orange..Lavender -> nearest original color.
         for slot, id in enumerate(fixtures.IDS + [30, 27]):
             color = 8 + slot % 8
             m.call('Settings_Set', 14, id, color)

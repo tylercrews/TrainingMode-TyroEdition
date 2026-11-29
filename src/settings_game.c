@@ -71,7 +71,7 @@ static const u8 extension_osds[] = { TM_GLOBAL_ASMASH_RELEASE_ID, TM_GLOBAL_ACT_
  * stays enabled and an older build still draws a close color. */
 static const u8 legacy_color[TM_COLOR_COUNT-TM_COLOR_LEGACY_COUNT] = {
     TM_COLOR_YELLOW, TM_COLOR_MAGENTA, TM_COLOR_MAGENTA, TM_COLOR_CYAN,
-    TM_COLOR_GREEN, TM_COLOR_YELLOW, TM_COLOR_BLUE, TM_COLOR_MAGENTA,
+    TM_COLOR_GREEN, TM_COLOR_WHITE, TM_COLOR_BLUE, TM_COLOR_MAGENTA,
 };
 /* The extension's last validated bytes and what validating them found, as
  * settings_view keeps for the core record. TMExtension_Prepare checks every

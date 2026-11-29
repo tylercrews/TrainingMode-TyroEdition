@@ -805,7 +805,7 @@ class TargetPeakLineTests(unittest.TestCase):
                      for v in range(15)]
             self.assertEqual(texts, LINE_NAMES)
         floors = peak_floors(m.lines)
-        for sh, fh in ((1, 12), (0, 14), (TEAL, 3)):  # Red and Gold, White and Lavender, Teal and Blue.
+        for sh, fh in ((1, 12), (0, 14), (TEAL, 3)):  # Red and Gray, White and Lavender, Teal and Blue.
             with self.subTest(sh=LINE_NAMES[sh], fh=LINE_NAMES[fh]):
                 m.choose(OPT_SH_COLOR, sh); m.choose(OPT_FH_COLOR, fh)
                 self.assertEqual((m.info(52), m.info(53), m.info(4), m.info(29)), (sh, fh, 0, 0))  # Saved, no restart.

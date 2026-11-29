@@ -95,7 +95,7 @@ enum TMSettingsColor {
     TM_COLOR_BLUE, TM_COLOR_YELLOW, TM_COLOR_CYAN, TM_COLOR_MAGENTA,
     TM_COLOR_LEGACY_COUNT, /* The saved 3-bit palettes hold Off..Magenta. */
     TM_COLOR_ORANGE = TM_COLOR_LEGACY_COUNT, TM_COLOR_PINK, TM_COLOR_PURPLE, TM_COLOR_TEAL,
-    TM_COLOR_LIME, TM_COLOR_GOLD, TM_COLOR_SKY_BLUE, TM_COLOR_LAVENDER,
+    TM_COLOR_LIME, TM_COLOR_GRAY, TM_COLOR_SKY_BLUE, TM_COLOR_LAVENDER, /* Gray took Gold's value (T11): a saved Gold reads as Gray. */
     TM_COLOR_COUNT, /* Orange..Lavender also use a TYEX nibble per category. */
 };
 
