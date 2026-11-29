@@ -1229,7 +1229,7 @@ static char *Events_ColorHint(unsigned page, unsigned event) {
     int slot = Events_ColorSlot(page, event);
     if (slot < 0) return 0;
     unsigned color = Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
-    sprintf(hint, "Name color: %s\nPress left or right on the D-pad to change it.",
+    sprintf(hint, "Name color: %s\nPress left or right to change it.",
             color == TM_EVENT_COLOR_DEFAULT || color >= TM_EVENT_COLOR_COUNT ? "Default" : names[color]);
     return hint;
 }

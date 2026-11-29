@@ -10,6 +10,7 @@
     .set RightArrowTextOffset, -0x4EAC
     .set MenuBackgroundPointer, -0x4EA4
     .set MenuTextPointer, -0x4EA0
+    .set ColorTipEntrySize, 0x14        # A ColorTip subtext's entry
 
     backup
 
@@ -97,6 +98,32 @@
     lfs f1, RScale(textproperties)
     lfs f2, RScale(textproperties)
     branchl r12, Text_UpdateSubtextSize
+
+###############################
+## Z + D-pad = Event / Color ##
+###############################
+
+    # Above R = Help, how to color an event's name (Custom ESS Button
+    # Actions.asm): Z, a D-pad and =, level with Event over Color. Each
+    # ColorTip entry is a subtext.
+    bl ColorTip
+    mflr r21
+ColorTip_Next:
+    lfs f1, 0x0(r21)                    # X offset of text
+    lfs f2, 0x4(r21)                    # Y offset of text
+    mr r3, text                         # struct pointer
+    addi r4, r21, 0xC                   # pointer to ASCII
+    branchl r12, Text_InitializeSubtext
+    # Change scale
+    mr r4, r3
+    mr r3, text
+    lfs f1, 0x8(r21)
+    fmr f2, f1
+    branchl r12, Text_UpdateSubtextSize
+    addi r21, r21, ColorTipEntrySize
+    lwz r3, 0x0(r21)
+    cmpwi r3, 0
+    bne ColorTip_Next
 
 ##################
 ## Version Text ##
@@ -289,6 +316,37 @@ RText:
     blrl
     .string "R = Help"
     .align 2
+
+    # One subtext: X, Y (its line's bottom; it's centered on X), scale and up
+    # to 7 letters.
+    .macro ColorTipText x, y, scale, string
+0:
+    .float \x, \y, \scale
+    .string "\string"
+    .org 0b + ColorTipEntrySize
+    .endm
+
+ColorTip:
+    blrl
+    # Centered over R = Help, at 0.65 of a line: the D-pad, =, then Event
+    # and Color are 32, 32 and 53 to the right of Z, and the two lines are 26
+    # apart, centered on the row.
+    ColorTipText 239, -276, 0.65, "Z"
+    ColorTipText 303, -277, 0.65, "="
+    ColorTipText 356, -289, 0.65, "Event"
+    ColorTipText 356, -263, 0.65, "Color"
+    # The font has no D-pad, so its + drawn nine times, 1.8 apart in a 3x3
+    # grid around (271, -275), fills out into a thick cross.
+    ColorTipText 269.2, -276.8, 0.75, "+"
+    ColorTipText 271.0, -276.8, 0.75, "+"
+    ColorTipText 272.8, -276.8, 0.75, "+"
+    ColorTipText 269.2, -275.0, 0.75, "+"
+    ColorTipText 271.0, -275.0, 0.75, "+"
+    ColorTipText 272.8, -275.0, 0.75, "+"
+    ColorTipText 269.2, -273.2, 0.75, "+"
+    ColorTipText 271.0, -273.2, 0.75, "+"
+    ColorTipText 272.8, -273.2, 0.75, "+"
+    .long 0                             # No X: the end.
 
 # **************************************************#
 end:

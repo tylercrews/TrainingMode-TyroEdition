@@ -415,19 +415,23 @@ class NameHookTests(unittest.TestCase):
 
 
 class RecolorTests(unittest.TestCase):
-    """Custom ESS Button Actions.asm: holding Z, D-pad left and right pick the
-    highlighted event's name color instead of turning the page, and the
-    description box (redrawn by 'description') names the color."""
+    """Custom ESS Button Actions.asm: holding Z, left and right on the D-pad or
+    stick pick the highlighted event's name color instead of turning the page,
+    and the description box (redrawn by 'description') names the color."""
     setUp = PageSwitchTests.setUp
     stub = PageSwitchTests.stub
 
     def frame(self, held=0, repeated=0, stick=0, row=0, scroll=0):
-        """One frame with the cursor at row and scroll; what was drawn and played."""
+        """One frame with the cursor at row and scroll; what was drawn and played.
+        repeated is the raw buttons the menu repeats, and stick the stick's LEFT
+        or RIGHT. The menu's own left and right (the repeat's high word, which
+        Inputs_GetPlayerRapidInputs returns) are the D-pad's or the stick's."""
         cpu = self.a.m.cpu
+        directions = stick | (LEFT if repeated & DPAD_LEFT else 0) | (RIGHT if repeated & DPAD_RIGHT else 0)
         cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
         cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
-        cpu.mem_write(COMBINED_PAD + 0x24, struct.pack('>I', repeated))
-        self.pressed, self.calls = stick, []
+        cpu.mem_write(COMBINED_PAD + 0x20, struct.pack('>II', directions, repeated))
+        self.pressed, self.calls = directions, []
         self.a.m.call(0x8024D92C, stop=0x8024D930, count=5000000)
         return [(name, r3) if name == 'sfx' else (name, r3, r4) for name, r3, r4, _ in self.calls if name != 'input']
 
@@ -455,12 +459,22 @@ class RecolorTests(unittest.TestCase):
         self.assertEqual(self.color(event), 1)
         self.assertEqual(a.get(EVENT_COLOR_SLOT, COLOR_SLOT_NAMES.index(a.name(descriptor))), 1)
 
-    def test_z_alone_or_with_the_stick_only_swaps_the_description(self):
+    def test_z_and_the_stick_step_like_the_d_pad(self):
+        recolored = [('row', 5, 5), ('description', ESS, 5), ('sfx', 2)]
+        for step in range(1, 4):
+            self.assertEqual(self.frame(Z, stick=RIGHT, row=5), recolored)
+            self.assertEqual(self.color(5), step)
+        self.assertEqual(self.frame(Z, stick=LEFT, row=5), recolored)
+        self.assertEqual(self.frame(Z, DPAD_LEFT, row=5), recolored)
+        self.assertEqual(self.color(5), 1)
+        self.assertEqual(self.a.get(PAGE), 0)  # Still Minigames.
+
+    def test_z_alone_or_with_another_button_only_swaps_the_description(self):
         shown = [('description', ESS, 14)]
         self.assertEqual(self.frame(0, row=4, scroll=10), [])
         self.assertEqual(self.frame(Z, row=4, scroll=10), shown)  # Pressed: the color.
-        for repeated, stick in ((0, 0), (0, LEFT), (0, RIGHT), (0x100, 0)):  # 0x100 is A.
-            self.assertEqual(self.frame(Z, repeated, stick=stick, row=4, scroll=10), [])
+        for repeated in (0, 0x100):  # 0x100 is A.
+            self.assertEqual(self.frame(Z, repeated, row=4, scroll=10), [])
         self.assertEqual(self.frame(0, row=4, scroll=10), shown)  # Released: the description again.
         self.assertEqual(self.frame(0, row=4, scroll=10), [])
         self.assertEqual((self.a.get(PAGE), self.color(14)), (0, 0))
@@ -489,11 +503,87 @@ class RecolorTests(unittest.TestCase):
         self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
 
 
+class ColorTipTests(unittest.TestCase):
+    """Event Code Version Indicator.asm, at 8024e568: above R = Help, the name
+    colors' tip, Z + D-pad = Event Color, with Event over Color. Its drawing is
+    stubbed, and the stubs record each subtext."""
+    TEXT = 0x80608000
+    PLUS, EQUALS = 0x20FB, 0x20FE  # The font's own + and =.
+
+    def setUp(self):
+        a = self.a = AllEventsMachine()
+        a.m.install_hook(0x8024E568, 0x80620000)
+        stubs = {0x803A6754: 'create', 0x803A6B98: 'subtext', 0x803A7548: 'scale', 0x803A74F0: 'color'}
+        for address, name in stubs.items():
+            a.m.cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
+            a.m.cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
+        self.subtexts = []
+
+    def stub(self, uc, address, size, name):
+        fpr = lambda n: round(struct.unpack('>d', struct.pack('>Q', uc.reg_read(getattr(reg, f'UC_PPC_REG_FPR{n}'))))[0], 3)
+        if name == 'create':
+            uc.reg_write(gpr(3), self.TEXT)
+        elif name == 'subtext':
+            self.subtexts.append([self.a.text(uc.reg_read(gpr(4))), fpr(1), fpr(2), None])
+            uc.reg_write(gpr(3), len(self.subtexts) - 1)
+        elif name == 'scale':
+            self.subtexts[uc.reg_read(gpr(4))][3] = (fpr(1), fpr(2))
+
+    def draw(self):
+        """Every subtext the screen's text gets: (text, x, y, (x scale, y scale))."""
+        self.a.m.cpu.reg_write(gpr(30), ESS)  # The instruction the hook replaced reads 0(r30).
+        self.a.m.call(0x8024E568, stop=0x8024E56C, count=2000000)
+        return [tuple(s) for s in self.subtexts]
+
+    def test_the_tip_follows_r_help_and_the_d_pad_is_nine_pluses(self):
+        drawn = self.draw()
+        start = [s[0] for s in drawn].index('R = Help') + 1
+        words = [('Z', 239, -276, (0.65, 0.65)), ('=', 303, -277, (0.65, 0.65)),
+                 ('Event', 356, -289, (0.65, 0.65)), ('Color', 356, -263, (0.65, 0.65))]
+        d_pad = [('+', round(271 + x, 3), round(-275 + y, 3), (0.75, 0.75))
+                 for y in (-1.8, 0, 1.8) for x in (-1.8, 0, 1.8)]
+        self.assertEqual(drawn[start:start + 13], words + d_pad)
+        # Then the rest, as before: the version, and the page arrows.
+        self.assertEqual(drawn[start + 13][3], (0.6, 0.6))
+        self.assertEqual([s[0] for s in drawn[start + 14:]], ['<', '>'])
+
+    def test_z_the_d_pad_and_equals_are_level_with_the_middle_of_event_and_color(self):
+        subtexts = self.draw()
+        middle = lambda s: s[2] - 16 * s[3][1]  # Y is a line's bottom; a line is 32 high.
+        middles = {}
+        for s in subtexts:
+            if s[0] in ('Z', '+', '=', 'Event', 'Color'):
+                middles.setdefault(s[0], []).append(middle(s))
+        middles = {name: sum(ys) / len(ys) for name, ys in middles.items()}  # The D-pad's: its nine +s'.
+        between = (middles['Event'] + middles['Color']) / 2
+        for name in ('Z', '+', '='):
+            self.assertLessEqual(abs(middles[name] - between), 1, name)
+        self.assertEqual(*[s[1] for s in subtexts if s[0] in ('Event', 'Color')])
+
+    def test_every_letter_is_in_the_font(self):
+        m = self.a.m
+        m.install_hook(0x803A684C, 0x80630000)  # The symbols the converter adds, + and = among them.
+        source, output = 0x80603000, 0x80603200
+        for text in ('Z', '=', 'Event', 'Color', '+'):
+            m.cpu.mem_write(source, text.encode() + b'\0')
+            size = m.call(0x803A67EC, output, source, count=200000)
+            encoded, glyphs, i = bytes(m.cpu.mem_read(output, size)), [], 0
+            while i < len(encoded):
+                if 0x20 <= encoded[i] <= 0x2F:
+                    glyphs.append(int.from_bytes(encoded[i:i + 2], 'big'))
+                    i += 2
+                else:
+                    i += 5 if encoded[i] == 0x0A else 1
+            self.assertEqual(len(glyphs), len(text), text)
+            if text in '+=':
+                self.assertEqual(glyphs, [self.PLUS if text == '+' else self.EQUALS])
+
+
 class DescriptionHookTests(unittest.TestCase):
     """Display Custom Event Descriptions.asm, at 8024d80c: holding Z, the
     description box names the highlighted event's name color (GetEventDescription)."""
     TEXT, ALLOCATION, BUFFER = 0x80608000, 0x80608100, 0x80608200
-    HOW = '\nPress left or right on the D-pad to change it.'
+    HOW = '\nPress left or right to change it.'
     NAMES = ('Default', 'White', 'Red', 'Green', 'Blue', 'Yellow', 'Cyan', 'Magenta', 'Orange', 'Pink',
              'Purple', 'Teal', 'Lime', 'Gold', 'Sky Blue', 'Lavender')
 

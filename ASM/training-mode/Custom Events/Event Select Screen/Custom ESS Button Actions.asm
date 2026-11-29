@@ -133,11 +133,13 @@ NotInHelp:
     bne OpenHelp
 
 CheckToSwitchPage:
-    # Holding Z, D-pad left and right pick the highlighted event's name color
-    # instead of turning the page, and the description box names the color
-    # (Display Custom Event Descriptions.asm). The combined pad's low words are
-    # its raw buttons: held at 0x4, and the menu's repeat of them at 0x24, so
-    # holding the D-pad keeps stepping.
+    # Holding Z, left and right on the D-pad or stick pick the highlighted
+    # event's name color instead of turning the page, and the description box
+    # names the color (Display Custom Event Descriptions.asm). The combined
+    # pad's low words are its raw buttons (held at 0x4, so Z), and the high
+    # word of the menu's repeat (0x20) has the menu's own left and right, the
+    # D-pad's or the stick's, as Inputs_GetPlayerRapidInputs returns them for
+    # the page switch. Holding either keeps stepping.
     load r3, 0x80479cf0         # combined pad
     lwz r23, 0x4(r3)            # held
     rlwinm r23, r23, 28, 31, 31 # Z
@@ -153,12 +155,12 @@ ColorHint_Z:
     xor r22, r22, r23
     cmpwi r23, 0
     beq CheckToSwitchPage_Turn
-    lwz r4, 0x24(r3)            # repeated
+    lwz r4, 0x20(r3)            # repeated menu directions
     li r25, -1
-    andi. r0, r4, 0x1           # D-pad left
+    andi. r0, r4, 0x40          # left
     bne RecolorEvent
     li r25, 1
-    andi. r0, r4, 0x2           # D-pad right
+    andi. r0, r4, 0x80          # right
     bne RecolorEvent
     b RedrawColorHint
 
