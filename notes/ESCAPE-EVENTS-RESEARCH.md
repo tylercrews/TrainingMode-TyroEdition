@@ -1,6 +1,6 @@
 # Escape events research (T10, T11)
 
-The numbers behind **Escape Samus Up-B** ([src/escapesamus.c](../src/escapesamus.c)) and **Escape IC Grab (Beta)** ([src/escapeic.c](../src/escapeic.c)), and the Ice Climbers' handoffs: the down throw handoff the IC event does since T11, and the other IC regrabs, with how to escape each.
+The numbers behind **Escape Samus Up-B** ([src/escapesamus.c](../src/escapesamus.c)) and **Escape ICs Grab** ([src/escapeic.c](../src/escapeic.c)), and the Ice Climbers' handoffs: the down throw handoff the IC event does since T11, and the other IC regrabs, with how to escape each.
 
 Move data comes from the vanilla NTSC 1.02 ISO's `PlSs.dat` and `PlPp.dat` subaction scripts. Common constants come from `PlCo.dat`'s `ftLoadCommonData`. Native behavior was read from the disassembled `Start.dol` (devkitPPC's `powerpc-eabi-objdump` on the DOL's text sections) and, for T11, from the Melee decomp ([doldecomp/melee](https://github.com/doldecomp/melee)). Frame numbers in the move tables are the scripts' own timer counts. The events never depend on how those map to "frame 1" conventions: they identify hits by their properties, not by frame.
 
@@ -69,7 +69,7 @@ The aerial loop's knockback growth is 0, so its hits knock you the same distance
 - The Air position (feet 6 up) is caught by her opener for a few characters, tall and short.
 - Ice Climbers players get solo Popo (`force_sopo`).
 
-## Escape IC Grab (Beta)
+## Escape ICs Grab
 
 ### The grab timer
 

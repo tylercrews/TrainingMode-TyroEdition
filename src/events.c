@@ -421,7 +421,7 @@ EventDesc LowLaser = {
     .matchData = &LowLaser_MatchData,
 };
 
-/* Escape Samus Up-B and Escape IC Grab: snapshot escapes against a fixed CPU,
+/* Escape Samus Up-B and Escape ICs Grab: snapshot escapes against a fixed CPU,
  * with a count-up timer and the percent HUD, like Grab Punish Practice. */
 static EventMatchData Escape_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -456,8 +456,8 @@ EventDesc EscapeSamus = {
 };
 EventDesc EscapeIC = {
     .tyro_edited = true,
-    .eventName = "Escape IC Grab (Beta)\n",
-    .eventDescription = "Mash out of the Ice Climbers' grab as fast as\nyou can! Beta: no handoffs yet.",
+    .eventName = "Escape ICs Grab\n",
+    .eventDescription = "Mash out of the Ice Climbers' grab as fast as\nyou can, and escape their handoffs!",
     .eventFile = "escapeic",
     .jumpTableIndex = -1,
     .CSSType = SLCHRKIND_EVENT,

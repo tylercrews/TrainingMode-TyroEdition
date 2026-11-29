@@ -1,4 +1,4 @@
-/* Production Escape IC Grab event, with fixtures only at native engine
+/* Production Escape ICs Grab event, with fixtures only at native engine
  * boundaries: the climbers' grabs and pulls, the grab timer the game sets when
  * one connects, CaptureWait's per-frame tick (1 a frame, 6 a mash input, out
  * at 0), the two releases, the global cue's ActionCues_Remaining, and for the

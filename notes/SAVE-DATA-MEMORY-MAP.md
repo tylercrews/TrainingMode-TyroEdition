@@ -34,7 +34,7 @@ The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score 
 | 19 | T6 | 68 bytes | Recovery options of the CPUs added to Edgeguard (Yoshi to Samus) |
 | 20 | T9 | 72 bytes | 2v1 Grab Punish and Up-B Sweetspot settings |
 | 21 | T9 | 76 bytes | 2v1 Grab Punish's P3 and P4 characters |
-| 22 | T10 | 80 bytes | Escape Samus Up-B and Escape IC Grab settings |
+| 22 | T10 | 80 bytes | Escape Samus Up-B and Escape ICs Grab settings |
 | 23 | T10 | 84 bytes | Grabs-ercise's CPU Percent. Version 22 never shipped, but T10 builds wrote it, so it migrates |
 | 24 | T10 | 84 bytes | Target Practice's FH Multi Lasers, in word 12's retired bits 6-8, which every migration to 24 zeroes (with 15-17). No bytes appended |
 | 25 | T10 | 88 bytes | Target Practice's line colors, in word 84, the last 4 bytes before slot 50. Migrating version 24 keeps FH Multi Lasers' bits; only versions 23 and older have the retired bits cleared |
@@ -64,7 +64,7 @@ The original Training Mode settings bytes, repacked by Tyro (format 3). Code: [s
 | 30..37 | 57 (to byte 37 bit 0) | Title colors of the 19 core OSDs, 3 bits each |
 | 37 | 1-5 | Saved **CPU character** (ID + 1, 0 = none) |
 | 37 | 6 | Ledgedash success criterion, high bit |
-| 37 | 7 | Escape IC Grab: Actionable Flash Off (T10), inverted so an unset bit is On. No format change: migrating formats 1 and 2 clears it, and nothing else ever wrote it (the CPU character, Ledgedash's criterion and the last OSD color keep it) |
+| 37 | 7 | Escape ICs Grab: Actionable Flash Off (T10), inverted so an unset bit is On. No format change: migrating formats 1 and 2 clears it, and nothing else ever wrote it (the CPU character, Ledgedash's criterion and the last OSD color keep it) |
 | 38..39 | 16 | Signature `TY` |
 | 40 | 0-2 | Flags: Run Turnaround, Invincibility Overlay, Override CPU OSDs Off |
 | 40 | 3 | Event preferences initialized |
@@ -158,12 +158,12 @@ Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_ex
 | 64..67 | Edgeguard | word 64: recovery options of the later CPUs (table below) | — |
 | 68..71 | 2v1 Grab Punish, Up-B Sweetspot, Edgeguard (Fox's and Falco's side-B rows, Knockback Distance) | word 68 (table below) | — |
 | 72..75 | Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice CPU Partner, Up-B Sweetspot, Side-B Sweetspot | word 72 (table below) | — |
-| 76..79 | Escape Samus Up-B, Escape IC Grab, Grabs-ercise | word 76 (table below) | — |
+| 76..79 | Escape Samus Up-B, Escape ICs Grab, Grabs-ercise | word 76 (table below) | — |
 | 80..83 | Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot | word 80 (table below) | bits 0-3 (CPU Percent's until version 26) and 31 |
-| 84..87 | Target Practice, Escape IC Grab, Grabs-ercise, Powershield | word 84: the Hop Peak Lines' colors, Target Pointers, Lowest Laser Lines, the Handoff, the DI rows and Late Frames OSD, and Samus Pattern (table below) | bit 31 |
+| 84..87 | Target Practice, Escape ICs Grab, Grabs-ercise, Powershield | word 84: the Hop Peak Lines' colors, Target Pointers, Lowest Laser Lines, the Handoff, the DI rows and Late Frames OSD, and Samus Pattern (table below) | bit 31 |
 | 88..91 | Grabs-ercise, Passing Practice Co-op | word 88, score slot 50 until version 26: CPU Percent Min and Max, and Passing Practice Co-op's own rows (table below) | bits 28-31 |
 
-Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **5 spare bits** (0-3, which version 26 freed, and 31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape IC Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31). Version 26 appended word 88 for Grabs-ercise's CPU Percent Min and Max, which take bits 0-17, and Passing Practice Co-op (T11) took bits 18-27 with no version bump, leaving its **4 spare bits** (28-31).
+Free bits inside the record: words 72 and 76 are full (in T10, Side-B Sweetspot's Marth took word 72 bit 31, Grabs-ercise took word 76 bits 16-30, and Escape Samus's Goal took 31), leaving word 80's **5 spare bits** (0-3, which version 26 freed, and 31). Techchase took word 9 bit 15, byte 50 bits 3-4 and word 80 bits 4-5 in T10, the Invincibility Stoplight word 80 bit 6, Grabs-ercise byte 51 bits 3-4 and word 80 bits 7-8, Disable Dev Debug Menu word 80 bit 9, Target Practice word 80 bits 10-19, the Randall Timer Minimap word 80 bit 20, All Events (Alphabetized) word 80 bits 21-27, Up-B Sweetspot's Landing Line word 80 bit 28, and Target Practice's Hop Peak Lines and Double Jump Height word 80 bits 29 and 30. Word 12's six retired bits held the Ledgechase preset and action in versions 2..8, and could still hold them in a record that came up from there, until version 24 zeroed them in every migration. Target Practice's FH Multi Lasers took bits 6-8, Low Laser Puff Practice's Lowest Laser Lines bit 15 and Edgeguard's Up-B Overlays bits 16-17, so word 12 is full. Version 25 appended word 84 for Target Practice's line colors, which take bits 0-7, Target Pointers took bit 8, Lowest Laser Lines bits 9-12, Escape ICs Grab's Handoff (T11) bits 13-15, Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16-28 and Powershield's Samus Pattern (T11) bits 29-30 with no version bump, leaving its **1 spare bit** (31). Version 26 appended word 88 for Grabs-ercise's CPU Percent Min and Max, which take bits 0-17, and Passing Practice Co-op (T11) took bits 18-27 with no version bump, leaving its **4 spare bits** (28-31).
 
 ### Bit fields in the words
 
@@ -341,7 +341,7 @@ Passing Practice CPU Partner stores each row as its distance from its default, `
 
 P1 and P2 use the normal saved characters (core bytes 6 and 37), which already tell Zelda and Sheik apart.
 
-**Word 76: Escape Samus Up-B, Escape IC Grab and Grabs-ercise** (T10, version 22)
+**Word 76: Escape Samus Up-B, Escape ICs Grab and Grabs-ercise** (T10, version 22)
 
 Every migration to version 22 zeroes this word, and each row is stored as its distance from its default, `(value + count - default) % count`, the way Passing Practice CPU Partner's are, so those zeros read as the defaults. A stored value past a row's choices reads as invalid and is repaired to the default. Version 21 and older records read the defaults.
 
@@ -351,7 +351,7 @@ Every migration to version 22 zeroes this word, and each row is stored as its di
 | 2-3 | Escape Samus Up-B: Distance (On Top Of / Side / Far Side / Random, default Side) |
 | 4-5 | Escape Samus Up-B: Samus Side (Random / Left / Right, default Random) |
 | 6-10 | Escape Samus Up-B: Your Percent (0% to 200% in steps of 10, default 0%) |
-| 11-15 | Escape IC Grab: Your Percent (0% to 200% in steps of 10, default 0%) |
+| 11-15 | Escape ICs Grab: Your Percent (0% to 200% in steps of 10, default 0%) |
 | 16-21 | Grabs-ercise (T10): timed best, 0 (none yet) to 63. No version bump, like the rest of Grabs-ercise's bits: every migration to 22 zeroed them. Saved here rather than in a score slot, so Reset Records doesn't clear it |
 | 22 | Grabs-ercise: Success Criteria (Throw / Hit, default Throw). The best's top bit until it went to 6 bits, before T10 shipped |
 | 23 | Grabs-ercise: Free Practice (Off / On, default Off, so timed runs) |
@@ -360,7 +360,7 @@ Every migration to version 22 zeroes this word, and each row is stored as its di
 | 29-30 | Grabs-ercise: Full Dash Dance and Half Dash Dance (default On, stored inverted like the other movements). They sit between Traveling Dash Dance and Rolling in the menu, so `TMGrabercisePreference` follows the menu and each row's bits are its own |
 | 31 | Escape Samus Up-B: Goal (Escape / Punish, default Escape, stored as 0). Added after version 22 with no bump: every migration to 22 zeroed it |
 
-Escape IC Grab's Handoff (T11) had no room left here: it's word 84's bits 13-15 (below), and so did Grabs-ercise's DI rows and Late Frames OSD (T11), word 84's bits 16-28.
+Escape ICs Grab's Handoff (T11) had no room left here: it's word 84's bits 13-15 (below), and so did Grabs-ercise's DI rows and Late Frames OSD (T11), word 84's bits 16-28.
 
 **Word 80: Grabs-ercise, Techchase, Invincibility Stoplight, Disable Dev Debug Menu, Target Practice, Randall Timer Minimap, All Events, Up-B Sweetspot** (T10, version 23)
 
@@ -386,9 +386,9 @@ Every migration to version 23 zeroes this word, and rows are stored as their dis
 
 Both events' totals and session bests are RAM-only (below).
 
-**Word 84: Target Practice's line colors, Target Pointers and Lowest Laser Lines, Escape IC Grab's Handoff, Grabs-ercise's DI rows and Late Frames OSD, and Powershield's Samus Pattern** (T10, version 25)
+**Word 84: Target Practice's line colors, Target Pointers and Lowest Laser Lines, Escape ICs Grab's Handoff, Grabs-ercise's DI rows and Late Frames OSD, and Powershield's Samus Pattern** (T10, version 25)
 
-The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice CPU Partner's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape IC Grab's Handoff bits 13-15 and Grabs-ercise's CPU DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
+The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes the word, and each color is stored as its distance from its default, `(value + 15 - default) % 15`, the way Passing Practice CPU Partner's rows are, so those zeros read as the defaults. Target Pointers took bit 8 that way with no version bump, Lowest Laser Lines bits 9-12, Off stored as 0, and in T11 Escape ICs Grab's Handoff bits 13-15 and Grabs-ercise's CPU DI bits 16-17 and 19, each with None stored as 0, Grabs-ercise's Late Frames OSD bit 18, On stored as 0, its Smash DI Amount, Smash DI Direction and ASDI bits 20-28, each with its default stored as 0, and Powershield's Samus Pattern bits 29-30, Short Hop stored as 0. Bit 31 can take a setting whose stored 0 is its default with no version bump. Version 24 and older records read the defaults.
 
 | Bits | Setting |
 | --- | --- |
@@ -396,7 +396,7 @@ The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes
 | 4-7 | Target Practice: Full Hop Line Color (`TM_TARGETS_FH_COLOR`), the same way; default Teal (10), stored as 0 |
 | 8 | Target Practice: Target Pointers (`TM_TARGETS_POINTERS`, appended after the colors, no version bump): On (default) or Off, stored as its distance from On, so 0 is On and 1 Off. Older records read On |
 | 9-12 | Target Practice: Lowest Laser Lines (`TM_TARGETS_LOW_LINE`, appended after Target Pointers, no version bump, though the menu lists it after the hop colors): 0 Off (default), else the line color plus one, White (1) to Lavender (15), stored as itself. The 16 values fill the bits. Older records read Off |
-| 13-15 | Escape IC Grab: Handoff (`TM_ESC_IC_HANDOFF`, T11, no version bump, appended to `TMEscapeICPreference`; its other row is word 76's): 0 None (default), 1 Down Throw, stored as itself. A stored 2 to 7 isn't a choice yet: the repair pass sets it back to None, as it does word 76's rows, so a later handoff can take the next value with no migration. Older records read None |
+| 13-15 | Escape ICs Grab: Handoff (`TM_ESC_IC_HANDOFF`, T11, no version bump, appended to `TMEscapeICPreference`; its other row is word 76's): 0 None (default), 1 Down Throw, stored as itself. A stored 2 to 7 isn't a choice yet: the repair pass sets it back to None, as it does word 76's rows, so a later handoff can take the next value with no migration. Older records read None |
 | 16-17 | Grabs-ercise: CPU DI's low bits (`TM_GRABS_DI`, T11, no version bump, appended to `TMGrabercisePreference` though the menu lists it under CPU Percent Max; its other rows are words 76 and 80 and byte 51's), with its top bit in bit 19: 0 None (default), 1 Natural, 2 Inwards, 3 Outwards, 4 Random, stored as itself. 0 and 1 were its old None and Random (a way of eight) before it took the Training Lab's choices, so they keep their meaning; the menu lists None, Random, Inwards, Outwards, Natural. A stored 5 to 7 isn't a choice yet and reads as None without being repaired, like Grabs-ercise's other spare values, so a later choice can take it with no migration. Older records read None |
 | 18 | Grabs-ercise: Late Frames OSD (`TM_GRABS_LATE_OSD`, T11, no version bump, appended after CPU DI): On (default) or Off, stored as its distance from On, so 0 is On and 1 Off. Older records read On |
 | 19 | Grabs-ercise: CPU DI's top bit (T11, no version bump: no record ever wrote it). An older T11 build reads only bits 16-17, so it reads Random (4) as None |
@@ -437,7 +437,7 @@ These live in RAM only and reset when the game closes:
 - The Global Settings page, the manual OSD page, Techchase/Ledgechase manual chances, and custom camera coordinates.
 - Passing Practice CPU Partner's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
 - Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
-- Escape Samus Up-B's escape and SDI totals, and Escape IC Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
+- Escape Samus Up-B's escape and SDI totals, and Escape ICs Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
 - All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 52 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32).
 
 ## Adding something new

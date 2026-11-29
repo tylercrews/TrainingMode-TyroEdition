@@ -783,7 +783,7 @@ class SettingsTests(unittest.TestCase):
         fresh.call("Settings_Set", 25, 0, 1)
         self.assertEqual(fresh.call("Settings_Get", 25, 0), 1)
 
-    # Escape IC Grab's Actionable Flash (field 52): byte 37 bit 7, inverted like the guides.
+    # Escape ICs Grab's Actionable Flash (field 52): byte 37 bit 7, inverted like the guides.
     def test_escape_ic_flash_defaults_on_and_only_changes_its_own_bit(self):
         m = self.m; m.init()
         self.assertEqual(m.read(52), 1)

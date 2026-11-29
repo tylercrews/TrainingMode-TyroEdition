@@ -23,7 +23,7 @@
 #define TM_SETTINGS_COLORS_OFFSET 30
 /* Previously unused capacity: byte 6 bits 1-5 human ID+1, bits 6-7 marker 10;
  * byte 37 bits 1-5 CPU ID+1. Palette occupies byte 37 bit 0 only.
- * Byte 37 bit 6 extends Ledgedash's criterion; bit 7 is Escape IC Grab's
+ * Byte 37 bit 6 extends Ledgedash's criterion; bit 7 is Escape ICs Grab's
  * Actionable Flash (T10), inverted so an unset bit is On.
  * Byte 43 bit 7 stores Side-B Sweetspot's zoomed-out camera. */
 #define TM_SETTINGS_CRITERION_HIGH_MASK 0x40 /* Byte 37: criterion bit 2. */
@@ -160,9 +160,9 @@ enum TMSettingsField {
     TM_SETTING_DOOR_ZELDA, /* Index: CSS door. 1 if its Zelda icon means Zelda, not Sheik. Runtime-only. */
     TM_SETTING_PASSING, /* Passing Practice CPU Partner's menu, TYEX word 72 bits 14-27, 29 and 30; see TMPassingPreference. */
     TM_SETTING_ESCAPE_SAMUS, /* Escape Samus Up-B's menu, TYEX word 76 bits 0-10 and 31 (v22); see TMEscapeSamusPreference. */
-    TM_SETTING_ESCAPE_IC, /* Escape IC Grab's menu, TYEX word 76 bits 11-15 (v22) and word 84 bits 13-15 (v25, T11); see TMEscapeICPreference. */
+    TM_SETTING_ESCAPE_IC, /* Escape ICs Grab's menu, TYEX word 76 bits 11-15 (v22) and word 84 bits 13-15 (v25, T11); see TMEscapeICPreference. */
     TM_SETTING_GRABERCISE, /* Grabs-ercise's timed best and menu, TYEX word 76 bits 16-30, byte 51 bits 3-4 and word 80 bits 0-3 and 7-8 (T10), and word 84 bits 16-28 (T11); see TMGrabercisePreference. */
-    TM_SETTING_ESCAPE_IC_FLASH, /* Index 0 only: Escape IC Grab's Actionable Flash, core byte 37 bit 7 (T10); default On. */
+    TM_SETTING_ESCAPE_IC_FLASH, /* Index 0 only: Escape ICs Grab's Actionable Flash, core byte 37 bit 7 (T10); default On. */
     TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
@@ -350,11 +350,11 @@ enum TMCoopPassingPreference {
 #define TM_COOP_FRIENDLY_FIRE_COUNT 2 /* Off, On. */
 #define TM_COOP_DEFAULT_SPOT 2 /* Middle */
 #define TM_COOP_DEFAULT_FRIENDLY_FIRE 1 /* On, as in a doubles match. */
-/* Escape Samus Up-B and Escape IC Grab (T10): their saved menu rows, in row
+/* Escape Samus Up-B and Escape ICs Grab (T10): their saved menu rows, in row
  * order, in word 76, which version 22 appends. Each is stored as its distance
  * from its default, as Passing Practice CPU Partner's are, so the word's zeros read as the
  * defaults, and the settings added to it later (Grabs-ercise in bits 16-30,
- * Escape Samus's Goal in 31) need no bump. Escape IC Grab's Handoff (T11) had
+ * Escape Samus's Goal in 31) need no bump. Escape ICs Grab's Handoff (T11) had
  * no room left there: it's word 84's bits 13-15, the same way. */
 enum TMEscapeSamusPreference {
     TM_ESC_SAMUS_POSITION, TM_ESC_SAMUS_DISTANCE, TM_ESC_SAMUS_SIDE, TM_ESC_SAMUS_PERCENT,

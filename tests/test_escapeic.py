@@ -1,4 +1,4 @@
-"""Execute the production Escape IC Grab event, frame by frame."""
+"""Execute the production Escape ICs Grab event, frame by frame."""
 from pathlib import Path
 import subprocess
 import unittest

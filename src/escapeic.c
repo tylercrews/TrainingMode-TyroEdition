@@ -1,6 +1,6 @@
 #include "events.h"
 
-/* Escape IC Grab (Character-specific Tech, beta): the Ice Climbers grab you in
+/* Escape ICs Grab (Character-specific Tech): the Ice Climbers grab you in
  * the middle of Final Destination and you mash out as fast as you can. The
  * counter shows the mash inputs the game counted, and each percent keeps its
  * fastest escape for the session. With Handoff set to Down Throw, they hand you
@@ -362,7 +362,7 @@ static EventOption Options_Main[] = {
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
-    .name = "Escape IC Grab",
+    .name = "Escape ICs Grab",
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };

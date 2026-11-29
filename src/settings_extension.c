@@ -53,7 +53,7 @@ static const ExtensionPreference low_laser_preferences[TM_LOW_LASER_PREF_COUNT] 
  * version bump: Short Hop, its default, is stored as 0, so the zeros every
  * migration to 25 writes read as Short Hop, and only a version 25 record owns
  * it. A stored 3 isn't a choice: the repair pass sets it back to Short Hop, as
- * it does Escape IC Grab's Handoff, so a later pattern can take it with no
+ * it does Escape ICs Grab's Handoff, so a later pattern can take it with no
  * migration. */
 #define POWERSHIELD_PATTERN_SHIFT 29
 static const ExtensionPreference powershield_preferences[TM_PS_PREF_COUNT] = {
@@ -200,7 +200,7 @@ static const ExtensionPreference passing_preferences[TM_PASS_PREF_COUNT] = {
 #define PASS_STORED(p,value) (((value)+(p)->count-(p)->initial)%(p)->count)
 #define PASS_READ(p,stored) ((stored)<(p)->count?((stored)+(p)->initial)%(p)->count:(p)->count)
 /* Version 22 appends word 76: Escape Samus Up-B's menu in bits 0..10 (Your
- * Position, Distance, Samus Side, Your Percent) and Escape IC Grab's in bits
+ * Position, Distance, Samus Side, Your Percent) and Escape ICs Grab's in bits
  * 11..15 (Your Percent). Escape Samus's Goal, added after, takes bit 31 with
  * no version bump: Escape, its default, is stored as 0. Each row is stored as its distance from its default,
  * the way Passing Practice CPU Partner's are, so the zeros every migration to 22 writes
@@ -212,7 +212,7 @@ static const ExtensionPreference escape_samus_preferences[TM_ESC_SAMUS_PREF_COUN
     {0,2,TM_ESC_POSITION_COUNT,0}, {2,2,TM_ESC_DISTANCE_COUNT,TM_ESC_DEFAULT_DISTANCE},
     {4,2,TM_ESC_SIDE_COUNT,0}, {6,5,TM_ESC_PERCENT_COUNT,0}, {31,1,TM_ESC_GOAL_COUNT,0},
 };
-/* Escape IC Grab's Handoff (T11) had no room in word 76: it's word 84's bits
+/* Escape ICs Grab's Handoff (T11) had no room in word 76: it's word 84's bits
  * 13..15 (ESCAPE_IC_HANDOFF_SHIFT), above Target Practice's Lowest Laser
  * Lines, with no version bump. None, its default, is stored as 0, the way word
  * 76's rows are, so the zeros every migration to 25 writes read as None. Only
@@ -381,7 +381,7 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
  * bump: On by default, stored the same way as its distance from On, so the
  * zeros read as On. Lowest Laser Lines (T10), appended after, is bits 9..12
  * with no version bump: Off, its default, or a color plus one, so its 16
- * values fill the bits and the zeros read as Off. Escape IC Grab's Handoff
+ * values fill the bits and the zeros read as Off. Escape ICs Grab's Handoff
  * (T11) took bits 13..15 the same way (see escape_ic_preferences), and
  * Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16..28 (see
  * grabercise_preferences), and Powershield's Samus Pattern (T11) bits 29..30.
@@ -408,7 +408,7 @@ typedef char TMExtension_TargetsColors[(TM_TARGETS_SH_COLOR==6 && TM_TARGETS_FH_
     TM_TARGETS_LOW_LINE_COUNT==1u<<4 &&
     TM_TARGETS_COLOR_COUNT==15 && TM_TARGETS_SH_COLOR_DEFAULT<TM_TARGETS_COLOR_COUNT &&
     TM_TARGETS_FH_COLOR_DEFAULT<TM_TARGETS_COLOR_COUNT) ? 1 : -1];
-/* Escape IC Grab's Handoff sits right above Lowest Laser Lines in word 84. */
+/* Escape ICs Grab's Handoff sits right above Lowest Laser Lines in word 84. */
 typedef char TMExtension_EscapeICHandoffBits[(ESCAPE_IC_HANDOFF_SHIFT==TARGETS_LOW_LINE_SHIFT+4 &&
     TM_ESC_IC_HANDOFF==1 && TM_ESC_IC_PREF_COUNT==2 && TM_ESC_IC_HANDOFF_COUNT<=1u<<3 &&
     ESCAPE_IC_HANDOFF_SHIFT+3<=32) ? 1 : -1];
@@ -567,7 +567,7 @@ typedef char TMExtension_GridCells[(TM_OSD_GRID_SLOTS==22 && TM_OSD_GRID_POSITIO
     ESCAPES_OFFSET+ESCAPES_SIZE<=GRABS_OFFSET && GRABS_OFFSET+GRABS_SIZE<=TARGETS_COLOR_OFFSET &&
     TARGETS_COLOR_OFFSET+TARGETS_COLOR_SIZE<=GRABS_RANGE_OFFSET &&
     GRABS_RANGE_OFFSET+GRABS_RANGE_SIZE<=TM_EXTENSION_SIZE) ? 1 : -1];
-/* Escape Samus Up-B's rows fill bits 0..10 and 31, and Escape IC Grab's 11..15. */
+/* Escape Samus Up-B's rows fill bits 0..10 and 31, and Escape ICs Grab's 11..15. */
 /* Each Grabs-ercise row but Standing CPU, CPU Movement, CPU DI, ASDI
  * and the percent range fills its bits exactly, so none needs repairing; a
  * stored 3 in Standing CPU or CPU Movement reads as its default, Random, a
@@ -986,7 +986,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return value<p->count?value:p->initial;
     }
     /* Version 22 records own word 76, only version 23 and later records word
-     * 80, only version 25 and later records Escape IC Grab's Handoff and
+     * 80, only version 25 and later records Escape ICs Grab's Handoff and
      * Grabs-ercise's DI rows and Late Frames OSD in word 84, and only a
      * version 26 record Grabs-ercise's percent range in word 88. An older
      * record reads the range its CPU Percent becomes when it migrates. */

@@ -101,7 +101,7 @@ UPB_B0XX, UPB_MARTH, UPB_CAMERA, UPB_LANDING = 1, 2, 3, 4
 MARTH_FSMASH, MARTH_DTILT, MARTH_OFF = 0, 1, 2
 EVENT_MENU_BYTES = bytes.fromhex('c0040100')
 # Word 76, appended by version 22 (T10): Escape Samus Up-B (Your Position,
-# Distance, Samus Side, Your Percent) in bits 0-10 and Escape IC Grab (Your
+# Distance, Samus Side, Your Percent) in bits 0-10 and Escape ICs Grab (Your
 # Percent) in bits 11-15, each stored as its distance from its default, so the
 # defaults (Ground, Side, Random, 0%; 0%) are all zeros. Escape Samus's Goal
 # (Escape / Punish), added after, is bit 31, Escape stored as 0.
@@ -109,7 +109,7 @@ ESCAPE_SAMUS, ESCAPE_IC = 49, 50  # TM_SETTING_ESCAPE_SAMUS, TM_SETTING_ESCAPE_I
 ESCAPE_SAMUS_COUNTS, ESCAPE_SAMUS_DEFAULTS = (3, 4, 3, 21, 2), (0, 1, 0, 0, 0)
 ESCAPE_SAMUS_FIELDS = ((0, 2), (2, 2), (4, 2), (6, 5), (31, 1))  # (shift, width) in word 76, in menu order.
 ESCAPE_IC_COUNTS, ESCAPE_IC_DEFAULTS, ESCAPE_IC_FIELDS = (21,), (0,), ((11, 5),)  # Word 76's rows.
-# Escape IC Grab's Handoff (T11, no version bump) is word 84 (version 25) bits 13-15, stored as
+# Escape ICs Grab's Handoff (T11, no version bump) is word 84 (version 25) bits 13-15, stored as
 # itself: None, the default, is 0, and values past the choices read as None.
 ESCAPE_IC_HANDOFF, ESCAPE_IC_HANDOFFS, ESCAPE_IC_HANDOFF_SHIFT = 1, 2, 13
 ESCAPE_MASK = 0x8000FFFF  # Bits 16-30 are Grabs-ercise's.
@@ -127,7 +127,7 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # 23 appends, then CPU Movement (Random, Still Only, Moving Only), appended
 # after Fighter Collision, in word 80 bits 7-8, then CPU DI (T11: None,
 # Random), appended after that, in word 84 (version 25) bits 16-17, above
-# Escape IC Grab's Handoff, None stored as 0, then Late Frames OSD (T11, On by
+# Escape ICs Grab's Handoff, None stored as 0, then Late Frames OSD (T11, On by
 # default), in bit 18, On stored as 0. CPU DI switched to the Training Lab's
 # five choices (T11), with bit 19 as its top bit, and Smash DI
 # Amount, Smash DI Direction and ASDI were appended in bits 20-28, each 0 by
@@ -1475,7 +1475,7 @@ class ExtensionTests(unittest.TestCase):
         self.version_23_record()  # Settings in words 80 and 12 around it.
         m.call('Settings_Set', TARGETS, TARGETS_FULL_HOP, 3)
         word = lambda record: int.from_bytes(record[84:88], 'little')
-        # Bit 8 On, bits 9-12 Lowest Laser Lines' 7 (Magenta), bits 13-15 Escape IC Grab's Handoff
+        # Bit 8 On, bits 9-12 Lowest Laser Lines' 7 (Magenta), bits 13-15 Escape ICs Grab's Handoff
         # (Down Throw: past the choices, the repair pass would set it back to None), bits 16-17
         # Grabs-ercise's CPU DI (Random), bit 18 its Late Frames OSD (Off), and bits 19-31 spare.
         around = 0xABCD2E00
@@ -1539,7 +1539,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', TARGETS, TARGETS_SH_COLOR, 2); m.call('Settings_Set', TARGETS, TARGETS_FH_COLOR, 4)
         m.call('Settings_Set', TARGETS, TARGETS_POINTERS, 0)  # and under it.
         word = lambda record: int.from_bytes(record[84:88], 'little')
-        # Escape IC Grab's Handoff (13-15: Down Throw), and CPU DI's bits and the spare ones over it.
+        # Escape ICs Grab's Handoff (13-15: Down Throw), and CPU DI's bits and the spare ones over it.
         above = 0x5ABC9
         m.cpu.mem_write(EXT + 84, (word(m.cpu.mem_read(EXT, REGION_SIZE)) | above << 13).to_bytes(4, 'little'))
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))

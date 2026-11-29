@@ -60,7 +60,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
 - "smart" DI??
-- More Escape IC Grab (Beta) handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
+- More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
 - add an edgeguarding distance for edgeguarding event where the cpu gets knocked from the edge of the stage as if they just got fox shined. practicing punishing that distance in particular would be extremely helpful. and seeing the hitstun
 - add the 2/3 ring and level tick to the rest of the up-b overlay gecko codes. Fox's and Falco's have them, but Sheik, Zelda, Mewtwo, Pikachu and Pichu still draw the offstage half in both the event and their codes. Add them to `UNDER_STAGE` in scripts/upb_overlay_numbers.py. Before giving the rest the 2/3 ring: Sheik's travel only checks for the ledge in the direction she faces, and aiming up and out from under the stage turns her to face away from it
 - punish roll event?
@@ -99,7 +99,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Gray** replaces **Gold** in the OSD colors, because Gold was nearly halfway between Yellow and Orange. It's in every list of them: the Global OSDs page, Training Lab, the event name colors and Target Practice's line colors. Anything saved as Gold is now Gray, and older Tyro builds show Gray as Gold.
     - **Fixed Grid**'s bottom row (row 6) moved down below the stage, level with the percent display, because it covered characters standing on zoomed-out stages like Battlefield and Dream Land. It can overlap a percent a little, but it fits between them when there are two players. Rows 1–5 didn't move.
 - **Event changes**
-    - **Escape IC Grab (Beta)**
+    - **Escape ICs Grab**
+        - Renamed from Escape IC Grab (Beta): it's out of beta now that it has handoffs.
         - New **Handoff** setting (saved). **Down Throw** has the Ice Climbers hand you off: Popo down throws as soon as he has you, and Nana, standing on top of him, regrabs you the frame you're released. Then she holds you the way her CPU AI does: she pummels first about half the time, then throws you up, down, forward or back at random, or toward the ledge if she's close to it. Her down throw hands you back to Popo, and the chain goes on. **None** is the old hold.
         - The Handoff row describes how to escape the chosen handoff. **Help** has new rows on handoffs, DI, Nana's grab, and how to get out of each of the Ice Climbers' regrabs: the down air and forward air regrabs, the back throw regrab, Popo alone, the ledge, and wobbling.
         - With a handoff on, the HUD shows how many times you were regrabbed and how you got out: by mashing, a missed regrab, or Nana's throw. **Session Bests** only count None.
