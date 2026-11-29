@@ -167,6 +167,9 @@ enum TMSettingsField {
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
     TM_SETTING_COOP_PASSING, /* Co-op Passing's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
+    TM_SETTING_EVENT_COLOR, /* Index: an event on the page shown. Its name's color on the Event Select Screen (T11), saved by its color slot; see TM_EVENT_COLOR_SLOTS. */
+    TM_SETTING_EVENT_COLOR_SLOT, /* Internal: the same choice by color slot (Events_ColorSlot), 4 bits each below the TYEX record (v27). Use EVENT_COLOR. */
+    TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -179,6 +182,18 @@ enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUN
 #define TM_EVENT_PAGE_ALL TM_EVENT_PAGES
 /* TM_SETTING_EVENT_LIST's rows: 1 while All Events is the page shown, and its cursor. */
 enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EVENT_LIST_PREF_COUNT };
+/* Event name colors (T11): Z + D-pad left/right on the Event Select Screen
+ * picks one for the highlighted event, shown on its own page and on All
+ * Events. 0 is Default (the screen's own colors, Events_NameColor), and 1..15
+ * the OSD palette's color of that number, TM_COLOR_WHITE to TM_COLOR_LAVENDER,
+ * so every 4-bit value is a choice. Each event saves its choice by a
+ * fixed color slot (Events_ColorSlot), never by its place on a page. 64 slots,
+ * as many events as All Events' 6-bit cursor reaches. */
+#define TM_EVENT_COLOR_SLOTS 64
+#define TM_EVENT_COLOR_COUNT TM_COLOR_COUNT
+#define TM_EVENT_COLOR_DEFAULT 0
+int Events_ColorSlot(unsigned page, unsigned event); /* -1 for an event with no slot. */
+uint32_t Events_NameColor(unsigned page, unsigned event);
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -367,7 +382,7 @@ enum TMEscapeICPreference {
  * its default, as the escape events' are, so the zeros every record has there
  * read as the defaults: no best yet, timed mode, Throw, percents from 0% to
  * 120%, standing CPUs Random, every movement on, Fighter Collision off, CPU
- * Movement Random, Trajectory DI None, no Smash DI, Smash DI Direction and
+ * Movement Random, CPU DI None, no Smash DI, Smash DI Direction and
  * ASDI Auto, Late Frames OSD On. The IDs follow the menu but for CPU Movement
  * and the T11 rows, appended after; each row's bits are its own
  * (the two in-place dash dances came later, in bits 29 and 30, and Success
@@ -381,9 +396,9 @@ enum TMGrabercisePreference {
     TM_GRABS_WALK, TM_GRABS_RUN, TM_GRABS_DASH, TM_GRABS_DASH_FULL, TM_GRABS_DASH_HALF, TM_GRABS_ROLL,
     TM_GRABS_COLLISION,
     TM_GRABS_MOVEMENT, /* CPU Movement (T10): its row sits above Standing CPU. */
-    TM_GRABS_DI, /* Trajectory DI (T11): word 84 bits 16-17 and its top bit, 19 (version 25, no bump); its row sits under CPU Percent. */
+    TM_GRABS_DI, /* CPU DI (T11): word 84 bits 16-17 and its top bit, 19 (version 25, no bump); its row sits under CPU Percent. */
     TM_GRABS_LATE_OSD, /* Late Frames OSD (T11): word 84 bit 18, On stored as 0; its row sits under ASDI. */
-    TM_GRABS_SDI_AMOUNT, /* Smash DI Amount (T11): word 84 bits 20-22, 0 stored as 0; its row sits under Trajectory DI. */
+    TM_GRABS_SDI_AMOUNT, /* Smash DI Amount (T11): word 84 bits 20-22, 0 stored as 0; its row sits under CPU DI. */
     TM_GRABS_SDI_DIR, /* Smash DI Direction (T11): word 84 bits 23-25, Auto stored as 0. */
     TM_GRABS_ASDI, /* ASDI (T11): word 84 bits 26-28, Auto stored as 0. */
     TM_GRABS_PERCENT_MIN, /* CPU Percent Min (T11): word 88 bits 0-8 (version 26), 0% stored as 0; its row sits under Success Criteria. */
@@ -422,12 +437,12 @@ enum TMGrabsDI {
 };
 /* Smash DI inputs each hit: 0 to 7, as the Training Lab's Smash DI Amount. */
 #define TM_GRABS_SDI_AMOUNT_COUNT 8
-/* Which way they go: Auto follows Trajectory DI; Away and Towards are from you. */
+/* Which way they go: Auto follows CPU DI; Away and Towards are from you. */
 enum TMGrabsSDIDir {
     TM_GRABS_SDI_AUTO, TM_GRABS_SDI_RANDOM, TM_GRABS_SDI_AWAY, TM_GRABS_SDI_TOWARD, TM_GRABS_SDI_LEFT,
     TM_GRABS_SDI_RIGHT, TM_GRABS_SDI_UP, TM_GRABS_SDI_DOWN, TM_GRABS_SDI_DIR_COUNT
 };
-/* The C-stick's ASDI: Auto leaves it to Trajectory DI's stick. */
+/* The C-stick's ASDI: Auto leaves it to CPU DI's stick. */
 enum TMGrabsASDI {
     TM_GRABS_ASDI_AUTO, TM_GRABS_ASDI_AWAY, TM_GRABS_ASDI_TOWARD, TM_GRABS_ASDI_LEFT, TM_GRABS_ASDI_RIGHT,
     TM_GRABS_ASDI_UP, TM_GRABS_ASDI_DOWN, TM_GRABS_ASDI_COUNT

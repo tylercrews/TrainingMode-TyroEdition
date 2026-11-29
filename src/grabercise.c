@@ -162,7 +162,7 @@ static void ChangeCounterPosition(GOBJ *menu, int value);
 static void ResetSettings(GOBJ *menu);
 
 static const char *SuccessText[TM_GRABS_SUCCESS_COUNT] = { "Throw", "Hit" };
-/* Trajectory DI's choices in menu order, the Training Lab's with None first,
+/* CPU DI's choices in menu order, the Training Lab's with None first,
  * and the value each is saved as (TMGrabsDI keeps T11's first two). */
 enum tdi { TDI_NONE, TDI_RANDOM, TDI_IN, TDI_OUT, TDI_NATURAL, TDI_COUNT };
 static const char *DIText[TDI_COUNT] = { "None", "Random", "Inwards", "Outwards", "Natural" };
@@ -272,7 +272,7 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_STRING,
-        .name = "Trajectory DI",
+        .name = "CPU DI",
         .value_num = countof(DIText),
         .values = DIText,
         .desc = {"How the CPU DIs your throw and each hit. Inwards,",
@@ -298,7 +298,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Smash DI Direction",
         .value_num = countof(SDIDirText),
         .values = SDIDirText,
-        .desc = {"Which way the CPU Smash DIs. Auto: its Trajectory",
+        .desc = {"Which way the CPU Smash DIs. Auto: follows CPU",
                  "DI. Random: left or right on the ground, any way in",
                  "the air. Away and Towards are from you. Hit only,",
                  "with a Smash DI Amount."},
@@ -531,7 +531,7 @@ static int SavedDefault(unsigned row) {
     if (row == OPT_MOVEMENT) return TM_GRABS_MOVEMENT_RANDOM;
     return row == OPT_STANDING ? TM_GRABS_STAND_RANDOM : row != OPT_COLLISION;
 }
-/* A saved row's menu value: Trajectory DI's menu order isn't its saved order
+/* A saved row's menu value: CPU DI's menu order isn't its saved order
  * (TDI_Saved); every other row's is. */
 static int MenuValue(unsigned row, int saved) {
     if (row != OPT_DI) return saved;

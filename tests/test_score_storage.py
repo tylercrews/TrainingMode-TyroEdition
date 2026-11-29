@@ -22,6 +22,7 @@ from unicorn import ppc_const as reg
 BASE = 0x8045A6C0
 SCORE_START, SPARE_START, SCORE_END = 0x1A70, 0x1AE0, 0x1B3C
 SPARE_END, SPARE_SIZE = 0x1B3C, 92  # Slots 28..50: the TYEX record since version 26 (T11).
+COLOR_START, COLOR_SIZE = 0x1AC0, 32  # Slots 20..27: the event name colors since version 27 (T11).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
 PAGE_SIZES = (8, 17, 11, 3)
@@ -273,9 +274,13 @@ class ScoreStorageAudit(unittest.TestCase):
             machine.cpu.mem_write(BASE + 0x1A64, b"\xA5" * 224)
             machine.call(0x8015EEC8)
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A64, 4)), b"\xA5" * 4)
-            self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A68, 120)), bytes(120))
-            self.assertEqual(bytes(machine.cpu.mem_read(BASE + SPARE_START, SPARE_SIZE)),
-                             b"\xA5" * SPARE_SIZE if preserve else bytes(SPARE_SIZE))
+            # The played flags and slots 0..19 always clear. Tyro keeps the
+            # event name colors (slots 20..27) and the record after them.
+            self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A68, COLOR_START - 0x1A68)), bytes(COLOR_START - 0x1A68))
+            kept = COLOR_SIZE + SPARE_SIZE
+            self.assertEqual(COLOR_START + kept, SPARE_END)
+            self.assertEqual(bytes(machine.cpu.mem_read(BASE + COLOR_START, kept)),
+                             b"\xA5" * kept if preserve else bytes(kept))
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + SPARE_END, 4)), bytes(4))
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1B40, 4)), b"\xA5" * 4)
 

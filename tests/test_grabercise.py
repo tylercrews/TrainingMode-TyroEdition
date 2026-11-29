@@ -41,7 +41,7 @@ COUNTER_UNDER_TIMER = 4  # Counter Position's Under Timer.
  OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH,
  OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT) = range(25)
 OPT_COUNT = 25
-# CPU Movement came last, then CPU DI (now Trajectory DI) and Late Frames OSD, then the other DI rows, then
+# CPU Movement came last, then CPU DI and Late Frames OSD, then the other DI rows, then
 # CPU Percent Min and Max (T11), which replaced CPU Percent: OLD_PERCENT is retired.
 (BEST, FREE_PRACTICE, SUCCESS, OLD_PERCENT, STANDING, PREF_WALK, PREF_RUN, PREF_DASH, PREF_DASH_FULL, PREF_DASH_HALF,
  PREF_ROLL, COLLISION, MOVEMENT, DI, LATE_OSD, SDI_AMOUNT, SDI_DIR, ASDI, PERCENT_MIN, PERCENT_MAX) = range(20)
@@ -50,7 +50,7 @@ STAND_STILL, STAND_SHIELD, STAND_RANDOM = range(3)  # Standing CPU's choices.
 MOVEMENT_RANDOM, MOVEMENT_STILL, MOVEMENT_MOVING = range(3)  # CPU Movement's.
 THROW, HIT = range(2)  # Success Criteria's.
 MIN_PERCENT, MAX_PERCENT = 0, 120  # CPU Percent Min's and Max's defaults; each is 0% to 256%.
-# Trajectory DI as saved: None and Natural were CPU DI's None and Random, its first two.
+# CPU DI as saved: None and Natural were its old None and Random, its first two.
 DI_NONE, DI_NATURAL, DI_IN, DI_OUT, DI_RANDOM = range(5)
 TDI_MENU = ['None', 'Random', 'Inwards', 'Outwards', 'Natural']  # Its menu, and each choice as saved.
 TDI_SAVED = [DI_NONE, DI_RANDOM, DI_IN, DI_OUT, DI_NATURAL]
@@ -160,7 +160,7 @@ class GrabSettingsTests(unittest.TestCase):
         names = [p.string(p.m.call('TestGrabsRowName', row)) for row in range(OPT_COUNT)]
         self.assertEqual(names, ['Retry', 'Change Stage', 'Change Characters', 'Free Practice',
                                  'Success Criteria', 'CPU Percent Min', 'CPU Percent Max', 'CPU Mashing',
-                                 'Trajectory DI', 'Smash DI Amount',
+                                 'CPU DI', 'Smash DI Amount',
                                  'Smash DI Direction', 'ASDI', 'Late Frames OSD', 'CPU Movement', 'Standing CPU',
                                  'Full Speed Walk', 'Full Speed Run', 'Traveling Dash Dance',
                                  'Full Dash Dance', 'Half Dash Dance', 'Rolling',
@@ -1245,7 +1245,7 @@ def game_di(kb, stick):
 
 
 class GrabDITests(unittest.TestCase):
-    """Hit mode's DI rows, the Training Lab's: Trajectory DI (None, Random,
+    """Hit mode's DI rows, the Training Lab's: CPU DI (None, Random,
     Inwards, Outwards, Natural) for each throw and hit, held through it, and for
     each hit Smash DI flicks (an amount and a direction) and the C-stick's ASDI.
     The probe reads them where the game does: DI as the throw lets go
@@ -1373,7 +1373,7 @@ class GrabDITests(unittest.TestCase):
         self.assertEqual(greyed(p), [1] * 4)
         self.assertEqual(greyed(self.hit_mode()), [0, 0, 1, 0])  # From the save, with no Smash DI.
 
-    # Trajectory DI --------------------------------------------------------------
+    # CPU DI ---------------------------------------------------------------------
 
     def test_natural_holds_one_way_through_each_throw_and_the_release_takes_it(self):
         p = self.hit_mode()

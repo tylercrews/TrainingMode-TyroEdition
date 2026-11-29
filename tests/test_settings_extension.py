@@ -24,8 +24,12 @@ PS_PATTERN, PS_PATTERNS, PS_PATTERN_SHIFT = 10, 3, 29
 SHIELD_DEFAULT_BYTES = bytes.fromhex("00000100")
 SHIELD_FIELDS = ((33,(17,4,2,2,2),(0,0,0,0,0)), (34,(15,5,2,4,2),(0,0,1,0,0)))
 PS_DEFAULT_BYTES = bytes.fromhex("0014B000")
-CURRENT, PAYLOAD = 26, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
-HEADER = b'TYEX\x1A\x54\xA5\x5A'
+CURRENT, PAYLOAD = 27, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
+HEADER = b'TYEX\x1B\x54\xA5\x5A'
+# Event name colors (T11, version 27): a nibble per color slot, low nibble
+# first, in the 32 bytes below the record, score slots 20..27. 0 is Default.
+EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
+COLORS, COLOR_SLOTS = 32, 64
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -124,15 +128,15 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # after Fighter Collision, in word 80 bits 7-8, then CPU DI (T11: None,
 # Random), appended after that, in word 84 (version 25) bits 16-17, above
 # Escape IC Grab's Handoff, None stored as 0, then Late Frames OSD (T11, On by
-# default), in bit 18, On stored as 0. CPU DI became Trajectory DI (T11), with
-# the Training Lab's five choices and bit 19 as its top bit, and Smash DI
+# default), in bit 18, On stored as 0. CPU DI switched to the Training Lab's
+# five choices (T11), with bit 19 as its top bit, and Smash DI
 # Amount, Smash DI Direction and ASDI were appended in bits 20-28, each 0 by
 # default. CPU Percent became CPU Percent Min and Max (T11, version 26), 0% to 256%
 # each, in word 88 (the score slot Ledgechase never used) bits 0-8 and 9-17,
 # stored as their distances from 0% and 120%. The old row, index 3, is retired:
 # it reads 0 and takes no writes (count 0), and migrating to version 26 turns
 # its word 80 bits 0-3 (Random, then 0% to 120% in tens) into the range.
-# (offset, shift, width), and Trajectory DI's top bit.
+# (offset, shift, width), and CPU DI's top bit.
 GRABS_COUNTS = (64, 2, 2, 0, 3, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7, 257, 257)
 GRABS_DEFAULTS = (0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 120)
 GRABS_FIELDS = ((76, 16, 6), (76, 23, 1), (76, 22, 1), None, (48, 27, 2), (76, 24, 1), (76, 25, 1),
@@ -233,7 +237,8 @@ class ExtensionTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
         self.m.init()
-        self.m.cpu.mem_write(EXT - 4, b'\xA5' * 100)
+        # Canaries from score slot 19, below the event name colors (slots 20..27), through slot 51.
+        self.m.cpu.mem_write(EXT - COLORS - 4, b'\xA5' * (COLORS + 100))
         self.m.call('TestClearDirty')
 
     def test_randall_overlay_flag_lives_in_extension_byte_eight_bit_three(self):
@@ -1759,7 +1764,7 @@ class ExtensionTests(unittest.TestCase):
     def test_grabercise_late_frames_osd_uses_only_word_84_bit_18_with_on_stored_as_0(self):
         m = self.m
         self.version_23_record()  # Settings in words 80 and 12,
-        m.call('Settings_Set', GRABS, GRABS_DI, 1)  # and Trajectory DI's low bits, Target Practice's and the Handoff's under it,
+        m.call('Settings_Set', GRABS, GRABS_DI, 1)  # and CPU DI's low bits, Target Practice's and the Handoff's under it,
         m.call('Settings_Set', TARGETS, TARGETS_LOW_LINE, 11); m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 1)
         word = lambda record: int.from_bytes(record[84:88], 'little')
         # and its top bit, the other DI rows and the spare bits over it.
@@ -2424,14 +2429,16 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', 16, 35, 0)  # Logical row write, as the native hooks use.
         self.assertEqual(m.call('Settings_Get', 11, BLAST_ZONES), 0)
 
-    def test_absent_defaults_are_read_only_and_first_edit_only_owns_twenty_bytes(self):
+    def test_absent_defaults_are_read_only_and_first_edit_owns_the_record_and_the_name_colors(self):
         m = self.m
-        before = bytes(m.cpu.mem_read(EXT - 4, 100))
+        before = bytes(m.cpu.mem_read(EXT - COLORS - 4, COLORS + 100))
         core = m.record()
         for field, counts, defaults in FIELDS:
             self.assertEqual(tuple(m.call('Settings_Get', field, i) for i in range(len(counts))), defaults)
         self.assertEqual(m.call('Settings_Get', 14, 30), 0)
-        self.assertEqual(bytes(m.cpu.mem_read(EXT - 4, 100)), before)
+        # No record: every name reads Default, whatever the slots below it hold.
+        self.assertEqual([m.call('Settings_Get', EVENT_COLOR_SLOT, slot) for slot in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, COLORS + 100)), before)
         m.call('Settings_Set', 27, 0, 8)
         self.assertEqual(m.call('TestDirty'), 0)  # Defer while native card resources are absent.
         m.cpu.mem_write(0x80433330, struct.pack('>I', 1))
@@ -2440,7 +2447,10 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_CommitPending')
         self.assertEqual(m.call('TestDirty'), 1)
         self.assertEqual(m.record(), core)
-        self.assertEqual(bytes(m.cpu.mem_read(EXT - 4, 4)), b'\xA5' * 4)
+        # The new record claims the 32 bytes below it, slots 20..27, as Default
+        # name colors, and nothing past those or the record.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, 4)), b'\xA5' * 4)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS, COLORS)), bytes(COLORS))
         self.assertEqual(bytes(m.cpu.mem_read(EXT + OWNED_SIZE, 96 - OWNED_SIZE)), b'\xA5' * (96 - OWNED_SIZE))
         self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
 
@@ -3269,5 +3279,140 @@ class RelocatedExtensionTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(EXT+OWNED_SIZE,REGION_SIZE-OWNED_SIZE)),
                          b'\xE5'*(REGION_SIZE-OWNED_SIZE))
         self.assertEqual(m.record(),core)
+
+
+class EventColorTests(unittest.TestCase):
+    """The event name colors (T11): version 27 claims the 32 bytes below the
+    record, score slots 20..27, a nibble per color slot. The test image's
+    Events_ColorSlot gives each of the first four pages' events 16 slots in turn."""
+
+    def setUp(self):
+        self.m = Machine()
+        self.m.init()
+        self.m.cpu.mem_write(EXT - COLORS - 4, b'\xA5' * (COLORS + 100))
+        self.card_ready(self.m)
+
+    @staticmethod
+    def card_ready(m):
+        m.cpu.mem_write(0x80433330, struct.pack('>I', 1))
+        m.cpu.mem_write(0x80433374, struct.pack('>I', 0x80407000))
+        m.cpu.mem_write(0x80432A68, struct.pack('>2I', 0x80409000, 0x8040A000))
+
+    def colors(self, m=None):
+        return bytes((m or self.m).cpu.mem_read(EXT - COLORS, COLORS))
+
+    def slots(self, m=None):
+        m = m or self.m
+        return [m.call('Settings_Get', EVENT_COLOR_SLOT, slot) for slot in range(COLOR_SLOTS)]
+
+    def test_each_slot_is_its_own_nibble_and_every_value_is_a_choice(self):
+        m = self.m
+        m.call('Settings_Set', 27, 0, 8)  # Makes the record: every name Default.
+        self.assertEqual(self.colors(), bytes(COLORS))
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        chosen = [(slot * 7 + 3) % 16 for slot in range(COLOR_SLOTS)]
+        for slot, value in enumerate(chosen):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', EVENT_COLOR_SLOT, slot, value)
+            self.assertEqual(m.call('TestDirty'), int(value != 0), slot)  # Only a change saves.
+        self.assertEqual(self.colors(), bytes(chosen[i * 2] | chosen[i * 2 + 1] << 4 for i in range(COLORS)))
+        self.assertEqual(self.slots(), chosen)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # The record itself never changes,
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, 4)), b'\xA5' * 4)  # nor slot 19.
+        before = self.colors()
+        m.call('TestClearDirty')
+        for slot, value in ((0, 16), (COLOR_SLOTS, 1), (0xFFFFFFFF, 1)):
+            m.call('Settings_Set', EVENT_COLOR_SLOT, slot, value)  # Not a choice, or not a slot: ignored.
+        self.assertEqual((self.colors(), m.call('TestDirty')), (before, 0))
+        self.assertEqual(m.call('Settings_Get', EVENT_COLOR_SLOT, COLOR_SLOTS), 0)
+        m.call('Settings_Set', EVENT_NAME_COLOR, 0, 5)  # Read-only.
+        self.assertEqual(self.colors(), before)
+
+    def test_a_first_color_makes_the_record_with_every_other_name_default(self):
+        m = self.m
+        m.call('Settings_Set', EVENT_COLOR_SLOT, 5, 9)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
+        self.assertEqual(self.colors(), bytes(2) + bytes((9 << 4,)) + bytes(COLORS - 3))
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, 4)), b'\xA5' * 4)
+        for field, counts, defaults in FIELDS:
+            self.assertEqual(tuple(m.call('Settings_Get', field, i) for i in range(len(counts))), defaults)
+
+    def test_the_event_shown_finds_its_slot(self):
+        m = self.m
+        m.call('Settings_Set', EVENT_PAGE, 0, 1)
+        m.call('Settings_Set', EVENT_COLOR, 3, 7)
+        self.assertEqual((m.call('Settings_Get', EVENT_COLOR, 3), m.call('Settings_Get', EVENT_COLOR_SLOT, 19)), (7, 7))
+        m.call('Settings_Set', EVENT_PAGE, 0, 2)
+        self.assertEqual(m.call('Settings_Get', EVENT_COLOR, 3), 0)  # Slot 35.
+        m.call('Settings_Set', EVENT_COLOR, 16, 5)  # No slot: ignored.
+        self.assertEqual(m.call('Settings_Get', EVENT_COLOR, 16), 0)
+        self.assertEqual(self.slots(), [7 if slot == 19 else 0 for slot in range(COLOR_SLOTS)])
+
+    def saved_everywhere(self, m):
+        """A record with something other than its default in each word."""
+        for field in (27, 28, 29, 30, 31, 33, 34, 39, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 56):
+            for index in range(40):
+                m.call('Settings_Set', field, index, 1)
+        m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
+        m.call('Settings_Set', 11, 12, 1)  # Invincibility Stoplight, word 80.
+        m.call('Settings_Set', 14, 27, 3)  # Act OoAttack's palette, byte 8.
+        m.call('Settings_Set', 36, 4, 6)  # An extra OSD color.
+        m.call('Settings_Set', 37, 2, 17)  # A Fixed Grid cell.
+        m.call('Settings_Set', 38, 1, 4)  # The CPU's costume.
+
+    def test_version_26_becomes_27_keeping_every_byte_and_claiming_the_colors(self):
+        m = self.m
+        self.saved_everywhere(m)
+        fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
+        values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)}
+        current = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        old = bytearray(current); old[4] = 26
+        m.cpu.mem_write(EXT, bytes(old))
+        m.cpu.mem_write(EXT - COLORS, bytes(range(0x40, 0x40 + COLORS)))  # Whatever slots 20..27 held.
+        # As it is, a version 26 record reads every setting as version 27 does,
+        # and no name color, since it doesn't own them.
+        self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+        self.assertEqual([m.call('TMExtension_Read', EXT, EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+        m.call('TestClearDirty')
+        self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
+        self.assertEqual(m.call('TestDirty'), 1)  # and saves.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), current)  # Only the version changes,
+        self.assertEqual(self.colors(), bytes(COLORS))  # and the colors start Default.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, 4)), b'\xA5' * 4)
+        self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+        # A write migrates the same way.
+        m.cpu.mem_write(EXT, bytes(old))
+        m.cpu.mem_write(EXT - COLORS, b'\x5A' * COLORS)
+        m.call('TMExtension_Write', EXT, EVENT_COLOR_SLOT, 1, 4)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, bytes((4 << 4,)) + bytes(COLORS - 1)))
+
+    def test_every_older_version_claims_the_colors_when_it_migrates(self):
+        for version, payload in ((25, 80), (24, 76), (23, 76), (22, 72), (21, 68), (20, 64), (18, 56), (17, 44),
+                                 (16, 42), (15, 28), (12, 16), (11, 16), (10, 12), (8, 12), (6, 8), (2, 8), (1, 4)):
+            with self.subTest(version=version):
+                m = Machine(); m.init()
+                m.call('Settings_Set', 27, 0, 8)
+                old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4:6] = bytes((version, payload))
+                m.cpu.mem_write(EXT, bytes(old))
+                m.cpu.mem_write(EXT - COLORS - 4, b'\xA5' * 4 + b'\x5A' * COLORS)
+                self.assertEqual(m.call('TMExtension_Read', EXT, EVENT_COLOR_SLOT, 0), 0)  # Not its yet.
+                m.call('Settings_Get', 27, 0)  # Reading migrates.
+                self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
+                self.assertEqual(self.colors(m), bytes(COLORS))
+                self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS - 4, 4)), b'\xA5' * 4)
+
+    def test_a_record_this_build_cant_read_keeps_the_card_s_colors(self):
+        for version, payload in ((28, 84), (27, 88), (0x7F, 84)):
+            with self.subTest(version=version):
+                m = Machine(); m.init(); self.card_ready(m)
+                m.call('Settings_Set', 27, 0, 8)
+                unknown = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); unknown[4:6] = bytes((version, payload))
+                m.cpu.mem_write(EXT, bytes(unknown))
+                m.cpu.mem_write(EXT - COLORS, b'\x5A' * COLORS)
+                self.assertEqual(m.call('Settings_Get', EVENT_COLOR_SLOT, 3), 0)  # Default, privately,
+                m.call('Settings_Set', EVENT_COLOR_SLOT, 3, 7)
+                self.assertEqual(m.call('Settings_Get', EVENT_COLOR_SLOT, 3), 7)  # for this session.
+                self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(m)),
+                                 (bytes(unknown), b'\x5A' * COLORS))
 
 if __name__ == '__main__': unittest.main()

@@ -30,6 +30,30 @@ STUBS = {
     0x803732E8: 'dirty',        # HSD_JObjSetMtxDirtySub
     0x80024030: 'sfx',          # SFX_MenuCommonSound
 }
+# Event name colors (T11): TM_SETTING_EVENT_COLOR, _COLOR_SLOT and _NAME_COLOR.
+EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
+# Each event's color slot (Events_ColorSlot) is fixed, whatever happens to the
+# pages: the categorized pages' order when the colors were added. A new event
+# takes the next slot.
+COLOR_SLOT_NAMES = [
+    'Eggs-ercise', 'Slalom', 'Shined Blind', 'Reaction Test', 'Under Fire - Ledgestall Training',
+    'Ledgegrab Speedrun', 'Grabs-ercise', 'Target Practice', 'Training Lab', 'L-Cancel Training',
+    'Ledgedash Training', 'Wavedash Training', 'Techchase Training', 'Combo Training', 'Attack on Shield',
+    'Reversal Training', 'SDI Training', 'Powershield Training', 'Ledgetech Training', 'Amsah-Tech Training',
+    'Shield Drop Training', 'Waveshine SDI', 'Slide-Off Training', 'Grab Mash Training', 'Ledgechase Training',
+    'Ledgetech Marth Counter', 'Edgeguard Training', 'Side-B Sweetspot', 'Up-B Sweetspot', 'Laser Land Training',
+    'Escape Sheik Techchase', 'Escape DThrow Knee', 'Float Cancel Training', 'Low Laser Puff Practice',
+    'Escape Samus Up-B', 'Escape IC Grab (Beta)', 'Grab Punish Practice', 'Passing Practice', 'Co-op Passing',
+]
+COLOR_SLOTS = 64
+# OSD_PaletteColor: a saved color's RGBA, 1 White to 15 Lavender.
+PALETTE = (None, 0xFFFFFFFF, 0xFF4646FF, 0x8DFF6EFF, 0x4691FFFF, 0xFFF000FF, 0x00FFFFFF, 0xFF50FFFF,
+           0xFF9628FF, 0xFF8CC8FF, 0xA064FFFF, 0x00B4A0FF, 0xC8FF32FF, 0xFFC832FF, 0x78C8FFFF, 0xC8A0FFFF)
+# Default: the screen's own colors, by EventDesc's flag byte (0x14) and .dat (0x8).
+EDITED, MUTED = 0x20, 0x10
+GRAY, CYAN, MUTED_CYAN = 0xB4B4B4FF, 0x00FFFFFF, 0x00B4B4FF
+COMBINED_PAD = 0x80479CF0  # Held at 0x0, the menu's repeat at 0x20, 64 bits each; raw buttons in the low words.
+Z, DPAD_LEFT, DPAD_RIGHT = 0x10, 0x1, 0x2
 
 
 class AllEventsMachine:
@@ -269,6 +293,174 @@ class PlayedFlagTests(unittest.TestCase):
                     self.assertEqual((cpu.reg_read(gpr(27)), cpu.reg_read(gpr(3))), (home, score_type))
                     self.assertEqual([cpu.reg_read(gpr(n)) for n in keep], [100 + n for n in keep])
                     self.assertEqual(cpu.reg_read(reg.UC_PPC_REG_CR), cr0 << 28 | 0x08765432 & 0x0FFFFFFF)
+
+
+class EventColorTests(unittest.TestCase):
+    """Each event's saved name color, by its fixed color slot, and the colors
+    the Event Select Screen draws names in."""
+
+    def setUp(self):
+        self.a = AllEventsMachine()
+        self.listed = self.a.events(ALL_EVENTS)
+        self.by_name = {self.a.name(d): d for d in self.listed}
+
+    def default(self, descriptor):
+        flags, has_file = self.a.m.cpu.mem_read(descriptor + 0x14, 1)[0], self.a.word(descriptor + 8)
+        return MUTED_CYAN if flags & MUTED else CYAN if flags & EDITED else 0 if has_file else GRAY
+
+    def name_colors(self, page):
+        a = self.a
+        a.set(PAGE, 0, page)
+        return [a.get(EVENT_NAME_COLOR, i) for i in range(len(a.events(page)))]
+
+    def test_every_event_has_its_fixed_slot_on_both_of_its_pages(self):
+        a = self.a
+        self.assertEqual(sorted(COLOR_SLOT_NAMES), sorted(self.by_name))  # Each event, once.
+        for slot, name in enumerate(COLOR_SLOT_NAMES):
+            with self.subTest(event=name):
+                page, event = a.home(self.by_name[name])
+                value = slot % 15 + 1
+                a.set(PAGE, 0, page)
+                a.set(EVENT_COLOR, event, value)
+                self.assertEqual(a.get(EVENT_COLOR_SLOT, slot), value)
+                a.set(PAGE, 0, ALL_EVENTS)
+                self.assertEqual(a.get(EVENT_COLOR, self.listed.index(self.by_name[name])), value)
+        self.assertEqual([a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)],
+                         [s % 15 + 1 if s < len(COLOR_SLOT_NAMES) else 0 for s in range(COLOR_SLOTS)])
+        # From All Events too: the color is the event's, not the page's.
+        a.set(EVENT_COLOR, self.listed.index(self.by_name['Slalom']), 0)
+        a.set(PAGE, 0, 0)
+        self.assertEqual(a.get(EVENT_COLOR, 1), 0)
+        self.assertEqual(a.get(EVENT_COLOR, 8), 0)  # Past Minigames' last event: no event, Default.
+
+    def test_default_names_keep_the_screen_s_own_colors(self):
+        for page in range(ALL_EVENTS + 1):
+            self.assertEqual(self.name_colors(page), [self.default(d) for d in self.a.events(page)])
+        colors = dict(zip((self.a.name(d) for d in self.listed), self.name_colors(ALL_EVENTS)))
+        self.assertEqual([colors[name] for name in ('Attack on Shield', 'Reversal Training', 'Under Fire - Ledgestall Training',
+                                                    'Eggs-ercise', 'Combo Training', 'Slalom')],
+                         [MUTED_CYAN, MUTED_CYAN, CYAN, CYAN, GRAY, 0])
+
+    def test_a_saved_color_replaces_them_on_both_pages(self):
+        a = self.a
+        name = 'Attack on Shield'
+        page, event = a.home(self.by_name[name])
+        index = self.listed.index(self.by_name[name])
+        for value in list(range(1, 16)) + [0]:
+            a.set(PAGE, 0, ALL_EVENTS)
+            a.set(EVENT_COLOR, index, value)
+            expected = PALETTE[value] if value else MUTED_CYAN
+            self.assertEqual(a.get(EVENT_NAME_COLOR, index), expected)
+            a.set(PAGE, 0, page)
+            self.assertEqual(a.get(EVENT_NAME_COLOR, event), expected)
+            others = [c for i, c in enumerate(self.name_colors(page)) if i != event]
+            self.assertEqual(others, [self.default(d) for i, d in enumerate(a.events(page)) if i != event])
+
+
+class NameHookTests(unittest.TestCase):
+    """Display Custom Event Names on ESS.asm, at 8024d470, colors each row's name."""
+    TEXT = 0x80608000
+
+    def setUp(self):
+        a = self.a = AllEventsMachine()
+        a.m.install_hook(0x8024D470, 0x80620000)
+        self.colored = []
+        stubs = {0x803A6754: 'create', 0x803A6B98: 'subtext', 0x803A74F0: 'color'}
+        for address, name in stubs.items():
+            a.m.cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
+            a.m.cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
+
+    def stub(self, uc, address, size, name):
+        if name == 'create':
+            uc.reg_write(gpr(3), self.TEXT)
+        elif name == 'color':
+            rgb = bytes(uc.mem_read(uc.reg_read(gpr(5)), 3))
+            self.colored.append((uc.reg_read(gpr(3)), uc.reg_read(gpr(4)), int.from_bytes(rgb, 'big')))
+
+    def draw(self, event):
+        """The name of the page shown's event, and the color it was given (None for the native one)."""
+        cpu = self.a.m.cpu
+        cpu.reg_write(gpr(27), event)
+        cpu.reg_write(gpr(23), ESS + 0x800)   # Where the screen keeps the row's text.
+        cpu.reg_write(gpr(31), ESS + 0x900)   # The screen's layout floats.
+        self.colored = []
+        self.a.m.call(0x8024D470, stop=0x8024D4C8, count=2000000)
+        self.assertEqual(self.a.word(ESS + 0x800), self.TEXT)
+        self.assertLessEqual(len(self.colored), 1)
+        if not self.colored:
+            return None
+        text, subtext, rgb = self.colored[0]
+        self.assertEqual((text, subtext), (self.TEXT, 0))
+        return rgb
+
+    def test_each_name_is_drawn_in_its_color(self):
+        a = self.a
+        rgb = lambda rgba: rgba >> 8 if rgba else None
+        listed = a.events(ALL_EVENTS)
+        for page in (0, 1, ALL_EVENTS):
+            a.set(PAGE, 0, page)
+            expected = [rgb(a.get(EVENT_NAME_COLOR, i)) for i in range(len(a.events(page)))]
+            self.assertEqual([self.draw(i) for i in range(len(a.events(page)))], expected)
+        self.assertIn(None, expected)  # Some names keep the native white,
+        self.assertIn(GRAY >> 8, expected)  # and some are the screen's gray.
+        slalom = [a.name(d) for d in listed].index('Slalom')  # Natively white.
+        a.set(EVENT_COLOR, 0, 2)  # Red,
+        a.set(EVENT_COLOR, slalom, 15)  # and Lavender.
+        self.assertEqual((self.draw(0), self.draw(slalom)), (PALETTE[2] >> 8, PALETTE[15] >> 8))
+        a.set(EVENT_COLOR, slalom, 0)  # Back to Default: the native white again.
+        self.assertEqual(self.draw(slalom), None)
+        a.set(EVENT_COLOR, slalom, 1)  # White is a color of its own.
+        self.assertEqual(self.draw(slalom), 0xFFFFFF)
+
+
+class RecolorTests(unittest.TestCase):
+    """Custom ESS Button Actions.asm: holding Z, D-pad left and right pick the
+    highlighted event's name color instead of turning the page."""
+    setUp = PageSwitchTests.setUp
+    stub = PageSwitchTests.stub
+
+    def frame(self, held=0, repeated=0, stick=0, row=0, scroll=0):
+        """One frame with the cursor at row and scroll; what was drawn and played."""
+        cpu = self.a.m.cpu
+        cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
+        cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
+        cpu.mem_write(COMBINED_PAD + 0x24, struct.pack('>I', repeated))
+        self.pressed, self.calls = stick, []
+        self.a.m.call(0x8024D92C, stop=0x8024D930, count=5000000)
+        return [(name, r3, r4) if name == 'row' else (name, r3) for name, r3, r4, _ in self.calls]
+
+    def color(self, event):
+        return self.a.get(EVENT_COLOR, event)
+
+    def test_z_and_the_d_pad_step_through_the_sixteen_choices_both_ways(self):
+        for step in range(1, 17):
+            self.assertEqual(self.frame(Z, DPAD_RIGHT, row=2), [('row', 2, 2), ('sfx', 2)])
+            self.assertEqual(self.color(2), step % 16)
+        self.assertEqual(self.frame(Z, DPAD_LEFT, row=2), [('row', 2, 2), ('sfx', 2)])
+        self.assertEqual(self.color(2), 15)  # Left of Default is Lavender.
+        self.assertEqual([self.color(i) for i in range(8)], [0, 0, 15, 0, 0, 0, 0, 0])
+        self.assertEqual(self.a.get(PAGE), 0)  # Still Minigames.
+
+    def test_the_highlighted_event_on_a_scrolled_page_is_the_one_colored(self):
+        a = self.a
+        a.set(PAGE, 0, ALL_EVENTS)
+        self.assertEqual(self.frame(Z, DPAD_RIGHT, row=3, scroll=10), [('row', 3, 13), ('sfx', 2)])
+        descriptor = a.events(ALL_EVENTS)[13]
+        page, event = a.home(descriptor)
+        a.set(PAGE, 0, page)
+        self.assertEqual(self.color(event), 1)
+        self.assertEqual(a.get(EVENT_COLOR_SLOT, COLOR_SLOT_NAMES.index(a.name(descriptor))), 1)
+
+    def test_z_alone_or_with_the_stick_does_nothing(self):
+        for repeated, stick in ((0, 0), (0, LEFT), (0, RIGHT), (0x100, 0)):  # 0x100 is A.
+            self.assertEqual(self.frame(Z, repeated, stick=stick, row=4), [])
+        self.assertEqual((self.a.get(PAGE), self.color(4)), (0, 0))
+
+    def test_the_d_pad_without_z_still_turns_the_page(self):
+        screen = self.frame(0, DPAD_LEFT, stick=LEFT, row=1)
+        self.assertEqual(len([call for call in screen if call[0] == 'row']), 9)
+        self.assertEqual(self.a.get(PAGE), ALL_EVENTS)
+        self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
 
 
 class OpenTests(unittest.TestCase):

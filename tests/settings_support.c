@@ -49,6 +49,11 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     return UINT32_MAX;
 }
 unsigned Events_HomeEvent(unsigned page, unsigned event) { (void)page; return event; } /* No All Events here. */
+/* events.c's color slots are a fixed list; here each page's events take 16
+ * slots in turn, and the fifth page, All Events, has none. */
+int Events_ColorSlot(unsigned page, unsigned event) { return page < 4 && event < 16 ? (int)(page * 16 + event) : -1; }
+/* The real colors come from events.c's descriptors (tests/test_all_events.py). */
+uint32_t Events_NameColor(unsigned page, unsigned event) { (void)page; (void)event; return 0; }
 unsigned test_character_steps; /* Each hook call's step + 1, a nibble each. */
 void TestEventCharacters(unsigned step) {
     test_character_steps = test_character_steps << 4 | (step + 1);

@@ -161,7 +161,7 @@ static const ExtensionPreference grab_punish_preferences[TM_GP_PREF_COUNT] = {
 #define RECORD_BIT(offset,bit) ((offset)*8+(bit))
 typedef char TMExtension_GrabPunishTopBits[(TM_GP_PERCENT_COUNT<=16 && TM_GP_MASH_COUNT<=8) ? 1 : -1];
 typedef char TMExtension_UpBMarthTopBit[(TM_UPB_MARTH_COUNT<=4) ? 1 : -1];
-/* Grabs-ercise's Trajectory DI outgrew its 2 bits in T11 the same way, and
+/* Grabs-ercise's CPU DI outgrew its 2 bits in T11 the same way, and
  * Late Frames OSD is right above them: its top bit is word 84's bit 19, which
  * no record ever wrote (GRABS_DI_TOP_SHIFT, checked against the word below). */
 #define GRABS_DI_TOP_BIT RECORD_BIT(84,19)
@@ -263,11 +263,11 @@ static int is_tech_followup(unsigned field,unsigned index) {
  * zeros every migration to 25 writes read as None, and only a version 25
  * record owns it. Late Frames OSD (T11), added after that, is word 84's bit
  * 18, the same way: On, its default, is stored as its distance from On, 0.
- * CPU DI became Trajectory DI with the Training Lab's choices (T11), five, so
+ * CPU DI switched to the Training Lab's choices (T11), five, so
  * it took bit 19 as its top bit (top_bit), and the other DI rows, appended
  * after, took bits 20..28 the same way: Smash DI Amount (0, the default, is
  * 0), Smash DI Direction and ASDI (Auto, the default, is 0). A stored value
- * past the choices (Trajectory DI's 5 to 7, ASDI's 7) reads as the default and
+ * past the choices (CPU DI's 5 to 7, ASDI's 7) reads as the default and
  * isn't repaired, so a later choice can take it with no migration.
  * CPU Percent became CPU Percent Min and Max (T11), 0% to 256% each, which
  * needed a version bump: version 26 appends word 88, the score slot Ledgechase
@@ -301,7 +301,7 @@ static const ExtensionPreference grabercise_preferences[TM_GRABS_PREF_COUNT] = {
     {0,9,TM_GRABS_PERCENT_RANGE_COUNT,TM_GRABS_PERCENT_MIN_DEFAULT},
     {GRABS_RANGE_MAX_SHIFT,9,TM_GRABS_PERCENT_RANGE_COUNT,TM_GRABS_PERCENT_MAX_DEFAULT},
 };
-/* Every T11 row in word 84: Trajectory DI to ASDI. */
+/* Every T11 row in word 84: CPU DI to ASDI. */
 #define IS_GRABS_WORD_84(field,index) ((field)==TM_SETTING_GRABERCISE && \
     (index)>=TM_GRABS_DI && (index)<=TM_GRABS_ASDI)
 #define IS_GRABS_RANGE(field,index) ((field)==TM_SETTING_GRABERCISE && \
@@ -412,8 +412,8 @@ typedef char TMExtension_TargetsColors[(TM_TARGETS_SH_COLOR==6 && TM_TARGETS_FH_
 typedef char TMExtension_EscapeICHandoffBits[(ESCAPE_IC_HANDOFF_SHIFT==TARGETS_LOW_LINE_SHIFT+4 &&
     TM_ESC_IC_HANDOFF==1 && TM_ESC_IC_PREF_COUNT==2 && TM_ESC_IC_HANDOFF_COUNT<=1u<<3 &&
     ESCAPE_IC_HANDOFF_SHIFT+3<=32) ? 1 : -1];
-/* Grabs-ercise's Trajectory DI sits right above the Handoff in word 84, Late
- * Frames OSD right above that, then Trajectory DI's top bit and the other DI
+/* Grabs-ercise's CPU DI sits right above the Handoff in word 84, Late
+ * Frames OSD right above that, then CPU DI's top bit and the other DI
  * rows, each 3 bits, leaving bits 29..31 spare. */
 typedef char TMExtension_GrabsDIBits[(GRABS_DI_SHIFT==ESCAPE_IC_HANDOFF_SHIFT+3 &&
     TM_GRABS_DI==TM_GRABS_MOVEMENT+1 && TM_GRABS_DI_NONE==0 && TM_GRABS_DI_COUNT<=1u<<3 &&
@@ -491,6 +491,22 @@ static int version22(const uint8_t *r) { return format(r,22,72); }
 static int version23(const uint8_t *r) { return format(r,23,76); }
 static int version24(const uint8_t *r) { return format(r,24,76); }
 static int version25(const uint8_t *r) { return format(r,25,80); }
+static int version26(const uint8_t *r) { return format(r,26,TM_EXTENSION_SIZE-8); }
+/* Version 27 has version 26's bytes, and only adds the event name colors below
+ * the record (TM_EVENT_COLOR_OFFSET), so a version 26 record reads as the
+ * current one but for those. */
+static int full(const uint8_t *r) { return supported(r) || version26(r); }
+typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==27 && TM_EXTENSION_SIZE==92) ? 1 : -1];
+/* The event name colors are the 32 bytes before the record. */
+static uint8_t *event_colors(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE; }
+static unsigned event_color(const uint8_t *r,unsigned slot) {
+    return ((r-TM_EVENT_COLOR_SIZE)[slot/2]>>((slot&1)*4))&15;
+}
+static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
+    unsigned shift=(slot&1)*4;
+    uint8_t *byte=&event_colors(r)[slot/2];
+    *byte=(*byte&~(15u<<shift))|(value<<shift);
+}
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
@@ -552,10 +568,10 @@ typedef char TMExtension_GridCells[(TM_OSD_GRID_SLOTS==22 && TM_OSD_GRID_POSITIO
     TARGETS_COLOR_OFFSET+TARGETS_COLOR_SIZE<=GRABS_RANGE_OFFSET &&
     GRABS_RANGE_OFFSET+GRABS_RANGE_SIZE<=TM_EXTENSION_SIZE) ? 1 : -1];
 /* Escape Samus Up-B's rows fill bits 0..10 and 31, and Escape IC Grab's 11..15. */
-/* Each Grabs-ercise row but Standing CPU, CPU Movement, Trajectory DI, ASDI
+/* Each Grabs-ercise row but Standing CPU, CPU Movement, CPU DI, ASDI
  * and the percent range fills its bits exactly, so none needs repairing; a
  * stored 3 in Standing CPU or CPU Movement reads as its default, Random, a
- * stored 5 to 7 in Trajectory DI as None, a 7 in ASDI as Auto, and a 257 to
+ * stored 5 to 7 in CPU DI as None, a 7 in ASDI as Auto, and a 257 to
  * 511 in CPU Percent Min or Max as 0% or 120%. */
 typedef char TMExtension_GrabsBits[(TM_GRABS_BEST_MAX+1==1u<<6 && TM_GRABS_PREF_COUNT==20 &&
     TM_GRABS_STANDING_COUNT==3 && TM_GRABS_SUCCESS_COUNT==2 && TM_GRABS_PERCENT_COUNT<=16 &&
@@ -683,7 +699,7 @@ static unsigned preference_value(const uint8_t *r,unsigned field,unsigned index)
     if(top) value|=((r[top/8]>>(top%8))&1)<<p->width;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
     /* Only a version 23 or later record owns word 80. */
-    if(is_tech_followup(field,index) && (supported(r) || version23(r) || version24(r) || version25(r)))
+    if(is_tech_followup(field,index) && (full(r) || version23(r) || version24(r) || version25(r)))
         value|=((read_bits(r,GRABS_OFFSET)>>TECH_FOLLOWUP_HIGH_SHIFT)&TECH_FOLLOWUP_HIGH_MASK)<<p->width;
     return value;
 }
@@ -744,6 +760,7 @@ static void init_escape_preferences(uint8_t *r) {
 }
 void TMExtension_Init(uint8_t *r) {
     memset(r,0,TM_EXTENSION_SIZE);
+    memset(event_colors(r),0,TM_EVENT_COLOR_SIZE); /* Every name Default. */
     init_shield_preferences(r);
     r[0]='T'; r[1]='Y'; r[2]='E'; r[3]='X';
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
@@ -763,6 +780,11 @@ void TMExtension_Init(uint8_t *r) {
 }
 int TMExtension_Prepare(uint8_t *r) {
     if(!signature(r)) return TM_EXTENSION_ABSENT;
+    /* Version 27 keeps every byte of version 26's and claims the event name
+     * colors below the record (zeroed below, with every older migration's).
+     * Nothing else changes, so none of the older migrations below run. */
+    int claimed=version26(r);
+    if(claimed) r[4]=TM_EXTENSION_VERSION;
     int v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r), migrated=legacy(r),
         keep_shield=version11(r)||version12(r)||version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, keep_randall=version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25;
     if(migrated) {
@@ -861,6 +883,11 @@ int TMExtension_Prepare(uint8_t *r) {
         word80&=~OLD_GRABS_PERCENT_MASK;
         for(unsigned byte=0;byte<4;++byte) r[GRABS_OFFSET+byte]=word80>>(byte*8);
     }
+    /* Version 27 claims score slots 20..27 from every older record. No event
+     * ever saved a score there (notes/SCORE-STORAGE-AUDIT.md), but zero them
+     * all the same: every name starts Default. Every value is a choice, so
+     * they never need repairing. */
+    if(migrated || claimed) memset(event_colors(r),0,TM_EVENT_COLOR_SIZE);
     int changed=0;
     for(unsigned slot=0;slot<TM_OSD_CATEGORIES;++slot)
         if(color_extra(r,slot)>=COLOR_EXTRA_COUNT) { set_color_extra(r,slot,0); changed=1; }
@@ -873,7 +900,7 @@ int TMExtension_Prepare(uint8_t *r) {
         TM_SETTING_GRAB_PUNISH,TM_SETTING_UPB_SWEETSPOT,TM_SETTING_EGGS_COUNTER,TM_SETTING_PASSING,
         TM_SETTING_ESCAPE_SAMUS,TM_SETTING_ESCAPE_IC,TM_SETTING_COOP_PASSING};
     /* Grabs-ercise is left out: every value of each of its rows is valid but
-     * Standing CPU's and CPU Movement's 3, Trajectory DI's 5 to 7, ASDI's 7
+     * Standing CPU's and CPU Movement's 3, CPU DI's 5 to 7, ASDI's 7
      * and the percents' 257 to 511, which read as their defaults (see
      * TMExtension_GrabsBits), so checking them would only cost time. */
     for(unsigned f=0;f<sizeof(fields);++f) {
@@ -889,41 +916,44 @@ int TMExtension_Prepare(uint8_t *r) {
             if(value>=p->count) { set_preference(r,field,i,p->initial); changed=1; }
         }
     }
-    return migrated?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
+    return migrated||claimed?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
 }
 uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     int v2=version2(r), older=v2||version3(r), v4=version4(r), v5=version5(r), v6=version6(r), v7=version7(r), v8=version8(r), v9=version9(r), v10=version10(r), v11=version11(r), v12=version12(r), v13=version13(r), v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r),
-        current=supported(r)||older||v4||v5||v6||v7||v8||v9||v10||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, old=legacy(r);
+        current=full(r)||older||v4||v5||v6||v7||v8||v9||v10||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, old=legacy(r);
+    /* Only a version 27 record owns the event name colors. */
+    if(field==TM_SETTING_EVENT_COLOR_SLOT)
+        return supported(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(field==TM_SETTING_OSD_COLOR_EXTRA) {
-        unsigned value=(supported(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_CATEGORIES?color_extra(r,index):0;
+        unsigned value=(full(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_CATEGORIES?color_extra(r,index):0;
         return value<COLOR_EXTRA_COUNT?value:0;
     }
     if(field==TM_SETTING_OSD_GRID_CELL) {
-        unsigned value=(supported(r)||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_GRID_SLOTS?grid_cell(r,index):0;
+        unsigned value=(full(r)||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_GRID_SLOTS?grid_cell(r,index):0;
         return value<=TM_OSD_GRID_POSITIONS?value:0;
     }
     if(field==TM_SETTING_COSTUME) {
-        unsigned value=(supported(r)||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<2?r[COSTUME_OFFSET+index]&COSTUME_MASK:0;
+        unsigned value=(full(r)||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<2?r[COSTUME_OFFSET+index]&COSTUME_MASK:0;
         return value<TM_EXTENSION_COSTUMES?value:0;
     }
     if(field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ASMASH_RELEASE_ID)
         return current||old?r[8]&7:0;
     if(field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ACT_OO_ATTACK_ID)
-        return supported(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?(r[8]&ACT_OO_ATTACK_BITS)>>ACT_OO_ATTACK_SHIFT:0;
+        return full(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?(r[8]&ACT_OO_ATTACK_BITS)>>ACT_OO_ATTACK_SHIFT:0;
     if(field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL)
-        return supported(r)||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?!!(r[8]&RANDALL_BIT):0;
+        return full(r)||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?!!(r[8]&RANDALL_BIT):0;
     if(field==TM_SETTING_FLAG && index==TM_FLAG_DONT_RESET_TIMERS)
         return current||old?!!(r[8]&DONT_RESET_TIMERS_BIT):0;
     /* Records before version 11 end before word 20. */
     if(field==TM_SETTING_FLAG && index==TM_FLAG_BLAST_ZONES)
-        return supported(r)||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?!!(r[BLAST_ZONES_BYTE]&BLAST_ZONES_BIT):0;
+        return full(r)||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?!!(r[BLAST_ZONES_BYTE]&BLAST_ZONES_BIT):0;
     /* Only a version 23 or later record owns word 80. */
     if(field==TM_SETTING_FLAG && index==TM_FLAG_INVINCIBILITY_ENDING)
-        return supported(r)||v23||v24||v25?!!(r[ENDING_BYTE]&ENDING_BIT):0;
+        return full(r)||v23||v24||v25?!!(r[ENDING_BYTE]&ENDING_BIT):0;
     if(field==TM_SETTING_FLAG && index==TM_FLAG_DEBUG_CONSOLE_OFF)
-        return supported(r)||v23||v24||v25?!!(r[CONSOLE_OFF_BYTE]&CONSOLE_OFF_BIT):0;
+        return full(r)||v23||v24||v25?!!(r[CONSOLE_OFF_BYTE]&CONSOLE_OFF_BIT):0;
     if(field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL_TIMER)
-        return supported(r)||v23||v24||v25?!!(r[RANDALL_TIMER_BYTE]&RANDALL_TIMER_BIT):0;
+        return full(r)||v23||v24||v25?!!(r[RANDALL_TIMER_BYTE]&RANDALL_TIMER_BIT):0;
     const ExtensionPreference *p=preference(field,index);
     if(!p) return 0;
     /* Version 18 records own the first Edgeguard words, version 19 the rest
@@ -931,27 +961,27 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * Only a version 24 or later record owns the Up-B Overlays' word 12 bits:
      * before that, they could still hold Ledgechase's old action. */
     if(field==TM_SETTING_EDGEGUARD) {
-        int owned=index>=TM_EG_UPB_OVERLAY_PLAYER?supported(r)||v24||v25:
-            supported(r)||v21||v22||v23||v24||v25||(index<TM_EG_RECOVERY_FOX_UPB && (v20||(index<TM_EG_RECOVERY_FOX_SIDEB && (v19||(v18 && index<TM_EG_RECOVERY_YOSHI)))));
+        int owned=index>=TM_EG_UPB_OVERLAY_PLAYER?full(r)||v24||v25:
+            full(r)||v21||v22||v23||v24||v25||(index<TM_EG_RECOVERY_FOX_UPB && (v20||(index<TM_EG_RECOVERY_FOX_SIDEB && (v19||(v18 && index<TM_EG_RECOVERY_YOSHI)))));
         unsigned value=owned?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
     /* Version 17 is the first to own the costume bytes. */
     if(field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN ||
         (field==TM_SETTING_TECHCHASE && index==TM_TECHCHASE_SIDE)) {
-        unsigned value=supported(r)||v17||v18||v19||v20||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
+        unsigned value=full(r)||v17||v18||v19||v20||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
     /* Version 15 is the first to own byte 34. */
     if(field==TM_SETTING_LEDGEGRAB_RESET)
-        return supported(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
+        return full(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
     /* Only a version 23 or later record owns word 80, only a version 24 or
      * later record FH Multi Lasers' bits in word 12, and only a version 25 or
      * later record the colors' word 84: older ones read the defaults. A stored
      * FH Multi Lasers or color past its choices reads as the default. */
     if(field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST) {
         unsigned offset=preference_offset(field,index);
-        int owned=supported(r)||v25||((v23||v24) && offset==GRABS_OFFSET)||(v24 && offset==TARGETS_FULL_HOP_OFFSET);
+        int owned=full(r)||v25||((v23||v24) && offset==GRABS_OFFSET)||(v24 && offset==TARGETS_FULL_HOP_OFFSET);
         unsigned value=owned?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
@@ -960,16 +990,16 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * Grabs-ercise's DI rows and Late Frames OSD in word 84, and only a
      * version 26 record Grabs-ercise's percent range in word 88. An older
      * record reads the range its CPU Percent becomes when it migrates. */
-    if(IS_GRABS_RANGE(field,index) && !supported(r))
+    if(IS_GRABS_RANGE(field,index) && !full(r))
         return old_percent_range(v23||v24||v25?read_bits(r,GRABS_OFFSET)&OLD_GRABS_PERCENT_MASK:0,index);
     /* Only a version 26 record owns Co-op Passing's bits in word 88. */
     if(field==TM_SETTING_COOP_PASSING) {
-        unsigned value=supported(r)?preference_value(r,field,index):p->initial;
+        unsigned value=full(r)?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
     if(IS_ESCAPE(field)) {
         unsigned offset=preference_offset(field,index);
-        int owned=supported(r)||(v25 && offset!=GRABS_RANGE_OFFSET)||((v23||v24) && offset!=TARGETS_COLOR_OFFSET)||
+        int owned=full(r)||(v25 && offset!=GRABS_RANGE_OFFSET)||((v23||v24) && offset!=TARGETS_COLOR_OFFSET)||
             (v22 && offset!=GRABS_OFFSET && offset!=TARGETS_COLOR_OFFSET);
         unsigned value=owned?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
@@ -978,18 +1008,18 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * team select's. */
     /* Only version 21 records own word 72. */
     if(field==TM_SETTING_PASSING || (field==TM_SETTING_SWEETSPOT && index==TM_SWEETSPOT_MARTH)) {
-        unsigned value=supported(r)||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
+        unsigned value=full(r)||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
     if(field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT) {
         int team_word=field==TM_SETTING_GRAB_PUNISH?index>=TM_GP_P3_CHARACTER:index==TM_UPB_B0XX;
         int word80=field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_LANDING;
-        unsigned value=supported(r)||v23||v24||v25||(!word80 && (v21||v22||(v20 && !team_word)))?preference_value(r,field,index):p->initial;
+        unsigned value=full(r)||v23||v24||v25||(!word80 && (v21||v22||(v20 && !team_word)))?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
-    if((field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD) && !supported(r) && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
+    if((field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD) && !full(r) && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
     /* Records before version 11 end before word 20. */
-    if(((field==TM_SETTING_UNDERFIRE && index==TM_UNDERFIRE_LAVA_OVERLAY) || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT) && !supported(r) && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
+    if(((field==TM_SETTING_UNDERFIRE && index==TM_UNDERFIRE_LAVA_OVERLAY) || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT) && !full(r) && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
     if(v11 && field==TM_SETTING_ATTACK_SHIELD && index==TM_AOS_SHIELD_DI) return p->initial;
     if(v11 && field==TM_SETTING_ATTACK_SHIELD && index==TM_AOS_ACTION) {
         unsigned action=(read_bits(r,20)>>9)&15;
@@ -997,19 +1027,19 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     }
     if(v11 && field==TM_SETTING_REVERSAL && index==TM_REV_ATTACK) return (r[20]&15)<14?r[20]&15:0;
     /* Only a version 25 or later record owns word 84. */
-    if(IS_POWERSHIELD_WORD_84(field,index) && !supported(r) && !v25) return p->initial;
-    if(field==TM_SETTING_POWERSHIELD && !supported(r) && !v8 && !v9 && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
+    if(IS_POWERSHIELD_WORD_84(field,index) && !full(r) && !v25) return p->initial;
+    if(field==TM_SETTING_POWERSHIELD && !full(r) && !v8 && !v9 && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
     /* Only a version 24 or later record owns word 12's retired bits: before
      * that, bit 15 could still hold Ledgechase's old action. */
-    if(field==TM_SETTING_LOW_LASER && index==TM_LOW_LASER_LOW_LINE && !supported(r) && !v24 && !v25) return p->initial;
+    if(field==TM_SETTING_LOW_LASER && index==TM_LOW_LASER_LOW_LINE && !full(r) && !v24 && !v25) return p->initial;
     /* Older records end before byte 35. */
-    if(field==TM_SETTING_LOW_LASER && index>=TM_LOW_LASER_POSITION && !supported(r) && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
-    if(field==TM_SETTING_LOW_LASER && !supported(r) && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
-    if(field==TM_SETTING_LEDGECHASE && !supported(r) && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) {
+    if(field==TM_SETTING_LOW_LASER && index>=TM_LOW_LASER_POSITION && !full(r) && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
+    if(field==TM_SETTING_LOW_LASER && !full(r) && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
+    if(field==TM_SETTING_LEDGECHASE && !full(r) && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) {
         if(index==TM_LEDGECHASE_ENTRY || index==TM_LEDGECHASE_HOP_HEIGHT) return p->initial;
         if(v9 && index==TM_LEDGECHASE_PRESET) return (r[19]&15)<14?r[19]&15:0;
     }
-    if(field==TM_SETTING_LEDGECHASE && !supported(r) && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25 && !v9) {
+    if(field==TM_SETTING_LEDGECHASE && !full(r) && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25 && !v9) {
         if(index==TM_LEDGECHASE_AIR_ATTACK) return p->initial;
         if(index==TM_LEDGECHASE_PRESET) {
             unsigned preset=current?(read_bits(r,12)>>6)&7:0;
@@ -1037,12 +1067,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
+    int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !extra && !grid && !costume && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:p->count)) return 0;
-    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
-    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r)) TMExtension_Prepare(r);
+    uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
+    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
     if(color) r[8]=(r[8]&~7u)|value;
     else if(attack) r[8]=(r[8]&~ACT_OO_ATTACK_BITS)|(value<<ACT_OO_ATTACK_SHIFT);
@@ -1055,7 +1087,9 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(extra) set_color_extra(r,index,value);
     else if(grid) set_grid_cell(r,index,value);
     else if(costume) r[COSTUME_OFFSET+index]=(r[COSTUME_OFFSET+index]&~COSTUME_MASK)|value;
+    else if(name) set_event_color(r,index,value);
     else set_preference(r,field,index,value);
+    if(name && event_colors(r)[index/2]!=name_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;
 }

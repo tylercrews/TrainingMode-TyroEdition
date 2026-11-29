@@ -133,6 +133,24 @@ NotInHelp:
     bne OpenHelp
 
 CheckToSwitchPage:
+    # Holding Z, D-pad left and right pick the highlighted event's name color
+    # instead of turning the page. The combined pad's low words are its raw
+    # buttons: held at 0x4, and the menu's repeat of them at 0x24, so holding
+    # the D-pad keeps stepping.
+    load r3, 0x80479cf0         # combined pad
+    lwz r4, 0x4(r3)             # held
+    andi. r0, r4, 0x10          # Z
+    beq CheckToSwitchPage_Turn
+    lwz r4, 0x24(r3)            # repeated
+    li r25, -1
+    andi. r0, r4, 0x1           # D-pad left
+    bne RecolorEvent
+    li r25, 1
+    andi. r0, r4, 0x2           # D-pad right
+    bne RecolorEvent
+    b exit
+
+CheckToSwitchPage_Turn:
     li r3, 4
     branchl r12, Inputs_GetPlayerRapidInputs
     # Check For Left
@@ -396,7 +414,28 @@ SwitchPage_RowHeight:
     # Play SFX
     li r3, 2
     branchl r12, SFX_MenuCommonSound
-    
+
+    b exit
+
+RecolorEvent:
+    # r25 is -1 for left, 1 for right. The 16 choices, Default then the OSD
+    # palette's White to Lavender, wrap both ways. The color is saved by the
+    # event's color slot, so it's the same on its own page and All Events.
+    lwz r3, -0x4A40(r13)
+    lwz r3, 0x2C(r3)
+    lbz r26, 0(r3)              # row
+    lwz r24, 4(r3)              # scroll
+    add r24, r24, r26           # the event on the page shown
+    SettingsReadIndexed SettingsField_EventColor, 24, 3
+    add r3, r3, r25
+    andi. r3, r3, 15
+    SettingsToggle 24, 3, SettingsField_EventColor
+    # Redraw the row, which takes the new color.
+    mr r3, r26
+    mr r4, r24
+    branchl r12, 0x8024d15c
+    li r3, 2
+    branchl r12, SFX_MenuCommonSound
     b exit
 
 #######################################

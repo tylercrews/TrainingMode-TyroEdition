@@ -1178,8 +1178,47 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were
-     * the first seven Character-specific events'. */
+     * the first seven Character-specific events'. They and slot 20 hold the
+     * event name colors since T11 (TM_EVENT_COLOR_OFFSET). */
     return UINT32_MAX;
+}
+/* The event name colors' slots (TM_SETTING_EVENT_COLOR): an event's slot is
+ * its place in this list, never its place on a page, so a saved color stays
+ * with its event however the pages change. Append a new event here; never
+ * reorder this list or take an event out of it (leave a removed event's place
+ * as 0). The first 39 are the categorized pages' order when the colors were
+ * added (T11). tests/test_all_events.py checks that each event is here once. */
+static EventDesc *const EventColor_Slots[] = {
+    &Eggs, &Slalom, &Multishine, &Reaction, &Ledgestall, &LedgegrabSpeedrun, &Grabercise, &TargetPractice,
+    &Lab, &LCancel, &Ledgedash, &Wavedash, &TechChase, &Combo, &AttackOnShield, &Reversal, &SDI,
+    &Powershield, &Ledgetech, &AmsahTech, &ShieldDrop, &WaveshineSDI, &SlideOff, &GrabMash, &LedgeChase,
+    &TechCounter, &Edgeguard, &Sweetspot, &UpBSweetspot, &LaserLand, &EscapeSheik, &EscapeDThrowKnee,
+    &FloatCancel, &LowLaser, &EscapeSamus, &EscapeIC,
+    &GrabPunish, &Passing, &CoopPassing,
+};
+typedef char event_colors_have_slots[(countof(EventColor_Slots) >= countof(AllEvents_Events) &&
+    countof(EventColor_Slots) <= TM_EVENT_COLOR_SLOTS) ? 1 : -1];
+int Events_ColorSlot(unsigned page, unsigned event) {
+    if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return -1;
+    EventDesc *desc = EventPages[page]->events[event];
+    for (unsigned slot = 0; slot < countof(EventColor_Slots); ++slot)
+        if (EventColor_Slots[slot] == desc) return slot;
+    return -1;
+}
+/* What the Event Select Screen draws an event's name in (Display Custom Event
+ * Names on ESS.asm), as RGBA: the color saved for it (Z + D-pad left/right, in
+ * Custom ESS Button Actions.asm), or else Default, the screen's own colors:
+ * muted cyan for a muted legacy event, cyan for an event Tyro changed, gray for
+ * another legacy event (no .dat) and 0, the native white, for the rest. */
+u32 Events_NameColor(unsigned page, unsigned event) {
+    if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return 0;
+    int slot = Events_ColorSlot(page, event);
+    unsigned saved = slot < 0 ? TM_EVENT_COLOR_DEFAULT : Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
+    if (saved != TM_EVENT_COLOR_DEFAULT) return OSD_PaletteColor(saved);
+    EventDesc *desc = EventPages[page]->events[event];
+    if (desc->tyro_muted) return 0x00B4B4FF;
+    if (desc->tyro_edited) return 0x00FFFFFF;
+    return desc->eventFile ? 0 : 0xB4B4B4FF;
 }
 
 ////////////////////////
