@@ -59,6 +59,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+- grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - "smart" DI??
 - More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
 - add an edgeguarding distance for edgeguarding event where the cpu gets knocked from the edge of the stage as if they just got fox shined. practicing punishing that distance in particular would be extremely helpful. and seeing the hitstun
@@ -97,6 +98,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 - **Globals and all events**
     - **Event name colors** (saved): on the Event Select Screen, hold Z and press left or right on the D-pad or stick to change the highlighted event's name color, so you can recognize events in the list at a glance. There are 16 choices: Default (the screen's usual colors) and the OSD colors, White to Lavender. While Z is held, the description box names the highlighted event's color. A tip above R = Help (Z + D-pad = Event Color) shows how. Each event keeps its color on its own page and on All Events.
     - **Gray** replaces **Gold** in the OSD colors, because Gold was nearly halfway between Yellow and Orange. It's in every list of them: the Global OSDs page, Training Lab, the event name colors and Target Practice's line colors. Anything saved as Gold is now Gray, and older Tyro builds show Gray as Gold.
+    - **C-stick in event menus:** C-stick left and right change a number setting by 10 (the control stick and D-pad still change it by 1), so a percent like Grabs-ercise's CPU Percent Max doesn't take dozens of presses. It stops at the setting's lowest and highest values, and holding it repeats the same way the stick does. Training Lab's menu has it too.
     - **Fixed Grid**'s bottom row (row 6) moved down below the stage, level with the percent display, because it covered characters standing on zoomed-out stages like Battlefield and Dream Land. It can overlap a percent a little, but it fits between them when there are two players. Rows 1–5 didn't move.
 - **Event changes**
     - **Escape ICs Grab**

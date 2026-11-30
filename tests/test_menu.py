@@ -105,9 +105,21 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(self.m.call("TestMenuMove", index, count, selector, direction), expected)
         for value, minimum, count, direction, expected in [
             (-127, -127, 255, -1, -127), (-127, -127, 255, 1, -126),
-            (127, -127, 255, 1, 127), (0, 0, 2, -1, 0), (1, 0, 2, 1, 1), (1, 1, 3600, 1, 2)
+            (127, -127, 255, 1, 127), (0, 0, 2, -1, 0), (1, 0, 2, 1, 1), (1, 1, 3600, 1, 2),
+            # C-stick steps of 10 stop at the row's ends (Grabs-ercise's 0..256%).
+            (120, 0, 257, 10, 130), (120, 0, 257, -10, 110), (5, 0, 257, -10, 0),
+            (250, 0, 257, 10, 256), (256, 0, 257, 10, 256), (0, 0, 2, 10, 1), (-120, -127, 255, -10, -127)
         ]:
             self.assertEqual(self.m.call("TestMenuStep", value, minimum, count, direction), expected)
+
+    def test_cstick_left_right_step_ten(self):
+        stick_left, stick_right, dpad_left = 0x40000, 0x80000, 0x1
+        c_up, c_down, c_left, c_right = 0x100000, 0x200000, 0x400000, 0x800000
+        for buttons, expected in [
+            (c_left, -10), (c_right, 10), (c_left | c_down, -10), (c_right | c_up, 10),
+            (c_up, 0), (c_down, 0), (stick_left, 0), (stick_right, 0), (dpad_left, 0), (0, 0)
+        ]:
+            self.assertEqual(self.m.call("TestMenuCStickStep", buttons), expected, hex(buttons))
 
     def test_large_picker_and_viewport(self):
         for args, expected in [((0, 8, 20, 9), 0), ((0, 9, 20, 9), 1), ((11, 2, 20, 9), 2),
