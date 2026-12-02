@@ -362,23 +362,21 @@ class DrawTests(unittest.TestCase):
         m.draw('fox')
         batches = m.drawn()
         self.assertEqual([batch[:3] for batch in batches],
-                         ([(0xA8, 8, 40), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
+                         ([(0xA8, 8, 10), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
                           [(0xA8, 12, 6), (0xA8, 12, 2), (0xA8, 12, 4)]) * 2)
         rounded = lambda v: (round(v[0], 2), round(v[1], 2), v[3])
         gap_lines = batches[10][3]
         left, right = batches[1:10], batches[11:]
         right = right[:3] + right[6:]  # The ring's stretches, ticks, bar and X; the bits are below.
         gap = math.degrees(math.atan2(23, 76))
-        # First, red lines across each side of each gap, 4 a side, from the ring
+        # First, a red line at each edge of each gap, from where the ring stops
         # to 8 short of its center: the snap above level, the X below.
         spoke = lambda degrees, r, y: (round(92.0657 + r * math.cos(math.radians(degrees)), 2),
                                        round(y + r * math.sin(math.radians(degrees)), 2), 0xFF0000FF)
-        self.assertEqual(len(gap_lines), 40)
-        self.assertEqual([rounded(v) for v in gap_lines[:2]], [spoke(90 - gap / 5, 81.5, -8.5), spoke(90 - gap / 5, 8, -8.5)])
-        self.assertEqual([rounded(v) for v in gap_lines[8:10]], [spoke(gap / 5, 81.5, -8.5), spoke(gap / 5, 8, -8.5)])
-        self.assertEqual([rounded(v) for v in gap_lines[16:18]], [spoke(-gap / 5, 81.5, -13), spoke(-gap / 5, 8, -13)])
-        self.assertEqual([rounded(v) for v in gap_lines[-2:]],
-                         [spoke(-90 - gap * 4 / 5, 81.5, -13), spoke(-90 - gap * 4 / 5, 8, -13)])
+        self.assertEqual([rounded(v) for v in gap_lines],
+                         [point for degrees, y in ((90 - gap, -8.5), (gap, -8.5), (-gap, -13), (gap - 90, -13),
+                                                   (-90 - gap, -13))
+                          for point in (spoke(degrees, 81.5, y), spoke(degrees, 8, y))])
         ring = lambda degrees, y=-13: (round(92.0657 + 81.5 * math.cos(math.radians(degrees)), 2),
                                        round(y + 81.5 * math.sin(math.radians(degrees)), 2), 0x30C8FFFF)
         # Out and up around the snap, then out and down, and in under the stage
@@ -574,7 +572,7 @@ class KnockbackTests(unittest.TestCase):
 
     # The regular code's ring at one ledge: the gap lines, the ring's 3
     # stretches, its 3 bits through the ticks, and the ticks.
-    RING = [(0xA8, 8, 40), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)]
+    RING = [(0xA8, 8, 10), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)]
 
     def test_knocked_straight_down_the_ring_is_higher_by_the_carry(self):
         for slug, kind in ('fox-knockback', 'fox'), ('falco-knockback', 'falco'):

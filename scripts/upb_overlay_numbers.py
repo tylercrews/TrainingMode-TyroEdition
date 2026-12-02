@@ -279,20 +279,15 @@ def straights(sweep):
 
 def gap_angles(sweep, gaps):
     """Ring angles for Fox's and Falco's gap lines, as DrawGapLines has them:
-    across each side of each gap beside a straight direction, inside the sweep,
-    ARC_STEP degrees or less apart, leaving out the straight direction and the
-    gap's edge, which the stick can aim."""
+    each edge of each gap beside a straight direction, inside the sweep, where
+    the ring stops."""
     level, upright = gaps
     angles = []
     for straight in (90, 0, -90):
         if straight < 90 - sweep:
             break
         gap = upright if straight else level
-        steps = int(gap / ARC_STEP) + 1
-        for side in (1, -1):
-            if not 90 - sweep <= straight + side * gap <= 90:
-                continue
-            angles += [straight + side * gap * i / steps for i in range(1, steps)]
+        angles += [straight + side * gap for side in (1, -1) if 90 - sweep <= straight + side * gap <= 90]
     return angles
 
 

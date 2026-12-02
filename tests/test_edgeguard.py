@@ -564,9 +564,9 @@ class UpBOverlayTests(unittest.TestCase):
     CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
             numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.RED: (0xff, 0x00, 0x00, 0xff)}
     GRAY = (0x78, 0x78, 0x78, 0xff)
-    # Fox's guide at one ledge: 40 gap line ends, the ring's 53 points, 6 tick
+    # Fox's guide at one ledge: 10 gap line ends, the ring's 53 points, 6 tick
     # ends, then the bar's 2 and the X's 4.
-    GAPS, RING, TICKS, MARKS = 40, 53, 6, 6
+    GAPS, RING, TICKS, MARKS = 10, 53, 6, 6
     # The bar and the X are symmetric, so they're drawn the same way round off
     # either ledge, not mirrored point by point.
     SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
@@ -664,7 +664,7 @@ class UpBOverlayTests(unittest.TestCase):
         drawn = self.drawn()
         self.assert_draws(drawn, (self.FOX, self.YOURS))
         # The 2/3 ring, its gap lines and ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (40 + 53 + 6))
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (10 + 53 + 6))
         # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)

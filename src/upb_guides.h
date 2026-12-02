@@ -414,12 +414,12 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
     }
 }
 
-/* Fox's and Falco's gaps, filled in: lines from where the ring would be to its
- * center (the snap above level, the X otherwise), across each side of each
- * gap, ARC_STEP degrees or less apart. Up-B from there and no stick aims at the
- * center, since straight is the tick and anything off it at least the gap off.
- * The lines stop GAP_LINE_STOP short of the center. */
-#define GAP_LINES_MAX 32
+/* Fox's and Falco's gaps, outlined: a line from each end of the ring beside a
+ * straight direction to its center (the snap above level, the X otherwise).
+ * Up-B from between a gap's two lines and no stick aims at the center, since
+ * straight is the tick and anything off it at least the gap off. The lines
+ * stop GAP_LINE_STOP short of the center. */
+#define GAP_LINES_MAX 6
 
 static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
                                 bool on_top, float outward, GXColor color) {
@@ -427,13 +427,10 @@ static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, floa
     int count = 0;
     for (int straight = 90; straight >= bottom; straight -= 90) {
         float gap = straight ? stick->gap_upright : stick->gap_level;
-        int steps = (int)(gap / ARC_STEP) + 1;
         for (int side = 1; side >= -1; side -= 2) {
             float edge = straight + side * gap;
-            if (edge > 90 || edge < bottom)
-                continue;
-            for (int i = 1; i < steps && count < GAP_LINES_MAX; i++)
-                angles[count++] = straight + side * gap * i / steps;
+            if (edge <= 90 && edge >= bottom && count < GAP_LINES_MAX)
+                angles[count++] = edge;
         }
     }
     if (!count)

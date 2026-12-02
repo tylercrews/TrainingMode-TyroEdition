@@ -13,47 +13,17 @@
     # Target: the ledge mid-grab-box, 6.50 out (ECB front 2.00 + snap
     # 11, halved) and 13 down.
     # Snap: the top of the box, 4.5 above that.
-    shape GX_LINES, 8, 40, 0xFF0000FF    # the gaps: no stick aims at the X from here
-    point 11.2873, 72.8593
-    point 6.9699, -0.5138
-    point 16.0581, 72.4376
-    point 7.4382, -0.5552
-    point 20.7959, 71.7364
-    point 7.9033, -0.6240
-    point 25.4843, 70.7581
-    point 8.3635, -0.7201
-    point 87.8593, -3.7127
-    point 14.4862, -8.0301
-    point 87.4376, 1.0581
-    point 14.4448, -7.5618
-    point 86.7364, 5.7959
-    point 14.3760, -7.0967
-    point 85.7581, 10.4843
-    point 14.2799, -6.6365
-    point 87.8593, -17.7873
-    point 14.4862, -13.4699
-    point 87.4376, -22.5581
-    point 14.4448, -13.9382
-    point 86.7364, -27.2959
-    point 14.3760, -14.4033
-    point 85.7581, -31.9843
-    point 14.2799, -14.8635
-    point 11.2873, -94.3593
-    point 6.9699, -20.9862
-    point 16.0581, -93.9376
-    point 7.4382, -20.9448
-    point 20.7959, -93.2364
-    point 7.9033, -20.8760
-    point 25.4843, -92.2581
-    point 8.3635, -20.7799
-    point 1.7127, -94.3593
-    point 6.0301, -20.9862
-    point -3.0581, -93.9376
-    point 5.5618, -20.9448
-    point -7.7959, -93.2364
-    point 5.0967, -20.8760
-    point -12.4843, -92.2581
-    point 4.6365, -20.7799
+    shape GX_LINES, 8, 10, 0xFF0000FF    # the gaps: no stick aims at the X from here
+    point 30.1071, 69.5061
+    point 8.8173, -0.8430
+    point 84.5061, 15.1071
+    point 14.1570, -6.1827
+    point 84.5061, -36.6071
+    point 14.1570, -15.3173
+    point 30.1071, -91.0061
+    point 8.8173, -20.6570
+    point -17.1071, -91.0061
+    point 4.1827, -20.6570
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF    # ring at the full travel 81.50, 73.16 to 16.84 degrees, around the snap
     point 30.1071, 69.5061
     point 35.1651, 67.7926

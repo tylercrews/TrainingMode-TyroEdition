@@ -31,7 +31,7 @@ GREEN = (0x00, 0xff, 0x00, 0xff)
 PINK = (0xff, 0x60, 0xe0, 0xff)
 RED = (0xff, 0x00, 0x00, 0xff)
 GRAY = (0x78, 0x78, 0x78, 0xff)
-GAP_LINES = 20 * 2  # Fox's and Falco's: 4 lines each side of each gap, 5 sides in their 2/3 ring.
+GAP_LINES = 5 * 2  # Fox's and Falco's: a line at each edge of each gap, 5 edges in their 2/3 ring.
 
 
 def build():
@@ -394,12 +394,10 @@ class UpBLineTests(unittest.TestCase):
                 self.assertEqual(self.on_top(), GAP_LINES + 53 + 6)
 
     def gap_line_angles(self):
-        """The ring angles of Fox's gap lines, in order: 4 across each side of
-        each gap, leaving out straight and the gap's edge, which the stick aims."""
+        """The ring angles of Fox's gap lines, in order: each edge of each gap,
+        where the ring stops."""
         g = self.GAP
-        return ([90 - g * i / 5 for i in range(1, 5)] + [g * i / 5 for i in range(1, 5)] +
-                [-g * i / 5 for i in range(1, 5)] + [-90 + g * i / 5 for i in range(1, 5)] +
-                [-90 - g * i / 5 for i in range(1, 5)])
+        return [90 - g, g, -g, -90 + g, -90 - g]
 
     def test_fox_and_falcos_gaps_have_red_lines_to_the_x(self):
         for kind in FTKIND_FOX, FTKIND_FALCO:
@@ -419,7 +417,10 @@ class UpBLineTests(unittest.TestCase):
         self.assert_at(lines[:4], [self.at_angle(angles[0], 81.6, self.SNAP), self.at_angle(angles[0], 8, self.SNAP),
                                    self.at_angle(angles[1], 81.6, self.SNAP), self.at_angle(angles[1], 8, self.SNAP)])
         # Just below level, to the X.
-        self.assert_at(lines[16:18], [self.at_angle(angles[8], 81.6, self.X), self.at_angle(angles[8], 8, self.X)])
+        self.assert_at(lines[4:6], [self.at_angle(angles[2], 81.6, self.X), self.at_angle(angles[2], 8, self.X)])
+        # Each starts where the ring stops.
+        ring = self.drawn(BLUE)
+        self.assert_at([lines[0], lines[2], lines[4], lines[6], lines[8]], [ring[0], ring[15], ring[16], ring[31], ring[32]])
 
     def test_only_fox_and_falcos_ring_gets_gap_lines(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)
