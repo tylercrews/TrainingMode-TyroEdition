@@ -100,6 +100,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Gray** replaces **Gold** in the OSD colors, because Gold was nearly halfway between Yellow and Orange. It's in every list of them: the Global OSDs page, Training Lab, the event name colors and Target Practice's line colors. Anything saved as Gold is now Gray, and older Tyro builds show Gray as Gold.
     - **C-stick in event menus:** C-stick left and right change a number setting by 10 (the control stick and D-pad still change it by 1), so a percent like Grabs-ercise's CPU Percent Max doesn't take dozens of presses. It stops at the setting's lowest and highest values, and holding it repeats the same way the stick does. Training Lab's menu has it too.
     - **Fixed Grid**'s bottom row (row 6) moved down below the stage, level with the percent display, because it covered characters standing on zoomed-out stages like Battlefield and Dream Land. It can overlap a percent a little, but it fits between them when there are two players. Rows 1–5 didn't move.
+    - **Fixed Grid OSD Positions** shows cells as `r1 c1` instead of `R1 C1`, so the row and column letters don't stand out more than the numbers, which made them confusing to read.
 - **Event changes**
     - **Escape ICs Grab**
         - Renamed from Escape IC Grab (Beta): it's out of beta now that it has handoffs.

@@ -1939,9 +1939,9 @@ class OSDLayoutTests(unittest.TestCase):
     def test_assigned_cells_leave_gaps_and_auto_fills_after_the_last_top_row_cell(self):
         m=self.m;ptr=0x80406000
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<1)|(1<<8)|(1<<16)|(1<<20));m.call("TMOSD_MapOwners",ptr,1)
-        self.cells(ptr,{SLOT[0]:1,SLOT[20]:3,SLOT[16]:12})  # R1 C1, R1 C3, R3 C2.
+        self.cells(ptr,{SLOT[0]:1,SLOT[20]:3,SLOT[16]:12})  # r1 c1, r1 c3, r3 c2.
         self.assertEqual([self.where(ptr,0,id) for id in (0,20,16,1,8)],[(0,0),(0,2),(0,11),(0,3),(0,4)])
-        self.assertNotIn((0,1),[self.where(ptr,0,id) for id in (0,1,8,16,20)])  # R1 C2 stays blank.
+        self.assertNotIn((0,1),[self.where(ptr,0,id) for id in (0,1,8,16,20)])  # r1 c2 stays blank.
         self.assertEqual(m.call("TMOSD_PageCount",ptr,1),1)
         # Placed OSDs keep their cells when anything turns off; Auto OSDs pack.
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<8)|(1<<16));m.call("TMOSD_MapOwners",ptr,1)
@@ -1951,7 +1951,7 @@ class OSDLayoutTests(unittest.TestCase):
     def test_auto_overflow_and_each_player_block_starting_on_its_own_page(self):
         m=self.m;ptr=0x80406000
         m.call("TMOSD_MapReset",ptr,sum(1<<id for id in IDS));m.call("TMOSD_MapOwners",ptr,3)
-        self.cells(ptr,{SLOT[28]:30})  # Act OoHitstun alone at R6 C5.
+        self.cells(ptr,{SLOT[28]:30})  # Act OoHitstun alone at r6 c5.
         self.assertEqual(m.call("TMOSD_PageCount",ptr,1),4)  # 18 Auto per player: 10, then 8.
         for player,base in ((0,0),(1,2)):
             for rank,id in enumerate(id for id in IDS if id!=28):
@@ -1964,10 +1964,10 @@ class OSDLayoutTests(unittest.TestCase):
     def test_jc_shine_has_its_own_cell_and_leaves_it_blank_for_other_characters(self):
         m=self.m;ptr=0x80406000
         m.call("TMOSD_MapReset",ptr,(1<<8)|(1<<20));m.call("TMOSD_MapOwners",ptr,3);m.call("TMOSD_MapSplitOwners",ptr,1)
-        self.cells(ptr,{SLOT[8]:6,JC_SLOT:11})  # Fighter-specific Tech R2 C1, JC Shine R3 C1.
+        self.cells(ptr,{SLOT[8]:6,JC_SLOT:11})  # Fighter-specific Tech r2 c1, JC Shine r3 c1.
         self.assertEqual((self.where(ptr,0,8),self.where(ptr,0,64)),((0,5),(0,10)))
         self.assertEqual((self.where(ptr,1,8),self.where(ptr,1,64)),((1,5),(-1,-1)))
-        self.assertEqual(self.where(ptr,0,20),(0,6))  # Auto starts after R2 C1.
+        self.assertEqual(self.where(ptr,0,20),(0,6))  # Auto starts after r2 c1.
         # On Auto, JC Shine follows Fighter-specific Tech.
         self.cells(ptr,{SLOT[0]:2})
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<8)|(1<<20));m.call("TMOSD_MapOwners",ptr,1);m.call("TMOSD_MapSplitOwners",ptr,1)
@@ -2015,7 +2015,7 @@ class OSDLayoutTests(unittest.TestCase):
         m.call("Settings_Set",GRID_CELL,SLOT[0],1)
         self.start(1)
         self.assertEqual(m.call("TestLayoutClip"),400)  # Nothing in row 6.
-        m.call("Settings_Set",GRID_CELL,SLOT[16],26)  # R6 C1; cells are read at match start.
+        m.call("Settings_Set",GRID_CELL,SLOT[16],26)  # r6 c1; cells are read at match start.
         self.start(1)
         self.assertEqual(m.call("TestLayoutClip"),480)  # Its placeholder is below the old clip.
         m.call("TestLayoutEmit",0,16,1,16);m.call("TestLayoutTick",1)
@@ -3359,16 +3359,16 @@ class OSDEditorTests(unittest.TestCase):
         m = self.m; core = m.record(); open_editor(m, 2)
         wave, lcancel = editor_row(0)[1], editor_row(1)[1]
         m.call("TestEditorInput", MENU_A, wave)
-        self.assertEqual((self.cell(0), self.choice(m, wave, 5)), (1, "R1 C1"))
-        m.call("TestEditorInput", MENU_A, lcancel)  # R1 C1 is taken: skip to R1 C2.
-        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (2, "R1 C2"))
+        self.assertEqual((self.cell(0), self.choice(m, wave, 5)), (1, "r1 c1"))
+        m.call("TestEditorInput", MENU_A, lcancel)  # r1 c1 is taken: skip to r1 c2.
+        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (2, "r1 c2"))
         m.call("TestEditorInput", MENU_B, lcancel)
         self.assertEqual((self.cell(1), self.choice(m, lcancel, 4)), (0, "Auto"))
         m.call("TestEditorInput", MENU_B, lcancel)  # B wraps from Auto to the last cell.
-        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (30, "R6 C5"))
+        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (30, "r6 c5"))
         m.call("TestEditorInput", MENU_A, lcancel)
         for _ in range(7): m.call("TestEditorInput", MENU_A, lcancel)
-        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (8, "R2 C3"))
+        self.assertEqual((self.cell(1), self.choice(m, lcancel, 5)), (8, "r2 c3"))
         m.call("TestEditorInput", MENU_A, 27)
         self.assertEqual(self.cell(JC_SLOT), 2)  # JC Shine has its own cell.
         self.assertEqual(m.record(), core)
