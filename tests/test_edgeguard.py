@@ -664,7 +664,7 @@ class UpBOverlayTests(unittest.TestCase):
         drawn = self.drawn()
         self.assert_draws(drawn, (self.FOX, self.YOURS))
         # The 2/3 ring, its gap lines and ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (80 + 53 + 6))
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (53 + 6))  # The gap fill is depth tested.
         # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
@@ -706,7 +706,7 @@ class UpBOverlayTests(unittest.TestCase):
             self.assertAlmostEqual(got[1], want[1], 1)
         lower = 28 + 6 + 4  # The gray lower half's stretches, bits and ticks.
         # Both rings at both ledges, and the CPU's lower half again at each.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 4 * (self.GAPS + self.RING + self.TICKS) + 2 * lower)
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 4 * (self.RING + self.TICKS) + 2 * lower)
 
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)

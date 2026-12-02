@@ -434,7 +434,11 @@ static inline bool InHalf(int half, float angle) {
  * out to the ring, around the ring's center (the snap above level, the X
  * otherwise). Up-B from inside one and no stick aims at the center: straight is
  * the tick, and anything off it is at least the gap off. Quads ARC_STEP
- * degrees or less wide. half: InHalf's, by each side's middle angle. */
+ * degrees or less wide. half: InHalf's, by each side's middle angle.
+ * Unlike the lines, the fill is depth tested (GFX_Start without no_depth):
+ * anything solid in front of the plane the fighters move in, fighters, items
+ * like Yoshi's Story's Shy Guys and the stage's front, hides it, so it doesn't
+ * cover who you're edgeguarding, while the background behind still shows it. */
 static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel, float outward,
                           GXColor color, int half, bool draw) {
     float bottom = 90 - sweep, inner = travel * GAP_FILL_INNER;
@@ -465,11 +469,11 @@ static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float swee
 }
 
 static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
-                               bool on_top, float outward, GXColor color, int half) {
+                               float outward, GXColor color, int half) {
     int quads = GapFill(stick, target, snap, sweep, travel, outward, color, half, false);
     if (!quads)
         return;
-    event_vars->GFX_Start(quads * 4, (GFX_Params) { .shape = GX_QUADS, .no_depth = on_top });
+    event_vars->GFX_Start(quads * 4, (GFX_Params) { .shape = GX_QUADS });
     GapFill(stick, target, snap, sweep, travel, outward, color, half, true);
 }
 
@@ -491,7 +495,7 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
     float bottom = 90 - sweep, from, to;
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
-        DrawGapFill(&stick, target, snap, sweep, travel, on_top, outward, colors->gap, half);
+        DrawGapFill(&stick, target, snap, sweep, travel, outward, colors->gap, half);
     for (int full = spacie; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 90; top > bottom; top -= 90)
