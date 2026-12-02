@@ -13,14 +13,14 @@ It only reads the game and draws, so it can't cause a desync. Your opponent does
 
 | P1 | P2 | P3 | P4 | CPU |
 |---|---|---|---|---|
-| Red â†’ magenta | Blue â†’ cyan | Yellow â†’ orange | Green â†’ neon green | Gray â†’ white |
+| Red → magenta | Blue → cyan | Yellow → orange | Green → neon green | Gray → white |
 
 In teams, players take their team's color. Ice Climbers' Nana uses her player's color, and projectiles and other items use their owner's. An item with no owner in the match is gray.
 
 ## Install
 
-1. Open Slippi Launcher â†’ Settings â†’ Netplay â†’ Manage Gecko Codes â†’ Add.
-2. Use `Hitbox Trails Very Fast (Slippi NTSC 1.02)` as the name. Paste the hex lines from [hitbox-trails.txt](hitbox-trails.txt) into the code field, then save and enable it. The `$` title and `*` description lines are metadata, not hex code.
+1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
+2. Paste all of [hitbox-trails.txt](hitbox-trails.txt) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
 
 It hooks `8016E730`, StartMelee's first instruction. Every other code in this folder hooks inside StartMelee or elsewhere, so it can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Hop Peak Lines](../hop-peak-lines/README.md) and the [Up-B Overlays](../up-b-overlay/README.md).

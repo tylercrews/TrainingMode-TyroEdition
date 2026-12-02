@@ -24,7 +24,7 @@ The heights are above the floor you jump from. "B on" is the airborne frame you 
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. For Fox, use `Fox Hop Peak Lines (Slippi NTSC 1.02)` as the name and paste the hex lines from [fox-hop-peak-lines.txt](fox-hop-peak-lines.txt). For Falco, use `Falco Hop Peak Lines (Slippi NTSC 1.02)` and [falco-hop-peak-lines.txt](falco-hop-peak-lines.txt). Save and enable it. The `$` title and `*` description lines are metadata, not hex code.
+2. Paste all of [fox-hop-peak-lines.txt](fox-hop-peak-lines.txt) for Fox or [falco-hop-peak-lines.txt](falco-hop-peak-lines.txt) for Falco into the box, its `$` title line included, and click Add (paste both, one after the other, to add both). The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
 
 On other stages they do nothing. The Fox code hooks `8016E740` and the Falco code `8016E930`, so both can be on at once, alongside every other code in this folder's parent: the [Up-B Overlays](../up-b-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Randall Timer Minimap](../randall-timer-minimap/README.md) (`8016E750`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), [Actionable Yellow-Green](../actionable/README.md) and the invincibility codes.

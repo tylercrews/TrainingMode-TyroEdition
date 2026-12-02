@@ -16,7 +16,7 @@ They only draw: they read the stage's ledges and never change game state, so the
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. For Fox, use `Fox Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)` as the name and paste the hex lines from [fox-dj-height-indicator.txt](fox-dj-height-indicator.txt). For Falco, use `Falco Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)` and [falco-dj-height-indicator.txt](falco-dj-height-indicator.txt). Save and enable it. The `$` title and `*` description lines are metadata, not hex code.
+2. Paste all of [fox-dj-height-indicator.txt](fox-dj-height-indicator.txt) for Fox or [falco-dj-height-indicator.txt](falco-dj-height-indicator.txt) for Falco into the box, its `$` title line included, and click Add (paste both, one after the other, to add both). The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
 
 On other stages they do nothing. The Fox code hooks `8016E8E0` and the Falco code `8016E8E8`, so both can be on at once, alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`) and [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`).

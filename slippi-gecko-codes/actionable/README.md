@@ -12,9 +12,10 @@ confirmed desync-free release.
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Use `Actionable Yellow-Green (Slippi NTSC 1.02)` as the name. Paste the hex
-   lines from `actionable.txt` into the code field, then save and enable it.
-   The `$` title and `*` description lines are metadata, not hex code.
+2. Paste all of `actionable.txt` into the box, its `$` title line included,
+   and click Add. The launcher names the code from the `$` line, and says
+   "Invalid Gecko code" without it. The `*` lines become its description, and
+   it's added switched on.
 3. Keep Slippi's standard **Required: General Codes**, **Required: Slippi
    Recording**, and **Required: Slippi Online** enabled. Restart the game.
 
