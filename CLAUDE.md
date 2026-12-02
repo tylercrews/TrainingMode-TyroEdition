@@ -15,6 +15,9 @@ It patches `TM-Tyro-<TM_VERSION>.iso` in the repo root in place, which is expect
 copied. `./build.sh melee.iso build/<module>.dat` rebuilds one module, and a change to a shared header forces a
 full build on its own (see DEVELOPMENT.md, "Build Mode").
 
+The Slippi Gecko codes in `slippi-gecko-codes/` aren't in the ISO, so a change that only touches them (their
+codes, READMEs, build scripts or tests) needs no build. Still commit it when it's done (see Committing).
+
 On Windows, run it from devkitPro's MSYS2 bash. Git Bash reports `MINGW64`, so `build.sh` picks the Linux
 binaries in `bin/` and fails with "gc_fst: cannot execute binary file". From Git Bash:
 
@@ -56,7 +59,8 @@ keeps each session's commits to its own work and avoids conflicts.
 
 ## Committing
 
-Commit each change without asking once its tests pass and the ISO builds (a docs-only change needs neither).
+Commit each change without asking once its tests pass and the ISO builds. A docs-only change needs neither,
+and a Slippi Gecko code change needs no build, so commit it as soon as its tests pass.
 Commit to the worktree's branch and don't push. Stage only the files the change touched, since the working tree
 often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
 like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
