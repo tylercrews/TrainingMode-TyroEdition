@@ -162,9 +162,13 @@ static struct engine {
 /* Tech and getup lengths; techs and getup rolls move ROLL_SPEED a frame for
  * their first ROLL_FRAMES, forward (F) or back (B) from the way they face. */
 enum { DOWNBOUND_LEN = 26, DOWNWAIT_LEN = 220, GETUP_LEN = 30, TECH_LEN = 40, ROLL_FRAMES = 20 };
+// A spotdodge (EscapeN): Fox's 22 frames, then Wait (ftCo_Escape_Anim).
+enum { SPOTDODGE_LEN = 22 };
 #define ROLL_SPEED 1.5f
 static struct stats {
     int frames, fell, runs, redashes, dash_starts, dash_turns, run_turns, rolls, walk_dashes;
+    // Spotdodges, and the Wait frames between one ending and the next starting.
+    int spotdodges, spotdodge_waits;
     // Run mode's crouch turnaround: crouches, dashes out of a crouch, and
     // drops through a platform (which it mustn't).
     int crouches, squat_dashes, passes;
@@ -409,6 +413,9 @@ static void Animate(void) {
             if (s == ASID_ESCAPEF && (int)frame == eng.anim_len / 2) f->facing_direction = -f->facing_direction;
             if (frame >= eng.anim_len) { f->phys.self_vel_ground.X = 0; Enter(ASID_WAIT, 60); }
             break;
+        case ASID_ESCAPE: // Only an item throw cuts a spotdodge short: it ends in Wait.
+            if (frame >= eng.anim_len) { f->phys.self_vel_ground.X = 0; Enter(ASID_WAIT, 60); }
+            break;
         case ASID_LANDING:
             if (frame >= 4) Enter(ASID_WAIT, 60);
             break;
@@ -489,6 +496,15 @@ static void Input(void) {
     if (f->cpu.lstickX || f->cpu.held) st.inputs++;
 }
 
+/* A stick PlCo 0x314 (-0.7) down with the y timer under 0x318 (4) spotdodges:
+ * from shield (ftCo_8009980C), and from Wait with L/R held (ftCo_80099794). */
+static int Spotdodge(FighterData *f) {
+    if (f->input.lstick.Y > -.7f || (u8)f->input.timer_lstick_tilt_y >= 4) return 0;
+    if (f->state_id == ASID_WAIT && st.spotdodges) st.spotdodge_waits += (int)f->state.frame;
+    Enter(ASID_ESCAPE, SPOTDODGE_LEN);
+    st.spotdodges++;
+    return 1;
+}
 /* s_link 3, then: its interrupts. */
 static void Interrupt(void) {
     FighterData *f = &ft[CPU_FT];
@@ -498,7 +514,8 @@ static void Interrupt(void) {
     u8 timer = f->input.timer_lstick_tilt_x, timer_y = f->input.timer_lstick_tilt_y;
     int shield = f->cpu.held & PAD_TRIGGER_R;
     switch (f->state_id) {
-        case ASID_WAIT:
+        case ASID_WAIT: // ftCo_Wait_IASA: the spotdodge before the shield.
+            if (shield && Spotdodge(f)) break;
             if (shield) { Enter(ASID_GUARDON, 8); break; }
             if (DashCheck()) break;
             if (toward <= -.25f) { TurnEnter(0); break; }
@@ -564,6 +581,7 @@ static void Interrupt(void) {
         case ASID_GUARDON:
         case ASID_GUARD:
             if (!shield) { Enter(ASID_WAIT, 60); break; }
+            if (Spotdodge(f)) break; // ftCo_Guard_IASA: the spotdodge before the roll.
             if (fabs(x) >= .7f && timer < 4) {
                 Enter(toward >= 0 ? ASID_ESCAPEF : ASID_ESCAPEB, eng.c->roll_len);
                 eng.roll_dir = Sign(x);
@@ -844,7 +862,7 @@ void TestGrabsPlace(int x1000, int line, int move, int dir) {
     FighterData *f = &ft[CPU_FT];
     float y;
     if (!target.placed) Frame(); // The first spawn.
-    target.shield = 0;
+    target.stance = TM_GRABS_STAND;
     LineY(line, x1000 / 1000.f, &y);
     f->phys.pos = (Vec3){x1000 / 1000.f, y, 0};
     f->phys.air_state = 0;
@@ -927,8 +945,9 @@ unsigned TestGrabsRowName(int row) { return (unsigned)Options_Main[row].name; }
 unsigned TestGrabsRowFormat(int row) { return (unsigned)Options_Main[row].format; }
 unsigned TestGrabsRowChoice(int row, int i) { return (unsigned)Options_Main[row].values[i]; }
 int TestGrabsChooseMove(void) { return ChooseMove(); }
-int TestGrabsChooseShield(void) { return ChooseShield(); }
-void TestGrabsShield(int on) { target.shield = on; }
+int TestGrabsChooseStance(void) { return ChooseStance(); }
+void TestGrabsShield(int on) { target.stance = on ? TM_GRABS_SHIELD : TM_GRABS_STAND; }
+void TestGrabsStance(int stance) { target.stance = stance; }
 void TestGrabsShieldHealth(int health) { ft[CPU_FT].shield.health = health; }
 int TestGrabsSpot(int key) {
     FighterData *f = &ft[CPU_FT];
@@ -967,7 +986,7 @@ int TestGrabsInfo(int key) {
         case 16: return f->show_hit;
         case 17: return counter_pref;
         case 18: return run_frame;
-        case 19: return target.shield;
+        case 19: return target.stance;
         case 20: return f->state_id;
         case 21: return target.hit;
         case 22: return total_hits;
@@ -1046,6 +1065,8 @@ int TestGrabsStat(int key) {
         case 41: return st.asdi_kind;
         case 42: return Units(st.asdi_x);
         case 43: return Units(st.asdi_y);
+        case 44: return st.spotdodges;
+        case 45: return st.spotdodge_waits;
     }
     return -1;
 }

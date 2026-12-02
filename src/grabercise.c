@@ -8,8 +8,9 @@
 /* Grabs-ercise (Minigames): Eggs-ercise with a CPU to grab instead of eggs to
  * break. The CPU you picked appears somewhere on the stage you picked: on a
  * platform, on the ground under one, or anywhere along the ground. Half the
- * time it stands still (Free Practice's CPU Movement can make that every time,
- * or never); otherwise it walks, runs or rolls at full speed, or
+ * time it stays put (Free Practice's CPU Movement can make that every time,
+ * or never), standing, spotdodging over and over, or holding shield (Standing
+ * CPU can pick one); otherwise it walks, runs or rolls at full speed, or
  * dash dances, back and forth across the floor it's on, or dash dances in
  * place, with full or half dashes. Grab it, throw it, and it disappears and
  * comes back somewhere else. A hit leaves it where it is for half a second
@@ -57,6 +58,10 @@
  * - From GuardOn or Guard, a stick 0x31C (0.7) out with the timer under 0x320
  *   (4) rolls. Rolls and run turnarounds stop at the edge of a floor; walks,
  *   dashes, runs and crouches go off it.
+ * - A stick 0x314 (-0.7) down with the y timer under 0x318 (4) spotdodges
+ *   (EscapeN): from GuardOn or Guard (ftCo_8009980C), and from Wait with L/R
+ *   held, checked before the shield (ftCo_80099794). It ends in Wait
+ *   (ftCo_Escape_Anim).
  * - Wait, Turn, Squat and SquatWait brake with ground friction, doubled above
  *   walk speed (ft_80084F3C, 0x6C).
  * - A landing in knockback (DamageFly, DamageFall) techs if L/R was pressed
@@ -175,7 +180,14 @@ static const char *SDIDirText[TM_GRABS_SDI_DIR_COUNT] = {
 };
 static const char *ASDIText[TM_GRABS_ASDI_COUNT] = { "Auto", "Away", "Towards", "Left", "Right", "Up", "Down" };
 static const char *MovementText[TM_GRABS_MOVEMENT_COUNT] = { "Random", "Still Only", "Moving Only" };
-static const char *StandingText[TM_GRABS_STANDING_COUNT] = { "Stand", "Shield", "Random" };
+/* Standing CPU's choices in menu order, and the value each is saved as
+ * (TMGrabsStanding keeps T10's three and appends Spotdodge). */
+enum standing { STANDING_RANDOM, STANDING_STAND, STANDING_SPOTDODGE, STANDING_SHIELD, STANDING_COUNT };
+static const char *StandingText[STANDING_COUNT] = { "Random", "Stand", "Spotdodge", "Shield" };
+static const u8 Standing_Saved[STANDING_COUNT] = {
+    TM_GRABS_STAND_RANDOM, TM_GRABS_STAND, TM_GRABS_SPOTDODGE, TM_GRABS_SHIELD,
+};
+typedef char grabercise_standing[(int)STANDING_COUNT == (int)TM_GRABS_STANDING_COUNT ? 1 : -1];
 static const char *CounterPositionText[TM_EGGS_COUNTER_COUNT] = {
     "Top Left", "Top Right", "Bottom Left", "Bottom Right", "Under Timer"
 };
@@ -344,11 +356,11 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Standing CPU",
         .value_num = countof(StandingText),
         .values = StandingText,
-        .val = TM_GRABS_STAND_RANDOM,
-        .desc = {"What the CPUs that don't move do: stand, hold",
-                 "shield, or either. The shield never runs out, and",
-                 "hitting it doesn't send the CPU away. Free Practice",
-                 "only, not with Moving Only; timed runs are Random."},
+        .val = STANDING_RANDOM,
+        .desc = {"What CPUs that don't move do: stand, spotdodge over",
+                 "and over, hold a shield that never runs out (a hit",
+                 "on it doesn't send it away), or Random: any of them.",
+                 "Free Practice only, not Moving Only; timed: Random."},
         .disable = 1,
         .OnChange = ChangeStanding,
     },
@@ -479,7 +491,7 @@ static struct target {
     bool turn_dash;    // turn, which can turn back at once (dash.x4 is 0).
     bool last_flag;    // Last frame's dash had its run flag set.
     int run_phase;     // Run mode: running, crouching, or dashing out of the crouch.
-    bool shield;       // Standing: holding shield.
+    int stance;        // Standing: TM_GRABS_STAND, TM_GRABS_SPOTDODGE or TM_GRABS_SHIELD.
     bool grabbed;      // A standard grab caught it.
     bool held;         // Held by any grab: once it's let go, it's gone, but in Hit mode
     bool thrown;       // a standard grab's throw (the hold's last state was a Thrown one)
@@ -531,13 +543,20 @@ static int SavedDefault(unsigned row) {
     if (row == OPT_MOVEMENT) return TM_GRABS_MOVEMENT_RANDOM;
     return row == OPT_STANDING ? TM_GRABS_STAND_RANDOM : row != OPT_COLLISION;
 }
-/* A saved row's menu value: CPU DI's menu order isn't its saved order
- * (TDI_Saved); every other row's is. */
+/* A saved row's menu value: CPU DI's and Standing CPU's menu orders aren't
+ * their saved orders (TDI_Saved, Standing_Saved); every other row's is. */
 static int MenuValue(unsigned row, int saved) {
-    if (row != OPT_DI) return saved;
-    for (int i = 0; i < TDI_COUNT; ++i)
-        if (TDI_Saved[i] == saved) return i;
-    return TDI_NONE;
+    if (row == OPT_DI) {
+        for (int i = 0; i < TDI_COUNT; ++i)
+            if (TDI_Saved[i] == saved) return i;
+        return TDI_NONE;
+    }
+    if (row == OPT_STANDING) {
+        for (int i = 0; i < STANDING_COUNT; ++i)
+            if (Standing_Saved[i] == saved) return i;
+        return STANDING_RANDOM;
+    }
+    return saved;
 }
 // Hit mode: a grab counts once a hit follows its throw. Free Practice only.
 static bool HitMode(void) { return FreePractice() && Options_Main[OPT_SUCCESS].val == TM_GRABS_SUCCESS_HIT; }
@@ -801,13 +820,17 @@ static int PickSpot(Vec3 you, Vec3 *spot, int *line) {
     return 0;
 }
 
+// The next standing CPU to appear does as it says (ChooseStance).
 static void ChangeStanding(GOBJ *menu, int value) {
-    TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_STANDING, value);
+    if (value >= 0 && value < STANDING_COUNT) TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_STANDING, Standing_Saved[value]);
 }
-// A standing CPU holds shield, as Standing CPU says; timed runs mix both.
-static bool ChooseShield(void) {
-    int standing = FreePractice() ? Options_Main[OPT_STANDING].val : TM_GRABS_STAND_RANDOM;
-    return standing == TM_GRABS_SHIELD || (standing == TM_GRABS_STAND_RANDOM && HSD_Randi(2));
+/* What a standing CPU does (target.stance): stand, spotdodge or hold shield,
+ * as Standing CPU says. Random, and timed runs, pick one of the three evenly. */
+static int ChooseStance(void) {
+    static const u8 stances[] = {TM_GRABS_STAND, TM_GRABS_SPOTDODGE, TM_GRABS_SHIELD};
+    int choice = Options_Main[OPT_STANDING].val;
+    int standing = FreePractice() && choice >= 0 && choice < STANDING_COUNT ? Standing_Saved[choice] : TM_GRABS_STAND_RANDOM;
+    return standing == TM_GRABS_STAND_RANDOM ? stances[HSD_Randi(countof(stances))] : standing;
 }
 /* Stand, or one of the movements that are on: half the time each (Random),
  * or always one or the other, as CPU Movement says. */
@@ -880,7 +903,7 @@ static void Respawn(void) {
     SetPercent(ft, SpawnPercent());
     GroundAt(cpu, spot, line);
     target.move = ChooseMove();
-    target.shield = target.move == MOVE_STAND && ChooseShield();
+    target.stance = target.move == MOVE_STAND ? ChooseStance() : TM_GRABS_STAND;
     target.dir = target.leg = HSD_Randi(2) ? 1 : -1;
     ft->facing_direction = ft->facing_direction_prev = target.dir;
     Fighter_EnterWait(cpu);
@@ -934,7 +957,7 @@ static bool Moving(int state) {
         (state >= ASID_SQUAT && state <= ASID_SQUATRV) ||
         state == ASID_OTTOTTO || state == ASID_OTTOTTOWAIT ||
         (state >= ASID_GUARDON && state <= ASID_GUARDREFLECT) ||
-        state == ASID_ESCAPEF || state == ASID_ESCAPEB;
+        state == ASID_ESCAPEF || state == ASID_ESCAPEB || state == ASID_ESCAPE; // Rolls and spotdodges.
 }
 static bool Frozen(FighterData *ft) {
     return ft->flags.freeze || ft->flags.hitlag || ft->dmg.hitlag_frames > 0;
@@ -1249,6 +1272,18 @@ static void HoldShield(FighterData *ft) {
     ft->cpu.held |= PAD_TRIGGER_R;
     ft->shield.health = (*stc_ftcommon)->x260;
 }
+/* Spotdodge after spotdodge: R held throughout, as HoldShield holds it, and
+ * a fresh down smash from Wait (ftCo_80099794, which takes L/R held, and is
+ * checked before the shield) or from shield (ftCo_8009980C). The stick stays
+ * neutral through the spotdodge, which only an item throw cuts short
+ * (Interrupt_RollCheckForThrow), so it's fresh on the first Wait frame after,
+ * and the next spotdodge starts then. A stick still out is let go a frame first. */
+static void SpotdodgeInputs(FighterData *ft) {
+    HoldShield(ft);
+    int state = ft->state_id;
+    bool takes = state == ASID_WAIT || state == ASID_GUARDON || state == ASID_GUARD || state == ASID_GUARDREFLECT;
+    ft->cpu.lstickY = takes && fabs(ft->input.lstick.Y) < TILT ? -STICK_FULL : 0;
+}
 static void Move(GOBJ *cpu, FighterData *ft) {
     int state = ft->state_id;
     if (state == ASID_DASH && target.last_state != ASID_DASH) target.turn_dash = target.last_state == ASID_TURN;
@@ -1259,7 +1294,8 @@ static void Move(GOBJ *cpu, FighterData *ft) {
     target.last_state = state;
     if (ft->phys.air_state != 0) return;
     if (target.move == MOVE_STAND) {
-        if (target.shield) HoldShield(ft);
+        if (target.stance == TM_GRABS_SHIELD) HoldShield(ft);
+        else if (target.stance == TM_GRABS_SPOTDODGE) SpotdodgeInputs(ft);
         return;
     }
     if (target.move == MOVE_DASH_FULL || target.move == MOVE_DASH_HALF) {

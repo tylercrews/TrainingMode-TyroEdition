@@ -254,7 +254,8 @@ static int is_tech_followup(unsigned field,unsigned index) {
  * Bit 31 is Escape Samus's Goal. Standing CPU, which word 76 had no room for, is byte 51's
  * spare bits 3-4 (bits 27-28 of the word at 48, under Eggs-ercise's counter):
  * costume writes and repairs keep to the low 3 bits, so they're clear in every
- * record that owns the byte, and Random, the default, is stored as 0. CPU
+ * record that owns the byte, and Random, the default, is stored as 0
+ * (Spotdodge, T11, took the spare 3: GRABS_STANDING_STORED). CPU
  * Percent, added after, needed a version bump: it's word 80's bits 0..3. CPU
  * Movement, added after that, is word 80's bits 7..8 (above the Stoplight's
  * bit 6), with no bump: Random, its default, is stored as 0. CPU DI (T11),
@@ -301,6 +302,18 @@ static const ExtensionPreference grabercise_preferences[TM_GRABS_PREF_COUNT] = {
     {0,9,TM_GRABS_PERCENT_RANGE_COUNT,TM_GRABS_PERCENT_MIN_DEFAULT},
     {GRABS_RANGE_MAX_SHIFT,9,TM_GRABS_PERCENT_RANGE_COUNT,TM_GRABS_PERCENT_MAX_DEFAULT},
 };
+/* Standing CPU keeps T10's bits: its first three choices stored as their
+ * distance from Random, the default, among themselves (0 Random, 1 Stand,
+ * 2 Shield), and Spotdodge (T11), appended, takes the spare 3, which read as
+ * Random until then. PASS_STORED over four choices would move Stand and Shield. */
+#define IS_GRABS_STANDING(field,index) ((field)==TM_SETTING_GRABERCISE && (index)==TM_GRABS_STANDING)
+#define GRABS_STANDING_SPARE 3u
+#define GRABS_STANDING_STORED(value) ((value)==TM_GRABS_SPOTDODGE?GRABS_STANDING_SPARE: \
+    ((value)+GRABS_STANDING_SPARE-TM_GRABS_STAND_RANDOM)%GRABS_STANDING_SPARE)
+#define GRABS_STANDING_READ(stored) ((stored)==GRABS_STANDING_SPARE?(unsigned)TM_GRABS_SPOTDODGE: \
+    ((stored)+TM_GRABS_STAND_RANDOM)%GRABS_STANDING_SPARE)
+typedef char TMExtension_GrabsStanding[(TM_GRABS_STAND_RANDOM<GRABS_STANDING_SPARE &&
+    TM_GRABS_SPOTDODGE==GRABS_STANDING_SPARE && TM_GRABS_STANDING_COUNT==GRABS_STANDING_SPARE+1) ? 1 : -1];
 /* Every T11 row in word 84: CPU DI to ASDI. */
 #define IS_GRABS_WORD_84(field,index) ((field)==TM_SETTING_GRABERCISE && \
     (index)>=TM_GRABS_DI && (index)<=TM_GRABS_ASDI)
@@ -568,13 +581,13 @@ typedef char TMExtension_GridCells[(TM_OSD_GRID_SLOTS==22 && TM_OSD_GRID_POSITIO
     TARGETS_COLOR_OFFSET+TARGETS_COLOR_SIZE<=GRABS_RANGE_OFFSET &&
     GRABS_RANGE_OFFSET+GRABS_RANGE_SIZE<=TM_EXTENSION_SIZE) ? 1 : -1];
 /* Escape Samus Up-B's rows fill bits 0..10 and 31, and Escape ICs Grab's 11..15. */
-/* Each Grabs-ercise row but Standing CPU, CPU Movement, CPU DI, ASDI
- * and the percent range fills its bits exactly, so none needs repairing; a
- * stored 3 in Standing CPU or CPU Movement reads as its default, Random, a
- * stored 5 to 7 in CPU DI as None, a 7 in ASDI as Auto, and a 257 to
+/* Each Grabs-ercise row but CPU Movement, CPU DI, ASDI and the percent
+ * range fills its bits exactly (Standing CPU since Spotdodge took its 3), so
+ * none needs repairing; a stored 3 in CPU Movement reads as its default,
+ * Random, a stored 5 to 7 in CPU DI as None, a 7 in ASDI as Auto, and a 257 to
  * 511 in CPU Percent Min or Max as 0% or 120%. */
 typedef char TMExtension_GrabsBits[(TM_GRABS_BEST_MAX+1==1u<<6 && TM_GRABS_PREF_COUNT==20 &&
-    TM_GRABS_STANDING_COUNT==3 && TM_GRABS_SUCCESS_COUNT==2 && TM_GRABS_PERCENT_COUNT<=16 &&
+    TM_GRABS_STANDING_COUNT==4 && TM_GRABS_SUCCESS_COUNT==2 && TM_GRABS_PERCENT_COUNT<=16 &&
     TM_GRABS_MOVEMENT_COUNT==3 && TM_GRABS_DI_COUNT==5 && TM_GRABS_SDI_AMOUNT_COUNT==8 &&
     TM_GRABS_SDI_DIR_COUNT==8 && TM_GRABS_ASDI_COUNT==7) ? 1 : -1];
 typedef char TMExtension_EscapeBits[(TM_ESC_POSITION_COUNT<=4 && TM_ESC_DISTANCE_COUNT<=4 &&
@@ -693,7 +706,8 @@ static unsigned preference_value(const uint8_t *r,unsigned field,unsigned index)
     if(field==TM_SETTING_EDGEGUARD && index==TM_EG_PLAYER_POSITION) value=EG_POSITION_READ(value);
     if(field==TM_SETTING_LEDGEGRAB_RESET) value=LEDGEGRAB_RESET_READ(value);
     if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_RELEASE_HITS) value=!value;
-    if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
+    if(IS_GRABS_STANDING(field,index)) value=GRABS_STANDING_READ(value);
+    else if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
         value=PASS_READ(p,value);
     unsigned top=top_bit(field,index);
     if(top) value|=((r[top/8]>>(top%8))&1)<<p->width;
@@ -709,7 +723,8 @@ static void set_preference(uint8_t *r,unsigned field,unsigned index,unsigned val
     if(field==TM_SETTING_LEDGEGRAB_RESET) value=LEDGEGRAB_RESET_STORED(value);
     if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_RELEASE_HITS) value=!value;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
-    if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
+    if(IS_GRABS_STANDING(field,index)) value=GRABS_STANDING_STORED(value);
+    else if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
         value=PASS_STORED(p,value);
     unsigned offset=preference_offset(field,index), mask=((1u<<p->width)-1)<<p->shift;
     unsigned bits=(read_bits(r,offset)&~mask)|((value<<p->shift)&mask);
@@ -900,7 +915,7 @@ int TMExtension_Prepare(uint8_t *r) {
         TM_SETTING_GRAB_PUNISH,TM_SETTING_UPB_SWEETSPOT,TM_SETTING_EGGS_COUNTER,TM_SETTING_PASSING,
         TM_SETTING_ESCAPE_SAMUS,TM_SETTING_ESCAPE_IC,TM_SETTING_COOP_PASSING};
     /* Grabs-ercise is left out: every value of each of its rows is valid but
-     * Standing CPU's and CPU Movement's 3, CPU DI's 5 to 7, ASDI's 7
+     * CPU Movement's 3, CPU DI's 5 to 7, ASDI's 7
      * and the percents' 257 to 511, which read as their defaults (see
      * TMExtension_GrabsBits), so checking them would only cost time. */
     for(unsigned f=0;f<sizeof(fields);++f) {
