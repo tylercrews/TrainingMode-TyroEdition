@@ -288,8 +288,11 @@ static inline UpBTargets UpB_GetTargets(FighterData *ft, Vec2 ledge, float outwa
 // Half the width of the X, and of the bar over it where coming down snaps.
 #define TARGET_SIZE 2.5f
 // Fox's and Falco's gap fill starts this far out, as a share of the travel, so
-// it stays off the X and the bar.
-#define GAP_FILL_INNER 0.5f
+// it stays off the X and the bar, and leaves this many degrees clear either
+// side of each straight direction, which the stick does aim (the tick), the
+// same as the bit of ring through the tick.
+#define GAP_FILL_INNER 0.3f
+#define GAP_FILL_CLEAR STRAIGHT_ARC
 
 static const GXColor White = { 0xff, 0xff, 0xff, 0xff };
 static const GXColor Blue = { 0x30, 0xc8, 0xff, 0xff };
@@ -426,8 +429,9 @@ static inline bool InHalf(int half, float angle) {
 }
 
 /* Fox's and Falco's gaps, filled: a faint translucent red over each side of
- * each gap beside a straight direction, from GAP_FILL_INNER of the travel out
- * to the ring, around the ring's center (the snap above level, the X
+ * each gap beside a straight direction, from GAP_FILL_CLEAR degrees off the
+ * straight direction to the gap's edge, and from GAP_FILL_INNER of the travel
+ * out to the ring, around the ring's center (the snap above level, the X
  * otherwise). Up-B from inside one and no stick aims at the center: straight is
  * the tick, and anything off it is at least the gap off. Quads ARC_STEP
  * degrees or less wide. half: InHalf's, by each side's middle angle. */
@@ -436,8 +440,8 @@ static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float swee
     float bottom = 90 - sweep, inner = travel * GAP_FILL_INNER;
     int quads = 0;
     for (int straight = 90; straight >= bottom; straight -= 90) {
-        float gap = straight ? stick->gap_upright : stick->gap_level;
-        int steps = (int)(gap / ARC_STEP) + 1;
+        float gap = straight ? stick->gap_upright : stick->gap_level, span = gap - GAP_FILL_CLEAR;
+        int steps = (int)(span / ARC_STEP) + 1;
         for (int side = 1; side >= -1; side -= 2) {
             float edge = straight + side * gap, middle = straight + side * gap * 0.5f;
             if (edge > 90 || edge < bottom || !InHalf(half, middle))
@@ -447,8 +451,8 @@ static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float swee
                 continue;
             Vec2 center = middle > 0 ? snap : target;
             for (int i = 0; i < steps; i++) {
-                float a0 = (straight + side * gap * i / steps) * M_1DEGREE;
-                float a1 = (straight + side * gap * (i + 1) / steps) * M_1DEGREE;
+                float a0 = (straight + side * (GAP_FILL_CLEAR + span * i / steps)) * M_1DEGREE;
+                float a1 = (straight + side * (GAP_FILL_CLEAR + span * (i + 1) / steps)) * M_1DEGREE;
                 float x0 = outward * cos(a0), y0 = sin(a0), x1 = outward * cos(a1), y1 = sin(a1);
                 GFX_AddVtx(center.X + x0 * inner, center.Y + y0 * inner, 0, color);
                 GFX_AddVtx(center.X + x0 * travel, center.Y + y0 * travel, 0, color);

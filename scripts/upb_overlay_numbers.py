@@ -71,7 +71,8 @@ ARC_WIDTH, LINE_WIDTH, DOT_SIZE = 10, 12, 42
 ARC_STEP = 4        # ARC_STEP in the event: degrees of ring per line
 B0XX_DOT_SIZE = 30  # B0XX_DOT_SIZE in the event
 TARGET_SIZE = 2.5   # half the X's width
-GAP_FILL_INNER = 0.5  # GAP_FILL_INNER in the event: where the gap fill starts, as a share of the travel
+GAP_FILL_INNER = 0.3  # GAP_FILL_INNER in the event: where the gap fill starts, as a share of the travel
+GAP_FILL_CLEAR = 2    # GAP_FILL_CLEAR in the event: degrees left clear beside each straight direction
 
 # Slug, name, internal kind (FTKIND), DAT, hook, the instruction it replaces,
 # ECB front. Every hook is an unconditional instruction in StartMelee that
@@ -301,23 +302,25 @@ def straights(sweep):
 def gap_fill(sweep, gaps, full, target, snap, half=None):
     """Fox's and Falco's gap fill, as GapFill draws it in the event: a quad
     strip over each side of each gap beside a straight direction, inside the
-    sweep, ARC_STEP degrees or less a quad, from GAP_FILL_INNER of the travel out
-    to the ring, around the snap above level and the X below. Its points, four
-    a quad. half: in_half's, by each side's middle angle."""
+    sweep, from GAP_FILL_CLEAR degrees off straight to the gap's edge, ARC_STEP
+    degrees or less a quad, from GAP_FILL_INNER of the travel out to the ring,
+    around the snap above level and the X below. Its points, four a quad. half:
+    in_half's, by each side's middle angle."""
     level, upright = gaps
     inner, points = full * GAP_FILL_INNER, []
     for straight in (90, 0, -90):
         if straight < 90 - sweep:
             break
         gap = upright if straight else level
-        steps = int(gap / ARC_STEP) + 1
+        span = gap - GAP_FILL_CLEAR
+        steps = int(span / ARC_STEP) + 1
         for side in (1, -1):
             edge, middle = straight + side * gap, straight + side * gap * 0.5
             if not 90 - sweep <= edge <= 90 or not in_half(half, middle):
                 continue
             cx, cy = snap if middle > 0 else target
             for i in range(steps):
-                a0, a1 = (math.radians(straight + side * gap * j / steps) for j in (i, i + 1))
+                a0, a1 = (math.radians(straight + side * (GAP_FILL_CLEAR + span * j / steps)) for j in (i, i + 1))
                 points += [(cx + math.cos(a) * r, cy + math.sin(a) * r)
                            for a, r in ((a0, inner), (a0, full), (a1, full), (a1, inner))]
     return points
@@ -560,31 +563,29 @@ def shapes(slug, n, b0xx=False, landing=False, knockback=False):
 
 
 def combined_shapes(slug, n):
-    """A character's whole guide in the All Characters code: for an aimed up-B,
-    Fox's and Falco's Landing Line under the rest, the ring, the B0XX dots over
-    it, then the bar and the X; otherwise the path starts and the X."""
-    regular = shapes(slug, n)
-    if 'rings' not in n:
-        return regular
+    """A character's whole guide in a combined code: the regular code's, with
+    Fox's and Falco's Landing Line under it. The B0XX dots stay a separate code,
+    to add or not."""
     landing = landing_shapes(n) if 'landing' in n else []
-    return landing + regular[:-2] + aimed_shapes(slug, n, True) + regular[-2:]
+    return landing + shapes(slug, n)
 
 
 def combined_knocked_shapes(slug, n):
     """A combined code's guide for a character with knockback left, drawn in
     place of combined_shapes: the half above level as it is, and the rest of the
-    ring and B0XX dots in gray, with no gap fill below level. As UpB_DrawRings
-    draws it in the event."""
+    ring in gray, with no gap fill below level. As UpB_DrawRings draws it in
+    the event."""
     landing = landing_shapes(n) if 'landing' in n else []
     regular = shapes(slug, n)
     return (landing + aimed_shapes(slug, n, False, 'above') + grayed(aimed_shapes(slug, n, False, 'below')) +
-            aimed_shapes(slug, n, True, 'above') + grayed(aimed_shapes(slug, n, True, 'below')) + regular[-2:])
+            regular[-2:])
 
 
 def combined_knockback_shapes(slug, n):
     """(GX shape, width, color, points, comment, moved): a combined code's
-    knockback ring, the ring's and B0XX dots' lower half moved."""
-    return moved(aimed_shapes(slug, n, False, 'below') + aimed_shapes(slug, n, True, 'below'))
+    knockback ring, the ring's lower half moved, as the Knockback Ring codes
+    have it."""
+    return moved(aimed_shapes(slug, n, False, 'below'))
 
 
 def shape_lines(drawn):
@@ -610,16 +611,17 @@ def combined_asm(code, all_numbers):
     if code.slug == 'all':
         what = [
             "    # On a legal stage, draws the Up-B Sweetspot event's guide at both ledges",
-            '    # for every character in the match: the regular codes, the B0XX dots and',
-            "    # Fox's and Falco's Landing Line in one, then for each Fox and Falco with",
-            "    # knockback left, the Knockback Ring. Use it instead of the separate codes.",
+            "    # for every character in the match: the regular codes and Fox's and",
+            "    # Falco's Landing Line in one, then for each Fox and Falco with knockback",
+            "    # left, the Knockback Ring. Use it instead of the separate codes; the",
+            "    # B0XX codes can go with it.",
         ]
     else:
         what = [
             f"    # While {code.name} is in the match on a legal stage, draws all of {code.name}'s",
-            "    # Up-B Overlay codes in one at both ledges: the regular code, the B0XX dots",
-            f'    # and the Landing Line, then for each {code.name} with knockback left, the',
-            f"    # Knockback Ring. Use it instead of {code.name}'s separate codes.",
+            "    # Up-B Overlay codes in one at both ledges: the regular code and the",
+            f'    # Landing Line, then for each {code.name} with knockback left, the Knockback',
+            f"    # Ring. Use it instead of those separate codes; the B0XX code can go with it.",
         ]
     lines = [
         f'    # To be inserted at {code.hook:08x}',

@@ -26,9 +26,9 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 def description(code):
     if code.combined and code.slug == 'all':
-        return "Every character's up-B guides in one: rings, B0XX dots, Fox/Falco Landing Line and Knockback Ring."
+        return "Every character's up-B guides in one: rings or dots, Fox/Falco Landing Line and Knockback Ring."
     if code.combined:
-        return f"All of {code.name}'s up-B guides in one: the ring, B0XX dots, Landing Line and Knockback Ring."
+        return f"{code.name}'s up-B guides in one: the ring, Landing Line and Knockback Ring. B0XX: add its own code."
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.knockback:

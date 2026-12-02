@@ -1,9 +1,9 @@
     # To be inserted at 8016e778
     # Falco Up-B Overlay All-in-One for vanilla NTSC 1.02 Melee / Slippi.
     # While Falco is in the match on a legal stage, draws all of Falco's
-    # Up-B Overlay codes in one at both ledges: the regular code, the B0XX dots
-    # and the Landing Line, then for each Falco with knockback left, the
-    # Knockback Ring. Use it instead of Falco's separate codes.
+    # Up-B Overlay codes in one at both ledges: the regular code and the
+    # Landing Line, then for each Falco with knockback left, the Knockback
+    # Ring. Use it instead of those separate codes; the B0XX code can go with it.
     # Written by scripts/upb_overlay_numbers.py from the ISO; the drawing is
     # shared in up-b-overlay.inc.
 
@@ -39,107 +39,87 @@
     shape GX_LINES, 12, 2, 0xFF60E0FF    # straight across: from this high, hold straight to land
     point 54.1000, -2.5000
     point 66.1000, -2.5000
-    shape GX_QUADS, 0, 100, 0x40000040    # the gaps, filled: no stick aims at the X from in them
-    point 6.6500, 21.5500
-    point 6.6500, 51.6000
-    point 10.1803, 51.4962
-    point 8.4151, 21.4981
-    point 8.4151, 21.4981
-    point 10.1803, 51.4962
-    point 13.6984, 51.1852
-    point 10.1742, 21.3426
-    point 10.1742, 21.3426
-    point 13.6984, 51.1852
-    point 17.1921, 50.6682
-    point 11.9211, 21.0841
-    point 11.9211, 21.0841
-    point 17.1921, 50.6682
-    point 20.6494, 49.9468
-    point 13.6497, 20.7234
-    point 13.6497, 20.7234
-    point 20.6494, 49.9468
+    shape GX_QUADS, 0, 80, 0x40000040    # the gaps, filled: no stick aims at the X from in them
+    point 7.2792, 9.5190
+    point 8.7475, 51.5634
+    point 12.6289, 51.3018
+    point 8.4437, 9.4406
+    point 8.4437, 9.4406
+    point 12.6289, 51.3018
+    point 16.4853, 50.7898
+    point 9.6006, 9.2869
+    point 9.6006, 9.2869
+    point 16.4853, 50.7898
+    point 20.3005, 50.0292
+    point 10.7451, 9.0588
+    point 10.7451, 9.0588
+    point 20.3005, 50.0292
     point 24.0584, 49.0235
-    point 15.3542, 20.2618
-    point 36.7000, -8.5000
-    point 66.7500, -8.5000
-    point 66.6462, -4.9697
-    point 36.6481, -6.7349
-    point 36.6481, -6.7349
-    point 66.6462, -4.9697
-    point 66.3352, -1.4516
-    point 36.4926, -4.9758
-    point 36.4926, -4.9758
-    point 66.3352, -1.4516
-    point 65.8182, 2.0421
-    point 36.2341, -3.2289
-    point 36.2341, -3.2289
-    point 65.8182, 2.0421
-    point 65.0968, 5.4994
-    point 35.8734, -1.5003
-    point 35.8734, -1.5003
-    point 65.0968, 5.4994
+    point 11.8725, 8.7571
+    point 24.6690, -7.8708
+    point 66.7134, -6.4025
+    point 66.4518, -2.5211
+    point 24.5906, -6.7063
+    point 24.5906, -6.7063
+    point 66.4518, -2.5211
+    point 65.9398, 1.3353
+    point 24.4369, -5.5494
+    point 24.4369, -5.5494
+    point 65.9398, 1.3353
+    point 65.1792, 5.1505
+    point 24.2088, -4.4049
+    point 24.2088, -4.4049
+    point 65.1792, 5.1505
     point 64.1735, 8.9084
-    point 35.4118, 0.2042
-    point 36.7000, -13.0000
-    point 66.7500, -13.0000
-    point 66.6462, -16.5303
-    point 36.6481, -14.7651
-    point 36.6481, -14.7651
-    point 66.6462, -16.5303
-    point 66.3352, -20.0484
-    point 36.4926, -16.5242
-    point 36.4926, -16.5242
-    point 66.3352, -20.0484
-    point 65.8182, -23.5421
-    point 36.2341, -18.2711
-    point 36.2341, -18.2711
-    point 65.8182, -23.5421
-    point 65.0968, -26.9994
-    point 35.8734, -19.9997
-    point 35.8734, -19.9997
-    point 65.0968, -26.9994
+    point 23.9071, -3.2775
+    point 24.6690, -13.6292
+    point 66.7134, -15.0975
+    point 66.4518, -18.9789
+    point 24.5906, -14.7937
+    point 24.5906, -14.7937
+    point 66.4518, -18.9789
+    point 65.9398, -22.8353
+    point 24.4369, -15.9506
+    point 24.4369, -15.9506
+    point 65.9398, -22.8353
+    point 65.1792, -26.6505
+    point 24.2088, -17.0951
+    point 24.2088, -17.0951
+    point 65.1792, -26.6505
     point 64.1735, -30.4084
-    point 35.4118, -21.7042
-    point 6.6500, -43.0500
-    point 6.6500, -73.1000
-    point 10.1803, -72.9962
-    point 8.4151, -42.9981
-    point 8.4151, -42.9981
-    point 10.1803, -72.9962
-    point 13.6984, -72.6852
-    point 10.1742, -42.8426
-    point 10.1742, -42.8426
-    point 13.6984, -72.6852
-    point 17.1921, -72.1682
-    point 11.9211, -42.5841
-    point 11.9211, -42.5841
-    point 17.1921, -72.1682
-    point 20.6494, -71.4468
-    point 13.6497, -42.2234
-    point 13.6497, -42.2234
-    point 20.6494, -71.4468
+    point 23.9071, -18.2225
+    point 7.2792, -31.0190
+    point 8.7475, -73.0634
+    point 12.6289, -72.8018
+    point 8.4437, -30.9406
+    point 8.4437, -30.9406
+    point 12.6289, -72.8018
+    point 16.4853, -72.2898
+    point 9.6006, -30.7869
+    point 9.6006, -30.7869
+    point 16.4853, -72.2898
+    point 20.3005, -71.5292
+    point 10.7451, -30.5588
+    point 10.7451, -30.5588
+    point 20.3005, -71.5292
     point 24.0584, -70.5235
-    point 15.3542, -41.7618
-    point 6.6500, -43.0500
-    point 6.6500, -73.1000
-    point 3.1197, -72.9962
-    point 4.8849, -42.9981
-    point 4.8849, -42.9981
-    point 3.1197, -72.9962
-    point -0.3984, -72.6852
-    point 3.1258, -42.8426
-    point 3.1258, -42.8426
-    point -0.3984, -72.6852
-    point -3.8921, -72.1682
-    point 1.3789, -42.5841
-    point 1.3789, -42.5841
-    point -3.8921, -72.1682
-    point -7.3494, -71.4468
-    point -0.3497, -42.2234
-    point -0.3497, -42.2234
-    point -7.3494, -71.4468
+    point 11.8725, -30.2571
+    point 6.0208, -31.0190
+    point 4.5525, -73.0634
+    point 0.6711, -72.8018
+    point 4.8563, -30.9406
+    point 4.8563, -30.9406
+    point 0.6711, -72.8018
+    point -3.1853, -72.2898
+    point 3.6994, -30.7869
+    point 3.6994, -30.7869
+    point -3.1853, -72.2898
+    point -7.0005, -71.5292
+    point 2.5549, -30.5588
+    point 2.5549, -30.5588
+    point -7.0005, -71.5292
     point -10.7584, -70.5235
-    point -2.0542, -41.7618
+    point 1.4275, -30.2571
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF    # ring at the full travel 60.10, 73.16 to 16.84 degrees, around the snap
     point 24.0584, 49.0235
     point 27.7883, 47.7599
@@ -206,42 +186,6 @@
     point 72.7500, -13.0000
     point 6.6500, -67.1000
     point 6.6500, -79.1000
-    shape GX_POINTS, 30, 28, 0x30C8FFFF    # B0XX: Mod X or Mod Y, B held or not
-    point 61.9687, -36.4915
-    point 61.9687, 14.9915
-    point 60.0962, -40.4866
-    point 60.0962, 18.9866
-    point 57.7829, -44.5821
-    point 57.7829, 23.0821
-    point -44.4829, -44.5821
-    point 55.2194, -48.3980
-    point 55.2194, 26.8980
-    point -41.9194, -48.3980
-    point 52.5978, -51.7403
-    point 52.5978, 30.2403
-    point -39.2978, -51.7403
-    point 30.1415, -68.3187
-    point 30.1415, 46.8187
-    point -16.8415, -68.3187
-    point 34.1366, -66.4462
-    point 34.1366, 44.9462
-    point -20.8366, -66.4462
-    point 38.2321, -64.1329
-    point 38.2321, 42.6329
-    point -24.9321, -64.1329
-    point 42.2237, -61.4408
-    point 42.2237, 39.9408
-    point -28.9237, -61.4408
-    point 44.8845, -59.3695
-    point 44.8845, 37.8695
-    point -31.5845, -59.3695
-    shape GX_POINTS, 30, 6, 0xFFFFFFFF    # B0XX: no modifier
-    point 66.7500, -13.0000
-    point 6.6500, -73.1000
-    point 6.6500, 51.6000
-    point 49.1471, -55.4971
-    point 49.1471, 33.9971
-    point -35.8471, -55.4971
     shape GX_LINES, 12, 2, 0xFFFFFFFF    # the snap: coming down, the up-B grabs here
     point 4.1500, -8.5000
     point 9.1500, -8.5000
@@ -281,47 +225,39 @@
     shape GX_LINES, 12, 2, 0xFF60E0FF    # straight across: from this high, hold straight to land
     point 54.1000, -2.5000
     point 66.1000, -2.5000
-    shape GX_QUADS, 0, 40, 0x40000040    # the gaps, filled: no stick aims at the X from in them
-    point 6.6500, 21.5500
-    point 6.6500, 51.6000
-    point 10.1803, 51.4962
-    point 8.4151, 21.4981
-    point 8.4151, 21.4981
-    point 10.1803, 51.4962
-    point 13.6984, 51.1852
-    point 10.1742, 21.3426
-    point 10.1742, 21.3426
-    point 13.6984, 51.1852
-    point 17.1921, 50.6682
-    point 11.9211, 21.0841
-    point 11.9211, 21.0841
-    point 17.1921, 50.6682
-    point 20.6494, 49.9468
-    point 13.6497, 20.7234
-    point 13.6497, 20.7234
-    point 20.6494, 49.9468
+    shape GX_QUADS, 0, 32, 0x40000040    # the gaps, filled: no stick aims at the X from in them
+    point 7.2792, 9.5190
+    point 8.7475, 51.5634
+    point 12.6289, 51.3018
+    point 8.4437, 9.4406
+    point 8.4437, 9.4406
+    point 12.6289, 51.3018
+    point 16.4853, 50.7898
+    point 9.6006, 9.2869
+    point 9.6006, 9.2869
+    point 16.4853, 50.7898
+    point 20.3005, 50.0292
+    point 10.7451, 9.0588
+    point 10.7451, 9.0588
+    point 20.3005, 50.0292
     point 24.0584, 49.0235
-    point 15.3542, 20.2618
-    point 36.7000, -8.5000
-    point 66.7500, -8.5000
-    point 66.6462, -4.9697
-    point 36.6481, -6.7349
-    point 36.6481, -6.7349
-    point 66.6462, -4.9697
-    point 66.3352, -1.4516
-    point 36.4926, -4.9758
-    point 36.4926, -4.9758
-    point 66.3352, -1.4516
-    point 65.8182, 2.0421
-    point 36.2341, -3.2289
-    point 36.2341, -3.2289
-    point 65.8182, 2.0421
-    point 65.0968, 5.4994
-    point 35.8734, -1.5003
-    point 35.8734, -1.5003
-    point 65.0968, 5.4994
+    point 11.8725, 8.7571
+    point 24.6690, -7.8708
+    point 66.7134, -6.4025
+    point 66.4518, -2.5211
+    point 24.5906, -6.7063
+    point 24.5906, -6.7063
+    point 66.4518, -2.5211
+    point 65.9398, 1.3353
+    point 24.4369, -5.5494
+    point 24.4369, -5.5494
+    point 65.9398, 1.3353
+    point 65.1792, 5.1505
+    point 24.2088, -4.4049
+    point 24.2088, -4.4049
+    point 65.1792, 5.1505
     point 64.1735, 8.9084
-    point 35.4118, 0.2042
+    point 23.9071, -3.2775
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF    # ring at the full travel 60.10, 73.16 to 16.84 degrees, around the snap
     point 24.0584, 49.0235
     point 27.7883, 47.7599
@@ -389,44 +325,6 @@
     point 72.7500, -13.0000
     point 6.6500, -67.1000
     point 6.6500, -79.1000
-    shape GX_POINTS, 30, 10, 0x30C8FFFF    # B0XX: Mod X or Mod Y, B held or not
-    point 61.9687, 14.9915
-    point 60.0962, 18.9866
-    point 57.7829, 23.0821
-    point 55.2194, 26.8980
-    point 52.5978, 30.2403
-    point 30.1415, 46.8187
-    point 34.1366, 44.9462
-    point 38.2321, 42.6329
-    point 42.2237, 39.9408
-    point 44.8845, 37.8695
-    shape GX_POINTS, 30, 2, 0xFFFFFFFF    # B0XX: no modifier
-    point 6.6500, 51.6000
-    point 49.1471, 33.9971
-    shape GX_POINTS, 30, 18, 0x787878FF    # grayed out: B0XX: Mod X or Mod Y, B held or not
-    point 61.9687, -36.4915
-    point 60.0962, -40.4866
-    point 57.7829, -44.5821
-    point -44.4829, -44.5821
-    point 55.2194, -48.3980
-    point -41.9194, -48.3980
-    point 52.5978, -51.7403
-    point -39.2978, -51.7403
-    point 30.1415, -68.3187
-    point -16.8415, -68.3187
-    point 34.1366, -66.4462
-    point -20.8366, -66.4462
-    point 38.2321, -64.1329
-    point -24.9321, -64.1329
-    point 42.2237, -61.4408
-    point -28.9237, -61.4408
-    point 44.8845, -59.3695
-    point -31.5845, -59.3695
-    shape GX_POINTS, 30, 4, 0x787878FF    # grayed out: B0XX: no modifier
-    point 66.7500, -13.0000
-    point 6.6500, -73.1000
-    point 49.1471, -55.4971
-    point -35.8471, -55.4971
     shape GX_LINES, 12, 2, 0xFFFFFFFF    # the snap: coming down, the up-B grabs here
     point 4.1500, -8.5000
     point 9.1500, -8.5000
@@ -436,67 +334,55 @@
     point 4.1500, -10.5000
     point 9.1500, -15.5000
     end_shapes
-    shape GX_QUADS, 0, 60, 0x40000040, 1    # knockback ring: the gaps, filled: no stick aims at the X from in them
-    point 36.7000, -13.0000
-    point 66.7500, -13.0000
-    point 66.6462, -16.5303
-    point 36.6481, -14.7651
-    point 36.6481, -14.7651
-    point 66.6462, -16.5303
-    point 66.3352, -20.0484
-    point 36.4926, -16.5242
-    point 36.4926, -16.5242
-    point 66.3352, -20.0484
-    point 65.8182, -23.5421
-    point 36.2341, -18.2711
-    point 36.2341, -18.2711
-    point 65.8182, -23.5421
-    point 65.0968, -26.9994
-    point 35.8734, -19.9997
-    point 35.8734, -19.9997
-    point 65.0968, -26.9994
+    shape GX_QUADS, 0, 48, 0x40000040, 1    # knockback ring: the gaps, filled: no stick aims at the X from in them
+    point 24.6690, -13.6292
+    point 66.7134, -15.0975
+    point 66.4518, -18.9789
+    point 24.5906, -14.7937
+    point 24.5906, -14.7937
+    point 66.4518, -18.9789
+    point 65.9398, -22.8353
+    point 24.4369, -15.9506
+    point 24.4369, -15.9506
+    point 65.9398, -22.8353
+    point 65.1792, -26.6505
+    point 24.2088, -17.0951
+    point 24.2088, -17.0951
+    point 65.1792, -26.6505
     point 64.1735, -30.4084
-    point 35.4118, -21.7042
-    point 6.6500, -43.0500
-    point 6.6500, -73.1000
-    point 10.1803, -72.9962
-    point 8.4151, -42.9981
-    point 8.4151, -42.9981
-    point 10.1803, -72.9962
-    point 13.6984, -72.6852
-    point 10.1742, -42.8426
-    point 10.1742, -42.8426
-    point 13.6984, -72.6852
-    point 17.1921, -72.1682
-    point 11.9211, -42.5841
-    point 11.9211, -42.5841
-    point 17.1921, -72.1682
-    point 20.6494, -71.4468
-    point 13.6497, -42.2234
-    point 13.6497, -42.2234
-    point 20.6494, -71.4468
+    point 23.9071, -18.2225
+    point 7.2792, -31.0190
+    point 8.7475, -73.0634
+    point 12.6289, -72.8018
+    point 8.4437, -30.9406
+    point 8.4437, -30.9406
+    point 12.6289, -72.8018
+    point 16.4853, -72.2898
+    point 9.6006, -30.7869
+    point 9.6006, -30.7869
+    point 16.4853, -72.2898
+    point 20.3005, -71.5292
+    point 10.7451, -30.5588
+    point 10.7451, -30.5588
+    point 20.3005, -71.5292
     point 24.0584, -70.5235
-    point 15.3542, -41.7618
-    point 6.6500, -43.0500
-    point 6.6500, -73.1000
-    point 3.1197, -72.9962
-    point 4.8849, -42.9981
-    point 4.8849, -42.9981
-    point 3.1197, -72.9962
-    point -0.3984, -72.6852
-    point 3.1258, -42.8426
-    point 3.1258, -42.8426
-    point -0.3984, -72.6852
-    point -3.8921, -72.1682
-    point 1.3789, -42.5841
-    point 1.3789, -42.5841
-    point -3.8921, -72.1682
-    point -7.3494, -71.4468
-    point -0.3497, -42.2234
-    point -0.3497, -42.2234
-    point -7.3494, -71.4468
+    point 11.8725, -30.2571
+    point 6.0208, -31.0190
+    point 4.5525, -73.0634
+    point 0.6711, -72.8018
+    point 4.8563, -30.9406
+    point 4.8563, -30.9406
+    point 0.6711, -72.8018
+    point -3.1853, -72.2898
+    point 3.6994, -30.7869
+    point 3.6994, -30.7869
+    point -3.1853, -72.2898
+    point -7.0005, -71.5292
+    point 2.5549, -30.5588
+    point 2.5549, -30.5588
+    point -7.0005, -71.5292
     point -10.7584, -70.5235
-    point -2.0542, -41.7618
+    point 1.4275, -30.2571
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF, 1    # knockback ring: ring at the full travel 60.10, -16.84 to -73.16 degrees
     point 64.1735, -30.4084
     point 62.9099, -34.1383
@@ -540,30 +426,6 @@
     point 72.7500, -13.0000
     point 6.6500, -67.1000
     point 6.6500, -79.1000
-    shape GX_POINTS, 30, 18, 0x30C8FFFF, 1    # knockback ring: B0XX: Mod X or Mod Y, B held or not
-    point 61.9687, -36.4915
-    point 60.0962, -40.4866
-    point 57.7829, -44.5821
-    point -44.4829, -44.5821
-    point 55.2194, -48.3980
-    point -41.9194, -48.3980
-    point 52.5978, -51.7403
-    point -39.2978, -51.7403
-    point 30.1415, -68.3187
-    point -16.8415, -68.3187
-    point 34.1366, -66.4462
-    point -20.8366, -66.4462
-    point 38.2321, -64.1329
-    point -24.9321, -64.1329
-    point 42.2237, -61.4408
-    point -28.9237, -61.4408
-    point 44.8845, -59.3695
-    point -31.5845, -59.3695
-    shape GX_POINTS, 30, 4, 0xFFFFFFFF, 1    # knockback ring: B0XX: no modifier
-    point 66.7500, -13.0000
-    point 6.6500, -73.1000
-    point 49.1471, -55.4971
-    point -35.8471, -55.4971
     end_shapes
     end_characters
     .endm

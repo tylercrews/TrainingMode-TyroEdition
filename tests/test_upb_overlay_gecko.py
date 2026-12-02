@@ -404,23 +404,23 @@ class DrawTests(unittest.TestCase):
         m.draw('fox')
         batches = m.drawn()
         self.assertEqual([batch[:3] for batch in batches],
-                         ([(0x80, 0, 100), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
+                         ([(0x80, 0, 80), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
                           [(0xA8, 12, 6), (0xA8, 12, 2), (0xA8, 12, 4)]) * 2)
         rounded = lambda v: (round(v[0], 2), round(v[1], 2), v[3])
         fill = batches[10][3]
         left, right = batches[1:10], batches[11:]
         right = right[:3] + right[6:]  # The ring's stretches, ticks, bar and X; the bits are below.
         gap = math.degrees(math.atan2(23, 76))
-        # First, each side of each gap filled faint red (premultiplied), in 5
-        # quads from half the travel (40.75) out to the ring, around the snap
-        # above level and the X below.
+        # First, each side of each gap filled faint red (premultiplied), from 2
+        # degrees off straight to the gap's edge, in 4 quads from 0.3 of the
+        # travel (24.45) out to the ring, around the snap above level and the X below.
         at = lambda degrees, r, y: (round(92.0657 + r * math.cos(math.radians(degrees)), 2),
                                     round(y + r * math.sin(math.radians(degrees)), 2), 0x40000040)
         quads = []
         for straight, side, y in ((90, -1, -8.5), (0, 1, -8.5), (0, -1, -13), (-90, 1, -13), (-90, -1, -13)):
-            for i in range(5):
-                a0, a1 = straight + side * gap * i / 5, straight + side * gap * (i + 1) / 5
-                quads += [at(a0, 40.75, y), at(a0, 81.5, y), at(a1, 81.5, y), at(a1, 40.75, y)]
+            for i in range(4):
+                a0, a1 = (straight + side * (2 + (gap - 2) * j / 4) for j in (i, i + 1))
+                quads += [at(a0, 24.45, y), at(a0, 81.5, y), at(a1, 81.5, y), at(a1, 24.45, y)]
         self.assertEqual([rounded(v) for v in fill], quads)
         ring = lambda degrees, y=-13: (round(92.0657 + 81.5 * math.cos(math.radians(degrees)), 2),
                                        round(y + 81.5 * math.sin(math.radians(degrees)), 2), 0x30C8FFFF)
@@ -622,7 +622,7 @@ class KnockbackTests(unittest.TestCase):
     # stretches from level down, its 2 bits through the ticks there, and those
     # 2 ticks, in gray; then the same moved, with its 3 sides of gap fill first.
     GRAYED = [(0xB0, 10, 16), (0xB0, 10, 12), (0xB0, 10, 3), (0xB0, 10, 3), (0xA8, 12, 4)]
-    MOVED = [(0x80, 0, 60)] + GRAYED
+    MOVED = [(0x80, 0, 48)] + GRAYED
 
     def test_knocked_straight_down_the_ring_is_higher_by_the_carry(self):
         for slug, kind in ('fox-knockback', 'fox'), ('falco-knockback', 'falco'):
@@ -654,7 +654,7 @@ class KnockbackTests(unittest.TestCase):
                 self.assertEqual(grays[:3], want[:3])
                 self.assertEqual([v[:3] for v in grays[3]], [v[:3] for v in want[3]])
                 self.assertTrue(all(v[3] == numbers.GRAY for v in grays[3]))
-            for moves, want in zip(moved, [(*fill[:2], 60, fill[3][40:])] + lower):
+            for moves, want in zip(moved, [(*fill[:2], 48, fill[3][32:])] + lower):
                 self.assertEqual(moves[:3], want[:3])
                 self.assertEqual([v[3] for v in moves[3]], [v[3] for v in want[3]])
                 for g, w in zip(moves[3], want[3]):
@@ -819,14 +819,10 @@ class CombinedTests(unittest.TestCase):
     def test_each_guide_is_the_separate_codes_together(self):
         for slug, *_ in numbers.CHARACTERS:
             with self.subTest(slug=slug):
-                regular = shapes(slug)
-                if f'{slug}-b0xx' not in CODES:
-                    wanted = regular  # A path: the dots and the X.
-                else:
-                    # The Landing Line under the rest, the ring, the B0XX dots, then the bar and the X.
-                    landing = shapes(f'{slug}-landing') if f'{slug}-landing' in CODES else []
-                    wanted = landing + regular[:-2] + shapes(f'{slug}-b0xx')[:-2] + regular[-2:]
-                self.assertEqual(self.guide(slug), wanted)
+                # The regular code's, with Fox's and Falco's Landing Line under it.
+                # The B0XX dots stay their own codes.
+                landing = shapes(f'{slug}-landing') if f'{slug}-landing' in CODES else []
+                self.assertEqual(self.guide(slug), landing + shapes(slug))
 
     def test_each_character_in_the_match_draws_its_guide_at_both_ledges(self):
         for slug, *_ in numbers.CHARACTERS:
@@ -841,33 +837,22 @@ class CombinedTests(unittest.TestCase):
         self.m.add_player(5, self.KINDS['fox'])  # A ditto: one guide.
         self.assertDrawn(self.drawn(), place(self.guide('fox'), *self.LEDGES) + place(self.guide('marth'), *self.LEDGES))
 
-    def test_the_knockback_entry_is_the_add_ons_with_the_b0xx_dots_below_level(self):
+    def test_the_knockback_entry_is_the_add_ons(self):
         for slug in 'fox', 'falco':
             with self.subTest(slug=slug):
                 addon, (grayed, moved) = shapes(f'{slug}-knockback'), self.knockback(slug)
                 guide = self.guide(slug)
-                b0xx = {(point, s[3]) for s in shapes(f'{slug}-b0xx')[:-2] for point in s[4]}
-                below = {dot for dot in b0xx if dot[0][1] <= -13}  # At or below the X.
-                self.assertTrue(below and below != b0xx)
-                # The moved half: the add-on's moved ring, gap fill included, then
-                # the B0XX dots at or below the X.
-                self.assertEqual(moved[:6], addon[5:])
-                self.assertTrue(all(s[5] for s in moved))
-                self.assertEqual({(point, s[3]) for s in moved[6:] for point in s[4]}, below)
+                # The moved half: the add-on's moved ring, gap fill included.
+                self.assertEqual(moved, addon[5:])
                 # The guide to draw instead: the Landing Line, the ring above level
                 # as the guide has it (its 2 sides of gap fill, stretch, bit and tick),
-                # the add-on's gray for the rest (no fill), the B0XX dots above the X
-                # as they are and the rest in gray, then the bar and the X.
+                # the add-on's gray for the rest (no fill), then the bar and the X.
                 self.assertEqual(grayed[:3], shapes(f'{slug}-landing'))
-                self.assertEqual(grayed[3][4], guide[3][4][:40])
+                self.assertEqual(grayed[3][4], guide[3][4][:32])
                 self.assertEqual(grayed[4:6], [guide[4], guide[7]])
                 self.assertEqual(grayed[6][4], guide[10][4][:2])
                 self.assertEqual(grayed[7:12], addon[:5])
-                dots = grayed[12:-2]
-                self.assertEqual({(point, s[3]) for s in dots if s[3] != numbers.GRAY for point in s[4]}, b0xx - below)
-                self.assertEqual({point for s in dots if s[3] == numbers.GRAY for point in s[4]},
-                                 {point for point, _ in below})
-                self.assertEqual(grayed[-2:], guide[-2:])
+                self.assertEqual(grayed[12:], guide[-2:])
                 self.assertFalse(any(s[5] for s in grayed))
 
     def test_knockback_left_draws_the_grayed_guide_and_the_moved_half(self):

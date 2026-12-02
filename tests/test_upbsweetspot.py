@@ -31,7 +31,7 @@ GREEN = (0x00, 0xff, 0x00, 0xff)
 PINK = (0xff, 0x60, 0xe0, 0xff)
 FILL = (0x40, 0x00, 0x00, 0x40)  # Faint red, premultiplied.
 GRAY = (0x78, 0x78, 0x78, 0xff)
-GAP_FILL = 5 * 5 * 4  # Fox's and Falco's: 5 quads over each side of a gap, 5 sides in their 2/3 ring.
+GAP_FILL = 5 * 4 * 4  # Fox's and Falco's: 4 quads over each side of a gap, 5 sides in their 2/3 ring.
 
 
 def build():
@@ -393,15 +393,16 @@ class UpBLineTests(unittest.TestCase):
                 self.assertEqual(self.drawn(DIM_BLUE), [])
                 self.assertEqual(self.on_top(), GAP_FILL + 53 + 6)
 
-    def gap_fill(self, center_above, center_below, inner=40.8, outer=81.6):
+    def gap_fill(self, center_above, center_below, inner=.3 * 81.6, outer=81.6):
         """Fox's gap fill, in order: each side of each gap that's inside the
-        ring's sweep, in 5 quads from half the travel out to the ring, around
-        the snap above level and the X below."""
+        ring's sweep, from 2 degrees off straight (left clear, since straight
+        aims) to the gap's edge, in 4 quads from 0.3 of the travel out to the
+        ring, around the snap above level and the X below."""
         g, quads = self.GAP, []
         for straight, side in ((90, -1), (0, 1), (0, -1), (-90, 1), (-90, -1)):
             center = center_above if straight + side * g / 2 > 0 else center_below
-            for i in range(5):
-                a0, a1 = straight + side * g * i / 5, straight + side * g * (i + 1) / 5
+            for i in range(4):
+                a0, a1 = (straight + side * (2 + (g - 2) * j / 4) for j in (i, i + 1))
                 quads += [self.at_angle(a0, inner, center), self.at_angle(a0, outer, center),
                           self.at_angle(a1, outer, center), self.at_angle(a1, inner, center)]
         return quads
@@ -411,7 +412,7 @@ class UpBLineTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.m.call('TestUpBAimed', kind)
                 fill = self.drawn(FILL)
-                # From half the travel out to the ring, over the stage.
+                # From 0.3 of the travel out to the ring, over the stage.
                 self.assert_at(fill, self.gap_fill((-85, 0), (-85, 0)))
                 self.assert_at(fill, self.generated(kind, False)[FILL])
 
@@ -422,7 +423,17 @@ class UpBLineTests(unittest.TestCase):
         self.assert_at(fill, self.gap_fill(self.SNAP, self.X))
         # Each side's outer edge meets the ring where it stops: the last quad's far corner.
         ring = self.drawn(BLUE)
-        self.assert_at([fill[18], fill[38], fill[58], fill[78], fill[98]], [ring[0], ring[15], ring[16], ring[31], ring[32]])
+        self.assert_at([fill[14], fill[30], fill[46], fill[62], fill[78]], [ring[0], ring[15], ring[16], ring[31], ring[32]])
+
+    def test_the_gap_fill_leaves_each_straight_direction_clear(self):
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        fill = self.drawn(FILL)
+        # Each side's first quad starts 2 degrees off straight: straight up from below the
+        # X stays clear between the two sides under it, which meet nowhere.
+        self.assert_at([fill[48], fill[49], fill[64], fill[65]],
+                       [self.at_angle(-88, 24.48), self.at_angle(-88, 81.6), self.at_angle(-92, 24.48), self.at_angle(-92, 81.6)])
+        angles = [math.degrees(math.atan2(y, -85 - x)) for x, y in fill]
+        self.assertFalse([a for a in angles if abs(a + 90) < 1.99 or abs(a) < 1.99 or abs(a - 90) < 1.99])
 
     def test_only_fox_and_falcos_ring_gets_gap_fill(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)
@@ -606,7 +617,7 @@ class UpBLineTests(unittest.TestCase):
         degrees and from 0 to 17, the quarter around the snap, its bit and the
         tick straight above) and the rest, each as (gap fill, ring, ticks)."""
         fill, blue, ticks = ring[:GAP_FILL], ring[GAP_FILL:GAP_FILL + 53], ring[GAP_FILL + 53:]
-        return (fill[:40], blue[:16] + blue[44:47], ticks[:2]), (fill[40:], blue[16:44] + blue[47:], ticks[2:])
+        return (fill[:32], blue[:16] + blue[44:47], ticks[:2]), (fill[32:], blue[16:44] + blue[47:], ticks[2:])
 
     def assert_moved(self, ring, dx, dy):
         """The half above level where it was, in its colors; the rest grayed
@@ -628,7 +639,7 @@ class UpBLineTests(unittest.TestCase):
         # The half above level (2 sides of gap fill, a stretch, a bit and a tick),
         # the rest in gray (2 stretches, 2 bits and 2 ticks), and the rest moved,
         # with its 3 sides of gap fill. All over the stage.
-        self.assertEqual(self.on_top(), (40 + 16 + 3 + 2) + (28 + 6 + 4) + (60 + 28 + 6 + 4))
+        self.assertEqual(self.on_top(), (32 + 16 + 3 + 2) + (28 + 6 + 4) + (48 + 28 + 6 + 4))
 
     def test_it_moves_back_along_the_knockbacks_own_angle(self):
         ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.

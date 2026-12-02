@@ -564,9 +564,9 @@ class UpBOverlayTests(unittest.TestCase):
     CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
             numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
     GRAY = (0x78, 0x78, 0x78, 0xff)
-    # Fox's guide at one ledge: the gap fill's 25 quads, the ring's 53 points,
+    # Fox's guide at one ledge: the gap fill's 20 quads, the ring's 53 points,
     # 6 tick ends, then the bar's 2 and the X's 4.
-    GAPS, RING, TICKS, MARKS = 100, 53, 6, 6
+    GAPS, RING, TICKS, MARKS = 80, 53, 6, 6
     # The bar and the X are symmetric, so they're drawn the same way round off
     # either ledge, not mirrored point by point.
     SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
@@ -664,7 +664,7 @@ class UpBOverlayTests(unittest.TestCase):
         drawn = self.drawn()
         self.assert_draws(drawn, (self.FOX, self.YOURS))
         # The 2/3 ring, its gap lines and ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (100 + 53 + 6))
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (80 + 53 + 6))
         # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
@@ -687,10 +687,10 @@ class UpBOverlayTests(unittest.TestCase):
         moved, grays = [], []
         for ledge in (0, guide):
             g = cpu[ledge:ledge + guide]
-            gaps, arcs, bits, ticks, marks = g[:100], g[100:144], g[144:153], g[153:159], g[159:]
-            above = gaps[:40] + arcs[:16] + bits[:3] + ticks[:2]
+            gaps, arcs, bits, ticks, marks = g[:80], g[80:124], g[124:133], g[133:139], g[139:]
+            above = gaps[:32] + arcs[:16] + bits[:3] + ticks[:2]
             grays += arcs[16:] + bits[3:] + ticks[2:]
-            ring = gaps[40:] + arcs[16:] + bits[3:] + ticks[2:]
+            ring = gaps[32:] + arcs[16:] + bits[3:] + ticks[2:]
             moved += above + [(x, y + 9.31, c) for x, y, c in ring] + marks
         self.assertEqual(len(drawn), len(before) + len(grays))
         gray = [v for v in drawn if v[2] == self.GRAY]
