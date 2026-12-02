@@ -957,8 +957,10 @@ static void DrawPathGuide(FighterData *ft, const UpBInfo *info, Vec2 target) {
     DrawCross(upb.start, TARGET_SIZE, Yellow);
 }
 
-static void Draw_Guides(void) {
-    if (!Options_Main[OPT_GUIDES].val || !attempt.has_target)
+// Once a frame: the match camera renders every GX link in passes 0, 1 and 2,
+// and the gap fill is translucent, so drawing it in each would stack it.
+static void Draw_Guides(GOBJ *gobj, int pass) {
+    if (pass != 2 || !Options_Main[OPT_GUIDES].val || !attempt.has_target)
         return;
     GOBJ *hmn = Fighter_GetGObj(0);
     FighterData *ft = hmn->userdata;

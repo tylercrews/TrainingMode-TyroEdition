@@ -227,7 +227,8 @@ void TestUpBChangeKnockback(int amount) {
 }
 void TestUpBBlastBottom(int y) { blast_bottom = y; }
 void TestUpBBlastSide(int x) { blast_side = x; }
-void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(); }
+void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(0, 2); }
+int TestUpBDrawPass(int pass) { on_top_vertices = 0; Draw_Guides(0, pass); return on_top_vertices; }
 int TestUpBOnTopVertices(void) { return on_top_vertices; }
 int TestUpBInfo(int key) {
     switch (key) {

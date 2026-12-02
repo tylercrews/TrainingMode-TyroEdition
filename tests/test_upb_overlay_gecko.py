@@ -382,7 +382,9 @@ class DrawTests(unittest.TestCase):
                     self.assertEqual([args[0] for args in m.named('Stage_GetLeftOfLineCoordinates')], [left_line])
                     self.assertEqual([args[0] for args in m.named('Stage_GetRightOfLineCoordinates')], [right_line])
                     self.assertEqual(m.named('HSD_StateSetLineWidth'), m.named('HSD_StateSetPointSize'))
-                    self.assertTrue(all(args[:3] == (0, 7, 0) for args in m.named('HSD_StateSetZMode')))
+                    # Depth testing off, but on (no update) for the gap fill, so fighters hide it.
+                    self.assertEqual([args[:3] for args in m.named('HSD_StateSetZMode')],
+                                     [(1, 3, 0) if args[0] == 0x80 else (0, 7, 0) for args in m.named('GXBegin')])
                     self.assertDrawn(m.drawn(), expected(slug, *m.ledges))
 
     def test_shapes_follow_each_ledge_separately(self):

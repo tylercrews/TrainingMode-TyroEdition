@@ -391,7 +391,7 @@ class UpBLineTests(unittest.TestCase):
                 self.assert_at(ticks, [(-85, 75.6), (-85, 87.6), (-160.6, 0), (-172.6, 0), (-85, -75.6), (-85, -87.6)])
                 self.assert_at(ticks, self.generated(kind, False)[WHITE])
                 self.assertEqual(self.drawn(DIM_BLUE), [])
-                self.assertEqual(self.on_top(), GAP_FILL + 53 + 6)
+                self.assertEqual(self.on_top(), 53 + 6)  # The gap fill is depth tested.
 
     def gap_fill(self, center_above, center_below, inner=.3 * 81.6, outer=81.6):
         """Fox's gap fill, in order: each side of each gap that's inside the
@@ -435,6 +435,18 @@ class UpBLineTests(unittest.TestCase):
         angles = [math.degrees(math.atan2(y, -85 - x)) for x, y in fill]
         self.assertFalse([a for a in angles if abs(a + 90) < 1.99 or abs(a) < 1.99 or abs(a - 90) < 1.99])
 
+    def test_the_gap_fill_hides_behind_fighters_and_the_guides_draw_once_a_frame(self):
+        # The lines draw over the stage; the fill is depth tested, so fighters and
+        # items in front of it hide it. The match camera renders passes 0 to 2:
+        # only the last draws, or the translucent fill would stack.
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        self.assertEqual(len(self.drawn(FILL)), GAP_FILL)
+        self.assertEqual(self.on_top(), 53 + 6)
+        self.assertEqual([self.m.call('TestUpBDrawPass', p) for p in (0, 1, 2)], [0, 0, 53 + 6])
+        self.writes.clear()
+        self.m.call('TestUpBDrawPass', 0)
+        self.assertEqual(self.writes, [])
+
     def test_only_fox_and_falcos_ring_gets_gap_fill(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)
         self.assertEqual(self.drawn(FILL), [])
@@ -446,7 +458,7 @@ class UpBLineTests(unittest.TestCase):
         self.m.call('TestUpBAimed', FTKIND_FOX)
         self.step()  # Up-B state 354 is his charge.
         self.drawn(BLUE)
-        self.assertEqual(self.on_top(), GAP_FILL + 53 + 6 + 2 + 2 + 1)  # The ring, ticks, both lines and the dot.
+        self.assertEqual(self.on_top(), 53 + 6 + 2 + 2 + 1)  # The ring, ticks, both lines and the dot.
 
     def test_sheiks_band_follows_the_least_tilt_that_aims_and_stays_behind_the_stage(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)
@@ -639,7 +651,7 @@ class UpBLineTests(unittest.TestCase):
         # The half above level (2 sides of gap fill, a stretch, a bit and a tick),
         # the rest in gray (2 stretches, 2 bits and 2 ticks), and the rest moved,
         # with its 3 sides of gap fill. All over the stage.
-        self.assertEqual(self.on_top(), (32 + 16 + 3 + 2) + (28 + 6 + 4) + (48 + 28 + 6 + 4))
+        self.assertEqual(self.on_top(), (16 + 3 + 2) + (28 + 6 + 4) + (28 + 6 + 4))  # Not the gap fill.
 
     def test_it_moves_back_along_the_knockbacks_own_angle(self):
         ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.
@@ -778,7 +790,7 @@ class UpBLineTests(unittest.TestCase):
                 a = math.radians(self.GAP)
                 self.assert_at([line[0]], [(-85 - 81.6 * math.cos(a), -bottom - 81.6 * math.sin(a))])
                 self.assert_at(line[-2:], [(-85 - 75.6, -bottom), (-85 - 87.6, -bottom)])
-                self.assertEqual(self.on_top(), GAP_FILL + 53 + 6 + 16 + 3 + 2)  # Over the stage, like the ring.
+                self.assertEqual(self.on_top(), 53 + 6 + 16 + 3 + 2)  # Over the stage, like the ring.
 
     def test_steep_angles_need_the_ecbs_side_over_the_corner_too(self):
         self.m.call('TestUpBAimed', FTKIND_FOX)

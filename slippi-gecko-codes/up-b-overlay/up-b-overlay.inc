@@ -791,7 +791,9 @@ NoRing:
 
 ########################################################
 ## Begin(r3 shape, r4 count, r5 line width and point size):
-## GFX_Start with depth testing off.
+## GFX_Start with depth testing off, or for the gap fill (GX_QUADS),
+## on without writing depth: fighters, items and the stage's front
+## hide it, as the event's DrawGapFill does.
 ########################################################
 Begin:
     mflr r0
@@ -821,6 +823,11 @@ Begin:
     branchl r12, HSD_SetupRenderMode
     li r3, 0                         # compare off
     li r4, 7                         # GX_ALWAYS
+    cmpwi r31, GX_QUADS
+    bne SetZMode
+    li r3, 1                         # the gap fill: compare on,
+    li r4, 3                         # GX_LEQUAL
+SetZMode:
     li r5, 0                         # no depth update
     branchl r12, HSD_StateSetZMode
     li r3, 0
