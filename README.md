@@ -59,6 +59,8 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+- for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
+- powershield powershielded lasers - make an event where you shoot the laser, they always powershield it, and you have to powershield the laser back. gotta do something for the falcbros to get into 20XX. 
 - cpu that attacks you on ledgedash practice?
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - "smart" DI??
