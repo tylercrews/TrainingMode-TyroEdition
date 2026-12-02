@@ -35,10 +35,29 @@ included.
   Never close Dolphin. Ask the user to stop the game, and run the script again when they say so.
 - It copies to a `.part` file beside the ISO and renames it over the old one, which also replaces a read-only copy.
 
+## Worktrees
+
+Several sessions work at once, so make every change in its own worktree instead of on the current branch. That
+keeps each session's commits to its own work and avoids conflicts.
+
+- Branch from the T-branch the main checkout has checked out (e.g. `T11`), not `origin/main` (the built-in
+  worktree tool's default), which is far behind: `git worktree add .claude/worktrees/<name> -b T11-<name> T11`.
+  `.claude/worktrees/` is in `.git/info/exclude`.
+- Ignored inputs don't come along. Hard-link `melee.iso` (PowerShell `New-Item -ItemType HardLink`, no extra
+  disk) and copy `build/test-deps`, `build/Start.dol` and `build/settings-test.elf`.
+- The EnterWorktree tool can mangle this path on Windows; if it does, work in the worktree with absolute paths.
+- A build there writes its own ISO in the worktree root, and `scripts/copy-to-dolphin.sh` copies it as usual.
+- Merge each commit into the T-branch as soon as it's in, so other sessions branch from it and conflicts stay
+  small: `git merge --no-edit T11-<name>` in the main checkout. Its uncommitted changes belong to other sessions
+  or the user. If git refuses because the merge touches them, never stash, reset or commit them; tell the user.
+  Resolve a conflict by keeping both sides' work and rerunning the affected tests, and ask if it isn't clear.
+- Once the work is done and merged, remove the worktree and its branch right away:
+  `git worktree remove .claude/worktrees/<name>` and `git branch -d T11-<name>`.
+
 ## Committing
 
 Commit each change without asking once its tests pass and the ISO builds (a docs-only change needs neither).
-Commit to the current branch and don't push. Stage only the files the change touched, since the working tree
+Commit to the worktree's branch and don't push. Stage only the files the change touched, since the working tree
 often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
 like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
 
