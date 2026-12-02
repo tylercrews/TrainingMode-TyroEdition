@@ -93,13 +93,39 @@ def shapes(slug):
     return found
 
 
+def combined():
+    """The All Characters code's lists from its .asm: [(kind, shapes)] and
+    [(kind, first, last, shapes)], shapes as shapes() gives them."""
+    characters, knockbacks, current = [], [], None
+    for line in numbers.asm_path(CODES['all']).read_text().splitlines():
+        line = line.split('#')[0].strip()
+        if line.startswith('character '):
+            current = []
+            characters.append((int(line.split()[1]), current))
+        elif line.startswith('knockback_of '):
+            kind, first, last = (int(part) for part in line[13:].split(','))
+            current = []
+            knockbacks.append((kind, first, last, current))
+        elif line.startswith('shape '):
+            kind, width, count, color, *moved = (part.strip() for part in line[6:].split(','))
+            current.append((GX[kind], int(width), int(count), int(color, 16), [], bool(moved and int(moved[0]))))
+        elif line.startswith('point '):
+            current[-1][4].append(tuple(f32(float(part)) for part in line[6:].split(',')))
+    return characters, knockbacks
+
+
 def expected(slug, left, right, offset=(0.0, 0.0)):
     """Each ledge's shapes in order: left (points mirrored), then right, the
     moved ones moved by offset (the knockback ring's, in world space, not
     mirrored)."""
+    return place(shapes(slug), left, right, offset)
+
+
+def place(found, left, right, offset=(0.0, 0.0)):
+    """expected() for a list of shapes."""
     drawn = []
     for (x, y), outward in ((left, -1.0), (right, 1.0)):
-        for kind, width, count, color, points, moved in shapes(slug):
+        for kind, width, count, color, points, moved in found:
             sx, sy = (f32(f32(x) + offset[0]), f32(f32(y) + offset[1])) if moved else (f32(x), f32(y))
             drawn.append((kind, width, count,
                           [(f32(f32(dx * outward) + sx), f32(dy + sy), 0.0, color) for dx, dy in points]))
@@ -118,12 +144,16 @@ class Machine:
         self.w(R13 - 0x514C, COMMON)
         self.common(DECAY)
         self.allocations, self.gobjs, self.originals = {}, {}, {}
+        allocation = 0x81700000
         for i, slug in enumerate(slugs):
             hook, words = code(slug)
             assert hook == CODES[slug].hook
             self.originals[slug] = replaced(words)
             # Install like the code handler: branch in, and the final word back out.
-            allocation = 0x81700000 + i * 0x1000
+            # The All Characters code is about 15 KB; the rest under 4 KB.
+            if i:
+                allocation += (4 * len(previous) + 0xFFF) & ~0xFFF
+            previous = words
             end = allocation + 4 * (len(words) - 1)
             words[-1] = 0x48000000 | ((hook + 4 - end) & 0x3FFFFFC)
             self.cpu.mem_write(allocation, struct.pack(f">{len(words)}I", *words))
@@ -329,8 +359,8 @@ class DrawTests(unittest.TestCase):
     def test_every_legal_stage_draws_the_shapes_at_both_ledges(self):
         m = self.m
         for slug, character in CODES.items():
-            if character.knockback:
-                continue  # Only with knockback left: KnockbackTests.
+            if character.knockback or character.combined:
+                continue  # Only with knockback left: KnockbackTests. Every character: CombinedTests.
             m.players = {}
             m.add_player(1, character.kind)
             for stage, ((left_line, right_line), (x, y)) in STAGES.items():
@@ -494,6 +524,8 @@ class DrawTests(unittest.TestCase):
     def test_other_stages_and_render_passes_draw_nothing(self):
         m = self.m
         for slug, character in CODES.items():
+            if character.combined:
+                continue  # CombinedTests, with real characters.
             m.players = {}
             m.add_player(0, character.kind)
             for stage in (0, 1, 4, 22, 24, 33, 255):
@@ -728,6 +760,125 @@ class IsoTests(unittest.TestCase):
             self.assertAlmostEqual(rx, x, places=2)
             self.assertAlmostEqual(-lx, x, places=2)
             self.assertAlmostEqual(ry, y, places=2)
+
+
+class CombinedTests(unittest.TestCase):
+    """The All Characters code: every character's guide in one code, the same
+    shapes the separate codes draw, and Fox's and Falco's knockback rings."""
+    LEDGES = KnockbackTests.LEDGES
+    FALL, FIREFOX = KnockbackTests.FALL, KnockbackTests.FIREFOX
+    KINDS = {slug: kind for slug, _, kind, *_ in numbers.CHARACTERS}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = Machine(('all',))
+        cls.m.start_match('all')
+        cls.characters, cls.knockbacks = combined()
+
+    def setUp(self):
+        self.m.players, self.m.stage, self.m.ledges = {}, 32, self.LEDGES
+        self.m.common(DECAY)
+
+    def fighter(self, slot, kb, slug='fox', **kwargs):
+        KnockbackTests.fighter(self, slot, kb, slug, **kwargs)
+
+    def guide(self, slug):
+        return dict(self.characters)[self.KINDS[slug]]
+
+    def knockback(self, slug):
+        return next(shapes for kind, _, _, shapes in self.knockbacks if kind == self.KINDS[slug])
+
+    def drawn(self):
+        self.m.draw('all')
+        return self.m.drawn()
+
+    def assertDrawn(self, actual, wanted):
+        DrawTests.assertDrawn(self, actual, wanted)
+
+    def test_every_character_with_a_code_is_in_it_once(self):
+        self.assertEqual([kind for kind, _ in self.characters], [kind for _, _, kind, *_ in numbers.CHARACTERS])
+        self.assertEqual([(kind, first, last) for kind, first, last, _ in self.knockbacks],
+                         [(self.KINDS[slug], *numbers.UPB_STATES[slug]) for slug in ('fox', 'falco')])
+
+    def test_each_guide_is_the_separate_codes_together(self):
+        for slug, *_ in numbers.CHARACTERS:
+            with self.subTest(slug=slug):
+                regular = shapes(slug)
+                if f'{slug}-b0xx' not in CODES:
+                    wanted = regular  # A path: the dots and the X.
+                else:
+                    # The Landing Line under the rest, the ring, the B0XX dots, then the bar and the X.
+                    landing = shapes(f'{slug}-landing') if f'{slug}-landing' in CODES else []
+                    wanted = landing + regular[:-2] + shapes(f'{slug}-b0xx')[:-2] + regular[-2:]
+                self.assertEqual(self.guide(slug), wanted)
+
+    def test_each_character_in_the_match_draws_its_guide_at_both_ledges(self):
+        for slug, *_ in numbers.CHARACTERS:
+            with self.subTest(slug=slug):
+                self.m.players = {}
+                self.m.add_player(1, self.KINDS[slug])
+                self.assertDrawn(self.drawn(), place(self.guide(slug), *self.LEDGES))
+
+    def test_several_characters_draw_once_each_in_the_codes_order(self):
+        self.m.add_player(0, self.KINDS['marth'])
+        self.m.add_player(2, self.KINDS['fox'])
+        self.m.add_player(5, self.KINDS['fox'])  # A ditto: one guide.
+        self.assertDrawn(self.drawn(), place(self.guide('fox'), *self.LEDGES) + place(self.guide('marth'), *self.LEDGES))
+
+    def test_the_knockback_ring_is_the_add_ons_with_the_b0xx_dots_below_level(self):
+        for slug in 'fox', 'falco':
+            with self.subTest(slug=slug):
+                ring, kb = shapes(f'{slug}-knockback'), self.knockback(slug)
+                dots = (len(kb) - len(ring)) // 2
+                # Gray ring, gray dots, then the moved ring and dots.
+                self.assertEqual(kb[:6], ring[:6])
+                self.assertEqual(kb[6 + dots:12 + dots], ring[6:])
+                gray, moved = kb[6:6 + dots], kb[12 + dots:]
+                self.assertTrue(all(s[3] == numbers.GRAY and not s[5] for s in gray))
+                self.assertTrue(all(s[5] for s in moved))
+                self.assertEqual([s[4] for s in gray], [s[4] for s in moved])
+                # The dots are the B0XX code's at or below the X.
+                below = {(point, s[3]) for s in shapes(f'{slug}-b0xx')[:-2] for point in s[4] if point[1] <= -13}
+                self.assertEqual({(point, s[3]) for s in moved for point in s[4]}, below)
+                self.assertTrue(below)
+
+    def test_knockback_left_draws_the_ring_moved_over_the_guide(self):
+        self.fighter(0, (0, -1))
+        self.assertDrawn(self.drawn(), place(self.guide('fox'), *self.LEDGES) +
+                         place(self.knockback('fox'), *self.LEDGES, (0.0, carry(1))))
+
+    def test_each_fighter_with_knockback_gets_its_own_ring(self):
+        self.fighter(0, (0, -1))
+        self.fighter(2, (.6, -.8))
+        self.fighter(3, (0, -2), 'falco')
+        self.fighter(4, (0, 0))
+        lift = carry(1)
+        self.assertDrawn(self.drawn(), place(self.guide('fox'), *self.LEDGES) + place(self.guide('falco'), *self.LEDGES) +
+                         place(self.knockback('fox'), *self.LEDGES, (0.0, lift)) +
+                         place(self.knockback('fox'), *self.LEDGES, (-.6 * lift, .8 * lift)) +
+                         place(self.knockback('falco'), *self.LEDGES, (0.0, carry(2))))
+
+    def test_no_knockback_ring_once_the_up_b_starts(self):
+        self.fighter(0, (0, -1), state=self.FIREFOX)
+        self.assertDrawn(self.drawn(), place(self.guide('fox'), *self.LEDGES))
+
+    def test_nothing_for_characters_without_a_guide_other_stages_or_passes(self):
+        self.m.add_player(0, 14)  # Yoshi
+        self.m.add_player(1, 3)  # Donkey Kong
+        self.assertEqual(self.drawn(), [])
+        self.m.players = {}
+        self.m.add_player(0, self.KINDS['fox'])
+        for stage in (0, 1, 4, 22, 24, 33, 255):
+            with self.subTest(stage=stage):
+                self.m.stage = stage
+                self.m.draw('all')
+                self.assertEqual(self.m.fifo, [])
+                self.assertEqual(self.m.named('Stage_GetLeftOfLineCoordinates'), [])
+        self.m.stage = 32
+        for pass_number in (0, 1, 3):
+            with self.subTest(pass_number=pass_number):
+                self.m.draw('all', pass_number)
+                self.assertEqual(self.m.calls, [])
 
 
 if __name__ == "__main__":

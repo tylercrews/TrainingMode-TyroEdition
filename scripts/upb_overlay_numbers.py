@@ -133,15 +133,23 @@ KNOCKBACK_HOOKS = {
 # Their up-Bs' action states, first and last: UpB_Info in src/upb_guides.h.
 # Once the up-B has started, where it starts is set, so no knockback ring.
 UPB_STATES = {'fox': (353, 359), 'falco': (353, 359)}
-# Every code: key names its text file, and b0xx, landing or knockback says which kind it is.
-Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing knockback', defaults=(False,))
+# The All Characters code's hook: StartMelee's second instruction, in its
+# prologue, which stores the caller's link register. Nothing is live in a float
+# register or a compare there. The Hitbox Trails codes hook the first
+# instruction and run StartMelee from this one, so this one still runs with them.
+ALL_HOOK = (0x8016E734, 'stw r0, 4(r1)')
+# Every code: key names its text file, and b0xx, landing, knockback or combined
+# says which kind it is. The combined one is every character's in one code.
+Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing knockback combined',
+                  defaults=(False, False))
 CODES = [Code(c[0], *c, False, False) for c in CHARACTERS] + [
     Code(f'{slug}-b0xx', slug, name, kind, dat, *B0XX_HOOKS[slug], ecb, True, False)
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in B0XX_HOOKS] + [
     Code(f'{slug}-landing', slug, name, kind, dat, *LANDING_HOOKS[slug], ecb, False, True)
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS] + [
     Code(f'{slug}-knockback', slug, name, kind, dat, *KNOCKBACK_HOOKS[slug], ecb, False, False, True)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in KNOCKBACK_HOOKS]
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in KNOCKBACK_HOOKS] + [
+    Code('all', 'all', 'All Characters', -1, None, *ALL_HOOK, 0.0, False, False, False, True)]
 
 # Aimed up-Bs. Fox and Falco: travel speed 0x74 for 0x68 frames, slowing by
 # 0x78 a frame from frame 0x70. The rest: (frames, speed per tilt, base
@@ -518,12 +526,94 @@ def shapes(slug, n, b0xx=False, landing=False, knockback=False):
     return drawn
 
 
+def combined_shapes(slug, n):
+    """A character's whole guide in the All Characters code: for an aimed up-B,
+    Fox's and Falco's Landing Line under the rest, the ring, the B0XX dots over
+    it, then the bar and the X; otherwise the path starts and the X."""
+    regular = shapes(slug, n)
+    if 'rings' not in n:
+        return regular
+    landing = landing_shapes(n) if 'landing' in n else []
+    return landing + regular[:-2] + aimed_shapes(slug, n, True) + regular[-2:]
+
+
+def combined_knockback_shapes(slug, n):
+    """(GX shape, width, color, points, comment, moved): the All Characters
+    code's knockback ring, as knockback_shapes, with the B0XX dots in the lower
+    half grayed and moved along with the ring."""
+    lower = aimed_shapes(slug, n, False, 'below') + aimed_shapes(slug, n, True, 'below')
+    return ([(shape, width, GRAY, points, f'grayed out: {comment}', False)
+             for shape, width, _, points, comment in lower] +
+            [(shape, width, color, points, f'knockback ring: {comment}', True)
+             for shape, width, color, points, comment in lower])
+
+
+def shape_lines(drawn):
+    """The asm for a list of shapes, with or without a moved flag."""
+    lines = []
+    for shape, width, color, points, comment, *moved in drawn:
+        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}' + (', 1' if moved and moved[0] else '')
+                     + f'    # {comment}')
+        lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
+    return lines
+
+
+def combined_asm(code, all_numbers):
+    """The All Characters code: every character's guide and Fox's and Falco's
+    knockback rings, as lists the shared drawing walks (up-b-overlay.inc)."""
+    lines = [
+        f'    # To be inserted at {code.hook:08x}',
+        f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
+        "    # On a legal stage, draws the Up-B Sweetspot event's guide at both ledges",
+        '    # for every character in the match: the regular codes, the B0XX dots and',
+        "    # Fox's and Falco's Landing Line in one, then for each Fox and Falco with",
+        "    # knockback left, the Knockback Ring. Use it instead of the separate codes.",
+        '    # Written by scripts/upb_overlay_numbers.py from the ISO; the drawing is',
+        '    # shared in up-b-overlay.inc.',
+        '',
+        '    .set FIGHTER_KIND, -1',
+        '    .set COMBINED, 1',
+        '',
+        '    # Points are (out from the right ledge, up from it); the left ledge',
+        '    # mirrors them. Each character: its kind, then its shapes.',
+        '    .macro character_data',
+    ]
+    for slug, name, kind, *_ in CHARACTERS:
+        lines.append(f'    character {kind}    # {name}')
+        lines += shape_lines(combined_shapes(slug, all_numbers[slug]))
+        lines.append('    end_shapes')
+    lines += ['    end_characters', '',
+              "    # Knockback rings: kind, the up-B's first and last action states, then",
+              '    # the lower half of the ring and dots, grayed and then moved.']
+    for slug, name, kind, *_ in CHARACTERS:
+        if slug in KNOCKBACK_HOOKS:
+            first, last = UPB_STATES[slug]
+            lines.append(f'    knockback_of {kind}, {first}, {last}    # {name}')
+            lines += shape_lines(combined_knockback_shapes(slug, all_numbers[slug]))
+            lines.append('    end_shapes')
+    lines += [
+        '    end_characters',
+        '    .endm',
+        '',
+        '    .macro original_instruction',
+        f'    {code.original}',
+        '    .endm',
+        '',
+        '    .include "up-b-overlay.inc"',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
 def title(code):
+    if code.combined:
+        return 'Up-B Overlay All Characters'
     return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing
                                           else ' Knockback Ring' if code.knockback else '')
 
 
 def asm(code, n):
+    if code.combined:
+        return combined_asm(code, n)
     tx, ty = n['target']
     what = ("Sweetspot event's B0XX Angles at both ledges. Written by" if code.b0xx else
             "Sweetspot event's Landing Line at both ledges. Written by" if code.landing else
@@ -575,12 +665,8 @@ def asm(code, n):
         ]
         if 'rings' in n:
             lines.append(f'    # Snap: the top of the box, {snap_h / 2:g} above that.')
-    drawn = (knockback_shapes(code.slug, n) if code.knockback else
-             [(*shape, False) for shape in shapes(code.slug, n, code.b0xx, code.landing)])
-    for shape, width, color, points, comment, moved in drawn:
-        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}' + (', 1' if moved else '')
-                     + f'    # {comment}')
-        lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
+    lines += shape_lines(knockback_shapes(code.slug, n) if code.knockback else
+                         shapes(code.slug, n, code.b0xx, code.landing))
     lines += [
         '    .long 0                          # end',
         '    .endm',
@@ -599,6 +685,10 @@ def asm_path(code):
 
 
 def code_numbers(iso, code, stick_numbers):
+    """The code's numbers, or for the All Characters code, each character's by slug."""
+    if code.combined:
+        return {slug: numbers(slug, read_file(iso, dat), ecb, stick_numbers)
+                for slug, _, _, dat, _, _, ecb in CHARACTERS}
     return numbers(code.slug, read_file(iso, code.dat), code.ecb, stick_numbers)
 
 
@@ -611,6 +701,13 @@ def main():
             *stick_numbers['least'], *stick_numbers['gaps']))
         for code in CODES:
             n = code_numbers(iso, code, stick_numbers)
+            if code.combined:
+                print(f'{code.key}: hook {code.hook:08X}; {len(n)} characters, B0XX dots, '
+                      f'{len(LANDING_HOOKS)} Landing Lines and {len(KNOCKBACK_HOOKS)} Knockback Rings')
+                if '--write' in sys.argv:
+                    with open(asm_path(code), 'wb') as f:
+                        f.write(asm(code, n).encode('utf-8'))
+                continue
             tx, ty = n['target']
             if code.b0xx:
                 sweep = UNDER_STAGE_SWEEP if code.slug in UNDER_STAGE else 180

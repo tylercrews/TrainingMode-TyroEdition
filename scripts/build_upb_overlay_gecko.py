@@ -1,5 +1,6 @@
 """Build the Up-B Overlay Gecko codes, one per character, plus a B0XX one for
-each aimed up-B and Landing Line and Knockback Ring add-ons for Fox and Falco.
+each aimed up-B, Landing Line and Knockback Ring add-ons for Fox and Falco, and
+the All Characters code with all of them in one.
 
 Assembles slippi-gecko-codes/up-b-overlay with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
@@ -24,6 +25,8 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 
 def description(code):
+    if code.combined:
+        return "Every character's up-B guides in one: rings, B0XX dots, Fox/Falco Landing Line and Knockback Ring."
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.knockback:
@@ -53,7 +56,9 @@ def main():
         address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
         code = by_hook[address]
         filename = f'{code.key}-up-b-overlay.txt'
-        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + NOTE]
+        note = ('Legal stages, for each character in the match. Visual only. Use instead of the separate Up-B codes.'
+                if code.combined else NOTE)
+        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
         with open(FOLDER / filename, 'wb') as f:
             f.write(('\n'.join(lines) + '\n').encode('utf-8'))
