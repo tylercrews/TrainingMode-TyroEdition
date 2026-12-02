@@ -306,9 +306,9 @@ typedef struct UpBColors {
 static const UpBColors UpB_Colors = {
     { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, { 0xff, 0x00, 0x00, 0xff },
 };
-// The ring grayed out while the knockback ring shows where it really is
-// (UpB_DrawRings), gap lines and ticks included. The Knockback Ring Gecko codes
-// draw the same gray over the regular codes' ring.
+// The ring's lower half grayed out while the knockback ring shows where it
+// really is (UpB_DrawRings), gap lines and ticks included. The Knockback Ring
+// Gecko codes draw the same gray over the regular codes' ring.
 static const UpBColors UpB_Grayed = {
     { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff },
 };
@@ -421,15 +421,24 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
  * stop GAP_LINE_STOP short of the center. */
 #define GAP_LINES_MAX 6
 
+/* Which part of the ring DrawAimedRing draws: all of it, the half above level
+ * (the quarter around the snap, its gap lines and the mark straight above),
+ * or the rest. Only the rest moves with knockback (UpB_DrawRings). */
+enum ring_half { RING_ALL, RING_ABOVE, RING_BELOW };
+
+static inline bool InHalf(int half, float angle) {
+    return half == RING_ALL || (half == RING_ABOVE) == (angle > 0);
+}
+
 static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
-                                bool on_top, float outward, GXColor color) {
+                                bool on_top, float outward, GXColor color, int half) {
     float bottom = 90 - sweep, angles[GAP_LINES_MAX];
     int count = 0;
     for (int straight = 90; straight >= bottom; straight -= 90) {
         float gap = straight ? stick->gap_upright : stick->gap_level;
         for (int side = 1; side >= -1; side -= 2) {
             float edge = straight + side * gap;
-            if (edge <= 90 && edge >= bottom && count < GAP_LINES_MAX)
+            if (edge <= 90 && edge >= bottom && InHalf(half, edge) && count < GAP_LINES_MAX)
                 angles[count++] = edge;
         }
     }
@@ -453,31 +462,35 @@ static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, floa
  * inside follows the least tilt that aims each way, and their marks run
  * between the two, with a bit of each at its ends.
  * Above the X the up-B comes down, and grabs at the snap on its way to the X,
- * so the quarter above it, and the mark straight above, go around the snap. */
+ * so the quarter above it, and the mark straight above, go around the snap.
+ * half picks the part to draw (enum ring_half). */
 static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float sweep, bool on_top,
-                                 float outward, const UpBColors *colors) {
+                                 float outward, const UpBColors *colors, int half) {
     Stick stick = GetStick();
     bool spacie = IsSpacie(ft);
     float bottom = 90 - sweep, from, to;
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
-        DrawGapLines(&stick, target, snap, sweep, travel, on_top, outward, colors->gap);
+        DrawGapLines(&stick, target, snap, sweep, travel, on_top, outward, colors->gap, half);
     for (int full = spacie; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 90; top > bottom; top -= 90)
-            if (Quarter(&stick, top, bottom, &from, &to))
+            if (InHalf(half, top) && Quarter(&stick, top, bottom, &from, &to))
                 DrawRingArc(ft, &stick, top == 90 ? snap : target, from, to, travel, !full, color, on_top, outward);
         for (int straight = 90; straight >= bottom; straight -= 90)
-            DrawRingArc(ft, &stick, straight == 90 ? snap : target, straight + STRAIGHT_ARC,
-                        straight - STRAIGHT_ARC, full ? travel : least, false, color, on_top, outward);
+            if (InHalf(half, straight))
+                DrawRingArc(ft, &stick, straight == 90 ? snap : target, straight + STRAIGHT_ARC,
+                            straight - STRAIGHT_ARC, full ? travel : least, false, color, on_top, outward);
     }
     float inner = spacie ? travel - LEVEL_TICK : least;
     float outer = spacie ? travel + LEVEL_TICK : travel;
     int marks = 0;
     for (int straight = 90; straight >= bottom; straight -= 90)
-        marks++;
+        marks += InHalf(half, straight);
     event_vars->GFX_Start(marks * 2, (GFX_Params) { .shape = GX_LINES, .size = 12, .no_depth = on_top });
     for (int straight = 90; straight >= bottom; straight -= 90) {
+        if (!InHalf(half, straight))
+            continue;
         float a = straight * M_1DEGREE, x = outward * cos(a), y = sin(a);
         Vec2 center = straight == 90 ? snap : target;
         GFX_AddVtx(center.X + x * inner, center.Y + y * inner, 0, colors->mark);
@@ -512,23 +525,29 @@ static inline bool UpB_KnockbackRingCarry(FighterData *ft, const UpBInfo *info, 
     return UpB_CarryShows(*carry);
 }
 
-/* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the ring grayed
- * out with the knockback ring over it in the guide's colors, gap lines and
- * ticks included: from where the ring stands, the up-B comes up short of it
- * (or past it), so the moved one is what to up-B from. Both draw over the
- * stage, since only Fox and Falco get the knockback ring. */
+/* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the half from
+ * level down grayed out with the knockback ring's over it in the guide's
+ * colors, gap lines and ticks included: from where the ring stands, the up-B
+ * comes up short of it (or past it), so the moved one is what to up-B from.
+ * The half above level, where the up-B comes down onto the ledge, stays put:
+ * coming down onto the ledge isn't something you go for with knockback left.
+ * (By the game's code it would move too: the carry lands during the charge,
+ * whichever way you aim. See "Knockback" in notes/UPB-SWEETSPOT-RESEARCH.md.)
+ * All of it draws over the stage, since only Fox and Falco get the knockback
+ * ring. */
 static inline void UpB_DrawRings(FighterData *ft, Vec2 target, Vec2 snap, float outward, const UpBColors *colors,
                                  const Vec2 *carry) {
     float sweep = UpB_Sweep(ft);
     bool on_top = IsSpacie(ft);
     if (!carry) {
-        DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors);
+        DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_ALL);
         return;
     }
-    DrawAimedRing(ft, target, snap, sweep, on_top, outward, &UpB_Grayed);
+    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_ABOVE);
+    DrawAimedRing(ft, target, snap, sweep, on_top, outward, &UpB_Grayed, RING_BELOW);
     target = (Vec2) { target.X - carry->X, target.Y - carry->Y };
     snap = (Vec2) { snap.X - carry->X, snap.Y - carry->Y };
-    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors);
+    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_BELOW);
 }
 
 // The bar over the X, where coming down snaps to the ledge.
@@ -561,9 +580,9 @@ static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 tar
 /* The whole guide at one ledge, as the Slippi Up-B Overlay codes draw it: the
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
- * With knockback left, Fox's and Falco's ring is grayed out under the
- * knockback ring (UpB_DrawRings), as the regular codes' ring is under their
- * Knockback Ring add-ons'.
+ * With knockback left, the lower half of Fox's and Falco's ring is grayed out
+ * under the knockback ring's (UpB_DrawRings), as the regular codes' is under
+ * their Knockback Ring add-ons'.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);

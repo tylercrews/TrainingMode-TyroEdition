@@ -354,8 +354,8 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeKnockback,
         .desc = {"Leave the platform with this much knockback left,",
                  "as if hitstun just ended. It carries Fox and Falco",
-                 "on through the up-B, so their ring moves (100: 9",
-                 "units, 200: 37) and the old one turns gray."},
+                 "on through the up-B: their ring's lower half moves",
+                 "(100: 9 units, 200: 37), the old one turns gray."},
     },
     {
         .kind = OPTKIND_STRING,

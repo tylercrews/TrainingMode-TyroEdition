@@ -598,11 +598,24 @@ class UpBLineTests(unittest.TestCase):
         self.m.call('TestUpBKnockback', x, y)
         return ring
 
+    @staticmethod
+    def halves(ring):
+        """ring() split into the half above level (the gap edges at 73 and 17
+        degrees, the quarter around the snap, its bit and the tick straight
+        above) and the rest, each as (gap lines, ring, ticks)."""
+        red, blue, ticks = ring[:10], ring[10:63], ring[63:]
+        return (red[:4], blue[:16] + blue[44:47], ticks[:2]), (red[4:], blue[16:44] + blue[47:], ticks[2:])
+
     def assert_moved(self, ring, dx, dy):
-        """The ring grayed out where it was, gap lines and ticks included, and
-        drawn again, moved, in its colors."""
-        self.assert_at(self.drawn(GRAY), ring)
-        self.assert_at(self.ring(), [(x + dx, y + dy) for x, y in ring])
+        """The half above level where it was, in its colors; the rest grayed
+        out where it was, gap lines and ticks included, and drawn again, moved,
+        in its colors."""
+        (red_up, blue_up, ticks_up), (red_low, blue_low, ticks_low) = self.halves(ring)
+        move = lambda points: [(x + dx, y + dy) for x, y in points]
+        self.assert_at(self.drawn(GRAY), red_low + blue_low + ticks_low)
+        self.assert_at(self.drawn(RED), red_up + move(red_low))
+        self.assert_at(self.drawn(BLUE), blue_up + move(blue_low))
+        self.assert_at(self.drawn(WHITE)[4:10], ticks_up + move(ticks_low))
 
     def test_knockback_left_draws_foxs_ring_again_moved_back_against_its_carry(self):
         ring = self.knocked(0, -1000)  # Knocked straight down at 1 a frame: 9.3 more.
@@ -610,7 +623,8 @@ class UpBLineTests(unittest.TestCase):
         self.assertAlmostEqual(lift, 9.31, 2)
         self.assertEqual(len(ring), GAP_LINES + 53 + 6)
         self.assert_moved(ring, 0, lift)
-        self.assertEqual(self.on_top(), 2 * (GAP_LINES + 53 + 6))  # Both over the stage.
+        # The ring, and its lower half again: 3 gap lines, 2 stretches, 2 bits and 2 ticks.
+        self.assertEqual(self.on_top(), GAP_LINES + 53 + 6 + 6 + 28 + 6 + 4)  # All over the stage.
 
     def test_it_moves_back_along_the_knockbacks_own_angle(self):
         ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.

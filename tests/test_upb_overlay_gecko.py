@@ -526,9 +526,10 @@ def carry(speed, decays=0, decay=DECAY):
 
 class KnockbackTests(unittest.TestCase):
     """The Knockback Ring codes: each Fox (or Falco) with knockback left gets
-    the regular code's ring, gap lines and ticks in gray right over it, then
-    the same again in their colors, moved back against how far the knockback
-    will still carry them, as Up-B Sweetspot's UpB_DrawRings does."""
+    the lower half of the regular code's ring (level and below), gap lines and
+    ticks included, in gray right over it, then the same again in their colors,
+    moved back against how far the knockback will still carry them, as Up-B
+    Sweetspot's UpB_DrawRings does. The half above level stays as it is."""
     FALL, DAMAGE_FLY_N, FIREFOX = 29, 88, 354
     LEDGES = ((-85.5657, 0.0), (85.5657, 0.0))
 
@@ -570,9 +571,10 @@ class KnockbackTests(unittest.TestCase):
     def assertMoved(self, actual, wanted):
         DrawTests.assertDrawn(self, actual, wanted)
 
-    # The regular code's ring at one ledge: the gap lines, the ring's 3
-    # stretches, its 3 bits through the ticks, and the ticks.
-    RING = [(0xA8, 8, 10), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)]
+    # The lower half of the regular code's ring at one ledge: 3 gap lines, the
+    # ring's 2 stretches from level down, its 2 bits through the ticks there,
+    # and those 2 ticks.
+    LOWER = [(0xA8, 8, 6), (0xB0, 10, 16), (0xB0, 10, 12), (0xB0, 10, 3), (0xB0, 10, 3), (0xA8, 12, 4)]
 
     def test_knocked_straight_down_the_ring_is_higher_by_the_carry(self):
         for slug, kind in ('fox-knockback', 'fox'), ('falco-knockback', 'falco'):
@@ -582,21 +584,26 @@ class KnockbackTests(unittest.TestCase):
                 batches = self.drawn(slug)
                 self.assertAlmostEqual(carry(1), 9.31, 2)
                 self.assertMoved(batches, self.moved(slug, (0, -1), carry(1)))
-                # Each ledge: the ring in gray, then the moved ring, at both ledges.
-                self.assertEqual([batch[:3] for batch in batches], self.RING * 4)
-                gray = batches[:8] + batches[16:24]
+                # Each ledge: the lower half in gray, then moved, at both ledges.
+                self.assertEqual([batch[:3] for batch in batches], self.LOWER * 4)
+                gray = batches[:6] + batches[12:18]
                 self.assertTrue(all(v[3] == numbers.GRAY for batch in gray for v in batch[3]))
-                self.assertEqual({v[3] for batch in batches[8:16] for v in batch[3]},
+                self.assertEqual({v[3] for batch in batches[6:12] for v in batch[3]},
                                  {numbers.RED, numbers.BLUE, numbers.WHITE})
 
-    def test_its_the_regular_codes_ring_grayed_then_moved(self):
+    def test_its_the_regular_codes_lower_half_grayed_then_moved(self):
         self.fighter(0, (0, -1))
-        # The regular code's shapes at each ledge, less the bar and the X.
+        # The regular code's shapes at each ledge: gap lines, 3 stretches, 3
+        # bits, ticks, bar and X. The lower half is the last 3 gap lines, the
+        # last 2 stretches and bits, and the last 2 ticks.
         regular = expected('fox', *self.LEDGES)
-        rings = [regular[:8], regular[10:18]]
+        rings = []
+        for gaps, *arcs_bits, ticks, _, _ in (regular[:10], regular[10:]):
+            lower = arcs_bits[1:3] + arcs_bits[4:6]
+            rings.append([(*gaps[:2], 6, gaps[3][4:])] + lower + [(*ticks[:2], 4, ticks[3][2:])])
         drawn, lift = self.drawn(), carry(1)
         for ledge, ring in enumerate(rings):
-            gray, moved = drawn[16 * ledge:16 * ledge + 8], drawn[16 * ledge + 8:16 * ledge + 16]
+            gray, moved = drawn[12 * ledge:12 * ledge + 6], drawn[12 * ledge + 6:12 * ledge + 12]
             for (grays, moves), want in zip(zip(gray, moved), ring):
                 self.assertEqual((grays[:3], moves[:3]), (want[:3], want[:3]))
                 # The gray lands exactly on the regular code's points.

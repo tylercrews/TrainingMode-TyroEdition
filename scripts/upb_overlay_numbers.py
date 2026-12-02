@@ -309,11 +309,18 @@ def arc_points(target, radius, start, end, steps):
     return points
 
 
-def b0xx_spots(distance, threshold, spacie, least, sweep, target=(0, 0), snap=(0, 0)):
+def in_half(half, up):
+    """Whether a part of the ring belongs to half: None for all of it, 'above'
+    for the half above level (around the snap), 'below' for the rest. up is its
+    ring angle, or for a B0XX dot, how far up from its center it is."""
+    return half is None or (half == 'above') == (up > 0)
+
+
+def b0xx_spots(distance, threshold, spacie, least, sweep, target=(0, 0), snap=(0, 0), half=None):
     """[(out, up, color)]: where up-B with each B0XX stick ends at the target,
     or coming down, at the snap, by the move's own rule, within the ring's
     sweep. Plain sticks are white, Mod X and Mod Y with B blue, and without B
-    dim, each left out where an earlier one already is."""
+    dim, each left out where an earlier one already is. half: in_half's."""
     spots = []
     for sticks, color in ((B0XX_PLAIN, WHITE), (B0XX_MOD_B, BLUE), (B0XX_MOD, DIM_BLUE)):
         for bx, by in sticks:
@@ -329,6 +336,8 @@ def b0xx_spots(distance, threshold, spacie, least, sweep, target=(0, 0), snap=(0
                     out, up = x / length, -y / length
                     angle = math.degrees(math.atan2(up, out))
                     if angle > 90.5 or angle < 89.5 - sweep:
+                        continue
+                    if not in_half(half, up):
                         continue
                     d = distance(tilt)
                     center = snap if up > 0 else target
@@ -366,18 +375,19 @@ def numbers(slug, dat, ecb, stick_numbers):
     return result
 
 
-def aimed_shapes(slug, n, b0xx):
+def aimed_shapes(slug, n, b0xx, half=None):
     """The ring stretches, their least-tilt edges and the straight marks, or
     the B0XX dots. Above the X, where the up-B comes down and grabs at the
     snap, they go around the snap: the quarter from straight above out to level,
-    and the mark straight above."""
+    and the mark straight above. half picks a part, as RING_ABOVE and RING_BELOW
+    do in the event (in_half)."""
     target, distance, threshold = n['target'], n['distance'], n['threshold']
     snap = n.get('snap', target)
     spacie, least = slug in SPACIES, n['stick']['least']
     sweep = UNDER_STAGE_SWEEP if slug in UNDER_STAGE else 180
     drawn = []
     if b0xx:
-        spots = b0xx_spots(distance, threshold, spacie, least, sweep, target, snap)
+        spots = b0xx_spots(distance, threshold, spacie, least, sweep, target, snap, half)
         for color, what in ((DIM_BLUE, 'Mod X or Mod Y without B'),
                             (BLUE, 'Mod X or Mod Y, B held or not' if spacie else 'Mod X or Mod Y, with B'),
                             (WHITE, 'no modifier')):
@@ -386,16 +396,19 @@ def aimed_shapes(slug, n, b0xx):
                 drawn.append(('GX_POINTS', B0XX_DOT_SIZE, color, points, f'B0XX: {what}'))
         return drawn
     full = distance(1)
-    arcs = ring_arcs(sweep, n['stick']['gaps'])
+    arcs = [(start, end) for start, end in ring_arcs(sweep, n['stick']['gaps']) if in_half(half, start)]
+    marks = [angle for angle in straights(sweep) if in_half(half, angle)]
     arc_center = lambda start: snap if start > 0 else target    # The quarter above the X is all above 0.
     mark_center = lambda angle: snap if angle == 90 else target
     bit_steps = int(2 * STRAIGHT_ARC / ARC_STEP) + 1   # as the event steps any stretch of ring
     if spacie:
         points = []
         for angle in gap_angles(sweep, n['stick']['gaps']):
+            if not in_half(half, angle):
+                continue
             (cx, cy), c, s = arc_center(angle), math.cos(math.radians(angle)), math.sin(math.radians(angle))
             points += [(cx + c * full, cy + s * full), (cx + c * GAP_LINE_STOP, cy + s * GAP_LINE_STOP)]
-        drawn.append(('GX_LINES', GAP_WIDTH, RED, points, "the gaps: no stick aims at the X from here"))
+        drawn.append(('GX_LINES', GAP_WIDTH, RED, points, "the gaps' edges: no stick aims at the X from between them"))
     if not spacie:
         for start, end in arcs:
             steps = 2 * (int((start - end) / ARC_STEP) + 1)
@@ -403,7 +416,7 @@ def aimed_shapes(slug, n, b0xx):
                                 start, end, steps)
             drawn.append(('GX_LINESTRIP', ARC_WIDTH, DIM_BLUE, points,
                           f'least tilt that aims, {start:.2f} to {end:.2f} degrees'))
-        for angle in straights(sweep):
+        for angle in marks:
             points = arc_points(mark_center(angle), lambda _: distance(threshold), angle + STRAIGHT_ARC,
                                 angle - STRAIGHT_ARC, bit_steps)
             drawn.append(('GX_LINESTRIP', ARC_WIDTH, DIM_BLUE, points, f'least tilt through the {angle} degree mark'))
@@ -412,12 +425,12 @@ def aimed_shapes(slug, n, b0xx):
         drawn.append(('GX_LINESTRIP', ARC_WIDTH, BLUE, points,
                       f'ring at the full travel {full:.2f}, {start:.2f} to {end:.2f} degrees'
                       + (', around the snap' if start > 0 else '')))
-    for angle in straights(sweep):
+    for angle in marks:
         points = arc_points(mark_center(angle), lambda _: full, angle + STRAIGHT_ARC, angle - STRAIGHT_ARC, bit_steps)
         drawn.append(('GX_LINESTRIP', ARC_WIDTH, BLUE, points, f'ring through the {angle} degree mark'))
     inner, outer = (full - LEVEL_TICK, full + LEVEL_TICK) if spacie else (distance(threshold), full)
     points = []
-    for angle in straights(sweep):
+    for angle in marks:
         (cx, cy), c, s = mark_center(angle), math.cos(math.radians(angle)), math.sin(math.radians(angle))
         points += [(cx + c * inner, cy + s * inner), (cx + c * outer, cy + s * outer)]
     drawn.append(('GX_LINES', LINE_WIDTH, WHITE, points, 'straight across, up and down: hold straight here'))
@@ -463,10 +476,11 @@ def landing_shapes(n):
 
 def knockback_shapes(slug, n):
     """(GX shape, width, color, points, comment, moved), as UpB_DrawRings draws
-    them with knockback left: the ring, gap lines and ticks in gray where the
-    regular code draws them, covering its ring, then all of it again in its
-    colors, which the code moves back against each fighter's knockback."""
-    ring = aimed_shapes(slug, n, False)
+    them with knockback left: the ring's lower half (level and below), gap lines
+    and ticks included, in gray where the regular code draws it, covering its
+    ring, then again in its colors, which the code moves back against each
+    fighter's knockback. The half above level stays as the regular code draws it."""
+    ring = aimed_shapes(slug, n, False, 'below')
     return ([(shape, width, GRAY, points, f'grayed out: {comment}', False)
              for shape, width, _, points, comment in ring] +
             [(shape, width, color, points, f'knockback ring: {comment}', True)

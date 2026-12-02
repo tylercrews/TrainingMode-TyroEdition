@@ -13,7 +13,7 @@
     # Target: the ledge mid-grab-box, 6.50 out (ECB front 2.00 + snap
     # 11, halved) and 13 down.
     # Snap: the top of the box, 4.5 above that.
-    shape GX_LINES, 8, 10, 0xFF0000FF    # the gaps: no stick aims at the X from here
+    shape GX_LINES, 8, 10, 0xFF0000FF    # the gaps' edges: no stick aims at the X from between them
     point 30.1071, 69.5061
     point 8.8173, -0.8430
     point 84.5061, 15.1071

@@ -18,34 +18,13 @@
     # Target: the ledge mid-grab-box, 6.65 out (ECB front 2.30 + snap
     # 11, halved) and 13 down.
     # Snap: the top of the box, 4.5 above that.
-    shape GX_LINES, 8, 10, 0x787878FF    # grayed out: the gaps: no stick aims at the X from here
-    point 24.0584, 49.0235
-    point 8.9673, -0.8430
-    point 64.1735, 8.9084
-    point 14.3070, -6.1827
+    shape GX_LINES, 8, 6, 0x787878FF    # grayed out: the gaps' edges: no stick aims at the X from between them
     point 64.1735, -30.4084
     point 14.3070, -15.3173
     point 24.0584, -70.5235
     point 8.9673, -20.6570
     point -10.7584, -70.5235
     point 4.3327, -20.6570
-    shape GX_LINESTRIP, 10, 16, 0x787878FF    # grayed out: ring at the full travel 60.10, 73.16 to 16.84 degrees, around the snap
-    point 24.0584, 49.0235
-    point 27.7883, 47.7599
-    point 31.4274, 46.2548
-    point 34.9601, 44.5146
-    point 38.3713, 42.5467
-    point 41.6462, 40.3597
-    point 44.7709, 37.9629
-    point 47.7320, 35.3666
-    point 50.5166, 32.5820
-    point 53.1129, 29.6209
-    point 55.5097, 26.4962
-    point 57.6967, 23.2213
-    point 59.6646, 19.8101
-    point 61.4048, 16.2774
-    point 62.9099, 12.6383
-    point 64.1735, 8.9084
     shape GX_LINESTRIP, 10, 16, 0x787878FF    # grayed out: ring at the full travel 60.10, -16.84 to -73.16 degrees
     point 64.1735, -30.4084
     point 62.9099, -34.1383
@@ -76,10 +55,6 @@
     point -40.8076, -49.8753
     point -43.2198, -46.5412
     point -45.3981, -43.0500
-    shape GX_LINESTRIP, 10, 3, 0x787878FF    # grayed out: ring through the 90 degree mark
-    point 4.5525, 51.5634
-    point 6.6500, 51.6000
-    point 8.7475, 51.5634
     shape GX_LINESTRIP, 10, 3, 0x787878FF    # grayed out: ring through the 0 degree mark
     point 66.7134, -10.9025
     point 66.7500, -13.0000
@@ -88,41 +63,18 @@
     point 8.7475, -73.0634
     point 6.6500, -73.1000
     point 4.5525, -73.0634
-    shape GX_LINES, 12, 6, 0x787878FF    # grayed out: straight across, up and down: hold straight here
-    point 6.6500, 45.6000
-    point 6.6500, 57.6000
+    shape GX_LINES, 12, 4, 0x787878FF    # grayed out: straight across, up and down: hold straight here
     point 60.7500, -13.0000
     point 72.7500, -13.0000
     point 6.6500, -67.1000
     point 6.6500, -79.1000
-    shape GX_LINES, 8, 10, 0xFF0000FF, 1    # knockback ring: the gaps: no stick aims at the X from here
-    point 24.0584, 49.0235
-    point 8.9673, -0.8430
-    point 64.1735, 8.9084
-    point 14.3070, -6.1827
+    shape GX_LINES, 8, 6, 0xFF0000FF, 1    # knockback ring: the gaps' edges: no stick aims at the X from between them
     point 64.1735, -30.4084
     point 14.3070, -15.3173
     point 24.0584, -70.5235
     point 8.9673, -20.6570
     point -10.7584, -70.5235
     point 4.3327, -20.6570
-    shape GX_LINESTRIP, 10, 16, 0x30C8FFFF, 1    # knockback ring: ring at the full travel 60.10, 73.16 to 16.84 degrees, around the snap
-    point 24.0584, 49.0235
-    point 27.7883, 47.7599
-    point 31.4274, 46.2548
-    point 34.9601, 44.5146
-    point 38.3713, 42.5467
-    point 41.6462, 40.3597
-    point 44.7709, 37.9629
-    point 47.7320, 35.3666
-    point 50.5166, 32.5820
-    point 53.1129, 29.6209
-    point 55.5097, 26.4962
-    point 57.6967, 23.2213
-    point 59.6646, 19.8101
-    point 61.4048, 16.2774
-    point 62.9099, 12.6383
-    point 64.1735, 8.9084
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF, 1    # knockback ring: ring at the full travel 60.10, -16.84 to -73.16 degrees
     point 64.1735, -30.4084
     point 62.9099, -34.1383
@@ -153,10 +105,6 @@
     point -40.8076, -49.8753
     point -43.2198, -46.5412
     point -45.3981, -43.0500
-    shape GX_LINESTRIP, 10, 3, 0x30C8FFFF, 1    # knockback ring: ring through the 90 degree mark
-    point 4.5525, 51.5634
-    point 6.6500, 51.6000
-    point 8.7475, 51.5634
     shape GX_LINESTRIP, 10, 3, 0x30C8FFFF, 1    # knockback ring: ring through the 0 degree mark
     point 66.7134, -10.9025
     point 66.7500, -13.0000
@@ -165,9 +113,7 @@
     point 8.7475, -73.0634
     point 6.6500, -73.1000
     point 4.5525, -73.0634
-    shape GX_LINES, 12, 6, 0xFFFFFFFF, 1    # knockback ring: straight across, up and down: hold straight here
-    point 6.6500, 45.6000
-    point 6.6500, 57.6000
+    shape GX_LINES, 12, 4, 0xFFFFFFFF, 1    # knockback ring: straight across, up and down: hold straight here
     point 60.7500, -13.0000
     point 72.7500, -13.0000
     point 6.6500, -67.1000
