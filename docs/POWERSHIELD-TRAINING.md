@@ -13,9 +13,12 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | --- | --- |
 | Fire Speed | Random |
 | Min / Max Fire Delay | 0 / 20, inclusive |
-| Laser Height (Missile Height for Samus) | Random |
+| Min / Max Laser Height (Missile Height for Samus) | Very Low / High, inclusive |
+| Laser Pattern | Short Hop; available only for Falco |
 | Samus Pattern | Short Hop; available only for Samus |
 | Direction | Right |
+| Falco Location | Ground; available only for Falco |
+| Falco Position | Right; available only for Falco |
 | Movement | In-Place; available only for Falco |
 | Nana | On; available only for Ice Climbers |
 | Event OSDs | On; controls both event readouts |
@@ -23,8 +26,9 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Laser Recovery Cue | On |
 
 Direction shortcuts also save the selected direction. Changing one random-delay
-bound adjusts the other when necessary and saves both. Equal bounds are valid;
-the generator never calls `HSD_Randi(0)`. Exit queues the existing native save
+bound, or one height bound, adjusts the other when necessary and saves both.
+Equal bounds are valid; the generator never calls `HSD_Randi(0)`. Falco's rows
+are in [Falco's lasers](#falcos-lasers). Exit queues the existing native save
 path. Global suppression leaves saved global preferences intact and does not
 hide the event readouts. Event OSDs and Laser Recovery Cue are independent.
 
@@ -201,7 +205,9 @@ From `PlSs.dat` and `PlCo.dat` in the ISO (and the [decomp's side-B](https://git
 ### Missile Height
 
 **Very Low**, **Low**, **Mid** and **High** are 10, 13, 16.5 and 20.5 above
-the floor below her; **Random** picks one each time. Every missile but
+the floor below her. Each missile picks one from **Min Missile Height** to
+**Max Missile Height**, both included (the rows are Falco's height rows,
+renamed: see [Laser Height](#laser-height)). Every missile but
 Platform's rising one comes on the way down, on the frame that comes closest:
 the event predicts where she'll be 16 frames after a press (it's read the next
 frame, then the move's 15) under gravity to terminal speed, plus the cannon.
@@ -262,7 +268,156 @@ The model isn't Dolphin. Still to check in game:
   Falco; a Random stage restarts on FD.
 - Reflected missiles read **Success**, and the readouts' labels.
 
+## Falco's lasers
+
+### Laser Height
+
+**Min Laser Height** and **Max Laser Height** (T11) replace the single Laser
+Height row: each short hop laser picks a height from Min to Max, both
+included, so setting both the same gives one height. They keep their order
+the way the fire delay bounds do. A saved Laser Height carries over: Random
+reads as Very Low to High, and one height as Min and Max both.
+
+The heights are the short hops' timings, unchanged: B on airborne frame 12, 6,
+5 or 3 (the think counts from the last jumpsquat frame and the game reads the
+press the next frame), with a fastfall on the first falling frame for Low, Mid
+and High and the eighth for Very Low. In the probe's model of Falco (raw input
+read the next frame) they come out 4.52, 6.76, 10.26 and 17.26 over the floor.
+Random used to pick B on frame 3 to 6 with that fastfall, so it never shot Very
+Low and once in four shot 13.76, between Mid and High; now each of the four is
+as likely as the others. `PickHeight` draws `HSD_Randi` only when Min and Max
+differ.
+
+### Laser Pattern
+
+**Laser Pattern** (T11, saved, Falco only) picks what each laser cycle is:
+
+- **Short Hop** (the default): the short hop laser above, as before.
+- **Hi-Hi-Low**, **High-MedHigh**, **High-Medium**, **High-Low**: Target
+  Practice's [full hop combos](TARGET-PRACTICE.md#fh-multi-laser-combos), from
+  the same code (`FullHopCombos` in `src/laser_jumps.h`), walked from Falco's
+  live attributes when the match starts: B on airborne frame 6 for three shots
+  at 55.90, 54.86 and 13.51; 10 for 59.72 and 47.80; 20 for 57.37 and 19.71; and
+  14 with a fastfall on 27 for 60.82 and 8.17, over the floor. The high ones
+  fly over someone standing on the ground, so it's practice for shielding the
+  low one after them (and the high ones from a platform).
+- **All Combos**: any of the four, at random. **Random**: half short hops,
+  half combos.
+
+B again while a laser plays loops it, so a combo presses B every other frame
+until its last shot's loop starts (Start is 5 frames, each loop 16, and a loop
+decides at its end). With Approaching or Retreating, a combo drifts toward you
+or away, stopping 15 short of you (`COMBO_GAP`) and 8 inside the stage's ends.
+On the ground, a full hop that comes down over a platform lands on it and loses
+its last laser, so Falco drifts out from under it during the hop, the nearest
+way that works, or short hops that cycle when nothing does. On Battlefield's
+main floor that's usually toward the ends.
+
+### Falco Location and Falco Position
+
+**Falco Location** (Ground or Platforms) and **Falco Position** (T11, saved,
+Falco only) pick where Falco starts. On the ground: **Far Right**, **Right**
+(the old start, FD's 60), **Center Right**, **Center** and **Center Left**, FD's
+75, 60, 30, 0 and -30 scaled to that side of the stage and kept off any
+platform his short hop reaches, as the old start was. On Platforms: **Right
+Plat**, **Top Plat** and **Left Plat**, each platform's middle. They're named
+for Direction Right and mirror with Direction, which renames them (Direction
+Left lists Far Left first and Left Plat first). Pokémon Stadium has no top
+platform: **Top Plat (N/A)** is skipped, and a saved Top Plat starts Falco on
+his own side's. Final Destination has none: **Platforms (N/A)** plays Ground's
+Right and keeps the saved spot for other stages. A platform that isn't there
+(one of Fountain's, sunk) gives way to his side's, then the top, then the
+other.
+
+A new location or position moves you both to the new start and keeps it as the
+event's savestate. **A on Falco Position puts Falco back at his spot**, with
+you left where you are, facing you; it's the menu's row hook (`PositionInput`),
+since A does nothing else on a value row.
+
+In Platforms mode you start on the side platform away from Falco, or on yours
+when he's on the top one, since his lasers fly flat and pass over the ground.
+Each cycle **Movement** picks staying, coming toward you or going away, at the
+short hops' odds (their full and slight moves together):
+
+- **Staying** short hops in place on his platform (or does the Laser Pattern's
+  combo there, landing back on it). Each in-place short hop drifts about 0.1
+  with the laser's turn, so near an end he hops back to the middle.
+- **Approaching** hops to the platform nearest you (sideways, plus half the
+  height between), landing 6 short of you if it's yours (`PLAYER_GAP`).
+  **Retreating** hops to the farthest. A platform one hop can't reach is
+  reached by the top platform, or on Stadium by the ground: a hop along it as
+  far toward the platform as one reaches, then up.
+- Off the platforms (a sunk Fountain platform), he hops back onto one.
+
+Every move has one laser, aimed at the height you picked over the floor it
+lands on, as near as the hop allows (within about 1.5 in the tests).
+
+### Planned hops
+
+Combos and platform moves are planned when the cycle starts (`StartPlannedHop`):
+the hop is walked frame by frame from Falco's live attributes over the live
+floors (`SimulateHop`), and only one that lands where it should, with every
+shot out first, is used. It's the game's physics, from the decomp:
+
+- Jumpsquat (`jump_startup_time`, 5) slides on the ground's friction, doubled
+  above walk speed (`ft_80084F3C`), and the jump keeps that speed plus the
+  stick's share of `jump_h_initial_velocity`, capped at `jump_h_max_velocity`
+  (`ftCo_800CB110`). The jump's first frame has no physics (`ftCo_Jump_Phys`).
+- Every airborne frame after drifts (`ftCommon_CalcSelfAccel_DriftFrom`: stick
+  times `aerial_drift_stick_mult` plus `aerial_drift_base`, toward stick times
+  `aerial_drift_max`; let go, `aerial_friction` slows him), in the laser too:
+  its physics, `ft_80084DB0`, is the jump's, and so is its fastfall check.
+- Up and down is Target Practice's walk (`Jump`); he lands when his ECB bottom,
+  5.22 over TopN in the laser, crosses a floor on the way down, and a platform
+  counts 3 wider each way in the walk (`PLATFORM_MARGIN`), so a hop that only
+  just misses one isn't used.
+
+Falco steers toward his landing spot every frame, the same way in the walk and
+the game (`HopStick`): all the way while he needs more speed to get there, let
+go once he doesn't. The laser's turn takes three frames, as the short hops'
+does: the stick neutral, tilted 80 toward you (aerial neutral B turns to a
+fresh tilt, `ftCo_SpecialAir_CheckInput`), then B with it neutral. A move tries
+a short hop and a full hop, scores each by how far its laser misses the height
+plus half how far it lands from the spot, and takes the short hop unless the
+full hop is 2 better. The worst planning frame in the tests runs about 300,000
+instructions in the probe, under a millisecond.
+
+### Tests and what Dolphin has to show
+
+`FalcoTests` run the event against a frame model of Falco in the probe, written
+apart from the event's walk from the same rules and PlFc.dat's attributes: the
+jumpsquat and both hops, dash, turn, drift, fastfall, the aerial laser's Start,
+loops and End with B to loop and the tilt to turn, landings that cut off a shot
+still to come, ground friction and floors that carry on into each other (only a
+dash runs off an end). They check each height and each range's heights, Min and
+Max keeping their order and every saved range, each combo's shots at Target
+Practice's heights (and only High-Low fastfalling), All Combos and Random's
+mixes, combos coming toward you without passing you, combos on every platform
+stage's ground never landing on a platform, every ground spot on every stage,
+every platform spot for both Directions with you on the other side platform,
+FD's (N/A) rows, staying on a platform with short hops and combos, Approaching
+across to your platform by the top (and by the ground on Stadium), Retreating,
+a Fountain platform sinking under him, the Position rows' names, mirroring and
+skipping, and A putting Falco back without moving you. None of it is Dolphin.
+Still to check in game:
+
+- The short hop heights in game against these numbers, and that the combos
+  loop: the CPU's B every other frame through a loop should keep it going, and
+  stopping should end it after the last shot.
+- That the turn toward you works after a drift away (a retreating hop).
+- That platform hops land where they aim, and the lasers' heights over the
+  platform. Falco's ECB in Jump and Fall isn't the laser's, so a landing after
+  the laser can come a frame off; the lasers come before it.
+- Fountain's moving platforms under Falco, and the start spots on each stage.
+
 ## Persistence and verification
+
+Since T11 Laser Height's range keeps word 16's bits 14-16 for its old values
+and takes word 88's bit 31 for the rest (`TMPowershieldHeight`), Laser Pattern
+is word 88's bits 28-30 and Falco Position word 80's bits 0-2 (Falco Location is
+whether the position is a platform), each with no version bump: their defaults
+are stored as 0, and only a version 26 or later record owns them. See the
+[save map](../notes/SAVE-DATA-MEMORY-MAP.md).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within

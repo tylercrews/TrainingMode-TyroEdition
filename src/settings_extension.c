@@ -56,15 +56,36 @@ static const ExtensionPreference low_laser_preferences[TM_LOW_LASER_PREF_COUNT] 
  * it does Escape ICs Grab's Handoff, so a later pattern can take it with no
  * migration. */
 #define POWERSHIELD_PATTERN_SHIFT 29
+/* Laser Height became a range (T11), Min and Max, which needs 10 values: its
+ * 3 bits keep their old meanings (TMPowershieldHeight) and its top bit is word
+ * 88's bit 31 (POWERSHIELD_HEIGHT_TOP_BIT, see top_bit), which only a version
+ * 26 or later record owns: an older one reads the low bits alone. Laser
+ * Pattern (T11) is word 88's bits 28..30, under that top bit, and Falco
+ * Position (T11) word 80's bits 0..2, which version 26 freed, each with no
+ * version bump: their defaults, Short Hop and Right, are stored as 0, so the
+ * zeros every migration to 26 writes read as the defaults, and only a version
+ * 26 or later record owns them. A stored 10 to 15 height or 7 pattern isn't a
+ * choice: the repair pass sets it back to the default. Every position is one. */
+#define POWERSHIELD_LASER_PATTERN_SHIFT 28
+#define POWERSHIELD_POSITION_SHIFT 0
 static const ExtensionPreference powershield_preferences[TM_PS_PREF_COUNT] = {
-    {0,2,4,0}, {2,6,61,0}, {8,6,61,20}, {14,3,5,0},
+    {0,2,4,0}, {2,6,61,0}, {8,6,61,20}, {14,3,TM_PS_HEIGHT_COUNT,TM_PS_HEIGHT_ANY},
     {17,1,2,0}, {18,2,4,0}, {20,1,2,1}, {21,1,2,1},
     {22,1,2,0}, {23,1,2,1},
     {POWERSHIELD_PATTERN_SHIFT,2,TM_PS_SAMUS_PATTERN_COUNT,TM_PS_SAMUS_SHORT_HOP},
+    {POWERSHIELD_LASER_PATTERN_SHIFT,3,TM_PS_LASER_PATTERN_COUNT,TM_PS_LASER_SHORT_HOP},
+    {POWERSHIELD_POSITION_SHIFT,3,TM_PS_POSITION_COUNT,TM_PS_POS_RIGHT},
 };
 #define IS_POWERSHIELD_WORD_84(field,index) ((field)==TM_SETTING_POWERSHIELD && (index)==TM_PS_SAMUS_PATTERN)
-typedef char TMExtension_PowershieldPattern[(TM_PS_SAMUS_PATTERN==TM_PS_PREF_COUNT-1 &&
+#define IS_POWERSHIELD_WORD_88(field,index) ((field)==TM_SETTING_POWERSHIELD && (index)==TM_PS_LASER_PATTERN)
+#define IS_POWERSHIELD_WORD_80(field,index) ((field)==TM_SETTING_POWERSHIELD && (index)==TM_PS_POSITION)
+typedef char TMExtension_PowershieldPattern[(TM_PS_SAMUS_PATTERN==TM_PS_OVERLAY+1 &&
     TM_PS_SAMUS_SHORT_HOP==0 && TM_PS_SAMUS_PATTERN_COUNT<=1u<<2 && POWERSHIELD_PATTERN_SHIFT+2<=31) ? 1 : -1];
+typedef char TMExtension_PowershieldT11Rows[(TM_PS_LASER_PATTERN==TM_PS_SAMUS_PATTERN+1 &&
+    TM_PS_POSITION==TM_PS_LASER_PATTERN+1 && TM_PS_PREF_COUNT==TM_PS_POSITION+1 &&
+    TM_PS_LASER_SHORT_HOP==0 && TM_PS_LASER_PATTERN_COUNT<=1u<<3 && POWERSHIELD_LASER_PATTERN_SHIFT+3==31 &&
+    TM_PS_POS_RIGHT==0 && TM_PS_POSITION_COUNT==1u<<3 && POWERSHIELD_POSITION_SHIFT+3<=4 &&
+    TM_PS_HEIGHT_ANY==0 && TM_PS_HEIGHT_HIGH==4 && TM_PS_HEIGHT_COUNT<=1u<<4) ? 1 : -1];
 /* Appended word at bytes 20..23; older settings retain all of their bits. */
 static const ExtensionPreference reversal_preferences[TM_REV_PREF_COUNT] = {
     {0,4,REV_ACTION_COUNT,0}, {4,2,4,0}, {6,1,2,0}, {7,1,2,0}, {8,1,2,0},
@@ -166,10 +187,14 @@ typedef char TMExtension_UpBMarthTopBit[(TM_UPB_MARTH_COUNT<=4) ? 1 : -1];
  * no record ever wrote (GRABS_DI_TOP_SHIFT, checked against the word below). */
 #define GRABS_DI_TOP_BIT RECORD_BIT(84,19)
 typedef char TMExtension_GrabsDITopBit[(TM_GRABS_DI_COUNT<=8) ? 1 : -1];
+/* Powershield's Laser Height range (T11) the same way: word 88's bit 31, above
+ * Laser Pattern. Only a version 26 or later record owns it (TMExtension_Read). */
+#define POWERSHIELD_HEIGHT_TOP_BIT RECORD_BIT(88,31)
 static unsigned top_bit(unsigned field,unsigned index) {
     if(field==TM_SETTING_TECHCHASE) return index==TM_TECHCHASE_DISTANCE?RECORD_BIT(9,15):0;
     if(field==TM_SETTING_UPB_SWEETSPOT) return index==TM_UPB_MARTH?RECORD_BIT(56,31):0;
     if(field==TM_SETTING_GRABERCISE) return index==TM_GRABS_DI?GRABS_DI_TOP_BIT:0;
+    if(field==TM_SETTING_POWERSHIELD) return index==TM_PS_HEIGHT?POWERSHIELD_HEIGHT_TOP_BIT:0;
     if(field!=TM_SETTING_GRAB_PUNISH) return 0;
     return index==TM_GP_PERCENT?RECORD_BIT(GP_TOP_BITS_OFFSET,22):index==TM_GP_MATE_PERCENT?RECORD_BIT(GP_TOP_BITS_OFFSET,23):
         index==TM_GP_MASH?RECORD_BIT(GP_TOP_BITS_OFFSET,31):0;
@@ -333,6 +358,12 @@ static const ExtensionPreference coop_preferences[TM_COOP_PREF_COUNT] = {
 };
 typedef char TMExtension_CoopBits[(COOP_SHIFT==GRABS_RANGE_MAX_SHIFT+9 && COOP_SHIFT+10<=32 &&
     TM_COOP_PREF_COUNT==6 && TM_COOP_SIDE_COUNT<=4 && TM_COOP_SPOT_COUNT<=8 && TM_COOP_HEIGHT_COUNT<=4) ? 1 : -1];
+/* Powershield's Laser Pattern (bits 28..30) and its height's top bit (31) fill
+ * word 88 above Passing Practice Co-op, and Falco Position word 80's bits 0..2,
+ * under Techchase's followup bits. */
+typedef char TMExtension_PowershieldWords[(COOP_SHIFT+10==POWERSHIELD_LASER_PATTERN_SHIFT &&
+    POWERSHIELD_HEIGHT_TOP_BIT==RECORD_BIT(GRABS_RANGE_OFFSET,POWERSHIELD_LASER_PATTERN_SHIFT+3) &&
+    POWERSHIELD_POSITION_SHIFT+3<=TECH_FOLLOWUP_HIGH_SHIFT && OLD_GRABS_PERCENT_MASK==15u) ? 1 : -1];
 /* Word 80: free bits 0..3 (CPU Percent's until version 26), the followup's
  * high bits 4..5, the Stoplight's 6, CPU Movement 7..8, Disable Dev Debug
  * Menu 9. */
@@ -658,7 +689,9 @@ static unsigned preference_offset(unsigned field, unsigned index) {
     if(IS_TARGETS_WORD_84(field,index) || IS_ESCAPE_IC_HANDOFF(field,index) || IS_GRABS_WORD_84(field,index) ||
         IS_POWERSHIELD_WORD_84(field,index))
         return TARGETS_COLOR_OFFSET;
-    if(IS_GRABS_RANGE(field,index) || field==TM_SETTING_COOP_PASSING) return GRABS_RANGE_OFFSET;
+    if(IS_GRABS_RANGE(field,index) || field==TM_SETTING_COOP_PASSING || IS_POWERSHIELD_WORD_88(field,index))
+        return GRABS_RANGE_OFFSET;
+    if(IS_POWERSHIELD_WORD_80(field,index)) return GRABS_OFFSET;
     if((field==TM_SETTING_GRABERCISE && index==TM_GRABS_MOVEMENT) ||
         field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST) return GRABS_OFFSET;
     if(IS_ESCAPE(field)) return ESCAPES_OFFSET;
@@ -1026,8 +1059,17 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return action<10?action:0;
     }
     if(v11 && field==TM_SETTING_REVERSAL && index==TM_REV_ATTACK) return (r[20]&15)<14?r[20]&15:0;
-    /* Only a version 25 or later record owns word 84. */
+    /* Only a version 25 or later record owns word 84, and only a version 26 or
+     * later record Laser Pattern's and Falco Position's bits in words 88 and
+     * 80, and Laser Height's top bit (word 88 bit 31): an older one reads the
+     * height's low bits alone, which hold all it ever stored. */
     if(IS_POWERSHIELD_WORD_84(field,index) && !full(r) && !v25) return p->initial;
+    if((IS_POWERSHIELD_WORD_88(field,index) || IS_POWERSHIELD_WORD_80(field,index)) && !full(r)) return p->initial;
+    if(field==TM_SETTING_POWERSHIELD && index==TM_PS_HEIGHT && !full(r)) {
+        unsigned value=v8||v9||v10||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25?
+            preference_value(r,field,index)&((1u<<p->width)-1):p->initial;
+        return value<=TM_PS_HEIGHT_HIGH?value:p->initial;
+    }
     if(field==TM_SETTING_POWERSHIELD && !full(r) && !v8 && !v9 && !v10 && !v11 && !v12 && !v13 && !v14 && !v15 && !v16 && !v17 && !v18 && !v19 && !v20 && !v21 && !v22 && !v23 && !v24 && !v25) return p->initial;
     /* Only a version 24 or later record owns word 12's retired bits: before
      * that, bit 15 could still hold Ledgechase's old action. */

@@ -284,10 +284,232 @@ void TestPSEngineTick(void) {
     ++sim.frame;
     ++f->TM.state_frame;
 }
+/* A model of Falco for the event's raw inputs, read the next frame, from
+ * PlFc.dat's attributes (set in TestPSMatch) and the decomp's rules, written
+ * apart from the event's own walk: a 5-frame jumpsquat into a 1.9 short hop
+ * or, with the jump held to its end, a 4.1 full hop, whose first airborne
+ * frame has no physics; the stick then adds 0.7 of itself to the ground speed,
+ * capped at 1.7. In the air, gravity 0.17 to 3.1, a fastfall (3.5) once
+ * falling with the stick flicked down, and drift (0.05 x stick + 0.02 toward
+ * 0.83 x stick, air friction 0.02 let go), in the laser too. B in Jump or
+ * Fall is the aerial laser: neutral B with the stick under 0.6 sideways and
+ * 0.55 up or down, turning to a tilt under 3 frames old (aerial neutral B's
+ * turnaround). Start is 5 frames, then 16-frame loops; the first shot is on
+ * frame 13 and each loop's 16 later, from where he ended the frame before,
+ * 9.3201 over his feet; a fresh B after the first frame loops it once more.
+ * He lands when his ECB's bottom (5.2207 over his feet) crosses a floor on
+ * the way down, cancelling a shot still to come. On the ground a dash is
+ * 1.9 and friction 0.08, doubled above walk speed (1.4); a dash runs off a
+ * floor's end, and the rest stop at it. */
+#define FALCO_ECB 5.2207f
+#define FALCO_AIR 9.3201f
+enum { FALCO_LASER_START = 344, FALCO_LASER_LOOP, FALCO_LASER_END };
+typedef struct FalcoShot { int y, x, dir, frame, hop, from_line, landed_line; } FalcoShot;
+typedef struct FalcoLanding { int line, x, y, frame, hop, platform; } FalcoLanding;
+static FalcoShot falco_shots[256];
+static FalcoLanding falco_landings[128];
+static int falco_shot_count, falco_landing_count, falco_wrong, falco_cancelled, falco_falls, falco_fastfalls, falco_hops;
+static struct {
+    int held, x, y, x_cross, y_cross, frame, released, first_air, laser, loop_flag, fastfall, tilt_dir, tilt_age, hop, from_line;
+    float vg;
+} fs;
+static void FalcoState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; fs.frame = 0; }
+static int FalcoIsPlatform(int line) { Vec2 a, b; int platform = 0; FloorLine(line, &a, &b, &platform); return platform; }
+static void FalcoLand(FighterData *f, int line, float y) {
+    /* A shot still due in this loop, or a loop asked for, never comes. */
+    if (fs.laser && (f->state_id == FALCO_LASER_START || f->state_id == FALCO_LASER_LOOP)) {
+        int due = fs.laser <= 5 ? 13 : 13 + 16 * ((fs.laser - 6) / 16);
+        if (fs.laser < due || fs.loop_flag) ++falco_cancelled;
+    }
+    for (int i = 0; i < falco_shot_count; ++i) if (falco_shots[i].hop == fs.hop) falco_shots[i].landed_line = line;
+    f->phys.pos.Y = y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = line;
+    fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0;
+    if (falco_landing_count < 128) falco_landings[falco_landing_count++] = (FalcoLanding){
+        line, f->phys.pos.X * 1000, y * 1000, sim_frames, fs.hop, FalcoIsPlatform(line) };
+    FalcoState(f, ASID_LANDING);
+}
+static void FalcoTick(FighterData *f) {
+    int held = f->cpu.held, x = f->cpu.lstickX, y = f->cpu.lstickY, pressed = held & ~fs.held;
+    float sx = x / 127.f, sy = y / 127.f, px = fs.x / 127.f, py = fs.y / 127.f;
+    fs.x_cross = fabs(sx) >= .8f && fabs(px) < .8f ? 0 : fs.x_cross < 255 ? fs.x_cross + 1 : 255;
+    fs.y_cross = sy <= -.66f && py > -.66f ? 0 : fs.y_cross < 255 ? fs.y_cross + 1 : 255;
+    int tilt = fabs(sx) >= .2875f ? (sx > 0 ? 1 : -1) : 0, last_tilt = fabs(px) >= .2875f ? (px > 0 ? 1 : -1) : 0;
+    if (tilt && tilt != last_tilt) { fs.tilt_dir = tilt; fs.tilt_age = 0; } else if (fs.tilt_age < 255) ++fs.tilt_age;
+    fs.held = held; fs.x = x; fs.y = y;
+    float drift = fabs(sx) >= .2875f ? sx : 0;
+    int state = f->state_id;
+    ++sim_frames;
+    if (!f->phys.air_state) {
+        int actionable = state == ASID_WAIT || (state == ASID_LANDING && fs.frame >= 4);
+        if (state == ASID_KNEEBEND) {
+            if (!(held & PAD_BUTTON_Y)) fs.released = 1;
+            if (fs.frame >= 5) {
+                float vx = fs.vg + sx * .7f;
+                if (vx > 1.7f) vx = 1.7f;
+                if (vx < -1.7f) vx = -1.7f;
+                f->phys.self_vel.X = vx;
+                f->phys.self_vel.Y = fs.released ? 1.9f : 4.1f;
+                f->phys.air_state = 1; fs.first_air = 1; fs.from_line = f->coll_data.ground_index; ++fs.hop; ++falco_hops;
+                FalcoState(f, sx * f->facing_direction < -.2f ? ASID_JUMPB : ASID_JUMPF);
+            }
+        } else if (state == ASID_TURN) {
+            if (fabs(sx) >= .8f && (sx > 0 ? 1 : -1) == f->facing_direction) { fs.vg = 1.9f * f->facing_direction; FalcoState(f, ASID_DASH); }
+            else if (fs.frame >= 10) FalcoState(f, ASID_WAIT);
+        } else if (state == ASID_DASH) {
+            if (pressed & PAD_BUTTON_Y) { fs.released = 0; FalcoState(f, ASID_KNEEBEND); }
+            else if (pressed & PAD_BUTTON_B) ++falco_wrong;
+            else fs.vg = 1.9f * f->facing_direction;
+        } else if (actionable) {
+            if (pressed & PAD_BUTTON_Y) { fs.released = 0; FalcoState(f, ASID_KNEEBEND); }
+            else if (pressed & PAD_BUTTON_B) ++falco_wrong;
+            else if (fabs(sx) >= .8f && fs.x_cross < 2) {
+                int way = sx > 0 ? 1 : -1;
+                if (way == f->facing_direction) { fs.vg = 1.9f * way; FalcoState(f, ASID_DASH); }
+                else { f->facing_direction = way; FalcoState(f, ASID_TURN); }
+            } else if (state == ASID_LANDING && fs.frame >= 30) FalcoState(f, ASID_WAIT);
+        }
+        /* Ground friction, doubled above walk speed (1.4), and off a floor's end. */
+        if (f->state_id != ASID_DASH) {
+            float brake = fabs(fs.vg) > 1.4f ? .16f : .08f;
+            if (fabs(fs.vg) <= brake) fs.vg = 0; else fs.vg -= fs.vg > 0 ? brake : -brake;
+        }
+        if (f->phys.air_state == 0) {
+            float ly;
+            f->phys.pos.X += fs.vg;
+            Vec2 a, b;
+            int platform, next = -1;
+            /* Past this line's end, a floor line that carries on from it (Battlefield's
+             * main floor is three) takes over. */
+            for (int i = 0; i < LineCount() && !LineY(f->coll_data.ground_index, f->phys.pos.X, &ly); ++i)
+                if (i != f->coll_data.ground_index && LineY(i, f->phys.pos.X, &ly) && fabs(ly - f->phys.pos.Y) < 1) next = i;
+            if (next >= 0) f->coll_data.ground_index = next;
+            if (LineY(f->coll_data.ground_index, f->phys.pos.X, &ly)) f->phys.pos.Y = ly;
+            else if (f->state_id != ASID_DASH && FloorLine(f->coll_data.ground_index, &a, &b, &platform)) {
+                /* Only a dash runs off an end; the rest stop at it. */
+                f->phys.pos.X = f->phys.pos.X < a.X ? a.X : b.X; fs.vg = 0;
+                LineY(f->coll_data.ground_index, f->phys.pos.X, &f->phys.pos.Y);
+            } else {
+                ++falco_falls;
+                f->phys.air_state = 1; f->phys.self_vel.X = fs.vg; f->phys.self_vel.Y = 0;
+                FalcoState(f, ASID_FALL);
+            }
+        }
+        f->phys.self_vel_ground.X = f->phys.air_state ? 0 : fs.vg;
+        if (f->phys.air_state == 0 || fs.first_air) {
+            if (fs.first_air) { f->phys.pos.X += f->phys.self_vel.X; f->phys.pos.Y += f->phys.self_vel.Y; fs.first_air = 0; }
+            ++fs.frame; ++f->TM.state_frame;
+            return;
+        }
+    }
+    /* The air. */
+    float before_y = f->phys.pos.Y, before_x = f->phys.pos.X;
+    int can_act = state == ASID_JUMPF || state == ASID_JUMPB || state == ASID_FALL;
+    if (can_act && (pressed & PAD_BUTTON_B)) {
+        if (fabs(sx) >= .6f || fabs(sy) >= .55f) ++falco_wrong;
+        else {
+            if (fs.tilt_age < 3 && fs.tilt_dir == -f->facing_direction) f->facing_direction = fs.tilt_dir;
+            fs.laser = 1; fs.loop_flag = 0;
+            FalcoState(f, FALCO_LASER_START);
+        }
+    } else if (fs.laser) {
+        /* The animation decides first, then this frame's B counts toward the next loop. */
+        ++fs.laser;
+        if (fs.laser == 6) FalcoState(f, FALCO_LASER_LOOP);
+        else if (fs.laser > 6 && (fs.laser - 6) % 16 == 0 && f->state_id == FALCO_LASER_LOOP) {
+            if (fs.loop_flag) { fs.loop_flag = 0; FalcoState(f, FALCO_LASER_LOOP); }
+            else FalcoState(f, FALCO_LASER_END);
+        } else if (f->state_id == FALCO_LASER_END && fs.frame >= 8) { fs.laser = 0; FalcoState(f, ASID_FALL); }
+        if ((pressed & PAD_BUTTON_B) && (f->state_id == FALCO_LASER_START || f->state_id == FALCO_LASER_LOOP)) fs.loop_flag = 1;
+        if (fs.laser >= 13 && (fs.laser - 13) % 16 == 0 && f->state_id == FALCO_LASER_LOOP && falco_shot_count < 256)
+            falco_shots[falco_shot_count++] = (FalcoShot){ (before_y + FALCO_AIR) * 1000, before_x * 1000,
+                f->facing_direction, sim_frames, fs.hop, fs.from_line, -1 };
+    } else if (state == ASID_JUMPF || state == ASID_JUMPB) {
+        if (fs.frame >= 60) FalcoState(f, ASID_FALL);
+    }
+    /* Physics: fastfall, gravity and drift. */
+    if (!fs.fastfall && f->phys.self_vel.Y < 0 && sy <= -.66f && fs.y_cross < 4) { fs.fastfall = 1; ++falco_fastfalls; }
+    if (fs.fastfall) f->phys.self_vel.Y = -3.5f;
+    else {
+        f->phys.self_vel.Y -= .17f;
+        if (f->phys.self_vel.Y < -3.1f) f->phys.self_vel.Y = -3.1f;
+    }
+    float vx = f->phys.self_vel.X;
+    if (!drift) vx = fabs(vx) <= .02f ? 0 : vx - (vx > 0 ? .02f : -.02f);
+    else {
+        float accel = drift * .05f + (drift > 0 ? .02f : -.02f), target = drift * .83f;
+        if (vx * accel >= 0) {
+            if (accel > 0 && vx + accel > target) { accel = -.02f; if (vx + accel < target) accel = target - vx; }
+            else if (accel < 0 && vx + accel < target) { accel = .02f; if (vx + accel > target) accel = target - vx; }
+        }
+        vx += accel;
+    }
+    f->phys.self_vel.X = vx;
+    f->phys.pos.X += vx;
+    f->phys.pos.Y += f->phys.self_vel.Y;
+    if (f->phys.self_vel.Y < 0) {
+        float bottom_before = before_y + FALCO_ECB, bottom = f->phys.pos.Y + FALCO_ECB, best_y = -1000;
+        int best = -1;
+        for (int i = 0; i < LineCount(); ++i) {
+            float ly;
+            if (!LineY(i, f->phys.pos.X, &ly)) continue;
+            if (bottom_before >= ly && bottom < ly && ly > best_y) { best = i; best_y = ly; }
+        }
+        if (best >= 0) { FalcoLand(f, best, best_y); return; }
+    }
+    ++fs.frame;
+    ++f->TM.state_frame;
+}
+int TestPSFalcoShot(int index, int key) {
+    if (index >= falco_shot_count) return -99999;
+    FalcoShot *s = &falco_shots[index];
+    return (int[]){ s->y, s->x, s->dir, s->frame, s->hop, s->from_line, s->landed_line }[key];
+}
+int TestPSFalcoLanding(int index, int key) {
+    if (index >= falco_landing_count) return -99999;
+    FalcoLanding *l = &falco_landings[index];
+    return (int[]){ l->line, l->x, l->y, l->frame, l->hop, l->platform }[key];
+}
+int TestPSFalco(int key) {
+    switch (key) {
+    case 0: return falco_shot_count;
+    case 1: return falco_landing_count;
+    case 2: return falco_wrong;
+    case 3: return falco_cancelled;
+    case 4: return falco_falls;
+    case 5: return falco_fastfalls;
+    case 6: return falco_hops;
+    case 7: return position_code;
+    case 8: return hop.active;
+    case 9: return combos_ready;
+    case 10: return ft[1].facing_direction;
+    }
+    return 0;
+}
+int TestPSLevelHeight(int level) { return level_heights[level] * 1000; }
+int TestPSCombo(int combo, int key) {
+    LaserCombo *c = &combos[combo];
+    return key == 0 ? c->shots : key == 1 ? c->press : key == 2 ? c->fastfall : c->heights[key - 3] * 1000;
+}
+/* Stand you on line `line` at x (thousandths). */
+void TestPSPlacePlayer(int x, int line) {
+    float y = 0;
+    LineY(line, x / 1000.f, &y);
+    ft[0].phys.pos = (Vec3){ x / 1000.f, y, 0 }; ft[0].phys.air_state = 0; ft[0].coll_data.ground_index = line;
+    ft[0].state_id = ASID_WAIT;
+}
+/* A press on a main menu row, as the menu gives it to the row hooks. */
+int TestPSRowInput(int row, int buttons) { return Menu_Main.row_hooks->input(0, &Options_Main[row], buttons); }
+void TestPSSetRow(int row, int value) {
+    Options_Main[row].val_prev = Options_Main[row].val;
+    Options_Main[row].val = value;
+    if (Options_Main[row].OnChange) Options_Main[row].OnChange(0, value);
+    Event_Update();
+}
+
 /* One frame: the engine, then the event's think and update. */
 void TestPSRun(int frames) {
     for (int i = 0; i < frames; ++i) {
-        if (vars.game_timer) TestPSEngineTick();
+        if (vars.game_timer) { if (ft[1].kind == FTKIND_FALCO) FalcoTick(&ft[1]); else TestPSEngineTick(); }
         ++vars.game_timer;
         ++stc_match->time_frames;
         Event_Think(&menu_object);
@@ -299,6 +521,15 @@ void TestPSMatch(int samus) {
     ft[1].kind = samus ? FTKIND_SAMUS : FTKIND_FALCO;
     ft[1].attr.gravity = samus ? SIM_GRAVITY : .17f;
     ft[1].attr.terminal_velocity = samus ? SIM_TERMINAL : 3.1f;
+    /* PlFc.dat's (docs/POWERSHIELD-TRAINING.md). */
+    ft[1].attr.hop_v_initial_velocity = 1.9f; ft[1].attr.jump_v_initial_velocity = 4.1f;
+    ft[1].attr.fastfall_velocity = 3.5f; ft[1].attr.jump_h_initial_velocity = .7f;
+    ft[1].attr.jump_h_max_velocity = 1.7f; ft[1].attr.ground_to_air_jump_momentum_multiplier = 1;
+    ft[1].attr.aerial_drift_stick_mult = .05f; ft[1].attr.aerial_drift_base = .02f;
+    ft[1].attr.aerial_drift_max = .83f; ft[1].attr.aerial_friction = .02f;
+    ft[1].attr.jump_startup_time = 5; ft[1].attr.ground_friction = .08f; ft[1].attr.walk_maximum_velocity = 1.4f;
+    memset(&fs, 0, sizeof(fs)); fs.x_cross = fs.y_cross = 255;
+    falco_shot_count = falco_landing_count = falco_wrong = falco_cancelled = falco_falls = falco_fastfalls = falco_hops = 0;
     for (int i = 0; i < 2; ++i) {
         ft[i].phys.pos = (Vec3){i ? 30 : -30, 10, 0}; ft[i].phys.self_vel = (Vec3){0};
         ft[i].phys.air_state = 0; ft[i].state_id = ASID_WAIT; ft[i].facing_direction = i ? -1 : 1;
@@ -315,6 +546,8 @@ void TestPSRandom(int count, int a, int b, int c, int d) {
     rng_values[0] = a; rng_values[1] = b; rng_values[2] = c; rng_values[3] = d;
     rng_count = count; rng_next = 0;
 }
+/* Draws past the first four, for a longer repeating list. */
+void TestPSRandomValue(int index, int value) { rng_values[index] = value; }
 int TestPSMissile(int index, int key) {
     if (index >= missile_count) return -99999;
     SimMissile *m = &missiles[index];

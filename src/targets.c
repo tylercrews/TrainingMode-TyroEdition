@@ -1,6 +1,6 @@
 #include "events.h"
 #include "fighter_swap.h"
-#include "laser_lines.h"
+#include "laser_jumps.h"
 #include "stage_points.h"
 #include "stage_swap.h"
 
@@ -112,11 +112,9 @@
 #define SPAWN_FROM_YOU 30.f
 #define SPAWN_FROM_LAST 25.f
 #define SPAWN_TRIES 40
-#define MAX_SHOTS 3           // FH Multi Lasers' Hi-Hi-Low.
 #define MAX_TARGETS MAX_SHOTS
 #define POP_FRAMES 12         // A broken target's ring.
 #define CIRCLE_STEPS 20
-#define JUMP_FRAMES 96        // Longer than Fox's or Falco's full hop.
 #define CAMERA_MARGIN 10.f
 /* Hi-Hi-Low's two high targets, each this far left and right of the low one,
  * so they sit side by side, their ticks apart. */
@@ -384,75 +382,8 @@ static float FullHopDoubleJump(FighterData *ft) {
     return velocity + Rise(velocity, ft->attr.gravity) + DoubleJumpRise(ft);
 }
 
-/* Height after each airborne frame of a jump off the ground from `velocity`,
- * frame 1 the first, with B on airborne frame `press` (0 for none) and a
- * fastfall on frame `fastfall` (0 for none). The first frame skips gravity
- * unless B comes on it (see Jumps). ft_80084DB0 checks for a fastfall before
- * gravity (ftCommon_CheckFallFast): it takes only if the fighter was already
- * falling, and from then on the fall is fastfall_velocity every frame.
- * Returns whether it took. */
-static bool Jump(FighterData *ft, float velocity, int press, int fastfall, float *y) {
-    float gravity = ft->attr.gravity, fall = ft->attr.terminal_velocity;
-    bool fast = false;
-    y[0] = 0;
-    for (int frame = 1; frame < JUMP_FRAMES; ++frame) {
-        if (frame > 1 || press == 1) {
-            if (frame == fastfall && velocity < 0) fast = true;
-            if (fast) {
-                velocity = -ft->attr.fastfall_velocity;
-            } else {
-                velocity -= gravity;
-                if (velocity < -fall) velocity = -fall;
-            }
-        }
-        y[frame] = y[frame - 1] + velocity;
-    }
-    return fast;
-}
-/* B on airborne frame `press` of jump `y` shoots on press + delay and,
- * looped, every Loop after, each from where the fighter was the frame before.
- * Fills `count` heights above the floor, or returns 0 if the fighter lands
- * first or a shot would start under the floor (it dies at once, see
- * LowestLaser). Past the apex each frame is lower than the last, so a shot
- * from the air means every frame before it was in the air. */
-static int Shots(const Blaster *blaster, const float *y, int press, int count, float *heights) {
-    if (press < 1) return 0;
-    for (int i = 0; i < count; ++i) {
-        int shot = press + blaster->delay + i * blaster->loop;
-        if (shot >= JUMP_FRAMES) return 0;
-        float from = y[shot - 1];
-        if (from + blaster->ecb_bottom <= 0 || from + blaster->air <= 0) return 0;
-        heights[i] = from + blaster->air;
-    }
-    return 1;
-}
-// The same with no fastfall.
-static int JumpShots(FighterData *ft, const Blaster *blaster, float velocity, int press, int count, float *heights) {
-    float y[JUMP_FRAMES];
-    Jump(ft, velocity, press, 0, y);
-    return Shots(blaster, y, press, count, heights);
-}
-/* A jump's two walks with no fastfall: B on its first frame (0), which keeps
- * that frame's gravity, and B on any later frame (1). */
-static void Walks(FighterData *ft, float velocity, float (*walks)[JUMP_FRAMES]) {
-    Jump(ft, velocity, 1, 0, walks[0]);
-    Jump(ft, velocity, 2, 0, walks[1]);
-}
-/* The press whose first shot is the jump's highest laser, the earliest of any
- * that tie, and that laser's height above the floor. It's the shot from the
- * apex when a press can reach it. */
-static int PeakPress(FighterData *ft, const Blaster *blaster, float velocity, float *laser) {
-    float walks[2][JUMP_FRAMES], shot;
-    int best = 0;
-    Walks(ft, velocity, walks);
-    *laser = 0;
-    for (int press = 1; press < JUMP_FRAMES; ++press)
-        if (Shots(blaster, walks[press > 1], press, 1, &shot) && (!best || shot > *laser)) {
-            best = press;
-            *laser = shot;
-        }
-    return best;
-}
+/* Jump, Shots, JumpShots, Walks and PeakPress walk a hop (laser_jumps.h,
+ * which Powershield Training shares). */
 // A short hop double laser's two shots. 0 if it lands before the second.
 static int ShortHopShots(FighterData *ft, const Blaster *blaster, int press, float *high, float *low) {
     float shots[2];
@@ -472,126 +403,20 @@ static int ShortHopPresses(FighterData *ft, const Blaster *blaster) {
     return count;
 }
 
-/* FH Multi Lasers' combos, each one B press in a full hop. With no fastfall,
- * from press 2 on a later press makes a lower second shot (it's past the apex
- * for every press), and press 1's hop is lower still (see Jumps), so the
- * doubles run from press 1 to the last whose second shot comes before
- * landing, and the peak press is the one whose first shot comes from the
- * apex (PeakPress):
- *
- * - Hi-Hi-Low: looped twice for three shots, the press whose first two come
- *   nearest the same height, either side of the apex, the earliest of any
- *   that tie within .01. Its two high targets go side by side (offsets).
- * - High-MedHigh: no fastfall, the second shot nearest halfway from the peak
- *   press's up to the highest any double has; High-Medium: halfway down to
- *   the last double's.
- * - High-Low: the first shot from the peak (the full hop's Hop Peak Line),
- *   B again, and a fastfall, for the lowest second shot there is after that
- *   first one (HighLow).
- *
- * A combo that doesn't fit the fighter has no shots. */
-static struct full_hop {
-    int press, fastfall, shots; // fastfall: its airborne frame, 0 for none.
-    float heights[MAX_SHOTS], offsets[MAX_SHOTS]; // Above the floor, and across from the group's x.
-} full_hops[FH_COUNT];
-
-static float FullHopVelocity(FighterData *ft) { return ft->attr.jump_v_initial_velocity; }
-static float SecondShot(FighterData *ft, const Blaster *blaster, int press) {
-    float shots[2];
-    return JumpShots(ft, blaster, FullHopVelocity(ft), press, 2, shots) ? shots[1] : 0;
-}
-static void SetCombo(FighterData *ft, const Blaster *blaster, int combo, int press, int shots) {
-    struct full_hop *c = &full_hops[combo];
-    c->press = press;
-    c->shots = JumpShots(ft, blaster, FullHopVelocity(ft), press, shots, c->heights) ? shots : 0;
-}
-// The press from `from` to `to` whose second shot comes nearest `height`.
-static int PressNear(FighterData *ft, const Blaster *blaster, int from, int to, float height) {
-    int best = from;
-    float best_off = -1;
-    for (int press = from; press <= to; ++press) {
-        float off = SecondShot(ft, blaster, press) - height;
-        if (off < 0) off = -off;
-        if (best_off < 0 || off < best_off) {
-            best = press;
-            best_off = off;
-        }
-    }
-    return best;
-}
-/* Each press that fits three shots, from the first: a later one only lands
- * sooner. The two high targets sit side by side; a laser at either height
- * reaches both, so it breaks the nearer one. */
-static void HiHiLow(FighterData *ft, const Blaster *blaster) {
-    float shots[MAX_SHOTS], best_gap = 0;
-    int best = 0;
-    for (int press = 1; JumpShots(ft, blaster, FullHopVelocity(ft), press, 3, shots); ++press) {
-        float gap = shots[0] - shots[1];
-        if (gap < 0) gap = -gap;
-        if (!best || gap < best_gap - .01f) {
-            best = press;
-            best_gap = gap;
-        }
-    }
-    if (!best) return;
-    SetCombo(ft, blaster, FH_HI_HI_LOW, best, 3);
+/* FH Multi Lasers' combos (FullHopCombos in laser_jumps.h, which Powershield
+ * Training shares for Falco's Laser Pattern), in the rows' order from
+ * FH_HI_HI_LOW. Hi-Hi-Low's two high targets go side by side (offsets): a
+ * laser at either height reaches both, so it breaks the nearer one. A combo
+ * that doesn't fit the fighter has no shots. */
+static LaserCombo full_hops[FH_COUNT];
+typedef char targets_combo_rows[(FH_HIGH_MEDHIGH - FH_HI_HI_LOW == COMBO_HIGH_MEDHIGH &&
+    FH_HIGH_MEDIUM - FH_HI_HI_LOW == COMBO_HIGH_MEDIUM && FH_HIGH_LOW - FH_HI_HI_LOW == COMBO_HIGH_LOW &&
+    FH_COUNT - FH_HI_HI_LOW == COMBO_COUNT) ? 1 : -1];
+static void TargetCombos(FighterData *ft, const Blaster *blaster) {
+    FullHopCombos(ft, blaster, &full_hops[FH_HI_HI_LOW]);
+    if (!full_hops[FH_HI_HI_LOW].shots) return;
     full_hops[FH_HI_HI_LOW].offsets[0] = -HHL_SPREAD;
     full_hops[FH_HI_HI_LOW].offsets[1] = HHL_SPREAD;
-}
-/* Of every press and fastfall frame whose first shot is from the peak
- * (`peak`, the full hop's peak laser), the lowest second shot, the earliest
- * fastfall and then press of any that tie. The apex can hold two frames
- * (Fox's 16th and 17th, 2e-7 apart), so either can shoot it, and the later
- * press has longer to fall. A fastfall only lowers the frames from its own on,
- * so only a press whose first shot is the peak with no fastfall can be one,
- * and a fastfall after the second shot changes nothing. The earliest fastfall
- * that takes and still gets the second shot out before landing wins: a later
- * one falls less. */
-#define PEAK_HOLD .001f
-static void HighLow(FighterData *ft, const Blaster *blaster, float peak) {
-    struct full_hop *c = &full_hops[FH_HIGH_LOW];
-    float walks[2][JUMP_FRAMES], y[JUMP_FRAMES], shots[2];
-    Walks(ft, FullHopVelocity(ft), walks);
-    for (int press = 1; press + blaster->delay + blaster->loop < JUMP_FRAMES; ++press) {
-        if (!Shots(blaster, walks[press > 1], press, 1, shots) || shots[0] < peak - PEAK_HOLD) continue;
-        for (int fastfall = 1; fastfall <= press + blaster->delay + blaster->loop; ++fastfall) {
-            if (!Jump(ft, FullHopVelocity(ft), press, fastfall, y) || !Shots(blaster, y, press, 2, shots) ||
-                shots[0] < peak - PEAK_HOLD)
-                continue;
-            if (c->shots && (shots[1] > c->heights[1] || (shots[1] == c->heights[1] && fastfall >= c->fastfall)))
-                continue;
-            c->press = press;
-            c->fastfall = fastfall;
-            c->shots = 2;
-            c->heights[0] = shots[0];
-            c->heights[1] = shots[1];
-        }
-    }
-}
-static void FullHopCombos(FighterData *ft, const Blaster *blaster) {
-    float shots[2], top = 0, peak_laser;
-    int doubles = 0, highest = 1;
-    for (int i = 0; i < FH_COUNT; ++i) {
-        full_hops[i].shots = full_hops[i].fastfall = 0;
-        for (int s = 0; s < MAX_SHOTS; ++s) full_hops[i].offsets[s] = 0;
-    }
-    while (JumpShots(ft, blaster, FullHopVelocity(ft), doubles + 1, 2, shots)) {
-        ++doubles;
-        if (shots[1] > top) {
-            top = shots[1];
-            highest = doubles;
-        }
-    }
-    if (!doubles) return;
-    int peak = PeakPress(ft, blaster, FullHopVelocity(ft), &peak_laser);
-    HiHiLow(ft, blaster);
-    HighLow(ft, blaster, peak_laser);
-    if (peak < 1 || peak > doubles) return; // The middles are timed around the peak press.
-    float middle = SecondShot(ft, blaster, peak);
-    SetCombo(ft, blaster, FH_HIGH_MEDHIGH,
-             PressNear(ft, blaster, highest < peak ? highest : peak, peak, (middle + top) * .5f), 2);
-    SetCombo(ft, blaster, FH_HIGH_MEDIUM,
-             PressNear(ft, blaster, peak, doubles, (middle + SecondShot(ft, blaster, doubles)) * .5f), 2);
 }
 static bool FullHopFits(void) {
     for (int c = FH_HI_HI_LOW; c < FH_COUNT; ++c)
@@ -891,7 +716,7 @@ static void Spawn(FighterData *ft) {
         ShortHopShots(ft, BlasterOf(ft), 1 + HSD_Randi(pair_presses), &pair[0], &pair[1]);
         PickGroup(you, pair, 0, shots = 2);
     } else if (kind == SPAWN_FULL_HOP) {
-        struct full_hop *combo = &full_hops[FullHopCombo(true)];
+        LaserCombo *combo = &full_hops[FullHopCombo(true)];
         PickGroup(you, combo->heights, combo->offsets, shots = combo->shots);
     } else {
         PickSingle(ft, you, &targets[0].pos);
@@ -1084,7 +909,7 @@ static void CheckFighter(FighterData *ft) {
     const Blaster *blaster = BlasterOf(ft);
     checked = true;
     pair_presses = ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO ? ShortHopPresses(ft, blaster) : 0;
-    if (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) FullHopCombos(ft, blaster);
+    if (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) TargetCombos(ft, blaster);
     PeakPress(ft, blaster, ft->attr.hop_v_initial_velocity, &peak_lasers[0]);
     PeakPress(ft, blaster, ft->attr.jump_v_initial_velocity, &peak_lasers[1]);
     low_laser = LowestLaser(blaster);

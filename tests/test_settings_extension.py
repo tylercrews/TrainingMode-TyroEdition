@@ -16,11 +16,16 @@ DEFAULTS = (0, 0, 1, 0, 0, 0, 0, 0, 7, 0, 0, 0)
 TECH_FOLLOWUP, TECH_DISTANCE, TECH_SIDE = 7, 10, 11
 LEDGE_COUNTS = (4, 2, 7, 15, 5, 8, 33, 12, 3, 3)
 LEDGE_DEFAULTS = (0, 0, 0, 0, 1, 7, 0, 0, 2, 0)
-PS_COUNTS = (4,61,61,5,2,4,2,2,2,2)  # Word 16's rows.
+PS_COUNTS = (4,61,61,5,2,4,2,2,2,2)  # Word 16's rows (the height's 3 bits hold 0 to 4 in every version).
 PS_DEFAULTS = (0,0,20,0,0,0,1,1,0,1)
 # Powershield's Samus Pattern (T11, no version bump) is word 84 (version 25) bits 29-30:
 # Short Hop (stored 0, the default), Platform, Random.
 PS_PATTERN, PS_PATTERNS, PS_PATTERN_SHIFT = 10, 3, 29
+# Laser Height became a range (T11): 10 values, its top bit word 88's bit 31.
+# Laser Pattern (T11) is word 88 bits 28-30 (Short Hop stored 0, 7 values) and
+# Falco Position (T11) word 80 bits 0-2 (Right stored 0, all 8 values choices).
+PS_HEIGHT, PS_HEIGHTS, PS_LASER, PS_LASERS, PS_POSITION, PS_POSITIONS = 3, 10, 11, 7, 12, 8
+PS_LASER_SHIFT, PS_HEIGHT_TOP = 28, 31
 SHIELD_DEFAULT_BYTES = bytes.fromhex("00000100")
 SHIELD_FIELDS = ((33,(17,4,2,2,2),(0,0,0,0,0)), (34,(15,5,2,4,2),(0,0,1,0,0)))
 PS_DEFAULT_BYTES = bytes.fromhex("0014B000")
@@ -218,7 +223,9 @@ REGION_SIZE, OWNED_SIZE = 92, 92  # Slot 50 joined the region in version 26 (T11
 # bit 15, which only version 24 and later records own, so the old-version migrations
 # FIELDS drives can't keep it; its own tests cover it. Powershield's Samus Pattern (index
 # 10) is word 84's, which only version 25 records own, the same way.
-PREF_COUNTS = {29: 4, LOW_LASER: 5, 31: PS_PATTERN + 1}
+PREF_COUNTS = {29: 4, LOW_LASER: 5, 31: PS_POSITION + 1}
+# Rows whose values go past what FIELDS' old-version tests can store: Powershield's height range.
+TRUE_COUNTS = {(31, PS_HEIGHT): PS_HEIGHTS}
 GRID = 37  # TM_SETTING_GRID_CELL: 22 five-bit cells in bytes 36..49.
 COSTUME = 38  # TM_SETTING_COSTUME: human byte 50, CPU byte 51.
 EGGS_COUNTER = 44  # TM_SETTING_EGGS_COUNTER: byte 51's top three bits.
@@ -1627,6 +1634,105 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(tuple(m.call('Settings_Get', 31, i) for i in range(len(PS_COUNTS))), tuple(n - 1 for n in PS_COUNTS))
         self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_HANDOFF), 1)
 
+    def test_powershield_height_range_keeps_word_16s_bits_and_takes_word_88_bit_31_as_its_top(self):
+        m = self.m
+        self.version_23_record()
+        for index, count in enumerate(PS_COUNTS): m.call('Settings_Set', 31, index, count - 1)
+        word88 = 0xA5 | 0x1A5 << 18  # Grabs-ercise's percents and Passing Practice Co-op's rows.
+        m.cpu.mem_write(EXT + 88, word88.to_bytes(4, 'little'))
+        before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        word = lambda record, at: int.from_bytes(record[at:at + 4], 'little')
+        for value in (5, 9, 8, 0, 2, 7, 4):
+            m.call('Settings_Set', 31, PS_HEIGHT, value)
+            self.assertEqual(m.call('Settings_Get', 31, PS_HEIGHT), value)
+            after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+            self.assertEqual((word(after, 16) >> 14 & 7, word(after, 88) >> PS_HEIGHT_TOP), (value & 7, value >> 3))
+            self.assertEqual(word(after, 16) & ~(7 << 14), word(before, 16) & ~(7 << 14))
+            self.assertEqual(word(after, 88) & ~(1 << PS_HEIGHT_TOP), word88)
+            self.assertEqual(after[:8], HEADER)  # No version bump.
+        snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        for value in (PS_HEIGHTS, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 31, PS_HEIGHT, value)
+            self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
+        # 10 to 15 aren't ranges: repaired to Very Low to High (0), the rest of both words kept.
+        for stored in (10, 15):
+            record = bytearray(snapshot)
+            record[16:20] = (word(record, 16) & ~(7 << 14) | (stored & 7) << 14).to_bytes(4, 'little')
+            record[88:92] = (word88 | 1 << PS_HEIGHT_TOP).to_bytes(4, 'little')
+            m.cpu.mem_write(EXT, bytes(record))
+            self.assertEqual(m.call('Settings_Get', 31, PS_HEIGHT), 0)
+            after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+            self.assertEqual((word(after, 16) >> 14 & 7, word(after, 88)), (0, word88))
+        self.assertEqual(tuple(m.call('Settings_Get', 31, i) for i in range(len(PS_COUNTS)) if i != PS_HEIGHT),
+                         tuple(n - 1 for i, n in enumerate(PS_COUNTS) if i != PS_HEIGHT))
+
+    def test_records_before_version_26_read_the_heights_low_bits_alone(self):
+        m = self.m
+        m.call('Settings_Set', 31, PS_HEIGHT, 3)  # Mid, in word 16, which they all own.
+        for version, old in ((25, self.version_25_record()), (23, self.version_23_record())):
+            with self.subTest(version=version):
+                old[88:92] = b'\xFF' * 4  # Spare score bytes: not a top bit.
+                m.cpu.mem_write(EXT, bytes(old))
+                self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_HEIGHT), 3)
+                self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
+                for stored in (5, 7):  # An older build stored 0 to 4: these read as Random's range.
+                    record = bytearray(old)
+                    record[16:20] = (int.from_bytes(record[16:20], 'little') & ~(7 << 14) | stored << 14).to_bytes(4, 'little')
+                    m.cpu.mem_write(EXT, bytes(record))
+                    self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_HEIGHT), 0)
+        # Migrating zeroes word 88, so Mid stays Mid.
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('Settings_Get', 31, PS_HEIGHT), 3)
+        self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little') >> PS_HEIGHT_TOP, 0)
+
+    def test_powershield_laser_pattern_and_falco_position_take_word_88_and_80_spare_bits(self):
+        m = self.m
+        self.version_23_record()
+        m.call('Settings_Set', GRABS, GRABS_PERCENT_MIN, 40); m.call('Settings_Set', GRABS, GRABS_PERCENT_MAX, 200)
+        m.call('Settings_Set', 31, PS_HEIGHT, 9)  # The height's top bit, above the pattern.
+        word = lambda at: int.from_bytes(m.cpu.mem_read(EXT + at, 4), 'little')
+        w80, w88 = word(80), word(88)
+        self.assertEqual((w80 & 7, w88 >> PS_LASER_SHIFT & 7), (0, 0))  # Right and Short Hop are 0.
+        self.assertEqual((m.call('Settings_Get', 31, PS_LASER), m.call('Settings_Get', 31, PS_POSITION)), (0, 0))
+        for value in range(PS_LASERS):
+            m.call('Settings_Set', 31, PS_LASER, value)
+            self.assertEqual(m.call('Settings_Get', 31, PS_LASER), value)
+            self.assertEqual(word(88), w88 & ~(7 << PS_LASER_SHIFT) | value << PS_LASER_SHIFT)
+        for value in range(PS_POSITIONS):
+            m.call('Settings_Set', 31, PS_POSITION, value)
+            self.assertEqual(m.call('Settings_Get', 31, PS_POSITION), value)
+            self.assertEqual(word(80), w80 & ~7 | value)
+        self.assertEqual(m.call('Settings_Get', 31, PS_HEIGHT), 9)
+        self.assertEqual(self.percent_range(lambda f, i: m.call('Settings_Get', f, i)), (40, 200))
+        snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        for index, value in ((PS_LASER, PS_LASERS), (PS_LASER, 0xFFFFFFFF), (PS_POSITION, PS_POSITIONS)):
+            m.call('Settings_Set', 31, index, value)  # Out of range is ignored.
+            self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
+        # A stored 7 isn't a pattern: repaired to Short Hop, the rest of word 88 kept.
+        m.cpu.mem_write(EXT + 88, (word(88) | 7 << PS_LASER_SHIFT).to_bytes(4, 'little'))
+        self.assertEqual(m.call('Settings_Get', 31, PS_LASER), 0)
+        self.assertEqual(word(88), int.from_bytes(snapshot[88:92], 'little') & ~(7 << PS_LASER_SHIFT))
+        self.assertEqual(m.call('Settings_Get', 31, PS_HEIGHT), 9)
+
+    def test_records_before_version_26_read_the_laser_pattern_and_position_as_defaults(self):
+        m = self.m
+        for version, record in ((25, 'version_25_record'), (24, 'version_24_record'), (23, 'version_23_record')):
+            with self.subTest(version=version):
+                self.setUp()
+                m = self.m
+                old = getattr(self, record)()  # Word 80 bits 0-3 hold the old CPU Percent (80%, 9).
+                old[88:92] = b'\xFF' * 4
+                m.cpu.mem_write(EXT, bytes(old))
+                read = lambda i: m.call('TMExtension_Read', EXT, 31, i)
+                self.assertEqual((read(PS_LASER), read(PS_POSITION)), (0, 0))
+                self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
+                # Migrating frees the percent's bits and zeroes word 88: still the defaults.
+                self.assertEqual((m.call('Settings_Get', 31, PS_LASER), m.call('Settings_Get', 31, PS_POSITION)), (0, 0))
+                m.call('Settings_Set', 31, PS_POSITION, 7); m.call('Settings_Set', 31, PS_LASER, 6)
+                self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 80, 4), 'little') & 15, 7)
+                self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 88, 4), 'little') >> PS_LASER_SHIFT & 7, 6)
+                self.assertEqual(self.percent_range(lambda f, i: m.call('Settings_Get', f, i)), (80, 80))
+
     def test_records_before_version_25_read_the_samus_pattern_as_short_hop_without_writing(self):
         m = self.m
         m.call('Settings_Set', 31, 3, 4)  # Powershield's height, in word 16, which they all own.
@@ -2458,6 +2564,7 @@ class ExtensionTests(unittest.TestCase):
         m = self.m
         for field, counts, defaults in FIELDS + SHIELD_FIELDS:
             for index, count in enumerate(counts):
+                count = TRUE_COUNTS.get((field, index), count)
                 for value in range(count):
                     before = {(f, i): m.call('Settings_Get', f, i)
                               for f, options, _ in FIELDS + SHIELD_FIELDS for i in range(len(options))}
@@ -2477,7 +2584,7 @@ class ExtensionTests(unittest.TestCase):
         fresh = Machine(); fresh.put(m.record()); fresh.cpu.mem_write(EXT, before)
         for field, counts, _ in FIELDS + SHIELD_FIELDS:
             self.assertEqual(tuple(fresh.call('Settings_Get', field, i) for i in range(len(counts))),
-                             tuple(count - 1 for count in counts))
+                             tuple(TRUE_COUNTS.get((field, i), count) - 1 for i, count in enumerate(counts)))
 
     def test_new_osd_palette_and_editor_leave_core_palette_bytes_unchanged(self):
         m = self.m

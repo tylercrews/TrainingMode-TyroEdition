@@ -282,7 +282,7 @@ int TestTargetsShots(int press, int key) {
  * doesn't fit), 1 its press frame, 2 to 4 its heights and 5 to 7 its offsets
  * across, in ten-thousandths, and 8 its fastfall frame (0 for none). */
 int TestTargetsFullHop(int combo, int key) {
-    struct full_hop *c = &full_hops[combo];
+    LaserCombo *c = &full_hops[combo];
     if (key == 8) return c->fastfall;
     return key == 0 ? c->shots : key == 1 ? c->press : key < 5 ? c->heights[key - 2] * 10000 : c->offsets[key - 5] * 10000;
 }

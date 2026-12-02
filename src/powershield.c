@@ -1,7 +1,7 @@
 #include "../MexTK/mex.h"
 #include "events.h"
 #include "powershield_osd.h"
-#include "stage_points.h"
+#include "laser_jumps.h"
 #include "stage_swap.h"
 #include "fighter_swap.h"
 
@@ -42,6 +42,18 @@ static const float samus_heights[] = { 10.f, 13.f, 16.5f, 20.5f };
 /* Samus's side-B motion states: Homing and Super Missile, grounded and aerial. */
 enum { SAMUS_SPECIALS = 349, SAMUS_SPECIALAIRS_SMASH = 352 };
 
+/* Falco's short hop laser at each height, Very Low to High: the thinks from
+ * his last jumpsquat frame to B (B reaches airborne frame delay + 1), and the
+ * falling thinks before the fastfall. Random used to pick a delay of 2 to 5. */
+static const u8 falco_shoot_delays[] = { 11, 5, 4, 2 };
+static const u8 falco_fastfall_delays[] = { 8, 1, 1, 0 };
+/* Falco Position's ground spots, FD's x as Direction Right places him, in
+ * TMPowershieldPosition's order: Right is the old start. The platforms are
+ * each one's side, Right Plat, Top Plat and Left Plat. Direction Left mirrors
+ * them. */
+static const float falco_ground_x[] = { START_X, 75.f, 30.f, 0.f, -30.f };
+static const s8 falco_plat_side[] = { 1, 0, -1 };
+
 void Exit(GOBJ *menu);
 void ChangeFireSpeedOption(GOBJ *event_menu, int value);
 void ChangeDirection(GOBJ *event_menu, int value);
@@ -53,6 +65,11 @@ void ChangeAllowNana(GOBJ *event_menu, int value);
 static void ChangePreference(GOBJ *menu, int value);
 static void ChangeOverlay(GOBJ *menu, int value);
 static void ChangeSamusPattern(GOBJ *menu, int value);
+static void ChangeHeightMin(GOBJ *menu, int value);
+static void ChangeHeightMax(GOBJ *menu, int value);
+static void ChangeLocation(GOBJ *menu, int value);
+static void ChangePosition(GOBJ *menu, int value);
+static void ClearPlans(void);
 static void Detach(void);
 
 enum menu_options {
@@ -61,9 +78,13 @@ enum menu_options {
     OPT_FIRE_SPEED,
     OPT_FIRE_DELAY_RANDOM_MIN,
     OPT_FIRE_DELAY_RANDOM_MAX,
-    OPT_LASER_HEIGHT,
+    OPT_HEIGHT_MIN,
+    OPT_HEIGHT_MAX,
+    OPT_LASER_PATTERN,
     OPT_SAMUS_PATTERN,
     OPT_DIRECTION,
+    OPT_LOCATION,
+    OPT_POSITION,
     OPT_MOVEMENT,
     OPT_ALLOW_NANA,
     OPT_OSDS,
@@ -80,12 +101,13 @@ enum fire_speed {
     FIRE_SPEED_FAST,
 };
 
+/* Laser Height's levels, the Min and Max rows' values. */
 enum laser_height {
-    LASER_HEIGHT_RANDOM,
-    LASER_HEIGHT_VERY_LOW,
-    LASER_HEIGHT_LOW,
-    LASER_HEIGHT_MID,
-    LASER_HEIGHT_HIGH,
+    HEIGHT_VERY_LOW,
+    HEIGHT_LOW,
+    HEIGHT_MID,
+    HEIGHT_HIGH,
+    HEIGHT_COUNT,
 };
 
 enum falco_direction {
@@ -101,12 +123,34 @@ enum movement {
 };
 
 static const char *Options_FireSpeed[] = { "Random", "Slow", "Medium", "Fast" };
-static const char *Options_LaserHeight[] = { "Random", "Very Low", "Low", "Mid", "High" };
+static const char *Options_Height[HEIGHT_COUNT] = { "Very Low", "Low", "Mid", "High" };
 static const char *Options_Direction[] = { "Right", "Left" };
 static const char *Options_Movement[] = { "In-Place", "Random", "Approaching", "Retreating" };
 static const char *Options_SamusPattern[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform", "Random" };
 /* Final Destination has no platforms: both patterns with one play short hops. */
 static const char *Options_SamusPatternFD[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform (N/A)", "Random (N/A)" };
+static const char *Options_LaserPattern[TM_PS_LASER_PATTERN_COUNT] = {
+    "Short Hop", "Hi-Hi-Low", "High-MedHigh", "High-Medium", "High-Low", "All Combos", "Random"
+};
+static const char *Options_Location[] = { "Ground", "Platforms" };
+static const char *Options_LocationFD[] = { "Ground", "Platforms (N/A)" };
+/* Falco Position's rows: the ground spots from Falco's side toward yours, or
+ * the platforms, each named for where it is (Direction Left swaps sides). */
+static const u8 ground_codes[] = { TM_PS_POS_FAR_RIGHT, TM_PS_POS_RIGHT, TM_PS_POS_CENTER_RIGHT, TM_PS_POS_CENTER, TM_PS_POS_CENTER_LEFT };
+static const u8 plat_codes[] = { TM_PS_POS_RIGHT_PLAT, TM_PS_POS_TOP_PLAT, TM_PS_POS_LEFT_PLAT };
+static const char *ground_names[2][5] = {
+    { "Far Right", "Right", "Center Right", "Center", "Center Left" },
+    { "Far Left", "Left", "Center Left", "Center", "Center Right" },
+};
+static const char *plat_names[2][2][3] = {
+    { { "Right Plat", "Top Plat", "Left Plat" }, { "Left Plat", "Top Plat", "Right Plat" } },
+    { { "Right Plat (N/A)", "Top Plat (N/A)", "Left Plat (N/A)" }, { "Left Plat (N/A)", "Top Plat (N/A)", "Right Plat (N/A)" } },
+};
+static const char *position_values[countof(ground_codes)];
+static int position_code; /* TM_PS_POSITION, as saved. */
+/* Laser Height's saved range (TMPowershieldHeight) as Min and Max. */
+static const u8 height_min[TM_PS_HEIGHT_COUNT] = { 0, 0, 1, 2, 3, 0, 0, 1, 1, 2 };
+static const u8 height_max[TM_PS_HEIGHT_COUNT] = { 3, 0, 1, 2, 3, 1, 2, 2, 3, 3 };
 static const u8 Powershield_CPUKinds[] = { CKIND_FALCO, CKIND_SAMUS };
 
 static EventOption help_options[] = {
@@ -154,6 +198,16 @@ static EventOption help_options[] = {
               "Platform: a rising missile up to a side platform, then",
               "drop through and missile on the way down, at its height.",
               "Final Destination has no platforms: short hops only."}},
+    {.kind = OPTKIND_INFO, .name = "Falco's Laser Patterns",
+     .desc = {"Hi-Hi-Low and the other combos are Target Practice's",
+              "full hop lasers; only the last one or two fly low enough",
+              "to hit a shield. Under a platform Falco drifts out first,",
+              "or short hops when his full hop would land on it."}},
+    {.kind = OPTKIND_INFO, .name = "Platforms and Position",
+     .desc = {"Platforms: Falco lasers from the platforms. Approaching",
+              "and Retreating hop him between them, a laser each hop.",
+              "You start on a side platform: lasers fly flat.",
+              "A on Falco Position puts him back at his spot."}},
 };
 static EventMenu help_menu = {.name = "Powershield Help", .option_num = countof(help_options), .options = help_options};
 
@@ -209,10 +263,35 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
-        .value_num = sizeof(Options_LaserHeight) / 4,
-        .name = "Laser Height",
-        .desc = {"Change the laser height."},
-        .values = Options_LaserHeight,
+        .value_num = HEIGHT_COUNT,
+        .val = HEIGHT_VERY_LOW,
+        .name = "Min Laser Height",
+        .desc = {"The lowest laser height. Each laser picks one",
+                 "from Min to Max; set both the same for one height.",
+                 "This setting is saved."},
+        .values = Options_Height,
+        .OnChange = ChangeHeightMin,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = HEIGHT_COUNT,
+        .val = HEIGHT_HIGH,
+        .name = "Max Laser Height",
+        .desc = {"The highest laser height. Each laser picks one",
+                 "from Min to Max; set both the same for one height.",
+                 "This setting is saved."},
+        .values = Options_Height,
+        .OnChange = ChangeHeightMax,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_PS_LASER_PATTERN_COUNT,
+        .name = "Laser Pattern",
+        .desc = {"Short Hop: one laser at the height above. The others",
+                 "are Target Practice's full hop combos. All Combos",
+                 "mixes them; Random mixes them with short hops.",
+                 "Falco only. This setting is saved."},
+        .values = Options_LaserPattern,
         .OnChange = ChangePreference,
     },
     {
@@ -236,9 +315,30 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
+        .value_num = countof(Options_Location),
+        .name = "Falco Location",
+        .desc = {"Ground, or Platforms: Falco lasers from the platforms",
+                 "and you start on a side platform. Falco only;",
+                 "not on Final Destination. This setting is saved."},
+        .values = Options_Location,
+        .OnChange = ChangeLocation,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = countof(ground_codes),
+        .val = 1,
+        .name = "Falco Position",
+        .desc = {"Where Falco starts. Press A on this row to put",
+                 "him back there. Direction Left mirrors it.",
+                 "Falco only. This setting is saved."},
+        .values = position_values,
+        .OnChange = ChangePosition,
+    },
+    {
+        .kind = OPTKIND_STRING,
         .value_num = sizeof(Options_Movement) / 4,
         .name = "Movement",
-        .desc = {"Change how falco lasers around the stage."},
+        .desc = {"Change how Falco lasers around the stage."},
         .values = Options_Movement,
         .OnChange = ChangePreference,
     },
@@ -265,11 +365,16 @@ static EventOption Options_Main[] = {
     },
 };
 
+static int PositionInput(GOBJ *menu, EventOption *option, int buttons);
+/* A on Falco Position puts Falco back at his spot (ReturnFalco). */
+static const EventMenuRowHooks Main_RowHooks = { PositionInput, 0 };
+
 static EventMenu Menu_Main = {
     .on_exit = Exit,
     .name = "Powershield Training",
     .option_num = sizeof(Options_Main) / sizeof(EventOption),
     .options = Options_Main,
+    .row_hooks = &Main_RowHooks,
 };
 
 static int falco_wait_delay = -1;
@@ -279,6 +384,34 @@ static int falco_fastfall_delay = -1;
 static int falco_dash_direction = 0;
 static int falco_jump_direction = 0;
 static int falco_shoot_direction = 0;
+/* This short hop's laser height (laser_height), picked from Min to Max. */
+static int falco_height = HEIGHT_VERY_LOW;
+/* Its short hop stays put: Platforms mode's lasers from the platform Falco's on. */
+static int falco_in_place = 0;
+
+/* Falco's planned hops (see "Planned hops" below): one full hop combo, or a
+ * hop from one floor to another with a laser on the way. */
+typedef struct HopPlan {
+    int full;        /* Hold the jump through jumpsquat. */
+    int press;       /* Airborne frame of the first B. */
+    int shots;       /* 1 to 3: B again in time loops the laser. */
+    int fastfall;    /* Airborne frame of the fastfall, 0 for none. */
+    int mash_end;    /* The last airborne frame a B press loops the laser. */
+    int dir;         /* Which way the laser goes. */
+    int land_frame;  /* Airborne frame it lands on its floor. */
+    int land_line;   /* That floor's line. */
+    float target_x;  /* Where it lands. */
+} HopPlan;
+static struct {
+    int active, started, air, wait;
+    HopPlan plan;
+} hop;
+/* Laser Pattern's combos for Falco (laser_jumps.h), and each laser_height's
+ * short hop laser above the floor, as the short hops shoot it: the heights a
+ * hop between floors aims for, above the floor it lands on. */
+static LaserCombo combos[COMBO_COUNT];
+static float level_heights[HEIGHT_COUNT];
+static int combos_ready;
 
 /* Samus's plan, frame to frame. A cycle starts once she can act on the ground
  * or a platform and her fire delay runs out: on a platform she drops through,
@@ -309,10 +442,12 @@ typedef char powershield_data_fits[(sizeof(PowershieldData) <= EVENT_DATASIZE) ?
 static PowershieldData *Data(void) { return event_vars->event_gobj->userdata; }
 /* Rolling or spotdodging out of laser stun fails the attempt, whatever its frame. */
 enum { ACT_OK, ACT_FAIL_ROLL, ACT_FAIL_DODGE };
+/* Each saved preference's row. Laser Height's range is both height rows, and
+ * Falco Position's row holds the saved spot's place in its location's list. */
 static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
-    OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_LASER_HEIGHT,
+    OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_HEIGHT_MIN,
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
-    OPT_SAMUS_PATTERN,
+    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION,
 };
 static int IsSamus(FighterData *ft) { return ft && ft->kind == FTKIND_SAMUS; }
 static int CPUIsSamus(void) {
@@ -410,13 +545,30 @@ static void LaserTiming(FighterData *ft, int phase, int next) {
         data->armed = data->in_iasa = 0;
     }
 }
+/* The platforms the stage has: none on Final Destination (or a stage that
+ * isn't legal), and no top one on Pokémon Stadium. Fountain's side platforms
+ * sink and come back, so they count; where each one is comes from the live
+ * stage when Falco goes there. */
+static int StageHasPlatform(int side) {
+    int stage = Stage_GetExternalID();
+    if (!LegalStage() || stage == GRKINDEXT_FD) return 0;
+    return side || stage != GRKINDEXT_PSTAD;
+}
+static int OnPlatformSpot(int code) { return code >= TM_PS_POS_RIGHT_PLAT; }
+/* Falco Location's Platforms, where the stage has some. */
+static int PlatformMode(void) { return !CPUIsSamus() && OnPlatformSpot(position_code) && StageHasPlatform(1); }
 /* The rows that name the CPU's shot, and the ones only one CPU uses. Final
- * Destination has no side platform, so Samus's patterns with one are N/A there. */
+ * Destination has no side platform, so Samus's patterns with one, and Falco's
+ * Platforms, are N/A there. Falco Position lists its location's spots, named
+ * for the side Direction puts them on. */
 static void LabelRows(void) {
     int samus = CPUIsSamus();
-    Options_Main[OPT_LASER_HEIGHT].name = samus ? "Missile Height" : "Laser Height";
-    Options_Main[OPT_LASER_HEIGHT].desc[0] = samus ? "Change the missile height." : "Change the laser height.";
-    Options_Main[OPT_LASER_HEIGHT].desc[1] = samus ? "Short hop and falling missiles both use it." : 0;
+    Options_Main[OPT_HEIGHT_MIN].name = samus ? "Min Missile Height" : "Min Laser Height";
+    Options_Main[OPT_HEIGHT_MAX].name = samus ? "Max Missile Height" : "Max Laser Height";
+    Options_Main[OPT_HEIGHT_MIN].desc[0] = samus ? "The lowest missile height. Each missile picks one" :
+        "The lowest laser height. Each laser picks one";
+    Options_Main[OPT_HEIGHT_MAX].desc[0] = samus ? "The highest missile height. Each missile picks one" :
+        "The highest laser height. Each laser picks one";
     Options_Main[OPT_OVERLAY].name = samus ? "Missile Recovery Cue" : "Laser Recovery Cue";
     Options_Main[OPT_OVERLAY].desc[1] = samus ? "Green on recovery, including reflected missiles." :
         "Green on recovery, including reflected lasers.";
@@ -426,16 +578,53 @@ static void LabelRows(void) {
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
     Options_Main[OPT_MOVEMENT].disable = samus;
-    Options_Main[OPT_MOVEMENT].desc[1] = samus ? "Falco only: Samus shoots from where she stands." : 0;
+    Options_Main[OPT_MOVEMENT].desc[1] = samus ? "Falco only: Samus shoots from where she stands." :
+        "On Platforms, Approaching and Retreating hop him";
+    Options_Main[OPT_MOVEMENT].desc[2] = samus ? 0 : "from platform to platform toward you or away.";
+    Options_Main[OPT_LASER_PATTERN].disable = Options_Main[OPT_LOCATION].disable =
+        Options_Main[OPT_POSITION].disable = samus;
+    Options_Main[OPT_LOCATION].values = StageHasPlatform(1) ? Options_Location : Options_LocationFD;
+    int plats = OnPlatformSpot(position_code), mirror = Options_Main[OPT_DIRECTION].val == DIRECTION_LEFT;
+    Options_Main[OPT_LOCATION].val = Options_Main[OPT_LOCATION].val_prev = plats;
+    EventOption *row = &Options_Main[OPT_POSITION];
+    if (plats) {
+        row->value_num = countof(plat_codes);
+        for (unsigned i = 0; i < countof(plat_codes); ++i)
+            position_values[i] = plat_names[!StageHasPlatform(falco_plat_side[i])][mirror][i];
+        row->val = row->val_prev = position_code - TM_PS_POS_RIGHT_PLAT;
+    } else {
+        row->value_num = countof(ground_codes);
+        for (unsigned i = 0; i < countof(ground_codes); ++i) {
+            position_values[i] = ground_names[mirror][i];
+            if (ground_codes[i] == position_code) row->val = row->val_prev = i;
+        }
+    }
+}
+/* Laser Height's saved range for the Min and Max rows. */
+static int HeightCode(void) {
+    int min = Options_Main[OPT_HEIGHT_MIN].val, max = Options_Main[OPT_HEIGHT_MAX].val;
+    for (int code = 0; code < TM_PS_HEIGHT_COUNT; ++code)
+        if (height_min[code] == min && height_max[code] == max) return code;
+    return TM_PS_HEIGHT_ANY;
 }
 void Event_Init(GOBJ *event) {
     PowershieldData *data = event->userdata;
     EventDesc *desc = data->desc;
     memset(data, 0, sizeof(*data)); data->desc = desc;
-    restarting = 0;
+    restarting = combos_ready = 0;
+    ClearPlans();
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i) {
-        EventOption *option = &Options_Main[preference_rows[i]];
-        option->val = option->val_prev = TM_GetSetting(TM_SETTING_POWERSHIELD, i);
+        unsigned value = TM_GetSetting(TM_SETTING_POWERSHIELD, i);
+        if (i == TM_PS_HEIGHT) {
+            if (value >= TM_PS_HEIGHT_COUNT) value = TM_PS_HEIGHT_ANY;
+            Options_Main[OPT_HEIGHT_MIN].val = Options_Main[OPT_HEIGHT_MIN].val_prev = height_min[value];
+            Options_Main[OPT_HEIGHT_MAX].val = Options_Main[OPT_HEIGHT_MAX].val_prev = height_max[value];
+        } else if (i == TM_PS_POSITION) {
+            position_code = value < TM_PS_POSITION_COUNT ? value : TM_PS_POS_RIGHT;
+        } else {
+            EventOption *option = &Options_Main[preference_rows[i]];
+            option->val = option->val_prev = value;
+        }
     }
     if (Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val > Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val)
         Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val = Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val_prev = Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val;
@@ -495,7 +684,8 @@ void Event_Update(void) {
 }
 static void ChangePreference(GOBJ *menu, int value) {
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i)
-        TM_SetSetting(TM_SETTING_POWERSHIELD, i, Options_Main[preference_rows[i]].val);
+        TM_SetSetting(TM_SETTING_POWERSHIELD, i, i == TM_PS_HEIGHT ? HeightCode() :
+            i == TM_PS_POSITION ? position_code : Options_Main[preference_rows[i]].val);
 }
 static void ChangeOverlay(GOBJ *menu, int value) { ChangePreference(menu, value); ApplyCue(); }
 
@@ -533,25 +723,25 @@ static int PlatformOver(float x, float margin, float reach, Vec2 *left, Vec2 *ri
     }
     return 0;
 }
-/* The nearest spot to x, on the right half, with no platform a short hop
- * reaching `reach` could land on: outward if there's room, else inward. */
+/* The nearest spot to x, on its half, with no platform a hop reaching
+ * `reach` could land on: outward if there's room, else inward. */
 static float FreeSpot(float x, float reach) {
     float left, right;
     GroundEdges(&left, &right);
     for (int tries = 0; tries < 4; ++tries) {
         Vec2 a, b;
         if (!PlatformOver(x, SPOT_MARGIN, reach, &a, &b)) break;
-        x = b.X + SPOT_MARGIN <= right - SPOT_EDGE ? b.X + SPOT_MARGIN : a.X - SPOT_MARGIN;
+        if (x >= 0) x = b.X + SPOT_MARGIN <= right - SPOT_EDGE ? b.X + SPOT_MARGIN : a.X - SPOT_MARGIN;
+        else x = a.X - SPOT_MARGIN >= left + SPOT_EDGE ? a.X - SPOT_MARGIN : b.X + SPOT_MARGIN;
     }
     return x;
 }
-/* The CPU's start on the right half (Direction Right; Reset mirrors it for
- * Left): FD's +60 scaled to the stage, off any platform its short hop could
- * catch. Samus's Platform and Random patterns stand her under the right side
+/* Samus's start on the right half (Direction Right; Reset mirrors it for
+ * Left): FD's +60 scaled to the stage, off any platform her short hop could
+ * catch. Her Platform and Random patterns stand her under the right side
  * platform instead, when there is one her full hop reaches. */
-static float CPUStartX(FighterData *cpu) {
+static float SamusStartX(void) {
     float x = START_X * SideScale(1);
-    if (!IsSamus(cpu)) return FreeSpot(x, FALCO_SHORT_HOP_REACH);
     Vec3 platform;
     int line;
     if (Options_Main[OPT_SAMUS_PATTERN].val != TM_PS_SAMUS_SHORT_HOP && FindPlatform(1, &platform, &line) &&
@@ -559,13 +749,39 @@ static float CPUStartX(FighterData *cpu) {
         return platform.X;
     return FreeSpot(x, SAMUS_SHORT_HOP_REACH);
 }
-/* Standing on the live floor at x, as Low Laser places its fighters. */
-static void GroundFighter(GOBJ *fighter, float x) {
-    FighterData *ft = fighter->userdata;
+/* A platform on side -1/0/1 that's there now: Fountain's sink into the stage. */
+static int LivePlatform(int side, Vec3 *spot, int *line) {
     Vec3 ground;
-    int line;
-    GroundPoint(x, &ground, &line);
-    GroundAt(fighter, ground, line);
+    int ground_line;
+    return FindPlatform(side, spot, line) &&
+        (!FindSolidGround(spot->X, &ground, &ground_line) || spot->Y >= ground.Y + SUNK_PLATFORM);
+}
+/* Falco's start as Direction Right places him (Reset mirrors it for Left):
+ * Falco Position's ground spot, FD's x scaled to that side of the stage and
+ * kept off any platform his short hop could catch (Right is the old start), or
+ * in Platforms mode its platform's middle. A platform that isn't there now
+ * (one of Fountain's) gives way to his side's, then the top, then the other.
+ * Returns the platform's side, or ON_GROUND. */
+#define ON_GROUND 2
+static int FalcoSpot(Vec3 *spot, int *line) {
+    if (PlatformMode()) {
+        int order[] = { falco_plat_side[position_code - TM_PS_POS_RIGHT_PLAT], 1, 0, -1 };
+        for (unsigned i = 0; i < countof(order); ++i)
+            if (LivePlatform(order[i], spot, line)) return order[i];
+    }
+    float x = OnPlatformSpot(position_code) ? START_X : falco_ground_x[position_code];
+    GroundPoint(FreeSpot(x * SideScale(x < 0 ? -1 : 1), FALCO_SHORT_HOP_REACH), spot, line);
+    return ON_GROUND;
+}
+/* Yours: FD's -60 scaled, or with Falco on a platform the side platform away
+ * from him (yours when he's on the top one), since lasers fly flat. */
+static void PlayerSpot(int falco_side, Vec3 *spot, int *line) {
+    if (falco_side != ON_GROUND && LivePlatform(falco_side ? -falco_side : -1, spot, line)) return;
+    GroundPoint(-START_X * SideScale(-1), spot, line);
+}
+static void PlaceFighter(GOBJ *fighter, Vec3 spot, int line) {
+    FighterData *ft = fighter->userdata;
+    GroundAt(fighter, spot, line);
     Fighter_EnterWait(fighter);
     Fighter_UpdateCameraBox(fighter);
     CmSubject *subject = ft->camera_subject;
@@ -574,38 +790,566 @@ static void GroundFighter(GOBJ *fighter, float x) {
     subject->boundleft_curr = subject->boundleft_proj;
     subject->boundright_curr = subject->boundright_proj;
 }
-static void ClearPlans(void) {
+/* Standing on the live floor at x, as Low Laser places its fighters: the
+ * floor there nearest y, so one put on a platform stays on it (mirrored, or
+ * on one of Fountain's that moved). */
+static void StandAt(GOBJ *fighter, float x, float y) {
+    Vec3 spot = {x, y, 0};
+    int line = -1;
+    float best = 0;
+    for (int i = 0; i < LineCount(); ++i) {
+        float at;
+        if (!LineY(i, x, &at)) continue;
+        if (line < 0 || fabs(at - y) < best) {
+            best = fabs(at - y);
+            line = i;
+            spot.Y = at;
+        }
+    }
+    if (line < 0) GroundPoint(x, &spot, &line);
+    PlaceFighter(fighter, spot, line);
+}
+static void ClearFalco(void) {
     falco_wait_delay = -1;
     falco_shoot_delay = -1;
     falco_fastfall_delay = -1;
     falco_dash_direction = 0;
     falco_jump_direction = 0;
     falco_shoot_direction = 0;
+    falco_in_place = 0;
+    hop.active = 0;
+}
+static void ClearPlans(void) {
+    ClearFalco();
     samus = (SamusPlan){ .wait = -1 };
 }
 /* Place both fighters as Direction Right has them and keep it as the event's
- * savestate: you on the left facing left, as before, and the CPU on the right
- * facing you. */
+ * savestate: you on the left facing left, as before, and the CPU facing you. */
 static void SaveStart(void) {
     GOBJ *player = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
     FighterData *hmn = player->userdata, *ft = cpu->userdata;
+    Vec3 spot, mine;
+    int line, my_line, side = ON_GROUND;
+    if (IsSamus(ft)) GroundPoint(SamusStartX(), &spot, &line);
+    else side = FalcoSpot(&spot, &line);
+    PlayerSpot(side, &mine, &my_line);
     hmn->facing_direction = -1;
-    GroundFighter(player, -START_X * SideScale(-1));
-    ft->facing_direction = -1;
-    GroundFighter(cpu, CPUStartX(ft));
+    PlaceFighter(player, mine, my_line);
+    ft->facing_direction = spot.X < mine.X ? 1 : -1;
+    PlaceFighter(cpu, spot, line);
     Match_CorrectCamera();
     event_vars->Savestate_Save_v1(event_vars->savestate, Savestate_Silent);
 }
-static void ChangeSamusPattern(GOBJ *menu, int value) {
-    ChangePreference(menu, value);
-    /* Platform stands her under a platform and Short Hop away from one. */
+/* A new start: Samus Pattern, Falco Location and Falco Position move both of
+ * you to it. */
+static void MoveToStart(void) {
     event_vars->Savestate_Load_v1(event_vars->savestate, Savestate_Silent);
     SaveStart();
     Reset();
 }
+static void ChangeSamusPattern(GOBJ *menu, int value) {
+    ChangePreference(menu, value);
+    /* Platform stands her under a platform and Short Hop away from one. */
+    MoveToStart();
+}
+/* Falco back at his spot, mirrored for Direction Left as Reset puts him,
+ * with you left where you are: A on Falco Position. */
+static void ReturnFalco(void) {
+    GOBJ *cpu = Fighter_GetGObj(1), *player = Fighter_GetGObj(0);
+    if (!cpu || !player || CPUIsSamus()) return;
+    FighterData *ft = cpu->userdata, *hmn = player->userdata;
+    Vec3 spot;
+    int line;
+    FalcoSpot(&spot, &line);
+    ClearFalco();
+    StandAt(cpu, Options_Main[OPT_DIRECTION].val == DIRECTION_LEFT ? -spot.X : spot.X, spot.Y);
+    ft->facing_direction = hmn->phys.pos.X < ft->phys.pos.X ? -1 : 1;
+}
+static int PositionInput(GOBJ *menu, EventOption *option, int buttons) {
+    if (option != &Options_Main[OPT_POSITION] || !(buttons & HSD_BUTTON_A)) return 0;
+    ReturnFalco();
+    SFX_PlayCommon(1);
+    return 1;
+}
+static void ChangeLocation(GOBJ *menu, int value) {
+    if (value == OnPlatformSpot(position_code)) return;
+    position_code = value ? TM_PS_POS_RIGHT_PLAT : TM_PS_POS_RIGHT;
+    LabelRows();
+    ChangePreference(menu, value);
+    MoveToStart();
+}
+static void ChangePosition(GOBJ *menu, int value) {
+    EventOption *row = &Options_Main[OPT_POSITION];
+    if (OnPlatformSpot(position_code)) {
+        /* Skip a platform the stage doesn't have, the way you were going. */
+        int step = value > row->val_prev ? 1 : -1, any = 0, count = countof(plat_codes);
+        for (int i = 0; i < count; ++i) any |= StageHasPlatform(falco_plat_side[i]);
+        while (any && value >= 0 && value < count && !StageHasPlatform(falco_plat_side[value])) value += step;
+        if (value < 0 || value >= count) value = row->val_prev;
+        position_code = plat_codes[value];
+    } else {
+        position_code = ground_codes[value];
+    }
+    LabelRows();
+    ChangePreference(menu, value);
+    MoveToStart();
+}
+static void ChangeHeightMin(GOBJ *menu, int value) {
+    EventOption *max = &Options_Main[OPT_HEIGHT_MAX];
+    if (max->val < value) max->val = max->val_prev = value;
+    ChangePreference(menu, value);
+}
+static void ChangeHeightMax(GOBJ *menu, int value) {
+    EventOption *min = &Options_Main[OPT_HEIGHT_MIN];
+    if (min->val > value) min->val = min->val_prev = value;
+    ChangePreference(menu, value);
+}
+/* A laser's height from Min to Max, both included. A save with them the
+ * other way still picks between them. */
+static int PickHeight(void) {
+    int min = Options_Main[OPT_HEIGHT_MIN].val, max = Options_Main[OPT_HEIGHT_MAX].val;
+    if (min > max) { int swap = min; min = max; max = swap; }
+    return min == max ? min : min + HSD_Randi(max - min + 1);
+}
 
-/* Falco's lasers. Distances that keep him on the stage scale like START_X. */
+/* Planned hops ---------------------------------------------------------------
+ *
+ * Laser Pattern's full hop combos, and in Platforms mode Falco's hops between
+ * floors, are planned before he jumps: the hop is walked frame by frame from
+ * his live attributes over the live floors, the way the game moves him, and
+ * only one that lands where it should with every shot out first is used.
+ * Up and down it's Target Practice's walk (Jump in laser_jumps.h). Sideways,
+ * the stick as he leaves the ground adds its share of jump_h_initial_velocity
+ * to his speed, capped at jump_h_max_velocity (ftCo_800CB110), and every
+ * airborne frame after the first drifts (ftCommon_CalcSelfAccel_DriftFrom:
+ * stick * aerial_drift_stick_mult plus aerial_drift_base, toward stick *
+ * aerial_drift_max; with the stick let go, aerial_friction slows him), in the
+ * laser too, since its physics, ft_80084DB0, is the jump's. He steers toward
+ * his landing spot every frame (HopStick), the same way in the walk and in the
+ * game, so he corrects whatever the walk misses. A laser takes three frames
+ * to turn him: the stick neutral, tilted toward you (aerial neutral B turns
+ * to a fresh tilt, ftCo_SpecialAir_CheckInput), then B with it neutral, as the
+ * short hops do. B again while it plays loops it (ftFox_SpecialN_CheckLoopInput):
+ * Start is 5 frames and each loop 16, and a loop decides at its end whether
+ * another follows, so a combo presses B every other frame until its last
+ * shot's loop starts. Like the short hops, every input is a raw CPU input the
+ * game reads the next frame. */
+#define HOP_PRESS_MIN 4      /* Neutral, then the tilt, then B: two airborne frames before B. */
+#define HOP_TILT 80          /* The turnaround tilt, the short hops' 80. */
+#define STEER_SLACK .03f     /* Drift speed within this of what's needed is left alone. */
+#define LAND_INSET 8.f       /* A landing spot keeps this far from its floor's ends. */
+#define COMBO_EDGE 8.f       /* A combo's landing keeps this far inside the main floor's ends, */
+#define COMBO_GAP 15.f       /* and coming toward you, this far short of you. */
+#define HOP_TIMEOUT (JUMP_FRAMES + 30)
+#define HOP_START_LIMIT 10   /* Thinks the jump may take to start before the hop is dropped. */
+#define LASER_START 5        /* The aerial laser's Start, before its first loop. */
+#define HOP_FLOORS 64
+#define PLATFORM_MARGIN 3.f  /* See HopLandY. */
+enum { INTENT_IN_PLACE, INTENT_APPROACH, INTENT_RETREAT };
+
+typedef struct HopFloor { Vec2 a, b; int line, platform; } HopFloor;
+static HopFloor hop_floors[HOP_FLOORS];
+static int hop_floor_count;
+static void CollectFloors(void) {
+    hop_floor_count = 0;
+    for (int i = 0; i < LineCount() && hop_floor_count < HOP_FLOORS; ++i) {
+        HopFloor *f = &hop_floors[hop_floor_count];
+        if (FloorLine(i, &f->a, &f->b, &f->platform)) {
+            f->line = i;
+            ++hop_floor_count;
+        }
+    }
+}
+static const HopFloor *FloorOf(int line) {
+    for (int i = 0; i < hop_floor_count; ++i)
+        if (hop_floors[i].line == line) return &hop_floors[i];
+    return 0;
+}
+static int HopFloorY(const HopFloor *f, float x, float *y) {
+    if (x < f->a.X || x > f->b.X) return 0;
+    *y = f->a.Y + (f->b.Y - f->a.Y) * (x - f->a.X) / (f->b.X - f->a.X);
+    return 1;
+}
+/* The same, but a platform counts PLATFORM_MARGIN wider each way: a walk that
+ * only just misses one, or only just lands on it, isn't safe in the game. */
+static int HopLandY(const HopFloor *f, float x, float *y) {
+    float margin = f->platform ? PLATFORM_MARGIN : 0;
+    if (x < f->a.X - margin || x > f->b.X + margin) return 0;
+    *y = f->a.Y + (f->b.Y - f->a.Y) * (x - f->a.X) / (f->b.X - f->a.X);
+    return 1;
+}
+/* One airborne frame's drift from speed vx with the stick at `stick`. */
+static float DriftStep(FighterData *ft, float vx, float stick) {
+    float friction = ft->attr.aerial_friction;
+    if (stick == 0) {
+        if (fabs(vx) <= friction) return 0;
+        return vx > 0 ? vx - friction : vx + friction;
+    }
+    float accel = stick * ft->attr.aerial_drift_stick_mult +
+        (stick > 0 ? ft->attr.aerial_drift_base : -ft->attr.aerial_drift_base);
+    float target = stick * ft->attr.aerial_drift_max;
+    if (vx * accel >= 0) {
+        if (accel > 0 && vx + accel > target) {
+            accel = -friction;
+            if (vx + accel < target) accel = target - vx;
+        } else if (accel < 0 && vx + accel < target) {
+            accel = friction;
+            if (vx + accel > target) accel = target - vx;
+        }
+    }
+    return vx + accel;
+}
+/* The stick toward the landing spot: all the way while the speed it needs is
+ * more than he has, let go once it isn't. */
+static float SteerToward(float x, float vx, float target, int frames) {
+    float want = (target - x) / (frames > 0 ? frames : 1);
+    return want > vx + STEER_SLACK ? 1 : want < vx - STEER_SLACK ? -1 : 0;
+}
+static float TakeoffStick(const HopPlan *plan, float x) { return SteerToward(x, 0, plan->target_x, plan->land_frame); }
+/* The stick on airborne frame `frame`, from where he ended the frame before. */
+static float HopStick(const HopPlan *plan, int frame, float x, float vx) {
+    if (plan->fastfall && frame == plan->fastfall) return 0;
+    if (frame == plan->press - 2 || frame == plan->press) return 0;
+    if (frame == plan->press - 1) return plan->dir * (HOP_TILT / 127.f);
+    return SteerToward(x, vx, plan->target_x, plan->land_frame - frame + 1);
+}
+/* The airborne frame a walk from height y0 lands on a floor at dest_y, his
+ * ECB's bottom crossing it on the way down. 0 if it never does. */
+static int LandingFrame(const float *y, float y0, float dest_y) {
+    float ecb = Blasters[1].ecb_bottom;
+    for (int t = 1; t < JUMP_FRAMES; ++t)
+        if (y[t] < y[t - 1] && y0 + y[t] + ecb < dest_y && y0 + y[t - 1] + ecb >= dest_y) return t;
+    return 0;
+}
+typedef struct HopResult { int line, frame, fired; float x, y, shot_y[MAX_SHOTS]; } HopResult;
+/* Walk a hop from x, y0, at ground speed vx (self_vel_ground, ftCo's
+ * gr_vel): where it lands and each shot's height. Jumpsquat slides on the
+ * ground's friction (ft_80084F3C, doubled above walk speed), and the jump
+ * keeps that speed. A shot fires before its frame's physics, from where he
+ * ended the frame before, so one on the frame he lands is out. */
+static int SimulateHop(FighterData *ft, const HopPlan *plan, float x, float y0, float vx, HopResult *out) {
+    const Blaster *b = &Blasters[1];
+    float y[JUMP_FRAMES], cap = ft->attr.jump_h_max_velocity;
+    for (int i = 0; i < (int)ft->attr.jump_startup_time; ++i) {
+        float brake = ft->attr.ground_friction * (fabs(vx) > ft->attr.walk_maximum_velocity ? 2 : 1);
+        vx = fabs(vx) <= brake ? 0 : vx > 0 ? vx - brake : vx + brake;
+        x += vx;
+    }
+    Jump(ft, plan->full ? ft->attr.jump_v_initial_velocity : ft->attr.hop_v_initial_velocity, plan->press, plan->fastfall, y);
+    vx = vx * ft->attr.ground_to_air_jump_momentum_multiplier + TakeoffStick(plan, x) * ft->attr.jump_h_initial_velocity;
+    if (vx > cap) vx = cap;
+    if (vx < -cap) vx = -cap;
+    out->fired = 0;
+    for (int t = 1; t < JUMP_FRAMES; ++t) {
+        for (int k = 0; k < plan->shots; ++k)
+            if (plan->press && t == plan->press + b->delay + k * b->loop) out->shot_y[out->fired++] = y0 + y[t - 1] + b->air;
+        if (t > 1) vx = DriftStep(ft, vx, HopStick(plan, t, x, vx));
+        x += vx;
+        if (y[t] >= y[t - 1]) continue;
+        float before = y0 + y[t - 1] + b->ecb_bottom, after = y0 + y[t] + b->ecb_bottom, hit_y = 0;
+        const HopFloor *hit = 0;
+        for (int i = 0; i < hop_floor_count; ++i) {
+            float at;
+            if (HopLandY(&hop_floors[i], x, &at) && before >= at && after < at && (!hit || at > hit_y)) {
+                hit = &hop_floors[i];
+                hit_y = at;
+            }
+        }
+        if (hit) {
+            out->line = hit->line; out->frame = t; out->x = x; out->y = hit_y;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* A short hop or full hop from Falco's floor to line dest_line at dest_x,
+ * with one laser on the way at `height` above that floor, or as near it as
+ * the hop allows: the press whose shot, still before landing, comes nearest.
+ * Each landing that far from dest_x counts half as much again, and a short hop
+ * wins unless the full hop comes out 2 better. */
+static int PlanMove(FighterData *ft, int dest_line, float dest_x, float height, int dir, HopPlan *out) {
+    const Blaster *b = &Blasters[1];
+    const HopFloor *dest = FloorOf(dest_line);
+    float dest_y, best = 0, y0 = ft->phys.pos.Y;
+    int found = 0;
+    if (!dest || !HopFloorY(dest, dest_x, &dest_y)) return 0;
+    for (int full = 0; full < 2; ++full) {
+        float y[JUMP_FRAMES], off = 0;
+        Jump(ft, full ? ft->attr.jump_v_initial_velocity : ft->attr.hop_v_initial_velocity, HOP_PRESS_MIN, 0, y);
+        HopPlan plan = { .full = full, .shots = 1, .dir = dir, .land_line = dest_line, .target_x = dest_x };
+        plan.land_frame = LandingFrame(y, y0, dest_y);
+        for (int press = HOP_PRESS_MIN; plan.land_frame && press + b->delay <= plan.land_frame; ++press) {
+            float miss = fabs(y0 + y[press + b->delay - 1] + b->air - dest_y - height);
+            if (!plan.press || miss < off) {
+                plan.press = press;
+                off = miss;
+            }
+        }
+        if (!plan.press) continue;
+        plan.mash_end = plan.press;
+        HopResult result;
+        if (!SimulateHop(ft, &plan, ft->phys.pos.X, y0, ft->phys.self_vel_ground.X, &result) ||
+            result.line != dest_line || result.fired < 1) continue;
+        float score = off + fabs(result.x - dest_x) * .5f + full * 2;
+        if (!found || score < best) {
+            *out = plan;
+            best = score;
+            found = 1;
+        }
+    }
+    return found;
+}
+/* A full hop combo that lands back on Falco's floor (on the ground, any floor
+ * but a platform) with all its shots out, drifting toward you (never past
+ * you), away or staying, as `intent` says, as near that as works: from under
+ * a platform a full hop has to drift out before it comes down, or it lands
+ * there. */
+static int PlanCombo(FighterData *ft, int combo, int intent, int dir, int ground, float player_x, HopPlan *out) {
+    static const s8 drifts[3][9] = {
+        { 0, 8, -8, 16, -16, 24, -24, 32, -32 },
+        { 30, 22, 13, 6, 0, -8, -16, -24, -32 },
+        { -30, -22, -13, -6, 0, 8, 16, 24, 32 },
+    };
+    LaserCombo *c = &combos[combo];
+    const HopFloor *from = FloorOf(ft->coll_data.ground_index);
+    float x = ft->phys.pos.X, y0 = ft->phys.pos.Y, low, high, y[JUMP_FRAMES];
+    if (ground || !from) {
+        GroundEdges(&low, &high);
+        low += COMBO_EDGE;
+        high -= COMBO_EDGE;
+    } else {
+        low = from->a.X + LAND_INSET;
+        high = from->b.X - LAND_INSET;
+    }
+    Jump(ft, ft->attr.jump_v_initial_velocity, c->press, c->fastfall, y);
+    HopPlan plan = { .full = 1, .press = c->press, .shots = c->shots, .fastfall = c->fastfall, .dir = dir };
+    plan.mash_end = c->shots > 1 ? c->press + LASER_START - 1 + Blasters[1].loop * (c->shots - 1) : c->press;
+    plan.land_frame = LandingFrame(y, y0, y0);
+    if (!c->shots || !plan.land_frame) return 0;
+    /* Coming toward you stops short of you rather than crossing. */
+    if (intent == INTENT_APPROACH) {
+        float stop = player_x - dir * COMBO_GAP;
+        if ((stop - x) * dir < 0) stop = x;
+        if (dir > 0 && stop < high) high = stop > low ? stop : low;
+        if (dir < 0 && stop > low) low = stop < high ? stop : high;
+    }
+    for (int i = 0; i < 9; ++i) {
+        float target = x + drifts[intent][i] * dir;
+        plan.target_x = target < low ? low : target > high ? high : target;
+        HopResult result;
+        if (!SimulateHop(ft, &plan, x, y0, ft->phys.self_vel_ground.X, &result) || result.fired < c->shots) continue;
+        const HopFloor *at = FloorOf(result.line);
+        if (ground ? !at || at->platform : result.line != ft->coll_data.ground_index) continue;
+        plan.land_line = result.line;
+        *out = plan;
+        return 1;
+    }
+    return 0;
+}
+/* This cycle's combo for Laser Pattern, or -1 for a short hop laser. */
+static int PickCombo(void) {
+    int pattern = Options_Main[OPT_LASER_PATTERN].val, fits[COMBO_COUNT], count = 0;
+    if (pattern <= TM_PS_LASER_SHORT_HOP || pattern >= TM_PS_LASER_PATTERN_COUNT) return -1;
+    if (pattern <= TM_PS_LASER_HIGH_LOW) {
+        int combo = pattern - TM_PS_LASER_HI_HI_LOW;
+        return combos[combo].shots ? combo : -1;
+    }
+    for (int combo = 0; combo < COMBO_COUNT; ++combo)
+        if (combos[combo].shots) fits[count++] = combo;
+    if (!count || (pattern == TM_PS_LASER_RANDOM && !HSD_Randi(2))) return -1;
+    return fits[count > 1 ? HSD_Randi(count) : 0];
+}
+/* Stay, come toward you or go away, at Movement's odds (the short hops'
+ * table, its full and slight moves together). */
+static int PickIntent(void) {
+    static const u8 odds[][3] = { {1, 0, 0}, {4, 6, 4}, {2, 7, 2}, {4, 2, 6} };
+    const u8 *o = odds[Options_Main[OPT_MOVEMENT].val];
+    int total = o[0] + o[1] + o[2];
+    if (o[0] == total) return INTENT_IN_PLACE;
+    int pick = HSD_Randi(total);
+    return pick < o[0] ? INTENT_IN_PLACE : pick < o[0] + o[1] ? INTENT_APPROACH : INTENT_RETREAT;
+}
+/* A Platforms hop's platform: for Approaching the one nearest you, for
+ * Retreating the farthest (sideways, plus half the height between), or
+ * Falco's own. Off a platform, staying picks the one nearest him. */
+static int PickPlatform(int intent, FighterData *player, FighterData *ft, int *line, Vec3 *spot) {
+    int found = 0;
+    float best = 0;
+    for (int side = -1; side <= 1; ++side) {
+        Vec3 at;
+        int at_line;
+        if (!LivePlatform(side, &at, &at_line)) continue;
+        if (intent == INTENT_IN_PLACE && at_line == ft->coll_data.ground_index) {
+            *line = at_line; *spot = at;
+            return 1;
+        }
+        FighterData *from = intent == INTENT_IN_PLACE ? ft : player;
+        float score = fabs(at.X - from->phys.pos.X) + .5f * fabs(at.Y - from->phys.pos.Y);
+        if (intent == INTENT_RETREAT) score = -score;
+        if (!found || score < best) {
+            *line = at_line; *spot = at;
+            best = score;
+            found = 1;
+        }
+    }
+    return found;
+}
+/* x kept LAND_INSET inside floor `line`'s ends. */
+static float InsideFloor(int line, float x) {
+    const HopFloor *f = FloorOf(line);
+    if (!f) return x;
+    float low = f->a.X + LAND_INSET, high = f->b.X - LAND_INSET;
+    return x < low ? low : x > high ? high : x;
+}
+/* Where on a platform to land: the nearest spot to Falco, or on your
+ * platform PLAYER_GAP short of you on his side (past you if there's no room). */
+#define PLAYER_GAP 6.f
+static float LandingSpot(int line, FighterData *ft, FighterData *player) {
+    float x = ft->phys.pos.X;
+    if (player->coll_data.ground_index == line && player->phys.air_state == 0 && FloorOf(line)) {
+        float side = x < player->phys.pos.X ? -1 : 1;
+        x = player->phys.pos.X + side * PLAYER_GAP;
+        if (InsideFloor(line, x) != x) x = player->phys.pos.X - side * PLAYER_GAP;
+    }
+    return InsideFloor(line, x);
+}
+/* A hop to the ground as far toward `toward` as one reaches: down off his
+ * platform, or along the ground, on the way to a platform too far for one
+ * hop (Pokémon Stadium's), or back to the ground in Ground mode. A spot under
+ * his own platform can't be reached from it: he'd land on it. */
+#define GROUND_STEP 8.f
+static int PlanToGround(FighterData *ft, float toward, float height, int dir, HopPlan *plan) {
+    float left, right, x = ft->phys.pos.X, step = x < toward ? -GROUND_STEP : GROUND_STEP;
+    Vec3 ground;
+    int line;
+    GroundEdges(&left, &right);
+    for (float at = toward; (at - x) * step <= 0; at += step)
+        if (at > left + COMBO_EDGE && at < right - COMBO_EDGE && FindSolidGround(at, &ground, &line) &&
+            PlanMove(ft, line, at, height, dir, plan)) return 1;
+    return 0;
+}
+static int StartHop(const HopPlan *plan) {
+    hop.plan = *plan;
+    hop.active = 1;
+    hop.started = hop.air = hop.wait = 0;
+    return 1;
+}
+/* This cycle's planned hop, if it has one: a combo, or in Platforms mode a
+ * hop to the platform Movement picks (or toward it by the top platform, or
+ * on Pokémon Stadium the ground) and a combo where he is. Otherwise the short
+ * hop lasers take the cycle, staying put on a platform. Ground mode with a
+ * short hop Laser Pattern draws nothing here, so it plays as it always has. */
+static int StartPlannedHop(FighterData *player, FighterData *ft) {
+    falco_in_place = 0;
+    if (!combos_ready) return 0;
+    int combo = PickCombo(), platforms = PlatformMode(), on_platform = OnPlatform(ft);
+    if (combo < 0 && !platforms && !on_platform) return 0;
+    CollectFloors();
+    int dir = player->phys.pos.X < ft->phys.pos.X ? -1 : 1, here = ft->coll_data.ground_index, line;
+    int intent = platforms || combo >= 0 ? PickIntent() : INTENT_IN_PLACE;
+    float height = level_heights[PickHeight()];
+    HopPlan plan;
+    Vec3 spot;
+    if (platforms) {
+        if (PickPlatform(intent, player, ft, &line, &spot) && line != here) {
+            if (PlanMove(ft, line, LandingSpot(line, ft, player), height, dir, &plan)) return StartHop(&plan);
+            Vec3 top;
+            int top_line;
+            if (LivePlatform(0, &top, &top_line) && top_line != here &&
+                PlanMove(ft, top_line, LandingSpot(top_line, ft, player), height, dir, &plan)) return StartHop(&plan);
+            if (PlanToGround(ft, spot.X, height, dir, &plan)) return StartHop(&plan);
+        }
+        /* Off the platforms, back up onto whichever one a hop reaches. */
+        for (int side = -1; side <= 1 && !on_platform; ++side)
+            if (LivePlatform(side, &spot, &line) && PlanMove(ft, line, LandingSpot(line, ft, player), height, dir, &plan))
+                return StartHop(&plan);
+        if (combo >= 0 && on_platform && PlanCombo(ft, combo, INTENT_IN_PLACE, dir, 0, player->phys.pos.X, &plan)) return StartHop(&plan);
+        /* Each short hop in place drifts a little with the laser's turn: near
+         * an end, a hop back to the middle. */
+        const HopFloor *at = on_platform ? FloorOf(here) : 0;
+        if (at && InsideFloor(here, ft->phys.pos.X) != ft->phys.pos.X &&
+            PlanMove(ft, here, (at->a.X + at->b.X) * .5f, height, dir, &plan)) return StartHop(&plan);
+        falco_in_place = on_platform;
+        return 0;
+    }
+    /* Ground: back down off a platform first (a combo never lands on one, but
+     * a short hop can reach Fountain's side ones when they're low), then the
+     * combo. */
+    if (on_platform) {
+        const HopFloor *from = FloorOf(here);
+        float off = !from ? ft->phys.pos.X : ft->phys.pos.X < (from->a.X + from->b.X) * .5f ?
+            from->a.X - 2 * LAND_INSET : from->b.X + 2 * LAND_INSET;
+        if (from && PlanToGround(ft, off, height, dir, &plan)) return StartHop(&plan);
+        falco_in_place = 1;
+        return 0;
+    }
+    return combo >= 0 && PlanCombo(ft, combo, intent, dir, 1, player->phys.pos.X, &plan) ? StartHop(&plan) : 0;
+}
+static int GroundActionable(FighterData *ft) {
+    return ft->state_id == ASID_WAIT || (ft->state_id == ASID_LANDING && ft->TM.state_frame > 4);
+}
+/* The hop's inputs this think, which the game reads on the next airborne frame. */
+static void RunHop(FighterData *player, FighterData *ft) {
+    HopPlan *plan = &hop.plan;
+    if (ft->phys.air_state != 1) {
+        if (hop.air) {  /* Landed: the cycle's over. */
+            hop.active = 0;
+            return;
+        }
+        if (ft->state_id == ASID_KNEEBEND) {
+            if (plan->full) ft->cpu.held |= PAD_BUTTON_Y;
+            ft->cpu.lstickX = 127 * TakeoffStick(plan, ft->phys.pos.X);
+        } else if (!hop.started && GroundActionable(ft)) {
+            ft->cpu.held |= PAD_BUTTON_Y;
+            hop.started = 1;
+        } else if (++hop.wait > HOP_START_LIMIT) {
+            hop.active = 0;
+        }
+        return;
+    }
+    if (++hop.air > HOP_TIMEOUT) {
+        hop.active = 0;
+        return;
+    }
+    int frame = hop.air + 1;
+    if (frame == plan->press - 1) plan->dir = player->phys.pos.X < ft->phys.pos.X ? -1 : 1;
+    float stick = HopStick(plan, frame, ft->phys.pos.X, ft->phys.self_vel.X);
+    ft->cpu.lstickX = frame == plan->press - 1 ? HOP_TILT * plan->dir : 127 * stick;
+    if (frame == plan->press || (frame > plan->press && frame <= plan->mash_end && !((frame - plan->press) & 1)))
+        ft->cpu.held |= PAD_BUTTON_B;
+    if (plan->fastfall && frame == plan->fastfall) ft->cpu.lstickY = -127;
+}
+/* Laser Pattern's combos and each height's short hop laser, from Falco's
+ * live attributes: the fastfall the short hop's falling thinks reach, as
+ * FalcoThink counts them. */
+static void PrepareFalco(FighterData *ft) {
+    const Blaster *b = &Blasters[1];
+    FullHopCombos(ft, b, combos);
+    for (int level = 0; level < HEIGHT_COUNT; ++level) {
+        int press = falco_shoot_delays[level] + 1, fastfall = 0, falls = falco_fastfall_delays[level];
+        float y[JUMP_FRAMES];
+        Jump(ft, ft->attr.hop_v_initial_velocity, press, 0, y);
+        for (int t = 1; t < JUMP_FRAMES - 1; ++t) {
+            if (y[t] > y[t - 1]) continue;
+            if (falls > 0) --falls;
+            if (!falls) {
+                fastfall = t + 1;
+                break;
+            }
+        }
+        Jump(ft, ft->attr.hop_v_initial_velocity, press, fastfall, y);
+        level_heights[level] = y[press + b->delay - 1] + b->air;
+    }
+    combos_ready = 1;
+}
+
+/* Falco's lasers. Distances that keep him on the stage scale like START_X.
+ * A planned hop (above) takes over the cycle it's picked for. */
 static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
+    if (hop.active) {
+        RunHop(player_data, falco_data);
+        return;
+    }
     int state = falco_data->state_id;
     int state_frame = falco_data->TM.state_frame;
 
@@ -642,7 +1386,17 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
     }
 
     if (ground_actionable && falco_wait_delay == 0) {
-        // choose shoot type
+        // choose shoot type: a planned hop, a short hop staying on his platform, or the short hops' moves
+        if (falco_shoot_direction == 0 && StartPlannedHop(player_data, falco_data)) {
+            falco_wait_delay = -1;
+            RunHop(player_data, falco_data);
+            return;
+        }
+        if (falco_shoot_direction == 0 && falco_in_place) {
+            falco_shoot_direction = falco_data->phys.pos.X < player_data->phys.pos.X ? 1 : -1;
+            falco_dash_direction = 0;
+            falco_jump_direction = 0;
+        }
         if (falco_shoot_direction == 0) {
             float falco_x = falco_data->phys.pos.X;
             float player_x = player_data->phys.pos.X;
@@ -757,26 +1511,11 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
     }
 
     if (air_actionable && falco_shoot_delay == -1) {
-        // set shoot timer
+        // set shoot timer: a height from Min to Max
 
-        int delay_option = Options_Main[OPT_LASER_HEIGHT].val;
-
-        if (delay_option == LASER_HEIGHT_RANDOM) {
-            falco_shoot_delay = HSD_Randi(4) + 2;
-            falco_fastfall_delay = 1;
-        } else if (delay_option == LASER_HEIGHT_VERY_LOW) {
-            falco_shoot_delay = 11;
-            falco_fastfall_delay = 8;
-        } else if (delay_option == LASER_HEIGHT_LOW) {
-            falco_shoot_delay = 5;
-            falco_fastfall_delay = 1;
-        } else if (delay_option == LASER_HEIGHT_MID) {
-            falco_shoot_delay = 4;
-            falco_fastfall_delay = 1;
-        } else if (delay_option == LASER_HEIGHT_HIGH) {
-            falco_shoot_delay = 2;
-            falco_fastfall_delay = 0;
-        }
+        falco_height = PickHeight();
+        falco_shoot_delay = falco_shoot_delays[falco_height];
+        falco_fastfall_delay = falco_fastfall_delays[falco_height];
     }
 
     if (air_actionable && falco_shoot_delay > 1) {
@@ -815,11 +1554,7 @@ static int SamusFireDelay(void) {
     return speed == FIRE_SPEED_RANDOM ? GetRandomLaserDelay() : speed == FIRE_SPEED_SLOW ? 20 :
         speed == FIRE_SPEED_MEDIUM ? 10 : 0;
 }
-static float SamusTarget(void) {
-    int height = Options_Main[OPT_LASER_HEIGHT].val;
-    if (height < LASER_HEIGHT_VERY_LOW || height > LASER_HEIGHT_HIGH) height = LASER_HEIGHT_VERY_LOW + HSD_Randi(4);
-    return samus_heights[height - LASER_HEIGHT_VERY_LOW];
-}
+static float SamusTarget(void) { return samus_heights[PickHeight()]; }
 /* Where a missile pressed `later` frames from now would fly, above the floor
  * below her: her height SAMUS_MISSILE_DELAY frames after the press, falling as
  * the move falls (gravity to terminal speed, the same as a jump's or a
@@ -920,6 +1655,7 @@ void Event_Think(GOBJ *menu) {
         // Disable Nana option for non-Ice Climbers
         Options_Main[OPT_ALLOW_NANA].disable = (player_data->kind != FTKIND_POPO);
         LabelRows();
+        if (!IsSamus(cpu_data)) PrepareFalco(cpu_data);
         SaveStart();
         Reset();
     }
@@ -953,6 +1689,7 @@ void Event_Think(GOBJ *menu) {
     if (new_direction != -1) {
         Options_Main[OPT_DIRECTION].val = Options_Main[OPT_DIRECTION].val_prev = new_direction;
         ChangePreference(menu, new_direction);
+        LabelRows();
         Reset();
     }
 
@@ -1004,14 +1741,16 @@ void Reset(void) {
 
     GOBJ *player = Fighter_GetGObj(0);
     GOBJ *cpu = Fighter_GetGObj(1);
+    FighterData *hmn = player->userdata, *ft = cpu->userdata;
 
-    GroundFighter(player, ((FighterData *)player->userdata)->phys.pos.X);
-    GroundFighter(cpu, ((FighterData *)cpu->userdata)->phys.pos.X);
+    StandAt(player, hmn->phys.pos.X, hmn->phys.pos.Y);
+    StandAt(cpu, ft->phys.pos.X, ft->phys.pos.Y);
     Match_CorrectCamera();
 }
 
 void ChangeDirection(GOBJ *event_menu, int value) {
     ChangePreference(event_menu, value);
+    LabelRows();
     Reset();
 }
 

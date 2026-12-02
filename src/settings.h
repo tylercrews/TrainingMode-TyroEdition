@@ -250,13 +250,35 @@ enum TMLowLaserPreference {
     TM_LOW_LASER_PREF_COUNT
 };
 enum TMPowershieldPreference {
-    TM_PS_FIRE_SPEED, TM_PS_DELAY_MIN, TM_PS_DELAY_MAX, TM_PS_HEIGHT,
+    TM_PS_FIRE_SPEED, TM_PS_DELAY_MIN, TM_PS_DELAY_MAX,
+    TM_PS_HEIGHT, /* Laser (Missile) Height Min and Max since T11, one TMPowershieldHeight: word 16 bits 14-16, top bit word 88 bit 31. */
     TM_PS_DIRECTION, TM_PS_MOVEMENT, TM_PS_NANA, TM_PS_OSDS,
     TM_PS_SUPPRESS_GLOBAL, TM_PS_OVERLAY,
     TM_PS_SAMUS_PATTERN, /* T11: word 84 bits 29-30 (version 25, no bump). Short Hop, the default, is stored as 0. */
+    TM_PS_LASER_PATTERN, /* T11: word 88 bits 28-30 (version 26, no bump). Short Hop, the default, is stored as 0. */
+    TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
     TM_PS_PREF_COUNT
 };
 enum TMPowershieldSamusPattern { TM_PS_SAMUS_SHORT_HOP, TM_PS_SAMUS_PLATFORM, TM_PS_SAMUS_RANDOM, TM_PS_SAMUS_PATTERN_COUNT };
+/* Laser Height's range, Min to Max of Very Low, Low, Mid and High (T11). 0 to 4
+ * keep what the single Laser Height row stored: Random, now Very Low to High,
+ * and one height, now Min and Max both. The other ranges take 5 to 9. */
+enum TMPowershieldHeight {
+    TM_PS_HEIGHT_ANY, TM_PS_HEIGHT_VERY_LOW, TM_PS_HEIGHT_LOW, TM_PS_HEIGHT_MID, TM_PS_HEIGHT_HIGH,
+    TM_PS_HEIGHT_VERY_LOW_LOW, TM_PS_HEIGHT_VERY_LOW_MID, TM_PS_HEIGHT_LOW_MID, TM_PS_HEIGHT_LOW_HIGH,
+    TM_PS_HEIGHT_MID_HIGH, TM_PS_HEIGHT_COUNT
+};
+/* Falco's Laser Pattern (T11): short hop lasers, or Target Practice's full hop combos. */
+enum TMPowershieldLaserPattern {
+    TM_PS_LASER_SHORT_HOP, TM_PS_LASER_HI_HI_LOW, TM_PS_LASER_HIGH_MEDHIGH, TM_PS_LASER_HIGH_MEDIUM,
+    TM_PS_LASER_HIGH_LOW, TM_PS_LASER_ALL_COMBOS, TM_PS_LASER_RANDOM, TM_PS_LASER_PATTERN_COUNT
+};
+/* Falco Position (T11), named as Direction Right places it; Direction Left
+ * mirrors it. The platform ones are Falco Location's Platforms. */
+enum TMPowershieldPosition {
+    TM_PS_POS_RIGHT, TM_PS_POS_FAR_RIGHT, TM_PS_POS_CENTER_RIGHT, TM_PS_POS_CENTER, TM_PS_POS_CENTER_LEFT,
+    TM_PS_POS_RIGHT_PLAT, TM_PS_POS_TOP_PLAT, TM_PS_POS_LEFT_PLAT, TM_PS_POSITION_COUNT
+};
 enum TMReversalPreference {
     TM_REV_ATTACK, TM_REV_DISTANCE, TM_REV_PLAYER_FACING, TM_REV_CPU_FACING,
     TM_REV_POSITION, TM_REV_PREF_COUNT

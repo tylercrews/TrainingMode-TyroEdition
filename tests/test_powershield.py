@@ -268,18 +268,23 @@ class EventTests(unittest.TestCase):
 
     def test_all_menu_values_reload_defaults_and_bounds_are_saved(self):
         m=self.m
-        defaults=(0,0,20,0,0,0,1,1,0,1,0)
-        self.assertEqual(tuple(m.call('TestPSPreference',i) for i in range(11)),defaults)
-        # Each saved preference's menu row; Samus Pattern (10, T11) sits under the height.
-        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(11)),(2,3,4,5,7,8,9,10,11,12,6))
-        for index,value in [(0,3),(1,50),(2,12),(3,4),(4,1),(5,3),(6,0),(7,0),(8,1),(9,0),(10,2)]:
+        defaults=(0,0,20,0,0,0,1,1,0,1,0,0,0)
+        self.assertEqual(tuple(m.call('TestPSPreference',i) for i in range(13)),defaults)
+        # Each saved preference's menu row: Samus Pattern (10, T11) sits under the
+        # heights and Laser Pattern (11, T11), Falco Position (12, T11) under Falco
+        # Location. The height's range (3) is the Min row, then Max.
+        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,13,14,15,16,8,7,11))
+        for index,value in [(0,3),(1,50),(2,12),(3,2),(4,1),(5,3),(6,0),(7,0),(8,1),(9,0),(10,2),(11,4),(12,3)]:
             m.call('TestPSChoice',index,value)
-        saved=(3,12,12,4,1,3,0,0,1,0,2)
-        self.assertEqual(tuple(m.call('TestPSPreference',i) for i in range(11)),saved)
+        # Min Mid with Max High is the range Mid-High (9); ground row 3 is Center (3).
+        saved=(3,12,12,9,1,3,0,0,1,0,2,4,3)
+        self.assertEqual(tuple(m.call('TestPSPreference',i) for i in range(13)),saved)
         m.call('TestPSReenter')
         options=self.info(15)
+        rows=(3,12,12,2,1,3,0,0,1,0,2,4,3)  # The Min row holds Mid; Center is the ground list's row 3.
         self.assertEqual(tuple(struct.unpack('>h',m.cpu.mem_read(options+m.call('TestPSPrefRow',i)*44+6,2))[0]
-                               for i in range(11)),saved)
+                               for i in range(13)),rows)
+        self.assertEqual(struct.unpack('>h',m.cpu.mem_read(options+6*44+6,2))[0],3)  # Max: High.
         self.assertEqual((self.info(4),self.info(5),self.info(6)),(1,1,1))
         self.assertEqual(m.call('TestPSDelay',12,12),1)  # Never HSD_Randi(0).
         self.assertEqual(m.call('TestPSDelay',0,60),61)  # Both endpoints available.
@@ -327,12 +332,13 @@ TARGETS = {1: 10.0, 2: 13.0, 3: 16.5, 4: 20.5}
 TOLERANCE = .75
 RISING = 34.54
 # Menu rows.
-ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_PATTERN, ROW_MOVEMENT, ROW_OVERLAY = 0, 1, 5, 6, 8, 12
+ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
+ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_OVERLAY = 9, 10, 11, 12, 16
 
 
-class SamusTests(unittest.TestCase):
-    """The production event's CPU against a frame model of Samus (see the probe)
-    on each legal stage's native collision lines from the ISO."""
+class StageCase(unittest.TestCase):
+    """The production event on each legal stage's native collision lines from
+    the ISO, its CPU against the probe's frame models."""
     @classmethod
     def setUpClass(cls):
         build()
@@ -403,6 +409,10 @@ class SamusTests(unittest.TestCase):
         return out
     def clean(self):
         self.assertEqual((self.sim(1), self.sim(2)), (0, 0))  # No wrong move or fastfall.
+
+
+class SamusTests(StageCase):
+    """The production event's CPU against a frame model of Samus (see the probe)."""
 
     def test_falco_keeps_final_destinations_start_and_mirrors_for_left(self):
         lines = self.stage(*LEGAL[0])
@@ -573,12 +583,16 @@ class SamusTests(unittest.TestCase):
         self.stage(*LEGAL[1])
         self.match(samus=False)
         self.assertEqual((self.row(ROW_PATTERN, 0), self.row(ROW_MOVEMENT, 0)), (1, 0))
-        self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Laser Height')
+        self.assertEqual(tuple(self.row(r, 0) for r in (ROW_LASER_PATTERN, ROW_LOCATION, ROW_POSITION)), (0, 0, 0))
+        self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Min Laser Height')
+        self.assertEqual(self.text(self.row(ROW_HEIGHT_MAX, 2)), 'Max Laser Height')
         self.assertEqual(self.text(self.row(ROW_OVERLAY, 2)), 'Laser Recovery Cue')
         self.assertEqual(self.label(0, 0), 'Act out of Laser')
         self.match(samus=True)
         self.assertEqual((self.row(ROW_PATTERN, 0), self.row(ROW_MOVEMENT, 0)), (0, 1))
-        self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Missile Height')
+        self.assertEqual(tuple(self.row(r, 0) for r in (ROW_LASER_PATTERN, ROW_LOCATION, ROW_POSITION)), (1, 1, 1))
+        self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Min Missile Height')
+        self.assertEqual(self.text(self.row(ROW_HEIGHT_MAX, 2)), 'Max Missile Height')
         self.assertEqual(self.text(self.row(ROW_OVERLAY, 2)), 'Missile Recovery Cue')
         self.assertEqual(self.text(self.m.call('TestPSRowValue', ROW_PATTERN, 1)), 'Platform')
         self.assertEqual(self.label(0, 0), 'Act out of Missile')
@@ -611,6 +625,356 @@ class SamusTests(unittest.TestCase):
         self.assertAlmostEqual(self.sim(6) / 1000, (platform[0] + platform[2]) / 2, places=2)
         self.m.call('TestPSChoice', PATTERN, SHORT_HOP)
         self.assertAlmostEqual(self.sim(6) / 1000, spot, places=2)
+
+
+# Falco's saved preferences (TM_PS_*) and their choices.
+MOVEMENT, LASER, POSITION = 5, 11, 12
+IN_PLACE, MOVE_RANDOM, APPROACHING, RETREATING = 0, 1, 2, 3
+SH, HI_HI_LOW, HIGH_MEDHIGH, HIGH_MEDIUM, HIGH_LOW, ALL_COMBOS, LASER_RANDOM = range(7)
+POS_RIGHT, POS_FAR_RIGHT, POS_CENTER_RIGHT, POS_CENTER, POS_CENTER_LEFT, POS_RIGHT_PLAT, POS_TOP_PLAT, POS_LEFT_PLAT = range(8)
+# Laser Height's saved ranges (TMPowershieldHeight) as Min and Max, 0 Very Low to 3 High.
+RANGES = ((0, 3), (0, 0), (1, 1), (2, 2), (3, 3), (0, 1), (0, 2), (1, 2), (1, 3), (2, 3))
+# Each height's short hop laser over the floor, in the model: the timings the
+# short hops always had (B on airborne frame 12, 6, 5 or 3, fastfalling on 21
+# or 14), read the next frame.
+LEVELS = (4.52, 6.76, 10.26, 17.26)
+# Target Practice's full hop combos for Falco (docs/TARGET-PRACTICE.md): shots, press, fastfall, heights.
+COMBOS = {HI_HI_LOW: (3, 6, 0, (55.90, 54.86, 13.51)), HIGH_MEDHIGH: (2, 10, 0, (59.72, 47.80)),
+          HIGH_MEDIUM: (2, 20, 0, (57.37, 19.71)), HIGH_LOW: (2, 14, 27, (60.82, 8.17))}
+BUTTON_A = 0x100  # HSD_BUTTON_A
+
+
+class FalcoTests(StageCase):
+    """The production event's Falco against the probe's frame model of him:
+    the short hops, Laser Pattern's combos, and Falco Location and Position."""
+    def signed(self, value): return value - (1 << 32) if value >= 1 << 31 else value
+    def falco_info(self, key): return self.signed(self.m.call('TestPSFalco', key))
+    def random(self, values):
+        self.m.call('TestPSRandom', len(values), *(list(values) + [0] * 4)[:4])
+        for i, value in enumerate(values[4:], 4): self.m.call('TestPSRandomValue', i, value)
+    def falco(self, laser=SH, position=POS_RIGHT, movement=IN_PLACE, height=2, direction=RIGHT, rng=()):
+        for index, value in ((LASER, laser), (POSITION, position), (MOVEMENT, movement)):
+            self.m.call('TestPSSetPreference', index, value)
+        self.random(rng)
+        self.match(samus=False, height=height, direction=direction)
+    def shots(self):
+        keys = ('y', 'x', 'dir', 'frame', 'hop', 'from_line', 'landed_line')
+        out = []
+        for i in range(self.falco_info(0)):
+            shot = dict(zip(keys, (self.signed(self.m.call('TestPSFalcoShot', i, k)) for k in range(len(keys)))))
+            shot['y'] /= 1000; shot['x'] /= 1000
+            out.append(shot)
+        return out
+    def landings(self):
+        keys = ('line', 'x', 'y', 'frame', 'hop', 'platform')
+        out = []
+        for i in range(self.falco_info(1)):
+            landing = dict(zip(keys, (self.signed(self.m.call('TestPSFalcoLanding', i, k)) for k in range(len(keys)))))
+            landing['x'] /= 1000; landing['y'] /= 1000
+            out.append(landing)
+        return out
+    def hops(self):
+        """Each finished hop's landing, with its shots' heights over the floor it landed on."""
+        shots = self.shots()
+        hops = []
+        for landing in self.landings():
+            if landing['hop'] < 1: continue
+            heights = [round(s['y'] - landing['y'], 2) for s in shots if s['hop'] == landing['hop']]
+            hops.append(dict(landing, heights=heights))
+        return hops
+    def falco_clean(self):
+        # No wrong move, no shot cut off by a landing, no running off a floor.
+        self.assertEqual((self.falco_info(2), self.falco_info(3), self.falco_info(4)), (0, 0, 0))
+    def spot(self):
+        return self.sim(6) / 1000, self.sim(7) / 1000
+    def you(self):
+        return self.sim(8) / 1000, self.sim(9) / 1000
+    @staticmethod
+    def top_platform(lines):
+        tops = [l for l in lines if l[4] and l[0] <= 0 <= l[2]]
+        return max(tops, key=lambda l: l[1]) if tops else None
+    @staticmethod
+    def middle(line): return (line[0] + line[2]) / 2
+
+    def test_short_hops_fly_at_each_height_from_min_to_max(self):
+        self.stage(*LEGAL[0])
+        self.falco()
+        self.run_frames(1)
+        for level, height in enumerate(LEVELS):
+            self.assertAlmostEqual(self.m.call('TestPSLevelHeight', level) / 1000, height, places=2)
+        for code, level in ((1, 0), (2, 1), (3, 2), (4, 3)):
+            with self.subTest(code=code):
+                self.falco(height=code)
+                self.run_frames(400)
+                self.falco_clean()
+                heights = [round(s['y'], 2) for s in self.shots()]
+                self.assertGreaterEqual(len(heights), 10)
+                self.assertEqual(set(heights), {LEVELS[level]})
+        # Each short hop draws its movement (In-Place: one choice), then its height.
+        for code, draws, expect in ((7, (0, 0, 0, 1), {LEVELS[1], LEVELS[2]}),          # Low to Mid,
+                                    (0, (0, 0, 1, 2, 3), set(LEVELS)),                   # Very Low to High, Random's old value.
+                                    (9, (0, 0, 0, 1), {LEVELS[2], LEVELS[3]})):          # Mid to High.
+            with self.subTest(code=code):
+                self.falco(height=code, rng=draws)
+                self.run_frames(600)
+                self.falco_clean()
+                self.assertEqual({round(s['y'], 2) for s in self.shots()}, expect)
+
+    def test_min_and_max_keep_their_order_and_save_one_range(self):
+        self.stage(*LEGAL[0])
+        for code, (low, high) in enumerate(RANGES):
+            with self.subTest(code=code):
+                self.m.call('TestPSSetPreference', HEIGHT, code)
+                self.m.call('TestPSReenter')
+                self.assertEqual((self.row(ROW_HEIGHT, 1), self.row(ROW_HEIGHT_MAX, 1)), (low, high))
+        self.m.call('TestPSSetPreference', HEIGHT, 12)  # Not a range: Very Low to High.
+        self.m.call('TestPSReenter')
+        self.assertEqual((self.row(ROW_HEIGHT, 1), self.row(ROW_HEIGHT_MAX, 1)), (0, 3))
+        self.falco(height=8)  # Low to High.
+        for row, value, rows, code in ((ROW_HEIGHT, 3, (3, 3), 4),        # Min up to Max: just High.
+                                       (ROW_HEIGHT_MAX, 0, (0, 0), 1),    # Max under Min pulls Min down.
+                                       (ROW_HEIGHT_MAX, 2, (0, 2), 6),    # Very Low to Mid.
+                                       (ROW_HEIGHT, 1, (1, 2), 7)):       # Low to Mid.
+            self.m.call('TestPSSetRow', row, value)
+            self.assertEqual((self.row(ROW_HEIGHT, 1), self.row(ROW_HEIGHT_MAX, 1)), rows)
+            self.assertEqual(self.m.call('TestPSPreference', HEIGHT), code)
+
+    def test_combos_fly_at_target_practices_heights(self):
+        self.stage(*LEGAL[0])
+        self.falco()
+        self.run_frames(1)
+        for combo, (count, press, fastfall, heights) in COMBOS.items():
+            self.assertEqual(tuple(self.m.call('TestPSCombo', combo - 1, k) for k in range(3)), (count, press, fastfall))
+            with self.subTest(combo=combo):
+                self.falco(laser=combo)
+                self.run_frames(700)
+                self.falco_clean()
+                hops = self.hops()
+                self.assertGreaterEqual(len(hops), 6)
+                for hop in hops:
+                    self.assertEqual(len(hop['heights']), count)
+                    for got, want in zip(hop['heights'], heights): self.assertAlmostEqual(got, want, places=1)
+                    self.assertFalse(hop['platform'])
+                # Only High-Low fastfalls.
+                self.assertEqual(self.falco_info(5) > 0, combo == HIGH_LOW)
+        # All Combos mixes them; Random mixes them with short hops.
+        for laser, singles in ((ALL_COMBOS, False), (LASER_RANDOM, True)):
+            with self.subTest(laser=laser):
+                self.falco(laser=laser, rng=(0, 1, 2, 3, 5))
+                self.run_frames(1500)
+                self.falco_clean()
+                counts = {len(h['heights']) for h in self.hops()}
+                self.assertTrue({2, 3} <= counts, counts)
+                self.assertEqual(1 in counts, singles)
+
+    def test_combos_come_toward_you_without_passing_you_and_stay_on_stage(self):
+        self.stage(*LEGAL[0])
+        for laser in (HI_HI_LOW, HIGH_LOW):
+            for movement in (APPROACHING, RETREATING, MOVE_RANDOM):
+                with self.subTest(laser=laser, movement=movement):
+                    self.falco(laser=laser, movement=movement, rng=(5, 0, 9, 13))
+                    self.run_frames(2000)
+                    self.falco_clean()
+                    you = self.you()[0]
+                    hops = self.hops()
+                    self.assertGreaterEqual(len(hops), 15)
+                    xs = [h['x'] for h in hops]
+                    self.assertTrue(all(x >= you + 15 - 2 for x in xs), xs)  # Short of you (steering can overshoot a unit).
+                    self.assertTrue(all(x <= 85.5657 - 8 + .5 for x in xs), xs)
+                    self.assertTrue(all(len(h['heights']) == COMBOS[laser][0] for h in hops))
+                    if movement == APPROACHING: self.assertLess(min(xs), 50)
+
+    def test_combos_under_platforms_drift_out_or_short_hop(self):
+        # On the ground, a full hop that comes down over a platform lands on it
+        # and loses its last shot: Falco drifts out from under first, or short hops.
+        for filename, stage, normal in LEGAL[1:]:
+            for laser in (HI_HI_LOW, HIGH_LOW):
+                with self.subTest(stage=filename, laser=laser):
+                    self.stage(filename, stage, normal)
+                    self.falco(laser=laser, movement=MOVE_RANDOM, rng=(0, 5, 9, 13, 2))
+                    self.run_frames(1500)
+                    self.falco_clean()
+                    hops = self.hops()
+                    self.assertTrue(all(not h['platform'] for h in hops), [(h['line'], h['x']) for h in hops])
+                    self.assertTrue(any(len(h['heights']) == COMBOS[laser][0] for h in hops))
+                    for hop in hops: self.assertIn(len(hop['heights']), (1, COMBOS[laser][0]))
+
+    def test_ground_positions_on_every_stage(self):
+        for filename, stage, normal in LEGAL:
+            lines = self.stage(filename, stage, normal)
+            left, right = self.edges(lines)
+            for position, x in ((POS_FAR_RIGHT, 75), (POS_CENTER_RIGHT, 30), (POS_CENTER, 0), (POS_CENTER_LEFT, -30)):
+                with self.subTest(stage=filename, position=position):
+                    self.falco(position=position)
+                    self.run_frames(1)
+                    spot = x * (right if x > 0 else -left) / FD_EDGE
+                    got = self.spot()[0]
+                    if filename == 'GrNLa.dat': self.assertAlmostEqual(got, spot, places=2)
+                    # Off any platform his short hop reaches (only Fountain's side ones could).
+                    for l in lines:
+                        if l[4] and l[1] < 18: self.assertFalse(l[0] - 7.99 < got < l[2] + 7.99)
+                    self.assertAlmostEqual(self.you()[0], -60 * -left / FD_EDGE, places=2)
+                    self.assertTrue(any(l[0] <= got <= l[2] and not l[4] and abs(l[1] + (l[3] - l[1]) * (got - l[0]) /
+                                        (l[2] - l[0]) - self.spot()[1]) < .01 for l in lines))  # On the ground there.
+
+    def test_platform_positions_put_you_on_the_side_platform_away_from_falco(self):
+        for filename, stage, normal in LEGAL[1:]:
+            lines = self.stage(filename, stage, normal)
+            sides = {1: self.side_platform(lines, 1), -1: self.side_platform(lines, -1), 0: self.top_platform(lines)}
+            for position, side in ((POS_RIGHT_PLAT, 1), (POS_TOP_PLAT, 0), (POS_LEFT_PLAT, -1)):
+                for direction, mirror in ((RIGHT, 1), (LEFT, -1)):
+                    with self.subTest(stage=filename, position=position, direction=direction):
+                        self.falco(position=position, direction=direction)
+                        self.run_frames(1)
+                        # Direction Left mirrors it. Stadium has no top platform: Falco
+                        # stays on his own side's, and you on the other.
+                        his = side if sides[side] else 1
+                        want = sides[his * mirror or 0]
+                        x, y = self.spot()
+                        self.assertAlmostEqual(x, mirror * self.middle(sides[his]), delta=1)
+                        self.assertAlmostEqual(y, want[1], delta=.2)
+                        mine = sides[-his * mirror] if his else sides[-mirror]
+                        self.assertAlmostEqual(self.you()[0], self.middle(mine), delta=1)
+                        self.assertAlmostEqual(self.you()[1], mine[1], delta=.2)
+
+    def test_final_destination_has_no_platforms_so_falco_stays_on_the_ground(self):
+        self.stage(*LEGAL[0])
+        self.falco(position=POS_TOP_PLAT)
+        self.run_frames(1)
+        self.assertEqual(self.text(self.m.call('TestPSRowValue', ROW_LOCATION, 1)), 'Platforms (N/A)')
+        self.assertEqual(self.text(self.m.call('TestPSRowValue', ROW_POSITION, 1)), 'Top Plat (N/A)')
+        self.assertEqual((self.spot(), self.you()), ((60, 0), (-60, 0)))
+        self.run_frames(400)
+        self.falco_clean()
+        self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_TOP_PLAT)  # Kept for other stages.
+
+    def test_in_place_on_a_platform_stays_on_it(self):
+        for filename, stage, normal in LEGAL[1:]:
+            for laser in (SH, HI_HI_LOW, HIGH_LOW):
+                with self.subTest(stage=filename, laser=laser):
+                    self.stage(filename, stage, normal)
+                    self.falco(laser=laser, position=POS_TOP_PLAT if stage != 3 else POS_RIGHT_PLAT)
+                    self.run_frames(1)
+                    start = self.sim(17)
+                    self.run_frames(3000)
+                    self.falco_clean()
+                    hops = self.hops()
+                    self.assertGreaterEqual(len(hops), 30 if laser == SH else 15)
+                    self.assertEqual({h['line'] for h in hops}, {start})
+                    if laser == SH:  # Low, or near it for a hop back to the middle.
+                        self.assertTrue(all(len(h['heights']) == 1 and abs(h['heights'][0] - LEVELS[1]) < 1.6 for h in hops))
+                        self.assertGreater(sum(h['heights'] == [LEVELS[1]] for h in hops), len(hops) // 2)
+                    else:
+                        self.assertTrue(any(len(h['heights']) == COMBOS[laser][0] for h in hops))
+
+    def test_platforms_approaching_hops_to_your_platform_by_the_top(self):
+        for filename, stage, normal in LEGAL[1:]:
+            with self.subTest(stage=filename):
+                lines = self.stage(filename, stage, normal)
+                # Every draw approaches (2 of 11 stay, 7 come, 2 go).
+                self.falco(position=POS_RIGHT_PLAT, movement=APPROACHING, rng=(5,))
+                self.run_frames(1500)
+                self.falco_clean()
+                hops = self.hops()
+                left = self.side_platform(lines, -1)
+                # He ends on your platform, 6 short of you on his side, every hop with a laser.
+                self.assertTrue(hops[-1]['platform'])
+                self.assertAlmostEqual(hops[-1]['y'], left[1], delta=.2)
+                arrival = next(h for h in hops if abs(h['y'] - left[1]) < .2 and left[0] <= h['x'] <= left[2])
+                self.assertAlmostEqual(arrival['x'], self.you()[0] + 6, delta=2)
+                self.assertTrue(all(len(h['heights']) == 1 for h in hops))
+                # Each move's laser is near Low over the floor it lands on.
+                for hop in hops: self.assertLess(abs(hop['heights'][0] - LEVELS[1]), 1.6, hop)
+                if stage != 3:  # Stadium has no top platform: it goes by the ground.
+                    top = self.top_platform(lines)
+                    self.assertTrue(any(abs(h['y'] - top[1]) < .01 for h in hops))
+                    self.assertTrue(all(h['platform'] for h in hops))
+                else:
+                    self.assertTrue(any(not h['platform'] for h in hops))
+
+    def test_platforms_retreating_goes_to_the_platform_farthest_from_you(self):
+        lines = self.stage(*LEGAL[1])  # Battlefield
+        self.falco(position=POS_TOP_PLAT, movement=RETREATING, rng=(11,))  # Every draw goes.
+        self.run_frames(800)
+        self.falco_clean()
+        hops = self.hops()
+        right = self.side_platform(lines, 1)
+        self.assertAlmostEqual(hops[-1]['y'], right[1], delta=.2)
+        self.assertGreater(hops[-1]['x'], 0)
+        self.assertTrue(all(h['platform'] for h in hops))
+        # Then you go to the other side: he comes back across.
+        self.m.call('TestPSPlacePlayer', int(self.middle(right) * 1000), self.m.call('TestPSSim', 17))
+        before = len(hops)
+        self.run_frames(800)
+        self.falco_clean()
+        hops = self.hops()[before:]
+        self.assertLess(hops[-1]['x'], 0)
+
+    def test_fountains_moving_platforms(self):
+        lines, left, right = self.fountain()
+        self.falco(position=POS_RIGHT_PLAT, movement=IN_PLACE)
+        self.run_frames(1)
+        self.assertAlmostEqual(self.spot()[1], 22.125, places=2)
+        self.run_frames(300)
+        self.falco_clean()
+        # The platform sinks away: he lands on the ground, then hops back up to one.
+        self.m.call('TestPSMoveLine', right, 0, 0)
+        self.run_frames(600)
+        hops = self.hops()
+        self.assertTrue(any(not h['platform'] for h in hops))
+        self.assertTrue(hops[-1]['platform'])
+
+    def test_falco_position_rows_mirror_and_skip_a_missing_platform(self):
+        self.stage(*LEGAL[1])
+        self.falco()
+        self.run_frames(1)
+        values = lambda: tuple(self.text(self.m.call('TestPSRowValue', ROW_POSITION, i)) for i in range(self.row(ROW_POSITION, 4)))
+        self.assertEqual(values(), ('Far Right', 'Right', 'Center Right', 'Center', 'Center Left'))
+        self.assertEqual(self.row(ROW_POSITION, 1), 1)  # Right, the default.
+        self.m.call('TestPSChoice', DIRECTION, LEFT)
+        self.assertEqual(values(), ('Far Left', 'Left', 'Center Left', 'Center', 'Center Right'))
+        self.m.call('TestPSSetRow', ROW_LOCATION, 1)
+        self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_RIGHT_PLAT)
+        self.assertEqual(values(), ('Left Plat', 'Top Plat', 'Right Plat'))
+        self.assertLess(self.spot()[0], 0)  # Direction Left: his own side's platform is the left one.
+        self.m.call('TestPSChoice', DIRECTION, RIGHT)
+        self.assertEqual(values(), ('Right Plat', 'Top Plat', 'Left Plat'))
+        for row, code in ((1, POS_TOP_PLAT), (2, POS_LEFT_PLAT), (0, POS_RIGHT_PLAT)):
+            self.m.call('TestPSSetRow', ROW_POSITION, row)
+            self.assertEqual(self.m.call('TestPSPreference', POSITION), code)
+        self.m.call('TestPSSetRow', ROW_LOCATION, 0)
+        self.assertEqual((self.m.call('TestPSPreference', POSITION), self.row(ROW_POSITION, 1)), (POS_RIGHT, 1))
+        # Pokémon Stadium has no top platform: the selector skips it either way.
+        self.stage(*LEGAL[4])
+        self.falco(position=POS_RIGHT_PLAT)
+        self.run_frames(1)
+        self.assertEqual(values(), ('Right Plat', 'Top Plat (N/A)', 'Left Plat'))
+        self.m.call('TestPSSetRow', ROW_POSITION, 1)
+        self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_LEFT_PLAT)
+        self.m.call('TestPSSetRow', ROW_POSITION, 1)
+        self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_RIGHT_PLAT)
+
+    def test_a_on_falco_position_puts_only_falco_back(self):
+        lines = self.stage(*LEGAL[1])
+        for position in (POS_RIGHT, POS_RIGHT_PLAT):
+            with self.subTest(position=position):
+                self.falco(position=position, movement=APPROACHING, rng=(5,))
+                self.run_frames(1)
+                start, mine = self.spot(), self.you()
+                self.run_frames(400)
+                self.assertNotAlmostEqual(self.spot()[0], start[0], places=0)  # He's moved.
+                self.m.call('TestPSPlacePlayer', 10000, 1)  # You walk to the middle.
+                self.assertEqual(self.m.call('TestPSRowInput', ROW_POSITION, BUTTON_A), 1)
+                self.assertAlmostEqual(self.spot()[0], start[0], places=2)
+                self.assertAlmostEqual(self.spot()[1], start[1], places=2)
+                self.assertEqual(self.you(), (10, 0))  # You stay put.
+                self.assertEqual(self.falco_info(10), -1)  # Facing you.
+                self.assertEqual(self.m.call('TestPSRowInput', ROW_LOCATION, BUTTON_A), 0)  # Only that row.
+        # A new spot moves you both to the new start.
+        self.m.call('TestPSSetRow', ROW_POSITION, 2)  # Left Plat.
+        self.assertLess(self.spot()[0], 0)
+        self.assertGreater(self.you()[0], 0)
+        self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_LEFT_PLAT)
 
 
 class NativePowershieldTests(unittest.TestCase):
