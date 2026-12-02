@@ -305,7 +305,7 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeGuides,
         .desc = {"Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu:",
                  "up-B on the blue ring, then hold the white line. A",
-                 "gap (red lines: Fox, Falco) only aims straight, at",
+                 "gap (faint red: Fox, Falco) only aims straight, at",
                  "its tick. Others: the blue dot (dim: stick inward)."},
     },
     {

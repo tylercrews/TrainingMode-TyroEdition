@@ -18,13 +18,6 @@
     # Target: the ledge mid-grab-box, 6.65 out (ECB front 2.30 + snap
     # 11, halved) and 13 down.
     # Snap: the top of the box, 4.5 above that.
-    shape GX_LINES, 8, 6, 0x787878FF    # grayed out: the gaps' edges: no stick aims at the X from between them
-    point 64.1735, -30.4084
-    point 14.3070, -15.3173
-    point 24.0584, -70.5235
-    point 8.9673, -20.6570
-    point -10.7584, -70.5235
-    point 4.3327, -20.6570
     shape GX_LINESTRIP, 10, 16, 0x787878FF    # grayed out: ring at the full travel 60.10, -16.84 to -73.16 degrees
     point 64.1735, -30.4084
     point 62.9099, -34.1383
@@ -68,13 +61,67 @@
     point 72.7500, -13.0000
     point 6.6500, -67.1000
     point 6.6500, -79.1000
-    shape GX_LINES, 8, 6, 0xFF0000FF, 1    # knockback ring: the gaps' edges: no stick aims at the X from between them
+    shape GX_QUADS, 0, 60, 0x40000040, 1    # knockback ring: the gaps, filled: no stick aims at the X from in them
+    point 36.7000, -13.0000
+    point 66.7500, -13.0000
+    point 66.6462, -16.5303
+    point 36.6481, -14.7651
+    point 36.6481, -14.7651
+    point 66.6462, -16.5303
+    point 66.3352, -20.0484
+    point 36.4926, -16.5242
+    point 36.4926, -16.5242
+    point 66.3352, -20.0484
+    point 65.8182, -23.5421
+    point 36.2341, -18.2711
+    point 36.2341, -18.2711
+    point 65.8182, -23.5421
+    point 65.0968, -26.9994
+    point 35.8734, -19.9997
+    point 35.8734, -19.9997
+    point 65.0968, -26.9994
     point 64.1735, -30.4084
-    point 14.3070, -15.3173
+    point 35.4118, -21.7042
+    point 6.6500, -43.0500
+    point 6.6500, -73.1000
+    point 10.1803, -72.9962
+    point 8.4151, -42.9981
+    point 8.4151, -42.9981
+    point 10.1803, -72.9962
+    point 13.6984, -72.6852
+    point 10.1742, -42.8426
+    point 10.1742, -42.8426
+    point 13.6984, -72.6852
+    point 17.1921, -72.1682
+    point 11.9211, -42.5841
+    point 11.9211, -42.5841
+    point 17.1921, -72.1682
+    point 20.6494, -71.4468
+    point 13.6497, -42.2234
+    point 13.6497, -42.2234
+    point 20.6494, -71.4468
     point 24.0584, -70.5235
-    point 8.9673, -20.6570
+    point 15.3542, -41.7618
+    point 6.6500, -43.0500
+    point 6.6500, -73.1000
+    point 3.1197, -72.9962
+    point 4.8849, -42.9981
+    point 4.8849, -42.9981
+    point 3.1197, -72.9962
+    point -0.3984, -72.6852
+    point 3.1258, -42.8426
+    point 3.1258, -42.8426
+    point -0.3984, -72.6852
+    point -3.8921, -72.1682
+    point 1.3789, -42.5841
+    point 1.3789, -42.5841
+    point -3.8921, -72.1682
+    point -7.3494, -71.4468
+    point -0.3497, -42.2234
+    point -0.3497, -42.2234
+    point -7.3494, -71.4468
     point -10.7584, -70.5235
-    point 4.3327, -20.6570
+    point -2.0542, -41.7618
     shape GX_LINESTRIP, 10, 16, 0x30C8FFFF, 1    # knockback ring: ring at the full travel 60.10, -16.84 to -73.16 degrees
     point 64.1735, -30.4084
     point 62.9099, -34.1383

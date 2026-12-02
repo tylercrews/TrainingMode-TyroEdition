@@ -21,11 +21,14 @@
     # `moved` byte is set is the moved one. Its GX link priority is 1, after
     # the regular codes' 0, so its gray lands on top of their ring.
     #
-    # The All Characters and All-in-One codes set COMBINED. Their character_data is a list of
-    # characters, each its kind and then its shapes, ending in -1, then a list
-    # of Knockback Ring entries, each a kind, its up-B's first and last action
-    # states and then its shapes, ending in -1. Each frame it draws the guide
-    # of every character in the match, then each one's knockback ring.
+    # The All Characters and All-in-One codes set COMBINED. Their character_data
+    # is a list of characters, each its kind and then its shapes, ending in -1,
+    # then a list of Knockback Ring entries, each a kind, its up-B's first and
+    # last action states, the guide to draw instead while any of that kind has
+    # knockback left (the ring's lower half grayed, with no gap fill there), and
+    # that half to draw moved, ending in -1. Each frame they work out every
+    # fighter's knockback ring, draw the guide of every character in the match
+    # (or its grayed one), then each knockback ring.
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -57,6 +60,7 @@
     .set GX_LINES, 0xA8
     .set GX_LINESTRIP, 0xB0
     .set GX_POINTS, 0xB8
+    .set GX_QUADS, 0x80
 
     # character_data: shape records, each followed by its points, then a zero word.
     # moved: a Knockback Ring code's shapes that move with the carry.
@@ -136,11 +140,17 @@
     .endif
 
     .ifdef COMBINED
-    .set MASK, 0x38                  # Draw's frame: a bit for each kind in the match
-    .set FRAME, 0x70
+    .set KBLIST, 0x38                # Draw's frame: the knockback entries
+    .set MASK, 0x3C                  # a bit for each kind in the match
+    .set KNOCKED, 0x40               # a bit for each kind with a knockback ring to draw
+    .set PORTS, 0x44                 # each port's knockback entry (0 for none) and ring offset
+    .set PORT_SIZE, 12
+    .set SAVES, 0x8C                 # r23-r31
+    .set FRAME, 0xB0
 
 ###############################################################
-## GX callback: void Draw(GOBJ *, int pass), All Characters code
+## GX callback: void Draw(GOBJ *, int pass), the combined codes:
+## All Characters and the All-in-One codes
 ###############################################################
 Draw:
     cmpwi r4, 2
@@ -148,13 +158,13 @@ Draw:
     mflr r0
     stw r0, 0x4(r1)
     stwu r1, -FRAME(r1)
-    stmw r23, 0x48(r1)
+    stmw r23, SAVES(r1)
 
     bl DataTable
     mflr r31
     lis r26, 0xCC00
     ori r26, r26, 0x8000             # GX FIFO
-    mr r24, r1                       # r24 = this frame, for DrawShapes
+    mr r24, r1                       # r24 = this frame, for DrawShapes and FindEntry
 
     # A bit for each kind in the match.
     li r29, 0
@@ -205,29 +215,26 @@ CombinedLedges:
     lfs f0, D_RIGHT(r31)
     stfs f0, LEDGES + LEDGE_SIZE + LEDGE_OUT(r1)
 
-    # Each character in the match: its guide.
+    # The knockback entries come after the characters.
     addi r28, r31, D_SHAPES
-Character:
+FindList:
     lwz r3, 0x0(r28)                 # kind, or -1 after the last
     addi r28, r28, 4
     cmpwi r3, -1
-    beq Knockback
-    lwz r4, MASK(r1)
-    srw r4, r4, r3
-    andi. r4, r4, 1
-    beq SkipCharacter
-    bl DrawShapes
-    b Character
-SkipCharacter:
+    beq FoundList
     bl SkipShapes
-    b Character
+    b FindList
+FoundList:
+    stw r28, KBLIST(r1)
 
-    # Each fighter with a knockback ring entry and knockback left: its ring
-    # moved, over the regular one.
-Knockback:
-    mr r25, r28                      # r25 = the knockback entries
+    # Each port with a knockback entry and knockback left: its entry and the
+    # ring's offset, and its kind's bit.
+    li r29, 0
     li r30, 0
+    addi r25, r1, PORTS              # r25 = this port's
 KnockbackPort:
+    li r0, 0
+    stw r0, 0x0(r25)
     mr r3, r30
     branchl r12, Player_GetEntity
     cmpwi r3, 0
@@ -235,34 +242,121 @@ KnockbackPort:
     lwz r3, 0x2C(r3)                 # FighterData
     cmpwi r3, 0
     beq NextKnockbackPort
-    lwz r4, 0x4(r3)                  # kind
-    mr r28, r25
-KnockbackEntry:
-    lwz r5, 0x0(r28)                 # kind, or -1 after the last
-    cmpwi r5, -1
+    lwz r27, 0x4(r3)                 # r27 = kind
+    mr r4, r27
+    bl FindEntry
+    cmpwi r28, 0
     beq NextKnockbackPort
     lwz r10, 0x4(r28)                # its up-B's first and last action states
     lwz r11, 0x8(r28)
-    addi r28, r28, 12
-    cmpw r5, r4
-    beq KnockbackFound
-    bl SkipShapes
-    b KnockbackEntry
-KnockbackFound:
     bl Carry                         # r3 is still the FighterData
     cmpwi r3, 0
     beq NextKnockbackPort
-    bl DrawShapes
+    stw r28, 0x0(r25)
+    lfs f0, OFFSET(r1)
+    stfs f0, 0x4(r25)
+    lfs f0, OFFSET + 4(r1)
+    stfs f0, 0x8(r25)
+    li r5, 1
+    slw r5, r5, r27
+    or r29, r29, r5
 NextKnockbackPort:
+    addi r25, r25, PORT_SIZE
     addi r30, r30, 1
     cmpwi r30, PLAYER_COUNT
     blt KnockbackPort
+    stw r29, KNOCKED(r1)
+
+    # Each character in the match: its guide, or with knockback left, its
+    # entry's guide with the ring's lower half grayed.
+    addi r25, r31, D_SHAPES          # r25 = this character
+Character:
+    lwz r3, 0x0(r25)                 # kind, or -1 after the last
+    addi r25, r25, 4
+    cmpwi r3, -1
+    beq Knocked
+    lwz r4, MASK(r1)
+    srw r4, r4, r3
+    andi. r4, r4, 1
+    beq SkipCharacter
+    lwz r4, KNOCKED(r1)
+    srw r4, r4, r3
+    andi. r4, r4, 1
+    beq DrawGuide
+    mr r4, r3
+    bl FindEntry
+    addi r28, r28, 12                # the grayed guide
+    bl DrawShapes
+    b SkipCharacter
+DrawGuide:
+    mr r28, r25
+    bl DrawShapes
+    mr r25, r28
+    b Character
+SkipCharacter:
+    mr r28, r25
+    bl SkipShapes
+    mr r25, r28
+    b Character
+
+    # Each port with knockback left: the ring's lower half, moved.
+Knocked:
+    li r30, 0
+    addi r25, r1, PORTS
+KnockedPort:
+    lwz r28, 0x0(r25)                # its entry
+    cmpwi r28, 0
+    beq NextKnockedPort
+    lfs f0, 0x4(r25)
+    stfs f0, OFFSET(r1)
+    lfs f0, 0x8(r25)
+    stfs f0, OFFSET + 4(r1)
+    addi r28, r28, 12
+    bl SkipShapes                    # past the grayed guide
+    bl DrawShapes
+NextKnockedPort:
+    addi r25, r25, PORT_SIZE
+    addi r30, r30, 1
+    cmpwi r30, PLAYER_COUNT
+    blt KnockedPort
 
 CombinedExit:
-    lmw r23, 0x48(r1)
+    lmw r23, SAVES(r1)
     lwz r0, FRAME + 4(r1)
     addi r1, r1, FRAME
     mtlr r0
+    blr
+
+########################################################
+## FindEntry(r4 kind, r24 Draw's frame): r28 = that kind's knockback
+## entry, or 0. Leaf: r5-r7.
+########################################################
+FindEntry:
+    lwz r28, KBLIST(r24)
+FindNext:
+    lwz r5, 0x0(r28)                 # kind, or -1 after the last
+    cmpwi r5, -1
+    beq FindNone
+    cmpw r5, r4
+    beqlr
+    addi r28, r28, 12
+    li r5, 2                         # past its two shape lists
+FindSkip:
+    lbz r6, 0x0(r28)
+    cmpwi r6, 0
+    beq FindListEnd
+    lbz r7, 0x2(r28)                 # points
+    slwi r7, r7, 3
+    addi r28, r28, 8
+    add r28, r28, r7
+    b FindSkip
+FindListEnd:
+    addi r28, r28, 4
+    subic. r5, r5, 1
+    bgt FindSkip
+    b FindNext
+FindNone:
+    li r28, 0
     blr
 
 ########################################################

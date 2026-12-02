@@ -63,14 +63,15 @@ _dj = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_dj)
 f32, read_file, roots = _dj.f32, _dj.read_file, _dj.roots
 
-BLUE, DIM_BLUE, WHITE, PINK, RED = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF, 0xFF0000FF
+BLUE, DIM_BLUE, WHITE, PINK = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF
+GAP_FILL = 0x40000040  # GAP_FILL_COLOR in the event: faint red, premultiplied, a quarter opaque
 GRAY = 0x787878FF   # UpB_Grayed in the event: the ring under the knockback ring
 # Line widths and point size in sixths of a pixel, as the event draws them.
-ARC_WIDTH, LINE_WIDTH, DOT_SIZE, GAP_WIDTH = 10, 12, 42, 8
+ARC_WIDTH, LINE_WIDTH, DOT_SIZE = 10, 12, 42
 ARC_STEP = 4        # ARC_STEP in the event: degrees of ring per line
 B0XX_DOT_SIZE = 30  # B0XX_DOT_SIZE in the event
 TARGET_SIZE = 2.5   # half the X's width
-GAP_LINE_STOP = 8   # GAP_LINE_STOP in the event: how far short of the center the gap lines stop
+GAP_FILL_INNER = 0.5  # GAP_FILL_INNER in the event: where the gap fill starts, as a share of the travel
 
 # Slug, name, internal kind (FTKIND), DAT, hook, the instruction it replaces,
 # ECB front. Every hook is an unconditional instruction in StartMelee that
@@ -297,18 +298,29 @@ def straights(sweep):
     return [angle for angle in (90, 0, -90, -180) if angle >= 90 - sweep]
 
 
-def gap_angles(sweep, gaps):
-    """Ring angles for Fox's and Falco's gap lines, as DrawGapLines has them:
-    each edge of each gap beside a straight direction, inside the sweep, where
-    the ring stops."""
+def gap_fill(sweep, gaps, full, target, snap, half=None):
+    """Fox's and Falco's gap fill, as GapFill draws it in the event: a quad
+    strip over each side of each gap beside a straight direction, inside the
+    sweep, ARC_STEP degrees or less a quad, from GAP_FILL_INNER of the travel out
+    to the ring, around the snap above level and the X below. Its points, four
+    a quad. half: in_half's, by each side's middle angle."""
     level, upright = gaps
-    angles = []
+    inner, points = full * GAP_FILL_INNER, []
     for straight in (90, 0, -90):
         if straight < 90 - sweep:
             break
         gap = upright if straight else level
-        angles += [straight + side * gap for side in (1, -1) if 90 - sweep <= straight + side * gap <= 90]
-    return angles
+        steps = int(gap / ARC_STEP) + 1
+        for side in (1, -1):
+            edge, middle = straight + side * gap, straight + side * gap * 0.5
+            if not 90 - sweep <= edge <= 90 or not in_half(half, middle):
+                continue
+            cx, cy = snap if middle > 0 else target
+            for i in range(steps):
+                a0, a1 = (math.radians(straight + side * gap * j / steps) for j in (i, i + 1))
+                points += [(cx + math.cos(a) * r, cy + math.sin(a) * r)
+                           for a, r in ((a0, inner), (a0, full), (a1, full), (a1, inner))]
+    return points
 
 
 def least_tilt(angle, least, threshold):
@@ -423,12 +435,9 @@ def aimed_shapes(slug, n, b0xx, half=None):
     bit_steps = int(2 * STRAIGHT_ARC / ARC_STEP) + 1   # as the event steps any stretch of ring
     if spacie:
         points = []
-        for angle in gap_angles(sweep, n['stick']['gaps']):
-            if not in_half(half, angle):
-                continue
-            (cx, cy), c, s = arc_center(angle), math.cos(math.radians(angle)), math.sin(math.radians(angle))
-            points += [(cx + c * full, cy + s * full), (cx + c * GAP_LINE_STOP, cy + s * GAP_LINE_STOP)]
-        drawn.append(('GX_LINES', GAP_WIDTH, RED, points, "the gaps' edges: no stick aims at the X from between them"))
+        points = gap_fill(sweep, n['stick']['gaps'], full, target, snap, half)
+        if points:
+            drawn.append(('GX_QUADS', 0, GAP_FILL, points, 'the gaps, filled: no stick aims at the X from in them'))
     if not spacie:
         for start, end in arcs:
             steps = 2 * (int((start - end) / ARC_STEP) + 1)
@@ -494,22 +503,34 @@ def landing_shapes(n):
     ]
 
 
+def grayed(drawn):
+    """Shapes in gray where they are, the gap fill left out: a translucent
+    fill can't be grayed by drawing over it (UpB_Grayed in the event)."""
+    return [(shape, width, GRAY, points, f'grayed out: {comment}', False)
+            for shape, width, color, points, comment in drawn if color != GAP_FILL]
+
+
+def moved(drawn):
+    """Shapes in their colors, marked to move back against the knockback."""
+    return [(shape, width, color, points, f'knockback ring: {comment}', True)
+            for shape, width, color, points, comment in drawn]
+
+
 def knockback_shapes(slug, n):
     """(GX shape, width, color, points, comment, moved), as UpB_DrawRings draws
-    them with knockback left: the ring's lower half (level and below), gap lines
-    and ticks included, in gray where the regular code draws it, covering its
-    ring, then again in its colors, which the code moves back against each
-    fighter's knockback. The half above level stays as the regular code draws it."""
+    them with knockback left: the ring's lower half (level and below), ticks
+    included, in gray where the regular code draws it, covering its ring, then
+    again in its colors, gap fill included, which the code moves back against
+    each fighter's knockback. The half above level stays as the regular code
+    draws it. The regular code's gap fill below level can't be covered, so it
+    stays under the gray; the All-in-One codes don't draw it there."""
     ring = aimed_shapes(slug, n, False, 'below')
-    return ([(shape, width, GRAY, points, f'grayed out: {comment}', False)
-             for shape, width, _, points, comment in ring] +
-            [(shape, width, color, points, f'knockback ring: {comment}', True)
-             for shape, width, color, points, comment in ring])
+    return grayed(ring) + moved(ring)
 
 
 def shapes(slug, n, b0xx=False, landing=False, knockback=False):
     """(GX shape, width, color, points, comment), drawn in order: Fox's and
-    Falco's red gap lines first, then dim, then blue, then white, then the
+    Falco's gap fill first, then dim, then blue, then white, then the
     snap's bar and the X. A Landing Line code
     draws only its line, and a Knockback Ring code only its ring."""
     if landing:
@@ -549,15 +570,21 @@ def combined_shapes(slug, n):
     return landing + regular[:-2] + aimed_shapes(slug, n, True) + regular[-2:]
 
 
+def combined_knocked_shapes(slug, n):
+    """A combined code's guide for a character with knockback left, drawn in
+    place of combined_shapes: the half above level as it is, and the rest of the
+    ring and B0XX dots in gray, with no gap fill below level. As UpB_DrawRings
+    draws it in the event."""
+    landing = landing_shapes(n) if 'landing' in n else []
+    regular = shapes(slug, n)
+    return (landing + aimed_shapes(slug, n, False, 'above') + grayed(aimed_shapes(slug, n, False, 'below')) +
+            aimed_shapes(slug, n, True, 'above') + grayed(aimed_shapes(slug, n, True, 'below')) + regular[-2:])
+
+
 def combined_knockback_shapes(slug, n):
-    """(GX shape, width, color, points, comment, moved): the All Characters
-    code's knockback ring, as knockback_shapes, with the B0XX dots in the lower
-    half grayed and moved along with the ring."""
-    lower = aimed_shapes(slug, n, False, 'below') + aimed_shapes(slug, n, True, 'below')
-    return ([(shape, width, GRAY, points, f'grayed out: {comment}', False)
-             for shape, width, _, points, comment in lower] +
-            [(shape, width, color, points, f'knockback ring: {comment}', True)
-             for shape, width, color, points, comment in lower])
+    """(GX shape, width, color, points, comment, moved): a combined code's
+    knockback ring, the ring's and B0XX dots' lower half moved."""
+    return moved(aimed_shapes(slug, n, False, 'below') + aimed_shapes(slug, n, True, 'below'))
 
 
 def shape_lines(drawn):
@@ -617,12 +644,16 @@ def combined_asm(code, all_numbers):
         lines += shape_lines(combined_shapes(slug, all_numbers[slug]))
         lines.append('    end_shapes')
     lines += ['    end_characters', '',
-              "    # Knockback rings: kind, the up-B's first and last action states, then",
-              '    # the lower half of the ring and dots, grayed and then moved.']
+              "    # Knockback rings: kind, the up-B's first and last action states, then the",
+              '    # guide to draw instead while any of that kind has knockback left, with',
+              "    # the ring's lower half grayed, then that half moved for each of them."]
     for slug, name, kind, *_ in combined_characters(code):
         if slug in KNOCKBACK_HOOKS:
             first, last = UPB_STATES[slug]
             lines.append(f'    knockback_of {kind}, {first}, {last}    # {name}')
+            lines += shape_lines([(*shape, False) if len(shape) == 5 else shape
+                                  for shape in combined_knocked_shapes(slug, all_numbers[slug])])
+            lines.append('    end_shapes')
             lines += shape_lines(combined_knockback_shapes(slug, all_numbers[slug]))
             lines.append('    end_shapes')
     lines += [

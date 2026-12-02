@@ -287,10 +287,9 @@ static inline UpBTargets UpB_GetTargets(FighterData *ft, Vec2 ledge, float outwa
 #define STRAIGHT_ARC 2
 // Half the width of the X, and of the bar over it where coming down snaps.
 #define TARGET_SIZE 2.5f
-// Fox's and Falco's gap lines: their width, and how far short of the X (or the
-// bar) they stop, so those stay clear where the lines meet.
-#define GAP_LINE_WIDTH 8
-#define GAP_LINE_STOP 8
+// Fox's and Falco's gap fill starts this far out, as a share of the travel, so
+// it stays off the X and the bar.
+#define GAP_FILL_INNER 0.5f
 
 static const GXColor White = { 0xff, 0xff, 0xff, 0xff };
 static const GXColor Blue = { 0x30, 0xc8, 0xff, 0xff };
@@ -298,19 +297,22 @@ static const GXColor DimBlue = { 0x1c, 0x6c, 0x94, 0xff };
 
 /* A guide's colors: the ring at the full travel and the fastest path, the
  * least-tilt edge and the path for holding toward the stage, the X, the bar
- * and the straight marks, and Fox's and Falco's gap lines (none when its alpha
- * is 0). */
+ * and the straight marks, and Fox's and Falco's gap fill (none when its alpha
+ * is 0). The overlays blend premultiplied (GFX_Start's render mode, like the
+ * Blast Zone Overlay's glow), so the fill's red is scaled by its alpha. */
 typedef struct UpBColors {
     GXColor full, dim, mark, gap;
 } UpBColors;
+#define GAP_FILL_COLOR { 0x40, 0x00, 0x00, 0x40 } // Faint red: a quarter opaque.
 static const UpBColors UpB_Colors = {
-    { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, { 0xff, 0x00, 0x00, 0xff },
+    { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, GAP_FILL_COLOR,
 };
 // The ring's lower half grayed out while the knockback ring shows where it
-// really is (UpB_DrawRings), gap lines and ticks included. The Knockback Ring
+// really is (UpB_DrawRings), ticks included, and with no gap fill: a
+// translucent fill can't be grayed by drawing over it. The Knockback Ring
 // Gecko codes draw the same gray over the regular codes' ring.
 static const UpBColors UpB_Grayed = {
-    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff },
+    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0, 0, 0, 0 },
 };
 
 /* on_top draws over the stage, which is what Fox's and Falco's marks need to be
@@ -414,15 +416,8 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
     }
 }
 
-/* Fox's and Falco's gaps, outlined: a line from each end of the ring beside a
- * straight direction to its center (the snap above level, the X otherwise).
- * Up-B from between a gap's two lines and no stick aims at the center, since
- * straight is the tick and anything off it at least the gap off. The lines
- * stop GAP_LINE_STOP short of the center. */
-#define GAP_LINES_MAX 6
-
 /* Which part of the ring DrawAimedRing draws: all of it, the half above level
- * (the quarter around the snap, its gap lines and the mark straight above),
+ * (the quarter around the snap, its gap fill and the mark straight above),
  * or the rest. Only the rest moves with knockback (UpB_DrawRings). */
 enum ring_half { RING_ALL, RING_ABOVE, RING_BELOW };
 
@@ -430,33 +425,54 @@ static inline bool InHalf(int half, float angle) {
     return half == RING_ALL || (half == RING_ABOVE) == (angle > 0);
 }
 
-static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
-                                bool on_top, float outward, GXColor color, int half) {
-    float bottom = 90 - sweep, angles[GAP_LINES_MAX];
-    int count = 0;
+/* Fox's and Falco's gaps, filled: a faint translucent red over each side of
+ * each gap beside a straight direction, from GAP_FILL_INNER of the travel out
+ * to the ring, around the ring's center (the snap above level, the X
+ * otherwise). Up-B from inside one and no stick aims at the center: straight is
+ * the tick, and anything off it is at least the gap off. Quads ARC_STEP
+ * degrees or less wide. half: InHalf's, by each side's middle angle. */
+static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel, float outward,
+                          GXColor color, int half, bool draw) {
+    float bottom = 90 - sweep, inner = travel * GAP_FILL_INNER;
+    int quads = 0;
     for (int straight = 90; straight >= bottom; straight -= 90) {
         float gap = straight ? stick->gap_upright : stick->gap_level;
+        int steps = (int)(gap / ARC_STEP) + 1;
         for (int side = 1; side >= -1; side -= 2) {
-            float edge = straight + side * gap;
-            if (edge <= 90 && edge >= bottom && InHalf(half, edge) && count < GAP_LINES_MAX)
-                angles[count++] = edge;
+            float edge = straight + side * gap, middle = straight + side * gap * 0.5f;
+            if (edge > 90 || edge < bottom || !InHalf(half, middle))
+                continue;
+            quads += steps;
+            if (!draw)
+                continue;
+            Vec2 center = middle > 0 ? snap : target;
+            for (int i = 0; i < steps; i++) {
+                float a0 = (straight + side * gap * i / steps) * M_1DEGREE;
+                float a1 = (straight + side * gap * (i + 1) / steps) * M_1DEGREE;
+                float x0 = outward * cos(a0), y0 = sin(a0), x1 = outward * cos(a1), y1 = sin(a1);
+                GFX_AddVtx(center.X + x0 * inner, center.Y + y0 * inner, 0, color);
+                GFX_AddVtx(center.X + x0 * travel, center.Y + y0 * travel, 0, color);
+                GFX_AddVtx(center.X + x1 * travel, center.Y + y1 * travel, 0, color);
+                GFX_AddVtx(center.X + x1 * inner, center.Y + y1 * inner, 0, color);
+            }
         }
     }
-    if (!count)
+    return quads;
+}
+
+static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
+                               bool on_top, float outward, GXColor color, int half) {
+    int quads = GapFill(stick, target, snap, sweep, travel, outward, color, half, false);
+    if (!quads)
         return;
-    event_vars->GFX_Start(count * 2, (GFX_Params) { .shape = GX_LINES, .size = GAP_LINE_WIDTH, .no_depth = on_top });
-    for (int i = 0; i < count; i++) {
-        float a = angles[i] * M_1DEGREE, x = outward * cos(a), y = sin(a);
-        Vec2 center = angles[i] > 0 ? snap : target;
-        GFX_AddVtx(center.X + x * travel, center.Y + y * travel, 0, color);
-        GFX_AddVtx(center.X + x * GAP_LINE_STOP, center.Y + y * GAP_LINE_STOP, 0, color);
-    }
+    event_vars->GFX_Start(quads * 4, (GFX_Params) { .shape = GX_QUADS, .no_depth = on_top });
+    GapFill(stick, target, snap, sweep, travel, outward, color, half, true);
 }
 
 /* The ring at the travel around the X, sweep degrees from straight above it
  * out past the ledge and down, less the angles the stick can't aim: a gap
  * either side of straight across, up and down, which Fox's and Falco's fill
- * with red lines (DrawGapLines). A mark on each straight direction is where
+ * with faint red (DrawGapFill). A mark on each straight direction is where
  * holding straight sweetspots, with a bit of ring through it at its distance.
  * The teleports and Quick Attack go farther with more tilt, so a dim edge
  * inside follows the least tilt that aims each way, and their marks run
@@ -471,7 +487,7 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
     float bottom = 90 - sweep, from, to;
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
-        DrawGapLines(&stick, target, snap, sweep, travel, on_top, outward, colors->gap, half);
+        DrawGapFill(&stick, target, snap, sweep, travel, on_top, outward, colors->gap, half);
     for (int full = spacie; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 90; top > bottom; top -= 90)
@@ -527,7 +543,7 @@ static inline bool UpB_KnockbackRingCarry(FighterData *ft, const UpBInfo *info, 
 
 /* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the half from
  * level down grayed out with the knockback ring's over it in the guide's
- * colors, gap lines and ticks included: from where the ring stands, the up-B
+ * colors, gap fill and ticks included: from where the ring stands, the up-B
  * comes up short of it (or past it), so the moved one is what to up-B from.
  * The half above level, where the up-B comes down onto the ledge, stays put:
  * coming down onto the ledge isn't something you go for with knockback left.
