@@ -6,19 +6,34 @@ A fork of Training Mode - Community Edition (a Super Smash Bros. Melee training 
 
 ## After every change, rebuild the ISO
 
-The user debugs every change in Dolphin straight from the built ISO. Once a change's tests pass, build it
-without asking:
+The user debugs every change in Dolphin from the built ISO. Once a change's tests pass, build it and copy it
+to their Dolphin games folder without asking:
 
-    ./build.sh melee.iso
+    ./build.sh melee.iso && scripts/copy-to-dolphin.sh
 
-It patches `TM-Tyro-<TM_VERSION>.iso` in the repo root in place, which is expected. Say whether it built.
-`./build.sh melee.iso build/<module>.dat` rebuilds one module, and a change to a shared header forces a full
-build on its own (see DEVELOPMENT.md, "Build Mode").
+It patches `TM-Tyro-<TM_VERSION>.iso` in the repo root in place, which is expected. Say whether it built and
+copied. `./build.sh melee.iso build/<module>.dat` rebuilds one module, and a change to a shared header forces a
+full build on its own (see DEVELOPMENT.md, "Build Mode").
 
 On Windows, run it from devkitPro's MSYS2 bash. Git Bash reports `MINGW64`, so `build.sh` picks the Linux
 binaries in `bin/` and fails with "gc_fst: cannot execute binary file". From Git Bash:
 
-    MSYSTEM=MSYS /c/devkitPro/msys2/usr/bin/bash.exe -lc 'cd "$1" && export PATH="$DEVKITPPC/bin:$PATH" && ./build.sh melee.iso' _ "$(pwd)"
+    MSYSTEM=MSYS /c/devkitPro/msys2/usr/bin/bash.exe -lc 'cd "$1" && export PATH="$DEVKITPPC/bin:$PATH" && ./build.sh melee.iso && scripts/copy-to-dolphin.sh' _ "$(pwd)"
+
+### Copying it to Dolphin
+
+`scripts/copy-to-dolphin.sh` copies the ISO to the folder on the first line of `dolphin_games_folder`
+(gitignored) in the main checkout's root. Worktrees read the same file, so their builds are copied too, and the
+newest build from any checkout is the one in Dolphin. Run it after every successful build, one-module builds
+included.
+
+- Exit status 2 means there's no `dolphin_games_folder`. Ask the user whether builds should be copied to their
+  Dolphin games folder, and where it is. Write the path to that file, or `none` if they don't want it, and run the
+  script again. `none` means don't copy and don't ask again. If the folder it names doesn't exist, ask for the
+  new one the same way.
+- "Device or resource busy" means a game running in Dolphin has the ISO open, and the old one was left as it was.
+  Never close Dolphin. Ask the user to stop the game, and run the script again when they say so.
+- It copies to a `.part` file beside the ISO and renames it over the old one, which also replaces a read-only copy.
 
 ## Tests
 
