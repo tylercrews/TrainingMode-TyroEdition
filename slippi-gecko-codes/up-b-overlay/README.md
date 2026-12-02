@@ -12,6 +12,7 @@ The aimed up-Bs also get a **white bar** over the X, at the top of the box. The 
 
 - **Aimed up-Bs** (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu): a **blue ring** at the up-B's travel distance. Up-B from on the ring and aim at the X, or from above it, at the bar: the quarter of the ring above, where you come down, is around the bar, and the rest around the X. The ring is the offstage half, from straight above to straight below, except for Fox's and Falco's, which carry on under the stage to 2/3 of a circle, because they can also recover from under it. It stops 30 degrees short of level under the stage, so it doesn't stick up into it, and leaves out the quarter over the stage. Everything draws over the stage.
   - **Gaps:** the ring leaves out the 16.8 degrees either side of straight across, up and down. Melee reads a stick axis at or under 0.28 as 0, so near straight reads exactly straight, and the shallowest angle off it is 23/80 of the stick across with 76/80 along. No stick or controller can aim into a gap. A **white tick** on each straight direction marks where holding straight sweetspots, with 2 degrees of the ring either side running through it at the right distance.
+  - Fox's and Falco's codes fill the gaps with **red lines** to the X (or the bar, above level), stopping just short of it: up-B from there and you can't angle into it, only hold straight, at the tick.
   - The teleports and Quick Attack go farther the more you tilt the stick, so they also get a **dim edge** at the least tilt that still aims each way. That's the 0.5 threshold, curving out to meet the ring at the gaps, where only a near-full tilt reads off straight. Up-B from between the two and tilt the stick less the closer you are. Their white marks run from the dim edge to the ring, since straight works at any tilt that aims, with 2 degrees of each through their ends.
   - Fox and Falco go the same distance at any tilt, so they only get the one ring.
 - **B0XX codes** (the same seven): the white X and bar, and a **dot** where each of the B0XX's up-B angles sweetspots, instead of the ring (from the bar for the ones that come down). Up-B from a dot and hold its input. **White** dots have no modifier: straight, or a diagonal. **Blue** ones are Mod X or Mod Y on a diagonal, alone or with a C-button, which step 4.4 degrees at a time from 23 to 67, plus Mod X or Mod Y straight. The teleports and Quick Attack go less far without B held, so their blue dots are with B (the B0XX's extended up-B angles), and they also get a **dim** dot for each without B, closer in. The coordinates are the B0XX V3's, as [HayBox's Melee mode](https://github.com/JonnyHaystack/HayBox/blob/master/src/modes/Melee20Button.cpp) has them.
@@ -19,7 +20,7 @@ The aimed up-Bs also get a **white bar** over the X, at the top of the box. The 
   - Mario, Dr. Mario, Marth and Roy also get a **dim dot and line** for holding the stick toward the stage during the up-B.
 - **Landing Line codes** (Fox and Falco, an add-on to either of their codes): a **pink line** for the lowest you can up-B from and still land on the stage, for each angle the stick can aim up toward it, and a pink tick for straight across. From above it, aim just over the ledge and the travel carries you onto the stage without touching its side. Below it, only the ledge is in reach. It doesn't count on what's left of your speed after the travel, or on wallriding up the stage's side, so it's the safe line.
 
-- **Knockback Ring codes** (Fox and Falco, an add-on to either of their codes): the blue ring and its ticks again in **dim blue** while you have knockback left, moved back by how far it will still carry you. Knockback keeps carrying you through Firefox (about 9 units at 1 a frame, 38 at 2), so when you're knocked down, the blue ring is too far: up-B from the dim one instead.
+- **Knockback Ring codes** (Fox and Falco, an add-on to either of their codes): the blue ring and its ticks again in **dim blue** while you have knockback left, moved back by how far it will still carry you, without the red gap lines. The event draws it in the ring's own colors and grays the regular ring out, but one code can't change what another draws, so here the regular ring stays blue. Knockback keeps carrying you through Firefox (about 9 units at 1 a frame, 38 at 2), so when you're knocked down, the blue ring is too far: up-B from the dim one instead.
   - In hitstun, it's where the ring will be when hitstun ends.
   - In a meteor smash's hitstun it isn't drawn, because an up-B then cancels the knockback.
   - It's worked out each frame, the way the event does it, and it goes once the up-B starts.
@@ -35,8 +36,8 @@ For the aimed up-Bs, the bar is over the X at the top of the grab box: Fox and F
 
 | Character | Code | Hook | White X | Guide |
 | --- | --- | --- | --- | --- |
-| Fox | [fox-up-b-overlay.txt](fox-up-b-overlay.txt) | `8016E898` | 6.50 out, 13 down | 2/3 ring 81.5, gaps, ticks |
-| Falco | [falco-up-b-overlay.txt](falco-up-b-overlay.txt) | `8016E89C` | 6.65 out, 13 down | 2/3 ring 60.1, gaps, ticks |
+| Fox | [fox-up-b-overlay.txt](fox-up-b-overlay.txt) | `8016E898` | 6.50 out, 13 down | 2/3 ring 81.5, gaps with red lines, ticks |
+| Falco | [falco-up-b-overlay.txt](falco-up-b-overlay.txt) | `8016E89C` | 6.65 out, 13 down | 2/3 ring 60.1, gaps with red lines, ticks |
 | Marth | [marth-up-b-overlay.txt](marth-up-b-overlay.txt) | `8016E8A0` | 7.00 out, 17 down | dot 17.2 out, 64.3 down; dim (20°) 32.8 out, 58.0 down |
 | Sheik | [sheik-up-b-overlay.txt](sheik-up-b-overlay.txt) | `8016E8A4` | 7.04 out, 15 down | ring 40.0, least 30.0, gaps |
 | Captain Falcon | [falcon-up-b-overlay.txt](falcon-up-b-overlay.txt) | `8016E8CC` | 6.54 out, 17 down | dot 18.4 out, 54.6 down |
@@ -112,12 +113,12 @@ The first rewrites the `.asm` files from the ISO. The second assembles them with
 [tests/test_upb_overlay_gecko.py](../../tests/test_upb_overlay_gecko.py) runs all 28 text codes in a PowerPC emulator, installed together the way the Gecko handler installs them. It checks that:
 
 - Every hook creates its own GObj and then leaves every register as the instruction it replaced would have, compares included.
-- Each legal stage draws the code's shapes at both ledges, mirrored for the left, with Fox's ring, gaps, ticks and bar, Fox's B0XX dots, Fox's and Falco's Landing Lines and Mario also worked out by hand.
+- Each legal stage draws the code's shapes at both ledges, mirrored for the left, with Fox's ring, gaps, gap lines, ticks and bar, Fox's B0XX dots, Fox's and Falco's Landing Lines and Mario also worked out by hand.
 - A code draws nothing until its character is in the match, and nothing on other stages or render passes.
 - The Knockback Ring codes draw the regular code's ring and ticks in dim blue, moved by the carry. That's checked straight down and on an angle, in hitstun (from where it ends), with the game's decay, and with one ring per Fox in slot order. They draw nothing for a meteor an up-B can cancel, on the ground, under a unit, or in Firefox.
 - When `melee.iso` is at the repo root, each hook replaces exactly the instruction the vanilla DOL has there, the `.asm` files match what the ISO gives, and the stick deadzones are vanilla's 0.28.
 
-[tests/test_upbsweetspot.py](../../tests/test_upbsweetspot.py) checks that the event draws the same shapes as the script, gaps, B0XX dots, the quarter around the bar and the Landing Line included.
+[tests/test_upbsweetspot.py](../../tests/test_upbsweetspot.py) checks that the event draws the same shapes as the script, gaps, gap lines, B0XX dots, the quarter around the bar and the Landing Line included.
 
 The game functions are stubbed and the GX writes are recorded, so it checks what the codes ask to draw, not the picture.
 

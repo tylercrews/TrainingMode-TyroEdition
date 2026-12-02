@@ -440,6 +440,7 @@ These live in RAM only and reset when the game closes:
 - Passing Practice CPU Partner's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
 - Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
 - Escape Samus Up-B's escape and SDI totals, and Escape ICs Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
+- Up-B Sweetspot's **Knockback** and **Knockback Angle** (T11). They'd need 6 bits, more than the record's 3 spare ones. Change Stage keeps them with the event's carry store, along with its success rate.
 - All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 52 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32).
 
 ## Adding something new

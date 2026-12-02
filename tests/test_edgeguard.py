@@ -558,10 +558,15 @@ class UpBOverlayTests(unittest.TestCase):
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100)}
     SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario'}
+    # Both draw Fox's and Falco's gap lines red.
     YOURS = {numbers.BLUE: (0x30, 0xc8, 0xff, 0xff), numbers.DIM_BLUE: (0x1c, 0x6c, 0x94, 0xff),
-             numbers.WHITE: (0xff, 0xff, 0xff, 0xff)}
+             numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.RED: (0xff, 0x00, 0x00, 0xff)}
     CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
-            numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff)}
+            numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.RED: (0xff, 0x00, 0x00, 0xff)}
+    GRAY = (0x78, 0x78, 0x78, 0xff)
+    # Fox's guide at one ledge: 40 gap line ends, the ring's 53 points, 6 tick
+    # ends, then the bar's 2 and the X's 4.
+    GAPS, RING, TICKS, MARKS = 40, 53, 6, 6
     # The bar and the X are symmetric, so they're drawn the same way round off
     # either ledge, not mirrored point by point.
     SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
@@ -658,33 +663,42 @@ class UpBOverlayTests(unittest.TestCase):
         self.m.call('TestOverlayRows', 1, 0)
         drawn = self.drawn()
         self.assert_draws(drawn, (self.FOX, self.YOURS))
-        # The 2/3 ring and its ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (53 + 6))
+        # The 2/3 ring, its gap lines and ticks draw over the stage, off both ledges.
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (40 + 53 + 6))
         # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
         self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
 
-    def test_knockback_left_draws_foxs_ring_again_under_it_moved_back_against_its_carry(self):
+    def test_knockback_left_grays_foxs_ring_out_under_it_moved_back_against_its_carry(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FOX)
         self.m.call('TestOverlayRows', 1, 1)
         before = self.drawn()
         self.m.call('TestOverlayKnockback', self.CPU, 0, -1000)  # Straight down at 1 a frame: 9.3 more.
-        dim = self.CPUS[numbers.DIM_BLUE]
         drawn = self.drawn()
-        # Each ledge: the CPU's ring and ticks again in its dim orange, then its own guide.
-        self.assertEqual(len(drawn), len(before) + 2 * (53 + 6))
-        self.assertEqual([v for v in drawn if v[2] != dim], before)
-        # The CPU's ring and ticks at each ledge, out of its 65 there with the bar and X.
-        cpu = [v[:2] for v in before if v[2] in (self.CPUS[numbers.BLUE], self.CPUS[numbers.WHITE])]
-        rings = cpu[:59] + cpu[65:124]
-        moved = [v[:2] for v in drawn if v[2] == dim]
-        self.assertEqual(len(moved), len(rings))
-        for (x, y), point in zip(moved, rings):
-            self.assertAlmostEqual(x, point[0], 1)
-            self.assertAlmostEqual(y, point[1] + 9.31, 1)
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * 2 * (53 + 6) + 2 * (53 + 6))
+        guide = self.GAPS + self.RING + self.TICKS + self.MARKS
+        cpu, yours = before[:2 * guide], before[2 * guide:]
+        # Each ledge: the CPU's ring and ticks grayed out, with no gap lines, then
+        # all of it moved up in its own colors, then its bar and X. Yours stays.
+        moved, grays = [], []
+        for ledge in (0, guide):
+            ring = cpu[ledge:ledge + guide - self.MARKS]
+            grays += ring[self.GAPS:]
+            moved += [(x, y + 9.31, c) for x, y, c in ring] + cpu[ledge + guide - self.MARKS:ledge + guide]
+        self.assertEqual(len(drawn), len(before) + len(grays))
+        gray = [v for v in drawn if v[2] == self.GRAY]
+        rest = [v for v in drawn if v[2] != self.GRAY]
+        self.assertEqual(len(gray), len(grays))
+        for got, want in zip(gray, grays):
+            self.assertAlmostEqual(got[0], want[0], 3)
+            self.assertAlmostEqual(got[1], want[1], 3)
+        self.assertEqual(rest[len(moved):], yours)
+        for got, want in zip(rest, moved):
+            self.assertEqual(got[2], want[2])
+            self.assertAlmostEqual(got[0], want[0], 1)
+            self.assertAlmostEqual(got[1], want[1], 1)
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (self.RING + self.TICKS) + 4 * (self.GAPS + self.RING + self.TICKS))
 
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)

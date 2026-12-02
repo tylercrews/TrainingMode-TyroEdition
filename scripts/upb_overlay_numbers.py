@@ -63,12 +63,13 @@ _dj = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_dj)
 f32, read_file, roots = _dj.f32, _dj.read_file, _dj.roots
 
-BLUE, DIM_BLUE, WHITE, PINK = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF
+BLUE, DIM_BLUE, WHITE, PINK, RED = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF, 0xFF0000FF
 # Line widths and point size in sixths of a pixel, as the event draws them.
-ARC_WIDTH, LINE_WIDTH, DOT_SIZE = 10, 12, 42
+ARC_WIDTH, LINE_WIDTH, DOT_SIZE, GAP_WIDTH = 10, 12, 42, 8
 ARC_STEP = 4        # ARC_STEP in the event: degrees of ring per line
 B0XX_DOT_SIZE = 30  # B0XX_DOT_SIZE in the event
 TARGET_SIZE = 2.5   # half the X's width
+GAP_LINE_STOP = 8   # GAP_LINE_STOP in the event: how far short of the center the gap lines stop
 
 # Slug, name, internal kind (FTKIND), DAT, hook, the instruction it replaces,
 # ECB front. Every hook is an unconditional instruction in StartMelee that
@@ -275,6 +276,25 @@ def straights(sweep):
     return [angle for angle in (90, 0, -90, -180) if angle >= 90 - sweep]
 
 
+def gap_angles(sweep, gaps):
+    """Ring angles for Fox's and Falco's gap lines, as DrawGapLines has them:
+    across each side of each gap beside a straight direction, inside the sweep,
+    ARC_STEP degrees or less apart, leaving out the straight direction and the
+    gap's edge, which the stick can aim."""
+    level, upright = gaps
+    angles = []
+    for straight in (90, 0, -90):
+        if straight < 90 - sweep:
+            break
+        gap = upright if straight else level
+        steps = int(gap / ARC_STEP) + 1
+        for side in (1, -1):
+            if not 90 - sweep <= straight + side * gap <= 90:
+                continue
+            angles += [straight + side * gap * i / steps for i in range(1, steps)]
+    return angles
+
+
 def least_tilt(angle, least, threshold):
     """The least stick that aims at ring angle `angle`: past the up-B's threshold,
     with both axes reading at least their least."""
@@ -374,6 +394,12 @@ def aimed_shapes(slug, n, b0xx):
     arc_center = lambda start: snap if start > 0 else target    # The quarter above the X is all above 0.
     mark_center = lambda angle: snap if angle == 90 else target
     bit_steps = int(2 * STRAIGHT_ARC / ARC_STEP) + 1   # as the event steps any stretch of ring
+    if spacie:
+        points = []
+        for angle in gap_angles(sweep, n['stick']['gaps']):
+            (cx, cy), c, s = arc_center(angle), math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            points += [(cx + c * full, cy + s * full), (cx + c * GAP_LINE_STOP, cy + s * GAP_LINE_STOP)]
+        drawn.append(('GX_LINES', GAP_WIDTH, RED, points, "the gaps: no stick aims at the X from here"))
     if not spacie:
         for start, end in arcs:
             steps = 2 * (int((start - end) / ARC_STEP) + 1)
@@ -440,15 +466,19 @@ def landing_shapes(n):
 
 
 def knockback_shapes(slug, n):
-    """The ring and its ticks, all in dim blue, as UpB_DrawKnockbackRing draws
-    them: the shapes the code moves back against each fighter's knockback."""
+    """The ring and its ticks, all in dim blue: the shapes the code moves back
+    against each fighter's knockback. The event draws its knockback ring in the
+    ring's own colors, gap lines included, and grays the ring out under it
+    (UpB_DrawRings); a code can't gray another code's ring, so this one stays
+    dim, with no gap lines."""
     return [(shape, width, DIM_BLUE, points, f'knockback ring: {comment}')
-            for shape, width, _, points, comment in aimed_shapes(slug, n, False)]
+            for shape, width, color, points, comment in aimed_shapes(slug, n, False) if color != RED]
 
 
 def shapes(slug, n, b0xx=False, landing=False, knockback=False):
-    """(GX shape, width, color, points, comment), drawn in order: dim first,
-    then blue, then white, then the snap's bar and the X. A Landing Line code
+    """(GX shape, width, color, points, comment), drawn in order: Fox's and
+    Falco's red gap lines first, then dim, then blue, then white, then the
+    snap's bar and the X. A Landing Line code
     draws only its line, and a Knockback Ring code only its ring."""
     if landing:
         return landing_shapes(n)

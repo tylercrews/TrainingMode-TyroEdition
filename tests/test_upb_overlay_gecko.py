@@ -359,12 +359,23 @@ class DrawTests(unittest.TestCase):
         m.draw('fox')
         batches = m.drawn()
         self.assertEqual([batch[:3] for batch in batches],
-                         ([(0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
+                         ([(0xA8, 8, 40), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 +
                           [(0xA8, 12, 6), (0xA8, 12, 2), (0xA8, 12, 4)]) * 2)
         rounded = lambda v: (round(v[0], 2), round(v[1], 2), v[3])
-        left, right = batches[:9], batches[9:]
+        gap_lines = batches[10][3]
+        left, right = batches[1:10], batches[11:]
         right = right[:3] + right[6:]  # The ring's stretches, ticks, bar and X; the bits are below.
         gap = math.degrees(math.atan2(23, 76))
+        # First, red lines across each side of each gap, 4 a side, from the ring
+        # to 8 short of its center: the snap above level, the X below.
+        spoke = lambda degrees, r, y: (round(92.0657 + r * math.cos(math.radians(degrees)), 2),
+                                       round(y + r * math.sin(math.radians(degrees)), 2), 0xFF0000FF)
+        self.assertEqual(len(gap_lines), 40)
+        self.assertEqual([rounded(v) for v in gap_lines[:2]], [spoke(90 - gap / 5, 81.5, -8.5), spoke(90 - gap / 5, 8, -8.5)])
+        self.assertEqual([rounded(v) for v in gap_lines[8:10]], [spoke(gap / 5, 81.5, -8.5), spoke(gap / 5, 8, -8.5)])
+        self.assertEqual([rounded(v) for v in gap_lines[16:18]], [spoke(-gap / 5, 81.5, -13), spoke(-gap / 5, 8, -13)])
+        self.assertEqual([rounded(v) for v in gap_lines[-2:]],
+                         [spoke(-90 - gap * 4 / 5, 81.5, -13), spoke(-90 - gap * 4 / 5, 8, -13)])
         ring = lambda degrees, y=-13: (round(92.0657 + 81.5 * math.cos(math.radians(degrees)), 2),
                                        round(y + 81.5 * math.sin(math.radians(degrees)), 2), 0x30C8FFFF)
         # Out and up around the snap, then out and down, and in under the stage
@@ -388,7 +399,7 @@ class DrawTests(unittest.TestCase):
         self.assertEqual(rounded(left[7][3][0]), (-89.57, -8.5, 0xFFFFFFFF))
         self.assertEqual(rounded(left[8][3][0]), (-89.57, -15.5, 0xFFFFFFFF))
         # A bit of ring through each tick, 2 degrees either side, at 81.5.
-        bits = batches[12:15]
+        bits = batches[14:17]
         self.assertEqual([(rounded(bit[3][0]), rounded(bit[3][-1])) for bit in bits],
                          [(ring(92, -8.5), ring(88, -8.5)), (ring(2), ring(-2)), (ring(-88), ring(-92))])
         self.assertEqual(rounded(bits[1][3][0]), (173.52, -10.16, 0x30C8FFFF))
@@ -573,7 +584,8 @@ class KnockbackTests(unittest.TestCase):
 
     def test_its_the_static_codes_ring_moved(self):
         self.fighter(0, (0, -1))
-        rings = [batch for batch in expected('fox', *self.LEDGES) if batch[2] not in (2, 4)]  # less the bar and X
+        # Less the gap lines, the bar and the X.
+        rings = [batch for batch in expected('fox', *self.LEDGES) if batch[2] not in (2, 4) and batch[3][0][3] != numbers.RED]
         lift = carry(1)
         for got, want in zip(self.drawn(), rings):
             self.assertEqual(got[:3], want[:3])

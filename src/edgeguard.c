@@ -557,9 +557,10 @@ static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value) {
 
 /* The CPU's guide is orange, so it reads apart from yours where the two
  * overlap: the Change Characters Orange, a dim shade of it the way DimBlue is
- * of Blue, and a pale one for its X and marks. */
+ * of Blue, and a pale one for its X and marks. Its gap lines are red, like
+ * yours. */
 static const UpBColors CPU_UpBColors = {
-    { 0xff, 0x96, 0x32, 0xff }, { 0x94, 0x57, 0x1d, 0xff }, { 0xff, 0xd8, 0xb0, 0xff },
+    { 0xff, 0x96, 0x32, 0xff }, { 0x94, 0x57, 0x1d, 0xff }, { 0xff, 0xd8, 0xb0, 0xff }, { 0xff, 0x00, 0x00, 0xff },
 };
 
 /* A fighter's up-B guide at both ledges, the way the Slippi Up-B Overlay codes

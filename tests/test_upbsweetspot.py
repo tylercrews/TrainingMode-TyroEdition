@@ -29,6 +29,9 @@ DIM_BLUE = (0x1c, 0x6c, 0x94, 0xff)
 WHITE = (0xff, 0xff, 0xff, 0xff)
 GREEN = (0x00, 0xff, 0x00, 0xff)
 PINK = (0xff, 0x60, 0xe0, 0xff)
+RED = (0xff, 0x00, 0x00, 0xff)
+GRAY = (0x78, 0x78, 0x78, 0xff)
+GAP_LINES = 20 * 2  # Fox's and Falco's: 4 lines each side of each gap, 5 sides in their 2/3 ring.
 
 
 def build():
@@ -388,13 +391,48 @@ class UpBLineTests(unittest.TestCase):
                 self.assert_at(ticks, [(-85, 75.6), (-85, 87.6), (-160.6, 0), (-172.6, 0), (-85, -75.6), (-85, -87.6)])
                 self.assert_at(ticks, self.generated(kind, False)[WHITE])
                 self.assertEqual(self.drawn(DIM_BLUE), [])
-                self.assertEqual(self.on_top(), 53 + 6)
+                self.assertEqual(self.on_top(), GAP_LINES + 53 + 6)
+
+    def gap_line_angles(self):
+        """The ring angles of Fox's gap lines, in order: 4 across each side of
+        each gap, leaving out straight and the gap's edge, which the stick aims."""
+        g = self.GAP
+        return ([90 - g * i / 5 for i in range(1, 5)] + [g * i / 5 for i in range(1, 5)] +
+                [-g * i / 5 for i in range(1, 5)] + [-90 + g * i / 5 for i in range(1, 5)] +
+                [-90 - g * i / 5 for i in range(1, 5)])
+
+    def test_fox_and_falcos_gaps_have_red_lines_to_the_x(self):
+        for kind in FTKIND_FOX, FTKIND_FALCO:
+            with self.subTest(kind=kind):
+                self.m.call('TestUpBAimed', kind)
+                lines = self.drawn(RED)
+                # From where the ring would be to 8 short of the X, over the stage.
+                self.assert_at(lines, [point for angle in self.gap_line_angles()
+                                       for point in (self.at_angle(angle, 81.6), self.at_angle(angle, 8))])
+                self.assert_at(lines, self.generated(kind, False)[RED])
+
+    def test_above_level_the_gap_lines_go_to_the_snap(self):
+        self.fox_box()
+        lines, generated = self.drawn(RED), self.generated(FTKIND_FOX, False, (11, 13, 9))
+        self.assert_at(lines, generated[RED])
+        angles = self.gap_line_angles()
+        self.assert_at(lines[:4], [self.at_angle(angles[0], 81.6, self.SNAP), self.at_angle(angles[0], 8, self.SNAP),
+                                   self.at_angle(angles[1], 81.6, self.SNAP), self.at_angle(angles[1], 8, self.SNAP)])
+        # Just below level, to the X.
+        self.assert_at(lines[16:18], [self.at_angle(angles[8], 81.6, self.X), self.at_angle(angles[8], 8, self.X)])
+
+    def test_only_fox_and_falcos_ring_gets_gap_lines(self):
+        self.m.call('TestUpBAimed', FTKIND_SHEIK)
+        self.assertEqual(self.drawn(RED), [])
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        self.m.call('TestUpBB0XX', 1)
+        self.assertEqual(self.drawn(RED), [])
 
     def test_fox_aim_lines_also_draw_over_the_stage(self):
         self.m.call('TestUpBAimed', FTKIND_FOX)
         self.step()  # Up-B state 354 is his charge.
         self.drawn(BLUE)
-        self.assertEqual(self.on_top(), 53 + 6 + 2 + 2 + 1)  # The ring, ticks, both lines and the dot.
+        self.assertEqual(self.on_top(), GAP_LINES + 53 + 6 + 2 + 2 + 1)  # The ring, ticks, both lines and the dot.
 
     def test_sheiks_band_follows_the_least_tilt_that_aims_and_stays_behind_the_stage(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)
@@ -545,39 +583,55 @@ class UpBLineTests(unittest.TestCase):
         n = int(speed / .051)
         return n * speed - .051 * n * (n + 1) / 2
 
+    def ring(self):
+        """Fox's ring and ticks in their own colors: the ring's stretches and the
+        bits through the ticks, then the ticks, after the ledge lines."""
+        return self.drawn(BLUE) + self.drawn(WHITE)[4:10]
+
     def knocked(self, x, y, state=None):
         """Fox falling with knockback (x, y) left; his ring and ticks with none."""
         self.m.call('TestUpBAimed', FTKIND_FOX)
         self.m.call('TestUpBState', state or self.FALL)
-        ring = self.drawn(BLUE) + self.drawn(WHITE)[4:10]
-        self.assertEqual(self.drawn(DIM_BLUE), [])
+        ring = self.ring()
+        self.assertEqual(self.drawn(GRAY), [])
         self.m.call('TestUpBKnockback', x, y)
         return ring
 
+    def assert_moved(self, ring, dx, dy):
+        """The ring grayed out where it was, and drawn again, moved, in its colors."""
+        self.assert_at(self.drawn(GRAY), ring)
+        self.assert_at(self.ring(), [(x + dx, y + dy) for x, y in ring])
+
     def test_knockback_left_draws_foxs_ring_again_moved_back_against_its_carry(self):
         ring = self.knocked(0, -1000)  # Knocked straight down at 1 a frame: 9.3 more.
+        lines = self.drawn(RED)
         lift = self.carry(1)
         self.assertAlmostEqual(lift, 9.31, 2)
-        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
-        self.assert_at(self.drawn(BLUE) + self.drawn(WHITE)[4:10], ring)  # The ring itself stays.
-        self.assertEqual(self.on_top(), 2 * (53 + 6))  # Both over the stage.
+        self.assert_moved(ring, 0, lift)
+        # The moved ring keeps its gap lines; the gray one has none.
+        self.assertEqual(len(lines), GAP_LINES)
+        self.m.call('TestUpBKnockback', 0, 0)
+        self.assert_at(lines, [(x, y + lift) for x, y in self.drawn(RED)])
+        self.m.call('TestUpBKnockback', 0, -1000)
+        self.drawn(GRAY)
+        self.assertEqual(self.on_top(), 53 + 6 + GAP_LINES + 53 + 6)  # Both over the stage.
 
     def test_it_moves_back_along_the_knockbacks_own_angle(self):
         ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.
         back = self.carry(1.5)
-        self.assert_at(self.drawn(DIM_BLUE), [(x - .6 * back, y + .8 * back) for x, y in ring])
+        self.assert_moved(ring, -.6 * back, .8 * back)
 
     def test_under_a_unit_of_carry_draws_no_second_ring(self):
-        self.knocked(0, -250)  # 0.5 more.
-        self.assertEqual(self.drawn(DIM_BLUE), [])
+        ring = self.knocked(0, -250)  # 0.5 more.
+        self.assertEqual(self.drawn(GRAY), [])
+        self.assert_at(self.ring(), ring)
 
     def test_in_hitstun_its_the_carry_left_when_hitstun_ends(self):
         ring = self.knocked(0, -1500, self.DAMAGE_FLY_N)
         for tenths in 100, 95:  # Acting 10 frames from now, after 9 frames of decay.
             with self.subTest(hitstun=tenths / 10):
                 self.m.call('TestUpBHitstun', tenths, 0, 0, 255)
-                lift = self.carry(1.5, 9)
-                self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+                self.assert_moved(ring, 0, self.carry(1.5, 9))
 
     def test_a_meteor_that_up_b_can_cancel_draws_no_second_ring(self):
         ring = self.knocked(0, -1500, self.DAMAGE_FLY_N)
@@ -586,21 +640,95 @@ class UpBLineTests(unittest.TestCase):
         for countdown, since in (0, 255), (5, 36):
             with self.subTest(countdown=countdown, since=since):
                 self.m.call('TestUpBHitstun', 200, 1, countdown, since)
-                self.assertEqual(self.drawn(DIM_BLUE), [])
+                self.assertEqual(self.drawn(GRAY), [])
         # Pressed 35 frames ago, the cancel isn't there yet: until it is, hitstun's end.
         self.m.call('TestUpBHitstun', 200, 1, 5, 35)
-        lift = self.carry(1.5, 19)
-        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+        self.assert_moved(ring, 0, self.carry(1.5, 19))
         # Hitstun ending first, on the frame it could have cancelled, leaves the knockback on.
         self.m.call('TestUpBHitstun', 50, 1, 5, 255)
-        lift = self.carry(1.5, 4)
-        self.assert_at(self.drawn(DIM_BLUE), [(x, y + lift) for x, y in ring])
+        self.assert_moved(ring, 0, self.carry(1.5, 4))
 
     def test_once_the_up_b_starts_the_live_lines_take_the_knockback_instead(self):
         self.knocked(0, -1000)
         self.m.call('TestUpBState', FOX_UP_B)  # His charge: it launches 9.3 lower.
         self.assert_at(self.charge((-150, 40), (0, 1000)), [(-150, 40 - self.carry(1)), self.SNAP])
-        self.assertEqual(self.drawn(DIM_BLUE), [])
+        self.assertEqual(self.drawn(GRAY), [])
+
+    def test_b0xx_angles_have_no_knockback_ring(self):
+        self.knocked(0, -1000)
+        self.m.call('TestUpBB0XX', 1)
+        self.assertEqual(self.drawn(GRAY), [])
+
+    # The Knockback rows (TestUpBKnockbackRows, by index): Off, 50, 75, 100, ...,
+    # and Down, Down and Away, Away, Up and Away, Up. 100 knockback has 40 frames
+    # of hitstun, leaving 0.03 * 100 - 0.051 * 39 = 1.011 a frame as it ends.
+    KB_100, DOWN, DOWN_AWAY, UP_AWAY = 3, 0, 1, 3
+
+    def reset(self):
+        """A D-pad reset on the left ledge: back on the platform for a new attempt."""
+        self.m.call('TestUpBDown', DPAD_LEFT)
+        self.step()
+        self.m.call('TestUpBDown', 0)
+
+    def on_platform(self):
+        """Fox standing on the platform off the left ledge, his ring with no knockback."""
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        self.reset()
+        self.assertEqual(self.m.call('TestUpBInfo', 4), 1)
+        ring = self.ring()
+        self.assertEqual(self.drawn(GRAY), [])
+        return ring
+
+    def kb(self):
+        return tuple(v - (1 << 32) if v >> 31 else v for v in (self.m.call('TestUpBInfo', k) for k in (13, 14)))
+
+    def test_on_the_platform_the_ring_moves_for_the_knockback_youll_leave_with(self):
+        ring = self.on_platform()
+        self.m.call('TestUpBKnockbackRows', self.KB_100, self.DOWN)
+        self.assert_moved(ring, 0, self.carry(1.011))
+        self.assertAlmostEqual(self.carry(1.011), 9.52, 2)
+        # Sent up and away from the left ledge, it moves down and toward the stage.
+        self.m.call('TestUpBKnockbackRows', self.KB_100, self.UP_AWAY)
+        back = self.carry(1.011) / math.sqrt(2)
+        self.assert_moved(ring, back, -back)
+
+    def test_with_knockback_off_the_platform_shows_just_the_ring(self):
+        ring = self.on_platform()
+        self.m.call('TestUpBKnockbackRows', 0, self.DOWN)
+        self.assertEqual(self.drawn(GRAY), [])
+        self.assert_at(self.ring(), ring)
+
+    def test_leaving_the_platform_sends_you_off_with_that_knockback_once(self):
+        self.on_platform()
+        self.step()
+        self.m.call('TestUpBKnockbackRows', self.KB_100, self.DOWN_AWAY)
+        self.assertEqual(self.kb(), (0, 0))  # Not while you're on it.
+        self.m.call('TestUpBState', self.FALL)
+        self.step()
+        x, y = self.kb()
+        self.assertAlmostEqual(x / 1000, -1.011 / math.sqrt(2), 2)  # Away from the left ledge, and down.
+        self.assertAlmostEqual(y / 1000, -1.011 / math.sqrt(2), 2)
+        self.m.call('TestUpBKnockback', 0, 0)
+        self.step(5)
+        self.assertEqual(self.kb(), (0, 0))
+        # A reset puts you back on the platform, and the next attempt gets it again.
+        self.reset()
+        self.assertEqual(self.kb(), (0, 0))
+        self.m.call('TestUpBState', self.FALL)
+        self.step()
+        self.assertAlmostEqual(self.kb()[0] / 1000, -1.011 / math.sqrt(2), 2)
+
+    def test_leaving_with_knockback_off_adds_none(self):
+        self.on_platform()
+        self.step()
+        self.m.call('TestUpBState', self.FALL)
+        self.step()
+        self.assertEqual(self.kb(), (0, 0))
+
+    def test_the_angle_row_is_greyed_out_while_knockback_is_off(self):
+        for amount, disabled in (self.KB_100, 0), (0, 1), (1, 0):
+            self.m.call('TestUpBChangeKnockback', amount)
+            self.assertEqual(self.m.call('TestUpBKnockbackAngleDisabled'), disabled)
 
     def landing(self, kind):
         """What the Gecko generator's Landing Line draws for the fixture."""
@@ -625,7 +753,7 @@ class UpBLineTests(unittest.TestCase):
                 a = math.radians(self.GAP)
                 self.assert_at([line[0]], [(-85 - 81.6 * math.cos(a), -bottom - 81.6 * math.sin(a))])
                 self.assert_at(line[-2:], [(-85 - 75.6, -bottom), (-85 - 87.6, -bottom)])
-                self.assertEqual(self.on_top(), 53 + 6 + 16 + 3 + 2)  # Over the stage, like the ring.
+                self.assertEqual(self.on_top(), GAP_LINES + 53 + 6 + 16 + 3 + 2)  # Over the stage, like the ring.
 
     def test_steep_angles_need_the_ecbs_side_over_the_corner_too(self):
         self.m.call('TestUpBAimed', FTKIND_FOX)

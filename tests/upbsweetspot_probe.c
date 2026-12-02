@@ -130,8 +130,10 @@ int TestUpBInit(int attack) {
     vars.GFX_Start = GFXStart;
     *stc_ftcommon = &common;
     common.x0 = common.x4 = .28f; /* PlCo.dat's stick deadzones. */
-    common.kb_frameDecay = .051f; /* And its knockback decay and meteor cancel lockout. */
+    common.kb_frameDecay = .051f; /* And its knockback decay and meteor cancel lockout, */
     common.meteor_lockout = 40;
+    common.force_applied_to_kb_mag_multiplier = .03f; /* and knockback's speed and hitstun. */
+    common.x154 = .4f;
     for (int i = 0; i < PLAYERS; ++i) {
         fighters[i].userdata = &ft[i];
         fighters[i].hsd_object = &joints[i];
@@ -213,6 +215,16 @@ void TestUpBHitstun(int tenths, int meteor, int countdown, int since_up_b) {
     dmg->meteor_lockout = countdown;
     ft[HMN].input.timer_specialhi = since_up_b;
 }
+/* The Knockback rows, by index into their values. */
+void TestUpBKnockbackRows(int amount, int angle) {
+    Options_Main[OPT_KNOCKBACK].val = amount;
+    Options_Main[OPT_KNOCKBACK_ANGLE].val = angle;
+}
+int TestUpBKnockbackAngleDisabled(void) { return Options_Main[OPT_KNOCKBACK_ANGLE].disable; }
+void TestUpBChangeKnockback(int amount) {
+    Options_Main[OPT_KNOCKBACK].val = amount;
+    ChangeKnockback(0, amount);
+}
 void TestUpBBlastBottom(int y) { blast_bottom = y; }
 void TestUpBBlastSide(int x) { blast_side = x; }
 void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(); }
@@ -232,6 +244,8 @@ int TestUpBInfo(int key) {
     case 10: return ft[HMN].phys.pos.X * 10;
     case 11: return ft[HMN].phys.pos.Y * 10;
     case 12: return ft[HMN].facing_direction;
+    case 13: return ft[HMN].phys.kb_vel.X * 1000;
+    case 14: return ft[HMN].phys.kb_vel.Y * 1000;
     }
     return -1;
 }

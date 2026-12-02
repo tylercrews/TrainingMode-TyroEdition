@@ -287,19 +287,29 @@ static inline UpBTargets UpB_GetTargets(FighterData *ft, Vec2 ledge, float outwa
 #define STRAIGHT_ARC 2
 // Half the width of the X, and of the bar over it where coming down snaps.
 #define TARGET_SIZE 2.5f
+// Fox's and Falco's gap lines: their width, and how far short of the X (or the
+// bar) they stop, so those stay clear where the lines meet.
+#define GAP_LINE_WIDTH 8
+#define GAP_LINE_STOP 8
 
 static const GXColor White = { 0xff, 0xff, 0xff, 0xff };
 static const GXColor Blue = { 0x30, 0xc8, 0xff, 0xff };
 static const GXColor DimBlue = { 0x1c, 0x6c, 0x94, 0xff };
 
 /* A guide's colors: the ring at the full travel and the fastest path, the
- * least-tilt edge and the path for holding toward the stage, and the X, the
- * bar and the straight marks. */
+ * least-tilt edge and the path for holding toward the stage, the X, the bar
+ * and the straight marks, and Fox's and Falco's gap lines (none when its alpha
+ * is 0). */
 typedef struct UpBColors {
-    GXColor full, dim, mark;
+    GXColor full, dim, mark, gap;
 } UpBColors;
 static const UpBColors UpB_Colors = {
-    { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff },
+    { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, { 0xff, 0x00, 0x00, 0xff },
+};
+// The ring grayed out while the knockback ring shows where it really is
+// (UpB_DrawRings), without its gap lines.
+static const UpBColors UpB_Grayed = {
+    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0, 0, 0, 0 },
 };
 
 /* on_top draws over the stage, which is what Fox's and Falco's marks need to be
@@ -403,13 +413,47 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
     }
 }
 
+/* Fox's and Falco's gaps, filled in: lines from where the ring would be to its
+ * center (the snap above level, the X otherwise), across each side of each
+ * gap, ARC_STEP degrees or less apart. Up-B from there and no stick aims at the
+ * center, since straight is the tick and anything off it at least the gap off.
+ * The lines stop GAP_LINE_STOP short of the center. */
+#define GAP_LINES_MAX 32
+
+static inline void DrawGapLines(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
+                                bool on_top, float outward, GXColor color) {
+    float bottom = 90 - sweep, angles[GAP_LINES_MAX];
+    int count = 0;
+    for (int straight = 90; straight >= bottom; straight -= 90) {
+        float gap = straight ? stick->gap_upright : stick->gap_level;
+        int steps = (int)(gap / ARC_STEP) + 1;
+        for (int side = 1; side >= -1; side -= 2) {
+            float edge = straight + side * gap;
+            if (edge > 90 || edge < bottom)
+                continue;
+            for (int i = 1; i < steps && count < GAP_LINES_MAX; i++)
+                angles[count++] = straight + side * gap * i / steps;
+        }
+    }
+    if (!count)
+        return;
+    event_vars->GFX_Start(count * 2, (GFX_Params) { .shape = GX_LINES, .size = GAP_LINE_WIDTH, .no_depth = on_top });
+    for (int i = 0; i < count; i++) {
+        float a = angles[i] * M_1DEGREE, x = outward * cos(a), y = sin(a);
+        Vec2 center = angles[i] > 0 ? snap : target;
+        GFX_AddVtx(center.X + x * travel, center.Y + y * travel, 0, color);
+        GFX_AddVtx(center.X + x * GAP_LINE_STOP, center.Y + y * GAP_LINE_STOP, 0, color);
+    }
+}
+
 /* The ring at the travel around the X, sweep degrees from straight above it
  * out past the ledge and down, less the angles the stick can't aim: a gap
- * either side of straight across, up and down. A mark on each straight
- * direction is where holding straight sweetspots, with a bit of ring through
- * it at its distance. The teleports and Quick Attack go farther with more
- * tilt, so a dim edge inside follows the least tilt that aims each way, and
- * their marks run between the two, with a bit of each at its ends.
+ * either side of straight across, up and down, which Fox's and Falco's fill
+ * with red lines (DrawGapLines). A mark on each straight direction is where
+ * holding straight sweetspots, with a bit of ring through it at its distance.
+ * The teleports and Quick Attack go farther with more tilt, so a dim edge
+ * inside follows the least tilt that aims each way, and their marks run
+ * between the two, with a bit of each at its ends.
  * Above the X the up-B comes down, and grabs at the snap on its way to the X,
  * so the quarter above it, and the mark straight above, go around the snap. */
 static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float sweep, bool on_top,
@@ -418,6 +462,8 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
     bool spacie = IsSpacie(ft);
     float bottom = 90 - sweep, from, to;
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
+    if (spacie && colors->gap.a)
+        DrawGapLines(&stick, target, snap, sweep, travel, on_top, outward, colors->gap);
     for (int full = spacie; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 90; top > bottom; top -= 90)
@@ -441,11 +487,10 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
     }
 }
 
-/* Fox's and Falco's ring again for the knockback they have, moved back against
- * how far it will still carry them (KnockbackCarry of UpB_KnockbackAtUpB). It
- * uses the dim color, ticks included. Up-B from it and the carry brings the
- * travel's start onto the ring. Knocked down, it's higher: from below, you
- * have to be that much closer.
+/* The knockback ring: Fox's and Falco's ring again for the knockback they
+ * have, moved back against how far it will still carry them. Up-B from it and
+ * the carry brings the travel's start onto the ring. Knocked down, it's
+ * higher: from below, you have to be that much closer.
  * - It isn't drawn for less than KNOCKBACK_RING_MIN, or once the up-B has
  *   started, when where it starts is already set.
  * - Only Fox and Falco get it. Their charge spends the carry before the travel
@@ -454,18 +499,38 @@ static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float 
  *   depends. */
 #define KNOCKBACK_RING_MIN 1.0f
 
-static inline void UpB_DrawKnockbackRing(FighterData *ft, const UpBInfo *info, Vec2 target, Vec2 snap,
-                                         float outward, const UpBColors *colors) {
+// Whether a carry moves the ring enough to draw the knockback ring.
+static inline bool UpB_CarryShows(Vec2 carry) {
+    return carry.X * carry.X + carry.Y * carry.Y >= KNOCKBACK_RING_MIN * KNOCKBACK_RING_MIN;
+}
+
+/* The knockback ring's carry for an up-B as soon as ft can (KnockbackCarry of
+ * UpB_KnockbackAtUpB), or false when there's no knockback ring to draw. */
+static inline bool UpB_KnockbackRingCarry(FighterData *ft, const UpBInfo *info, Vec2 *carry) {
     int state = ft->state_id;
     if (!IsSpacie(ft) || (state >= info->first && state <= info->last))
+        return false;
+    *carry = KnockbackCarry(UpB_KnockbackAtUpB(ft), KNOCKBACK_FRAMES_MAX);
+    return UpB_CarryShows(*carry);
+}
+
+/* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the ring grayed
+ * out with the knockback ring over it in the guide's colors, gap lines and
+ * ticks included: from where the ring stands, the up-B comes up short of it
+ * (or past it), so the moved one is what to up-B from. Both draw over the
+ * stage, since only Fox and Falco get the knockback ring. */
+static inline void UpB_DrawRings(FighterData *ft, Vec2 target, Vec2 snap, float outward, const UpBColors *colors,
+                                 const Vec2 *carry) {
+    float sweep = UpB_Sweep(ft);
+    bool on_top = IsSpacie(ft);
+    if (!carry) {
+        DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors);
         return;
-    Vec2 carry = KnockbackCarry(UpB_KnockbackAtUpB(ft), KNOCKBACK_FRAMES_MAX);
-    if (carry.X * carry.X + carry.Y * carry.Y < KNOCKBACK_RING_MIN * KNOCKBACK_RING_MIN)
-        return;
-    UpBColors dim = { colors->dim, colors->dim, colors->dim };
-    target = (Vec2) { target.X - carry.X, target.Y - carry.Y };
-    snap = (Vec2) { snap.X - carry.X, snap.Y - carry.Y };
-    DrawAimedRing(ft, target, snap, UpB_Sweep(ft), true, outward, &dim);
+    }
+    DrawAimedRing(ft, target, snap, sweep, on_top, outward, &UpB_Grayed);
+    target = (Vec2) { target.X - carry->X, target.Y - carry->Y };
+    snap = (Vec2) { snap.X - carry->X, snap.Y - carry->Y };
+    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors);
 }
 
 // The bar over the X, where coming down snaps to the ledge.
@@ -498,8 +563,9 @@ static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 tar
 /* The whole guide at one ledge, as the Slippi Up-B Overlay codes draw it: the
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
- * Fox's and Falco's ring is drawn again for the knockback they have, under it
- * (UpB_DrawKnockbackRing), which the Gecko codes don't draw.
+ * With knockback left, Fox's and Falco's ring is grayed out under the
+ * knockback ring (UpB_DrawRings). The regular Gecko codes can't gray theirs:
+ * their Knockback Ring add-ons draw it in dim blue next to it.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);
@@ -507,8 +573,8 @@ static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, c
         return;
     UpBTargets t = UpB_GetTargets(ft, ledge, outward, UpB_StandingECBFront(ft));
     if (info->guide == GUIDE_AIMED) {
-        UpB_DrawKnockbackRing(ft, info, t.target, t.snap, outward, colors);
-        DrawAimedRing(ft, t.target, t.snap, UpB_Sweep(ft), IsSpacie(ft), outward, colors);
+        Vec2 carry;
+        UpB_DrawRings(ft, t.target, t.snap, outward, colors, UpB_KnockbackRingCarry(ft, info, &carry) ? &carry : 0);
         DrawSnapBar(t.snap, colors->mark);
     } else {
         DrawPathStarts(ft, info, t.target, outward, colors);
