@@ -401,7 +401,8 @@ enum TMEscapeICPreference {
  * no bump, and the DI rows and Late Frames OSD (T11) in word 84's bits 16-28,
  * which version 25 appends, with no bump, and CPU Percent Min and Max (T11) in
  * word 88, which version 26 appends. Every row is stored as its distance from
- * its default, as the escape events' are, so the zeros every record has there
+ * its default, as the escape events' are (Standing CPU's appended Spotdodge
+ * apart), so the zeros every record has there
  * read as the defaults: no best yet, timed mode, Throw, percents from 0% to
  * 120%, standing CPUs Random, every movement on, Fighter Collision off, CPU
  * Movement Random, CPU DI None, no Smash DI, Smash DI Direction and
@@ -443,8 +444,13 @@ enum TMGrabsSuccess { TM_GRABS_SUCCESS_THROW, TM_GRABS_SUCCESS_HIT, TM_GRABS_SUC
 #define TM_GRABS_PERCENT_RANDOM 0
 #define TM_GRABS_PERCENT_COUNT 14
 #define TM_GRABS_PERCENT_STEP 10
-/* What a CPU that doesn't move does: stands, holds shield, or either. */
-enum TMGrabsStanding { TM_GRABS_STAND, TM_GRABS_SHIELD, TM_GRABS_STAND_RANDOM, TM_GRABS_STANDING_COUNT };
+/* What a CPU that doesn't move does: stands, holds shield, any of them, or
+ * (T11) spotdodges over and over. Spotdodge is appended, so the first three keep
+ * their values; the menu lists Random, Stand, Spotdodge, Shield (Standing_Saved
+ * in grabercise.c). */
+enum TMGrabsStanding {
+    TM_GRABS_STAND, TM_GRABS_SHIELD, TM_GRABS_STAND_RANDOM, TM_GRABS_SPOTDODGE, TM_GRABS_STANDING_COUNT
+};
 /* Which CPUs move: half of them (Random), none, or all. */
 enum TMGrabsMovement {
     TM_GRABS_MOVEMENT_RANDOM, TM_GRABS_MOVEMENT_STILL, TM_GRABS_MOVEMENT_MOVING, TM_GRABS_MOVEMENT_COUNT

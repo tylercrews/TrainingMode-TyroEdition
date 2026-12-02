@@ -46,7 +46,10 @@ OPT_COUNT = 25
 (BEST, FREE_PRACTICE, SUCCESS, OLD_PERCENT, STANDING, PREF_WALK, PREF_RUN, PREF_DASH, PREF_DASH_FULL, PREF_DASH_HALF,
  PREF_ROLL, COLLISION, MOVEMENT, DI, LATE_OSD, SDI_AMOUNT, SDI_DIR, ASDI, PERCENT_MIN, PERCENT_MAX) = range(20)
 PREF_COUNT = 20
-STAND_STILL, STAND_SHIELD, STAND_RANDOM = range(3)  # Standing CPU's choices.
+# Standing CPU's choices as saved (Spotdodge appended), and its menu, with each choice as saved.
+STAND_STILL, STAND_SHIELD, STAND_RANDOM, STAND_SPOTDODGE = range(4)
+STANDING_MENU = ['Random', 'Stand', 'Spotdodge', 'Shield']
+STANDING_SAVED = [STAND_RANDOM, STAND_STILL, STAND_SPOTDODGE, STAND_SHIELD]
 MOVEMENT_RANDOM, MOVEMENT_STILL, MOVEMENT_MOVING = range(3)  # CPU Movement's.
 THROW, HIT = range(2)  # Success Criteria's.
 MIN_PERCENT, MAX_PERCENT = 0, 120  # CPU Percent Min's and Max's defaults; each is 0% to 256%.
@@ -79,6 +82,8 @@ ASID_DAMAGEN1, ASID_DAMAGEN2, ASID_DAMAGEFLYN, ASID_DOWNBOUNDU = 78, 79, 88, 183
 ASID_THROWF, ASID_THROWB, ASID_THROWHI, ASID_THROWLW = 219, 220, 221, 222
 ASID_CAPTURECAPTAIN, ASID_SLEEP = 275, 11
 ASID_GUARDON, ASID_GUARD, ASID_GUARDSETOFF = 178, 179, 181
+ASID_ESCAPE = 235  # A spotdodge (EscapeN).
+SPOTDODGE_LEN = 22  # The probe's, Fox's.
 ASID_DEADDOWN, ASID_DEADUP, ASID_DEADUPSTAR, ASID_DEADUPFALL, ASID_DEADUPFALLHITCAMERAICE = 0, 3, 4, 6, 10
 (ASID_DOWNWAITU, ASID_DOWNDAMAGEU, ASID_DOWNSTANDU, ASID_DOWNATTACKU, ASID_DOWNFOWARDU,
  ASID_DOWNBACKU) = range(184, 190)
@@ -316,25 +321,28 @@ class GrabSettingsTests(unittest.TestCase):
                 self.assertEqual(p.row(row, 1), 1)
                 self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT}).row(row, 1), 0)
 
-    def test_standing_cpu_is_stand_shield_or_random_and_saved(self):
+    def test_standing_cpu_is_random_stand_spotdodge_or_shield_and_saved(self):
         p = Probe(prefs={FREE_PRACTICE: 1})
-        self.assertEqual([p.string(p.m.call('TestGrabsRowChoice', OPT_STANDING, i)) for i in range(3)],
-                         ['Stand', 'Shield', 'Random'])
-        self.assertEqual(p.row(OPT_STANDING), STAND_RANDOM)  # The default.
-        for choice in (STAND_STILL, STAND_SHIELD, STAND_RANDOM):
-            p.menu(OPT_STANDING, choice)
-            self.assertEqual(p.pref(STANDING), choice)
-        self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, STANDING: STAND_SHIELD}).row(OPT_STANDING), STAND_SHIELD)
+        self.assertEqual(p.row(OPT_STANDING, 3), 4)
+        self.assertEqual([p.string(p.m.call('TestGrabsRowChoice', OPT_STANDING, i)) for i in range(4)], STANDING_MENU)
+        self.assertEqual(p.row(OPT_STANDING), STANDING_MENU.index('Random'))  # The default.
+        # Each menu choice saves its own value: T10's three keep theirs.
+        for menu in (1, 2, 3, 0):
+            p.menu(OPT_STANDING, menu)
+            self.assertEqual(p.pref(STANDING), STANDING_SAVED[menu])
+        for menu, saved in enumerate(STANDING_SAVED):
+            self.assertEqual(Probe(prefs={FREE_PRACTICE: 1, STANDING: saved}).row(OPT_STANDING), menu)
 
-    def test_standing_cpus_stand_shield_or_mix_and_timed_runs_mix(self):
-        def shields(**prefs):
+    def test_standing_cpus_do_as_it_says_and_random_and_timed_runs_mix_all_three(self):
+        def stances(**prefs):
             p = Probe(prefs={globals()[name]: value for name, value in prefs.items()})
-            return [p.m.call('TestGrabsChooseShield') for _ in range(200)]
-        self.assertEqual(set(shields(FREE_PRACTICE=1, STANDING=STAND_STILL)), {0})
-        self.assertEqual(set(shields(FREE_PRACTICE=1, STANDING=STAND_SHIELD)), {1})
-        for prefs in ({'FREE_PRACTICE': 1, 'STANDING': STAND_RANDOM}, {'STANDING': STAND_STILL}):
-            picks = shields(**prefs)
-            self.assertAlmostEqual(sum(picks) / len(picks), .5, delta=.12)
+            return [p.m.call('TestGrabsChooseStance') for _ in range(300)]
+        for saved in (STAND_STILL, STAND_SPOTDODGE, STAND_SHIELD):
+            self.assertEqual(set(stances(FREE_PRACTICE=1, STANDING=saved)), {saved})
+        for prefs in ({'FREE_PRACTICE': 1, 'STANDING': STAND_RANDOM}, {'STANDING': STAND_SHIELD}):
+            picks = stances(**prefs)
+            for stance in (STAND_STILL, STAND_SPOTDODGE, STAND_SHIELD):
+                self.assertAlmostEqual(picks.count(stance) / len(picks), 1 / 3, delta=.1)
 
     def test_fighter_collision_is_saved_and_shown_in_free_practice(self):
         p = Probe(prefs={FREE_PRACTICE: 1, COLLISION: 1})
@@ -688,6 +696,63 @@ class GrabMovementTests(unittest.TestCase):
         # and it's back in shield.
         self.assertEqual((p.info(20), p.info(0)), (ASID_GUARD, 0))
         self.assertEqual(p.spot()[:3], (-20.0, 0.0, MAIN_LEFT))
+
+    def test_a_spotdodging_cpu_spotdodges_again_the_frame_each_one_ends(self):
+        for character in (FOX, MARTH):
+            with self.subTest(character=character):
+                p = Probe(character=character)
+                p.place(-20, MAIN_LEFT, STAND, 1)
+                p.m.call('TestGrabsStance', STAND_SPOTDODGE)
+                p.run(1)  # Straight out of Wait, R and a fresh down at once.
+                self.assertEqual((p.info(20), p.stat(44)), (ASID_ESCAPE, 1))
+                p.run(SPOTDODGE_LEN * 10 - 1)
+                # One every SPOTDODGE_LEN frames: none waits in Wait.
+                self.assertEqual((p.stat(44), p.stat(45)), (10, 0))
+                self.assertTrue(p.info(10) & PAD_TRIGGER_R)
+                self.assertEqual(p.info(15), 60)  # The shield it holds R for stays full.
+                # Its own state: no grab window, no count, and it stays where it is.
+                self.assertEqual((p.info(21), p.info(0)), (0, 0))
+                self.assertEqual((p.stat(13), p.stat(14)), (-20000, -20000))
+
+    def test_a_spotdodging_cpu_lets_the_stick_go_through_each_spotdodge(self):
+        p = Probe()
+        p.place(-20, MAIN_LEFT, STAND, 1)
+        p.m.call('TestGrabsStance', STAND_SPOTDODGE)
+        p.run(1)
+        for _ in range(SPOTDODGE_LEN - 1):
+            p.run(1)
+            self.assertEqual((p.info(20), p.info(29)), (ASID_ESCAPE, 0))
+
+    def test_a_hit_on_a_spotdodging_cpus_shield_keeps_it_spotdodging_where_it_is(self):
+        p = Probe()
+        p.place(-20, MAIN_LEFT, STAND, 1)
+        p.m.call('TestGrabsStance', STAND_SPOTDODGE)
+        p.run(SPOTDODGE_LEN + 2)
+        p.set_state(ASID_GUARDSETOFF, hitlag=6)
+        dodges = p.stat(44)
+        for _ in range(30):
+            p.run(1)
+            if p.stat(44) > dodges: break
+            self.assertIn(p.info(20), (ASID_GUARDSETOFF, ASID_GUARD))
+        # Out of shield stun, back in shield with R held, the next spotdodge comes at once.
+        self.assertEqual((p.info(20), p.stat(44)), (ASID_ESCAPE, dodges + 1))
+        self.assertEqual((p.info(21), p.info(0)), (0, 0))
+        self.assertEqual(p.spot()[:3], (-20.0, 0.0, MAIN_LEFT))
+
+    def test_a_spotdodging_cpu_can_be_grabbed(self):
+        p = Probe()
+        p.place(-20, MAIN_LEFT, STAND, 1)
+        p.m.call('TestGrabsStance', STAND_SPOTDODGE)
+        p.run(SPOTDODGE_LEN - 3)  # The spotdodge's end.
+        p.set_state(ASID_CAPTUREPULLEDHI)
+        p.run(1)
+        self.assertEqual((p.info(0), p.info(2)), (1, 1))
+
+    def test_a_cpu_that_appears_standing_with_spotdodge_on_spotdodges(self):
+        p = Probe(prefs={FREE_PRACTICE: 1, MOVEMENT: MOVEMENT_STILL, STANDING: STAND_SPOTDODGE})
+        p.run(SPOTDODGE_LEN * 3)
+        self.assertEqual((p.info(19), p.m.call('TestGrabsSpot', 3)), (STAND_SPOTDODGE, STAND))
+        self.assertGreaterEqual(p.stat(44), 2)
 
 
 class GrabCountTests(unittest.TestCase):

@@ -142,13 +142,25 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # it reads 0 and takes no writes (count 0), and migrating to version 26 turns
 # its word 80 bits 0-3 (Random, then 0% to 120% in tens) into the range.
 # (offset, shift, width), and CPU DI's top bit.
-GRABS_COUNTS = (64, 2, 2, 0, 3, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7, 257, 257)
+# Standing CPU (Stand, Shield, Random) took Spotdodge (T11), appended, in its spare 3.
+GRABS_COUNTS = (64, 2, 2, 0, 4, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7, 257, 257)
 GRABS_DEFAULTS = (0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 120)
 GRABS_FIELDS = ((76, 16, 6), (76, 23, 1), (76, 22, 1), None, (48, 27, 2), (76, 24, 1), (76, 25, 1),
                 (76, 26, 1), (76, 29, 1), (76, 30, 1), (76, 27, 1), (76, 28, 1), (80, 7, 2), (84, 16, 2), (84, 18, 1),
                 (84, 20, 3), (84, 23, 3), (84, 26, 3), (88, 0, 9), (88, 9, 9))
 GRABS_SUCCESS, GRABS_OLD_PERCENT, GRABS_STANDING, GRABS_WALK, GRABS_MOVEMENT, GRABS_DI = 2, 3, 4, 5, 12, 13
 GRABS_PERCENT_MIN, GRABS_PERCENT_MAX = 18, 19
+GRABS_STAND, GRABS_SHIELD, GRABS_STAND_RANDOM, GRABS_SPOTDODGE = range(4)  # Standing CPU's values.
+
+
+def grabs_stored(index, value):
+    """A Grabs-ercise row's stored bits: its distance from its default, but
+    Standing CPU keeps T10's three choices' distances among themselves (0
+    Random, 1 Stand, 2 Shield) and stores the appended Spotdodge as 3."""
+    if index == GRABS_STANDING:
+        return 3 if value == GRABS_SPOTDODGE else (value + 3 - GRABS_STAND_RANDOM) % 3
+    count = GRABS_COUNTS[index]
+    return (value + count - GRABS_DEFAULTS[index]) % count
 
 
 def range_word(low, high):
@@ -894,7 +906,7 @@ class ExtensionTests(unittest.TestCase):
                 after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
                 offset, shift, width = GRABS_FIELDS[index]
                 word = int.from_bytes(after[offset:offset + 4], 'little')
-                stored = (value + count - GRABS_DEFAULTS[index]) % count
+                stored = grabs_stored(index, value)
                 self.assertEqual(word >> shift & ((1 << width) - 1), stored & ((1 << width) - 1))
                 mask = ((1 << width) - 1) << shift
                 if index in GRABS_TOP_BITS:  # The rest of the value is in its top bit.
@@ -933,18 +945,20 @@ class ExtensionTests(unittest.TestCase):
         m = self.m
         m.call('Settings_Set', COSTUME, 1, 4)
         m.call('Settings_Set', EGGS_COUNTER, 0, 3)
-        for choice in range(3):
+        # In bits 3-4: T10's choices keep their bits, each its distance from Random,
+        # the default, and Spotdodge (T11) takes the 3 that read as Random before.
+        stored = {GRABS_STAND_RANDOM: 0, GRABS_STAND: 1, GRABS_SHIELD: 2, GRABS_SPOTDODGE: 3}
+        for choice in (GRABS_STAND, GRABS_SHIELD, GRABS_SPOTDODGE, GRABS_STAND_RANDOM):
             m.call('Settings_Set', GRABS, GRABS_STANDING, choice)
             self.assertEqual(m.call('Settings_Get', GRABS, GRABS_STANDING), choice)
             self.assertEqual((m.call('Settings_Get', COSTUME, 1), m.call('Settings_Get', EGGS_COUNTER, 0)), (4, 3))
-            # Stored as its distance from Random, the default, in bits 3-4.
-            self.assertEqual(m.cpu.mem_read(EXT + 51, 1)[0] >> 3 & 3, (choice + 1) % 3)
+            self.assertEqual(m.cpu.mem_read(EXT + 51, 1)[0] >> 3 & 3, stored[choice])
+        m.call('Settings_Set', GRABS, GRABS_STANDING, GRABS_SPOTDODGE)
         m.call('Settings_Set', COSTUME, 1, 2)  # A costume change keeps it.
-        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_STANDING), 2)
-        byte = m.cpu.mem_read(EXT + 51, 1)[0]
-        m.cpu.mem_write(EXT + 51, bytes((byte | 3 << 3,)))  # 3 isn't a choice: it reads as Random.
-        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_STANDING), 2)
+        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_STANDING), GRABS_SPOTDODGE)
         self.assertEqual((m.call('Settings_Get', COSTUME, 1), m.call('Settings_Get', EGGS_COUNTER, 0)), (2, 3))
+        m.call('Settings_Set', GRABS, GRABS_STANDING, 4)  # Not a choice: ignored.
+        self.assertEqual(m.call('Settings_Get', GRABS, GRABS_STANDING), GRABS_SPOTDODGE)
 
     def cost(self, name, *args):
         """The instructions a settings call takes, and what it returns. Unicorn's
