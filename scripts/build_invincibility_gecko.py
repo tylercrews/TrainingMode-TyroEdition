@@ -18,15 +18,16 @@ BUILD = ROOT / "build/invincibility-gecko"
 HOOK = 0x80080E18  # Fighter GX callback, first instruction (mflr r0).
 
 
-def build_code(source, build, hook, lines, stem):
-    """Link source's entry.S and overlay.c with src/action_cues.c into one C2 code."""
+def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.c"):
+    """Link source's entry.S and overlay.c with a shared Tyro source (src/action_cues.c
+    unless given) into one C2 code."""
     build.mkdir(parents=True, exist_ok=True)
     # No jump tables: action_cues.c's single .got2 would otherwise keep the
     # script lookahead's switch table, needing a relocation per case.
     flags = ["-O2", "-ffreestanding", "-fno-builtin", "-msdata=none", "-mcpu=750",
              "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections", "-fno-jump-tables",
              "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-w"]
-    for path, output in [(source / "overlay.c", "overlay.o"), (ROOT / "src/action_cues.c", "cues.o")]:
+    for path, output in [(source / "overlay.c", "overlay.o"), (shared, "cues.o")]:
         run("gcc", *flags, "-c", path, "-o", build / output)
     run("as", "-mregnames", "-mgekko", source / "entry.S", "-o", build / "entry.o")
     run("ld", "--gc-sections", "--emit-relocs", "-T", ROOT / "slippi-gecko-codes/actionable/payload.ld",

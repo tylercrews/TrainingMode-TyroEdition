@@ -32,7 +32,8 @@
  * once for both: held, the CPU mashes at that rate, and a CPU that breaks free,
  * or that a hold runs out on, wasn't thrown, so it isn't juggled: it comes back
  * somewhere else once its release is over, unless you regrab it first. Knocked
- * off the top, it comes back at once.
+ * off the top, it comes back at once. Off the sides or the bottom, it comes
+ * back 10 past the stage, or in Hit mode's juggle 40, to follow it off the stage.
  *
  * The CPU moves through its own inputs (cpu.ai 15), set in the think, which
  * runs before the fighters' input proc. The rules below are the native
@@ -110,6 +111,10 @@ enum move { MOVE_STAND, MOVE_WALK, MOVE_RUN, MOVE_DASH, MOVE_DASH_FULL, MOVE_DAS
 // An airborne CPU this long, or this far off the stage, comes back.
 #define AIR_FRAMES 120
 #define OFF_STAGE 10.f
+/* Hit mode's juggle has this far past the floors' ends, and below the lowest
+ * floor, instead: a smaller blast zone, so a throw out past the ledge can still
+ * be followed up off the stage. It's well inside every legal stage's blast zones. */
+#define JUGGLE_OFF_STAGE 40.f
 /* Hit mode's tech chase (ChaseInputs), with Techchase's Tyro setting's chances:
  * 60% in place, 15% away, 15% toward and 10% missed, and its default getups. */
 #define TECH_PRESET TC_PRESET_TYRO
@@ -971,7 +976,7 @@ static bool KnockedBack(int state) {
     return (state >= ASID_DAMAGEHI1 && state <= ASID_DAMAGEFLYROLL) || state == ASID_DAMAGEFALL;
 }
 /* A star or screen KO off the top. The sides and bottom never come to a KO:
- * OFF_STAGE brings the CPU back first. */
+ * OFF_STAGE (JUGGLE_OFF_STAGE in Hit mode's juggle) brings the CPU back first. */
 static bool OffTheTop(int state) { return state >= ASID_DEADUP && state <= ASID_DEADUPFALLHITCAMERAICE; }
 
 /* How far ground friction carries a fighter from speed v, frame by frame, for
@@ -1716,11 +1721,13 @@ static void UpdateTarget(void) {
     }
     if (ft->phys.air_state != 0) {
         float left, right, bottom;
+        // A juggle has more room, to follow a throw out past the ledge.
+        float room = juggle ? JUGGLE_OFF_STAGE : OFF_STAGE;
         // Hitstun doesn't count: a CPU sent flying is still on its way.
         if (ft->flags.hitstun) target.air_frames = 0;
         else target.air_frames++;
         if (StageBounds(&left, &right, &bottom) &&
-            (ft->phys.pos.X < left - OFF_STAGE || ft->phys.pos.X > right + OFF_STAGE || ft->phys.pos.Y < bottom - OFF_STAGE))
+            (ft->phys.pos.X < left - room || ft->phys.pos.X > right + room || ft->phys.pos.Y < bottom - room))
             away = true;
         if (target.air_frames > AIR_FRAMES) away = true;
     } else {

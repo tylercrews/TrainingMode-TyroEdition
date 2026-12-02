@@ -28,6 +28,8 @@ FLOORS = {
     LEFT_PLATFORM: (-57.6, -20, 27.2), RIGHT_PLATFORM: (20, 57.6, 27.2), TOP_PLATFORM: (-18.8, 18.8, 54.4),
 }
 FD_EDGE = 85.6
+EDGE = 68.4  # Battlefield's ground ends, in the probe.
+JUGGLE_OFF_STAGE = 40  # How far past them, or below the ground, Hit mode's juggle goes before the CPU comes back.
 INSET, FROM_YOU, FROM_LAST = 8, 30, 25
 NEAR_END = 4  # A moving CPU's feet get this close to each end of its floor before it turns.
 GRAB_WINDOW = 30  # Frames a hit CPU stays, after the hitlag, for a follow-up grab, and a juggled one once it can act.
@@ -831,13 +833,16 @@ class GrabCountTests(unittest.TestCase):
         self.assertEqual((p.state(), p.info(21), p.info(0)), (ASID_WAIT, 0, 0))
 
     def test_a_hit_off_the_stage_still_comes_back_at_once(self):
-        p = self.start()
-        p.set_state(ASID_DAMAGEFLYN, hitlag=4, air=1)
-        p.m.call('TestGrabsMoveCPU', -90000, 20000)
-        p.run(3)
-        self.assertEqual(p.state(), ASID_DAMAGEFLYN)  # Hitlag.
-        p.run(1)
-        self.assertEqual((p.state(), p.info(21)), (ASID_WAIT, 0))
+        # Hit mode too: only a juggle, after the throw, gets JUGGLE_OFF_STAGE.
+        for prefs in ({}, {FREE_PRACTICE: 1, SUCCESS: HIT}):
+            with self.subTest(prefs=prefs):
+                p = self.start(prefs=prefs)
+                p.set_state(ASID_DAMAGEFLYN, hitlag=4, air=1)
+                p.m.call('TestGrabsMoveCPU', -90000, 20000)
+                p.run(3)
+                self.assertEqual(p.state(), ASID_DAMAGEFLYN)  # Hitlag.
+                p.run(1)
+                self.assertEqual((p.state(), p.info(21)), (ASID_WAIT, 0))
 
     def test_a_command_grab_plays_out_without_counting(self):
         p = self.start()
@@ -1010,11 +1015,26 @@ class GrabHitModeTests(unittest.TestCase):
                 p.run(1)
                 self.assertEqual((p.state(), p.info(21), p.info(0)), (ASID_WAIT, 0, 0))
 
-    def test_a_cpu_thrown_off_the_stage_comes_back(self):
-        p = self.thrown(high=True)
-        p.m.call('TestGrabsMoveCPU', -90000, 20000)
-        p.run(1)
-        self.assertEqual((p.state(), p.info(23)), (ASID_WAIT, 0))
+    def test_a_juggle_has_room_off_the_stage_for_a_follow_up(self):
+        # Past each end of the ground, and below it, short of JUGGLE_OFF_STAGE.
+        for x, y in ((-EDGE - JUGGLE_OFF_STAGE + 2, 20), (EDGE + JUGGLE_OFF_STAGE - 2, 20),
+                     (-EDGE - 20, -JUGGLE_OFF_STAGE + 2)):
+            with self.subTest(x=x, y=y):
+                p = self.thrown(high=True)
+                p.m.call('TestGrabsMoveCPU', int(x * 1000), int(y * 1000))
+                p.run(1)
+                self.assertEqual((p.state(), p.info(23)), (ASID_DAMAGEFLYN, 1))
+                self.hit(p)  # A bair out there counts.
+                self.assertEqual((p.state(), p.info(23), p.info(0), p.info(22)), (ASID_DAMAGEFLYN, 1, 1, 1))
+
+    def test_a_cpu_thrown_past_the_juggles_room_comes_back(self):
+        for x, y in ((-EDGE - JUGGLE_OFF_STAGE - 2, 20), (EDGE + JUGGLE_OFF_STAGE + 2, 20),
+                     (-EDGE - 20, -JUGGLE_OFF_STAGE - 2)):
+            with self.subTest(x=x, y=y):
+                p = self.thrown(high=True)
+                p.m.call('TestGrabsMoveCPU', int(x * 1000), int(y * 1000))
+                p.run(1)
+                self.assertEqual((p.state(), p.info(23)), (ASID_WAIT, 0))
 
     def test_the_cpu_presses_nothing_while_its_juggled(self):
         p = self.thrown(high=True)
