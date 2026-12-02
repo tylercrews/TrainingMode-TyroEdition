@@ -25,8 +25,10 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 
 def description(code):
-    if code.combined:
+    if code.combined and code.slug == 'all':
         return "Every character's up-B guides in one: rings, B0XX dots, Fox/Falco Landing Line and Knockback Ring."
+    if code.combined:
+        return f"All of {code.name}'s up-B guides in one: the ring, B0XX dots, Landing Line and Knockback Ring."
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.knockback:
@@ -57,7 +59,8 @@ def main():
         code = by_hook[address]
         filename = f'{code.key}-up-b-overlay.txt'
         note = ('Legal stages, for each character in the match. Visual only. Use instead of the separate Up-B codes.'
-                if code.combined else NOTE)
+                if code.combined and code.slug == 'all' else
+                f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE)
         lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
         with open(FOLDER / filename, 'wb') as f:

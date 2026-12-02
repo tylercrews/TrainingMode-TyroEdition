@@ -21,7 +21,7 @@
     # `moved` byte is set is the moved one. Its GX link priority is 1, after
     # the regular codes' 0, so its gray lands on top of their ring.
     #
-    # The All Characters code sets COMBINED. Its character_data is a list of
+    # The All Characters and All-in-One codes set COMBINED. Their character_data is a list of
     # characters, each its kind and then its shapes, ending in -1, then a list
     # of Knockback Ring entries, each a kind, its up-B's first and last action
     # states and then its shapes, ending in -1. Each frame it draws the guide
@@ -107,6 +107,9 @@
     mflr r0                          # some hooks sit where r0 is live.
     stw r0, 0xC(r1)
     stmw r3, 0x10(r1)
+    .ifdef KEEP_F1
+    stfd f1, 0x88(r1)                # live across the hook: the calls below may clobber it
+    .endif
 
     li r3, 0
     li r4, 7
@@ -782,6 +785,9 @@ GetDraw:
 
 StartExit:
     lmw r3, 0x10(r1)
+    .ifdef KEEP_F1
+    lfd f1, 0x88(r1)
+    .endif
     lwz r0, 0xC(r1)
     mtlr r0
     lwz r0, 0x8(r1)

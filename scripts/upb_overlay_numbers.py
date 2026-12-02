@@ -138,6 +138,16 @@ UPB_STATES = {'fox': (353, 359), 'falco': (353, 359)}
 # register or a compare there. The Hitbox Trails codes hook the first
 # instruction and run StartMelee from this one, so this one still runs with them.
 ALL_HOOK = (0x8016E734, 'stw r0, 4(r1)')
+# The All-in-One codes' hooks: Fox's and Falco's codes together, one code each.
+# Fox's is StartMelee's third instruction, which makes its frame. Falco's is
+# in the float math after 8016E774: f1 holds a float StartMelee divides by at
+# 8016E788, so that code keeps f1 (KEEP_F1 in up-b-overlay.inc). Nothing else
+# is live in a float register or a compare at either.
+ALL_IN_ONE_HOOKS = {
+    'fox': (0x8016E738, 'stwu r1, -32(r1)'),
+    'falco': (0x8016E778, 'lis r3, -32768'),
+}
+KEEP_F1_HOOKS = {0x8016E778}
 # Every code: key names its text file, and b0xx, landing, knockback or combined
 # says which kind it is. The combined one is every character's in one code.
 Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing knockback combined',
@@ -149,7 +159,9 @@ CODES = [Code(c[0], *c, False, False) for c in CHARACTERS] + [
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS] + [
     Code(f'{slug}-knockback', slug, name, kind, dat, *KNOCKBACK_HOOKS[slug], ecb, False, False, True)
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in KNOCKBACK_HOOKS] + [
-    Code('all', 'all', 'All Characters', -1, None, *ALL_HOOK, 0.0, False, False, False, True)]
+    Code('all', 'all', 'All Characters', -1, None, *ALL_HOOK, 0.0, False, False, False, True)] + [
+    Code(f'{slug}-all', slug, name, kind, dat, *ALL_IN_ONE_HOOKS[slug], ecb, False, False, False, True)
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in ALL_IN_ONE_HOOKS]
 
 # Aimed up-Bs. Fox and Falco: travel speed 0x74 for 0x68 frames, slowing by
 # 0x78 a frame from frame 0x70. The rest: (frames, speed per tilt, base
@@ -558,34 +570,56 @@ def shape_lines(drawn):
     return lines
 
 
+def combined_characters(code):
+    """The characters a combined code holds: every one for All Characters, else
+    the All-in-One code's own."""
+    return [c for c in CHARACTERS if code.slug in ('all', c[0])]
+
+
 def combined_asm(code, all_numbers):
-    """The All Characters code: every character's guide and Fox's and Falco's
-    knockback rings, as lists the shared drawing walks (up-b-overlay.inc)."""
+    """The All Characters and All-in-One codes: each character's guide and Fox's
+    and Falco's knockback rings, as lists the shared drawing walks
+    (up-b-overlay.inc)."""
+    if code.slug == 'all':
+        what = [
+            "    # On a legal stage, draws the Up-B Sweetspot event's guide at both ledges",
+            '    # for every character in the match: the regular codes, the B0XX dots and',
+            "    # Fox's and Falco's Landing Line in one, then for each Fox and Falco with",
+            "    # knockback left, the Knockback Ring. Use it instead of the separate codes.",
+        ]
+    else:
+        what = [
+            f"    # While {code.name} is in the match on a legal stage, draws all of {code.name}'s",
+            "    # Up-B Overlay codes in one at both ledges: the regular code, the B0XX dots",
+            f'    # and the Landing Line, then for each {code.name} with knockback left, the',
+            f"    # Knockback Ring. Use it instead of {code.name}'s separate codes.",
+        ]
     lines = [
         f'    # To be inserted at {code.hook:08x}',
         f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
-        "    # On a legal stage, draws the Up-B Sweetspot event's guide at both ledges",
-        '    # for every character in the match: the regular codes, the B0XX dots and',
-        "    # Fox's and Falco's Landing Line in one, then for each Fox and Falco with",
-        "    # knockback left, the Knockback Ring. Use it instead of the separate codes.",
+        *what,
         '    # Written by scripts/upb_overlay_numbers.py from the ISO; the drawing is',
         '    # shared in up-b-overlay.inc.',
         '',
-        '    .set FIGHTER_KIND, -1',
+        f'    .set FIGHTER_KIND, {code.kind}',
         '    .set COMBINED, 1',
+    ]
+    if code.hook in KEEP_F1_HOOKS:
+        lines.append('    .set KEEP_F1, 1                  # StartMelee divides by f1 after the hook')
+    lines += [
         '',
         '    # Points are (out from the right ledge, up from it); the left ledge',
         '    # mirrors them. Each character: its kind, then its shapes.',
         '    .macro character_data',
     ]
-    for slug, name, kind, *_ in CHARACTERS:
+    for slug, name, kind, *_ in combined_characters(code):
         lines.append(f'    character {kind}    # {name}')
         lines += shape_lines(combined_shapes(slug, all_numbers[slug]))
         lines.append('    end_shapes')
     lines += ['    end_characters', '',
               "    # Knockback rings: kind, the up-B's first and last action states, then",
               '    # the lower half of the ring and dots, grayed and then moved.']
-    for slug, name, kind, *_ in CHARACTERS:
+    for slug, name, kind, *_ in combined_characters(code):
         if slug in KNOCKBACK_HOOKS:
             first, last = UPB_STATES[slug]
             lines.append(f'    knockback_of {kind}, {first}, {last}    # {name}')
@@ -606,7 +640,7 @@ def combined_asm(code, all_numbers):
 
 def title(code):
     if code.combined:
-        return 'Up-B Overlay All Characters'
+        return 'Up-B Overlay All Characters' if code.slug == 'all' else f'{code.name} Up-B Overlay All-in-One'
     return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing
                                           else ' Knockback Ring' if code.knockback else '')
 
@@ -685,10 +719,10 @@ def asm_path(code):
 
 
 def code_numbers(iso, code, stick_numbers):
-    """The code's numbers, or for the All Characters code, each character's by slug."""
+    """The code's numbers, or for a combined code, each of its characters' by slug."""
     if code.combined:
         return {slug: numbers(slug, read_file(iso, dat), ecb, stick_numbers)
-                for slug, _, _, dat, _, _, ecb in CHARACTERS}
+                for slug, _, _, dat, _, _, ecb in combined_characters(code)}
     return numbers(code.slug, read_file(iso, code.dat), code.ecb, stick_numbers)
 
 
@@ -702,8 +736,9 @@ def main():
         for code in CODES:
             n = code_numbers(iso, code, stick_numbers)
             if code.combined:
-                print(f'{code.key}: hook {code.hook:08X}; {len(n)} characters, B0XX dots, '
-                      f'{len(LANDING_HOOKS)} Landing Lines and {len(KNOCKBACK_HOOKS)} Knockback Rings')
+                print(f'{code.key}: hook {code.hook:08X}; {len(n)} character(s) with B0XX dots, '
+                      f'{len([s for s in n if s in LANDING_HOOKS])} Landing Line(s) and '
+                      f'{len([s for s in n if s in KNOCKBACK_HOOKS])} Knockback Ring(s)')
                 if '--write' in sys.argv:
                     with open(asm_path(code), 'wb') as f:
                         f.write(asm(code, n).encode('utf-8'))

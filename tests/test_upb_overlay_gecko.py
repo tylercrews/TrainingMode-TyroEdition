@@ -93,11 +93,12 @@ def shapes(slug):
     return found
 
 
-def combined():
-    """The All Characters code's lists from its .asm: [(kind, shapes)] and
-    [(kind, first, last, shapes)], shapes as shapes() gives them."""
+def combined(key='all'):
+    """A combined code's lists from its .asm (All Characters, or an All-in-One
+    code): [(kind, shapes)] and [(kind, first, last, shapes)], shapes as
+    shapes() gives them."""
     characters, knockbacks, current = [], [], None
-    for line in numbers.asm_path(CODES['all']).read_text().splitlines():
+    for line in numbers.asm_path(CODES[key]).read_text().splitlines():
         line = line.split('#')[0].strip()
         if line.startswith('character '):
             current = []
@@ -327,6 +328,15 @@ class HookTests(unittest.TestCase):
         m.created = m.gobjs['fox-knockback']
         m.start_match('fox-knockback')
         self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR1), 0x3FF4000000000000)  # 1.25
+
+    def test_the_falco_all_in_one_hook_keeps_f1(self):
+        # 8016E778 sits between StartMelee loading f1 and dividing by it at 8016E788.
+        m = Machine(('falco-all',))
+        m.created = m.gobjs['falco-all']
+        m.cpu.reg_write(reg.UC_PPC_REG_FPR1, 0x3FF4000000000000)  # 1.25
+        m.start_match('falco-all')
+        self.assertTrue(m.named('GObj_AddGXLink'))  # Its calls clobbered f1 on the way.
+        self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR1), 0x3FF4000000000000)
 
     def test_failed_gobj_creation_skips_the_draw_link(self):
         for slug in CODES:
@@ -880,6 +890,51 @@ class CombinedTests(unittest.TestCase):
                 self.m.draw('all', pass_number)
                 self.assertEqual(self.m.calls, [])
 
+
+class AllInOneTests(unittest.TestCase):
+    """Fox's and Falco's All-in-One codes: each is its character's part of the
+    All Characters code, on its own."""
+    LEDGES = KnockbackTests.LEDGES
+    FALL = KnockbackTests.FALL
+    KINDS = CombinedTests.KINDS
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = Machine(('fox-all', 'falco-all'))
+        for slug in ('fox-all', 'falco-all'):
+            cls.m.start_match(slug)
+        cls.everyone = combined()
+
+    def setUp(self):
+        self.m.players, self.m.stage, self.m.ledges = {}, 32, self.LEDGES
+        self.m.common(DECAY)
+
+    def test_each_is_its_characters_part_of_the_all_characters_code(self):
+        characters, knockbacks = self.everyone
+        for slug in 'fox', 'falco':
+            with self.subTest(slug=slug):
+                kind = self.KINDS[slug]
+                self.assertEqual(combined(f'{slug}-all'),
+                                 ([c for c in characters if c[0] == kind], [k for k in knockbacks if k[0] == kind]))
+
+    def test_each_draws_only_for_its_character(self):
+        (fox,), _ = combined('fox-all')
+        (falco,), _ = combined('falco-all')
+        self.m.add_player(0, self.KINDS['fox'])
+        self.m.draw('fox-all')
+        DrawTests.assertDrawn(self, self.m.drawn(), place(fox[1], *self.LEDGES))
+        self.m.draw('falco-all')
+        self.assertEqual(self.m.fifo, [])
+        self.m.add_player(3, self.KINDS['falco'])
+        self.m.draw('falco-all')
+        DrawTests.assertDrawn(self, self.m.drawn(), place(falco[1], *self.LEDGES))
+
+    def test_knockback_left_draws_the_ring_moved(self):
+        (fox,), ((_, _, _, ring),) = combined('fox-all')
+        KnockbackTests.fighter(self, 0, (0, -1))
+        self.m.draw('fox-all')
+        DrawTests.assertDrawn(self, self.m.drawn(), place(fox[1], *self.LEDGES) +
+                              place(ring, *self.LEDGES, (0.0, carry(1))))
 
 if __name__ == "__main__":
     unittest.main()
