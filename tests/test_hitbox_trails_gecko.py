@@ -1,4 +1,5 @@
-"""Execute the distributed Hitbox Trails Gecko payload in a PowerPC emulator.
+"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast and Instant)
+in a PowerPC emulator.
 
 python scripts/build_hitbox_trails_gecko.py
 python tests/test_hitbox_trails_gecko.py -v
@@ -19,6 +20,7 @@ from unicorn import Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_COD
 from unicorn import ppc_const as reg
 
 GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails.gct"
+INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant.gct"
 STOP, HOOK, R13 = 0x80004000, 0x8016E730, 0x804DB6A0
 MARKER = HOOK + 12  # Inside the stubbed native StartMelee.
 TRAILS_GOBJ, HEAP, LOOKUP = 0x80E00000, 0x80E10000, 0x80E20000
@@ -77,8 +79,8 @@ def damage_color(player, damage):
     return color >> 8
 
 
-def install(cpu, allocation):
-    code = GCT.read_bytes()
+def install(cpu, allocation, gct=GCT):
+    code = gct.read_bytes()
     first, second = struct.unpack_from(">II", code, 8)
     assert first >> 24 == 0xC2 and 0x80000000 | (first & 0x1FFFFFF) == HOOK
     body = bytearray(code[16:16 + second * 8])
@@ -91,7 +93,7 @@ def install(cpu, allocation):
 
 
 class Machine:
-    def __init__(self, allocation=0x81700000):
+    def __init__(self, allocation=0x81700000, gct=GCT):
         self.cpu = Uc(UC_ARCH_PPC, UC_MODE_32 | UC_MODE_BIG_ENDIAN)
         self.cpu.mem_map(0x80000000, 0x1800000)
         self.cpu.reg_write(reg.UC_PPC_REG_MSR, 1 << 13)  # Floating point on.
@@ -102,7 +104,7 @@ class Machine:
         self.cpu.mem_write(HOOK + 4, START_MELEE_REST)
         self.cpu.mem_write(HEAP, b"\xAA" * BANK_SIZE)  # The heap isn't cleared for us.
         self.w(R13 - 0x3E74, LOOKUP)
-        self.allocation, self.size = allocation, install(self.cpu, allocation)
+        self.allocation, self.size = allocation, install(self.cpu, allocation, gct)
         self.calls, self.draws, self.fighters = [], [], {}
         self.native_ran = None
         self.cpu.hook_add(UC_HOOK_CODE, self.native)
@@ -213,8 +215,8 @@ class Machine:
         self.cpu.mem_write(HEAP, bank)
 
 
-def started(allocation=0x81700000):
-    m = Machine(allocation)
+def started(allocation=0x81700000, gct=GCT):
+    m = Machine(allocation, gct)
     m.start()
     return m
 
@@ -224,11 +226,17 @@ def drawn(draws):
     return sorted((d[3] & 255, d[3] >> 8, d[1][0]) for d in draws)
 
 
-class HitboxTrailsGeckoTests(unittest.TestCase):
+class CommonTests:
+    """Checks both codes pass: Very Fast and Instant differ only in the fade."""
+    gct = GCT
+
+    def started(self, allocation=0x81700000):
+        return started(allocation, self.gct)
+
     def test_match_start_runs_start_melee_then_creates_the_trails_object(self):
         for base in [0x80010000, 0x81700000]:
             with self.subTest(base=hex(base)):
-                m = Machine(base)
+                m = Machine(base, self.gct)
                 rng = random.Random(base)
                 for i in range(14, 32):
                     m.cpu.reg_write(gpr(i), rng.getrandbits(32))
@@ -254,47 +262,8 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
                 self.assertEqual(m.calls[3], ("proc", TRAILS_GOBJ, m.proc, 22))
                 self.assertTrue(base <= m.proc < base + m.size)
 
-    def test_very_fast_holds_then_fades(self):
-        m = started()
-        data = m.fighter(0)
-        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25)
-        m.think(100)
-        draws = m.draw()
-        self.assertEqual(draws, [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF4646D8, 0)])
-        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25, active=0)
-        for age in range(1, 25):
-            m.think(100 + age)
-            draws = m.draw()
-            if alpha(age):
-                self.assertEqual([d[3] for d in draws], [0xFF464600 | alpha(age)], age)
-            else:
-                self.assertEqual(draws, [], age)
-        self.assertEqual([alpha(age) for age in (5, 6, 20, 21)], [84, 79, 2, 0])
-
-    def test_moving_hitbox_draws_its_history_under_the_current_frame(self):
-        m = started()
-        data = m.fighter(1)
-        for frame in range(4):
-            m.hit(data, 0, (frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0))
-            m.think(frame)
-        draws = m.draw()
-        self.assertEqual(sorted(d[1][0] for d in draws[:3]), [0.0, 1.0, 2.0])
-        self.assertTrue(all(d[3] & 255 == 84 for d in draws[:3]))
-        self.assertEqual(draws[3][1:4], ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), 0x4691FFD8))
-
-    def test_frozen_hitbox_stays_one_current_capsule(self):
-        m = started()
-        data = m.fighter(0)
-        m.hit(data, 0, (5.0, 5.0, 0.0), (6.0, 5.0, 0.0))
-        for frame in range(12):  # Hitlag: the same capsule every frame.
-            m.think(frame)
-            self.assertEqual([d[3] & 255 for d in m.draw()], [216])
-        m.hit(data, 0, (6.0, 5.0, 0.0), (7.0, 5.0, 0.0))
-        m.think(12)
-        self.assertEqual(drawn(m.draw()), [(84, 0xFF4646, 5.0), (216, 0xFF4646, 6.0)])
-
     def test_port_colors_cpus_damage_subfighters_and_dead_fighters(self):
-        m = started()
+        m = self.started()
         for ply in range(4):
             m.hit(m.fighter(ply), 0, (ply, 0.0, 0.0), (ply, 1.0, 0.0))
         m.hit(m.fighter(0, sub=1), 0, (10.0, 0.0, 0.0), (10.0, 1.0, 0.0))  # Nana
@@ -316,7 +285,7 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
         self.assertNotIn(31.0, [d[1][0] for d in m.draw() if d[3] & 255 == 216])
 
     def test_items_use_their_owners_color(self):
-        m = started()
+        m = self.started()
         m.fighter(1)
         blue = m.fighters[(1, 0)]
         owned, stale, unowned = m.items(blue, 0x80123456, 0)
@@ -329,7 +298,7 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
                                                   (216, CPU_COLOR >> 8, 5.0)]))
 
     def test_a_repeated_or_paused_frame_is_sampled_once(self):
-        m = started()
+        m = self.started()
         data = m.fighter(0)
         m.hit(data, 0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         m.think(7)
@@ -337,6 +306,60 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
         m.think(7)  # Paused: the counter didn't move.
         m.think(7)
         self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 0.0)])
+
+    def test_other_render_passes_draw_nothing(self):
+        m = self.started()
+        m.hit(m.fighter(0), 0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        m.think(0)
+        for pass_ in (0, 1):
+            self.assertEqual(m.draw(pass_), [])
+        self.assertEqual(len(m.draw(2)), 1)
+
+    def test_nothing_draws_before_the_first_frame(self):
+        self.assertEqual(self.started().draw(), [])
+
+
+class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
+    """Very Fast: the current frame and its fading trail."""
+
+    def test_very_fast_holds_then_fades(self):
+        m = self.started()
+        data = m.fighter(0)
+        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25)
+        m.think(100)
+        draws = m.draw()
+        self.assertEqual(draws, [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF4646D8, 0)])
+        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25, active=0)
+        for age in range(1, 25):
+            m.think(100 + age)
+            draws = m.draw()
+            if alpha(age):
+                self.assertEqual([d[3] for d in draws], [0xFF464600 | alpha(age)], age)
+            else:
+                self.assertEqual(draws, [], age)
+        self.assertEqual([alpha(age) for age in (5, 6, 20, 21)], [84, 79, 2, 0])
+
+    def test_moving_hitbox_draws_its_history_under_the_current_frame(self):
+        m = self.started()
+        data = m.fighter(1)
+        for frame in range(4):
+            m.hit(data, 0, (frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0))
+            m.think(frame)
+        draws = m.draw()
+        self.assertEqual(sorted(d[1][0] for d in draws[:3]), [0.0, 1.0, 2.0])
+        self.assertTrue(all(d[3] & 255 == 84 for d in draws[:3]))
+        self.assertEqual(draws[3][1:4], ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), 0x4691FFD8))
+
+    def test_frozen_hitbox_stays_one_current_capsule(self):
+        m = self.started()
+        data = m.fighter(0)
+        m.hit(data, 0, (5.0, 5.0, 0.0), (6.0, 5.0, 0.0))
+        for frame in range(12):  # Hitlag: the same capsule every frame.
+            m.think(frame)
+            self.assertEqual([d[3] & 255 for d in m.draw()], [216])
+        m.hit(data, 0, (6.0, 5.0, 0.0), (7.0, 5.0, 0.0))
+        m.think(12)
+        self.assertEqual(drawn(m.draw()), [(84, 0xFF4646, 5.0), (216, 0xFF4646, 6.0)])
 
     def test_rollback_replaces_resimulated_frames(self):
         def simulate(m, frames, shift):
@@ -347,14 +370,14 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
         def data(m):
             return m.fighter(2)
 
-        straight = started()
+        straight = self.started()
         simulate(straight, range(3), 0)
         simulate(straight, range(3, 7), 100)
         expected = drawn(straight.draw())
         self.assertEqual([x for _, _, x in expected], [0.0, 1.0, 2.0, 103.0, 104.0, 105.0, 106.0])
         for restored in (False, True):
             with self.subTest(restored=restored):
-                m = started()
+                m = self.started()
                 simulate(m, range(3), 0)
                 snapshot = m.bank()
                 simulate(m, range(3, 7), 0)  # The predicted future.
@@ -374,7 +397,7 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
                 m.hit(data, i, prev, (prev[0], 1.0, 0.0))
             m.think(frame)
 
-        straight, m = started(), started()
+        straight, m = self.started(), self.started()
         for frame in range(40):
             simulate(straight, frame)
             # Every frame, roll back 7 and resimulate, without restoring the bank.
@@ -385,7 +408,7 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
         self.assertEqual(drawn(m.draw()), expected)
 
     def test_a_full_history_drops_the_oldest_samples(self):
-        m = started()
+        m = self.started()
         data = m.fighter(0)
         items = m.items(*[0] * 4)
         for frame in range(40):  # 8 hitboxes a frame: 168 would be visible, more than 128.
@@ -398,17 +421,6 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
         self.assertEqual(len(draws), CAPACITY)
         self.assertEqual(sorted({int(d[1][0] // 10) for d in draws}), list(range(24, 40)))
         self.assertEqual(len([d for d in draws if d[3] & 255 == 216]), 8)
-
-    def test_other_render_passes_draw_nothing(self):
-        m = started()
-        m.hit(m.fighter(0), 0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
-        m.think(0)
-        for pass_ in (0, 1):
-            self.assertEqual(m.draw(pass_), [])
-        self.assertEqual(len(m.draw(2)), 1)
-
-    def test_nothing_draws_before_the_first_frame(self):
-        self.assertEqual(started().draw(), [])
 
     @unittest.skipUnless((ROOT / "melee.iso").is_file(), "Native Melee ISO not available")
     def test_native_addresses_match_the_disc(self):
@@ -440,6 +452,71 @@ class HitboxTrailsGeckoTests(unittest.TestCase):
             for address in (GOBJ_CREATE, GOBJ_ADD_PROC, GOBJ_ADD_GX, GOBJ_ADD_USER, MEM_ALLOC,
                             MEM_FREE, SUBCHAR_GOBJ, DRAW_CAPSULE):
                 self.assertEqual(read(iso, address, 4), bytes.fromhex("7C0802A6"), hex(address))
+
+
+class InstantTests(CommonTests, unittest.TestCase):
+    """Instant: Training Mode's Instant mode, the current frame only."""
+    gct = INSTANT_GCT
+
+    def test_instant_draws_only_the_current_frame(self):
+        m = self.started()
+        data = m.fighter(0)
+        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25)
+        m.think(100)
+        self.assertEqual(m.draw(), [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF4646D8, 0)])
+        m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25, active=0)
+        for age in range(1, 25):  # No trail: gone the frame it isn't out.
+            m.think(100 + age)
+            self.assertEqual(m.draw(), [], age)
+
+    def test_a_moving_hitbox_draws_only_where_it_is_now(self):
+        m = self.started()
+        data = m.fighter(1)
+        for frame in range(4):
+            m.hit(data, 0, (frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0))
+            m.think(frame)
+            self.assertEqual([d[1:4] for d in m.draw()], [((frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0), 0x4691FFD8)])
+
+    def test_a_frozen_hitbox_stays_one_capsule(self):
+        m = self.started()
+        data = m.fighter(0)
+        m.hit(data, 0, (5.0, 5.0, 0.0), (6.0, 5.0, 0.0))
+        for frame in range(12):  # Hitlag: the same capsule every frame.
+            m.think(frame)
+            self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 5.0)])
+        m.hit(data, 0, (6.0, 5.0, 0.0), (7.0, 5.0, 0.0))
+        m.think(12)
+        self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 6.0)])
+
+    def test_a_rollback_draws_the_resimulated_frame(self):
+        for restored in (False, True):
+            with self.subTest(restored=restored):
+                m = self.started()
+                data = m.fighter(2)
+                for frame in range(3):
+                    m.hit(data, 0, (frame, 0.0, 0.0), (frame + 0.5, 0.0, 0.0))
+                    m.think(frame)
+                snapshot = m.bank()
+                for frame in range(3, 7):  # The predicted future.
+                    m.hit(data, 0, (frame, 0.0, 0.0), (frame + 0.5, 0.0, 0.0))
+                    m.think(frame)
+                if restored:  # Slippi restores the heap the history lives on.
+                    m.restore(snapshot)
+                for frame in range(3, 7):  # Resimulated with the real inputs.
+                    m.hit(data, 0, (frame + 100.0, 0.0, 0.0), (frame + 100.5, 0.0, 0.0))
+                    m.think(frame)
+                self.assertEqual(drawn(m.draw()), [(216, 0xFFE141, 106.0)])
+
+    def test_a_busy_screen_still_draws_every_current_hitbox(self):
+        m = self.started()
+        data = m.fighter(0)
+        items = m.items(*[0] * 4)
+        for frame in range(40):  # 8 hitboxes a frame fill the 128-sample history.
+            for i in range(4):
+                m.hit(data, i, (frame * 10.0 + i, 0.0, 0.0), (0.0, 0.0, 0.0))
+                m.hit(items[i], 0, (frame * 10.0 + 4 + i, 0.0, 0.0), (0.0, 0.0, 0.0), item=True)
+            m.think(frame)
+            self.assertEqual(sorted(d[1][0] for d in m.draw()), [frame * 10.0 + i for i in range(8)], frame)
 
 
 if __name__ == "__main__":
