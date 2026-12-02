@@ -27,7 +27,7 @@ def description(code):
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.knockback:
-        return 'Add-on: with knockback left, the dim ring is where the blue one moves to. Up-B from it.'
+        return 'Add-on: with knockback left, the ring turns gray and shows again where it moves to. Up-B from that one.'
     if code.b0xx and code.slug in numbers.SPACIES:
         return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y).'
     if code.b0xx:

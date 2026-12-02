@@ -307,9 +307,10 @@ static const UpBColors UpB_Colors = {
     { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, { 0xff, 0x00, 0x00, 0xff },
 };
 // The ring grayed out while the knockback ring shows where it really is
-// (UpB_DrawRings), without its gap lines.
+// (UpB_DrawRings), gap lines and ticks included. The Knockback Ring Gecko codes
+// draw the same gray over the regular codes' ring.
 static const UpBColors UpB_Grayed = {
-    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0, 0, 0, 0 },
+    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff },
 };
 
 /* on_top draws over the stage, which is what Fox's and Falco's marks need to be
@@ -564,8 +565,8 @@ static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 tar
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
  * With knockback left, Fox's and Falco's ring is grayed out under the
- * knockback ring (UpB_DrawRings). The regular Gecko codes can't gray theirs:
- * their Knockback Ring add-ons draw it in dim blue next to it.
+ * knockback ring (UpB_DrawRings), as the regular codes' ring is under their
+ * Knockback Ring add-ons'.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);

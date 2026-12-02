@@ -679,12 +679,12 @@ class UpBOverlayTests(unittest.TestCase):
         drawn = self.drawn()
         guide = self.GAPS + self.RING + self.TICKS + self.MARKS
         cpu, yours = before[:2 * guide], before[2 * guide:]
-        # Each ledge: the CPU's ring and ticks grayed out, with no gap lines, then
-        # all of it moved up in its own colors, then its bar and X. Yours stays.
+        # Each ledge: the CPU's ring, gap lines and ticks grayed out, then all of
+        # it moved up in its own colors, then its bar and X. Yours stays.
         moved, grays = [], []
         for ledge in (0, guide):
             ring = cpu[ledge:ledge + guide - self.MARKS]
-            grays += ring[self.GAPS:]
+            grays += ring
             moved += [(x, y + 9.31, c) for x, y, c in ring] + cpu[ledge + guide - self.MARKS:ledge + guide]
         self.assertEqual(len(drawn), len(before) + len(grays))
         gray = [v for v in drawn if v[2] == self.GRAY]
@@ -698,7 +698,7 @@ class UpBOverlayTests(unittest.TestCase):
             self.assertEqual(got[2], want[2])
             self.assertAlmostEqual(got[0], want[0], 1)
             self.assertAlmostEqual(got[1], want[1], 1)
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (self.RING + self.TICKS) + 4 * (self.GAPS + self.RING + self.TICKS))
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 6 * (self.GAPS + self.RING + self.TICKS))
 
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)

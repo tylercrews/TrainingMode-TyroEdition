@@ -584,9 +584,9 @@ class UpBLineTests(unittest.TestCase):
         return n * speed - .051 * n * (n + 1) / 2
 
     def ring(self):
-        """Fox's ring and ticks in their own colors: the ring's stretches and the
-        bits through the ticks, then the ticks, after the ledge lines."""
-        return self.drawn(BLUE) + self.drawn(WHITE)[4:10]
+        """Fox's ring in its own colors: the gap lines, the ring's stretches and
+        the bits through the ticks, then the ticks, after the ledge lines."""
+        return self.drawn(RED) + self.drawn(BLUE) + self.drawn(WHITE)[4:10]
 
     def knocked(self, x, y, state=None):
         """Fox falling with knockback (x, y) left; his ring and ticks with none."""
@@ -598,23 +598,18 @@ class UpBLineTests(unittest.TestCase):
         return ring
 
     def assert_moved(self, ring, dx, dy):
-        """The ring grayed out where it was, and drawn again, moved, in its colors."""
+        """The ring grayed out where it was, gap lines and ticks included, and
+        drawn again, moved, in its colors."""
         self.assert_at(self.drawn(GRAY), ring)
         self.assert_at(self.ring(), [(x + dx, y + dy) for x, y in ring])
 
     def test_knockback_left_draws_foxs_ring_again_moved_back_against_its_carry(self):
         ring = self.knocked(0, -1000)  # Knocked straight down at 1 a frame: 9.3 more.
-        lines = self.drawn(RED)
         lift = self.carry(1)
         self.assertAlmostEqual(lift, 9.31, 2)
+        self.assertEqual(len(ring), GAP_LINES + 53 + 6)
         self.assert_moved(ring, 0, lift)
-        # The moved ring keeps its gap lines; the gray one has none.
-        self.assertEqual(len(lines), GAP_LINES)
-        self.m.call('TestUpBKnockback', 0, 0)
-        self.assert_at(lines, [(x, y + lift) for x, y in self.drawn(RED)])
-        self.m.call('TestUpBKnockback', 0, -1000)
-        self.drawn(GRAY)
-        self.assertEqual(self.on_top(), 53 + 6 + GAP_LINES + 53 + 6)  # Both over the stage.
+        self.assertEqual(self.on_top(), 2 * (GAP_LINES + 53 + 6))  # Both over the stage.
 
     def test_it_moves_back_along_the_knockbacks_own_angle(self):
         ring = self.knocked(900, -1200)  # 1.5 a frame, down and right.

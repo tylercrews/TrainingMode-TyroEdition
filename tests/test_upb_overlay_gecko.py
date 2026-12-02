@@ -80,27 +80,29 @@ def replaced(words):
 
 
 def shapes(slug):
-    """(GX shape, width, count, color, points) from the code's .asm."""
+    """(GX shape, width, count, color, points, moved) from the code's .asm;
+    moved is a Knockback Ring code's shape that moves with the carry."""
     found = []
     for line in numbers.asm_path(CODES[slug]).read_text().splitlines():
         line = line.split('#')[0].strip()
         if line.startswith('shape '):
-            kind, width, count, color = (part.strip() for part in line[6:].split(','))
-            found.append((GX[kind], int(width), int(count), int(color, 16), []))
+            kind, width, count, color, *moved = (part.strip() for part in line[6:].split(','))
+            found.append((GX[kind], int(width), int(count), int(color, 16), [], bool(moved and int(moved[0]))))
         elif line.startswith('point '):
             found[-1][4].append(tuple(f32(float(part)) for part in line[6:].split(',')))
     return found
 
 
 def expected(slug, left, right, offset=(0.0, 0.0)):
-    """Each ledge's shapes in order: left (points mirrored), then right, all
-    moved by offset (the knockback ring's, in world space, not mirrored)."""
+    """Each ledge's shapes in order: left (points mirrored), then right, the
+    moved ones moved by offset (the knockback ring's, in world space, not
+    mirrored)."""
     drawn = []
     for (x, y), outward in ((left, -1.0), (right, 1.0)):
-        x, y = f32(f32(x) + offset[0]), f32(f32(y) + offset[1])
-        for kind, width, count, color, points in shapes(slug):
+        for kind, width, count, color, points, moved in shapes(slug):
+            sx, sy = (f32(f32(x) + offset[0]), f32(f32(y) + offset[1])) if moved else (f32(x), f32(y))
             drawn.append((kind, width, count,
-                          [(f32(f32(dx * outward) + x), f32(dy + y), 0.0, color) for dx, dy in points]))
+                          [(f32(f32(dx * outward) + sx), f32(dy + sy), 0.0, color) for dx, dy in points]))
     return drawn
 
 
@@ -265,7 +267,8 @@ class HookTests(unittest.TestCase):
                 wanted = m.start_match(slug)
                 self.assertEqual([args[:3] for args in m.named('GObj_Create')], [(0, 7, 0)])
                 (gobj, callback, link, priority, _), = m.named('GObj_AddGXLink')
-                self.assertEqual((gobj, link, priority), (m.gobjs[slug], 5, 0))
+                # The Knockback Ring codes draw after the rest, so their gray covers the regular ring.
+                self.assertEqual((gobj, link, priority), (m.gobjs[slug], 5, 1 if character.knockback else 0))
                 self.assertTrue(m.allocations[slug] <= callback < m.allocations[slug] + 0x1000)
                 got = m.registers()
                 if character.original.split()[0] not in SETS_CR0:
@@ -525,8 +528,9 @@ def carry(speed, decays=0, decay=DECAY):
 
 class KnockbackTests(unittest.TestCase):
     """The Knockback Ring codes: each Fox (or Falco) with knockback left gets
-    the ring and ticks again in dim blue, moved back against how far it will
-    still carry them, as Up-B Sweetspot's UpB_DrawKnockbackRing does."""
+    the regular code's ring, gap lines and ticks in gray right over it, then
+    the same again in their colors, moved back against how far the knockback
+    will still carry them, as Up-B Sweetspot's UpB_DrawRings does."""
     FALL, DAMAGE_FLY_N, FIREFOX = 29, 88, 354
     LEDGES = ((-85.5657, 0.0), (85.5657, 0.0))
 
@@ -568,6 +572,10 @@ class KnockbackTests(unittest.TestCase):
     def assertMoved(self, actual, wanted):
         DrawTests.assertDrawn(self, actual, wanted)
 
+    # The regular code's ring at one ledge: the gap lines, the ring's 3
+    # stretches, its 3 bits through the ticks, and the ticks.
+    RING = [(0xA8, 8, 40), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)]
+
     def test_knocked_straight_down_the_ring_is_higher_by_the_carry(self):
         for slug, kind in ('fox-knockback', 'fox'), ('falco-knockback', 'falco'):
             with self.subTest(slug=slug):
@@ -576,22 +584,30 @@ class KnockbackTests(unittest.TestCase):
                 batches = self.drawn(slug)
                 self.assertAlmostEqual(carry(1), 9.31, 2)
                 self.assertMoved(batches, self.moved(slug, (0, -1), carry(1)))
-                # The ring's 3 stretches, its 3 bits through the ticks and the ticks, at both ledges.
-                self.assertEqual([batch[:3] for batch in batches[:7]],
-                                 [(0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] + [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6)])
-                self.assertEqual(len(batches), 14)
-                self.assertTrue(all(v[3] == numbers.DIM_BLUE for batch in batches for v in batch[3]))
+                # Each ledge: the ring in gray, then the moved ring, at both ledges.
+                self.assertEqual([batch[:3] for batch in batches], self.RING * 4)
+                gray = batches[:8] + batches[16:24]
+                self.assertTrue(all(v[3] == numbers.GRAY for batch in gray for v in batch[3]))
+                self.assertEqual({v[3] for batch in batches[8:16] for v in batch[3]},
+                                 {numbers.RED, numbers.BLUE, numbers.WHITE})
 
-    def test_its_the_static_codes_ring_moved(self):
+    def test_its_the_regular_codes_ring_grayed_then_moved(self):
         self.fighter(0, (0, -1))
-        # Less the gap lines, the bar and the X.
-        rings = [batch for batch in expected('fox', *self.LEDGES) if batch[2] not in (2, 4) and batch[3][0][3] != numbers.RED]
-        lift = carry(1)
-        for got, want in zip(self.drawn(), rings):
-            self.assertEqual(got[:3], want[:3])
-            for g, w in zip(got[3], want[3]):
-                self.assertAlmostEqual(g[0], w[0], places=3)
-                self.assertAlmostEqual(g[1], w[1] + lift, places=3)
+        # The regular code's shapes at each ledge, less the bar and the X.
+        regular = expected('fox', *self.LEDGES)
+        rings = [regular[:8], regular[10:18]]
+        drawn, lift = self.drawn(), carry(1)
+        for ledge, ring in enumerate(rings):
+            gray, moved = drawn[16 * ledge:16 * ledge + 8], drawn[16 * ledge + 8:16 * ledge + 16]
+            for (grays, moves), want in zip(zip(gray, moved), ring):
+                self.assertEqual((grays[:3], moves[:3]), (want[:3], want[:3]))
+                # The gray lands exactly on the regular code's points.
+                self.assertEqual([v[:3] for v in grays[3]], [v[:3] for v in want[3]])
+                self.assertTrue(all(v[3] == numbers.GRAY for v in grays[3]))
+                self.assertEqual([v[3] for v in moves[3]], [v[3] for v in want[3]])
+                for g, w in zip(moves[3], want[3]):
+                    self.assertAlmostEqual(g[0], w[0], places=3)
+                    self.assertAlmostEqual(g[1], w[1] + lift, places=3)
 
     def test_it_moves_back_along_the_knockbacks_angle_the_same_way_off_both_ledges(self):
         self.fighter(0, (0.9, -1.2))  # 1.5 a frame, down and to the right.

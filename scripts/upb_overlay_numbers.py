@@ -64,6 +64,7 @@ _spec.loader.exec_module(_dj)
 f32, read_file, roots = _dj.f32, _dj.read_file, _dj.roots
 
 BLUE, DIM_BLUE, WHITE, PINK, RED = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF, 0xFF0000FF
+GRAY = 0x787878FF   # UpB_Grayed in the event: the ring under the knockback ring
 # Line widths and point size in sixths of a pixel, as the event draws them.
 ARC_WIDTH, LINE_WIDTH, DOT_SIZE, GAP_WIDTH = 10, 12, 42, 8
 ARC_STEP = 4        # ARC_STEP in the event: degrees of ring per line
@@ -466,13 +467,15 @@ def landing_shapes(n):
 
 
 def knockback_shapes(slug, n):
-    """The ring and its ticks, all in dim blue: the shapes the code moves back
-    against each fighter's knockback. The event draws its knockback ring in the
-    ring's own colors, gap lines included, and grays the ring out under it
-    (UpB_DrawRings); a code can't gray another code's ring, so this one stays
-    dim, with no gap lines."""
-    return [(shape, width, DIM_BLUE, points, f'knockback ring: {comment}')
-            for shape, width, color, points, comment in aimed_shapes(slug, n, False) if color != RED]
+    """(GX shape, width, color, points, comment, moved), as UpB_DrawRings draws
+    them with knockback left: the ring, gap lines and ticks in gray where the
+    regular code draws them, covering its ring, then all of it again in its
+    colors, which the code moves back against each fighter's knockback."""
+    ring = aimed_shapes(slug, n, False)
+    return ([(shape, width, GRAY, points, f'grayed out: {comment}', False)
+             for shape, width, _, points, comment in ring] +
+            [(shape, width, color, points, f'knockback ring: {comment}', True)
+             for shape, width, color, points, comment in ring])
 
 
 def shapes(slug, n, b0xx=False, landing=False, knockback=False):
@@ -483,7 +486,7 @@ def shapes(slug, n, b0xx=False, landing=False, knockback=False):
     if landing:
         return landing_shapes(n)
     if knockback:
-        return knockback_shapes(slug, n)
+        return [shape[:5] for shape in knockback_shapes(slug, n)]
     tx, ty = n['target']
     drawn = aimed_shapes(slug, n, b0xx) if 'rings' in n else []
     if 'rings' in n:
@@ -522,9 +525,10 @@ def asm(code, n):
             f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
             f'    # On a legal stage, for each {code.name} in the match with knockback left,',
             "    # draws the Up-B Sweetspot event's knockback ring at both ledges: the",
-            '    # ring again in dim blue, moved back against how far the knockback will',
-            '    # still carry them. Written by scripts/upb_overlay_numbers.py from the',
-            '    # ISO; the drawing is shared in up-b-overlay.inc.',
+            "    # regular code's ring in gray over it, then the ring again in its colors",
+            '    # (`moved` shapes), moved back against how far the knockback will still',
+            '    # carry them. Written by scripts/upb_overlay_numbers.py from the ISO;',
+            '    # the drawing is shared in up-b-overlay.inc.',
             '',
             f'    .set FIGHTER_KIND, {code.kind}',
             '    .set KNOCKBACK, 1',
@@ -562,8 +566,11 @@ def asm(code, n):
         ]
         if 'rings' in n:
             lines.append(f'    # Snap: the top of the box, {snap_h / 2:g} above that.')
-    for shape, width, color, points, comment in shapes(code.slug, n, code.b0xx, code.landing, code.knockback):
-        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}    # {comment}')
+    drawn = (knockback_shapes(code.slug, n) if code.knockback else
+             [(*shape, False) for shape in shapes(code.slug, n, code.b0xx, code.landing)])
+    for shape, width, color, points, comment, moved in drawn:
+        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}' + (', 1' if moved else '')
+                     + f'    # {comment}')
         lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
     lines += [
         '    .long 0                          # end',

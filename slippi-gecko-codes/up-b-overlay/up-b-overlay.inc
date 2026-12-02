@@ -14,9 +14,12 @@
     # A Knockback Ring code also sets KNOCKBACK, UPB_FIRST and UPB_LAST (the
     # up-B's action states). Instead of drawing once while its character is in
     # the match, it draws once for each fighter of FIGHTER_KIND with knockback
-    # left, moved back against how far that knockback will still carry them if
-    # they up-B as soon as they can (Carry below, UpB_KnockbackAtUpB in
-    # src/upb_guides.h).
+    # left: the regular code's ring in gray, right over it, then the ring again
+    # in its colors, moved back against how far that knockback will still
+    # carry them if they up-B as soon as they can (Carry below,
+    # UpB_KnockbackAtUpB and UpB_DrawRings in src/upb_guides.h). A shape whose
+    # `moved` byte is set is the moved one. Its GX link priority is 1, after
+    # the regular codes' 0, so its gray lands on top of their ring.
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -50,8 +53,9 @@
     .set GX_POINTS, 0xB8
 
     # character_data: shape records, each followed by its points, then a zero word.
-    .macro shape kind, width, count, color
-    .byte \kind, \width, \count, 0   # GX shape, line width / point size, points
+    # moved: a Knockback Ring code's shapes that move with the carry.
+    .macro shape kind, width, count, color, moved=0
+    .byte \kind, \width, \count, \moved   # GX shape, line width / point size, points
     .long \color
     .endm
 
@@ -172,14 +176,18 @@ Shape:
     lbz r5, 0x1(r28)
     bl Begin
     lwz r4, 0x4(r28)                 # color
+    lbz r6, 0x3(r28)                 # moved
     addi r28, r28, 8
     lfs f0, D_ZERO(r31)
     lfs f3, 0x0(r29)
+    lfs f4, 0x4(r29)
+    cmpwi r6, 0
+    beq Unmoved                      # the gray ring, where the regular code's is
     lfs f6, OFFSET(r1)
     fadds f3, f3, f6                 # the ledge, moved back against the carry
-    lfs f4, 0x4(r29)
     lfs f6, OFFSET + 4(r1)
     fadds f4, f4, f6
+Unmoved:
     lfs f5, LEDGE_OUT(r29)
 Point:
     lfs f1, 0x0(r28)
@@ -216,7 +224,7 @@ DrawExit:
 ## Carry(r3 FighterData): r3 = 1, with Draw's OFFSET the ring's move,
 ## when the knockback left will still carry them 1 or more if they
 ## up-B as soon as they can; else r3 = 0. Leaf: r3-r9, f0-f12.
-## As UpB_KnockbackAtUpB and UpB_DrawKnockbackRing in src/upb_guides.h:
+## As UpB_KnockbackAtUpB and UpB_KnockbackRingCarry in src/upb_guides.h:
 ## - none on the ground, or once the up-B has started;
 ## - each frame the speed loses kb_frameDecay, or stops under it
 ##   (Fighter_procUpdate), along the knockback's own direction;
@@ -521,7 +529,11 @@ DataTable:
 GetDraw:
     mflr r4                          # Draw
     li r5, 5                         # GX link 5: world overlays
+    .ifdef KNOCKBACK
+    li r6, 1                         # after the regular codes, to gray their ring out
+    .else
     li r6, 0
+    .endif
     branchl r12, GObj_AddGXLink      # r3 still holds the new GObj
 
 StartExit:
