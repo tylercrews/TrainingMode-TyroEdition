@@ -49,7 +49,7 @@ static const char *display_names[] = { TM_OSD_DISPLAY_NAMES };
 #define MENU_R 0x80
 static int editor_armed, editor_switching;
 static int reset_armed; /* Reset All to Auto waits for a second A on its row. */
-static char cell_names[TM_EDITOR_ROWS][6]; /* "R6 C5"; the row Text keeps the pointer. */
+static char cell_names[TM_EDITOR_ROWS][6]; /* "r6 c5"; the row Text keeps the pointer. */
 
 static unsigned editor_page(void) { return Settings_Get(TM_SETTING_EDITOR_PAGE, 0); }
 static unsigned row_id(unsigned row) {
@@ -80,8 +80,8 @@ static unsigned next_cell(unsigned slot, unsigned cell, int forward) {
 static const char *cell_name(unsigned row, unsigned cell) {
     if (!cell) return "Auto";
     char *name = cell_names[row];
-    name[0] = 'R'; name[1] = '1' + (cell - 1) / TM_OSD_GRID_COLUMNS;
-    name[2] = ' '; name[3] = 'C'; name[4] = '1' + (cell - 1) % TM_OSD_GRID_COLUMNS; name[5] = 0;
+    name[0] = 'r'; name[1] = '1' + (cell - 1) / TM_OSD_GRID_COLUMNS;
+    name[2] = ' '; name[3] = 'c'; name[4] = '1' + (cell - 1) % TM_OSD_GRID_COLUMNS; name[5] = 0;
     return name;
 }
 static void refresh_display(void *data) {
