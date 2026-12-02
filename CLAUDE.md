@@ -20,6 +20,13 @@ binaries in `bin/` and fails with "gc_fst: cannot execute binary file". From Git
 
     MSYSTEM=MSYS /c/devkitPro/msys2/usr/bin/bash.exe -lc 'cd "$1" && export PATH="$DEVKITPPC/bin:$PATH" && ./build.sh melee.iso' _ "$(pwd)"
 
+## Committing
+
+Commit each change without asking once its tests pass and the ISO builds (a docs-only change needs neither).
+Commit to the current branch and don't push. Stage only the files the change touched, since the working tree
+often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
+like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
+
 ## Tests
 
 - In Git Bash, `hmex` and the PowerPC tests need
