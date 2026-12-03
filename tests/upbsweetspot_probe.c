@@ -52,6 +52,17 @@ void Fighter_EnterRebirthWait(GOBJ *f) {
     data->phys.air_state = 1;
 }
 void Fighter_UpdateRebirthPlatformPos(GOBJ *f) { }
+/* Both put a grounded fighter in the air themselves. */
+void Fighter_EnterDamageFall(GOBJ *f) {
+    FighterData *data = f->userdata;
+    data->state_id = ASID_DAMAGEFALL;
+    data->phys.air_state = 1;
+}
+void Fighter_EnterFall(GOBJ *f) {
+    FighterData *data = f->userdata;
+    data->state_id = ASID_FALL;
+    data->phys.air_state = 1;
+}
 void Fighter_EnterWait(GOBJ *f) { ((FighterData *)f->userdata)->state_id = ASID_WAIT; }
 void FSmash_GetASForAnalogAngle(GOBJ *f) {
     FighterData *data = f->userdata;
@@ -134,6 +145,7 @@ int TestUpBInit(int attack) {
     common.meteor_lockout = 40;
     common.force_applied_to_kb_mag_multiplier = .03f; /* and knockback's speed and hitstun. */
     common.x154 = .4f;
+    common.x160 = 32; /* Hitstun that tumbles: 80 knockback. */
     for (int i = 0; i < PLAYERS; ++i) {
         fighters[i].userdata = &ft[i];
         fighters[i].hsd_object = &joints[i];
@@ -220,6 +232,13 @@ void TestUpBKnockbackRows(int amount, int angle) {
     Options_Main[OPT_KNOCKBACK].val = amount;
     Options_Main[OPT_KNOCKBACK_ANGLE].val = angle;
 }
+/* The Start row: 0 the platform, 1 midair. */
+void TestUpBStartRow(int start) { Options_Main[OPT_START].val = start; }
+/* Gravity and terminal velocity, in thousandths a frame. */
+void TestUpBFallSpeed(int gravity, int terminal) {
+    ft[HMN].attr.gravity = gravity / 1000.f;
+    ft[HMN].attr.terminal_velocity = terminal / 1000.f;
+}
 int TestUpBKnockbackAngleDisabled(void) { return Options_Main[OPT_KNOCKBACK_ANGLE].disable; }
 void TestUpBChangeKnockback(int amount) {
     Options_Main[OPT_KNOCKBACK].val = amount;
@@ -247,6 +266,11 @@ int TestUpBInfo(int key) {
     case 12: return ft[HMN].facing_direction;
     case 13: return ft[HMN].phys.kb_vel.X * 1000;
     case 14: return ft[HMN].phys.kb_vel.Y * 1000;
+    case 15: return ft[HMN].state_id;
+    case 16: return ft[HMN].phys.self_vel.Y * 1000;
+    case 17: return ft[HMN].jump.jumps_used;
+    case 18: return attempt.target.X * 10;
+    case 19: return attempt.target.Y * 10;
     }
     return -1;
 }

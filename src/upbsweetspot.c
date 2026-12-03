@@ -13,7 +13,9 @@
  * keeps carrying you through an up-B and moves where it starts, so Fox's and
  * Falco's ring is drawn again moved back against it, with the ring itself
  * grayed out ("Knockback" in upb_guides.h). The Knockback rows send you off
- * the platform with some, to see and practice that. */
+ * the platform with some, to see and practice that, and Start: Midair skips
+ * the platform: each attempt starts in the air where it would be, as that
+ * knockback's hitstun ends. */
 
 // The angel platform's spot, out from the ledge and up from it, for anyone
 // Start_Spots leaves out: Ness and the Ice Climbers.
@@ -99,8 +101,8 @@ static const StartSpot Start_Spots[FTKIND_ROY + 1] = {
 #define B0XX_DOT_SIZE 30
 #define B0XX_SAME_SPOT 1.0f
 
-// The side, the totals and the Knockback rows survive Change Stage's restart;
-// the rest of the menu is saved.
+// The side, the totals and the Start and Knockback rows survive Change
+// Stage's restart; the rest of the menu is saved.
 #define UPB_CARRY_TAG 0x55704273 /* "UpBs" */
 
 /* The Knockback rows: you leave the platform with the speed a hit of this much
@@ -115,6 +117,10 @@ static const short Knockback_Amounts[] = { 0, 50, 75, 100, 125, 150, 175, 200 };
 static const char *Values_Knockback[] = { "Off", "50", "75", "100", "125", "150", "175", "200" };
 static const short Knockback_Angles[] = { -90, -45, 0, 45, 90 };
 static const char *Values_KnockbackAngle[] = { "Down", "Down and Away", "Away", "Up and Away", "Up" };
+
+// The Start row.
+enum start { START_PLATFORM, START_MIDAIR };
+static const char *Values_Start[] = { "Platform", "Midair" };
 
 static Vec2 ledge_positions[2];
 
@@ -255,6 +261,28 @@ static Vec2 PlatformSpot(FighterData *ft, Vec2 ledge, float outward) {
     return at;
 }
 
+/* Start: Midair. In the air where the platform would be, facing the stage, as
+ * the Knockback rows' hitstun ends (the knockback itself goes on as the
+ * attempt starts, in Event_Think): tumbling if the hit was big enough to, else
+ * falling, and falling as fast as that much hitstun leaves you, gravity having
+ * pulled you down the whole time with no drift. */
+static void PlaceInAir(GOBJ *fighter, float x, float y, float facing, int hitstun, bool tumble) {
+    FighterData *ft = fighter->userdata;
+    ft->facing_direction = facing;
+    ClearVelocity(ft);
+    ft->phys.pos.X = x;
+    ft->phys.pos.Y = y;
+    UpdatePosition(fighter);
+    if (tumble)
+        Fighter_EnterDamageFall(fighter);
+    else
+        Fighter_EnterFall(fighter);
+    float fall = hitstun * ft->attr.gravity;
+    ft->phys.self_vel.Y = fall > ft->attr.terminal_velocity ? -ft->attr.terminal_velocity : -fall;
+    ft->jump.jumps_used = 1; // The double jump is still there, as after the platform.
+    UpdateCameraBox(fighter);
+}
+
 /* Leaving the platform gives respawn invincibility, which Marth's tipper
  * couldn't hit through. At 1 the game ends it next frame, flashing included. */
 static void EndRespawnInvincibility(FighterData *ft) {
@@ -290,6 +318,7 @@ enum menu_options {
     OPT_MARTH,
     OPT_CAMERA,
     // Not saved (the save is nearly full): kept through Change Stage instead.
+    OPT_START,
     OPT_KNOCKBACK,
     OPT_KNOCKBACK_ANGLE,
 };
@@ -348,14 +377,24 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
+        .name = "Start",
+        .values = Values_Start,
+        .value_num = countof(Values_Start),
+        .desc = {"Platform: leave it when you like. Midair: start",
+                 "where it would be as the Knockback's hitstun ends,",
+                 "already moving with it (tumbling from 100 up),",
+                 "so act right away. Takes effect on the next reset."},
+    },
+    {
+        .kind = OPTKIND_STRING,
         .name = "Knockback",
         .values = Values_Knockback,
         .value_num = countof(Values_Knockback),
         .OnChange = ChangeKnockback,
-        .desc = {"Leave the platform with this much knockback left,",
-                 "as if hitstun just ended. It carries Fox and Falco",
-                 "on through the up-B: their ring's lower half moves",
-                 "(100: 9 units, 200: 37), the old one turns gray."},
+        .desc = {"Leave the platform, or start midair, with this much",
+                 "knockback left, as hitstun ends. It carries Fox and",
+                 "Falco on through the up-B: their ring's lower half",
+                 "moves (100: 9 units, 200: 37); the old one is gray."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -378,7 +417,7 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_INFO,
         .name = "Help",
-        .desc = {"Leave the platform and recover with your up-B.",
+        .desc = {"Recover with your up-B, from the platform or midair.",
                  "Coming down, aim at the bar over the X: you grab there.",
                  "D-Pad left/right resets on that ledge.",
                  "A D-Pad reset doesn't count as an attempt."}
@@ -423,6 +462,7 @@ static struct attempt {
     Vec2 snap;               // Where coming down onto the ledge first grabs it.
     float reach;             // The grab box's reach out from the ledge.
     bool launched;           // Off the platform, with the Knockback rows' knockback.
+    bool midair;             // Started in the air (Start: Midair), with no platform.
 } attempt = { 0 };
 
 static struct upb {
@@ -457,13 +497,27 @@ typedef struct UpBCarry {
     int side;
     float tipper_reach;
     Stats stats;
-    short knockback, knockback_angle;
+    short start, knockback, knockback_angle;
 } UpBCarry;
 
 static float Outward(void) { return side_idx * 2 - 1; }
 
 static void ChangeKnockback(GOBJ *menu, int value) {
     Options_Main[OPT_KNOCKBACK_ANGLE].disable = value == 0;
+}
+
+// The Knockback rows' hitstun: floor(0.4 K) frames (x154 in ftCommonData).
+static int ChosenHitstun(void) {
+    return (int)(Knockback_Amounts[Options_Main[OPT_KNOCKBACK].val] * (*stc_ftcommon)->x154);
+}
+
+/* Whether the Knockback rows' hit tumbles: the game picks the DamageFly states,
+ * which end in tumble (DamageFall), once 0.4 K reaches x160 in ftCommonData,
+ * 32 frames of hitstun at 80 knockback (ftCo_8008DCE0's kb_level 3). Lighter
+ * hits end in a plain fall. */
+static bool ChosenTumbles(void) {
+    int amount = Knockback_Amounts[Options_Main[OPT_KNOCKBACK].val];
+    return amount && amount * (*stc_ftcommon)->x154 >= (*stc_ftcommon)->x160;
 }
 
 /* The knockback the Knockback rows send you off the platform with: the speed
@@ -473,7 +527,7 @@ static Vec2 ChosenKnockback(void) {
     if (!amount)
         return (Vec2) { 0, 0 };
     ftCommonData *common = *stc_ftcommon;
-    int hitstun = (int)(amount * common->x154);
+    int hitstun = ChosenHitstun();
     float speed = amount * common->force_applied_to_kb_mag_multiplier - common->kb_frameDecay * (hitstun - 1);
     if (speed <= 0)
         return (Vec2) { 0, 0 };
@@ -501,9 +555,13 @@ static void CountAttempt(int result) {
 }
 
 /* The X, the snap over it and the grab box's reach (UpB_GetTargets), from the
- * ECB's live side toward the ledge, the side the fighter faces on the platform. */
+ * ECB's side toward the ledge, the side the fighter faces: the live one on the
+ * platform, or starting in midair, where it's tumbling, the standing one
+ * (UpB_StandingECBFront), what the platform's comes to. */
 static void SetTargets(FighterData *ft) {
     float front = ft->facing_direction > 0 ? ft->coll_data.ecbCurr_right.X : -ft->coll_data.ecbCurr_left.X;
+    if (attempt.midair)
+        front = UpB_StandingECBFront(ft);
     UpBTargets t = UpB_GetTargets(ft, ledge_positions[side_idx], Outward(), front);
     attempt.target = t.target;
     attempt.snap = t.snap;
@@ -911,7 +969,8 @@ static void DrawLandingLine(FighterData *ft) {
 
 /* The knockback ring's carry (UpB_KnockbackRingCarry). On the platform it's
  * for the knockback the Knockback rows will send you off with, so you can see
- * where the ring moves before you go. */
+ * where the ring moves before you go. Starting in midair, the knockback is
+ * already on you. */
 static bool KnockbackRingCarry(FighterData *ft, Vec2 *carry) {
     int state = ft->state_id;
     if (state != ASID_REBIRTH && state != ASID_REBIRTHWAIT)
@@ -1032,10 +1091,20 @@ static void Reset(int new_side) {
     float outward = Outward();
     Vec2 spot = PlatformSpot(hmn_data, ledge_positions[side_idx], outward);
     float x = spot.X, y = spot.Y;
-    PlaceOnPlatform(hmn, x, y, -outward);
+    attempt.midair = Options_Main[OPT_START].val == START_MIDAIR;
+    int hitstun = ChosenHitstun();
+    bool tumble = ChosenTumbles();
+    if (attempt.midair)
+        PlaceInAir(hmn, x, y, -outward, hitstun, tumble);
+    else
+        PlaceOnPlatform(hmn, x, y, -outward);
     GOBJ *hmn_sub = Fighter_GetSubcharGObj(0, 1);
     if (hmn_sub && hmn_data->flags.has_follower) {
-        PlaceOnPlatform(hmn_sub, x - outward * NANA_PLATFORM_GAP, y, -outward);
+        float nana_x = x - outward * NANA_PLATFORM_GAP;
+        if (attempt.midair)
+            PlaceInAir(hmn_sub, nana_x, y, -outward, hitstun, tumble);
+        else
+            PlaceOnPlatform(hmn_sub, nana_x, y, -outward);
         SeedFollower(hmn_sub, hmn);
     }
 
@@ -1063,6 +1132,7 @@ static void StageSwap_BeforeRestart(void) {
     carry->side = side_idx;
     carry->tipper_reach = tipper_reach;
     carry->stats = stats;
+    carry->start = Options_Main[OPT_START].val;
     carry->knockback = Options_Main[OPT_KNOCKBACK].val;
     carry->knockback_angle = Options_Main[OPT_KNOCKBACK_ANGLE].val;
 }
@@ -1084,6 +1154,7 @@ void Event_Init(GOBJ *gobj) {
         side_idx = carry->side;
         tipper_reach = carry->tipper_reach;
         stats = carry->stats;
+        Options_Main[OPT_START].val = Options_Main[OPT_START].val_prev = carry->start;
         Options_Main[OPT_KNOCKBACK].val = Options_Main[OPT_KNOCKBACK].val_prev = carry->knockback;
         Options_Main[OPT_KNOCKBACK_ANGLE].val = Options_Main[OPT_KNOCKBACK_ANGLE].val_prev = carry->knockback_angle;
     }
@@ -1141,6 +1212,7 @@ void Event_Think(GOBJ *menu) {
     MarthThink(cpu);
 
     // The target settles while you stand on the platform, then stays put.
+    // Starting in midair, it's set once.
     int state = hmn_data->state_id;
     if (state == ASID_REBIRTH || state == ASID_REBIRTHWAIT || !attempt.has_target)
         SetTargets(hmn_data);
@@ -1152,7 +1224,8 @@ void Event_Think(GOBJ *menu) {
     if (follower)
         EndRespawnInvincibility(hmn_sub->userdata);
     // Off the platform, with the Knockback rows' knockback, whatever you left
-    // it with. Nana gets it too, so she stays with Popo.
+    // it with, or as a midair start begins. Nana gets it too, so she stays
+    // with Popo.
     if (!attempt.launched) {
         attempt.launched = true;
         Vec2 kb = ChosenKnockback();
