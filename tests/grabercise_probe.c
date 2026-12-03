@@ -22,6 +22,8 @@ static int stale[11];
 static unsigned prefs[TM_GRABS_PREF_COUNT];
 static unsigned counter_pref;
 static unsigned mash_pref; // Grab Punish's CPU Mashing, which Grabs-ercise shares.
+static unsigned target_prefs[TM_TARGETS_PREF_COUNT]; // Target Practice's rows, which Jump Lines share.
+static int target_writes;
 static int retries, ended, post_sfx, records, error_sfx, pref_writes;
 static int stage_kind;
 static unsigned seed = 12345;
@@ -79,12 +81,14 @@ static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_GRABERCISE && index < TM_GRABS_PREF_COUNT) return prefs[index];
     if (field == TM_SETTING_EGGS_COUNTER) return counter_pref;
     if (field == TM_SETTING_GRAB_PUNISH && index == TM_GP_MASH) return mash_pref;
+    if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) return target_prefs[index];
     return 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_GRABERCISE && index < TM_GRABS_PREF_COUNT) { prefs[index] = value; pref_writes++; }
     if (field == TM_SETTING_EGGS_COUNTER) counter_pref = value;
     if (field == TM_SETTING_GRAB_PUNISH && index == TM_GP_MASH) mash_pref = value;
+    if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) { target_prefs[index] = value; target_writes++; }
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 
@@ -240,7 +244,35 @@ int Pause_CheckStatus(int kind) { return kind == 1 && menu_open ? 2 : 0; }
 /* The event's GX link, the CPU's timing overlay, and what its GX link draws
  * through HUD_DrawTextEx. */
 static void (*gx_link)(GOBJ *gobj, int pass);
-void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link_id, int gx_pri) { gx_link = cb; }
+/* Jump Lines' gobj: its proc, which Frame runs after the physics, as the game
+ * runs priority 15 after the fighters move, and its GX link. */
+static GOBJ lines_gobj;
+static void (*lines_proc)(GOBJ *gobj);
+static void (*lines_draw)(GOBJ *gobj, int pass);
+static int lines_priority, lines_link, lines_gx_priority, lines_gobjs;
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { lines_gobjs++; return &lines_gobj; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) {
+    if (gobj == &lines_gobj) { lines_proc = cb; lines_priority = priority; }
+    return 0;
+}
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link_id, int gx_pri) {
+    if (gobj == &lines_gobj) { lines_draw = cb; lines_link = gx_link_id; lines_gx_priority = gx_pri; }
+    else gx_link = cb;
+}
+/* The lines' batches: each GFX_Start's shape, count, width and depth test.
+ * The vertices go to the GX FIFO, which the test records. */
+#define DRAWS 8
+static int draws, draw_info[DRAWS][4];
+static void GFXStart(u16 count, GFX_Params params) {
+    if (draws < DRAWS) {
+        draw_info[draws][0] = params.shape; draw_info[draws][1] = count;
+        draw_info[draws][2] = params.size; draw_info[draws][3] = params.no_depth;
+    }
+    ++draws;
+}
+static float blast_left = -224, blast_right = 224;
+float Stage_GetBlastzoneLeft() { return blast_left; }
+float Stage_GetBlastzoneRight() { return blast_right; }
 static struct { int active; GXColor color; } overlay;
 static void SetTimingOverlay(GOBJ *fighter, const GXColor *color) {
     if (fighter != &fighters[1]) return;
@@ -802,9 +834,13 @@ void TestGrabsInit(int stage_id, int character, int signed_timer) {
     vars.settings = &api;
     vars.set_timing_overlay = SetTimingOverlay;
     vars.HUD_DrawTextEx = DrawTextEx;
+    vars.GFX_Start = GFXStart;
     overlay.active = 0;
     menu_open = 0;
     gx_link = 0;
+    lines_proc = 0;
+    lines_draw = 0;
+    lines_gobjs = target_writes = 0;
     *stc_ftcommon = &common;
     common.x260 = 60;
     // PlCo's grab hold terms: 8 a handicap step under the most, 9, and 15 a place.
@@ -854,6 +890,7 @@ static void Frame(void) {
     Event_Think(&event);
     Interrupt();
     Physics();
+    if (lines_proc) lines_proc(&lines_gobj);
     Observe();
 }
 void TestGrabsRun(int frames) { while (frames-- > 0) Frame(); }
@@ -1144,4 +1181,80 @@ void TestGrabsDownBound(void) { // As a knockdown leaves it: its anim, and A and
 void TestGrabsDownWait(void) {
     Enter(ASID_DOWNWAITU, 1000);
     eng.down_wait = DOWNWAIT_LEN;
+}
+
+// Jump Lines ------------------------------------------------------------------
+
+void TestGrabsTargetPref(int index, int value) { target_prefs[index] = value; }
+int TestGrabsTargetPrefValue(int index) { return target_prefs[index]; }
+/* You: your kind, and the attributes a jump walks (x 10000). */
+void TestGrabsYou(int kind, int jump_v, int hop_v, int air_jump_mult, int gravity, int terminal) {
+    FighterData *f = &ft[HMN_FT];
+    f->kind = kind;
+    f->attr.jump_v_initial_velocity = jump_v / 10000.f;
+    f->attr.hop_v_initial_velocity = hop_v / 10000.f;
+    f->attr.air_jump_v_multiplier = air_jump_mult / 10000.f;
+    f->attr.gravity = gravity / 10000.f;
+    f->attr.terminal_velocity = terminal / 10000.f;
+}
+/* Airborne or not, the jumps used and allowed, the state and its attack kind
+ * (the move ID Fighter_ChangeMotionState sets it to), and where you are (x 1000). */
+void TestGrabsYouAir(int air, int used, int max, int state, int atk_kind, int x1000, int y1000) {
+    FighterData *f = &ft[HMN_FT];
+    f->phys.air_state = air;
+    f->jump.jumps_used = used;
+    f->attr.max_jumps = max;
+    f->state_id = state;
+    f->atk_kind = atk_kind;
+    f->phys.pos.X = x1000 / 1000.f;
+    f->phys.pos.Y = y1000 / 1000.f;
+}
+// The lines' proc once, as after the fighters move.
+void TestGrabsTrackLines(void) { if (lines_proc) lines_proc(&lines_gobj); }
+// Run the lines' GX link; returns how many batches it started.
+int TestGrabsDrawLines(int pass) {
+    draws = 0;
+    if (lines_draw) lines_draw(&lines_gobj, pass);
+    return draws;
+}
+int TestGrabsDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
+void TestGrabsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
+int TestGrabsLines(int key) {
+    switch (key) {
+        case 0: return lines_priority;
+        case 1: return lines_link;
+        case 2: return lines_gx_priority;
+        case 3: return lines_proc == TrackLines && lines_draw == DrawLines;
+        case 4: return jump_lines.kind;
+        case 5: return jump_lines.hops[0] * 10000;
+        case 6: return jump_lines.hops[1] * 10000;
+        case 7: return jump_lines.frozen;
+        case 8: return jump_lines.held * 10000;
+        case 9: return JumpLines_DoubleJump(&jump_lines, &ft[HMN_FT]) * 10000;
+        case 10: return Options_Main[OPT_LINES].menu == &Menu_Lines;
+        case 11: return Menu_Lines.option_num;
+        case 12: return target_writes;
+        case 13: return lines_gobjs;
+        case 14: return JumpLines_Ready(&ft[HMN_FT]);
+    }
+    return -1;
+}
+// The Jump Lines submenu's rows: their value, kind and number of values, as TestGrabsRow.
+int TestGrabsLinesRow(int row, int key) {
+    EventOption *option = &Options_Lines[row];
+    switch (key) {
+        case 0: return option->val;
+        case 1: return option->disable;
+        case 2: return option->kind;
+        case 3: return option->value_num;
+        case 4: return option->val_prev;
+    }
+    return -1;
+}
+unsigned TestGrabsLinesRowName(int row) { return (unsigned)Options_Lines[row].name; }
+unsigned TestGrabsLinesRowChoice(int row, int i) { return (unsigned)Options_Lines[row].values[i]; }
+void TestGrabsLinesMenu(int row, int value) {
+    Options_Lines[row].val_prev = Options_Lines[row].val;
+    Options_Lines[row].val = value;
+    if (Options_Lines[row].OnChange) Options_Lines[row].OnChange(&event, value);
 }

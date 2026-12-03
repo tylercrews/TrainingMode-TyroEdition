@@ -6,6 +6,7 @@ inputs walk, run, dash and roll at full speed the way the game would take
 them, and turn back before the end of their floor. None of this is Dolphin.
 """
 import math
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -41,8 +42,8 @@ COUNTER_UNDER_TIMER = 4  # Counter Position's Under Timer.
 # Menu rows and saved preferences.
 (OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_MASH,
  OPT_DI, OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING, OPT_WALK, OPT_RUN, OPT_DASH,
- OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT) = range(25)
-OPT_COUNT = 25
+ OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION, OPT_LINES, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT) = range(26)
+OPT_COUNT = 26
 # CPU Movement came last, then CPU DI and Late Frames OSD, then the other DI rows, then
 # CPU Percent Min and Max (T11), which replaced CPU Percent: OLD_PERCENT is retired.
 (BEST, FREE_PRACTICE, SUCCESS, OLD_PERCENT, STANDING, PREF_WALK, PREF_RUN, PREF_DASH, PREF_DASH_FULL, PREF_DASH_HALF,
@@ -171,7 +172,8 @@ class GrabSettingsTests(unittest.TestCase):
                                  'Smash DI Direction', 'ASDI', 'Late Frames OSD', 'CPU Movement', 'Standing CPU',
                                  'Full Speed Walk', 'Full Speed Run', 'Traveling Dash Dance',
                                  'Full Dash Dance', 'Half Dash Dance', 'Rolling',
-                                 'Fighter Collision', 'Counter Position', 'Reset Event Settings', 'Exit'])
+                                 'Fighter Collision', 'Jump Lines', 'Counter Position', 'Reset Event Settings',
+                                 'Exit'])
 
     def test_timed_runs_grey_out_the_movement_rows_and_free_practice_opens_them(self):
         # The Free Practice row itself is never greyed out, and shows the saved mode.
@@ -2228,6 +2230,384 @@ class GrabNativeChaseTests(unittest.TestCase):
                         self.assertEqual(entered, ASID_DOWNATTACKU)
                     else:
                         self.assertIn(entered, self.getup_ways(getup, facing))
+
+
+# Jump Lines: Target Practice's Hop Peak Lines and Double Jump Height for any character.
+# Characters by internal kind (MexTK's FTKIND_*), and jump_tops.NAMES's.
+(KIND_MARIO, KIND_FOX, KIND_FALCON, KIND_DK, KIND_KIRBY, KIND_BOWSER, KIND_LINK, KIND_SHEIK, KIND_NESS, KIND_PEACH,
+ KIND_POPO, KIND_NANA, KIND_PIKACHU, KIND_SAMUS, KIND_YOSHI, KIND_PUFF, KIND_MEWTWO, KIND_LUIGI, KIND_MARTH, KIND_ZELDA,
+ KIND_YLINK, KIND_DOC, KIND_FALCO, KIND_PICHU, KIND_GAW, KIND_GANON, KIND_ROY) = range(27)
+LASER_NAMES = {KIND_FOX: 'Fox', KIND_FALCO: 'Falco'}
+# Target Practice's saved rows that Jump Lines share, and its line color defaults (Orange, Teal).
+TP_LINES, TP_DOUBLE_JUMP, TP_SH_COLOR, TP_FH_COLOR = 3, 5, 6, 7
+# Attack kinds, the move IDs Fighter_ChangeMotionState gives atk_kind (MexTK's ATKKIND_*).
+ATK_NONE, ATK_NAIR, ATK_SPECIALN, ATK_SPECIALS, ATK_SPECIALHI, ATK_SPECIALLW = 1, 13, 18, 19, 20, 21
+ASID_REBIRTHWAIT, ASID_JUMPF, ASID_JUMPAERIALF, ASID_JUMPAERIALB = 13, 25, 27, 28
+ASID_FALLSPECIAL, ASID_FALLSPECIALB, ASID_ATTACKAIRN, ASID_ESCAPEAIR = 35, 37, 65, 236
+ASID_CLIFFCATCH, ASID_CLIFFWAIT, ASID_CLIFFESCAPEQUICK = 252, 253, 259
+SPECIAL = 345  # Any of a character's own states, after the common 341.
+MULTI_JUMP_FIRST = 341  # Kirby's and Jigglypuff's JumpAerialF1, then F2 to F5 (Kirby's F1Met to F5Met after).
+OPTKIND_MENU, OPTKIND_STRING, OPTKIND_TOGGLE = 0, 1, 5
+MATCHGX_EFFECT = 7
+# Battlefield's floors in the probe, as the lines go over them: the main floor from blast zone to blast
+# zone (dark), the left platform to the middle (base), the top one across (light), the right one from the
+# middle (base).
+BLAST = (-224, 224)
+
+
+def jump_tops_measured():
+    import sys
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import jump_tops
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        return jump_tops.measure(iso)
+
+
+def laser_fighters():
+    import sys
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import laser_heights
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        return {kind: laser_heights.Fighter(iso, name) for kind, name in LASER_NAMES.items()}
+
+
+class LinesProbe(Probe):
+    """A Grabs-ercise probe with Target Practice's saved line rows and the GX FIFO recorded."""
+    def __init__(self, lines=0, double_jump=0, colors=(7, 10), kind=KIND_MARTH, attr=None, **kw):
+        super().__init__(**kw)
+        for index, value in ((TP_LINES, lines), (TP_DOUBLE_JUMP, double_jump), (TP_SH_COLOR, colors[0]),
+                             (TP_FH_COLOR, colors[1])):
+            self.m.call('TestGrabsTargetPref', index, value)
+        self.m.call('TestGrabsInit', BATTLEFIELD, FOX, 0)  # Again, so the event loads them.
+        self.you(kind, attr)
+        from unicorn import UC_HOOK_MEM_WRITE
+        self.m.cpu.mem_map(0xCC008000, 0x1000)
+        self.fifo = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
+                            self.fifo.append((size, value & 0xFFFFFFFF)), begin=0xCC008000, end=0xCC008003)
+
+    def you(self, kind, attr=None):
+        a = attr or {'jump_v': 0, 'hop_v': 0, 'air_jump_mult': 0, 'gravity': 0, 'terminal': 0}
+        self.m.call('TestGrabsYou', kind, *[round(a[k] * 10000) for k in
+                                            ('jump_v', 'hop_v', 'air_jump_mult', 'gravity', 'terminal')])
+
+    def air(self, air=1, used=1, max_jumps=2, state=ASID_FALL, atk=ATK_NONE, x=0, y=20):
+        self.m.call('TestGrabsYouAir', air, used, max_jumps, state, atk, round(x * 1000), round(y * 1000))
+
+    def track(self): self.m.call('TestGrabsTrackLines')
+    def lines(self, key): return signed(self.m.call('TestGrabsLines', key))
+    def height(self, key): return self.lines(key) / 10000
+    def lines_row(self, row, key=0): return self.m.call('TestGrabsLinesRow', row, key)
+    def lines_menu(self, row, value): self.m.call('TestGrabsLinesMenu', row, value)
+    def target_pref(self, index): return self.m.call('TestGrabsTargetPrefValue', index)
+
+    def draw(self, pass_=2):
+        """The batches the lines' GX link starts, (shape, count, width, no depth), and the
+        vertices, each (x, y, z, color)."""
+        self.fifo.clear()
+        count = self.m.call('TestGrabsDrawLines', pass_)
+        batches = [tuple(signed(self.m.call('TestGrabsDrawInfo', i, k)) for k in range(4)) for i in range(count)]
+        vertices = []
+        for at in range(0, len(self.fifo), 7):
+            sizes, values = zip(*self.fifo[at:at + 7])
+            assert sizes == (4, 4, 4, 1, 1, 1, 1), sizes
+            vertices.append((*struct.unpack('>3f', struct.pack('>3I', *values[:3])), tuple(values[3:])))
+        return batches, vertices
+
+
+class GrabJumpLineTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        build()
+        cls.tops, cls.multi = jump_tops_measured()
+        cls.lasers = laser_fighters()
+        import test_targets
+        cls.tt = test_targets
+
+    def laser_lines(self, kind):
+        """Fox's or Falco's hop lines and double jump line over TopN, by laser_heights."""
+        import laser_heights
+        f = self.lasers[kind]
+        a, c = f.attr, f.constants()
+        hops = [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')]
+        return hops, laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity']) + c['air']
+
+    def start(self, kind=KIND_MARTH, **kw):
+        attr = self.lasers[kind].attr if kind in self.lasers else None
+        p = LinesProbe(kind=kind, attr=attr, **kw)
+        p.air()
+        p.track()
+        return p
+
+    def test_jump_tops_table_is_the_isos(self):
+        # src/jump_lines.h's table, against scripts/jump_tops.py on melee.iso.
+        header = (ROOT / 'src/jump_lines.h').read_text()
+        rows = re.findall(r'\{([\d.]+)f, ([\d.]+)f, ([\d.]+)f\}, // (.+)', header.split('MultiJumpTops[2]', 1)[0])
+        self.assertEqual([name for *_, name in rows], self.jump_names())
+        for kind, (*values, name) in enumerate(rows):
+            for got, want in zip(map(float, values), self.tops[kind]):
+                self.assertAlmostEqual(got, want, delta=.0002, msg=name)
+        multi = re.findall(r'\{([\d.f, ]+)\}, // (Kirby|Jigglypuff)', header.split('MultiJumpTops[2]', 1)[1])
+        self.assertEqual([name for _, name in multi], ['Kirby', 'Jigglypuff'])
+        for (values, name), kind in zip(multi, (KIND_KIRBY, KIND_PUFF)):
+            got = [float(v.strip().rstrip('f')) for v in values.split(',')]
+            self.assertEqual(len(got), 5)
+            for g, w in zip(got, self.multi[kind]):
+                self.assertAlmostEqual(g, w, delta=.0002, msg=name)
+            self.assertAlmostEqual(self.tops[kind][2], self.multi[kind][0], delta=1e-9)  # The first is the double jump.
+        self.assertEqual(self.tops[KIND_NANA], self.tops[KIND_POPO])
+
+    def jump_names(self):
+        import jump_tops
+        return jump_tops.NAMES
+
+    def test_the_tops_are_above_each_jumps_rise(self):
+        # Sanity: each line is the jump's height plus a top between a small character's and a big one's.
+        for kind, (sh, fh, dj) in self.tops.items():
+            with self.subTest(fighter=self.jump_names()[kind]):
+                self.assertLess(sh, fh)
+                for line in (sh, fh, dj):
+                    self.assertGreater(line, 15)
+                    self.assertLess(line, 80)
+        for kind in (KIND_KIRBY, KIND_PUFF):
+            jumps = self.multi[kind]
+            self.assertEqual(jumps, sorted(jumps, reverse=True))  # Each jump in the air is lower.
+
+    def test_the_menu_row_opens_the_jump_lines_submenu(self):
+        p = LinesProbe()
+        self.assertEqual((p.row(OPT_LINES, 2), p.lines(10), p.lines(11)), (OPTKIND_MENU, 1, 4))
+        names = [p.string(p.m.call('TestGrabsLinesRowName', row)) for row in range(4)]
+        self.assertEqual(names, ['Hop Peak Lines', 'Short Hop Line Color', 'Full Hop Line Color', 'Double Jump Height'])
+        self.assertEqual([p.lines_row(row, 2) for row in range(4)],
+                         [OPTKIND_TOGGLE, OPTKIND_STRING, OPTKIND_STRING, OPTKIND_TOGGLE])
+        for row in (1, 2):
+            self.assertEqual(p.lines_row(row, 3), 15)
+            self.assertEqual([p.string(p.m.call('TestGrabsLinesRowChoice', row, i)) for i in range(15)],
+                             self.tt.LINE_NAMES)
+        # Neither timed runs nor Free Practice grey any out.
+        for free in (0, 1):
+            p = LinesProbe(prefs={FREE_PRACTICE: free})
+            self.assertEqual([p.lines_row(row, 1) for row in range(4)] + [p.row(OPT_LINES, 1)], [0] * 5)
+
+    def test_the_rows_are_target_practices_saved_rows(self):
+        p = LinesProbe(lines=1, double_jump=1, colors=(2, 13))
+        self.assertEqual([p.lines_row(row, k) for row in range(4) for k in (0, 4)], [1, 1, 2, 2, 13, 13, 1, 1])
+        for row, index, value in ((0, TP_LINES, 0), (1, TP_SH_COLOR, 4), (2, TP_FH_COLOR, 0), (3, TP_DOUBLE_JUMP, 0)):
+            p.lines_menu(row, value)
+            self.assertEqual(p.target_pref(index), value)
+        self.assertEqual((p.lines(12), p.info(4)), (4, 0))  # Each saved once, with no retry or restart.
+        # Reset Event Settings keeps them, as Target Practice's.
+        p = LinesProbe(lines=1, double_jump=1, colors=(2, 13))
+        p.select(OPT_DEFAULTS)
+        self.assertEqual([p.target_pref(i) for i in (TP_LINES, TP_DOUBLE_JUMP, TP_SH_COLOR, TP_FH_COLOR)], [1, 1, 2, 13])
+        self.assertEqual([p.lines_row(row) for row in range(4)], [1, 2, 13, 1])
+
+    def test_its_proc_runs_after_the_fighters_and_draws_with_the_effects(self):
+        p = LinesProbe()
+        self.assertEqual((p.lines(3), p.lines(0), p.lines(13)), (1, 15, 1))
+        self.assertEqual((p.lines(1), p.lines(2)), (MATCHGX_EFFECT, 255))  # As Target Practice's.
+
+    def test_each_characters_lines_are_the_top_of_the_character(self):
+        for kind in range(27):
+            if kind in self.lasers:
+                continue
+            with self.subTest(fighter=self.jump_names()[kind]):
+                p = self.start(kind)
+                self.assertEqual(p.lines(4), kind)
+                self.assertAlmostEqual(p.height(5), self.tops[kind][0], delta=.001)
+                self.assertAlmostEqual(p.height(6), self.tops[kind][1], delta=.001)
+                if kind not in (KIND_KIRBY, KIND_PUFF):
+                    self.assertAlmostEqual(p.height(9), self.tops[kind][2], delta=.001)
+
+    def test_fox_and_falco_get_their_laser_lines(self):
+        for kind in self.lasers:
+            with self.subTest(fighter=LASER_NAMES[kind]):
+                p = self.start(kind)
+                hops, dj = self.laser_lines(kind)
+                self.assertAlmostEqual(p.height(5), hops[0], delta=.001)
+                self.assertAlmostEqual(p.height(6), hops[1], delta=.001)
+                self.assertAlmostEqual(p.height(9), dj, delta=.001)
+        # By hand, as Target Practice's: Fox's double jump laser 40.204 + 9.5471, Falco's 41.778 + 9.3201.
+        self.assertAlmostEqual(self.start(KIND_FOX).height(9), 49.751, delta=.001)
+        self.assertAlmostEqual(self.start(KIND_FALCO).height(9), 51.098, delta=.001)
+
+    def test_kirby_and_jigglypuff_each_jump_in_the_air_has_its_own_line(self):
+        for kind in (KIND_KIRBY, KIND_PUFF):
+            for used in range(6):
+                with self.subTest(fighter=self.jump_names()[kind], used=used):
+                    p = self.start(kind)
+                    p.air(used=used, max_jumps=6)
+                    # The first in the air comes with one jump used, or none off a ledge.
+                    self.assertAlmostEqual(p.height(9), self.multi[kind][max(used, 1) - 1], delta=.001)
+
+    def test_the_hop_lines_go_over_each_floor_in_their_colors(self):
+        for kind in (KIND_MARTH, KIND_FOX):
+            with self.subTest(kind=kind):
+                p = self.start(kind, lines=1, colors=(2, 13))
+                hops = [p.height(5), p.height(6)]
+                batches, vertices = p.draw()
+                self.assertEqual(batches, [(self.tt.GX_LINES, 16, 12, 1)])
+                floors = [(BLAST[0], BLAST[1], 0, self.tt.DARK), (BLAST[0], 0, 27.2, self.tt.BASE),
+                          (BLAST[0], BLAST[1], 54.4, self.tt.LIGHT), (0, BLAST[1], 27.2, self.tt.BASE)]
+                want = []
+                for left, right, y, shade in floors:
+                    for hop, color in zip(hops, (2, 13)):
+                        rgba = self.tt.line_color(color, shade)
+                        want += [(left, y + hop, rgba), (right, y + hop, rgba)]
+                self.assertEqual(len(vertices), len(want))
+                for (x, y, z, rgba), (wx, wy, wrgba) in zip(vertices, want):
+                    self.assertAlmostEqual(x, wx, delta=.002)
+                    self.assertAlmostEqual(y, wy, delta=.002)
+                    self.assertEqual((z, rgba), (0, wrgba))
+        # A color out of range draws the default, Orange or Teal.
+        p = self.start(lines=1, colors=(15, 99))
+        _, vertices = p.draw()
+        self.assertEqual((vertices[0][3], vertices[2][3]),
+                         (self.tt.line_color(self.tt.ORANGE, self.tt.DARK), self.tt.line_color(self.tt.TEAL, self.tt.DARK)))
+
+    def test_the_rows_draw_at_once_and_only_what_they_say(self):
+        p = self.start()
+        self.assertEqual(p.draw(), ([], []))
+        p.lines_menu(0, 1)
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 16, 12, 1)])
+        p.lines_menu(3, 1)
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 16, 12, 1), (self.tt.GX_LINES, 2, 12, 1)])  # Hops, then this.
+        p.lines_menu(0, 0)
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 2, 12, 1)])
+        # Behind the paused menu too, but on no other pass.
+        p.m.call('TestGrabsPause', 1)
+        self.assertEqual(len(p.draw()[0]), 1)
+        p.m.call('TestGrabsPause', 0)
+        for pass_ in (0, 1, 3):
+            self.assertEqual(p.draw(pass_), ([], []))
+
+    def test_nothing_before_your_first_frame(self):
+        p = LinesProbe(lines=1, double_jump=1)
+        p.air()
+        self.assertEqual(p.draw(), ([], []))  # Your heights aren't known yet.
+        p.track()
+        self.assertEqual(len(p.draw()[0]), 2)
+
+    def test_the_double_jump_line_spans_the_stage_from_where_you_are(self):
+        for kind in (KIND_MARTH, KIND_YOSHI, KIND_FALCO):
+            with self.subTest(kind=kind):
+                p = self.start(kind, double_jump=1)
+                p.m.call('TestGrabsBlast', -230500, 198250)
+                p.air(x=150, y=33.5)
+                batches, vertices = p.draw()
+                self.assertEqual(batches, [(self.tt.GX_LINES, 2, 12, 1)])
+                y = 33.5 + p.height(9)
+                self.assertEqual(len(vertices), 2)
+                for (x, vy, z, rgba), wx in zip(vertices, (-230.5, 198.25)):
+                    self.assertAlmostEqual(x, wx, delta=.002)
+                    self.assertAlmostEqual(vy, y, delta=.002)
+                    self.assertEqual((z, rgba), (0, self.tt.DJ_RED))
+
+    def ready(self, kind, **air):
+        p = self.start(kind)
+        p.air(**air)
+        return p.lines(14)
+
+    def test_the_double_jump_line_shows_only_while_the_jump_can_come(self):
+        for kind in (KIND_MARTH, KIND_FOX, KIND_PEACH):
+            with self.subTest(kind=kind):
+                for state, atk in ((ASID_JUMPF, ATK_NONE), (ASID_FALL, ATK_NONE), (ASID_ATTACKAIRN, ATK_NAIR),
+                                   (SPECIAL, ATK_SPECIALN), (SPECIAL, ATK_SPECIALLW)):
+                    self.assertEqual(self.ready(kind, state=state, atk=atk), 1, (state, atk))
+                self.assertEqual(self.ready(kind, used=0), 1)  # Off the edge with both jumps.
+                for air in ({'air': 0}, {'used': 2}, {'used': 3}):
+                    self.assertEqual(self.ready(kind, **air), 0, air)
+                for state in (ASID_DEADDOWN, ASID_REBIRTHWAIT, ASID_FALLSPECIAL, ASID_FALLSPECIALB, ASID_ESCAPEAIR,
+                              ASID_CLIFFCATCH, ASID_CLIFFWAIT, ASID_CLIFFESCAPEQUICK):
+                    self.assertEqual(self.ready(kind, state=state), 0, state)
+                for state in (ASID_REBIRTHWAIT + 1, ASID_FALLSPECIAL - 1, ASID_FALLSPECIALB + 1):
+                    self.assertEqual(self.ready(kind, state=state), 1, state)
+
+    def test_up_b_takes_it_away_but_yoshis_and_jigglypuffs(self):
+        for kind in range(27):
+            with self.subTest(fighter=self.jump_names()[kind]):
+                keeps = kind in (KIND_YOSHI, KIND_PUFF)
+                self.assertEqual(self.ready(kind, state=SPECIAL, atk=ATK_SPECIALHI, max_jumps=6), keeps)
+
+    def test_a_side_b_that_ends_helpless_takes_it_away(self):
+        # Those that enter FallSpecial in the air (ftCo_80096900).
+        helpless = {KIND_FOX, KIND_FALCO, KIND_FALCON, KIND_GANON, KIND_POPO, KIND_NANA, KIND_YOSHI, KIND_ZELDA}
+        for kind in range(27):
+            with self.subTest(fighter=self.jump_names()[kind]):
+                self.assertEqual(self.ready(kind, state=SPECIAL, atk=ATK_SPECIALS, max_jumps=6), kind not in helpless)
+
+    def test_the_line_holds_at_the_jumps_peak_until_landing(self):
+        for kind in (KIND_MARTH, KIND_NESS, KIND_FALCO):
+            for jump in (ASID_JUMPAERIALF, ASID_JUMPAERIALB):
+                with self.subTest(kind=kind, jump=jump):
+                    p = self.start(kind, double_jump=1)
+                    p.air(x=4, y=23.5); p.track()
+                    held = 23.5 + p.height(9)
+                    self.assertEqual(p.lines(7), 0)
+                    p.air(used=2, state=jump, x=4.5, y=27.9); p.track()  # The jump's first frame.
+                    self.assertEqual((p.lines(7), round(p.height(8), 3)), (1, round(held, 3)))
+                    for x, y, state, atk in ((11, 50, jump, ATK_NONE), (8, 40, ASID_ATTACKAIRN, ATK_NAIR),
+                                             (6, 5, ASID_FALLSPECIAL, ATK_NONE)):
+                        p.air(used=2, state=state, atk=atk, x=x, y=y); p.track()
+                        _, vertices = p.draw()
+                        self.assertAlmostEqual(vertices[0][1], held, delta=.002)
+                    # Paused, the proc does nothing: a landing isn't seen until the match goes on.
+                    p.m.call('TestGrabsPause', 1)
+                    p.air(air=0, used=0); p.track()
+                    self.assertEqual(p.lines(7), 1)
+                    p.m.call('TestGrabsPause', 0)
+                    p.track()
+                    self.assertEqual((p.lines(7), p.draw()), (0, ([], [])))
+
+    def test_the_ledge_or_a_ko_ends_it_and_up_b_holds_nothing(self):
+        for end in (ASID_CLIFFCATCH, ASID_CLIFFWAIT, ASID_DEADDOWN, ASID_REBIRTHWAIT):
+            with self.subTest(end=end):
+                p = self.start(double_jump=1)
+                p.air(used=2, state=ASID_JUMPAERIALF); p.track()
+                self.assertEqual(p.lines(7), 1)
+                p.air(used=2, state=end); p.track()
+                self.assertEqual(p.lines(7), 0)
+        p = self.start(double_jump=1)
+        for state, atk in ((SPECIAL, ATK_SPECIALHI), (ASID_FALLSPECIAL, ATK_NONE), (ASID_JUMPAERIALF, ATK_NONE)):
+            p.air(used=2, state=state, atk=atk); p.track()
+            self.assertEqual((p.lines(7), p.draw()), (0, ([], [])))
+
+    def test_kirby_and_jigglypuff_show_the_next_jump_until_the_last(self):
+        for kind, states in ((KIND_KIRBY, (0, 5)), (KIND_PUFF, (0,))):
+            for offset in states:
+                with self.subTest(kind=kind, offset=offset):
+                    p = self.start(kind, double_jump=1)
+                    p.air(used=1, max_jumps=6, y=10); p.track()
+                    for used in range(2, 6):  # Each jump but the last leaves one to come: the line goes live.
+                        p.air(used=used, max_jumps=6, state=MULTI_JUMP_FIRST + offset + used - 2, y=10 * used)
+                        p.track()
+                        self.assertEqual(p.lines(7), 0)
+                        _, vertices = p.draw()
+                        self.assertAlmostEqual(vertices[0][1], 10 * used + self.multi[kind][used - 1], delta=.002)
+                    # The last one holds the line where it showed the frame before.
+                    held = 50 + self.multi[kind][4]
+                    p.air(used=6, max_jumps=6, state=MULTI_JUMP_FIRST + offset + 4, y=55); p.track()
+                    self.assertEqual((p.lines(7), round(p.height(8), 3)), (1, round(held, 3)))
+        # Someone else's state 341 isn't a jump.
+        p = self.start(KIND_MARTH, double_jump=1)
+        p.air(used=2, state=MULTI_JUMP_FIRST); p.track()
+        self.assertEqual(p.lines(7), 0)
+
+    def test_zelda_and_sheik_swap_lines_in_the_match(self):
+        p = self.start(KIND_ZELDA)
+        self.assertAlmostEqual(p.height(5), self.tops[KIND_ZELDA][0], delta=.001)
+        p.you(KIND_SHEIK)
+        p.track()
+        self.assertEqual(p.lines(4), KIND_SHEIK)
+        self.assertAlmostEqual(p.height(5), self.tops[KIND_SHEIK][0], delta=.001)
+        self.assertAlmostEqual(p.height(9), self.tops[KIND_SHEIK][2], delta=.001)
+
+    def test_a_retry_starts_over(self):
+        p = self.start(KIND_SHEIK, double_jump=1)
+        p.air(used=2, state=ASID_JUMPAERIALF); p.track()
+        self.assertEqual(p.lines(7), 1)
+        p.m.call('TestGrabsInit', BATTLEFIELD, FOX, 0)
+        self.assertEqual((p.lines(4), p.lines(7), p.draw()), (-1, 0, ([], [])))
 
 
 if __name__ == '__main__':
