@@ -767,6 +767,65 @@ class UpBLineTests(unittest.TestCase):
             self.m.call('TestUpBChangeKnockback', amount)
             self.assertEqual(self.m.call('TestUpBKnockbackAngleDisabled'), disabled)
 
+    # Start: Midair. Fox's gravity and terminal velocity are 0.23 and 2.8, and
+    # 100 knockback tumbles: its 40 frames of hitstun reach the game's 32.
+    DAMAGE_FALL, MIDAIR = 38, 1
+
+    def midair(self, amount=KB_100, angle=DOWN, fall=(230, 2800)):
+        """A reset onto the left ledge with Start: Midair."""
+        self.m.call('TestUpBAimed', FTKIND_FOX)
+        self.m.call('TestUpBFallSpeed', *fall)
+        self.m.call('TestUpBKnockbackRows', amount, angle)
+        self.m.call('TestUpBStartRow', self.MIDAIR)
+        self.reset()
+
+    def signed(self, key):
+        value = self.m.call('TestUpBInfo', key)
+        return value - (1 << 32) if value >> 31 else value
+
+    def test_midair_starts_tumbling_where_the_platform_would_be_with_the_knockback_on(self):
+        self.midair()
+        self.assertEqual(self.m.call('TestUpBInfo', 4), 0)  # No platform.
+        self.assertEqual(self.signed(15), self.DAMAGE_FALL)
+        # Fox's platform spot, facing the stage, a double jump left, and falling as
+        # fast as 40 frames of hitstun leave him: terminal velocity.
+        self.assertEqual((self.signed(10), self.signed(11), self.signed(12)), (-1730, 70, 1))
+        self.assertEqual((self.signed(17), self.signed(16)), (1, -2800))
+        x, y = self.kb()
+        self.assertEqual(x, 0)
+        self.assertAlmostEqual(y / 1000, -1.011, 2)
+        # The next attempt starts the same way.
+        self.m.call('TestUpBKnockback', 0, 0)
+        self.step(5)
+        self.reset()
+        self.assertAlmostEqual(self.kb()[1] / 1000, -1.011, 2)
+        self.assertEqual(self.signed(15), self.DAMAGE_FALL)
+
+    def test_hits_too_light_to_tumble_start_falling_as_fast_as_their_hitstun_leaves_you(self):
+        # Gravity 0.05 up to 1.3: 50 knockback's 20 frames reach 1, 75's 30 the 1.3.
+        for amount, state, speed in (1, self.FALL, -1000), (2, self.FALL, -1300), (self.KB_100, self.DAMAGE_FALL, -1300):
+            with self.subTest(amount=amount):
+                self.midair(amount, fall=(50, 1300))
+                self.assertEqual((self.signed(15), self.signed(16)), (state, speed))
+        # Knockback off: just falling, from a standstill.
+        self.midair(0)
+        self.assertEqual((self.signed(15), self.signed(16), self.kb()), (self.FALL, 0, (0, 0)))
+
+    def test_starting_midair_the_ring_has_already_moved(self):
+        ring = self.on_platform()
+        self.midair()
+        # The X is from Fox's standing ECB, 2 to the probe's 0: 1 farther out.
+        self.assert_moved([(x - 1, y) for x, y in ring], 0, self.carry(1.011))
+
+    def test_starting_midair_the_targets_come_from_the_standing_ecb_and_stay_put(self):
+        self.m.call('TestUpBBox', 110, 130, 90)
+        self.on_platform()
+        self.assertEqual((self.signed(18), self.signed(19)), (-905, -130))  # The live ECB's 0: half of 11.
+        self.midair()
+        self.assertEqual((self.signed(18), self.signed(19)), (-915, -130))  # Fox's 2 and 11, halved.
+        self.step(10)
+        self.assertEqual(self.signed(18), -915)
+
     def landing(self, kind):
         """What the Gecko generator's Landing Line draws for the fixture."""
         slug, distance = self.FIXTURES[kind]
