@@ -11,24 +11,19 @@
     # Depth testing is off (HSD_StateSetZMode keeps HSD's state cache in sync).
     # Visual only: it never writes game state, so it cannot desync.
     #
-    # A Knockback Ring code also sets KNOCKBACK, UPB_FIRST and UPB_LAST (the
-    # up-B's action states). Instead of drawing once while its character is in
-    # the match, it draws once for each fighter of FIGHTER_KIND with knockback
-    # left: the regular code's ring in gray, right over it, then the ring again
-    # in its colors, moved back against how far that knockback will still
-    # carry them if they up-B as soon as they can (Carry below,
-    # UpB_KnockbackAtUpB and UpB_DrawRings in src/upb_guides.h). A shape whose
-    # `moved` byte is set is the moved one. Its GX link priority is 1, after
-    # the regular codes' 0, so its gray lands on top of their ring.
-    #
-    # The All Characters and All-in-One codes set COMBINED. Their character_data
-    # is a list of characters, each its kind and then its shapes, ending in -1,
-    # then a list of Knockback Ring entries, each a kind, its up-B's first and
-    # last action states, the guide to draw instead while any of that kind has
-    # knockback left (the ring's lower half grayed, with no gap fill there), and
-    # that half to draw moved, ending in -1. Each frame they work out every
-    # fighter's knockback ring, draw the guide of every character in the match
-    # (or its grayed one), then each knockback ring.
+    # The All-in-One codes set COMBINED. Their character_data is a list of
+    # characters, each its kind and then its shapes, ending in -1, then a list
+    # of knockback ring entries, each a kind, its up-B's first and last action
+    # states, the guide to draw instead while any of that kind has knockback
+    # left (the ring grayed out to a faint line, with no gap fill), and the ring
+    # to draw moved, ending in -1. Each frame they work out every fighter's
+    # knockback ring: how far the knockback left will still carry them if they
+    # up-B as soon as they can (Carry below, UpB_KnockbackAtUpB and
+    # UpB_DrawRings in src/upb_guides.h). They draw the guide of every
+    # character in the match (or its grayed one), then each knockback ring,
+    # whose shapes have their `moved` byte set: moved back against the carry,
+    # and each point drawn clear where the stage is in the way of it (Blocked,
+    # CarryBlocked in src/upb_guides.h).
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -56,6 +51,7 @@
     .set GXSetVtxDesc, 0x8033BF00
     .set HSD_StateSetCullMode, 0x80361AD8
     .set GXBegin, 0x8033D0DC
+    .set GrColl_RaycastMultiple, 0x80051EC8  # mpCheckMultiple: a line against the stage's lines
 
     .set GX_LINES, 0xA8
     .set GX_LINESTRIP, 0xB0
@@ -63,7 +59,7 @@
     .set GX_QUADS, 0x80
 
     # character_data: shape records, each followed by its points, then a zero word.
-    # moved: a Knockback Ring code's shapes that move with the carry.
+    # moved: a knockback ring's shapes, which move with the carry.
     .macro shape kind, width, count, color, moved=0
     .byte \kind, \width, \count, \moved   # GX shape, line width / point size, points
     .long \color
@@ -73,7 +69,7 @@
     .float \x, \y
     .endm
 
-    # The All Characters code's lists (COMBINED).
+    # The All-in-One codes' lists (COMBINED).
     .macro character kind
     .long \kind
     .endm
@@ -127,9 +123,6 @@
     .ifdef COMBINED
     .set CARRY, 1
     .endif
-    .ifdef KNOCKBACK
-    .set CARRY, 1
-    .endif
 
     .ifdef CARRY
     .set D_ONE, D_RIGHT              # 1.0
@@ -149,8 +142,7 @@
     .set FRAME, 0xB0
 
 ###############################################################
-## GX callback: void Draw(GOBJ *, int pass), the combined codes:
-## All Characters and the All-in-One codes
+## GX callback: void Draw(GOBJ *, int pass), the All-in-One codes
 ###############################################################
 Draw:
     cmpwi r4, 2
@@ -268,7 +260,7 @@ NextKnockbackPort:
     stw r29, KNOCKED(r1)
 
     # Each character in the match: its guide, or with knockback left, its
-    # entry's guide with the ring's lower half grayed.
+    # entry's guide with the ring grayed.
     addi r25, r31, D_SHAPES          # r25 = this character
 Character:
     lwz r3, 0x0(r25)                 # kind, or -1 after the last
@@ -299,7 +291,7 @@ SkipCharacter:
     mr r25, r28
     b Character
 
-    # Each port with knockback left: the ring's lower half, moved.
+    # Each port with knockback left: the ring, moved.
 Knocked:
     li r30, 0
     addi r25, r1, PORTS
@@ -361,13 +353,19 @@ FindNone:
 
 ########################################################
 ## DrawShapes(r28 shapes, r24 Draw's frame): the shapes at both
-## ledges, the moved ones moved by Draw's OFFSET. Returns r28 past
-## their zero word. Uses r23 and r27-r29.
+## ledges, the moved ones moved by Draw's OFFSET, each of their points
+## clear where the stage is in the way (Blocked). Returns r28 past their
+## zero word. Uses r23 and r27-r29.
 ########################################################
+    .set SH_COLOR, 0x8               # DrawShapes' frame: this shape's color,
+    .set SH_MOVED, 0xC               # whether it's moved,
+    .set SH_POINT, 0x10              # this point (x, y),
+    .set SH_LEDGE, 0x18              # and the ledge (x, y), moved or not, and outward
+    .set SH_FRAME, 0x28
 DrawShapes:
     mflr r0
     stw r0, 0x4(r1)
-    stwu r1, -0x10(r1)
+    stwu r1, -SH_FRAME(r1)
     mr r23, r28                      # the shapes, again for each ledge
     addi r29, r24, LEDGES            # r29 = this ledge
 ShapesLedge:
@@ -381,9 +379,10 @@ ShapesShape:
     lbz r5, 0x1(r28)
     bl Begin
     lwz r4, 0x4(r28)                 # color
+    stw r4, SH_COLOR(r1)
     lbz r6, 0x3(r28)                 # moved
+    stw r6, SH_MOVED(r1)
     addi r28, r28, 8
-    lfs f0, D_ZERO(r31)
     lfs f3, 0x0(r29)
     lfs f4, 0x4(r29)
     cmpwi r6, 0
@@ -393,12 +392,33 @@ ShapesShape:
     lfs f6, OFFSET + 4(r24)
     fadds f4, f4, f6
 ShapesUnmoved:
+    stfs f3, SH_LEDGE(r1)
+    stfs f4, SH_LEDGE + 4(r1)
     lfs f5, LEDGE_OUT(r29)
+    stfs f5, SH_LEDGE + 8(r1)
 ShapesPoint:
+    lfs f3, SH_LEDGE(r1)
+    lfs f4, SH_LEDGE + 4(r1)
+    lfs f5, SH_LEDGE + 8(r1)
     lfs f1, 0x0(r28)
     lfs f2, 0x4(r28)
     fmadds f1, f1, f5, f3            # x + out * outward
     fadds f2, f2, f4                 # y + up
+    lwz r4, SH_COLOR(r1)
+    lwz r6, SH_MOVED(r1)
+    cmpwi r6, 0
+    beq ShapesWrite
+    stfs f1, SH_POINT(r1)
+    stfs f2, SH_POINT + 4(r1)
+    bl Blocked
+    lfs f1, SH_POINT(r1)
+    lfs f2, SH_POINT + 4(r1)
+    lwz r4, SH_COLOR(r1)
+    cmpwi r3, 0
+    beq ShapesWrite
+    li r4, 0                         # the stage is in the way: clear
+ShapesWrite:
+    lfs f0, D_ZERO(r31)
     stfs f1, 0(r26)
     stfs f2, 0(r26)
     stfs f0, 0(r26)
@@ -413,8 +433,57 @@ ShapesNextLedge:
     cmpw r29, r3
     blt ShapesLedge
     addi r28, r28, 4                 # past the zero word
-    lwz r0, 0x14(r1)
-    addi r1, r1, 0x10
+    lwz r0, SH_FRAME + 4(r1)
+    addi r1, r1, SH_FRAME
+    mtlr r0
+    blr
+
+########################################################
+## Blocked(f1, f2 a knockback ring's point, r24 Draw's frame): r3 = 1
+## when up-B from there runs into the stage before the travel starts, as
+## CarryBlocked in src/upb_guides.h: the line the knockback carries them
+## along, from the point back onto the regular ring (Draw's OFFSET back),
+## hits a floor, ceiling or wall going that way, or a ceiling or wall
+## coming back (the point is inside the stage). Calls the game, so it
+## leaves the volatile registers as the game does.
+########################################################
+Blocked:
+    mflr r0
+    stw r0, 0x4(r1)
+    stwu r1, -0x20(r1)
+    lfs f5, OFFSET(r24)
+    lfs f6, OFFSET + 4(r24)
+    fsubs f3, f1, f5                 # where the carry takes them
+    fsubs f4, f2, f6
+    stfs f1, 0x8(r1)
+    stfs f2, 0xC(r1)
+    stfs f3, 0x10(r1)
+    stfs f4, 0x14(r1)
+    li r3, 0                         # no line, where or normal back
+    li r4, 0
+    li r5, 0
+    li r6, 0
+    li r7, 0xF                       # floors, ceilings and walls
+    li r8, -1                        # every line group
+    li r9, -1
+    branchl r12, GrColl_RaycastMultiple
+    cmpwi r3, 0
+    bne BlockedExit
+    lfs f1, 0x10(r1)                 # coming back
+    lfs f2, 0x14(r1)
+    lfs f3, 0x8(r1)
+    lfs f4, 0xC(r1)
+    li r3, 0
+    li r4, 0
+    li r5, 0
+    li r6, 0
+    li r7, 0xE                       # ceilings and walls
+    li r8, -1
+    li r9, -1
+    branchl r12, GrColl_RaycastMultiple
+BlockedExit:
+    lwz r0, 0x24(r1)
+    addi r1, r1, 0x20
     mtlr r0
     blr
 
@@ -433,129 +502,6 @@ SkipShapes:
 SkipDone:
     addi r28, r28, 4
     blr
-
-    .else
-    .ifdef KNOCKBACK
-
-#########################################
-## GX callback: void Draw(GOBJ *, int pass)
-#########################################
-Draw:
-    cmpwi r4, 2
-    bnelr
-    mflr r0
-    stw r0, 0x4(r1)
-    stwu r1, -0x60(r1)
-    stmw r25, 0x44(r1)
-
-    bl DataTable
-    mflr r31
-    lis r26, 0xCC00
-    ori r26, r26, 0x8000             # GX FIFO
-    li r25, 0                        # r25 = this stage's entry, once a ring needs it
-
-    # Each fighter of this kind with knockback left gets its own ring.
-    li r30, 0
-Fighter:
-    mr r3, r30
-    branchl r12, Player_GetEntity
-    cmpwi r3, 0
-    beq NextFighter
-    lwz r3, 0x2C(r3)                 # FighterData
-    cmpwi r3, 0
-    beq NextFighter
-    lwz r4, 0x4(r3)                  # kind
-    lwz r5, D_KIND(r31)
-    cmpw r4, r5
-    bne NextFighter
-    li r10, UPB_FIRST
-    li r11, UPB_LAST
-    bl Carry
-    cmpwi r3, 0
-    beq NextFighter
-
-    cmpwi r25, 0
-    bne Ledges
-    branchl r12, Stage_GetExternalID
-    addi r25, r31, D_STAGES
-    li r4, STAGE_COUNT
-FindStage:
-    lbz r5, 0x0(r25)
-    cmpw r5, r3
-    beq FoundStage
-    addi r25, r25, 4
-    subic. r4, r4, 1
-    bgt FindStage
-    b DrawExit
-FoundStage:
-    lbz r3, 0x1(r25)
-    addi r4, r1, LEDGES
-    branchl r12, Stage_GetLeftOfLineCoordinates
-    lbz r3, 0x2(r25)
-    addi r4, r1, LEDGES + LEDGE_SIZE
-    branchl r12, Stage_GetRightOfLineCoordinates
-    lfs f0, D_LEFT(r31)
-    stfs f0, LEDGES + LEDGE_OUT(r1)
-    lfs f0, D_RIGHT(r31)
-    stfs f0, LEDGES + LEDGE_SIZE + LEDGE_OUT(r1)
-
-Ledges:
-    addi r29, r1, LEDGES             # r29 = this ledge
-Ledge:
-    addi r28, r31, D_SHAPES          # r28 = this shape
-Shape:
-    lbz r3, 0x0(r28)
-    cmpwi r3, 0
-    beq NextLedge
-    lbz r27, 0x2(r28)                # r27 = points left
-    mr r4, r27
-    lbz r5, 0x1(r28)
-    bl Begin
-    lwz r4, 0x4(r28)                 # color
-    lbz r6, 0x3(r28)                 # moved
-    addi r28, r28, 8
-    lfs f0, D_ZERO(r31)
-    lfs f3, 0x0(r29)
-    lfs f4, 0x4(r29)
-    cmpwi r6, 0
-    beq Unmoved                      # the gray ring, where the regular code's is
-    lfs f6, OFFSET(r1)
-    fadds f3, f3, f6                 # the ledge, moved back against the carry
-    lfs f6, OFFSET + 4(r1)
-    fadds f4, f4, f6
-Unmoved:
-    lfs f5, LEDGE_OUT(r29)
-Point:
-    lfs f1, 0x0(r28)
-    lfs f2, 0x4(r28)
-    fmadds f1, f1, f5, f3            # x + out * outward
-    fadds f2, f2, f4                 # y + up
-    stfs f1, 0(r26)
-    stfs f2, 0(r26)
-    stfs f0, 0(r26)
-    stw r4, 0(r26)
-    addi r28, r28, 8
-    subic. r27, r27, 1
-    bgt Point
-    b Shape
-NextLedge:
-    addi r29, r29, LEDGE_SIZE
-    addi r3, r1, LEDGES + 2 * LEDGE_SIZE
-    cmpw r29, r3
-    blt Ledge
-
-NextFighter:
-    addi r30, r30, 1
-    cmpwi r30, PLAYER_COUNT
-    blt Fighter
-
-DrawExit:
-    lmw r25, 0x44(r1)
-    lwz r0, 0x64(r1)
-    addi r1, r1, 0x60
-    mtlr r0
-    blr
-
 
     .else
 
@@ -664,13 +610,12 @@ DrawExit:
     mtlr r0
     blr
     .endif
-    .endif
 
     .ifdef CARRY
 ####################################################################
 ## Carry(r3 FighterData, r10 and r11 the up-B's first and last action
 ## states): r3 = 1, with Draw's OFFSET the ring's move,
-## when the knockback left will still carry them 1 or more if they
+## when the knockback left will still carry them at all if they
 ## up-B as soon as they can; else r3 = 0. Leaf: r3-r9, f0-f12.
 ## As UpB_KnockbackAtUpB and UpB_KnockbackRingCarry in src/upb_guides.h:
 ## - none on the ground, or once the up-B has started;
@@ -774,8 +719,8 @@ SumFrame:
     fadds f11, f11, f5
     bdnz SumFrame
 Summed:
-    fcmpu cr0, f11, f4               # under 1 (KNOCKBACK_RING_MIN): none
-    blt NoRing
+    fcmpu cr0, f11, f0               # none at all: no ring
+    ble NoRing
     fdivs f12, f11, f12
     fneg f12, f12                    # back against it
     fmuls f1, f1, f12
@@ -877,11 +822,7 @@ DataTable:
 GetDraw:
     mflr r4                          # Draw
     li r5, 5                         # GX link 5: world overlays
-    .ifdef KNOCKBACK
-    li r6, 1                         # after the regular codes, to gray their ring out
-    .else
     li r6, 0
-    .endif
     branchl r12, GObj_AddGXLink      # r3 still holds the new GObj
 
 StartExit:

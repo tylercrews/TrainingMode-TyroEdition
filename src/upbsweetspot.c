@@ -393,8 +393,8 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeKnockback,
         .desc = {"Leave the platform, or start midair, with this much",
                  "knockback left, as hitstun ends. It carries Fox and",
-                 "Falco on through the up-B: their ring's lower half",
-                 "moves (100: 9 units, 200: 37); the old one is gray."},
+                 "Falco on through the up-B, so their ring moves (100:",
+                 "9 units, 200: 37); a faint line shows the old one."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -794,9 +794,9 @@ static const s8 B0XX_Mod[][2] = {
 
 /* Where up-B with the stick at (x, y) 80ths, toward the stage and up, has to
  * start to end at the X, or coming down, at the snap, by the move's own rule
- * (as AimFromStick has it). False if that's outside the ring's sweep. */
+ * (as AimFromStick has it). False if that's outside the ring's span. */
 static bool B0XXSpot(FighterData *ft, const Stick *stick, Vec2 target, Vec2 snap, float x, float y,
-                     float sweep, Vec2 *spot) {
+                     const RingSpan *ring, Vec2 *spot) {
     if (fabs(x) < stick->least_x)
         x = 0;
     if (fabs(y) < stick->least_y)
@@ -811,7 +811,7 @@ static bool B0XXSpot(FighterData *ft, const Stick *stick, Vec2 target, Vec2 snap
     }
     float out = x / length, up = -y / length; // From center back to the start.
     float angle = atan2(up, out) / M_1DEGREE;
-    if (angle > 90.5f || angle < 89.5f - sweep)
+    if (angle > ring->top + 0.5f || angle < ring->bottom - 0.5f)
         return false;
     float distance = AimedDistance(ft, tilt);
     Vec2 center = up > 0 ? snap : target;
@@ -832,7 +832,7 @@ static bool IsDrawn(Vec2 spot, const Vec2 *spots, int count) {
  * start: white with no modifier, blue with Mod X or Mod Y and B, and dim
  * without B where that's somewhere else (the teleports and Quick Attack go
  * less far). Spots that close together are one dot. */
-static void DrawB0XXGuide(FighterData *ft, Vec2 target, Vec2 snap, float sweep, bool on_top) {
+static void DrawB0XXGuide(FighterData *ft, Vec2 target, Vec2 snap, const RingSpan *ring, bool on_top) {
     static const struct { const s8 (*sticks)[2]; int count; } sets[] = {
         { B0XX_Plain, countof(B0XX_Plain) },
         { B0XX_ModB, countof(B0XX_ModB) },
@@ -849,7 +849,7 @@ static void DrawB0XXGuide(FighterData *ft, Vec2 target, Vec2 snap, float sweep, 
                 for (int sy = 1; sy >= -1; sy -= 2) {
                     Vec2 spot;
                     float x = sx * sets[set].sticks[i][0], y = sy * sets[set].sticks[i][1];
-                    if (!B0XXSpot(ft, &stick, target, snap, x, y, sweep, &spot) || IsDrawn(spot, spots, count))
+                    if (!B0XXSpot(ft, &stick, target, snap, x, y, ring, &spot) || IsDrawn(spot, spots, count))
                         continue;
                     spots[count] = spot;
                     kinds[count++] = set;
@@ -956,8 +956,9 @@ static void DrawLandingLine(FighterData *ft) {
     if (!ecb || !Options_Main[OPT_LANDING].val)
         return;
     Stick stick = GetStick();
+    RingSpan quarter = { 0, -90 }; // Up toward the stage, from below to level.
     float from, to;
-    if (Quarter(&stick, 0, -90, &from, &to))
+    if (Quarter(&stick, 0, &quarter, &from, &to))
         DrawLandingArc(ft, ecb, from, to);
     DrawLandingArc(ft, ecb, STRAIGHT_ARC, -STRAIGHT_ARC);
     Vec2 ledge = ledge_positions[side_idx];
@@ -985,11 +986,11 @@ static void DrawAimedGuide(FighterData *ft) {
     // Fox and Falco can recover from under the stage, so their marks carry on
     // under it, drawn over the stage. The rest get the offstage half.
     bool spacie = IsSpacie(ft);
-    float sweep = UpB_Sweep(ft);
+    RingSpan ring = UpB_Span(ft);
     Vec2 target = attempt.target, snap = attempt.snap;
     DrawLandingLine(ft);
     if (Options_Main[OPT_B0XX].val) {
-        DrawB0XXGuide(ft, target, snap, sweep, spacie);
+        DrawB0XXGuide(ft, target, snap, &ring, spacie);
     } else {
         // With knockback, grayed out under where it is for the knockback you have.
         Vec2 carry;

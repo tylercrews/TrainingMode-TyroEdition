@@ -340,6 +340,37 @@ int TestResetCpuClears(int stale) {
 
 /* The Player and CPU Up-B Overlays. Draw_UpBOverlays's vertices go to the GX
  * pipe, which the test records; GFXStart counts the ones drawn over the stage. */
+/* The line check (mpCheckMultiple) against a solid box for the stage, off
+ * until a test sets stage_bottom under 0: its top, from x -85 to 85 at y 0, a
+ * floor, crossed going down; its bottom at stage_bottom a ceiling, crossed going
+ * up; its sides walls, crossed going in. */
+static float stage_bottom;
+static int line_checks;
+int GrColl_RaycastMultiple(float x0, float y0, float x1, float y1, Vec3 *pos, int *line, int *kind, Vec3 *normal,
+                           int checks, int skip, int only) {
+    ++line_checks;
+    if (stage_bottom >= 0) return 0;
+    float t, at;
+    if ((checks & LINECHECK_FLOOR) && y0 >= 0 && y1 < 0) {
+        t = y0 / (y0 - y1), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if ((checks & LINECHECK_CEILING) && y0 <= stage_bottom && y1 > stage_bottom) {
+        t = (stage_bottom - y0) / (y1 - y0), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if (checks & LINECHECK_WALLS) {
+        for (int side = -1; side <= 1; side += 2) {
+            float wall = side * 85;
+            if (side * x0 < 85 || side * x1 >= 85) continue; /* not going in from outside */
+            t = (wall - x0) / (x1 - x0), at = y0 + (y1 - y0) * t;
+            if (at <= 0 && at >= stage_bottom) return 1;
+        }
+    }
+    return 0;
+}
+/* The probe stage (GrColl_RaycastMultiple), with its bottom at y, 0 for none. */
+void TestOverlayStage(int y) { stage_bottom = y; }
 int CObj_SetCurrent(COBJ *camera) { return 1; }
 COBJ *COBJ_GetCurrent(void) { return 0; }
 static int on_top_vertices;

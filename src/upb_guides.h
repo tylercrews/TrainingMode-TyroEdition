@@ -277,9 +277,14 @@ static inline UpBTargets UpB_GetTargets(FighterData *ft, Vec2 ledge, float outwa
 // Drawing ---------------------------------------------------------------
 
 #define ARC_STEP 4 // Degrees of ring per line.
-// Fox's and Falco's ring: 2/3 of a circle, ending 30 degrees short of level
-// under the stage so it doesn't stick up into the stage.
+// Fox's and Falco's ring goes on under the stage to 30 degrees short of level,
+// so it doesn't stick up into the stage, and past straight above the snap, over
+// the stage, to 2 short of 45 degrees past it: the gap fill after straight up
+// shows, and the ring stops about where the travel down and back to the ledge
+// would start to clip the stage's corner (about 46 past straight up for Fox's
+// snap). There's no gap at 45: only near straight does the stick snap.
 #define UNDER_STAGE_SWEEP 240
+#define OVER_STAGE_ARC 43
 // Half the length of Fox's and Falco's ticks where holding straight sweetspots.
 #define LEVEL_TICK 6
 // Degrees either side of each straight mark that a bit of ring runs through
@@ -287,11 +292,10 @@ static inline UpBTargets UpB_GetTargets(FighterData *ft, Vec2 ledge, float outwa
 #define STRAIGHT_ARC 2
 // Half the width of the X, and of the bar over it where coming down snaps.
 #define TARGET_SIZE 2.5f
-// Fox's and Falco's gap fill starts this far out, as a share of the travel, so
-// it stays off the X and the bar, and leaves this many degrees clear either
-// side of each straight direction, which the stick does aim (the tick), the
-// same as the bit of ring through the tick.
-#define GAP_FILL_INNER 0.3f
+// Fox's and Falco's gap fill is a band along the ring, from LEVEL_TICK inside
+// it to LEVEL_TICK outside, where the ticks reach, and leaves this many degrees
+// clear either side of each straight direction, which the stick does aim (the
+// tick), the same as the bit of ring through the tick.
 #define GAP_FILL_CLEAR STRAIGHT_ARC
 
 static const GXColor White = { 0xff, 0xff, 0xff, 0xff };
@@ -310,13 +314,14 @@ typedef struct UpBColors {
 static const UpBColors UpB_Colors = {
     { 0x30, 0xc8, 0xff, 0xff }, { 0x1c, 0x6c, 0x94, 0xff }, { 0xff, 0xff, 0xff, 0xff }, GAP_FILL_COLOR,
 };
-// The ring's lower half grayed out while the knockback ring shows where it
-// really is (UpB_DrawRings), ticks included, and with no gap fill: a
-// translucent fill can't be grayed by drawing over it. The Knockback Ring
-// Gecko codes draw the same gray over the regular codes' ring.
-static const UpBColors UpB_Grayed = {
-    { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0x78, 0x78, 0x78, 0xff }, { 0, 0, 0, 0 },
-};
+// The regular ring while the knockback ring shows where it really is
+// (UpB_DrawRings), ticks included: the faintest white, a sixth opaque
+// (premultiplied), just enough to see where it normally is, and no gap fill.
+#define GRAYED_COLOR { 0x28, 0x28, 0x28, 0x28 }
+static const UpBColors UpB_Grayed = { GRAYED_COLOR, GRAYED_COLOR, GRAYED_COLOR, { 0, 0, 0, 0 } };
+// A knockback ring's point where the stage is in the way (CarryBlocked): drawn
+// clear, so a line or quad fades out toward it.
+static const GXColor Clear = { 0, 0, 0, 0 };
 
 /* on_top draws over the stage, which is what Fox's and Falco's marks need to be
  * seen from under it. */
@@ -384,28 +389,65 @@ static inline float LeastTilt(FighterData *ft, const Stick *stick, float angle) 
     return tilt > 1 ? 1 : tilt;
 }
 
-/* The stretch of the quarter below straight direction `top` (90, 0 or -90)
- * the stick can aim, down to `bottom`: a gap off each end. */
-static inline bool Quarter(const Stick *stick, int top, float bottom, float *from, float *to) {
-    bool upright = top != 0;
-    *from = top - (upright ? stick->gap_upright : stick->gap_level);
-    *to = top - 90 + (upright ? stick->gap_level : stick->gap_upright);
-    if (*to < bottom)
-        *to = bottom;
+/* How far round the ring goes, in ring angles: from `top` down to `bottom`.
+ * Fox and Falco can recover from under the stage, so theirs carries on under
+ * it, and a little way over it past straight above the snap (OVER_STAGE_ARC);
+ * the rest get the offstage half. */
+typedef struct RingSpan {
+    float top, bottom;
+} RingSpan;
+
+static inline RingSpan UpB_Span(FighterData *ft) {
+    if (IsSpacie(ft))
+        return (RingSpan) { 90 + OVER_STAGE_ARC, 90 - UNDER_STAGE_SWEEP };
+    return (RingSpan) { 90, -90 };
+}
+
+// Whether straight direction `straight` (180, 90, 0, -90 or -180) is upright.
+static inline bool Upright(int straight) { return straight == 90 || straight == -90; }
+
+/* The stretch of the quarter below straight direction `top` (180, 90, 0 or
+ * -90) the stick can aim, within the span: a gap off each end. */
+static inline bool Quarter(const Stick *stick, int top, const RingSpan *span, float *from, float *to) {
+    *from = top - (Upright(top) ? stick->gap_upright : stick->gap_level);
+    *to = top - 90 + (Upright(top) ? stick->gap_level : stick->gap_upright);
+    if (*from > span->top)
+        *from = span->top;
+    if (*to < span->bottom)
+        *to = span->bottom;
     return *from > *to;
 }
 
-/* How far round the ring goes from straight above the X. Fox and Falco can
- * recover from under the stage, so theirs carries on under it; the rest get
- * the offstage half. */
-static inline float UpB_Sweep(FighterData *ft) {
-    return IsSpacie(ft) ? UNDER_STAGE_SWEEP : 180;
+/* Whether up-B from `at`, a point of the knockback ring, runs into the stage
+ * before the travel starts. During the charge the knockback carries you along a
+ * straight line (it decays along its own direction) from there back onto the
+ * regular ring. If that hits the stage, you stop against it, or if `at` is
+ * inside the stage, you can't be there. The game's own line check
+ * (mpCheckMultiple): along the carry, every floor, ceiling and wall you'd hit;
+ * back the other way, ceilings and walls only, which catch a point inside the
+ * stage from under it or beside it, without counting a platform you'd rise up
+ * through. The charge's own small drop is left out, and where the regular ring
+ * itself is inside the stage, so that neither end is outside it, nothing is
+ * found. */
+static inline bool CarryBlocked(Vec2 at, Vec2 carry) {
+    float x = at.X + carry.X, y = at.Y + carry.Y;
+    return GrColl_RaycastMultiple(at.X, at.Y, x, y, 0, 0, 0, 0, LINECHECK_ALL, -1, -1)
+        || GrColl_RaycastMultiple(x, y, at.X, at.Y, 0, 0, 0, 0, LINECHECK_CEILING | LINECHECK_WALLS, -1, -1);
+}
+
+// A ring point, clear if it's a knockback ring's and the stage is in the way.
+static inline void RingVtx(float x, float y, GXColor color, const Vec2 *carry) {
+    if (carry && CarryBlocked((Vec2) { x, y }, *carry))
+        color = Clear;
+    GFX_AddVtx(x, y, 0, color);
 }
 
 /* A stretch of ring around center, from ring angle `from` down to `to`, at
- * radius, or with `least` at the least tilt that aims each way. */
+ * radius, or with `least` at the least tilt that aims each way. carry: a
+ * knockback ring's (RingVtx). */
 static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center, float from, float to,
-                               float radius, bool least, GXColor color, bool on_top, float outward) {
+                               float radius, bool least, GXColor color, bool on_top, float outward,
+                               const Vec2 *carry) {
     int steps = (int)((from - to) / ARC_STEP) + 1;
     if (least)
         steps *= 2; // It curves fastest at the ends.
@@ -415,40 +457,31 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
         if (least)
             radius = AimedDistance(ft, LeastTilt(ft, stick, angle));
         float a = angle * M_1DEGREE;
-        GFX_AddVtx(center.X + outward * cos(a) * radius, center.Y + sin(a) * radius, 0, color);
+        RingVtx(center.X + outward * cos(a) * radius, center.Y + sin(a) * radius, color, carry);
     }
-}
-
-/* Which part of the ring DrawAimedRing draws: all of it, the half above level
- * (the quarter around the snap, its gap fill and the mark straight above),
- * or the rest. Only the rest moves with knockback (UpB_DrawRings). */
-enum ring_half { RING_ALL, RING_ABOVE, RING_BELOW };
-
-static inline bool InHalf(int half, float angle) {
-    return half == RING_ALL || (half == RING_ABOVE) == (angle > 0);
 }
 
 /* Fox's and Falco's gaps, filled: a faint translucent red over each side of
  * each gap beside a straight direction, from GAP_FILL_CLEAR degrees off the
- * straight direction to the gap's edge, and from GAP_FILL_INNER of the travel
- * out to the ring, around the ring's center (the snap above level, the X
- * otherwise). Up-B from inside one and no stick aims at the center: straight is
- * the tick, and anything off it is at least the gap off. Quads ARC_STEP
- * degrees or less wide. half: InHalf's, by each side's middle angle.
+ * straight direction to the gap's edge, and from LEVEL_TICK inside the ring to
+ * LEVEL_TICK outside, where the ticks reach, around the ring's center (the snap above level, the X
+ * otherwise), within the span. Up-B from inside one and no stick aims at the
+ * center: straight is the tick, and anything off it is at least the gap off.
+ * Quads ARC_STEP degrees or less wide. carry: a knockback ring's (RingVtx).
  * Unlike the lines, the fill is depth tested (GFX_Start without no_depth):
  * anything solid in front of the plane the fighters move in, fighters, items
  * like Yoshi's Story's Shy Guys and the stage's front, hides it, so it doesn't
  * cover who you're edgeguarding, while the background behind still shows it. */
-static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel, float outward,
-                          GXColor color, int half, bool draw) {
-    float bottom = 90 - sweep, inner = travel * GAP_FILL_INNER;
+static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, const RingSpan *ring, float travel,
+                          float outward, GXColor color, const Vec2 *carry, bool draw) {
+    float inner = travel - LEVEL_TICK, outer = travel + LEVEL_TICK;
     int quads = 0;
-    for (int straight = 90; straight >= bottom; straight -= 90) {
-        float gap = straight ? stick->gap_upright : stick->gap_level, span = gap - GAP_FILL_CLEAR;
+    for (int straight = 180; straight >= ring->bottom; straight -= 90) {
+        float gap = Upright(straight) ? stick->gap_upright : stick->gap_level, span = gap - GAP_FILL_CLEAR;
         int steps = (int)(span / ARC_STEP) + 1;
         for (int side = 1; side >= -1; side -= 2) {
             float edge = straight + side * gap, middle = straight + side * gap * 0.5f;
-            if (edge > 90 || edge < bottom || !InHalf(half, middle))
+            if (edge > ring->top || edge < ring->bottom)
                 continue;
             quads += steps;
             if (!draw)
@@ -458,85 +491,84 @@ static inline int GapFill(const Stick *stick, Vec2 target, Vec2 snap, float swee
                 float a0 = (straight + side * (GAP_FILL_CLEAR + span * i / steps)) * M_1DEGREE;
                 float a1 = (straight + side * (GAP_FILL_CLEAR + span * (i + 1) / steps)) * M_1DEGREE;
                 float x0 = outward * cos(a0), y0 = sin(a0), x1 = outward * cos(a1), y1 = sin(a1);
-                GFX_AddVtx(center.X + x0 * inner, center.Y + y0 * inner, 0, color);
-                GFX_AddVtx(center.X + x0 * travel, center.Y + y0 * travel, 0, color);
-                GFX_AddVtx(center.X + x1 * travel, center.Y + y1 * travel, 0, color);
-                GFX_AddVtx(center.X + x1 * inner, center.Y + y1 * inner, 0, color);
+                RingVtx(center.X + x0 * inner, center.Y + y0 * inner, color, carry);
+                RingVtx(center.X + x0 * outer, center.Y + y0 * outer, color, carry);
+                RingVtx(center.X + x1 * outer, center.Y + y1 * outer, color, carry);
+                RingVtx(center.X + x1 * inner, center.Y + y1 * inner, color, carry);
             }
         }
     }
     return quads;
 }
 
-static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, float sweep, float travel,
-                               float outward, GXColor color, int half) {
-    int quads = GapFill(stick, target, snap, sweep, travel, outward, color, half, false);
+static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, const RingSpan *ring, float travel,
+                               float outward, GXColor color, const Vec2 *carry) {
+    int quads = GapFill(stick, target, snap, ring, travel, outward, color, carry, false);
     if (!quads)
         return;
     event_vars->GFX_Start(quads * 4, (GFX_Params) { .shape = GX_QUADS });
-    GapFill(stick, target, snap, sweep, travel, outward, color, half, true);
+    GapFill(stick, target, snap, ring, travel, outward, color, carry, true);
 }
 
-/* The ring at the travel around the X, sweep degrees from straight above it
- * out past the ledge and down, less the angles the stick can't aim: a gap
- * either side of straight across, up and down, which Fox's and Falco's fill
- * with faint red (DrawGapFill). A mark on each straight direction is where
+/* The ring at the travel around the X, over the span (UpB_Span) from straight
+ * above it, or a little past, out past the ledge and down, less the angles the
+ * stick can't aim: a gap either side of each straight direction, which Fox's
+ * and Falco's fill with faint red (DrawGapFill). A mark on each straight direction is where
  * holding straight sweetspots, with a bit of ring through it at its distance.
  * The teleports and Quick Attack go farther with more tilt, so a dim edge
  * inside follows the least tilt that aims each way, and their marks run
  * between the two, with a bit of each at its ends.
  * Above the X the up-B comes down, and grabs at the snap on its way to the X,
- * so the quarter above it, and the mark straight above, go around the snap.
- * half picks the part to draw (enum ring_half). */
-static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, float sweep, bool on_top,
-                                 float outward, const UpBColors *colors, int half) {
+ * so the ring above level, and the mark straight above, go around the snap.
+ * carry: a knockback ring's, whose points where the stage is in the way are
+ * drawn clear (RingVtx). */
+static inline void DrawAimedRing(FighterData *ft, Vec2 target, Vec2 snap, const RingSpan *ring, bool on_top,
+                                 float outward, const UpBColors *colors, const Vec2 *carry) {
     Stick stick = GetStick();
     bool spacie = IsSpacie(ft);
-    float bottom = 90 - sweep, from, to;
+    float from, to;
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
-        DrawGapFill(&stick, target, snap, sweep, travel, outward, colors->gap, half);
+        DrawGapFill(&stick, target, snap, ring, travel, outward, colors->gap, carry);
     for (int full = spacie; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
-        for (int top = 90; top > bottom; top -= 90)
-            if (InHalf(half, top) && Quarter(&stick, top, bottom, &from, &to))
-                DrawRingArc(ft, &stick, top == 90 ? snap : target, from, to, travel, !full, color, on_top, outward);
-        for (int straight = 90; straight >= bottom; straight -= 90)
-            if (InHalf(half, straight))
-                DrawRingArc(ft, &stick, straight == 90 ? snap : target, straight + STRAIGHT_ARC,
-                            straight - STRAIGHT_ARC, full ? travel : least, false, color, on_top, outward);
+        for (int top = 180; top > ring->bottom; top -= 90)
+            if (Quarter(&stick, top, ring, &from, &to))
+                DrawRingArc(ft, &stick, top > 0 ? snap : target, from, to, travel, !full, color, on_top, outward,
+                            carry);
+        for (int straight = 90; straight >= ring->bottom; straight -= 90)
+            DrawRingArc(ft, &stick, straight == 90 ? snap : target, straight + STRAIGHT_ARC,
+                        straight - STRAIGHT_ARC, full ? travel : least, false, color, on_top, outward, carry);
     }
     float inner = spacie ? travel - LEVEL_TICK : least;
     float outer = spacie ? travel + LEVEL_TICK : travel;
     int marks = 0;
-    for (int straight = 90; straight >= bottom; straight -= 90)
-        marks += InHalf(half, straight);
+    for (int straight = 90; straight >= ring->bottom; straight -= 90)
+        marks++;
     event_vars->GFX_Start(marks * 2, (GFX_Params) { .shape = GX_LINES, .size = 12, .no_depth = on_top });
-    for (int straight = 90; straight >= bottom; straight -= 90) {
-        if (!InHalf(half, straight))
-            continue;
+    for (int straight = 90; straight >= ring->bottom; straight -= 90) {
         float a = straight * M_1DEGREE, x = outward * cos(a), y = sin(a);
         Vec2 center = straight == 90 ? snap : target;
-        GFX_AddVtx(center.X + x * inner, center.Y + y * inner, 0, colors->mark);
-        GFX_AddVtx(center.X + x * outer, center.Y + y * outer, 0, colors->mark);
+        RingVtx(center.X + x * inner, center.Y + y * inner, colors->mark, carry);
+        RingVtx(center.X + x * outer, center.Y + y * outer, colors->mark, carry);
     }
 }
 
 /* The knockback ring: Fox's and Falco's ring again for the knockback they
- * have, moved back against how far it will still carry them. Up-B from it and
- * the carry brings the travel's start onto the ring. Knocked down, it's
- * higher: from below, you have to be that much closer.
- * - It isn't drawn for less than KNOCKBACK_RING_MIN, or once the up-B has
- *   started, when where it starts is already set.
+ * have, all of it moved back against how far it will still carry them. Up-B
+ * from it and the carry brings the travel's start onto the ring. Knocked down,
+ * it's higher: from below, you have to be that much closer.
+ * - It follows the knockback exactly, down to the last of it, and isn't drawn
+ *   once there's none, or once the up-B has started, when where it starts is
+ *   already set.
  * - Only Fox and Falco get it. Their charge spends the carry before the travel
  *   (see "Knockback" above). The teleports' and Quick Attack's startups are
  *   shorter and can drift, so how much of it lands before their travel
  *   depends. */
-#define KNOCKBACK_RING_MIN 1.0f
 
-// Whether a carry moves the ring enough to draw the knockback ring.
+// Whether there's a carry, and so a knockback ring, to draw.
 static inline bool UpB_CarryShows(Vec2 carry) {
-    return carry.X * carry.X + carry.Y * carry.Y >= KNOCKBACK_RING_MIN * KNOCKBACK_RING_MIN;
+    return carry.X || carry.Y;
 }
 
 /* The knockback ring's carry for an up-B as soon as ft can (KnockbackCarry of
@@ -549,29 +581,27 @@ static inline bool UpB_KnockbackRingCarry(FighterData *ft, const UpBInfo *info, 
     return UpB_CarryShows(*carry);
 }
 
-/* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the half from
- * level down grayed out with the knockback ring's over it in the guide's
- * colors, gap fill and ticks included: from where the ring stands, the up-B
- * comes up short of it (or past it), so the moved one is what to up-B from.
- * The half above level, where the up-B comes down onto the ledge, stays put:
- * coming down onto the ledge isn't something you go for with knockback left.
- * (By the game's code it would move too: the carry lands during the charge,
- * whichever way you aim. See "Knockback" in notes/UPB-SWEETSPOT-RESEARCH.md.)
- * All of it draws over the stage, since only Fox and Falco get the knockback
- * ring. */
+/* The aimed ring, or with a carry (UpB_KnockbackRingCarry), the ring grayed
+ * out to a faint line where it normally is, and the knockback ring over it in
+ * the guide's colors, gap fill and ticks included: from where the ring stands,
+ * the up-B comes up short of it (or past it), so the moved one is what to up-B
+ * from. All of it moves, above level too: the carry lands during the charge,
+ * whichever way you aim (see "Knockback" in notes/UPB-SWEETSPOT-RESEARCH.md).
+ * Where the stage is in the way of the carry, the knockback ring fades out
+ * (CarryBlocked). All of it draws over the stage, since only Fox and Falco get
+ * the knockback ring. */
 static inline void UpB_DrawRings(FighterData *ft, Vec2 target, Vec2 snap, float outward, const UpBColors *colors,
                                  const Vec2 *carry) {
-    float sweep = UpB_Sweep(ft);
+    RingSpan ring = UpB_Span(ft);
     bool on_top = IsSpacie(ft);
     if (!carry) {
-        DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_ALL);
+        DrawAimedRing(ft, target, snap, &ring, on_top, outward, colors, 0);
         return;
     }
-    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_ABOVE);
-    DrawAimedRing(ft, target, snap, sweep, on_top, outward, &UpB_Grayed, RING_BELOW);
+    DrawAimedRing(ft, target, snap, &ring, on_top, outward, &UpB_Grayed, 0);
     target = (Vec2) { target.X - carry->X, target.Y - carry->Y };
     snap = (Vec2) { snap.X - carry->X, snap.Y - carry->Y };
-    DrawAimedRing(ft, target, snap, sweep, on_top, outward, colors, RING_BELOW);
+    DrawAimedRing(ft, target, snap, &ring, on_top, outward, colors, carry);
 }
 
 // The bar over the X, where coming down snaps to the ledge.
@@ -604,9 +634,8 @@ static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 tar
 /* The whole guide at one ledge, as the Slippi Up-B Overlay codes draw it: the
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
- * With knockback left, the lower half of Fox's and Falco's ring is grayed out
- * under the knockback ring's (UpB_DrawRings), as the regular codes' is under
- * their Knockback Ring add-ons'.
+ * With knockback left, Fox's and Falco's ring is grayed out under the
+ * knockback ring (UpB_DrawRings), as the All-in-One codes draw it.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);

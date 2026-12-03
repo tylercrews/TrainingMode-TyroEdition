@@ -1,6 +1,6 @@
 """Build the Up-B Overlay Gecko codes, one per character, plus a B0XX one for
-each aimed up-B, Landing Line and Knockback Ring add-ons for Fox and Falco, and
-the All Characters code with all of them in one.
+each aimed up-B, Landing Line add-ons for Fox and Falco, and their All-in-One
+codes, with the regular code, the Landing Line and the knockback ring in one.
 
 Assembles slippi-gecko-codes/up-b-overlay with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
@@ -25,14 +25,11 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 
 def description(code):
-    if code.combined and code.slug == 'all':
-        return "Every character's up-B guides in one: rings or dots, Fox/Falco Landing Line and Knockback Ring."
     if code.combined:
-        return f"{code.name}'s up-B guides in one: the ring, Landing Line and Knockback Ring. B0XX: add its own code."
+        return (f"{code.name}'s ring and Landing Line in one; with knockback left, the ring moves to where to up-B "
+                "from. B0XX: add its own code.")
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
-    if code.knockback:
-        return 'Add-on: with knockback left, the ring turns gray and shows again where it moves to. Up-B from that one.'
     if code.b0xx and code.slug in numbers.SPACIES:
         return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y).'
     if code.b0xx:
@@ -58,9 +55,7 @@ def main():
         address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
         code = by_hook[address]
         filename = f'{code.key}-up-b-overlay.txt'
-        note = ('Legal stages, for each character in the match. Visual only. Use instead of the separate Up-B codes.'
-                if code.combined and code.slug == 'all' else
-                f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE)
+        note = f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE
         lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
         with open(FOLDER / filename, 'wb') as f:

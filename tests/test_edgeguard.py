@@ -563,10 +563,10 @@ class UpBOverlayTests(unittest.TestCase):
              numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
     CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
             numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
-    GRAY = (0x78, 0x78, 0x78, 0xff)
-    # Fox's guide at one ledge: the gap fill's 20 quads, the ring's 53 points,
+    GRAY = (0x28, 0x28, 0x28, 0x28)  # The faintest white, premultiplied.
+    # Fox's guide at one ledge: the gap fill's 24 quads, the ring's 61 points,
     # 6 tick ends, then the bar's 2 and the X's 4.
-    GAPS, RING, TICKS, MARKS = 80, 53, 6, 6
+    GAPS, RING, TICKS, MARKS = 96, 61, 6, 6
     # The bar and the X are symmetric, so they're drawn the same way round off
     # either ledge, not mirrored point by point.
     SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
@@ -663,8 +663,8 @@ class UpBOverlayTests(unittest.TestCase):
         self.m.call('TestOverlayRows', 1, 0)
         drawn = self.drawn()
         self.assert_draws(drawn, (self.FOX, self.YOURS))
-        # The 2/3 ring, its gap lines and ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (53 + 6))  # The gap fill is depth tested.
+        # The ring and its ticks draw over the stage, off both ledges.
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (self.RING + self.TICKS))  # The gap fill is depth tested.
         # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
@@ -679,19 +679,15 @@ class UpBOverlayTests(unittest.TestCase):
         drawn = self.drawn()
         guide = self.GAPS + self.RING + self.TICKS + self.MARKS
         cpu, yours = before[:2 * guide], before[2 * guide:]
-        # Each ledge: the CPU's ring above level as it was, then the rest grayed
-        # out, then the rest again moved up in its own colors, then its bar and X.
-        # Yours stays. The CPU's guide at a ledge: gap fill, 3 stretches, 3 bits,
-        # ticks, bar and X; above level is the first 2 sides of fill and the
-        # first stretch, bit and tick. The gray has no fill.
+        # Each ledge: the CPU's ring grayed out where it was, ticks included but
+        # no gap fill, then all of it again moved up in its own colors, gap fill
+        # first, then its bar and X. Yours stays.
         moved, grays = [], []
         for ledge in (0, guide):
             g = cpu[ledge:ledge + guide]
-            gaps, arcs, bits, ticks, marks = g[:80], g[80:124], g[124:133], g[133:139], g[139:]
-            above = gaps[:32] + arcs[:16] + bits[:3] + ticks[:2]
-            grays += arcs[16:] + bits[3:] + ticks[2:]
-            ring = gaps[32:] + arcs[16:] + bits[3:] + ticks[2:]
-            moved += above + [(x, y + 9.31, c) for x, y, c in ring] + marks
+            gaps, ring, marks = g[:self.GAPS], g[self.GAPS:-self.MARKS], g[-self.MARKS:]
+            grays += ring
+            moved += [(x, y + 9.31, c) for x, y, c in gaps + ring] + marks
         self.assertEqual(len(drawn), len(before) + len(grays))
         gray = [v for v in drawn if v[2] == self.GRAY]
         rest = [v for v in drawn if v[2] != self.GRAY]
@@ -704,9 +700,8 @@ class UpBOverlayTests(unittest.TestCase):
             self.assertEqual(got[2], want[2])
             self.assertAlmostEqual(got[0], want[0], 1)
             self.assertAlmostEqual(got[1], want[1], 1)
-        lower = 28 + 6 + 4  # The gray lower half's stretches, bits and ticks.
-        # Both rings at both ledges, and the CPU's lower half again at each.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 4 * (self.RING + self.TICKS) + 2 * lower)
+        # Both rings at both ledges, and the CPU's gray one again at each.
+        self.assertEqual(self.m.call('TestOverlayOnTop'), 6 * (self.RING + self.TICKS))
 
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)
