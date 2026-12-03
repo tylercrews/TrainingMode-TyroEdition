@@ -1,5 +1,6 @@
 #include "events.h"
 #include "stage_points.h"
+#include "jump_lines.h"
 #include "stage_swap.h"
 #include "fighter_swap.h"
 #include "techchase_logic.h"
@@ -34,6 +35,11 @@
  * somewhere else once its release is over, unless you regrab it first. Knocked
  * off the top, it comes back at once. Off the sides or the bottom, it comes
  * back 10 past the stage, or in Hit mode's juggle 40, to follow it off the stage.
+ * Jump Lines are Target Practice's Hop Peak Lines and Double Jump Height for
+ * whoever you play (jump_lines.h): lines at the top of your character at the
+ * peak of a short hop and a full hop off each floor, and of a double jump from
+ * where you are, or for Fox and Falco their lasers', saved as Target
+ * Practice's rows.
  *
  * The CPU moves through its own inputs (cpu.ai 15), set in the think, which
  * runs before the fighters' input proc. The rules below are the native
@@ -137,8 +143,10 @@ enum options_main {
     OPT_RETRY, OPT_STAGE, OPT_CHARACTERS, OPT_FREEPRACTICE, OPT_SUCCESS, OPT_PERCENT_MIN, OPT_PERCENT_MAX, OPT_MASH, OPT_DI,
     OPT_SDI_AMOUNT, OPT_SDI_DIR, OPT_ASDI, OPT_LATE_OSD, OPT_MOVEMENT, OPT_STANDING,
     OPT_WALK, OPT_RUN, OPT_DASH, OPT_DASH_FULL, OPT_DASH_HALF, OPT_ROLL, OPT_COLLISION,
-    OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT, OPT_COUNT
+    OPT_LINES, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT, OPT_COUNT
 };
+// The Jump Lines submenu's rows.
+enum options_lines { OPT_HOP_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_DOUBLE_JUMP, OPT_LINES_COUNT };
 // The movement rows' order is the saved preferences' and the moves'.
 #define SAME_ORDER(opt, pref, move) ((opt) - OPT_WALK == (pref) - TM_GRABS_WALK && (move) - MOVE_WALK == (opt) - OPT_WALK)
 typedef char grabercise_rows[(SAME_ORDER(OPT_RUN, TM_GRABS_RUN, MOVE_RUN) &&
@@ -170,6 +178,10 @@ static void ChangeASDI(GOBJ *menu, int value);
 static void ChangeLateOSD(GOBJ *menu, int value);
 static void ChangeCounterPosition(GOBJ *menu, int value);
 static void ResetSettings(GOBJ *menu);
+static void ChangeHopLines(GOBJ *menu, int value);
+static void ChangeShortHopColor(GOBJ *menu, int value);
+static void ChangeFullHopColor(GOBJ *menu, int value);
+static void ChangeDoubleJump(GOBJ *menu, int value);
 
 static const char *SuccessText[TM_GRABS_SUCCESS_COUNT] = { "Throw", "Hit" };
 /* CPU DI's choices in menu order, the Training Lab's with None first,
@@ -202,6 +214,57 @@ static EventMenu Menu_Characters = {
     .option_num = countof(FighterSwap_Options),
     .options = FighterSwap_Options,
     .row_hooks = &FighterSwap_RowHooks,
+};
+
+/* Jump Lines: Target Practice's Hop Peak Lines, their colors and Double Jump
+ * Height, saved as its rows, so a change here is one there too. The colors
+ * are LineColorText's from White (jump_lines.h). */
+static EventOption Options_Lines[OPT_LINES_COUNT] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Hop Peak Lines",
+        .desc = {"Lines at the top of your character at the peak",
+                 "of a short hop and a full hop, off the floor and",
+                 "each platform. Fox and Falco: where a laser at",
+                 "the peak flies. Shared with Target Practice."},
+        .OnChange = ChangeHopLines,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_COLOR_COUNT,
+        .name = "Short Hop Line Color",
+        .desc = {"The short hop's Hop Peak Lines: this color over",
+                 "the side platforms, darker over the main floor",
+                 "and lighter over the top platform. Shared with",
+                 "Target Practice."},
+        .values = LineColorText + 1,
+        .OnChange = ChangeShortHopColor,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_COLOR_COUNT,
+        .name = "Full Hop Line Color",
+        .desc = {"The full hop's Hop Peak Lines: this color over",
+                 "the side platforms, darker over the main floor",
+                 "and lighter over the top platform. Shared with",
+                 "Target Practice."},
+        .values = LineColorText + 1,
+        .OnChange = ChangeFullHopColor,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump Height",
+        .desc = {"A red line at the top of your character at the",
+                 "peak of a double jump from where you are, or for",
+                 "Fox and Falco their laser's. It holds once you",
+                 "jump, until you land. Shared with Target Practice."},
+        .OnChange = ChangeDoubleJump,
+    },
+};
+static EventMenu Menu_Lines = {
+    .name = "Jump Lines",
+    .option_num = countof(Options_Lines),
+    .options = Options_Lines,
 };
 
 static EventOption Options_Main[OPT_COUNT] = {
@@ -445,6 +508,15 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeCollision,
     },
     {
+        .kind = OPTKIND_MENU,
+        .name = "Jump Lines",
+        .desc = {"Lines at the top of your character at the peak of",
+                 "a short hop, a full hop and a double jump, or for",
+                 "Fox and Falco their lasers'. Saved, and shared",
+                 "with Target Practice."},
+        .menu = &Menu_Lines,
+    },
+    {
         .kind = OPTKIND_STRING,
         .value_num = countof(CounterPositionText),
         .name = "Counter Position",
@@ -459,7 +531,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Reset Event Settings",
         .desc = {"Restore this event's defaults and restart in",
                  "timed mode. Your best, the counter position, CPU",
-                 "Mashing and other events are unchanged."},
+                 "Mashing, Jump Lines and other events are unchanged."},
         .OnSelect = ResetSettings,
     },
     {
@@ -483,6 +555,8 @@ static int total_hits; // Hit mode: every hit after a throw, each juggle's inclu
 static bool reset_clock;
 static int canvas;
 static Text *hud_score_text, *hud_best_text, *hud_hits_text;
+// Jump Lines' heights for the fighter you play, and Double Jump Height's line.
+static JumpLines jump_lines;
 static GXColor text_gold = {255, 211, 0, 255};
 static GXColor text_white = {255, 255, 255, 255};
 
@@ -629,6 +703,21 @@ static void ChangeSDIAmount(GOBJ *menu, int value) {
 static void ChangeSDIDir(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_SDI_DIR, value); }
 static void ChangeASDI(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_ASDI, value); }
 static void ChangeLateOSD(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_GRABERCISE, TM_GRABS_LATE_OSD, value); }
+/* Jump Lines' rows are Target Practice's, in order. A change shows on the next
+ * frame drawn, behind the paused menu too. */
+static const u8 line_ids[OPT_LINES_COUNT] = {
+    TM_TARGETS_LINES, TM_TARGETS_SH_COLOR, TM_TARGETS_FH_COLOR, TM_TARGETS_DOUBLE_JUMP,
+};
+static void ChangeHopLines(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_LINES, value); }
+static void ChangeShortHopColor(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SH_COLOR, value);
+}
+static void ChangeFullHopColor(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_FH_COLOR, value);
+}
+static void ChangeDoubleJump(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_DOUBLE_JUMP, value);
+}
 static void LoadSettings(void) {
     for (unsigned i = 0; i < countof(saved_rows); ++i) {
         EventOption *option = &Options_Main[saved_rows[i]];
@@ -643,6 +732,8 @@ static void LoadSettings(void) {
         TM_GetSetting(TM_SETTING_GRABERCISE, TM_GRABS_FREE_PRACTICE);
     Options_Main[OPT_COUNTER].val = Options_Main[OPT_COUNTER].val_prev = TM_GetSetting(TM_SETTING_EGGS_COUNTER, 0);
     Options_Main[OPT_MASH].val = Options_Main[OPT_MASH].val_prev = TM_GetSetting(TM_SETTING_GRAB_PUNISH, TM_GP_MASH);
+    for (int i = 0; i < OPT_LINES_COUNT; ++i)
+        Options_Lines[i].val = Options_Lines[i].val_prev = TM_GetSetting(TM_SETTING_TARGETS, line_ids[i]);
     best = TM_GetSetting(TM_SETTING_GRABERCISE, TM_GRABS_BEST);
 }
 
@@ -1629,6 +1720,28 @@ static void DrawLate(GOBJ *gobj, int pass) {
     event_vars->HUD_DrawTextEx(text, &rect, LATE_SIZE, color, (GXColor){0, 0, 0, 255}, LATE_BORDER, 1);
 }
 
+// Jump Lines ----------------------------------------------------------------
+
+/* Each frame after the fighters move, as Target Practice's think runs (this
+ * event's runs before them): your lines for the fighter you are now (Zelda
+ * and Sheik swap), and the double jump. Nothing moves while paused. */
+static void TrackLines(GOBJ *gobj) {
+    GOBJ *you = Fighter_GetGObj(0);
+    if (!you || Pause_CheckStatus(1) == 2) return;
+    FighterData *ft = you->userdata;
+    JumpLines_Measure(&jump_lines, ft);
+    JumpLines_Track(&jump_lines, ft);
+}
+/* Over everything, once your heights are known, behind the paused menu too:
+ * the hop lines over each floor, then the double jump's line. */
+static void DrawLines(GOBJ *gobj, int pass) {
+    GOBJ *you = Fighter_GetGObj(0);
+    if (pass != 2 || !you || jump_lines.kind < 0) return;
+    if (Options_Lines[OPT_HOP_LINES].val)
+        JumpLines_DrawHops(&jump_lines, Options_Lines[OPT_SH_COLOR].val, Options_Lines[OPT_FH_COLOR].val);
+    if (Options_Lines[OPT_DOUBLE_JUMP].val) JumpLines_DrawDoubleJump(&jump_lines, you->userdata);
+}
+
 static void Score(void) {
     if (grab_count < 999) grab_count++;
 }
@@ -1819,6 +1932,10 @@ void Event_Init(GOBJ *gobj) {
     Text_AddSubtext(hud_hits_text, 0, 0, "-");
     late_shown = late_show_frames = 0;
     GObj_AddGXLink(gobj, DrawLate, GXLINK_HUD, 80);
+    JumpLines_Reset(&jump_lines);
+    GOBJ *lines = GObj_Create(0, 7, 0);
+    GObj_AddProc(lines, TrackLines, 15);
+    GObj_AddGXLink(lines, DrawLines, MATCHGX_EFFECT, 255);
 
     stc_match->end_kind = MATCHENDKIND_NONE;
 }

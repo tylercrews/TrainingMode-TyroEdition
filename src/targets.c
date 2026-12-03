@@ -1,6 +1,6 @@
 #include "events.h"
 #include "fighter_swap.h"
-#include "laser_jumps.h"
+#include "jump_lines.h"
 #include "stage_points.h"
 #include "stage_swap.h"
 
@@ -104,7 +104,11 @@
  * side-B and up-B, which end helpless or on the ground. When the double jump
  * comes (JumpAerialF or B), the line stays at the height it showed the frame
  * before, the jump's own peak laser, until the fighter lands, grabs the ledge
- * or dies. Up-B spends the jump too (ftFx_SpecialHi), and the line just goes. */
+ * or dies. Up-B spends the jump too (ftFx_SpecialHi), and the line just goes.
+ *
+ * The lines' heights, the double jump's tracking and the drawing are in
+ * jump_lines.h, which Grabs-ercise shares for any character, and Grabs-ercise's
+ * Jump Lines rows are these rows, saved once for both. */
 
 #define TIMED_FRAMES 3600     // The timed run's minute.
 #define TARGET_RADIUS 1.3f    // Under 2.53 - 1.17: see above.
@@ -119,14 +123,9 @@
 /* Hi-Hi-Low's two high targets, each this far left and right of the low one,
  * so they sit side by side, their ticks apart. */
 #define HHL_SPREAD 6.f
-/* Fox's and Falco's side-B and up-B, from SpecialSStart to SpecialHiBound
- * (the decomp's ftFox_MotionState, after the common states' 341): each ends
- * helpless or on the ground, so the double jump can't come. */
-#define FX_SPECIAL_S_FIRST 347
-#define FX_SPECIAL_HI_LAST 359
-
 /* The Blasters table, LowestLaser, the line colors and the floor lines are in
- * laser_lines.h, which Low Laser Puff Practice shares. */
+ * laser_lines.h, which Low Laser Puff Practice shares; the hop and double
+ * jump lines in jump_lines.h, which Grabs-ercise shares. */
 
 enum options_main {
     OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SHDL, OPT_FULL_HOP, OPT_LINES, OPT_SH_COLOR,
@@ -171,14 +170,9 @@ static int FullHopFromSaved(int saved) {
     return FH_OFF;
 }
 static char FullHopName[] = "FH Multi Lasers";
-/* The line colors' names (their RGB is LineColors, in laser_lines.h): the
- * OSD palette's White to Lavender, TM_COLOR_WHITE + the value. The names
- * follow Lowest Laser Lines' Off, which lists them all from there; the hop
- * color rows list them from White (LineColorText + 1). */
-static const char *LineColorText[TM_TARGETS_LOW_LINE_COUNT] = {
-    "Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink", "Purple", "Teal", "Lime",
-    "Gray", "Sky Blue", "Lavender"
-};
+/* The line colors' names are LineColorText, in jump_lines.h: Lowest Laser
+ * Lines lists them all, from Off; the hop color rows from White
+ * (LineColorText + 1). */
 static char FullHopUnavailable[] = "FH Multi Lasers (N/A)";
 
 /* Fox or Falco, the only characters the event's CSS offers. There's no CPU,
@@ -250,7 +244,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .desc = {"Lines where a laser shot at the peak of a short",
                  "hop or a full hop flies, off the floor, the top",
                  "platform and each side platform (on that side of",
-                 "the middle). Saved."},
+                 "the middle). Saved, shared with Grabs-ercise."},
         .OnChange = ChangePeakLines,
     },
     {
@@ -259,7 +253,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Short Hop Line Color",
         .desc = {"The short hop's Hop Peak Lines: this color over",
                  "the side platforms, darker over the main floor",
-                 "and lighter over the top platform. Saved."},
+                 "and lighter over the top platform. Saved, and",
+                 "shared with Grabs-ercise's Jump Lines."},
         .values = LineColorText + 1,
         .OnChange = ChangeShortHopColor,
     },
@@ -269,7 +264,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Full Hop Line Color",
         .desc = {"The full hop's Hop Peak Lines: this color over",
                  "the side platforms, darker over the main floor",
-                 "and lighter over the top platform. Saved."},
+                 "and lighter over the top platform. Saved, and",
+                 "shared with Grabs-ercise's Jump Lines."},
         .values = LineColorText + 1,
         .OnChange = ChangeFullHopColor,
     },
@@ -288,9 +284,9 @@ static EventOption Options_Main[OPT_COUNT] = {
         .kind = OPTKIND_TOGGLE,
         .name = "Double Jump Height",
         .desc = {"A red line where a laser shot at the peak of your",
-                 "double jump would fly. It follows you while you",
-                 "have the jump, and stays at that jump's height",
-                 "once you use it, until you land. Saved."},
+                 "double jump would fly. It follows you, and holds",
+                 "once you jump, until you land. Saved, and shared",
+                 "with Grabs-ercise's Jump Lines."},
         .OnChange = ChangeDoubleJump,
     },
     {
@@ -315,8 +311,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .kind = OPTKIND_FUNC,
         .name = "Reset Event Settings",
         .desc = {"Restore this event's defaults and restart in",
-                 "timed mode. Your best, the counter position and",
-                 "other events are unchanged."},
+                 "timed mode. Your best and the counter position",
+                 "stay. The lines reset in Grabs-ercise too."},
         .OnSelect = ResetSettings,
     },
     {
@@ -341,14 +337,10 @@ static Vec2 last_spot;
 static bool placed;          // Targets have appeared this match.
 static bool checked;         // The fighter's been looked at (CheckFighter).
 static int pair_presses;     // Press frames that fit a short hop double laser.
-static float peak_lasers[2]; // A short hop's and a full hop's peak laser, above the floor.
 static float low_laser;      // The lowest laser above the floor (LowestLaser).
-static float double_jump;    // A double jump's rise, from wherever it starts.
-/* Double Jump Height's line: whether the double jump could come last frame,
- * the height of its peak laser then, and whether the line holds there now,
- * the jump having come. */
-static bool dj_ready, dj_frozen;
-static float dj_laser;
+/* Hop Peak Lines' heights (a short hop's and a full hop's peak laser) and
+ * Double Jump Height's line (jump_lines.h). */
+static JumpLines jump_lines;
 static int score, best;
 static bool reset_clock;
 static bool restarting;      // Leaving a stage that isn't legal.
@@ -359,24 +351,9 @@ static GXColor text_white = {255, 255, 255, 255};
 
 // Heights ---------------------------------------------------------------------
 
-/* Apex rise for a jump that applies gravity before moving from its first
- * frame: a double jump (ftCo_JumpAerial_Phys). */
-static float Rise(float velocity, float gravity) {
-    float height = 0;
-    if (gravity <= 0) return 0;
-    for (int i = 0; i < 256; ++i) {
-        velocity -= gravity;
-        if (velocity <= 0) break;
-        height += velocity;
-    }
-    return height;
-}
-// A double jump sets its own speed, so it rises this much from anywhere.
-static float DoubleJumpRise(FighterData *ft) {
-    return Rise(ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier, ft->attr.gravity);
-}
 /* A full hop's apex, with no B on its first frame (see Jumps: the first frame
- * rises the whole speed), then a double jump from there. */
+ * rises the whole speed), then a double jump from there (Rise and
+ * DoubleJumpRise are in jump_lines.h). */
 static float FullHopDoubleJump(FighterData *ft) {
     float velocity = ft->attr.jump_v_initial_velocity;
     return velocity + Rise(velocity, ft->attr.gravity) + DoubleJumpRise(ft);
@@ -823,78 +800,20 @@ static void DrawPop(struct pop *pop) {
     GXColor color = {alpha, alpha, alpha, alpha}; // Premultiplied.
     Circle(pop->pos, TARGET_RADIUS + 6 * t, color, 18);
 }
-// A hop's Hop Peak Lines' color: its row's, Orange (FF9628) and Teal (00B4A0) unless picked otherwise.
-static int PeakColor(int hop) {
-    int value = Options_Main[hop ? OPT_FH_COLOR : OPT_SH_COLOR].val;
-    if (value < 0 || value >= TM_TARGETS_COLOR_COUNT)
-        value = hop ? TM_TARGETS_FH_COLOR_DEFAULT : TM_TARGETS_SH_COLOR_DEFAULT;
-    return value;
-}
-/* The floor lines themselves (PeakFloors, DrawFloorLines, the shades) are in
- * laser_lines.h. */
-static void DrawPeakLines(void) {
-    int colors[2] = {PeakColor(0), PeakColor(1)};
-    DrawFloorLines(2, peak_lasers, colors);
-}
 // Lowest Laser Lines in its row's color: the value less one, 0 being Off.
 static void DrawLowLines(int value) {
     int color = value - 1;
     DrawFloorLines(1, &low_laser, &color);
 }
-// Double Jump Height's red, at alpha 230, premultiplied as the peak lines are.
-static const GXColor DoubleJumpRed = {230, 30, 30, 230};
-
-/* In the air with the double jump left, and able to use it later: not
- * helpless, air dodging (it ends helpless), on the ledge, dead or on the
- * revival platform, or in side-B or up-B (see FX_SPECIAL_S_FIRST). */
-static bool DoubleJumpReady(FighterData *ft) {
-    int state = ft->state_id;
-    if (!ft->phys.air_state || ft->jump.jumps_used >= ft->attr.max_jumps) return false;
-    if (state <= ASID_REBIRTHWAIT || (state >= ASID_FALLSPECIAL && state <= ASID_FALLSPECIALB) ||
-        state == ASID_ESCAPEAIR || (state >= ASID_CLIFFCATCH && state <= ASID_CLIFFESCAPEQUICK))
-        return false;
-    return state < FX_SPECIAL_S_FIRST || state > FX_SPECIAL_HI_LAST;
-}
-// Where a laser shot at the peak of a double jump started now flies.
-static float DoubleJumpLaser(FighterData *ft) { return ft->phys.pos.Y + double_jump + BlasterOf(ft)->air; }
-/* Each frame, after the fighters move: the double jump comes on the frame its
- * JumpAerial state starts, the frame after it was last ready, and the line
- * holds at last frame's height, the one the jump peaks under, until the
- * fighter lands, grabs the ledge or dies. The jump coming back (it does on the
- * ledge) shows the line live again. */
-static void TrackDoubleJump(FighterData *ft) {
-    int state = ft->state_id;
-    bool ready = DoubleJumpReady(ft);
-    if (ready)
-        dj_frozen = false;
-    else if (dj_ready && (state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB))
-        dj_frozen = true;
-    else if (!ft->phys.air_state || state <= ASID_REBIRTHWAIT ||
-             (state >= ASID_CLIFFCATCH && state <= ASID_CLIFFESCAPEQUICK))
-        dj_frozen = false;
-    if (ready) dj_laser = DoubleJumpLaser(ft);
-    dj_ready = ready;
-}
-/* A red line at `laser` from blast zone to blast zone, as the main floor's
- * Hop Peak Lines go. One GX_LINES batch. */
-static void DrawDoubleJump(float laser) {
-    event_vars->GFX_Start(2, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
-    GFX_AddVtx(Stage_GetBlastzoneLeft(), laser, 0, DoubleJumpRed);
-    GFX_AddVtx(Stage_GetBlastzoneRight(), laser, 0, DoubleJumpRed);
-}
-
 static void Targets_GX(GOBJ *gobj, int pass) {
     if (pass != 2) return;
     // Under the targets. The heights are the fighter's, known from its first frame.
-    if (checked && Options_Main[OPT_LINES].val) DrawPeakLines();
+    if (checked && Options_Main[OPT_LINES].val)
+        JumpLines_DrawHops(&jump_lines, Options_Main[OPT_SH_COLOR].val, Options_Main[OPT_FH_COLOR].val);
     int low = Options_Main[OPT_LOW_LINE].val;
     if (checked && low > 0 && low < TM_TARGETS_LOW_LINE_COUNT) DrawLowLines(low);
     GOBJ *you = Fighter_GetGObj(0);
-    if (checked && Options_Main[OPT_DOUBLE_JUMP].val && you) {
-        FighterData *ft = you->userdata;
-        if (DoubleJumpReady(ft)) DrawDoubleJump(DoubleJumpLaser(ft));
-        else if (dj_frozen) DrawDoubleJump(dj_laser);
-    }
+    if (checked && Options_Main[OPT_DOUBLE_JUMP].val && you) JumpLines_DrawDoubleJump(&jump_lines, you->userdata);
     for (int i = 0; i < MAX_TARGETS; ++i)
         if (pops[i].age > 0) DrawPop(&pops[i]);
     for (int i = 0; i < MAX_TARGETS; ++i)
@@ -910,10 +829,8 @@ static void CheckFighter(FighterData *ft) {
     checked = true;
     pair_presses = ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO ? ShortHopPresses(ft, blaster) : 0;
     if (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) TargetCombos(ft, blaster);
-    PeakPress(ft, blaster, ft->attr.hop_v_initial_velocity, &peak_lasers[0]);
-    PeakPress(ft, blaster, ft->attr.jump_v_initial_velocity, &peak_lasers[1]);
+    JumpLines_Measure(&jump_lines, ft);
     low_laser = LowestLaser(blaster);
-    double_jump = DoubleJumpRise(ft);
     GateLaserRows();
 }
 static void FinishTimedRun(void) {
@@ -960,7 +877,8 @@ void Event_Init(GOBJ *gobj) {
         targets[i].live = false;
         pops[i].age = 0;
     }
-    placed = checked = reset_clock = restarting = dj_ready = dj_frozen = false;
+    placed = checked = reset_clock = restarting = false;
+    JumpLines_Reset(&jump_lines);
     pair_presses = score = 0;
     for (int i = 0; i < FH_COUNT; ++i) full_hops[i].shots = 0;
     LoadSettings();
@@ -1002,7 +920,7 @@ void Event_Think(GOBJ *event) {
     if (you && Pause_CheckStatus(1) != 2) {
         FighterData *ft = you->userdata;
         if (!checked) CheckFighter(ft);
-        TrackDoubleJump(ft);
+        JumpLines_Track(&jump_lines, ft);
         for (int i = 0; i < MAX_TARGETS; ++i)
             if (pops[i].age > 0 && ++pops[i].age > POP_FRAMES) pops[i].age = 0;
         // The first targets wait for you to have control: Go, in a timed run.

@@ -73,16 +73,26 @@ int TestTargetsDraw(int pass) {
     return draws;
 }
 int TestTargetsDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
-int TestTargetsPeak(int hop) { return peak_lasers[hop] * 10000; }
+int TestTargetsPeak(int hop) { return jump_lines.hops[hop] * 10000; }
 
 /* Airborne or not, the jumps used and allowed, the state and which way the
- * fighter faces (1 right, -1 left). */
+ * fighter faces (1 right, -1 left). The state's attack kind is its move ID,
+ * as Fighter_ChangeMotionState sets it: Fox's and Falco's specials after the
+ * common 341 are neutral-B (341-346), side-B (347-352), up-B (353-359) and
+ * down-B (360-369) (the decomp's ftFx_Init_MotionStateTable). The common
+ * states the tests use aren't attacks but the aerials. */
 void TestTargetsAir(int air, int used, int max, int state, int facing) {
     ft.phys.air_state = air;
     ft.jump.jumps_used = used;
     ft.attr.max_jumps = max;
     ft.state_id = state;
     ft.facing_direction = facing;
+    ft.atk_kind = state >= 341 && state <= 346   ? ATKKIND_SPECIALN
+                  : state >= 347 && state <= 352 ? ATKKIND_SPECIALS
+                  : state >= 353 && state <= 359 ? ATKKIND_SPECIALHI
+                  : state >= 360 && state <= 369 ? ATKKIND_SPECIALLW
+                  : state == ASID_ATTACKAIRN     ? ATKKIND_NAIR
+                                                 : ATKKIND_NONE;
 }
 // Move a line's ends, as a moving platform does, in thousandths.
 void TestTargetsMoveLine(int i, int ay, int by) {
@@ -349,7 +359,7 @@ int TestTargetsInfo(int key) {
     case 45: return Options_Main[OPT_DOUBLE_JUMP].val;
     case 46: return prefs[TM_TARGETS_DOUBLE_JUMP];
     case 47: return Options_Main[OPT_DOUBLE_JUMP].val_prev;
-    case 48: return double_jump * 10000;
+    case 48: return jump_lines.dj_rise * 10000;
     case 50: return Options_Main[OPT_SH_COLOR].val;
     case 51: return Options_Main[OPT_FH_COLOR].val;
     case 52: return prefs[TM_TARGETS_SH_COLOR];
@@ -358,7 +368,7 @@ int TestTargetsInfo(int key) {
     case 55: return Options_Main[OPT_FH_COLOR].val_prev;
     case 56: return Options_Main[OPT_SH_COLOR].value_num == TM_TARGETS_COLOR_COUNT &&
                     Options_Main[OPT_FH_COLOR].value_num == TM_TARGETS_COLOR_COUNT;
-    case 57: return dj_frozen;
+    case 57: return jump_lines.frozen;
     case 58: return subject.boundleft_proj * 1000;
     case 59: return subject.boundright_proj * 1000;
     case 60: return Options_Main[OPT_POINTERS].val;

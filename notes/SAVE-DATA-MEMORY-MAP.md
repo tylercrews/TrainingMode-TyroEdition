@@ -381,8 +381,8 @@ Every migration to version 23 zeroes this word, and rows are stored as their dis
 | 21 | Event Select: All Events (Alphabetized) is the page shown (`TM_SETTING_EVENT_LIST` row 0, T10, no version bump; 0 is a categorized page, byte 5's). Read and written through `TM_SETTING_EVENT_PAGE` as page 4. Older records read 0 |
 | 22-27 | Event Select: All Events' selected event, 0 to 63 (`TM_SETTING_EVENT_LIST` row 1, T10, no version bump). `TM_SETTING_EVENT_SELECTION` reads and writes it while All Events is shown, so each list keeps its own place. Older records read 0, the top |
 | 28 | Up-B Sweetspot: Landing Line (Off / On, default Off; T10, no version bump, `TM_UPB_LANDING`, appended to `TMUpBSweetspotPreference` though the menu lists it third). Fox and Falco only. Older records read Off |
-| 29 | Target Practice: Hop Peak Lines (Off / On, default Off; T10, no version bump, `TM_TARGETS_LINES`, appended to `TMTargetsPreference` though the menu lists it after SH Double Lasers). Older records read Off |
-| 30 | Target Practice: Double Jump Height (Off / On, default Off; T10, no version bump, `TM_TARGETS_DOUBLE_JUMP`, appended to `TMTargetsPreference` after FH Multi Lasers, though the menu lists it after Hop Peak Lines). Owned like bit 29: only a version 23 or later record, so older records read Off |
+| 29 | Target Practice: Hop Peak Lines (Off / On, default Off; T10, no version bump, `TM_TARGETS_LINES`, appended to `TMTargetsPreference` though the menu lists it after SH Double Lasers). Older records read Off. Grabs-ercise's Jump Lines submenu (T11) reads and writes this row too |
+| 30 | Target Practice: Double Jump Height (Off / On, default Off; T10, no version bump, `TM_TARGETS_DOUBLE_JUMP`, appended to `TMTargetsPreference` after FH Multi Lasers, though the menu lists it after Hop Peak Lines). Owned like bit 29: only a version 23 or later record, so older records read Off. Grabs-ercise's Jump Lines share it too |
 | 31 | Free |
 
 Both events' totals and session bests are RAM-only (below).
@@ -394,7 +394,7 @@ The 4 bytes before slot 50, appended by version 25. Every migration to 25 zeroes
 | Bits | Setting |
 | --- | --- |
 | 0-3 | Target Practice: Short Hop Line Color (`TM_TARGETS_SH_COLOR`): the OSD palette's White (0) to Lavender (14), `TM_COLOR_WHITE` + the value; default Orange (7), stored as 0. A stored 15 isn't a color and reads as Orange |
-| 4-7 | Target Practice: Full Hop Line Color (`TM_TARGETS_FH_COLOR`), the same way; default Teal (10), stored as 0 |
+| 4-7 | Target Practice: Full Hop Line Color (`TM_TARGETS_FH_COLOR`), the same way; default Teal (10), stored as 0. Both colors are Grabs-ercise's Jump Lines' too (T11) |
 | 8 | Target Practice: Target Pointers (`TM_TARGETS_POINTERS`, appended after the colors, no version bump): On (default) or Off, stored as its distance from On, so 0 is On and 1 Off. Older records read On |
 | 9-12 | Target Practice: Lowest Laser Lines (`TM_TARGETS_LOW_LINE`, appended after Target Pointers, no version bump, though the menu lists it after the hop colors): 0 Off (default), else the line color plus one, White (1) to Lavender (15), stored as itself. The 16 values fill the bits. Older records read Off |
 | 13-15 | Escape ICs Grab: Handoff (`TM_ESC_IC_HANDOFF`, T11, no version bump, appended to `TMEscapeICPreference`; its other row is word 76's): 0 None (default), 1 Down Throw, stored as itself. A stored 2 to 7 isn't a choice yet: the repair pass sets it back to None, as it does word 76's rows, so a later handoff can take the next value with no migration. Older records read None |
