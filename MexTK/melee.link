@@ -503,6 +503,7 @@
 8004F008:GrColl_RaycastGround
 8004F008:GrColl_RaycastUnk
 800524DC:GrColl_RaycastAll
+80051EC8:GrColl_RaycastMultiple
 800121FC:GX_AllocImageData
 80390EB8:GX_LookupRenderPass
 8033E78C:GXGetTexBufferSize

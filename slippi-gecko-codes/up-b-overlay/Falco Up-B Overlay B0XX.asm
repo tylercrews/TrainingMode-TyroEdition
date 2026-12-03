@@ -13,7 +13,7 @@
     # Target: the ledge mid-grab-box, 6.65 out (ECB front 2.30 + snap
     # 11, halved) and 13 down.
     # Snap: the top of the box, 4.5 above that.
-    shape GX_POINTS, 30, 28, 0x30C8FFFF    # B0XX: Mod X or Mod Y, B held or not
+    shape GX_POINTS, 30, 33, 0x30C8FFFF    # B0XX: Mod X or Mod Y, B held or not
     point 61.9687, -36.4915
     point 61.9687, 14.9915
     point 60.0962, -40.4866
@@ -30,18 +30,23 @@
     point 30.1415, -68.3187
     point 30.1415, 46.8187
     point -16.8415, -68.3187
+    point -16.8415, 46.8187
     point 34.1366, -66.4462
     point 34.1366, 44.9462
     point -20.8366, -66.4462
+    point -20.8366, 44.9462
     point 38.2321, -64.1329
     point 38.2321, 42.6329
     point -24.9321, -64.1329
+    point -24.9321, 42.6329
     point 42.2237, -61.4408
     point 42.2237, 39.9408
     point -28.9237, -61.4408
+    point -28.9237, 39.9408
     point 44.8845, -59.3695
     point 44.8845, 37.8695
     point -31.5845, -59.3695
+    point -31.5845, 37.8695
     shape GX_POINTS, 30, 6, 0xFFFFFFFF    # B0XX: no modifier
     point 66.7500, -13.0000
     point 6.6500, -73.1000
