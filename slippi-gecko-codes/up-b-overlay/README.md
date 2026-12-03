@@ -4,7 +4,7 @@ Standalone versions of the line guides from Tyro Edition's **Up-B Sweetspot** ev
 
 **For Fox and Falco, one code with all of it:** [fox-all-up-b-overlay.txt](fox-all-up-b-overlay.txt) (**Fox Up-B Overlay All-in-One**) and [falco-all-up-b-overlay.txt](falco-all-up-b-overlay.txt) (**Falco Up-B Overlay All-in-One**) each draw that character's regular code and Landing Line together, plus the event's **knockback ring**, which only they have. That's one code to replace when they change. Use one instead of the regular code and the Landing Line, not with them, or its guide draws twice. The B0XX code goes on separately, alongside it, if you want its dots.
 
-They only draw: they read the stage's ledges and which characters are playing (and the All-in-One codes, those characters' knockback and the stage's collision lines), and never change game state, so they can't cause a desync. Your opponent doesn't need them.
+They only draw: they read the stage's ledges and which characters are playing (and the All-in-One codes, which ports are human or yours online, those characters' knockback and the stage's collision lines), and never change game state, so they can't cause a desync. Your opponent doesn't need them.
 
 ## Reading the marks
 
@@ -27,7 +27,7 @@ The aimed up-Bs also get a **white bar** over the X, at the top of the box. The 
   - It follows the knockback exactly, worked out each frame the way the event does it, down to the last of it, and it goes once the up-B starts.
   - In hitstun, it's where the ring will be when hitstun ends.
   - In a meteor smash's hitstun it isn't drawn, because an up-B then cancels the knockback.
-  - Every Fox in the match with knockback left gets one, so in a ditto, your opponent's shows too when they're hit, and the regular ring fades while either has one.
+  - Only your knockback moves it: hitting a CPU Fox leaves your ring alone, and in a Slippi online match so does hitting your opponent's. On one console the code can't tell which human is you, so each human Fox with knockback left gets one.
 
 What the event shows on top of this, and these codes leave out: the line out from each ledge, the lines for the angle you're holding and the angle you need, the Held / Need row, and the yellow X where your up-B started.
 
@@ -81,8 +81,8 @@ On other stages they do nothing. Every code has its own hook, so they run alongs
 ## How it works
 
 - **Hooks:** each code replaces one instruction in StartMelee, which runs once per match, and creates its own GObj with a GX link 5 draw callback, at priority 0. The 28 hooks are unconditional instructions that aren't branches. Fox's All-in-One takes StartMelee's third instruction, `8016E738`, which makes its frame. Falco's, `8016E778`, is the one that's left: StartMelee holds a float in `f1` across it (loaded at `8016E774`, divided by at `8016E788`), so that code saves `f1` before its calls and puts it back (`KEEP_F1`). The others have no float register live across them: 11 near the end of StartMelee and 15 before it loads the stage, the B0XX codes' 7 (`8016E760` to `8016E7D8`) and the Landing Line codes' 2 (`8016E754` and `8016E758`) the earliest. The [Hop Peak Lines](../hop-peak-lines/README.md) codes took the last two, `8016E740` and StartMelee's final `blr` at `8016E930`. Slippi's own codes use `8016E748`, `8016E74C` and `8016E904`, and the [Randall Timer Minimap](../randall-timer-minimap/README.md) `8016E750`, not these. The hook keeps every register the native code might still need, including `r0` and the link register, then runs the instruction it replaced.
-- **Who's playing:** each frame the callback asks the game for each port's active fighter (`Player_GetEntity`, which follows Zelda and Sheik as they transform) and draws only if one of them is its character. Nothing in the game says which port is you, and the codes don't need to know: the shapes are the same for every Fox, and an All-in-One code draws one knockback ring for each Fox with knockback left.
-- **Knockback:** for each of them, every frame, an All-in-One code reads:
+- **Who's playing:** each frame the callback asks the game for each port's active fighter (`Player_GetEntity`, which follows Zelda and Sheik as they transform) and draws only if one of them is its character, whoever's playing it: the shapes are the same for every Fox. The knockback ring is only yours. An All-in-One code counts a Fox's knockback when the game says the port is human (`PlayerBlock_LoadSlotType`, `8003241C`), so not a CPU's. In a Slippi online match (scene `0x0208` at `80479D30`), it counts only the local player's port instead, the first byte of Slippi's online data buffer (`r13 - 0x49E4`), the way Slippi's own rumble code finds it, so your opponent's knockback doesn't move your ring.
+- **Knockback:** for each of your Foxes (or Falcos), every frame, an All-in-One code reads:
   - FighterData's knockback velocity (`0x8C`), whether they're in the air (`0xE0`), the action state (`0x10`), the hitstun flag (`0x221C`) and what's left of it (`0x2340`), the damage state's meteor bytes (`0x235A`, `0x235B`) and the frames since up-B was pressed (`0x686`);
   - `kb_frameDecay` and the meteor cancel's 40-frame lockout from `ftCommonData`.
 
@@ -118,7 +118,7 @@ The first rewrites the `.asm` files from the ISO. The second assembles them with
 - Every hook creates its own GObj and then leaves every register as the instruction it replaced would have, compares included.
 - Each legal stage draws the code's shapes at both ledges, mirrored for the left, with Fox's ring, gaps, gap fill, ticks and bar, Fox's B0XX dots, Fox's and Falco's Landing Lines and Mario also worked out by hand.
 - A code draws nothing until its character is in the match, and nothing on other stages or render passes.
-- Fox's and Falco's All-in-One codes hold exactly the regular code's and the Landing Line's shapes, and draw only while their character is in the match. With knockback left they draw the guide with the ring in the faint gray on exactly its points, with no gap fill, then the whole ring again in its colors, moved by the carry. That's checked straight down and on an angle, in hitstun (from where it ends), with the game's decay, down to the last of it, and with one ring per Fox in slot order. They draw the regular guide for a meteor an up-B can cancel, on the ground, under a frame's decay, or in Firefox. Falco's keeps `f1` across its hook.
+- Fox's and Falco's All-in-One codes hold exactly the regular code's and the Landing Line's shapes, and draw only while their character is in the match. With knockback left they draw the guide with the ring in the faint gray on exactly its points, with no gap fill, then the whole ring again in its colors, moved by the carry. That's checked straight down and on an angle, in hitstun (from where it ends), with the game's decay, down to the last of it, and with one ring per human Fox in slot order, none for a CPU, and online, only the local player's (outside an online match, or without Slippi's buffer, the slot types decide). They draw the regular guide for a meteor an up-B can cancel, on the ground, under a frame's decay, or in Firefox. Falco's keeps `f1` across its hook.
 - Against a stage stood in for by a box, each moved point is drawn clear exactly where the carry runs into it or the point is inside it, from the game's line check asked along the carry with every kind of line and back with ceilings and walls.
 - When `melee.iso` is at the repo root, each hook replaces exactly the instruction the vanilla DOL has there, the `.asm` files match what the ISO gives, and the stick deadzones are vanilla's 0.28.
 
@@ -135,8 +135,8 @@ python tests/test_upb_overlay_gecko.py -v
 - **Untested in Dolphin and on Slippi.** They pass the emulator tests, but haven't been run in the real game yet.
 - **A fixed X.** The event moves the X with your ECB; these use a standing value, which can be a unit off for the widest characters.
 - **The regular rings are for a standstill.** Knockback that's left keeps carrying you through the up-B, so when you're knocked down, Fox's and Falco's real ring is higher by about v² / 0.102 for a speed v left (9 units at 1 a frame). The All-in-One codes draw that moved ring; the other characters have none. See [the research notes](../../notes/UPB-SWEETSPOT-RESEARCH.md#knockback-t11).
-- **Every Fox's knockback ring.** The code can't tell which port is you, so in a ditto (or doubles) each Fox with knockback left gets one, in the same colors, and the regular ring fades for either.
-- **Bigger All-in-One codes.** The knockback ring and its stage check make each about 760 lines, up from 648.
+- **Every human's knockback ring on one console.** Offline the code can't tell which human is you, so in a ditto (or doubles) on one console, or watching a replay, each human Fox with knockback left gets one, in the same colors, and the regular ring fades for either. CPUs never get one, and online only you do.
+- **Bigger All-in-One codes.** The knockback ring and its stage check make each about 770 lines, up from 648.
 - **The stage check is for your position.** It checks the line your position takes, not your ECB, and where the regular ring itself runs through a stage's body, so that neither end of the line is outside it, it finds nothing there.
 - **A posed Landing Line.** Its ECB comes from posing the skeleton, not from the game, and two numbers stand in for every angle's: within 0.3 of Fox's own and 0.6 of Falco's.
 - **B0XX V3 coordinates.** The B0XX codes use the B0XX V3's (HayBox's Melee mode). Older B0XX firmware, or a box with other coordinates, would need its own added to the script.

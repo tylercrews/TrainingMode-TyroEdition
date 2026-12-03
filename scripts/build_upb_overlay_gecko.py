@@ -26,7 +26,7 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 def description(code):
     if code.combined:
-        return (f"{code.name}'s ring and Landing Line in one; with knockback left, the ring moves to where to up-B "
+        return (f"{code.name}'s ring and Landing Line in one; with your knockback left, the ring moves to where to up-B "
                 "from. B0XX: add its own code.")
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'

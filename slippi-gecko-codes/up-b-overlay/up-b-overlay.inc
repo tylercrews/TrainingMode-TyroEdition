@@ -16,11 +16,13 @@
     # of knockback ring entries, each a kind, its up-B's first and last action
     # states, the guide to draw instead while any of that kind has knockback
     # left (the ring grayed out to a faint line, with no gap fill), and the ring
-    # to draw moved, ending in -1. Each frame they work out every fighter's
-    # knockback ring: how far the knockback left will still carry them if they
-    # up-B as soon as they can (Carry below, UpB_KnockbackAtUpB and
-    # UpB_DrawRings in src/upb_guides.h). They draw the guide of every
-    # character in the match (or its grayed one), then each knockback ring,
+    # to draw moved, ending in -1. Each frame they work out your knockback
+    # ring: how far the knockback left will still carry you if you up-B as soon
+    # as you can (Carry below, UpB_KnockbackAtUpB and UpB_DrawRings in
+    # src/upb_guides.h). Only yours: a human port's, or in a Slippi online
+    # match the local player's (IsPlayer), so hitting a CPU or your opponent
+    # doesn't move it. They draw the guide of every character in the match (or
+    # its grayed one), then each knockback ring,
     # whose shapes have their `moved` byte set: moved back against the carry,
     # and each point drawn clear where the stage is in the way of it (Blocked,
     # CarryBlocked in src/upb_guides.h).
@@ -52,6 +54,7 @@
     .set HSD_StateSetCullMode, 0x80361AD8
     .set GXBegin, 0x8033D0DC
     .set GrColl_RaycastMultiple, 0x80051EC8  # mpCheckMultiple: a line against the stage's lines
+    .set PlayerBlock_LoadSlotType, 0x8003241C  # the slot's type: 0 human, 1 CPU
 
     .set GX_LINES, 0xA8
     .set GX_LINESTRIP, 0xB0
@@ -219,8 +222,8 @@ FindList:
 FoundList:
     stw r28, KBLIST(r1)
 
-    # Each port with a knockback entry and knockback left: its entry and the
-    # ring's offset, and its kind's bit.
+    # Each of your ports with a knockback entry and knockback left: its entry
+    # and the ring's offset, and its kind's bit.
     li r29, 0
     li r30, 0
     addi r25, r1, PORTS              # r25 = this port's
@@ -239,9 +242,14 @@ KnockbackPort:
     bl FindEntry
     cmpwi r28, 0
     beq NextKnockbackPort
+    mr r23, r3                       # the FighterData, past IsPlayer
+    bl IsPlayer                      # only yours
+    cmpwi r3, 0
+    beq NextKnockbackPort
+    mr r3, r23
     lwz r10, 0x4(r28)                # its up-B's first and last action states
     lwz r11, 0x8(r28)
-    bl Carry                         # r3 is still the FighterData
+    bl Carry
     cmpwi r3, 0
     beq NextKnockbackPort
     stw r28, 0x0(r25)
@@ -316,6 +324,41 @@ CombinedExit:
     lmw r23, SAVES(r1)
     lwz r0, FRAME + 4(r1)
     addi r1, r1, FRAME
+    mtlr r0
+    blr
+
+########################################################
+## IsPlayer(r30 port): r3 = 1 when the port is yours: in a Slippi online
+## match, the local player's (Slippi's online data buffer holds its
+## port), and otherwise a human's, not a CPU's. Calls the game offline,
+## so it leaves the volatile registers as the game does.
+########################################################
+    .set SCENE_ONLINE_IN_GAME, 0x0208  # Slippi's online match: major 8, minor 2
+    .set OFST_R13_ODB_ADDR, -0x49E4  # Slippi's online data buffer, its first byte the local port
+IsPlayer:
+    lis r3, 0x8048
+    lwz r3, -0x62D0(r3)              # the scene controller, 0x80479D30: major, pending, previous, minor
+    rlwinm r3, r3, 8, 16, 31         # minor << 8 | major
+    cmpwi r3, SCENE_ONLINE_IN_GAME
+    bne IsPlayerOffline
+    lwz r3, OFST_R13_ODB_ADDR(r13)
+    cmpwi r3, 0
+    beq IsPlayerOffline
+    lbz r3, 0x0(r3)                  # the local player's port
+    xor r3, r3, r30
+    cntlzw r3, r3
+    srwi r3, r3, 5                   # 1 when it's this one
+    blr
+IsPlayerOffline:
+    mflr r0
+    stw r0, 0x4(r1)
+    stwu r1, -0x10(r1)
+    mr r3, r30
+    branchl r12, PlayerBlock_LoadSlotType
+    cntlzw r3, r3
+    srwi r3, r3, 5                   # 1 for a human (0)
+    lwz r0, 0x14(r1)
+    addi r1, r1, 0x10
     mtlr r0
     blr
 

@@ -28,6 +28,9 @@ STOP, R13, FIFO, SCRATCH = 0x80004000, 0x804DB6A0, 0xCC008000, 0x80F00000
 # The game's small data base, and the ftCommonData the knockback codes read
 # through r13 (stc_ftcommon, -0x514C): kb_frameDecay at 0x204, meteor_lockout at 0x1C.
 R2, COMMON = 0x804DF9E0, 0x80E80000
+# The scene controller (major, pending, previous, minor), and Slippi's online
+# data buffer through r13, its first byte the local player's port.
+SCENE, ODB_POINTER, ODB = 0x80479D30, R13 - 0x49E4, 0x80E90000
 DECAY = struct.unpack('>f', struct.pack('>f', .051))[0]
 GX = {'GX_LINES': 0xA8, 'GX_LINESTRIP': 0xB0, 'GX_POINTS': 0xB8, 'GX_QUADS': 0x80}
 # External stage ID: (left line, right line), live ledges (x, y) from
@@ -49,7 +52,7 @@ NATIVES = {
     0x80361A74: 'HSD_StateSetLineWidth', 0x80361C60: 'HSD_StateSetPointSize',
     0x8036199C: 'HSD_SetupRenderMode', 0x80361BB8: 'HSD_StateSetZMode', 0x8033C414: 'GXSetVtxAttrFmt',
     0x8033BF00: 'GXSetVtxDesc', 0x80361AD8: 'HSD_StateSetCullMode', 0x8033D0DC: 'GXBegin',
-    0x80051EC8: 'GrColl_RaycastMultiple',
+    0x80051EC8: 'GrColl_RaycastMultiple', 0x8003241C: 'PlayerBlock_LoadSlotType',
 }
 SETS_CR0 = {'cmplwi', 'cmpwi', 'rlwinm.'}
 
@@ -182,6 +185,7 @@ class Machine:
         self.stage, self.ledges, self.created = 32, ((-85.57, 0.0), (85.57, 0.0)), None
         self.stage_bottom = None  # The box GrColl_RaycastMultiple checks against: none.
         self.players = {}  # slot: (gobj, kind)
+        self.slot_types = {}  # slot: 1 for a CPU; otherwise human (0)
         self.calls, self.fifo, self.callbacks = [], [], {}
         self.cpu.hook_add(UC_HOOK_CODE, self.native)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
@@ -205,6 +209,9 @@ class Machine:
         elif name.startswith('Stage_Get'):
             x, y = self.ledges[name == 'Stage_GetRightOfLineCoordinates']
             cpu.mem_write(args[1], struct.pack(">3f", x, y, 0))
+        elif name == 'PlayerBlock_LoadSlotType':
+            assert args[0] < 6, 'slot in range'
+            cpu.reg_write(gpr(3), self.slot_types.get(args[0], 0))
         elif name == 'COBJ_GetCurrent':
             cpu.reg_write(gpr(3), 0x80D00000)
         elif name == 'GrColl_RaycastMultiple':
@@ -236,6 +243,13 @@ class Machine:
 
     def named(self, name):
         return [args for called, args in self.calls if called == name]
+
+    def scene(self, major=2, minor=2, local=None):
+        """The scene (a VS match by default), and with local, Slippi's online data
+        buffer with that port as yours; without it, no buffer."""
+        self.w(SCENE, major << 24 | minor)
+        self.w(ODB_POINTER, 0 if local is None else ODB)
+        self.w(ODB, (local or 0) << 24)
 
     def common(self, decay, lockout=40):
         self.w(COMMON + 0x204, decay, 'f')
@@ -689,6 +703,8 @@ class AllInOneTests(unittest.TestCase):
 
     def setUp(self):
         self.m.players, self.m.stage, self.m.ledges, self.m.stage_bottom = {}, 32, self.LEDGES, None
+        self.m.slot_types = {}
+        self.m.scene()
         self.m.common(DECAY)
 
     def guide(self, slug='fox'):
@@ -816,9 +832,9 @@ class AllInOneTests(unittest.TestCase):
                 self.assertDrawn(self.drawn(), place(self.guide(), *self.LEDGES))
                 self.assertEqual(self.m.named('GrColl_RaycastMultiple'), [])
 
-    def test_each_fox_with_knockback_gets_its_own_ring(self):
-        # A ditto or doubles: the code can't tell which is you, so each Fox with
-        # knockback left gets one, in slot order, over the guide grayed once.
+    def test_each_human_fox_with_knockback_gets_its_own_ring(self):
+        # A ditto or doubles on one console: each human Fox with knockback left
+        # gets one, in slot order, over the guide grayed once.
         fighter(self.m, 0, (0, -1))
         fighter(self.m, 2, (.6, -.8))
         fighter(self.m, 3, (0, 0))
@@ -826,6 +842,46 @@ class AllInOneTests(unittest.TestCase):
         lift = carry(1)
         self.assertDrawn(self.drawn(), place(grayed, *self.LEDGES) + place(moved, *self.LEDGES, (0.0, lift)) +
                          place(moved, *self.LEDGES, (-.6 * lift, .8 * lift)))
+
+    def test_a_cpus_knockback_doesnt_move_the_ring(self):
+        # You and a CPU Fox, both knocked off: only yours moves it.
+        fighter(self.m, 0, (0, -1))
+        fighter(self.m, 1, (.6, -.8))
+        self.m.slot_types = {1: 1}
+        self.assertDrawn(self.drawn(), self.knocked((0, -1))(carry(1)))
+        self.assertEqual([args[0] for args in self.m.named('PlayerBlock_LoadSlotType')], [0, 1])
+        # The CPU alone: the regular guide, still drawn for the Fox in the match.
+        self.m.players = {}
+        fighter(self.m, 1, (.6, -.8))
+        self.assertDrawn(self.drawn(), place(self.guide(), *self.LEDGES))
+        self.assertEqual(self.m.named('GrColl_RaycastMultiple'), [])
+        # And a Falco's All-in-One for a CPU Falco.
+        self.m.players = {}
+        fighter(self.m, 0, (0, 0))
+        fighter(self.m, 1, (0, -1), 'falco')
+        self.assertDrawn(self.drawn('falco'), place(self.guide('falco'), *self.LEDGES))
+
+    def test_online_only_the_local_players_knockback_moves_it(self):
+        # A Slippi online ditto, you in port 2: both are human, but your
+        # opponent's knockback doesn't move it.
+        self.m.scene(8, 2, local=1)
+        fighter(self.m, 0, (.6, -.8))
+        fighter(self.m, 1, (0, -1))
+        self.assertDrawn(self.drawn(), self.knocked((0, -1))(carry(1)))
+        self.assertEqual(self.m.named('PlayerBlock_LoadSlotType'), [])
+        self.m.scene(8, 2, local=0)
+        self.assertDrawn(self.drawn(), self.knocked((.6, -.8))(carry(1)))
+
+    def test_outside_an_online_match_its_every_human(self):
+        fighter(self.m, 0, (.6, -.8))
+        fighter(self.m, 1, (0, -1))
+        self.m.slot_types = {0: 1}
+        # Slippi's buffer left over from an online match, in a VS match, or an online
+        # match without one: the slot types decide.
+        for major, minor, local in (2, 2, 0), (8, 2, None), (8, 0, 0), (2, 8, 0):
+            with self.subTest(scene=(major, minor), local=local):
+                self.m.scene(major, minor, local)
+                self.assertDrawn(self.drawn(), self.knocked((0, -1))(carry(1)))
 
     def test_the_knockback_ring_fades_out_where_the_stage_is_in_the_way(self):
         # Knocked down at 2 a frame, the ring moves up 38.2. The probe's stage runs
