@@ -37,13 +37,15 @@
  * grab_mash.h has their inputs and how they came about: Grabs-ercise's Hit mode
  * CPU mashes the same way, from this event's saved setting.
  *
- * The grab ending isn't the end of the punish. The enemy lands in CaptureCut,
- * the ground release: 30 frames (20 for Donkey Kong), which nothing can cut
- * short, then Wait. Holding up as it ends, or pressing X or Y with under 16
- * left on the timer, makes it CaptureJump, the jump release, instead. This
- * event's mash does neither. Nothing keeps a released fighter from being
- * grabbed (only a captured one is grab immune), so you can regrab them in the
- * release, and that counts like a hit there. */
+ * The grab ending isn't the end of the punish. With Mash Out Release on Ground,
+ * the enemy lands in CaptureCut, the ground release: 30 frames (20 for Donkey
+ * Kong), which nothing can cut short, then Wait. On Air it mashes with X and Y
+ * (or holds up as it gets out, with No Mash), which makes it CaptureJump, the
+ * air release: it pops up and back and takes aerial actions from the same
+ * frame, unless it lands first (ReleaseFrames). Random picks one each attempt.
+ * Nothing keeps a released fighter from being grabbed (only a captured one is
+ * grab immune), so you can regrab them in the release, and that counts like a
+ * hit there. */
 
 #define FD_EDGE 85.5656967f      // FD's main-stage edge; ground spots scale to each stage's.
 #define PLAYER_CLEARANCE 22.f    // Least room between you and the nearer of the pair.
@@ -78,8 +80,10 @@ enum menu_options {
     OPT_PERCENT,
     OPT_MATE_PERCENT,
     OPT_MASH,
+    OPT_MASH_RELEASE,
     OPT_FACING,
     OPT_RELEASE_HITS,
+    OPT_SAVED_COUNT, // The rows above are saved.
 };
 
 enum location {
@@ -105,13 +109,22 @@ static const char *Values_Percent[] = {
     "0%", "20%", "40%", "60%", "80%", "100%", "120%", "140%", "160%", "180%", "200%",
 };
 
-// Each saved row's preference ID is its row number.
-typedef char grabpunish_saved_rows[((int)OPT_GRAB_SPOT == TM_GP_GRAB_SPOT && (int)OPT_YOUR_SPOT == TM_GP_YOUR_SPOT &&
-    (int)OPT_PERCENT == TM_GP_PERCENT && (int)OPT_MATE_PERCENT == TM_GP_MATE_PERCENT &&
-    (int)OPT_MASH == TM_GP_MASH && (int)OPT_FACING == TM_GP_FACING &&
-    (int)OPT_RELEASE_HITS == TM_GP_RELEASE_HITS &&
+/* How the enemy gets out when it mashes free: the ground release (CaptureCut)
+ * or the air release (CaptureJump). grab_mash.h has how it picks one. */
+enum mash_release { RELEASE_GROUND, RELEASE_AIR, RELEASE_RANDOM };
+static const char *Values_MashRelease[] = { "Ground", "Air", "Random" };
+
+/* Each saved row's preference ID. Mash Out Release, added after the others,
+ * is appended to TMGrabPunishPreference though its row is under CPU Mashing,
+ * so the rows below it aren't their IDs. */
+static const unsigned char Row_Prefs[OPT_SAVED_COUNT] = {
+    TM_GP_GRAB_SPOT, TM_GP_YOUR_SPOT, TM_GP_PERCENT, TM_GP_MATE_PERCENT, TM_GP_MASH,
+    TM_GP_MASH_RELEASE, TM_GP_FACING, TM_GP_RELEASE_HITS,
+};
+typedef char grabpunish_saved_rows[(OPT_SAVED_COUNT == TM_GP_ROW_COUNT + 1 &&
+    TM_GP_MASH_RELEASE == TM_GP_PREF_COUNT - 1 && (int)RELEASE_GROUND == 0 &&
     countof(Values_Location) == TM_GP_LOCATION_COUNT && countof(Values_Percent) == TM_GP_PERCENT_COUNT &&
-    countof(Values_Facing) == TM_GP_FACING_COUNT) ? 1 : -1];
+    countof(Values_Facing) == TM_GP_FACING_COUNT && countof(Values_MashRelease) == TM_GP_MASH_RELEASE_COUNT) ? 1 : -1];
 static void SaveSettings(GOBJ *menu, int value);
 static void ChangeReleaseHits(GOBJ *menu, int value);
 
@@ -176,6 +189,17 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
+        .name = "Mash Out Release",
+        .values = Values_MashRelease,
+        .value_num = countof(Values_MashRelease),
+        .OnChange = SaveSettings,
+        .desc = {"How the enemy pops out when it mashes free:",
+                 "Ground slides it back on its feet, and Air pops",
+                 "it up and back (it mashes X and Y). Random",
+                 "picks one. Takes effect on the next reset."},
+    },
+    {
+        .kind = OPTKIND_STRING,
         .name = "Teammate Facing",
         .values = Values_Facing,
         .value_num = countof(Values_Facing),
@@ -192,9 +216,9 @@ static EventOption Options_Main[] = {
         .val_prev = 1,
         .OnChange = ChangeReleaseHits,
         .desc = {"The enemy can't act for 30 frames after the grab",
-                 "ends (20 for DK). On counts a hit or a grab then",
-                 "as an Enemy Hit. It always shows as a Release Hit",
-                 "or Regrab. Changing this resets your totals."},
+                 "ends (DK's ground release: 20). On counts a hit",
+                 "or a grab then as an Enemy Hit. It always shows",
+                 "as a Release Hit or Regrab. Resets your totals."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -230,12 +254,12 @@ EventMenu *Event_Menu = &Menu_Main;
 
 // The menu is saved to the memory card as it changes.
 static void SaveSettings(GOBJ *menu, int value) {
-    for (int i = 0; i < TM_GP_ROW_COUNT; i++)
-        TM_SetSetting(TM_SETTING_GRAB_PUNISH, i, Options_Main[i].val);
+    for (int i = 0; i < OPT_SAVED_COUNT; i++)
+        TM_SetSetting(TM_SETTING_GRAB_PUNISH, Row_Prefs[i], Options_Main[i].val);
 }
 static void LoadSettings(void) {
-    for (int i = 0; i < TM_GP_ROW_COUNT; i++)
-        Options_Main[i].val = Options_Main[i].val_prev = TM_GetSetting(TM_SETTING_GRAB_PUNISH, i);
+    for (int i = 0; i < OPT_SAVED_COUNT; i++)
+        Options_Main[i].val = Options_Main[i].val_prev = TM_GetSetting(TM_SETTING_GRAB_PUNISH, Row_Prefs[i]);
 }
 
 enum phase {
@@ -263,6 +287,7 @@ static struct attempt {
     Spot grab, you;
     float mid, you_x;
     int dir;          // Your teammate faces this way, toward the enemy.
+    bool air;         // The enemy mashes out into the air release (Mash Out Release).
     int tries;        // Grabs tried this attempt; picks the gap.
     bool hit_enemy;   // In the grab; hit_release is in the release after it.
     bool hit_release, hit_mate;
@@ -574,12 +599,36 @@ static int FramesLeft(FighterData *enemy) {
     if (timer <= 0) return 0;
     return WholeFrames(timer / GrabMash_Rate[Options_Main[OPT_MASH].val]);
 }
-// Frames until the enemy can act after the grab, 0 once they can.
+/* Frames until the enemy can act after the grab, 0 once they can. The ground
+ * release, CaptureCut, has no interrupt and ends in Wait at its animation's end
+ * (800DC7F0): 30 frames, DK's 20. The air release, CaptureJump, takes aerial
+ * actions (800DC160) once its count reaches PlCo 0x3B8 (30): state_var1, a
+ * float its animation callback counts up from 0 (800DC110), so it's ready the
+ * frame CaptureCut's Wait would be. It lands as Fall does (ftCo_AirCatchHit_Coll,
+ * 80082B78): into Wait falling slower than PlCo 0x310 (1), else into Landing,
+ * which acts once its frame reaches the normal landing lag. Only the fastest
+ * fallers (Fox, Falco) come down before 30. */
 static int ReleaseFrames(GOBJ *fighter) {
     FighterData *ft = fighter->userdata;
-    if (ft->state_id != ASID_CAPTURECUT) return 0;
-    int frames = WholeFrames((Fighter_GetCurrentAnimLength(fighter) - ft->state.frame) / ft->state.rate);
-    return frames > 0 ? frames : 1;
+    float end = Fighter_GetCurrentAnimLength(fighter), frame = ft->state.frame, rate = ft->state.rate;
+    if (ft->state_id == ASID_CAPTURECUT) {
+        int frames = WholeFrames((end - frame) / rate);
+        return frames > 0 ? frames : 1;
+    }
+    int frames;
+    if (ft->state_id == ASID_CAPTUREJUMP) {
+        float count; // A float, whatever MexTK's int says.
+        memcpy(&count, &ft->state_var.state_var1, sizeof(count));
+        frames = WholeFrames((*stc_ftcommon)->x3b8 - count);
+        int fall = WholeFrames((end - frame) / rate);
+        if (fall < frames) frames = fall;
+    } else if (ft->state_id == ASID_LANDING && ft->state_var.state_var1) { // Its interrupt is allowed.
+        frames = WholeFrames((ft->attr.normal_landing_lag - frame) / rate);
+    } else {
+        return 0;
+    }
+    // Both stay in their state once they can act, until they do.
+    return frames > 0 ? frames : 0;
 }
 
 static void HoldStill(int ply) {
@@ -709,6 +758,8 @@ static void Reset(int same_attempt) {
         attempt = (struct attempt) { .time_left = TIME_NONE };
         ChooseSpots();
         PlacePlayer(hmn_ply, &attempt.you, attempt.you_x, attempt.mid > attempt.you_x ? 1 : -1);
+        int release = Options_Main[OPT_MASH_RELEASE].val;
+        attempt.air = release == RELEASE_AIR || (release == RELEASE_RANDOM && HSD_Randi(2));
     }
     PlaceCPUs();
     phase = PHASE_SETUP;
@@ -767,7 +818,8 @@ void Event_Think(GOBJ *gobj) {
             attempt.hit_mate |= mate_hit;
             if (IsCaptured(enemy)) {
                 attempt.frames_left = FramesLeft(enemy);
-                GrabMash_Inputs(enemy, Options_Main[OPT_MASH].val, phase_timer - 1);
+                GrabMash_Inputs(enemy, Options_Main[OPT_MASH].val, phase_timer - 1, attempt.air);
+                if (attempt.air) GrabMash_StickUpToRelease(enemy); // No Mash presses no X or Y.
                 break;
             }
             if (attempt.hit_enemy) {

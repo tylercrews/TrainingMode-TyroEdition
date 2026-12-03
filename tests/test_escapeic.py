@@ -240,7 +240,8 @@ class EscapeICTests(unittest.TestCase):
             'About This Event', 'How Escaping Works', 'Buttons That Count', 'One Button a Frame',
             'L, R and Z', 'The Control Stick', "Neutral Doesn't Help", 'Stick Patterns', 'Use Both at Once',
             'Start Right Away', "What Doesn't Count", 'Ground or Air Release', 'What Pops You Up',
-            'Choosing Your Release', 'Waggling Up and Down', 'Actionable Flash', 'Pummels', 'Reading the HUD',
+            'Choosing Your Release', 'Waggling Up and Down', 'Which Release Is Better', 'Fox and Falco',
+            'Actionable Flash', 'Pummels', 'Reading the HUD',
             'Handoffs', 'DI on a Handoff', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
             'Down Air Regrab', 'Forward Air Regrab', 'Back Throw Regrab', 'Popo Alone', 'Wobbling'])
         for name, lines in rows.items():
@@ -255,6 +256,13 @@ class EscapeICTests(unittest.TestCase):
         air = ' '.join(rows['What Pops You Up'])
         for rule in ('X or Y in your first 16 frames', 'two-thirds up as you get out', 'ground release'):
             self.assertIn(rule, air)
+        # Which acts sooner: Popo's CatchCut (800DA698) is as long as CaptureCut, and
+        # CaptureJump acts from PlCo 0x3B8 (30) unless a fast faller lands first.
+        better, fast = ' '.join(rows['Which Release Is Better']), ' '.join(rows['Fox and Falco'])
+        for point in ('30 frames either way', 'act together', 'every option', 'aerial, air dodge, jump or special'):
+            self.assertIn(point, better)
+        for point in ('land before then', '4 frames after landing', 'Fox about 10', 'Falco a few', 'ground release'):
+            self.assertIn(point, fast)
         self.assertNotIn('pulled in counts', ' '.join(rows['Start Right Away']))
 
     def test_the_flash_row_is_a_toggle_described_in_four_lines(self):

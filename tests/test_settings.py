@@ -3674,7 +3674,8 @@ class GrabPunishSaveTests(EventMenuSaveTests, unittest.TestCase):
     dat_path = ROOT / 'build/grabpunish-test.dat'
     field = 42  # TM_SETTING_GRAB_PUNISH
     saved = (('Grab Location', 8, 0), ('Your Location', 8, 0), ('Enemy Percent', 11, 3), ('Teammate Percent', 11, 0),
-             ('CPU Mashing', 6, 2), ('Teammate Facing', 3, 0), ('Release Hit = Success', 2, 1))
+             ('CPU Mashing', 6, 2), ('Mash Out Release', 3, 0), ('Teammate Facing', 3, 0), ('Release Hit = Success', 2, 1))
+    indices = (0, 1, 2, 3, 4, 11, 5, 6)  # Mash Out Release (T11) is appended to TMGrabPunishPreference.
 
 
 class PassingSaveTests(EventMenuSaveTests, unittest.TestCase):

@@ -327,12 +327,15 @@ enum TMSweetspotMarth { TM_SWEETSPOT_MARTH_DTILT, TM_SWEETSPOT_MARTH_OFF, TM_SWE
 enum TMGrabPunishPreference {
     TM_GP_GRAB_SPOT, TM_GP_YOUR_SPOT, TM_GP_PERCENT, TM_GP_MATE_PERCENT, TM_GP_MASH, TM_GP_FACING,
     TM_GP_RELEASE_HITS, TM_GP_ROW_COUNT,
-    TM_GP_YOUR_TEAM = TM_GP_ROW_COUNT, TM_GP_ENEMY_TEAM, TM_GP_P3_CHARACTER, TM_GP_P4_CHARACTER, TM_GP_PREF_COUNT
+    TM_GP_YOUR_TEAM = TM_GP_ROW_COUNT, TM_GP_ENEMY_TEAM, TM_GP_P3_CHARACTER, TM_GP_P4_CHARACTER,
+    /* Mash Out Release (T11), appended though its row sits under CPU Mashing. */
+    TM_GP_MASH_RELEASE, TM_GP_PREF_COUNT
 };
 #define TM_GP_LOCATION_COUNT 8 /* Random, then seven spots. */
 #define TM_GP_PERCENT_COUNT 11 /* 0% to 200% in steps of 20. */
 #define TM_GP_MASH_COUNT 6 /* No Mash, Light, Medium, Heavy, Extreme, Inhuman: 0 to 50 inputs a second. */
 #define TM_GP_FACING_COUNT 3
+#define TM_GP_MASH_RELEASE_COUNT 3 /* Ground (the default, and the only release before T11), Air, Random. */
 #define TM_GP_TEAM_COUNT 3 /* Red, Blue, Green. */
 #define TM_GP_CHARACTER_COUNT 27 /* None yet, then the 26 external IDs. */
 #define TM_GP_DEFAULT_PERCENT 3 /* 60% */

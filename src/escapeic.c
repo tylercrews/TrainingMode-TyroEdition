@@ -40,7 +40,12 @@
  * CaptureCut (800DC750). CaptureCut slides you back and has no interrupt: you
  * can act when its animation ends (30 frames, DK's 20). CaptureJump pops you up
  * and back (PlCo 0x374, 0x378: 1 and 2) with drift, takes Fall's aerial
- * actions from its 30th frame (PlCo 0x3B8) and falls at its end (50). The
+ * actions from its 30th frame (PlCo 0x3B8) and falls at its end (50). Popo
+ * goes into CatchCut as you're released (800DA698): 30 frames, no interrupt,
+ * so a ground release is even. CaptureJump lands the way Fall does
+ * (80082B78: Landing, or Wait under PlCo 0x310's fall speed), and only Fox and
+ * Falco come down before its 30th frame, Fox about 10 frames before Popo can
+ * act and Falco a few (notes/ESCAPE-EVENTS-RESEARCH.md). The
  * Actionable Flash shows that end with the global Actionable Yellow>Green cue:
  * event_vars->cue_remaining is the same check, and action_cues.c (compiled
  * into this event) the same yellow and green.
@@ -229,6 +234,16 @@ static EventOption Options_Help[] = {
              "out counts, so waggling up and down can give",
              "either release. Waggle left and right to",
              "stay on the ground."),
+    HELP_ROW("Which Release Is Better",
+             "Popo can't act for 30 frames either way. On",
+             "the ground you both act together, you with",
+             "every option. In the air you act then too, but",
+             "only an aerial, air dodge, jump or special."),
+    HELP_ROW("Fox and Falco",
+             "They fall fast enough to land before then and",
+             "act 4 frames after landing: Fox about 10",
+             "frames before Popo, Falco a few. Everyone else",
+             "is better off taking the ground release."),
     HELP_ROW("Actionable Flash",
              "With it on, you flash yellow on the last two",
              "frames of your release and green when you",

@@ -29,9 +29,19 @@
  * count up to 120 a second (a new button and stick direction every frame,
  * which Grab Punish's Inhuman used to be), but no one mashes that fast. Before
  * T10 the fourth setting was Very Heavy at 60 a second; Extreme keeps its saved
- * value, and Inhuman keeps Inhuman's. The stick only goes left and right, and
- * no button is X or Y, so the grab always ends in the ground release
- * (CaptureCut), never the jump release (CaptureJump). */
+ * value, and Inhuman keeps Inhuman's.
+ *
+ * Which release it mashes out into. The stick only goes left and right, so
+ * with A and B the grab ends in the ground release (CaptureCut). The air
+ * release (CaptureJump, 800DC070) takes an X or Y press while CaptureWait's
+ * frame count is under PlCo 0x3AC (16) (800DC014, its interrupt check), or the
+ * stick up at least PlCo 0x70 (0.6625) on the frame the timer runs out
+ * (800DC044). So for the air release every A becomes X and every B Y: the game
+ * counts them the same, so the hold doesn't change, and even Light presses
+ * every 6 frames, so a press always lands in those 16 frames, however long the
+ * pull before CaptureWait. No Mash presses nothing, so it holds the stick up
+ * (GrabMash_StickUpToRelease). Grab Punish's Mash Out Release picks which;
+ * Grabs-ercise's CPU always takes the ground release. */
 
 // Saved by position: Extreme took Very Heavy's value and Inhuman kept its own.
 enum grab_mash { MASH_NONE, MASH_LIGHT, MASH_MEDIUM, MASH_HEAVY, MASH_EXTREME, MASH_INHUMAN, MASH_COUNT };
@@ -56,30 +66,45 @@ static inline void GrabMash_EvenHold(FighterData *held, int ply) {
 }
 
 /* The CPU's inputs this frame for a setting; frame counts from the grab. They
- * go on top of zeroed CPU inputs. */
-static inline void GrabMash_Inputs(FighterData *cpu, int mash, int frame) {
+ * go on top of zeroed CPU inputs. With air, its buttons are X and Y instead of
+ * A and B, for the air release (see the top of this file). */
+static inline void GrabMash_Inputs(FighterData *cpu, int mash, int frame, int air) {
+    int a = air ? PAD_BUTTON_X : PAD_BUTTON_A, b = air ? PAD_BUTTON_Y : PAD_BUTTON_B;
     switch (mash) {
         case MASH_LIGHT:
-            if (frame % 6 < 3) cpu->cpu.held = PAD_BUTTON_A;
+            if (frame % 6 < 3) cpu->cpu.held = a;
             break;
         case MASH_MEDIUM:
-            if (frame % 3 == 0) cpu->cpu.held = PAD_BUTTON_A;
+            if (frame % 3 == 0) cpu->cpu.held = a;
             break;
         case MASH_HEAVY:
-            if (frame % 4 < 2) cpu->cpu.held = frame / 4 % 2 ? PAD_BUTTON_B : PAD_BUTTON_A;
+            if (frame % 4 < 2) cpu->cpu.held = frame / 4 % 2 ? b : a;
             cpu->cpu.lstickX = (frame + 2) / 4 % 2 ? 127 : -127;
             break;
         case MASH_EXTREME:
-            // A on frames 0, 3, 6..., the stick flipping on 2, 5, 8...
-            if (frame % 3 == 0) cpu->cpu.held = PAD_BUTTON_A;
+            // A (or X) on frames 0, 3, 6..., the stick flipping on 2, 5, 8...
+            if (frame % 3 == 0) cpu->cpu.held = a;
             cpu->cpu.lstickX = (frame + 1) / 3 % 2 ? 127 : -127;
             break;
         case MASH_INHUMAN:
-            // A on even frames, the stick flipping on 1, 4, 7...
-            if (frame % 2 == 0) cpu->cpu.held = PAD_BUTTON_A;
+            // A (or X) on even frames, the stick flipping on 1, 4, 7...
+            if (frame % 2 == 0) cpu->cpu.held = a;
             cpu->cpu.lstickX = (frame + 2) / 3 % 2 ? 127 : -127;
             break;
     }
+}
+
+/* The stick up for the air release, on the frame the grab runs out anyway.
+ * CaptureWait's animation callback (s_link 1) reads the stick of the last input
+ * proc as it takes the frame's 1 off the timer and lets go at 0, and a stick
+ * newly up is also a new direction, 6 more off the timer: a frame early, it
+ * would end the hold early. So it goes up only once this frame's think (before
+ * the input proc) sees a timer the next frame's 1 empties. Called after
+ * GrabMash_Inputs, and harmless with any setting: the hold ends next frame
+ * whatever the stick does. */
+static inline void GrabMash_StickUpToRelease(FighterData *cpu) {
+    ftCommonData *common = *stc_ftcommon;
+    if (cpu->grab.grab_timer <= common->grab_mash_per_frame) cpu->cpu.lstickY = 127;
 }
 
 #endif

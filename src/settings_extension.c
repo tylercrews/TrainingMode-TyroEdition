@@ -153,6 +153,7 @@ static const ExtensionPreference edgeguard_preferences[TM_EG_PREF_COUNT] = {
  * is how Edgeguard's newer recovery rows took bits 10..13. */
 #define TEAM_CHARACTERS_OFFSET 72
 #define TEAM_CHARACTERS_SIZE 4
+#define GP_MASH_RELEASE_SHIFT 31
 static const ExtensionPreference grab_punish_preferences[TM_GP_PREF_COUNT] = {
     {0,3,TM_GP_LOCATION_COUNT,0}, {3,3,TM_GP_LOCATION_COUNT,0},
     {6,3,TM_GP_PERCENT_COUNT,TM_GP_DEFAULT_PERCENT},
@@ -170,6 +171,14 @@ static const ExtensionPreference grab_punish_preferences[TM_GP_PREF_COUNT] = {
      * only a match writes the enemy's team, and an invalid 3 reads as Red. */
     {14,2,TM_GP_TEAM_COUNT,0}, {30,2,TM_GP_TEAM_COUNT,0},
     {0,5,TM_GP_CHARACTER_COUNT,0}, {5,5,TM_GP_CHARACTER_COUNT,0},
+    /* Mash Out Release (T11): the record's word 84 bit 31 and, for its top
+     * bit, word 80 bit 31 (GP_MASH_RELEASE_TOP_BIT), two of the last three
+     * spare bits, with no version bump. Stored as itself: Ground, its default
+     * and what the enemy always did before, is 0, so the zeros every record
+     * that owns both words has there read as Ground. Only a version 25 or
+     * later record owns word 84 (TMExtension_Read). A stored 3 isn't a choice,
+     * and the repair pass sets it back to Ground. */
+    {GP_MASH_RELEASE_SHIFT,1,TM_GP_MASH_RELEASE_COUNT,0},
 };
 /* Enemy Percent, Teammate Percent and CPU Mashing outgrew their fields, and the
  * bits next to them are taken, so each keeps its top bit in word 32's spare
@@ -190,6 +199,10 @@ typedef char TMExtension_GrabsDITopBit[(TM_GRABS_DI_COUNT<=8) ? 1 : -1];
 /* Powershield's Laser Height range (T11) the same way: word 88's bit 31, above
  * Laser Pattern. Only a version 26 or later record owns it (TMExtension_Read). */
 #define POWERSHIELD_HEIGHT_TOP_BIT RECORD_BIT(88,31)
+/* Grab Punish's Mash Out Release (T11) the same way: word 80's bit 31, which no
+ * record ever wrote, above Double Jump Height (checked against the word below). */
+#define GP_MASH_RELEASE_TOP_BIT RECORD_BIT(80,31)
+typedef char TMExtension_GrabPunishReleaseTopBit[(TM_GP_MASH_RELEASE_COUNT<=4) ? 1 : -1];
 static unsigned top_bit(unsigned field,unsigned index) {
     if(field==TM_SETTING_TECHCHASE) return index==TM_TECHCHASE_DISTANCE?RECORD_BIT(9,15):0;
     if(field==TM_SETTING_UPB_SWEETSPOT) return index==TM_UPB_MARTH?RECORD_BIT(56,31):0;
@@ -197,7 +210,7 @@ static unsigned top_bit(unsigned field,unsigned index) {
     if(field==TM_SETTING_POWERSHIELD) return index==TM_PS_HEIGHT?POWERSHIELD_HEIGHT_TOP_BIT:0;
     if(field!=TM_SETTING_GRAB_PUNISH) return 0;
     return index==TM_GP_PERCENT?RECORD_BIT(GP_TOP_BITS_OFFSET,22):index==TM_GP_MATE_PERCENT?RECORD_BIT(GP_TOP_BITS_OFFSET,23):
-        index==TM_GP_MASH?RECORD_BIT(GP_TOP_BITS_OFFSET,31):0;
+        index==TM_GP_MASH?RECORD_BIT(GP_TOP_BITS_OFFSET,31):index==TM_GP_MASH_RELEASE?GP_MASH_RELEASE_TOP_BIT:0;
 }
 /* Marth was Tipper / Off, one bit. The menu is now Forward Smash, Down Tilt,
  * Off, so a saved Off keeps its 1 and Down Tilt takes the top bit. */
@@ -412,7 +425,8 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
     !(1u<<LOW_LASER_LOW_LINE_SHIFT & 3u<<EDGEGUARD_UPB_OVERLAY_SHIFT)) ? 1 : -1];
 /* Double Jump Height (T10), appended after FH Multi Lasers, is back in word
  * 80: bit 30, after Hop Peak Lines, the same way (Off is 0, only a version 23
- * or later record owns it). Bit 31 stays free. */
+ * or later record owns it). Bit 31 is Grab Punish's Mash Out Release's top bit
+ * (T11, GP_MASH_RELEASE_TOP_BIT). */
 #define TARGETS_DOUBLE_JUMP_SHIFT 30
 /* The Hop Peak Lines' colors (T10), appended after, had no room left in the
  * record: version 25 appends word 84, the last free score bytes until slot 50
@@ -428,10 +442,9 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
  * values fill the bits and the zeros read as Off. Escape ICs Grab's Handoff
  * (T11) took bits 13..15 the same way (see escape_ic_preferences), and
  * Grabs-ercise's DI rows and Late Frames OSD (T11) bits 16..28 (see
- * grabercise_preferences), and Powershield's Samus Pattern (T11) bits 29..30.
- * Bit 31 is free for a setting whose stored 0 is its default, with no version
- * bump. IS_TARGETS_WORD_84 is every Target
- * Practice row in it. */
+ * grabercise_preferences), Powershield's Samus Pattern (T11) bits 29..30, and
+ * Grab Punish's Mash Out Release (T11) bit 31, so the word is full.
+ * IS_TARGETS_WORD_84 is every Target Practice row in it. */
 #define TARGETS_COLOR_OFFSET 84
 #define TARGETS_COLOR_SIZE 4
 #define TARGETS_POINTERS_SHIFT 8
@@ -468,8 +481,13 @@ typedef char TMExtension_GrabsDIBits[(GRABS_DI_SHIFT==ESCAPE_IC_HANDOFF_SHIFT+3 
     TM_GRABS_SDI_DIR==TM_GRABS_SDI_AMOUNT+1 && TM_GRABS_SDI_DIR_COUNT<=1u<<3 && TM_GRABS_SDI_AUTO==0 &&
     GRABS_ASDI_SHIFT==GRABS_SDI_DIR_SHIFT+3 && TM_GRABS_ASDI==TM_GRABS_SDI_DIR+1 && TM_GRABS_ASDI_COUNT<=1u<<3 &&
     TM_GRABS_ASDI_AUTO==0 && TM_GRABS_ASDI==TM_GRABS_PERCENT_MIN-1 && GRABS_ASDI_SHIFT+3<=29) ? 1 : -1];
-/* Powershield's Samus Pattern takes bits 29..30, right above ASDI, leaving bit 31. */
+/* Powershield's Samus Pattern takes bits 29..30, right above ASDI, and Grab
+ * Punish's Mash Out Release bit 31, with its top bit word 80's bit 31, right
+ * above Double Jump Height. */
 typedef char TMExtension_PowershieldPatternBits[(POWERSHIELD_PATTERN_SHIFT==GRABS_ASDI_SHIFT+3) ? 1 : -1];
+typedef char TMExtension_GrabPunishReleaseBits[(GP_MASH_RELEASE_SHIFT==POWERSHIELD_PATTERN_SHIFT+2 &&
+    GP_MASH_RELEASE_TOP_BIT==RECORD_BIT(GRABS_OFFSET,TARGETS_DOUBLE_JUMP_SHIFT+1) &&
+    TM_GP_MASH_RELEASE==TM_GP_PREF_COUNT-1) ? 1 : -1];
 typedef char TMExtension_TargetsBits[(TM_TARGETS_BEST_MAX+1==1u<<8 &&
     TM_TARGETS_LINES==3 && TM_TARGETS_FULL_HOP==4 && TM_TARGETS_DOUBLE_JUMP==5 &&
     TARGETS_LINES_SHIFT+1==TARGETS_DOUBLE_JUMP_SHIFT &&
@@ -692,7 +710,7 @@ static const ExtensionPreference *preference(unsigned field,unsigned index) {
 }
 static unsigned preference_offset(unsigned field, unsigned index) {
     if(field==TM_SETTING_GRAB_PUNISH)
-        return index>=TM_GP_P3_CHARACTER?TEAM_CHARACTERS_OFFSET:
+        return index==TM_GP_MASH_RELEASE?TARGETS_COLOR_OFFSET:index>=TM_GP_P3_CHARACTER?TEAM_CHARACTERS_OFFSET:
             index==TM_GP_MATE_PERCENT?COSTUME_WORD_OFFSET:index==TM_GP_ENEMY_TEAM?20:EVENT_MENUS_OFFSET;
     if(field==TM_SETTING_UPB_SWEETSPOT)
         return index==TM_UPB_B0XX?TEAM_CHARACTERS_OFFSET:index==TM_UPB_LANDING?GRABS_OFFSET:EVENT_MENUS_OFFSET;
@@ -1057,6 +1075,12 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     /* Only version 21 records own word 72. */
     if(field==TM_SETTING_PASSING || (field==TM_SETTING_SWEETSPOT && index==TM_SWEETSPOT_MARTH)) {
         unsigned value=full(r)||v21||v22||v23||v24||v25?preference_value(r,field,index):p->initial;
+        return value<p->count?value:p->initial;
+    }
+    /* Only a version 25 or later record owns Grab Punish's Mash Out Release,
+     * in words 84 and 80: an older one reads Ground. */
+    if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_MASH_RELEASE) {
+        unsigned value=full(r)||v25?preference_value(r,field,index):p->initial;
         return value<p->count?value:p->initial;
     }
     if(field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT) {

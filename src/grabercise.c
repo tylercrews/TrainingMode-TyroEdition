@@ -1658,14 +1658,15 @@ static void DIInputs(FighterData *ft, int state) {
  * each hold, counted on through a pummel or a carry, the CPU mashes at its
  * rate. A release, a throw or a regrab starts the count over. Each hold starts
  * as Grab Punish's do, as if the match were tied with handicap off, so its
- * Mashing Info holds here too. */
+ * Mashing Info holds here too. It always mashes out into the ground release:
+ * Grab Punish's Mash Out Release isn't this event's. */
 static void MashInputs(FighterData *ft, int state) {
     if (!HitMode() || !Mashable(state)) {
         target.mash_frame = 0;
         return;
     }
     if (!target.mash_frame && JustGrabbed(state)) GrabMash_EvenHold(ft, ft->ply);
-    GrabMash_Inputs(ft, Options_Main[OPT_MASH].val, target.mash_frame++);
+    GrabMash_Inputs(ft, Options_Main[OPT_MASH].val, target.mash_frame++, 0);
 }
 
 // Hit mode: late ----------------------------------------------------------------

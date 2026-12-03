@@ -10,8 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 HMN, MATE, ENEMY = 0, 1, 2
 WAIT, CATCH = 14, 0xD4
 DPAD_LEFT = 1
-PERCENT_ROW, MATE_PERCENT_ROW, MASH_ROW, RELEASE_ROW = 2, 3, 4, 6
+PERCENT_ROW, MATE_PERCENT_ROW, MASH_ROW, MASH_RELEASE_ROW, RELEASE_ROW = 2, 3, 4, 5, 7
 NO_MASH, MEDIUM, EXTREME, INHUMAN = 0, 2, 4, 5
+GROUND, AIR, RANDOM = 0, 1, 2  # Mash Out Release.
+A_B, X_Y = 0x300, 0xC00
+FALL, LANDING = 0x1D, 0x2A
 MASH_RATES = (1, 2, 3, 4, 5, 6)  # Timer taken a frame by each setting, in menu order.
 RED, WHITE, YELLOW = 0xFF2828, 0xFFFFFF, 0xFFF000
 RED_PULSE = (180, 140, 100, 60, 20, 60, 100, 140)
@@ -492,6 +495,144 @@ class GrabPunishTests(unittest.TestCase):
             self.m.call('TestGPChoose', MASH_ROW, row)
             self.grab(395)  # 200%.
             self.assertEqual(self.big(), str(frames))
+
+    # Mash Out Release: the ground release (CaptureCut) or the air release (CaptureJump).
+    def test_mash_out_release_is_saved_under_cpu_mashing_and_defaults_to_ground(self):
+        self.assertEqual(self.info(29), GROUND)
+        self.m.call('TestGPChoose', MASH_RELEASE_ROW, AIR)
+        self.assertEqual(self.info(29), AIR)
+        self.assertEqual(self.info(30), 0 * 10 + 1)  # Teammate Facing and Release Hit = Success keep theirs.
+        self.m.call('TestGPChoose', RELEASE_ROW, 0)
+        self.assertEqual((self.info(29), self.info(17)), (AIR, 0))
+
+    def mash(self, release, mash, frames=48):
+        """The enemy's buttons and the timer its inputs take over a held grab."""
+        self.setUp()
+        self.m.call('TestGPChoose', MASH_RELEASE_ROW, release)
+        self.m.call('TestGPChoose', MASH_ROW, mash)
+        self.reset()  # It takes effect on the next attempt.
+        self.grab(100000)
+        held, direction, taken, pressed, up = self.info(26), self.info(27), 0, 0, 0
+        for _ in range(frames):
+            self.step()
+            now_held, now_direction = self.info(26), self.info(27)
+            pressed |= now_held
+            up |= self.info(28)
+            taken += 1 + MASH_INPUT * bool(now_held & ~held & MASH_BUTTONS)
+            if now_direction and now_direction != direction:
+                taken += MASH_INPUT
+                direction = now_direction
+            held = now_held
+        return pressed, taken, up
+
+    # 800DC014 sets CaptureJump's flag for an X or Y press, and the game's mash
+    # (8007DC08) counts X and Y like A and B, so the hold doesn't change.
+    def test_the_air_release_mashes_x_and_y_where_the_ground_release_mashes_a_and_b(self):
+        for mash in range(1, len(MASH_RATES)):
+            ground, ground_taken, ground_up = self.mash(GROUND, mash)
+            air, air_taken, air_up = self.mash(AIR, mash)
+            self.assertTrue(ground & A_B and not ground & X_Y, mash)
+            self.assertTrue(air & X_Y and not air & A_B, mash)
+            self.assertEqual((ground_up, air_up), (0, 0))  # Nothing near the end of the hold.
+            self.assertEqual(ground_taken, air_taken, mash)
+
+    def test_light_presses_x_within_every_16_frames(self):
+        pressed_frames, held = [], 0
+        self.m.call('TestGPChoose', MASH_RELEASE_ROW, AIR)
+        self.m.call('TestGPChoose', MASH_ROW, 1)
+        self.reset()
+        self.grab(100000)
+        for frame in range(32):
+            self.step()
+            now = self.info(26)
+            if now & ~held & X_Y:
+                pressed_frames.append(frame)
+            held = now
+        self.assertTrue(all(b - a <= 6 for a, b in zip(pressed_frames, pressed_frames[1:])), pressed_frames)
+        self.assertLessEqual(pressed_frames[0], 6)
+
+    # 800DC044: the stick up on the frame the timer runs out. A new direction takes
+    # 6 off the timer, so it only goes up once the next frame's 1 empties it anyway.
+    def test_no_mash_holds_up_only_when_the_next_frame_lets_go(self):
+        for release, up_at_one in ((AIR, 127), (GROUND, 0)):
+            self.setUp()
+            self.m.call('TestGPChoose', MASH_RELEASE_ROW, release)
+            self.reset()
+            self.grab(5)
+            for timer, up in ((3, 0), (2, 0), (1, up_at_one)):
+                self.m.call('TestGPTimer', timer)
+                self.step()
+                self.assertEqual((self.info(28), self.info(26)), (up, 0), (release, timer))
+
+    def test_random_picks_the_release_each_attempt(self):
+        self.m.call('TestGPChoose', MASH_ROW, MEDIUM)
+        self.m.call('TestGPChoose', MASH_RELEASE_ROW, RANDOM)
+        for randi, buttons in ((1, X_Y), (0, A_B)):
+            self.m.call('TestGPRandi', randi)
+            self.reset()
+            self.grab(100000)
+            pressed = 0
+            for _ in range(6):
+                self.step()
+                pressed |= self.info(26)
+            self.assertTrue(pressed & buttons and not pressed & (X_Y ^ A_B ^ buttons), randi)
+
+    def test_a_change_waits_for_the_next_attempt(self):
+        self.m.call('TestGPChoose', MASH_ROW, MEDIUM)
+        self.grab(100000)
+        self.m.call('TestGPChoose', MASH_RELEASE_ROW, AIR)
+        pressed = 0
+        for _ in range(6):
+            self.step()
+            pressed |= self.info(26)
+        self.assertTrue(pressed & A_B and not pressed & X_Y)
+
+    # CaptureJump acts from its count's 30th frame (PlCo 0x3B8), the frame
+    # CaptureCut's Wait would come.
+    def test_the_air_release_counts_down_to_its_30th_frame(self):
+        self.grab()
+        self.m.call('TestGPLetGoAir')
+        self.step()
+        self.assertEqual((self.phase(), self.time(), self.big()), (RELEASE, 'Release 30f', '30'))
+        self.assertEqual(self.info(14), YELLOW)
+        self.step(29)
+        self.assertEqual(self.time(), 'Release 1f')
+        self.assertFalse(self.red())
+        self.step()
+        self.assertEqual((self.phase(), self.time()), (FOLLOWUP, 'Escaped 1f'))
+        self.assertTrue(self.red())
+
+    def test_a_hit_in_the_air_release_is_a_release_hit(self):
+        self.grab()
+        self.m.call('TestGPLetGoAir')
+        self.step()
+        self.step(9)
+        self.hit(ENEMY)
+        self.assertEqual((self.phase(), self.time()), (RESOLVE, 'Release Hit 21f'))
+        self.finish()
+        self.assertEqual(self.shown()[1], '1/1 (100.0%)')
+
+    # Fox and Falco land before then (80082B78): Landing acts from its normal landing lag.
+    def test_landing_from_the_air_release_counts_its_landing_lag(self):
+        self.grab()
+        self.m.call('TestGPLetGoAir')
+        self.step(16)
+        self.assertEqual(self.time(), 'Release 15f')
+        self.m.call('TestGPLand', 4)
+        self.step()
+        self.assertEqual((self.phase(), self.time()), (RELEASE, 'Release 3f'))
+        self.step(2)
+        self.assertEqual(self.time(), 'Release 1f')
+        self.step()
+        self.assertEqual((self.phase(), self.time()), (FOLLOWUP, 'Escaped 1f'))
+
+    def test_a_soft_landing_from_the_air_release_can_act_at_once(self):
+        self.grab()
+        self.m.call('TestGPLetGoAir')
+        self.step(10)
+        self.m.call('TestGPState', ENEMY, WAIT)
+        self.step()
+        self.assertEqual((self.phase(), self.time()), (FOLLOWUP, 'Escaped 1f'))
 
 
 if __name__ == '__main__':

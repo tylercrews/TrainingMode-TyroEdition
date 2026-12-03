@@ -76,9 +76,12 @@ UPB_SWEETSPOT = 43  # TM_SETTING_UPB_SWEETSPOT
 # word 68's bits 14-15 and the enemy's in word 20's bits 30-31. Enemy Percent,
 # Teammate Percent and CPU Mashing keep their top bits in bytes 34 and 35.
 # P3's and P4's last characters follow, in word 72: 0 none yet, else ID + 1.
-GRAB_PUNISH_COUNTS, GRAB_PUNISH_DEFAULTS = (8, 8, 11, 11, 6, 3, 2, 3, 3, 27, 27), (0, 0, 3, 0, 2, 0, 1, 0, 0, 0, 0)
+# Mash Out Release (T11, Ground / Air / Random, Ground stored as 0) is word 84's
+# bit 31, with its top bit word 80's bit 31, with no version bump.
+GRAB_PUNISH_COUNTS = (8, 8, 11, 11, 6, 3, 2, 3, 3, 27, 27, 3)
+GRAB_PUNISH_DEFAULTS = (0, 0, 3, 0, 2, 0, 1, 0, 0, 0, 0, 0)
 GP_PERCENT, GP_MATE_PERCENT, GP_MASH, GP_RELEASE_HITS, GP_YOUR_TEAM, GP_ENEMY_TEAM = 2, 3, 4, 6, 7, 8
-GP_P3_CHARACTER, GP_P4_CHARACTER = 9, 10
+GP_P3_CHARACTER, GP_P4_CHARACTER, GP_MASH_RELEASE = 9, 10, 11
 LEDGEGRAB_RESET = 46  # TM_SETTING_LEDGEGRAB_RESET
 # Passing Practice CPU Partner (T10) takes word 72's spare bits 14-27, 29 and 30 with no
 # version bump: Teammate Aerial (Back Air), Enemy Percent (40%), Percent Mode
@@ -1125,8 +1128,9 @@ class ExtensionTests(unittest.TestCase):
                           m.call('Settings_Get', 11, STOPLIGHT), m.call('Settings_Get', GRABS, GRABS_MOVEMENT),
                           m.call('Settings_Get', 11, DEBUG_OFF)), (200, 4, 1, 2, 1))
         # Bits 20-28 (the Randall Timer Minimap's 20, All Events' 21-27 and Up-B's
-        # Landing Line 28), 30 (Double Jump Height) and 31 (spare) keep what
-        # they hold, and the neighbors' writes leave Target Practice alone.
+        # Landing Line 28), 30 (Double Jump Height) and 31 (Grab Punish's Mash Out
+        # Release's top bit) keep what they hold, and the neighbors' writes leave
+        # Target Practice alone.
         m.call('Settings_Set', TARGETS, 0, 200); m.call('Settings_Set', TARGETS, 2, 1)
         m.cpu.mem_write(EXT + 80, (word() | 0xDFF00000).to_bytes(4, 'little'))
         m.call('Settings_Set', GRABS, GRABS_MOVEMENT, 1); m.call('Settings_Set', 11, DEBUG_OFF, 0)
@@ -1152,7 +1156,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', 11, RANDALL_TIMER, 1)  # bit 20,
         m.call('Settings_Set', UPB_SWEETSPOT, UPB_LANDING, 1)  # and the bit under it.
         word = lambda record: int.from_bytes(record[80:84], 'little')
-        m.cpu.mem_write(EXT + 80, (word(m.cpu.mem_read(EXT, REGION_SIZE)) | 3 << 30).to_bytes(4, 'little'))  # Double Jump Height and spare.
+        m.cpu.mem_write(EXT + 80, (word(m.cpu.mem_read(EXT, REGION_SIZE)) | 3 << 30).to_bytes(4, 'little'))  # Double Jump Height and Mash Out Release's top bit.
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_LINES), 0)
         for value in (1, 0, 1):
@@ -1187,7 +1191,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', TARGETS, TARGETS_LINES, 1)  # and Hop Peak Lines under it.
         m.call('Settings_Set', TARGETS, TARGETS_FULL_HOP, 3)  # FH Multi Lasers, in word 12.
         word = lambda record: int.from_bytes(record[80:84], 'little')
-        m.cpu.mem_write(EXT + 80, (word(m.cpu.mem_read(EXT, REGION_SIZE)) | 1 << 31).to_bytes(4, 'little'))  # Spare.
+        m.cpu.mem_write(EXT + 80, (word(m.cpu.mem_read(EXT, REGION_SIZE)) | 1 << 31).to_bytes(4, 'little'))  # Mash Out Release's top bit.
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_DOUBLE_JUMP), 0)
         for value in (1, 0, 1):
@@ -1199,7 +1203,7 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual(after[:8], HEADER)  # No version bump.
         self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in range(6)), (255, 0, 1, 1, 3, 1))
         self.assertEqual(m.call('Settings_Get', UPB_SWEETSPOT, UPB_LANDING), 1)
-        # Its neighbors' writes keep it, and the spare bit doesn't read as it.
+        # Its neighbors' writes keep it, and the bit above doesn't read as it.
         m.call('Settings_Set', TARGETS, TARGETS_LINES, 0); m.call('Settings_Set', TARGETS, TARGETS_FULL_HOP, 0)
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_DOUBLE_JUMP), 1)
         m.call('Settings_Set', TARGETS, TARGETS_DOUBLE_JUMP, 0)
@@ -1647,6 +1651,56 @@ class ExtensionTests(unittest.TestCase):
         # Powershield's other rows, and its neighbours in word 84, read as they were.
         self.assertEqual(tuple(m.call('Settings_Get', 31, i) for i in range(len(PS_COUNTS))), tuple(n - 1 for n in PS_COUNTS))
         self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_HANDOFF), 1)
+
+    # Grab Punish's Mash Out Release (T11): word 84 bit 31, its top bit word 80 bit 31.
+    def test_grab_punish_mash_out_release_takes_bit_31_of_words_84_and_80_with_ground_stored_as_0(self):
+        m = self.m
+        self.version_23_record()  # Settings in words 80 (Double Jump Height right under bit 31) and 12,
+        m.call('Settings_Set', 31, PS_PATTERN, 2)  # Samus Pattern right under bit 31 in word 84,
+        others = tuple(count - 1 for count in GRAB_PUNISH_COUNTS[:GP_MASH_RELEASE])
+        for index, value in enumerate(others):  # and Grab Punish's other rows.
+            m.call('Settings_Set', GRAB_PUNISH, index, value)
+        word = lambda record, at: int.from_bytes(record[at:at + 4], 'little')
+        before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual((word(before, 80) >> 31, word(before, 84) >> 31), (0, 0))
+        self.assertEqual(m.call('Settings_Get', GRAB_PUNISH, GP_MASH_RELEASE), 0)  # Ground.
+        for value in (1, 2, 0, 2, 1):  # Air, Random, Ground.
+            m.call('Settings_Set', GRAB_PUNISH, GP_MASH_RELEASE, value)
+            self.assertEqual(m.call('Settings_Get', GRAB_PUNISH, GP_MASH_RELEASE), value)
+            after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+            self.assertEqual((word(after, 84) >> 31, word(after, 80) >> 31), (value & 1, value >> 1))
+            self.assertEqual((word(after, 84) & ~(1 << 31), word(after, 80) & ~(1 << 31)),
+                             (word(before, 84), word(before, 80)))
+            self.assertEqual(after[:80] + after[88:], before[:80] + before[88:])
+            self.assertEqual(after[:8], HEADER)  # No version bump.
+        snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        for value in (GRAB_PUNISH_COUNTS[GP_MASH_RELEASE], 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', GRAB_PUNISH, GP_MASH_RELEASE, value)
+            self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
+        # A stored 3 isn't a choice: it's repaired to Ground, and the rest of both words stays.
+        for at in (80, 84):
+            m.cpu.mem_write(EXT + at, (word(snapshot, at) | 1 << 31).to_bytes(4, 'little'))
+        self.assertEqual(m.call('Settings_Get', GRAB_PUNISH, GP_MASH_RELEASE), 0)
+        after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual((word(after, 80), word(after, 84)), (word(snapshot, 80) & ~(1 << 31), word(snapshot, 84) & ~(1 << 31)))
+        # Its neighbours read as they were.
+        self.assertEqual(tuple(m.call('Settings_Get', GRAB_PUNISH, i) for i in range(GP_MASH_RELEASE)), others)
+        self.assertEqual((m.call('Settings_Get', 31, PS_PATTERN), m.call('Settings_Get', TARGETS, TARGETS_DOUBLE_JUMP)), (2, 1))
+
+    def test_only_version_25_and_later_records_own_mash_out_release(self):
+        """Word 80 bit 31 was never written, but versions 23 and 24 end before word 84, whose
+        spare score bytes the record builders set: neither reads as Air or Random."""
+        for build, version, owned in ((self.version_23_record, 23, False), (self.version_24_record, 24, False),
+                                      (self.version_25_record, 25, True)):
+            self.setUp()
+            m = self.m
+            old = build()
+            old[80:84] = (int.from_bytes(old[80:84], 'little') | 1 << 31).to_bytes(4, 'little')
+            old[84:88] = (int.from_bytes(old[84:88], 'little') & ~(1 << 31)).to_bytes(4, 'little')
+            m.cpu.mem_write(EXT, bytes(old))  # Bits 31 set and clear: Random, if it's owned.
+            read = lambda: m.call('TMExtension_Read', EXT, GRAB_PUNISH, GP_MASH_RELEASE)
+            self.assertEqual(read(), 2 if owned else 0, version)
+            self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old), version)  # Reading writes nothing.
 
     def test_powershield_height_range_keeps_word_16s_bits_and_takes_word_88_bit_31_as_its_top(self):
         m = self.m
@@ -2118,14 +2172,16 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
         after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         # Only word 68 changes, but for Teammate Percent, the enemy's team, the
-        # top bits and Up-B Sweetspot's Landing Line (word 80 bit 28).
+        # top bits, Up-B Sweetspot's Landing Line (word 80 bit 28) and Mash Out
+        # Release (word 84 bit 31, its top bit word 80 bit 31), last set to Random.
         def others(record):
             record = bytearray(record)
-            record[23] &= 0x3F; record[34] &= 0x3F; record[35] &= 0x7F; record[50] &= 0x1F; record[83] &= 0xEF
+            record[23] &= 0x3F; record[34] &= 0x3F; record[35] &= 0x7F; record[50] &= 0x1F; record[83] &= 0x6F
+            record[87] &= 0x7F
             return bytes(record[:68] + record[76:])
         self.assertEqual(others(after), others(before))
-        self.assertEqual((after[23] >> 6, after[34] >> 6, after[35] >> 7, after[50] >> 5, after[83] >> 4 & 1),
-                         (2, 3, 1, 2, 1))
+        self.assertEqual((after[23] >> 6, after[34] >> 6, after[35] >> 7, after[50] >> 5, after[83] >> 4 & 1,
+                          after[83] >> 7, after[87] >> 7), (2, 3, 1, 2, 1, 1, 0))
         word = int.from_bytes(after[68:72], 'little')
         self.assertEqual(word & ~0x7FFFF, 0)  # Bits 19-31 stay spare.
         self.assertEqual(m.record(), core)
@@ -2135,7 +2191,7 @@ class ExtensionTests(unittest.TestCase):
         # A damaged Enemy Percent (15, with its top bit), CPU Mashing (7, with
         # its) and Teammate Facing (3) repair to their defaults and leave their neighbors.
         m.cpu.mem_write(EXT + 68, (word | 7 << 6 | 3 << 9 | 3 << 11).to_bytes(4, 'little'))
-        self.assertEqual(saved(), ((7, 7, 3, 10, 2, 0, 1, 2, 2, 26, 26), (1, 1, 2, 1, 1)))
+        self.assertEqual(saved(), ((7, 7, 3, 10, 2, 0, 1, 2, 2, 26, 26, 2), (1, 1, 2, 1, 1)))
         self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 68, 4), 'little'),
                          word & ~(7 << 6 | 3 << 9 | 3 << 11) | 3 << 6 | 2 << 9)
         self.assertEqual((m.cpu.mem_read(EXT + 34, 1)[0] >> 6, m.cpu.mem_read(EXT + 35, 1)[0] >> 7), (2, 0))

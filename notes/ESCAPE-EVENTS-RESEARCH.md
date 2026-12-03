@@ -117,6 +117,25 @@ What each does:
 - **CaptureCut** pushes you back along the ground at PlCo `0x370` (1) with friction. It has no interrupt (`800DC82C` is a `blr`). At its animation's end `Fighter_EnterFallOrWait` (`8007D92C`) puts you in Wait, or Fall if you're airborne. It's 30 frames for every character but DK, whose is 20 (`PlXxAJ.dat`).
 - **CaptureJump** sets you moving back at PlCo `0x374` (1) and up at `0x378` (2), with gravity and aerial drift (`800DC224`). Its animation callback counts `state_var1` up from 0 (`800DC110`). From 30 (PlCo `0x3B8`) its interrupt check (`800DC160`) runs the same aerial interrupts as Fall's (`800CCAAC`: specials, items, attacks, air dodge, jump). Its animation is 50 frames for everyone, then Fall (`800CC730`). The interrupt check runs in the input proc (`8006B7F4`), after the animation proc that counted the frame, so you can act on the 30th frame after the release.
 
+### Which release acts sooner (T11)
+
+Escape ICs Grab's Help rows **Which Release Is Better** and **Fox and Falco**, and Grab Punish Practice's **Mash Out Release** countdown, come from this. Sources: the decomp (`ftCo_CatchCut.c`, `ftCo_CaptureJump.c`, `ftCo_CaptureCut.c`, `ft_081B.c`, `ftCo_Landing.c`, `fighter.c`), `800D0EC8` disassembled from `build/Start.dol`, and each character's attributes and animation lengths read from the vanilla ISO's `Pl??.dat` and `Pl??AJ.dat` (with `scripts/fighter_move_data.py`'s readers).
+
+- **The grabber.** The `800DB974` that releases you puts the grabber in CatchCut on the same frame (`ftCo_800DA698`). Like CaptureCut, it has no interrupt (`ftCo_CatchCut_IASA` is empty) and goes to Wait or Fall at its animation's end. CatchCut is 30 frames for every character but Bowser, whose is 20. So a ground release is even: you and the grabber act on the same frame, the 30th after the release. DK's 20-frame CaptureCut gives him 10 frames on a ground release, and Bowser's CatchCut gives him 10 on either. SmashWiki says the same ([Grab release](https://www.ssbwiki.com/Grab_release): both are stuck "29 frames", Bowser's release animation "10 frames shorter", DK's ground release "10 frames shorter").
+- **The air release acts on that frame too:** CaptureJump's count reaches 30 the frame CaptureCut's animation would end. But it's in the air, with only the aerial options, and its physics are plain gravity and drift (`ftCommon_Fall`, no fast fall check).
+- **Landing.** CaptureJump's collision is `ftCo_AirCatchHit_Coll` (`80082B78`), the one Fall uses. Touching down falling slower than PlCo `0x310` (1.0) enters Wait (`ft_8008A2BC`; `800D0EC8` returns `-0x310`, scaled by the fighter's size). Otherwise it enters Landing (`ftCo_Landing_Enter_Basic`, interrupt allowed), which takes every grounded action once its frame reaches the normal landing lag (`ftCo_Landing_IASA`, attribute `0xE4`: 4 for most, Pichu 2, DK and Ganondorf 5, Bowser 6).
+- **Where it starts.** The release puts your feet where they'd be if you stood under your hips: `ftCo_800DC920` adds the rest pose's hip-to-feet offset (`x1A70`, from `Fighter_UnkUpdateVecFromBones_8006876C`) to your hips, then snaps you onto the floor if that's within 3 of it (PlCo `0x3BC`, -3).
+- **Who lands before 30.** From the floor, moving up at 2 with each character's gravity (attribute `0x5C`), stepped in the game's order (physics in s_link 4, landing in 6):
+
+| Character | Gravity | Lands (frames after the release) | Can act | Against the ground release |
+| --- | --- | --- | --- | --- |
+| Fox | 0.23 | 16th, falling at 1.91 | 20th (Landing, 4) | 10 frames sooner |
+| Falco | 0.17 | 22nd, falling at 1.91 | 26th | 4 sooner |
+| Captain Falcon, Ganondorf, Bowser | 0.13 | 29th, only 0.45 under the floor | 33rd to 35th (Landing, 4 to 6), or the 30th in the air if they start a little higher | 3 to 5 later, or the same |
+| Everyone else | 0.12 or less | after the 30th | 30th, in the air | the same frame, in the air |
+
+Fox and Falco pass well under the floor the frame they land, so a slightly higher start or a raised airborne ECB costs them a frame at most: starting 3 higher, Fox acts on the 21st and Falco on the 28th. Falcon's, Ganondorf's and Bowser's 0.45 margin isn't enough to call, so the Help names only Fox and Falco. Everyone else acts no sooner in the air, and has fewer options there, so the ground release is the better one for them, and for DK by 10 frames. SmashWiki doesn't mention fast fallers landing early.
+
 ### The Actionable Flash
 
 The event's **Actionable Flash** (T10, default On) is the global Actionable Yellow>Green cue, on you, for the release after you mash out. `ActionCues_Remaining` now times both releases. CaptureCut is timed to its animation's end. CaptureJump is timed to whichever comes first, its 30th counted frame or its end. The event reaches that function through `event_vars->cue_remaining`. It runs `TMCue_Update` from `action_cues.c`, compiled into the event, so its yellow and green are the global cue's. It shows them through the timing overlay, as Powershield does. It's armed when you get out. It ends once the green is over, or when you leave the release for a state the cue doesn't time: a jump's squat, an air dodge or a special. It's saved in the core record's last free bit, byte 37 bit 7, inverted so 0 is On.
@@ -127,6 +146,7 @@ The event's **Actionable Flash** (T10, default On) is the global Actionable Yell
 - Not mashing gives exactly the No-Mash Hold (75 at 0%), and the count matches a slow, countable mash.
 - Popo's pull lasts a frame or two: a mash on the grab's first frame doesn't count, and a stick held through the pull counts once.
 - An X or Y press in the first 16 frames, or holding up as you get out, gives an air release. Neither gives a ground release. Both still end the attempt.
+- As Fox, an air release lands and can act about 20 frames after you get out, and Falco about 26 (Which Release Is Better, Fox and Falco). Grab Punish Practice with a Fox enemy on Mash Out Release: Air shows it in its release countdown.
 - The Actionable Flash: yellow on the last two frames of either release, green on your first two actionable frames (Wait after a ground release, frame 30 of an air release), and nothing during the grab or after the green.
 - With Handoff on None, Nana doesn't follow Popo or act while he holds you.
 
