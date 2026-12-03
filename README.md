@@ -61,9 +61,9 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
 - for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
 - powershield powershielded lasers - make an event where you shoot the laser, they always powershield it, and you have to powershield the laser back. gotta do something for the falcbros to get into 20XX. 
-- cpu that attacks you on ledgedash practice?
+- cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
-- need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break fre
+- need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
 - "smart" DI??
 - More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
 - add an edgeguarding distance for edgeguarding event where the cpu gets knocked from the edge of the stage as if they just got fox shined. practicing punishing that distance in particular would be extremely helpful. and seeing the hitstun
