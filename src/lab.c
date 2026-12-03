@@ -8,9 +8,12 @@
 typedef char settings_overlay_capacity[(OVERLAY_COUNT <= TM_SETTINGS_OVERLAYS) ? 1 : -1];
 typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_SETTINGS_OVERLAY_CHOICES) ? 1 : -1];
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
-/* Rows appended after OSD Display, in order: Act OoAttack, Invincibility Stoplight. */
+/* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
+ * Stoplight, Translucent Very Fast, Translucent Instant. */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
-    countof(LabOptions_OSDs) == LABOSD_INVINCIBILITY_ENDING + 1) ? 1 : -1];
+    LABOSD_TRAILS_TRANSLUCENT_VERY_FAST == LABOSD_INVINCIBILITY_ENDING + 1 &&
+    LABOSD_TRAILS_TRANSLUCENT_INSTANT == LABOSD_TRAILS_TRANSLUCENT_VERY_FAST + 1 &&
+    countof(LabOptions_OSDs) == LABOSD_TRAILS_TRANSLUCENT_INSTANT + 1) ? 1 : -1];
 
 // Static Variables
 static DIDraw didraws[6];
@@ -445,17 +448,28 @@ void Lab_ChangeOverlays(GOBJ *menu_gobj, int value) {
 void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value) {
     event_vars->trails->configure(LabOptions_HitboxTrails[OPTHITBOXTRAILS_ENABLED].val,
                                   LabOptions_HitboxTrails[OPTHITBOXTRAILS_DECAY].val);
-    int vf = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST);
-    int instant = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT);
     static char *names[] = { TM_GLOBAL_TRAIL_STATE_NAMES };
-    LabOptions_HitboxTrails[OPTHITBOXTRAILS_INFO].name = names[vf | (instant << 1)];
+    LabOptions_HitboxTrails[OPTHITBOXTRAILS_INFO].name = names[TM_GLOBAL_TRAIL_STATE(
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST), TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT),
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST),
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT))];
+}
+/* The global trail rows and their flags, opaque then translucent. */
+static const struct { unsigned char row, flag; } global_trails[] = {
+    {TM_SETTINGS_OSDS + 3, TM_FLAG_TRAILS_VERY_FAST}, {TM_SETTINGS_OSDS + 4, TM_FLAG_TRAILS_INSTANT},
+    {LABOSD_TRAILS_TRANSLUCENT_VERY_FAST, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST},
+    {LABOSD_TRAILS_TRANSLUCENT_INSTANT, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT},
+};
+static void Lab_RefreshGlobalTrails(void) {
+    for (unsigned i = 0; i < countof(global_trails); ++i)
+        LabOptions_OSDs[global_trails[i].row].val = TM_GetSetting(TM_SETTING_FLAG, global_trails[i].flag);
+    Lab_ChangeHitboxTrails(0, 0);
 }
 static void Lab_SetGlobalTrail(unsigned flag, int value) {
-    // Change only the selected preference; another editor may have changed its sibling.
+    // Change only the selected preference; another editor may have changed its siblings,
+    // and turning one pair's row on turns the other pair's rows off.
     TM_SetSetting(TM_SETTING_FLAG, flag, value);
-    LabOptions_OSDs[TM_SETTINGS_OSDS + 3].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST);
-    LabOptions_OSDs[TM_SETTINGS_OSDS + 4].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT);
-    Lab_ChangeHitboxTrails(0, 0);
+    Lab_RefreshGlobalTrails();
     Memcard_SaveIfChanged();
 }
 void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value) {
@@ -463,6 +477,12 @@ void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value) {
 }
 void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value) {
     Lab_SetGlobalTrail(TM_FLAG_TRAILS_INSTANT, value);
+}
+void Lab_ChangeGlobalTranslucentVeryFast(GOBJ *menu_gobj, int value) {
+    Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST, value);
+}
+void Lab_ChangeGlobalTranslucentInstant(GOBJ *menu_gobj, int value) {
+    Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT_INSTANT, value);
 }
 
 void Lab_ChangeOSDs(GOBJ *menu_gobj, int value) {
@@ -6480,9 +6500,7 @@ void Event_Init(GOBJ *gobj)
     LabOptions_OSDs[TM_SETTINGS_OSDS].val = TM_GetSetting(TM_SETTING_OSD_COLOR, TM_GLOBAL_ASMASH_RELEASE_ID);
     LabOptions_OSDs[LABOSD_ACT_OO_ATTACK].val = TM_GetSetting(TM_SETTING_OSD_COLOR, TM_GLOBAL_ACT_OO_ATTACK_ID);
 
-    LabOptions_OSDs[TM_SETTINGS_OSDS + 3].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST);
-    LabOptions_OSDs[TM_SETTINGS_OSDS + 4].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT);
-    Lab_ChangeHitboxTrails(0, 0);
+    Lab_RefreshGlobalTrails();
     LabOptions_OSDs[TM_SETTINGS_OSDS + 2].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_OSDS_OFF);
     LabOptions_OSDs[TM_SETTINGS_OSDS + 1].val = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_CPU_OSDS_OFF);
     for (unsigned i = 0; i < countof(global_cues); ++i)

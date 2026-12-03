@@ -1,18 +1,19 @@
 # Hitbox Trails (Slippi Gecko codes)
 
-Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are two, one for each of Training Mode's global trail settings:
+Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each of Training Mode's global trail settings:
 
 - **Very Fast** ([hitbox-trails.txt](hitbox-trails.txt)): every hitbox is drawn while it's out, and each frame it leaves a faint copy behind that fades within a third of a second. You can see where a move swept and where it hit, not just the frame you happened to catch.
 - **Instant** ([hitbox-trails-instant.txt](hitbox-trails-instant.txt)): every hitbox is drawn while it's out, with no trail. Use it to see the hitboxes without the clutter.
+- **Translucent Very Fast** ([hitbox-trails-translucent.txt](hitbox-trails-translucent.txt)) and **Translucent Instant** ([hitbox-trails-translucent-instant.txt](hitbox-trails-translucent-instant.txt)): the same, drawn a little under half as opaque, so you can still see the characters clearly through a pile of hitboxes like Fox's drill.
 
-Enable one or the other. They use the same hook, so with both on only one runs, and Very Fast already draws everything Instant does.
+Enable only one. They use the same hook, so with more than one on only one runs.
 
 They only read the game and draw, so they can't cause a desync. Your opponent doesn't need them.
 
 ## What it draws
 
-- **Current frame:** each active hitbox as the game's own hitbox capsule (from where it was last frame to where it is now), mostly opaque.
-- **Trail (Very Fast only):** the copies from earlier frames, faint for 5 frames, then fading out over the next 15. A hitbox is gone 21 frames after its last frame. This is exactly Training Mode's Very Fast setting (`TMTrail_Alpha` in [src/trails.c](../../src/trails.c)). Instant draws none, as Training Mode's Instant setting does.
+- **Current frame:** each active hitbox as the game's own hitbox capsule (from where it was last frame to where it is now), mostly opaque (alpha 216 of 255; 96 in the translucent codes).
+- **Trail (Very Fast only):** the copies from earlier frames, faint for 5 frames (alpha 84; 32 translucent), then fading out over the next 15. A hitbox is gone 21 frames after its last frame. This is exactly Training Mode's Very Fast setting (`TMTrail_Alpha` in [src/trails.c](../../src/trails.c)). Instant draws none, as Training Mode's Instant setting does.
 - **Frozen hitboxes** (hitlag) stay one current capsule instead of stacking copies.
 - **Colors:** the port color, the same as Training Mode's trails. CPUs are gray. A stronger hit shifts the color toward a brighter shade (3 damage or less is the plain color, 15 or more the full shade):
 
@@ -25,10 +26,10 @@ In teams, players take their team's color. Ice Climbers' Nana uses her player's 
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Paste all of [hitbox-trails.txt](hitbox-trails.txt) (Very Fast) or [hitbox-trails-instant.txt](hitbox-trails-instant.txt) (Instant) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
+2. Paste all of one code's text file (above) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
 
-Both hook `8016E730`, StartMelee's first instruction. Every other code in the parent folder hooks inside StartMelee or elsewhere, so either can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Hop Peak Lines](../hop-peak-lines/README.md) and the [Up-B Overlays](../up-b-overlay/README.md).
+All four hook `8016E730`, StartMelee's first instruction. Every other code in the parent folder hooks inside StartMelee or elsewhere, so any one of them can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Hop Peak Lines](../hop-peak-lines/README.md) and the [Up-B Overlays](../up-b-overlay/README.md).
 
 ## How it works
 
@@ -38,7 +39,7 @@ Both hook `8016E730`, StartMelee's first instruction. Every other code in the pa
 - **Rollback:** each capsule is stamped with its match frame. When Slippi rolls back and replays frames, the code drops everything stamped at or after the frame being replayed before recording it again, so a rollback replaces the predicted frames instead of stacking them. That works whether or not Slippi's savestate restores the history along with the match heap. New capsules take an empty slot, or else the oldest, so replayed frames can't push visible trail out.
 - **Drawing:** history first, then the current frame on top, with the game's hitbox capsule renderer (`80008FC8`, what Develop mode's hitbox display uses).
 
-The fade, colors and damage shades come from [src/trails.c](../../src/trails.c), the same code Training Mode uses, so both always match. The source is [overlay.c](overlay.c) and [entry.S](entry.S), the same for both codes: Instant is built with `-DMODE=TM_TRAIL_INSTANT`, so only the fade differs. It keeps the same history, which still holds a frozen hitbox to one capsule and lets a rollback replace the frames it replays. The C2 payload is position independent, with a one-time relocation of its data pointers, like the Invincibility Overlay's. Only a C2 code type is used, since Slippi's bootloader doesn't run Gecko conditionals.
+The fade, colors and damage shades come from [src/trails.c](../../src/trails.c), the same code Training Mode uses, so both always match. The source is [overlay.c](overlay.c) and [entry.S](entry.S), the same for every code: Instant is built with `-DMODE=TM_TRAIL_INSTANT`, so only the fade differs, and the translucent codes OR `TM_TRAIL_TRANSLUCENT` into their mode, so only the alphas differ. It keeps the same history, which still holds a frozen hitbox to one capsule and lets a rollback replace the frames it replays. The C2 payload is position independent, with a one-time relocation of its data pointers, like the Invincibility Overlay's. Only a C2 code type is used, since Slippi's bootloader doesn't run Gecko conditionals.
 
 ## Rebuild the text code
 
@@ -48,11 +49,11 @@ With devkitPPC installed, from the repository root:
 python scripts/build_hitbox_trails_gecko.py
 ```
 
-It writes `hitbox-trails.txt` and `hitbox-trails.gct` (Very Fast) and `hitbox-trails-instant.txt` and `.gct` (Instant). Compiler scratch files stay under `build/hitbox-trails-gecko` and `build/hitbox-trails-instant-gecko`.
+It writes each code's `.txt` and `.gct`: `hitbox-trails` (Very Fast), `hitbox-trails-instant`, `hitbox-trails-translucent` and `hitbox-trails-translucent-instant`. Compiler scratch files stay under `build/<name>-gecko`.
 
 ## Tests
 
-[tests/test_hitbox_trails_gecko.py](../../tests/test_hitbox_trails_gecko.py) runs the built codes in a PowerPC emulator, installed at two unrelated addresses the way the Gecko handler installs them. Match start, colors, items, paused frames and render passes are checked for both. It checks:
+[tests/test_hitbox_trails_gecko.py](../../tests/test_hitbox_trails_gecko.py) runs the built codes in a PowerPC emulator, installed at two unrelated addresses the way the Gecko handler installs them. Match start, colors, items, paused frames and render passes are checked for all four, and each translucent code runs its opaque code's checks with its own alphas. It checks:
 
 - Match start runs the original StartMelee with its argument first, then creates the GObj, its zeroed history, process and draw, and preserves the registers it must.
 - The Very Fast fade frame by frame, the capsule's ends and size, and that the current frame draws over its trail.
@@ -60,6 +61,7 @@ It writes `hitbox-trails.txt` and `hitbox-trails.gct` (Very Fast) and `hitbox-tr
 - A paused frame is recorded once. A rollback, with or without the history restored, ends up drawing exactly what a run without the rollback draws, even rolling back 7 frames every frame.
 - A full history keeps the newest 128 capsules, and other render passes draw nothing.
 - Instant draws only the current frame: nothing the frame a hitbox goes away, only where a moving one is now, one capsule for a frozen one, the resimulated frame after a rollback, and every current hitbox on a screen busy enough to fill the history.
+- Each translucent code draws exactly the capsules its opaque code does, in the same order, with every alpha lowered the same way for the same age.
 - When `melee.iso` is at the repo root, that the hook, the frame counter, the player blocks and the game functions match the disc.
 
 The renderer is stubbed, so it checks what the code asks the game to draw, not the picture.

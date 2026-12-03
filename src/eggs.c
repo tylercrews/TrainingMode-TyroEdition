@@ -373,10 +373,11 @@ void Event_Init(GOBJ *gobj)
 void Eggs_ChangeHitboxTrails(GOBJ *menu_gobj, int value) {
     event_vars->trails->configure(Options_HitboxTrails[OPT_HITBOXTRAILS_ENABLED].val,
                                   Options_HitboxTrails[OPT_HITBOXTRAILS_DECAY].val);
-    int vf = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST);
-    int instant = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT);
     static char *names[] = { TM_GLOBAL_TRAIL_STATE_NAMES };
-    Options_HitboxTrails[OPT_HITBOXTRAILS_INFO].name = names[vf | (instant << 1)];
+    Options_HitboxTrails[OPT_HITBOXTRAILS_INFO].name = names[TM_GLOBAL_TRAIL_STATE(
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST), TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT),
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST),
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT))];
 }
 
 void Event_Think(GOBJ *event)

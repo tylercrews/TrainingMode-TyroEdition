@@ -82,6 +82,8 @@ void ActionLog_Think(void);
 void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value);
+void Lab_ChangeGlobalTranslucentVeryFast(GOBJ *menu_gobj, int value);
+void Lab_ChangeGlobalTranslucentInstant(GOBJ *menu_gobj, int value);
 void DIDraw_Init(void);
 void DIDraw_Reset(int ply);
 void DIDraw_Update(void);
@@ -981,6 +983,8 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 // Appended after OSD Display so the existing TM_SETTINGS_OSDS + N rows keep their indices.
 #define LABOSD_ACT_OO_ATTACK (TM_SETTINGS_OSDS + 11)
 #define LABOSD_INVINCIBILITY_ENDING (TM_SETTINGS_OSDS + 12)
+#define LABOSD_TRAILS_TRANSLUCENT_VERY_FAST (TM_SETTINGS_OSDS + 13)
+#define LABOSD_TRAILS_TRANSLUCENT_INSTANT (TM_SETTINGS_OSDS + 14)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1135,13 +1139,13 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_VERY_FAST_NAME,
-        .desc = {"Enable Very Fast trails in every gameplay match."},
+        .desc = {"Enable Very Fast trails in every gameplay match.", "Turns the translucent trails Off."},
         .OnChange = Lab_ChangeGlobalVeryFast,
     },
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_INSTANT_NAME,
-        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On."},
+        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On.", "Turns the translucent trails Off."},
         .OnChange = Lab_ChangeGlobalInstant,
     },
     {
@@ -1188,6 +1192,18 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_INVINCIBILITY_ENDING_NAME,
         .desc = {"Last 8 invincible frames: 4 red, then 4 yellow.", "Same colors for everyone. Works with or without the Overlay.", "Ledge, respawn, dodges and techs; not counters or armor."},
         .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_NAME,
+        .desc = {"Very Fast hitbox trails, translucent, in every match.", "Fighters stay visible through busy trails.", "Turns the opaque trails Off."},
+        .OnChange = Lab_ChangeGlobalTranslucentVeryFast,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_NAME,
+        .desc = {"Instant hitboxes, translucent, in every match.", "Very Fast takes precedence when both are On.", "Turns the opaque trails Off."},
+        .OnChange = Lab_ChangeGlobalTranslucentInstant,
     },
 };
 
@@ -1344,7 +1360,7 @@ static EventOption LabOptions_HitboxTrails[OPTHITBOXTRAILS_COUNT] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = "Enable (local)",
-        .desc = {"Enable trails when both global profiles are Off."},
+        .desc = {"Enable trails when every global trail is Off."},
         .OnChange = Lab_ChangeHitboxTrails,
     },
     {
@@ -1358,7 +1374,7 @@ static EventOption LabOptions_HitboxTrails[OPTHITBOXTRAILS_COUNT] = {
     {
         .kind = OPTKIND_INFO,
         .name = "Global: Off",
-        .desc = {"Global Very Fast/Instant override local controls.", "Both On draws the Very Fast union once.", "Change global trails in the OSD menu."},
+        .desc = {"Global trails, opaque or translucent, override local.", "Both On draws the Very Fast union once.", "Change global trails in the OSD menu."},
     },
 };
 

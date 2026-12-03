@@ -6,10 +6,16 @@
 #define TM_TRAIL_CURRENT_ALPHA 216u
 #define TM_TRAIL_HISTORY_ALPHA 84u
 #define TM_TRAIL_FADE_BASE 200u /* Keep decay endpoints and Instant unchanged. */
+/* Translucent trails (T11) fade the same way, drawn about 45% as opaque, so
+ * fighters stay visible through a pile of hitboxes like Fox's drill. */
+#define TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA 96u
+#define TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA 32u
 enum TMTrailDecay {
     TM_TRAIL_NORMAL, TM_TRAIL_FAST, TM_TRAIL_VERY_FAST,
     TM_TRAIL_INSTANT, TM_TRAIL_SLOW, TM_TRAIL_NO_FADE, TM_TRAIL_DISABLED,
 };
+/* A mode flag: OR it into a decay to draw it translucent. Never with DISABLED. */
+#define TM_TRAIL_TRANSLUCENT 0x100u
 #define TM_TRAIL_DECAY_LABELS "Normal", "Fast", "Very Fast", "Instant", "Slow", "Off"
 /* Event overrides distinguish disabled trails from trails with no fading. */
 #define TM_TRAIL_OVERRIDE_LABELS "Off", "Normal", "Fast", "Very Fast", "Instant", "Slow", "No Fade"
@@ -33,7 +39,8 @@ void TMTrail_Add(TMTrailBank *bank, const TMTrailSample *sample);
 unsigned TMTrail_Alpha(unsigned mode, uint32_t age);
 uint32_t TMTrail_DamageColor(uint32_t player_color, int damage);
 unsigned TMTrail_SampleAlpha(unsigned mode, uint32_t age, uint32_t color);
-unsigned TMTrail_Effective(unsigned very_fast, unsigned instant, unsigned local_enabled, unsigned local_mode);
+unsigned TMTrail_Effective(unsigned very_fast, unsigned instant, unsigned translucent,
+                           unsigned local_enabled, unsigned local_mode);
 uint32_t TMTrail_PlayerColor(unsigned accent, unsigned is_cpu);
 
 typedef struct TMTrailAPI {

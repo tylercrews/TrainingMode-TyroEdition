@@ -1,5 +1,6 @@
 /* Standalone Slippi NTSC 1.02 Hitbox Trails, Training Mode's Very Fast mode, or
- * with -DMODE=TM_TRAIL_INSTANT its Instant mode (the current frame only).
+ * with -DMODE=TM_TRAIL_INSTANT its Instant mode (the current frame only), and
+ * either OR'd with TM_TRAIL_TRANSLUCENT for its translucent ones.
  * No Training Mode exports. The trail history lives on the match heap, in a
  * GObj created once per match. It only reads game state and draws. */
 #include "../../MexTK/mex.h"

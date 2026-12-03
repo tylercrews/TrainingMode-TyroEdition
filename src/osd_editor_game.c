@@ -2,7 +2,7 @@
 #include "osd_layout.h"
 
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
-static const char *row_names[39] = {
+static const char *row_names[41] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoS Frame", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -15,6 +15,8 @@ static const char *row_names[39] = {
     [TM_GLOBAL_OSDS_OFF_ROW] = TM_GLOBAL_OSDS_OFF_NAME,
     [TM_GLOBAL_TRAIL_VERY_FAST_ROW] = TM_GLOBAL_TRAIL_VERY_FAST_NAME,
     [TM_GLOBAL_TRAIL_INSTANT_ROW] = TM_GLOBAL_TRAIL_INSTANT_NAME,
+    [TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_ROW] = TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_NAME,
+    [TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_ROW] = TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_NAME,
     [TM_GLOBAL_MISSED_LCANCEL_ROW] = TM_GLOBAL_MISSED_LCANCEL_NAME,
     [TM_GLOBAL_RUN_TURN_ROW] = TM_GLOBAL_RUN_TURN_NAME,
     [TM_GLOBAL_ACTION_CUES_ROW] = TM_GLOBAL_ACTION_CUES_NAME,
@@ -266,6 +268,18 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
     value = flag < 0 ? (value + ((buttons & MENU_A) ? 1 : TM_COLOR_COUNT - 1)) % TM_COLOR_COUNT : !value;
     Settings_Set(field, index, value);
     refresh_row(data, row);
+    /* Turning a trail row on turns the other pair's off. Show those, and give
+     * them the Boolean the native exit pass writes back, or it would turn them
+     * on again. Native RSS only animates the cursor row. */
+    if (flag >= 0 && TM_TRAIL_FLAG(flag))
+        for (unsigned other = 0; other < TM_EDITOR_ROWS; ++other) {
+            int other_flag = other != row && row_name(other) ? flag_for(row_id(other)) : -1;
+            if (other_flag < 0 || !TM_TRAIL_FLAG(other_flag)) continue;
+            unsigned on = !!Settings_Get(TM_SETTING_FLAG, other_flag);
+            refresh_row(data, other);
+            ((uint8_t *)data)[other + 2] = on;
+            pose_checkbox(data, other, on);
+        }
     /* Leave the row byte at its old value: native think detects this difference,
      * animates the checkbox, then copies the selected Boolean into that byte. */
     RSS_SELECTED = !!value;

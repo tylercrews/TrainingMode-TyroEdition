@@ -1,5 +1,5 @@
-"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast and Instant)
-in a PowerPC emulator.
+"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast, Instant and
+their translucent versions) in a PowerPC emulator.
 
 python scripts/build_hitbox_trails_gecko.py
 python tests/test_hitbox_trails_gecko.py -v
@@ -21,6 +21,8 @@ from unicorn import ppc_const as reg
 
 GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails.gct"
 INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant.gct"
+TRANSLUCENT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-translucent.gct"
+TRANSLUCENT_INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-translucent-instant.gct"
 STOP, HOOK, R13 = 0x80004000, 0x8016E730, 0x804DB6A0
 MARKER = HOOK + 12  # Inside the stubbed native StartMelee.
 TRAILS_GOBJ, HEAP, LOOKUP = 0x80E00000, 0x80E10000, 0x80E20000
@@ -53,17 +55,21 @@ def f32(value):
     return struct.unpack(">f", struct.pack(">f", value))[0]
 
 
-def alpha(age):
+# Current and history alphas: TM_TRAIL_*_ALPHA and TM_TRAIL_TRANSLUCENT_*_ALPHA.
+OPAQUE, TRANSLUCENT = (216, 84), (96, 32)
+
+
+def alpha(age, current=OPAQUE[0], history=OPAQUE[1]):
     """TMTrail_Alpha in Very Fast mode: hold 5 frames, then lose 13/200 a frame."""
     if age == 0:
-        return 216
+        return current
     lost = 0
     if age > 5:
         elapsed = age - 5
         if elapsed >= (200 + 12) // 13:
             return 0
         lost = elapsed * 13
-    return (84 * (200 - lost) + 100) // 200
+    return (history * (200 - lost) + 100) // 200
 
 
 def damage_color(player, damage):
@@ -227,11 +233,16 @@ def drawn(draws):
 
 
 class CommonTests:
-    """Checks both codes pass: Very Fast and Instant differ only in the fade."""
+    """Checks every code passes: Very Fast and Instant differ only in the fade,
+    and their translucent versions only in the alphas."""
     gct = GCT
+    current, history = OPAQUE
 
     def started(self, allocation=0x81700000):
         return started(allocation, self.gct)
+
+    def alpha(self, age):
+        return alpha(age, self.current, self.history)
 
     def test_match_start_runs_start_melee_then_creates_the_trails_object(self):
         for base in [0x80010000, 0x81700000]:
@@ -273,16 +284,16 @@ class CommonTests:
         m.hit(p6, 1, (31.0, 0.0, 0.0), (31.0, 1.0, 0.0), damage=9)
         m.hit(m.fighter(3, sub=1), 0, (40.0, 0.0, 0.0), (40.0, 1.0, 0.0), active=0)
         m.think(1)
-        expected = [(216, PORT_COLORS[ply] >> 8, float(ply)) for ply in range(4)]
-        expected += [(216, 0xFF4646, 10.0), (216, CPU_COLOR >> 8, 20.0),
-                     (216, damage_color(PORT_COLORS[0], 15), 30.0),
-                     (216, damage_color(PORT_COLORS[0], 9), 31.0)]
+        expected = [(self.current, PORT_COLORS[ply] >> 8, float(ply)) for ply in range(4)]
+        expected += [(self.current, 0xFF4646, 10.0), (self.current, CPU_COLOR >> 8, 20.0),
+                     (self.current, damage_color(PORT_COLORS[0], 15), 30.0),
+                     (self.current, damage_color(PORT_COLORS[0], 9), 31.0)]
         self.assertEqual(drawn(m.draw()), sorted(expected))
         self.assertEqual(damage_color(PORT_COLORS[0], 15), 0xFF00FF)
         # A dead fighter's hitboxes are skipped.
         m.cpu.mem_write(p6 + FT_DEAD, bytes([0x40]))
         m.think(2)
-        self.assertNotIn(31.0, [d[1][0] for d in m.draw() if d[3] & 255 == 216])
+        self.assertNotIn(31.0, [d[1][0] for d in m.draw() if d[3] & 255 == self.current])
 
     def test_items_use_their_owners_color(self):
         m = self.started()
@@ -294,8 +305,8 @@ class CommonTests:
         m.hit(stale, 1, (5.0, 0.0, 0.0), (6.0, 0.0, 0.0), item=True)
         m.hit(unowned, 2, (7.0, 0.0, 0.0), (8.0, 0.0, 0.0), item=True, active=0)
         m.think(0)
-        self.assertEqual(drawn(m.draw()), sorted([(216, 0x4691FF, 1.0), (216, damage_color(PORT_COLORS[1], 15), 3.0),
-                                                  (216, CPU_COLOR >> 8, 5.0)]))
+        self.assertEqual(drawn(m.draw()), sorted([(self.current, 0x4691FF, 1.0), (self.current, damage_color(PORT_COLORS[1], 15), 3.0),
+                                                  (self.current, CPU_COLOR >> 8, 5.0)]))
 
     def test_a_repeated_or_paused_frame_is_sampled_once(self):
         m = self.started()
@@ -305,7 +316,7 @@ class CommonTests:
         m.hit(data, 0, (9.0, 0.0, 0.0), (9.0, 0.0, 0.0))
         m.think(7)  # Paused: the counter didn't move.
         m.think(7)
-        self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 0.0)])
+        self.assertEqual(drawn(m.draw()), [(self.current, 0xFF4646, 0.0)])
 
     def test_other_render_passes_draw_nothing(self):
         m = self.started()
@@ -321,6 +332,7 @@ class CommonTests:
 
 class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
     """Very Fast: the current frame and its fading trail."""
+    fade = [84, 79, 2, 0]  # Alphas at ages 5, 6, 20 and 21.
 
     def test_very_fast_holds_then_fades(self):
         m = self.started()
@@ -328,16 +340,16 @@ class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
         m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25)
         m.think(100)
         draws = m.draw()
-        self.assertEqual(draws, [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF4646D8, 0)])
+        self.assertEqual(draws, [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF464600 | self.current, 0)])
         m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25, active=0)
         for age in range(1, 25):
             m.think(100 + age)
             draws = m.draw()
-            if alpha(age):
-                self.assertEqual([d[3] for d in draws], [0xFF464600 | alpha(age)], age)
+            if self.alpha(age):
+                self.assertEqual([d[3] for d in draws], [0xFF464600 | self.alpha(age)], age)
             else:
                 self.assertEqual(draws, [], age)
-        self.assertEqual([alpha(age) for age in (5, 6, 20, 21)], [84, 79, 2, 0])
+        self.assertEqual([self.alpha(age) for age in (5, 6, 20, 21)], self.fade)
 
     def test_moving_hitbox_draws_its_history_under_the_current_frame(self):
         m = self.started()
@@ -347,8 +359,8 @@ class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
             m.think(frame)
         draws = m.draw()
         self.assertEqual(sorted(d[1][0] for d in draws[:3]), [0.0, 1.0, 2.0])
-        self.assertTrue(all(d[3] & 255 == 84 for d in draws[:3]))
-        self.assertEqual(draws[3][1:4], ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), 0x4691FFD8))
+        self.assertTrue(all(d[3] & 255 == self.history for d in draws[:3]))
+        self.assertEqual(draws[3][1:4], ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), 0x4691FF00 | self.current))
 
     def test_frozen_hitbox_stays_one_current_capsule(self):
         m = self.started()
@@ -356,10 +368,10 @@ class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
         m.hit(data, 0, (5.0, 5.0, 0.0), (6.0, 5.0, 0.0))
         for frame in range(12):  # Hitlag: the same capsule every frame.
             m.think(frame)
-            self.assertEqual([d[3] & 255 for d in m.draw()], [216])
+            self.assertEqual([d[3] & 255 for d in m.draw()], [self.current])
         m.hit(data, 0, (6.0, 5.0, 0.0), (7.0, 5.0, 0.0))
         m.think(12)
-        self.assertEqual(drawn(m.draw()), [(84, 0xFF4646, 5.0), (216, 0xFF4646, 6.0)])
+        self.assertEqual(drawn(m.draw()), [(self.history, 0xFF4646, 5.0), (self.current, 0xFF4646, 6.0)])
 
     def test_rollback_replaces_resimulated_frames(self):
         def simulate(m, frames, shift):
@@ -420,7 +432,7 @@ class HitboxTrailsGeckoTests(CommonTests, unittest.TestCase):
         # The 128 newest samples stay: 16 whole frames of 8 (frames 24 to 39).
         self.assertEqual(len(draws), CAPACITY)
         self.assertEqual(sorted({int(d[1][0] // 10) for d in draws}), list(range(24, 40)))
-        self.assertEqual(len([d for d in draws if d[3] & 255 == 216]), 8)
+        self.assertEqual(len([d for d in draws if d[3] & 255 == self.current]), 8)
 
     @unittest.skipUnless((ROOT / "melee.iso").is_file(), "Native Melee ISO not available")
     def test_native_addresses_match_the_disc(self):
@@ -463,7 +475,7 @@ class InstantTests(CommonTests, unittest.TestCase):
         data = m.fighter(0)
         m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25)
         m.think(100)
-        self.assertEqual(m.draw(), [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF4646D8, 0)])
+        self.assertEqual(m.draw(), [(4.25, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), 0xFF464600 | self.current, 0)])
         m.hit(data, 0, (1.0, 2.0, 0.0), (3.0, 4.5, 0.0), size=4.25, active=0)
         for age in range(1, 25):  # No trail: gone the frame it isn't out.
             m.think(100 + age)
@@ -475,7 +487,7 @@ class InstantTests(CommonTests, unittest.TestCase):
         for frame in range(4):
             m.hit(data, 0, (frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0))
             m.think(frame)
-            self.assertEqual([d[1:4] for d in m.draw()], [((frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0), 0x4691FFD8)])
+            self.assertEqual([d[1:4] for d in m.draw()], [((frame, 0.0, 0.0), (frame + 1.0, 0.0, 0.0), 0x4691FF00 | self.current)])
 
     def test_a_frozen_hitbox_stays_one_capsule(self):
         m = self.started()
@@ -483,10 +495,10 @@ class InstantTests(CommonTests, unittest.TestCase):
         m.hit(data, 0, (5.0, 5.0, 0.0), (6.0, 5.0, 0.0))
         for frame in range(12):  # Hitlag: the same capsule every frame.
             m.think(frame)
-            self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 5.0)])
+            self.assertEqual(drawn(m.draw()), [(self.current, 0xFF4646, 5.0)])
         m.hit(data, 0, (6.0, 5.0, 0.0), (7.0, 5.0, 0.0))
         m.think(12)
-        self.assertEqual(drawn(m.draw()), [(216, 0xFF4646, 6.0)])
+        self.assertEqual(drawn(m.draw()), [(self.current, 0xFF4646, 6.0)])
 
     def test_a_rollback_draws_the_resimulated_frame(self):
         for restored in (False, True):
@@ -505,7 +517,7 @@ class InstantTests(CommonTests, unittest.TestCase):
                 for frame in range(3, 7):  # Resimulated with the real inputs.
                     m.hit(data, 0, (frame + 100.0, 0.0, 0.0), (frame + 100.5, 0.0, 0.0))
                     m.think(frame)
-                self.assertEqual(drawn(m.draw()), [(216, 0xFFE141, 106.0)])
+                self.assertEqual(drawn(m.draw()), [(self.current, 0xFFE141, 106.0)])
 
     def test_a_busy_screen_still_draws_every_current_hitbox(self):
         m = self.started()
@@ -517,6 +529,57 @@ class InstantTests(CommonTests, unittest.TestCase):
                 m.hit(items[i], 0, (frame * 10.0 + 4 + i, 0.0, 0.0), (0.0, 0.0, 0.0), item=True)
             m.think(frame)
             self.assertEqual(sorted(d[1][0] for d in m.draw()), [frame * 10.0 + i for i in range(8)], frame)
+
+
+class TranslucentTests(HitboxTrailsGeckoTests):
+    """Translucent Very Fast: Very Fast's capsules and fade, drawn fainter."""
+    gct = TRANSLUCENT_GCT
+    current, history = TRANSLUCENT
+    fade = [32, 30, 1, 0]
+
+
+class TranslucentInstantTests(InstantTests):
+    """Translucent Instant: Instant's current frame, drawn fainter."""
+    gct = TRANSLUCENT_INSTANT_GCT
+    current, history = TRANSLUCENT
+
+
+class TranslucentMatchesOpaqueTests(unittest.TestCase):
+    """Each translucent code draws exactly what its opaque code does, in the same
+    order, with only the alpha lowered: the same age always maps to the same one."""
+
+    def scenario(self, gct):
+        m = started(gct=gct)
+        rng = random.Random(7)
+        fighters = [m.fighter(ply) for ply in range(2)]
+        items = m.items(m.fighters[(0, 0)], 0)
+        frames = []
+        for frame in range(30):
+            for data in fighters:
+                for i in range(2):
+                    active = rng.random() < 0.7
+                    x = rng.choice([1.0, frame * 2.0 + i])  # Some frozen, some moving.
+                    m.hit(data, i, (x, 0.0, 0.0), (x + 1.0, 2.0, 0.0), size=3.0 + i,
+                          damage=rng.randrange(20), active=int(active))
+            for item in items:
+                m.hit(item, 0, (frame + 50.0, 0.0, 0.0), (frame + 51.0, 0.0, 0.0), item=True,
+                      active=int(rng.random() < 0.5))
+            m.think(frame)
+            frames.append(m.draw())
+        return frames
+
+    def test_translucent_codes_lower_only_the_alpha(self):
+        opaque_age = {alpha(age): alpha(age, *TRANSLUCENT) for age in range(22)}
+        for opaque, translucent in ((GCT, TRANSLUCENT_GCT), (INSTANT_GCT, TRANSLUCENT_INSTANT_GCT)):
+            with self.subTest(code=translucent.name):
+                frames, faint = self.scenario(opaque), self.scenario(translucent)
+                self.assertTrue(any(len(draws) > 4 for draws in frames))
+                for draws, faint_draws in zip(frames, faint):
+                    self.assertEqual(len(faint_draws), len(draws))
+                    for d, f in zip(draws, faint_draws):
+                        self.assertEqual(f[:3] + (f[3] >> 8, f[4]), d[:3] + (d[3] >> 8, d[4]))
+                        self.assertEqual(f[3] & 255, opaque_age[d[3] & 255])
+                        self.assertLess(f[3] & 255, d[3] & 255)
 
 
 if __name__ == "__main__":

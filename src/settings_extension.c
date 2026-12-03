@@ -396,6 +396,15 @@ typedef char TMExtension_PowershieldWords[(COOP_SHIFT+10==POWERSHIELD_LASER_PATT
 typedef char TMExtension_Word80Bits[(TECH_FOLLOWUP_HIGH_SHIFT>=4 && (TECH_FOLLOWUP_HIGH_MASK<<TECH_FOLLOWUP_HIGH_SHIFT)<ENDING_BIT &&
     ENDING_BIT==1u<<6 && GRABS_MOVEMENT_SHIFT==7 && ENDING_BYTE==GRABS_OFFSET &&
     (CONSOLE_OFF_BYTE-GRABS_OFFSET)*8+1==GRABS_MOVEMENT_SHIFT+2 && CONSOLE_OFF_BIT==1u<<1) ? 1 : -1];
+/* The global hitbox trails' Translucent (T11) takes word 80's last free bit,
+ * 3 (byte 80 bit 3), between Falco Position and Techchase's followup, with no
+ * version bump: Opaque is 0, every migration to 26 zeroes it, and only a
+ * version 26 or later record owns it. Older records read Opaque. */
+#define TRAILS_TRANSLUCENT_BYTE 80
+#define TRAILS_TRANSLUCENT_BIT 0x08u
+typedef char TMExtension_TrailsTranslucentBit[(TRAILS_TRANSLUCENT_BYTE==GRABS_OFFSET &&
+    TRAILS_TRANSLUCENT_BIT==1u<<3 && POWERSHIELD_POSITION_SHIFT+3==3 && TECH_FOLLOWUP_HIGH_SHIFT==4 &&
+    (OLD_GRABS_PERCENT_MASK&TRAILS_TRANSLUCENT_BIT)) ? 1 : -1];
 /* Target Practice (T10) takes word 80's bits 10..19 with no version bump: its
  * timed best (8 bits, 10-17), Free Practice (18) and SH Double Lasers (19),
  * above Disable Dev Debug Menu's bit 9. Each is stored as itself, so
@@ -1020,6 +1029,9 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return full(r)||v23||v24||v25?!!(r[CONSOLE_OFF_BYTE]&CONSOLE_OFF_BIT):0;
     if(field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL_TIMER)
         return full(r)||v23||v24||v25?!!(r[RANDALL_TIMER_BYTE]&RANDALL_TIMER_BIT):0;
+    /* Bit 3 was CPU Percent's top bit until version 26. */
+    if(field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT)
+        return full(r)?!!(r[TRAILS_TRANSLUCENT_BYTE]&TRAILS_TRANSLUCENT_BIT):0;
     const ExtensionPreference *p=preference(field,index);
     if(!p) return 0;
     /* Version 18 records own the first Edgeguard words, version 19 the rest
@@ -1145,13 +1157,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int ending=field==TM_SETTING_FLAG && index==TM_FLAG_INVINCIBILITY_ENDING;
     int console=field==TM_SETTING_FLAG && index==TM_FLAG_DEBUG_CONSOLE_OFF;
     int randall_timer=field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL_TIMER;
+    int translucent=field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT;
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1165,6 +1178,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(ending) r[ENDING_BYTE]=(r[ENDING_BYTE]&~ENDING_BIT)|(value?ENDING_BIT:0);
     else if(console) r[CONSOLE_OFF_BYTE]=(r[CONSOLE_OFF_BYTE]&~CONSOLE_OFF_BIT)|(value?CONSOLE_OFF_BIT:0);
     else if(randall_timer) r[RANDALL_TIMER_BYTE]=(r[RANDALL_TIMER_BYTE]&~RANDALL_TIMER_BIT)|(value?RANDALL_TIMER_BIT:0);
+    else if(translucent) r[TRAILS_TRANSLUCENT_BYTE]=(r[TRAILS_TRANSLUCENT_BYTE]&~TRAILS_TRANSLUCENT_BIT)|(value?TRAILS_TRANSLUCENT_BIT:0);
     else if(extra) set_color_extra(r,index,value);
     else if(grid) set_grid_cell(r,index,value);
     else if(costume) r[COSTUME_OFFSET+index]=(r[COSTUME_OFFSET+index]&~COSTUME_MASK)|value;
