@@ -1,4 +1,4 @@
-$Sheik Up-B Overlay B0XX (Slippi NTSC 1.02)
+$Sheik Up-B Overlay B0XX v1 (Slippi NTSC 1.02)
 *Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y + B, dim: no B).
 *Legal stages, while this character is in the match. Visual only.
 C216E7BC 000000B2

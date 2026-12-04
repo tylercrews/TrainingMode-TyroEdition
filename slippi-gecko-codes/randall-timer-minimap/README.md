@@ -15,6 +15,7 @@ It only draws, and never writes game state, so it can't cause a desync. Your opp
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste all of [randall-timer-minimap.txt](randall-timer-minimap.txt) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 If you installed the first version of this code, which tinted the timer purple and teal, remove it: this one uses the same hook.
 

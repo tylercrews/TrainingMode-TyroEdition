@@ -1,4 +1,4 @@
-$Pichu Up-B Overlay (Slippi NTSC 1.02)
+$Pichu Up-B Overlay v1 (Slippi NTSC 1.02)
 *Up-B between the blue ring and the dim edge and aim at the white X; in a gap, only straight.
 *Legal stages, while this character is in the match. Visual only.
 C216E7F4 00000102

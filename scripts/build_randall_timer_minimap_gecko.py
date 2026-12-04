@@ -10,6 +10,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gecko_versions  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/randall-timer-minimap'
 GCT = ROOT / 'build/randall-timer-minimap.gct'
@@ -31,8 +34,8 @@ def main():
     end = 16 + count * 8
     assert end == len(data) - 8, 'expected exactly one code'
     lines = LINES + [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(8, end, 8)]
-    (FOLDER / TEXT).write_text('\n'.join(lines) + '\n', newline='\n')
-    print(f'wrote {TEXT} ({count} lines at {HOOK:08X})')
+    version = gecko_versions.write(FOLDER / TEXT, lines)
+    print(f'wrote {TEXT} v{version} ({count} lines at {HOOK:08X})')
 
 
 if __name__ == '__main__':

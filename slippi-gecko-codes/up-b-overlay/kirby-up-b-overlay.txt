@@ -1,4 +1,4 @@
-$Kirby Up-B Overlay (Slippi NTSC 1.02)
+$Kirby Up-B Overlay v1 (Slippi NTSC 1.02)
 *Up-B at the blue dot for the fastest ledge grab; the white X is the grab spot.
 *Legal stages, while this character is in the match. Visual only.
 C216E7EC 00000083

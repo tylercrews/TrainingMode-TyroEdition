@@ -1,4 +1,4 @@
-$Falco Hop Peak Lines (Slippi NTSC 1.02)
+$Falco Hop Peak Lines v1 (Slippi NTSC 1.02)
 *Orange: a short hop's highest laser. Teal: a full hop's. Over the floor and each platform.
 *Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.
 C216E930 00000099

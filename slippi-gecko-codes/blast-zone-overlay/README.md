@@ -9,6 +9,7 @@ It only draws: it reads the stage's blast zones and never changes game state, so
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste all of [blast-zone-overlay.txt](blast-zone-overlay.txt) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 The camera rarely shows the blast zones during normal play. You'll see the line when the camera zooms out to follow someone far offstage.
 

@@ -10,6 +10,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gecko_versions  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/dj-height-indicator'
 GCT = ROOT / 'build/dj-height-indicator.gct'
@@ -37,8 +40,8 @@ def main():
         filename, title, description = CODES[address]
         lines = ['$' + title, '*' + description, '*' + NOTE]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
-        (FOLDER / filename).write_text('\n'.join(lines) + '\n', newline='\n')
-        print(f'wrote {filename} ({count} lines at {address:08X})')
+        version = gecko_versions.write(FOLDER / filename, lines)
+        print(f'wrote {filename} v{version} ({count} lines at {address:08X})')
         built.add(address)
         at = end
     assert built == set(CODES), 'expected one code per character'

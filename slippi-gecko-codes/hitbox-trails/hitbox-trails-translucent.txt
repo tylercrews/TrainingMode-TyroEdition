@@ -1,4 +1,4 @@
-$Hitbox Trails Translucent Very Fast (Slippi NTSC 1.02) [Tyro]
+$Hitbox Trails Translucent Very Fast v1 (Slippi NTSC 1.02) [Tyro]
 *Very Fast, but see-through, so fighters show through the trail.
 *Port colors, gray CPUs. Visual only. Enable only one Hitbox Trails code.
 C216E730 0000019B

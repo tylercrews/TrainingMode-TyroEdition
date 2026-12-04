@@ -9,6 +9,7 @@ It only draws: it reads the stage's collision data and never changes game state,
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste all of [randall-overlay.txt](randall-overlay.txt) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 On other stages it does nothing. It can run alongside [Actionable Yellow-Green](../actionable/README.md): that code hooks `800805C8` and `8006D9EC`, this one `8016E8C8`. It also runs alongside the [Randall Timer Minimap](../randall-timer-minimap/README.md) (`8016E750`), which draws a map of Randall's loop through the match timer.
 
@@ -29,7 +30,7 @@ Run from the repository root in devkitPro's MSYS2 shell:
 ./bin/hgecko.exe slippi-gecko-codes/randall-overlay build/randall-overlay.gct
 ```
 
-Then convert the `.gct` to text lines: drop the 8-byte `00D0C0DE00D0C0DE` header and the `F000000000000000` footer, and print the rest as `XXXXXXXX XXXXXXXX` pairs under the `$Randall Overlay [TM Tyro]` name line.
+Then convert the `.gct` to text lines: drop the 8-byte `00D0C0DE00D0C0DE` header and the `F000000000000000` footer, and print the rest as `XXXXXXXX XXXXXXXX` pairs in `randall-overlay.txt`, under its `$` name line and its two `*` description lines. Last, `python -I scripts/gecko_versions.py` puts the code's version in its name: one past the last commit's if the code changed.
 
 ## Known limits
 

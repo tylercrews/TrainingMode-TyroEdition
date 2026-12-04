@@ -28,6 +28,7 @@ In teams, players take their team's color. Ice Climbers' Nana uses her player's 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste all of one code's text file (above) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 All four hook `8016E730`, StartMelee's first instruction. Every other code in the parent folder hooks inside StartMelee or elsewhere, so any one of them can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Hop Peak Lines](../hop-peak-lines/README.md) and the [Up-B Overlays](../up-b-overlay/README.md).
 

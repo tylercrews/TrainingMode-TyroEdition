@@ -1,4 +1,4 @@
-$Hitbox Trails Very Fast (Slippi NTSC 1.02) [Tyro]
+$Hitbox Trails Very Fast v1 (Slippi NTSC 1.02) [Tyro]
 *Draws every hitbox, with a short fading trail behind it.
 *Port colors, gray CPUs. Visual only. Enable only one Hitbox Trails code.
 C216E730 0000019B

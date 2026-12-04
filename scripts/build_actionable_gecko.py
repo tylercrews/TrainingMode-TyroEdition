@@ -8,6 +8,10 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gecko_versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "slippi-gecko-codes/actionable"
@@ -112,7 +116,7 @@ def build():
              "*For live Slippi and offline VS with its standard required codes enabled.",
              "*Applies to all fighters. Replay file saving may be disabled."]
     lines += [f"{a:08X} {b:08X}" for a, b in struct.iter_unpack(">II", code)]
-    (SOURCE / "actionable.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+    gecko_versions.write(SOURCE / "actionable.txt", lines)
     (SOURCE / "actionable.gct").write_bytes(bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
     print(f"Built {len(code):,} bytes; {len(offsets)} position-independent data relocations.")
     print(SOURCE / "actionable.txt")

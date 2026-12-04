@@ -16,7 +16,9 @@ copied. `./build.sh melee.iso build/<module>.dat` rebuilds one module, and a cha
 full build on its own (see DEVELOPMENT.md, "Build Mode").
 
 The Slippi Gecko codes in `slippi-gecko-codes/` aren't in the ISO, so a change that only touches them (their
-codes, READMEs, build scripts or tests) needs no build. Still commit it when it's done (see Committing).
+codes, READMEs, build scripts or tests) needs no build. Still commit it when it's done (see Committing). Each
+code's build script puts its version in its name (DEVELOPMENT.md, "Slippi Gecko code versions"), so rebuild a
+changed code with its script instead of editing its text file, and run `tests/test_gecko_versions.py`.
 
 On Windows, run it from devkitPro's MSYS2 bash. Git Bash reports `MINGW64`, so `build.sh` picks the Linux
 binaries in `bin/` and fails with "gc_fst: cannot execute binary file". From Git Bash:

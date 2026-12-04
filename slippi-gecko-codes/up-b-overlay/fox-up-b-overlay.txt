@@ -1,4 +1,4 @@
-$Fox Up-B Overlay (Slippi NTSC 1.02)
+$Fox Up-B Overlay v1 (Slippi NTSC 1.02)
 *Up-B from the blue ring and aim at the white X; in a gap, only straight (the tick) aims.
 *Legal stages, while this character is in the match. Visual only.
 C216E898 0000012D

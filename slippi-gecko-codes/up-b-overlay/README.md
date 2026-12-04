@@ -75,6 +75,7 @@ There are no codes for Donkey Kong, Bowser, Link, Young Link, Ness, Game & Watch
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste a code's whole text file into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on. You can paste several files one after another to add them together. For Fox, paste just [fox-all-up-b-overlay.txt](fox-all-up-b-overlay.txt), plus his B0XX code if you want its dots.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 On other stages they do nothing. Every code has its own hook, so they run alongside each other and alongside the other codes in this folder's parent: the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), [Actionable Yellow-Green](../actionable/README.md) and the [Invincibility Overlay](../invincibility-overlay/README.md).
 

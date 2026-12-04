@@ -15,6 +15,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gecko_versions  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/up-b-overlay'
 GCT = ROOT / 'build/up-b-overlay.gct'
@@ -58,9 +61,8 @@ def main():
         note = f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE
         lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
-        with open(FOLDER / filename, 'wb') as f:
-            f.write(('\n'.join(lines) + '\n').encode('utf-8'))
-        print(f'wrote {filename} ({count} lines at {address:08X})')
+        version = gecko_versions.write(FOLDER / filename, lines)
+        print(f'wrote {filename} v{version} ({count} lines at {address:08X})')
         built.add(address)
         at = end
     assert built == set(by_hook), 'expected one code per character, B0XX and Landing Line code'

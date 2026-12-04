@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_actionable_gecko import c2, elf_symbols, relocation_offsets, run  # noqa: E402
+import gecko_versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "slippi-gecko-codes/invincibility-overlay"
@@ -47,7 +48,7 @@ def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.
     # Slippi's bootloader supports 04/06/C2, not standard Gecko conditionals.
     code = c2(hook, body)
     lines = lines + [f"{a:08X} {b:08X}" for a, b in struct.iter_unpack(">II", code)]
-    (source / f"{stem}.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+    gecko_versions.write(source / f"{stem}.txt", lines)
     (source / f"{stem}.gct").write_bytes(
         bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
     print(f"Built {len(code):,} bytes; {len(offsets)} position-independent data relocations.")

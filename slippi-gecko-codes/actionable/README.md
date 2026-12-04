@@ -18,6 +18,10 @@ confirmed desync-free release.
    it's added switched on.
 3. Keep Slippi's standard **Required: General Codes**, **Required: Slippi
    Recording**, and **Required: Slippi Online** enabled. Restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so
+   the same name and version is the same code. To update, add the new one and
+   remove the old one: they hook the same place, so only one of them would
+   run.
 
 "Slippi Recording" is Slippi's standard live-game instrumentation code. This
 overlay reads the frame counter it maintains during live matches. You can turn

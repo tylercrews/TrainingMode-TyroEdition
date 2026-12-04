@@ -1,4 +1,4 @@
-$Actionable Yellow-Green (Slippi NTSC 1.02) [Tyro]
+$Actionable Yellow-Green v1 (Slippi NTSC 1.02) [Tyro]
 *Two yellow recovery frames, then two green completion frames.
 *For live Slippi and offline VS with its standard required codes enabled.
 *Applies to all fighters. Replay file saving may be disabled.

@@ -1,4 +1,4 @@
-$Falco Up-B Overlay All-in-One (Slippi NTSC 1.02)
+$Falco Up-B Overlay All-in-One v1 (Slippi NTSC 1.02)
 *Falco's ring and Landing Line in one; with your knockback left, the ring moves to where to up-B from. B0XX: add its own code.
 *Legal stages, while this character is in the match. Visual only. Use instead of Falco's separate Up-B codes.
 C216E778 00000305

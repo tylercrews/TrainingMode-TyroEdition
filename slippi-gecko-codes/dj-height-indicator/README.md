@@ -18,6 +18,7 @@ They only draw: they read the stage's ledges and never change game state, so the
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
 2. Paste all of [fox-dj-height-indicator.txt](fox-dj-height-indicator.txt) for Fox or [falco-dj-height-indicator.txt](falco-dj-height-indicator.txt) for Falco into the box, its `$` title line included, and click Add (paste both, one after the other, to add both). The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
 On other stages they do nothing. The Fox code hooks `8016E8E0` and the Falco code `8016E8E8`, so both can be on at once, alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`) and [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`).
 

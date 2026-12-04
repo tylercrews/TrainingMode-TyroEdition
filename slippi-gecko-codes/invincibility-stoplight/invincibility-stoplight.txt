@@ -1,4 +1,4 @@
-$Invincibility Stoplight (Slippi NTSC 1.02) [Tyro]
+$Invincibility Stoplight v1 (Slippi NTSC 1.02) [Tyro]
 *Last 8 invincible frames: 4 red, then 4 yellow.
 *Same colors for everyone. Works with or without Invincibility Overlay.
 *Visual only.
