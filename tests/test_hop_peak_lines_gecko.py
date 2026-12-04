@@ -370,8 +370,9 @@ class DrawTests(unittest.TestCase):
         self.assertEqual(lines, wanted)
 
     def test_matches_target_practice(self):
-        # The event's line drawing is laser_lines.h, which it shares with Low Laser Puff Practice.
-        source = (ROOT / 'src/targets.c').read_text() + (ROOT / 'src/laser_lines.h').read_text()
+        # The event's line drawing is laser_lines.h, which it shares with Low Laser Puff Practice,
+        # and its line colors' names are jump_lines.h's, which it shares with Grabs-ercise.
+        source = ''.join((ROOT / 'src' / name).read_text() for name in ('targets.c', 'laser_lines.h', 'jump_lines.h'))
         self.assertIn('#define SUNK_PLATFORM 1.f', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', source)
         # The codes draw one color a hop: the event's defaults, Orange and Teal, as it draws them
