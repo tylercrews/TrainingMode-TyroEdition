@@ -368,11 +368,19 @@ class HookTests(unittest.TestCase):
         hook, _ = code()
         self.assertEqual(hook, numbers.HOOK)
         self.assertTrue(HOOKED[0] <= hook < HOOKED[1], 'inside zz_0171ad4, which only StartMelee calls')
+        # Every other code's addresses, from its text file, so the C codes (built from entry.S) count too.
         others = set()
-        for asm in (ROOT / 'slippi-gecko-codes').rglob('*.asm'):
-            if asm.parent != numbers.FOLDER:
-                others.add(int(re.search(r'inserted at ([0-9a-fA-F]{8})', asm.read_text())[1], 16))
-        self.assertGreater(len(others), 30)
+        for text in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
+            if text.parent != numbers.FOLDER:
+                words = [int(word, 16) for line in text.read_text().splitlines()
+                         if line and line[0] not in '$*' for word in line.split()]
+                at = 0
+                while at < len(words):
+                    self.assertEqual(words[at] >> 24, 0xC2, text.name)  # Each is one or more C2 codes.
+                    others.add(0x80000000 | (words[at] & 0x1FFFFFF))
+                    at += 2 + 2 * words[at + 1]
+        self.assertGreater(len(others), 35)
+        self.assertIn(0x80021A18, others)  # The Air Dodge Ledge Lines' ScreenFlash_Init, also called from StartMelee.
         self.assertFalse([other for other in others if HOOKED[0] <= other < HOOKED[1]])
 
     def test_natives_are_the_maps(self):
