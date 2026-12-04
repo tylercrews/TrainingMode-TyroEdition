@@ -146,10 +146,11 @@ damage HUD, so the corner is free.
 
 It adds up real time on the console's time base (`OSGetTick`, a quarter of the
 bus clock), not frames, so Game Speed's slow motion still counts every second
-(`TC_ClockAdd`). It stops, and hides, while the pause menu is open. The match
-timer couldn't do this: every reset loads a savestate, which rewinds the match
-clock unless Don't Reset Timers is on. Resets, setting changes and moving the
-fighters leave the clock running; leaving the event starts it over next time.
+(`src/practice_clock.h`, shared with Ledgegrab Speedrun). It stops, and hides,
+while the pause menu is open. The match timer couldn't do this: every reset
+loads a savestate, which rewinds the match clock unless Don't Reset Timers is
+on. Resets, setting changes and moving the fighters leave the clock running;
+leaving the event starts it over next time.
 
 CPU Invincibility Overlay selects Off, Red, Blue, Yellow, Green, Cyan, Magenta
 or Lavender (default). It uses the shared natural-protection detector, including
