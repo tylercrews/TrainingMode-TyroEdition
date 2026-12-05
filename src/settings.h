@@ -490,9 +490,12 @@ enum TMGrabsMovement {
  * choices but its custom ones. Stored as itself, so None, the default, is 0.
  * None and Natural (a random way of eight) were CPU DI's None and Random, its
  * first two, so they keep 0 and 1; the menu lists None, Random, Inwards,
- * Outwards, Natural (TDI_Saved in grabercise.c). Its 3 bits leave room for 8. */
+ * Outwards, Natural, Ambiguous Only, Ambiguous Mixup (TDI_Saved in
+ * grabercise.c). The two Ambiguous choices (T11) took the spare 5 and 6 with
+ * no migration. Its 3 bits leave room for 8. */
 enum TMGrabsDI {
-    TM_GRABS_DI_NONE, TM_GRABS_DI_NATURAL, TM_GRABS_DI_IN, TM_GRABS_DI_OUT, TM_GRABS_DI_RANDOM, TM_GRABS_DI_COUNT
+    TM_GRABS_DI_NONE, TM_GRABS_DI_NATURAL, TM_GRABS_DI_IN, TM_GRABS_DI_OUT, TM_GRABS_DI_RANDOM,
+    TM_GRABS_DI_AMBIGUOUS, TM_GRABS_DI_AMBIGUOUS_MIXUP, TM_GRABS_DI_COUNT
 };
 /* Smash DI inputs each hit: 0 to 7, as the Training Lab's Smash DI Amount. */
 #define TM_GRABS_SDI_AMOUNT_COUNT 8

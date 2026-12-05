@@ -306,8 +306,9 @@ static int is_tech_followup(unsigned field,unsigned index) {
  * it took bit 19 as its top bit (top_bit), and the other DI rows, appended
  * after, took bits 20..28 the same way: Smash DI Amount (0, the default, is
  * 0), Smash DI Direction and ASDI (Auto, the default, is 0). A stored value
- * past the choices (CPU DI's 5 to 7, ASDI's 7) reads as the default and
- * isn't repaired, so a later choice can take it with no migration.
+ * past the choices (CPU DI's 7, ASDI's 7) reads as the default and isn't
+ * repaired, so a later choice can take it with no migration: CPU DI's
+ * Ambiguous Only and Ambiguous Mixup (T11) took its 5 and 6 that way.
  * CPU Percent became CPU Percent Min and Max (T11), 0% to 256% each, which
  * needed a version bump: version 26 appends word 88, the score slot Ledgechase
  * never used, and they're its bits 0..8 and 9..17 (GRABS_RANGE_OFFSET), each
@@ -651,11 +652,11 @@ typedef char TMExtension_GridCells[(TM_OSD_GRID_SLOTS==22 && TM_OSD_GRID_POSITIO
 /* Each Grabs-ercise row but CPU Movement, CPU DI, ASDI and the percent
  * range fills its bits exactly (Standing CPU since Spotdodge took its 3), so
  * none needs repairing; a stored 3 in CPU Movement reads as its default,
- * Random, a stored 5 to 7 in CPU DI as None, a 7 in ASDI as Auto, and a 257 to
+ * Random, a stored 7 in CPU DI as None, a 7 in ASDI as Auto, and a 257 to
  * 511 in CPU Percent Min or Max as 0% or 120%. */
 typedef char TMExtension_GrabsBits[(TM_GRABS_BEST_MAX+1==1u<<6 && TM_GRABS_PREF_COUNT==20 &&
     TM_GRABS_STANDING_COUNT==4 && TM_GRABS_SUCCESS_COUNT==2 && TM_GRABS_PERCENT_COUNT<=16 &&
-    TM_GRABS_MOVEMENT_COUNT==3 && TM_GRABS_DI_COUNT==5 && TM_GRABS_SDI_AMOUNT_COUNT==8 &&
+    TM_GRABS_MOVEMENT_COUNT==3 && TM_GRABS_DI_COUNT==7 && TM_GRABS_SDI_AMOUNT_COUNT==8 &&
     TM_GRABS_SDI_DIR_COUNT==8 && TM_GRABS_ASDI_COUNT==7) ? 1 : -1];
 typedef char TMExtension_EscapeBits[(TM_ESC_POSITION_COUNT<=4 && TM_ESC_DISTANCE_COUNT<=4 &&
     TM_ESC_SIDE_COUNT<=4 && TM_ESC_PERCENT_COUNT<=32 && TM_ESC_GOAL_COUNT==2 &&

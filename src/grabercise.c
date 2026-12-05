@@ -5,6 +5,7 @@
 #include "fighter_swap.h"
 #include "techchase_logic.h"
 #include "grab_mash.h"
+#include "ambiguous_di.h"
 
 /* Grabs-ercise (Minigames): Eggs-ercise with a CPU to grab instead of eggs to
  * break. The CPU you picked appears somewhere on the stage you picked: on a
@@ -28,8 +29,9 @@
  * throw, a hit, or its tech or getup, you're late: it pulses red, Late Frames
  * OSD counts the frames, and after half a second of it the CPU comes back
  * somewhere else. Hit mode's DI rows are the Training Lab's: Trajectory DI for
- * the throw and every hit (in, out, either, any of eight ways, or none), and
- * for every hit Smash DI and ASDI. Its CPU Mashing is Grab Punish's, saved
+ * the throw and every hit (in, out, either, any of eight ways, none, or just
+ * enough to land behind you, always or mixed with none), and for every hit
+ * Smash DI and ASDI. Its CPU Mashing is Grab Punish's, saved
  * once for both: held, the CPU mashes at that rate, and a CPU that breaks free,
  * or that a hold runs out on, wasn't thrown, so it isn't juggled: it comes back
  * somewhere else once its release is over, unless you regrab it first. Knocked
@@ -186,10 +188,13 @@ static void ChangeDoubleJump(GOBJ *menu, int value);
 static const char *SuccessText[TM_GRABS_SUCCESS_COUNT] = { "Throw", "Hit" };
 /* CPU DI's choices in menu order, the Training Lab's with None first,
  * and the value each is saved as (TMGrabsDI keeps T11's first two). */
-enum tdi { TDI_NONE, TDI_RANDOM, TDI_IN, TDI_OUT, TDI_NATURAL, TDI_COUNT };
-static const char *DIText[TDI_COUNT] = { "None", "Random", "Inwards", "Outwards", "Natural" };
+enum tdi { TDI_NONE, TDI_RANDOM, TDI_IN, TDI_OUT, TDI_NATURAL, TDI_AMBIGUOUS, TDI_AMBIGUOUS_MIXUP, TDI_COUNT };
+static const char *DIText[TDI_COUNT] = {
+    "None", "Random", "Inwards", "Outwards", "Natural", "Ambiguous Only", "Ambiguous Mixup",
+};
 static const u8 TDI_Saved[TDI_COUNT] = {
     TM_GRABS_DI_NONE, TM_GRABS_DI_RANDOM, TM_GRABS_DI_IN, TM_GRABS_DI_OUT, TM_GRABS_DI_NATURAL,
+    TM_GRABS_DI_AMBIGUOUS, TM_GRABS_DI_AMBIGUOUS_MIXUP,
 };
 typedef char grabercise_tdi[(int)TDI_COUNT == (int)TM_GRABS_DI_COUNT ? 1 : -1];
 static const char *SDIDirText[TM_GRABS_SDI_DIR_COUNT] = {
@@ -355,10 +360,10 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "CPU DI",
         .value_num = countof(DIText),
         .values = DIText,
-        .desc = {"How the CPU DIs your throw and each hit. Inwards,",
-                 "Outwards: at right angles to the launch, toward or",
-                 "away from you. Random: one of those or none. Natural:",
-                 "any of 8 ways, not down the first time. Hit only."},
+        .desc = {"How the CPU DIs your throw and each hit (Hit only).",
+                 "In/Outwards: across the launch, toward or away from",
+                 "you. Random: either or none. Natural: any of 8 ways.",
+                 "Ambiguous: lands just behind you. Mixup: that or none."},
         .disable = 1,
         .OnChange = ChangeDI,
     },
@@ -581,7 +586,7 @@ static struct target {
     bool hit;          // Hit: left where it is, for a follow-up grab, until
     int hit_frames;    // this many frames after the last hit's hitlag pass GRAB_WINDOW.
     int di;            // Hit mode's Trajectory DI for this throw or hit: a way (DI_Sticks), DI_INWARD,
-    float di_lag;      // DI_OUTWARD or DI_NO_STICK, -1 until picked; last frame's hitlag: more now is a new hit;
+    float di_lag;      // DI_OUTWARD, DI_NO_STICK or DI_AMBIGUOUS, -1 until picked; last frame's hitlag: more now is a new hit;
     int di_count;      // and the throws and hits picked since it appeared (Natural's first never goes down).
     s8 sdi[2];         // This hit's Smash DI stick (Auto takes Trajectory DI's),
     int sdi_left;      // the Smash DI inputs it has left,
@@ -1494,8 +1499,9 @@ static const s8 DI_Sticks[][2] = {
     {DI_DIAGONAL, -DI_DIAGONAL}, {-DI_DIAGONAL, -DI_DIAGONAL}, {0, -STICK_FULL},
 };
 #define DI_LEVEL_OR_UP 5
-// target.di's other picks: at right angles to the launch, one way or the other, or no stick.
-enum { DI_INWARD = countof(DI_Sticks), DI_OUTWARD, DI_NO_STICK };
+/* target.di's other picks: at right angles to the launch, one way or the
+ * other, no stick, or just enough to land behind you (ambiguous_di.h). */
+enum { DI_INWARD = countof(DI_Sticks), DI_OUTWARD, DI_NO_STICK, DI_AMBIGUOUS };
 /* Thrown by a throw, DK's cargo throws included, which lets go partway through. */
 static bool Thrown(int state) {
     return (state >= ASID_THROWNF && state <= ASID_THROWNLWWOMEN) || (state >= ASID_THROWNFF && state <= ASID_THROWNFLW);
@@ -1536,22 +1542,28 @@ static bool HitLaunch(FighterData *ft, Vec2 *launch, int *toward) {
 }
 
 /* A new throw's or hit's Trajectory DI (target.di). Random is the Training
- * Lab's: Inwards, Outwards or none, a third each. */
+ * Lab's: Inwards, Outwards or none, a third each. Ambiguous Mixup is
+ * Ambiguous Only or none, half each. */
 static void PickDI(void) {
     static const u8 random[] = {TDI_IN, TDI_OUT, TDI_NONE};
     int choice = Options_Main[OPT_DI].val;
     if (choice == TDI_RANDOM) choice = random[HSD_Randi(countof(random))];
+    if (choice == TDI_AMBIGUOUS_MIXUP) choice = HSD_Randi(2) ? TDI_AMBIGUOUS : TDI_NONE;
     target.di_count++;
     if (choice == TDI_IN) target.di = DI_INWARD;
     else if (choice == TDI_OUT) target.di = DI_OUTWARD;
     else if (choice == TDI_NATURAL) target.di = HSD_Randi(target.di_count > 1 ? countof(DI_Sticks) : DI_LEVEL_OR_UP);
+    else if (choice == TDI_AMBIGUOUS) target.di = DI_AMBIGUOUS;
     else target.di = DI_NO_STICK;
 }
 /* This frame's Trajectory DI stick. Inwards and Outwards hold it all the way at
  * right angles to the launch: turned back toward `toward`, or away from it,
  * from a launch going up, and the other way round from one going down, the way
  * the Training Lab's angles turn (the launch's, plus or minus 90 degrees). A
- * launch with no length has no stick. */
+ * launch with no length has no stick. Ambiguous Only leans it off the launch
+ * just enough to land behind you (ambiguous_di.h), worked out each frame
+ * from where the CPU is: a throw's launch from where ThrowLaunch aims it, a
+ * hit's from its knockback, with the C-stick's ASDI (PickHitDI). */
 static void DIStick(FighterData *ft, bool thrown, s8 stick[2]) {
     stick[0] = stick[1] = 0;
     if (target.di >= 0 && target.di < DI_INWARD) {
@@ -1561,6 +1573,12 @@ static void DIStick(FighterData *ft, bool thrown, s8 stick[2]) {
     }
     Vec2 launch;
     int toward;
+    if (target.di == DI_AMBIGUOUS) {
+        FighterData *you = Fighter_GetGObj(0)->userdata;
+        if (!thrown) AmbiguousDI(ft, you, 0, target.asdi, stick);
+        else if (ThrowLaunch(ft, &launch, &toward)) AmbiguousDI(ft, you, &launch, 0, stick);
+        return;
+    }
     if (target.di != DI_INWARD && target.di != DI_OUTWARD) return;
     if (!(thrown ? ThrowLaunch(ft, &launch, &toward) : HitLaunch(ft, &launch, &toward))) return;
     float length = sqrtf(launch.X * launch.X + launch.Y * launch.Y);

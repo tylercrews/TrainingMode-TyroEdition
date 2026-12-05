@@ -2,6 +2,7 @@
 #include "recovery.c"
 #include "lab_menu.h"
 #include "stadium.h"
+#include "ambiguous_di.h"
 
 #include <stddef.h>
 
@@ -70,6 +71,8 @@ static int stc_rndm_counter_slot = -1;
 
 static u8 stc_tdi_val_num;                // number of custom tdi values set
 static CustomTDI stc_tdi_vals[TDI_HITNUM]; // contains the custom tdi values
+// This hit's or throw's TDI is Ambiguous Only's, worked out again on the frame it's read (CPUAmbiguousTDI).
+static int stc_tdi_ambiguous;
 static u8 stc_custom_osd_state_num = 0;
 static int stc_custom_osd_states[OPTCUSTOMOSD_MAX_ADDED]; // contains the custom osd action states
 
@@ -1818,24 +1821,11 @@ void CPUResetVars(void) {
     stc_powershield_timer = -1;
 }
 
-void CPUOnHit(void) {
-    LabData *eventData = event_vars->event_gobj->userdata;
-    GOBJ *hmn = Fighter_GetGObj(0);
-    GOBJ *cpu = Fighter_GetGObj(1);
-    FighterData *hmn_data = hmn->userdata;
-    FighterData *cpu_data = cpu->userdata;
-
-    DIDraw_Reset(cpu_data->ply);
-
-    eventData->cpu_isactionable = 0;
-    eventData->cpu_countertimer = 0;
-    eventData->cpu_hitnum++;
-    
-    // if set during TDI calc, SDI and ASDI will override and follow suit
-    CustomTDI *custom_di = NULL;
-
-    // decide TDI direction ------------------------------------
-    
+/* The CPU's knockback angle, its actual heading, from a throw's throw hitbox or
+ * a hit's knockback, and in `dir_out` the x direction from it to the attacker
+ * that its DI is based on. */
+static float CPUKnockbackAngle(GOBJ *cpu, FighterData *cpu_data, FighterData *hmn_data, float *dir_out)
+{
     float hit_angle; // knockback angle, ignoring direction.
     float dir; // x direction from cpu to attacker to DI based on.
     if (IsThrown(cpu))
@@ -1881,6 +1871,57 @@ void CPUOnHit(void) {
     float M_PI2 = M_PI*2;
     while (kb_angle < 0) kb_angle += M_PI2;
     while (kb_angle >= M_PI2) kb_angle -= M_PI2;
+
+    *dir_out = dir;
+    return kb_angle;
+}
+
+/* Ambiguous Only's TDI stick (ambiguous_di.h): just enough to land behind the
+ * human. A throw's launch is the way CPUKnockbackAngle aims it, at the speed
+ * the throw will let go with; a hit's is its knockback, which its ASDI
+ * C-stick moves first. Worked out as the hit lands and again on the frame
+ * the game reads it, its hitlag's last or each frame of the throw, so it's
+ * from where the CPU is then. */
+static void CPUAmbiguousTDI(GOBJ *cpu, FighterData *cpu_data, FighterData *hmn_data)
+{
+    LabData *eventData = event_vars->event_gobj->userdata;
+    s8 stick[2];
+    if (IsThrown(cpu))
+    {
+        float dir, angle = CPUKnockbackAngle(cpu, cpu_data, hmn_data, &dir);
+        Vec2 launch = {cos(angle), sin(angle)};
+        AmbiguousDI(cpu_data, hmn_data, &launch, 0, stick);
+    }
+    else
+    {
+        s8 cstick[2] = {eventData->cpu_asdi_cstick_x, eventData->cpu_asdi_cstick_y};
+        AmbiguousDI(cpu_data, hmn_data, 0, cstick, stick);
+    }
+    eventData->cpu_tdi_lstick_x = stick[0];
+    eventData->cpu_tdi_lstick_y = stick[1];
+}
+
+void CPUOnHit(void) {
+    LabData *eventData = event_vars->event_gobj->userdata;
+    GOBJ *hmn = Fighter_GetGObj(0);
+    GOBJ *cpu = Fighter_GetGObj(1);
+    FighterData *hmn_data = hmn->userdata;
+    FighterData *cpu_data = cpu->userdata;
+
+    DIDraw_Reset(cpu_data->ply);
+
+    eventData->cpu_isactionable = 0;
+    eventData->cpu_countertimer = 0;
+    eventData->cpu_hitnum++;
+    
+    // if set during TDI calc, SDI and ASDI will override and follow suit
+    CustomTDI *custom_di = NULL;
+
+    // decide TDI direction ------------------------------------
+    
+    float dir; // x direction from cpu to attacker to DI based on.
+    float kb_angle = CPUKnockbackAngle(cpu, cpu_data, hmn_data, &dir); // actual knockback angle.
+    stc_tdi_ambiguous = 0;
 
     // calc TDI vals
     int tdi_kind = LabOptions_CPU[OPTCPU_TDI].val;
@@ -1981,6 +2022,19 @@ void CPUOnHit(void) {
             eventData->cpu_tdi_lstick_y = 0;
             break;
         }
+        case (CPUTDI_AMBIGUOUS):
+        TDI_AMBIGUOUS:
+        {
+            // the stick waits for the ASDI below, which moves where a hit starts
+            stc_tdi_ambiguous = 1;
+            break;
+        }
+        case (CPUTDI_AMBIGUOUS_MIXUP):
+        {
+            // Ambiguous Only or no DI, half each
+            if (HSD_Randi(2)) goto TDI_AMBIGUOUS;
+            goto TDI_NONE;
+        }
     }
     
     // decide ASDI direction ----------------------------------------
@@ -2036,6 +2090,9 @@ void CPUOnHit(void) {
             break;
         }
     }
+
+    if (stc_tdi_ambiguous)
+        CPUAmbiguousTDI(cpu, cpu_data, hmn_data);
 
     // decide SDI direction ------------------------------------
     
@@ -2438,6 +2495,10 @@ void CPUThink(GOBJ *event, GOBJ *hmn, GOBJ *cpu)
 
         if (cpu_data->dmg.hitlag_frames > 1)
             goto CPULOGIC_SDI;
+
+        // Ambiguous Only: from where the CPU is now, after any SDI, or this frame of the throw
+        if (stc_tdi_ambiguous)
+            CPUAmbiguousTDI(cpu, cpu_data, hmn_data);
 
         cpu_data->cpu.lstickX = eventData->cpu_tdi_lstick_x;
         cpu_data->cpu.lstickY = eventData->cpu_tdi_lstick_y;

@@ -140,7 +140,8 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # Random), appended after that, in word 84 (version 25) bits 16-17, above
 # Escape ICs Grab's Handoff, None stored as 0, then Late Frames OSD (T11, On by
 # default), in bit 18, On stored as 0. CPU DI switched to the Training Lab's
-# five choices (T11), with bit 19 as its top bit, and Smash DI
+# five choices (T11), with bit 19 as its top bit, then took Ambiguous Only and
+# Ambiguous Mixup (T11), appended, in its spare 5 and 6, and Smash DI
 # Amount, Smash DI Direction and ASDI were appended in bits 20-28, each 0 by
 # default. CPU Percent became CPU Percent Min and Max (T11, version 26), 0% to 256%
 # each, in word 88 (the score slot Ledgechase never used) bits 0-8 and 9-17,
@@ -149,7 +150,7 @@ GRABS = 51  # TM_SETTING_GRABERCISE
 # its word 80 bits 0-3 (Random, then 0% to 120% in tens) into the range.
 # (offset, shift, width), and CPU DI's top bit.
 # Standing CPU (Stand, Shield, Random) took Spotdodge (T11), appended, in its spare 3.
-GRABS_COUNTS = (64, 2, 2, 0, 4, 2, 2, 2, 2, 2, 2, 2, 3, 5, 2, 8, 8, 7, 257, 257)
+GRABS_COUNTS = (64, 2, 2, 0, 4, 2, 2, 2, 2, 2, 2, 2, 3, 7, 2, 8, 8, 7, 257, 257)
 GRABS_DEFAULTS = (0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 120)
 GRABS_FIELDS = ((76, 16, 6), (76, 23, 1), (76, 22, 1), None, (48, 27, 2), (76, 24, 1), (76, 25, 1),
                 (76, 26, 1), (76, 29, 1), (76, 30, 1), (76, 27, 1), (76, 28, 1), (80, 7, 2), (84, 16, 2), (84, 18, 1),
@@ -179,7 +180,7 @@ def with_old_percent(old, choice=9):
     old[80] = old[80] & 0xF0 | choice
     return old
 GRABS_LATE_OSD, GRABS_SDI_AMOUNT, GRABS_SDI_DIR, GRABS_ASDI = 14, 15, 16, 17
-GRABS_DIS, GRABS_DI_SHIFT, GRABS_LATE_OSD_SHIFT, GRABS_DI_TOP_SHIFT = 5, 16, 18, 19
+GRABS_DIS, GRABS_DI_SHIFT, GRABS_LATE_OSD_SHIFT, GRABS_DI_TOP_SHIFT = 7, 16, 18, 19
 GRABS_DI_NATURAL, GRABS_DI_RANDOM = 1, 4  # CPU DI's old Random, a way of eight, and the Training Lab's Random.
 GRABS_TOP_BITS = {GRABS_DI: (84, GRABS_DI_TOP_SHIFT)}  # Each split row's top bit: (offset, bit).
 # Target Practice (T10): its timed best (8 bits), Free Practice and SH Double
@@ -1857,7 +1858,7 @@ class ExtensionTests(unittest.TestCase):
         mask = 3 << GRABS_DI_SHIFT | 1 << GRABS_DI_TOP_SHIFT
         self.assertEqual(word(before) & mask, 0)
         self.assertEqual(m.call('Settings_Get', GRABS, GRABS_DI), 0)  # 0 is None.
-        for value in (1, 4, 0, 2, 3, 4):
+        for value in (1, 4, 0, 2, 3, 5, 6, 4):
             m.call('Settings_Set', GRABS, GRABS_DI, value)
             self.assertEqual(m.call('Settings_Get', GRABS, GRABS_DI), value)
             after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
@@ -1866,10 +1867,10 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual(after[:84], before[:84])
             self.assertEqual(after[:8], HEADER)  # No version bump.
         snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
-        for value in (GRABS_DIS, 7, 0xFFFFFFFF):  # Out of range is ignored.
+        for value in (GRABS_DIS, 8, 0xFFFFFFFF):  # Out of range is ignored.
             m.call('Settings_Set', GRABS, GRABS_DI, value)
             self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
-        # A stored 5 to 7 isn't a choice yet: it reads as None, and stays, as Grabs-ercise's other
+        # A stored 7 isn't a choice yet: it reads as None, and stays, as Grabs-ercise's other
         # spare values do, so a later choice can take it with no migration.
         for stored in range(GRABS_DIS, 8):
             stray = word(snapshot) & ~mask | (stored & 3) << GRABS_DI_SHIFT | (stored >> 2) << GRABS_DI_TOP_SHIFT

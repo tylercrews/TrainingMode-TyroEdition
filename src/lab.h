@@ -1423,6 +1423,8 @@ enum cpu_tdi
     CPUTDI_CUSTOM,
     CPUTDI_RANDOM_CUSTOM,
     CPUTDI_NONE,
+    CPUTDI_AMBIGUOUS,
+    CPUTDI_AMBIGUOUS_MIXUP,
     CPUTDI_NUM,
 
     CPUTDI_COUNT
@@ -1572,7 +1574,8 @@ enum cpu_option
 static const char *LabValues_Shield[] = {"Off", "On Until Hit", "On"};
 static const char *LabValues_ShieldDir[] = {"Neutral", "Up", "Towards", "Down", "Away"};
 static const char *LabValues_CPUBehave[] = {"Stand", "Shield", "Crouch", "Jump", "Powershield"};
-static const char *LabValues_TDI[] = {"Random", "Inwards", "Outwards", "Natural", "Custom", "Random Custom", "None"};
+static const char *LabValues_TDI[] = {"Random", "Inwards", "Outwards", "Natural", "Custom", "Random Custom", "None",
+    "Ambiguous Only", "Ambiguous Mixup"};
 static const char *LabValues_ASDI[] = {"Auto", "Away", "Towards", "Left", "Right", "Up", "Down"};
 static const char *LabValues_SDIDir[] = {"Auto", "Random", "Away", "Towards", "Left", "Right", "Up", "Down"};
 static const char *LabValues_Tech[] = {"Random", "In Place", "Away", "Towards", "None"};
@@ -1621,7 +1624,8 @@ static EventOption LabOptions_CPU[OPTCPU_COUNT] = {
         .value_num = sizeof(LabValues_TDI) / 4,
         .name = "Trajectory DI",
         .desc = {"Adjust how the CPU will alter their knockback",
-                 "trajectory."},
+                 "trajectory. Ambiguous Only: just enough to land",
+                 "behind you. Ambiguous Mixup: that or no DI."},
         .values = LabValues_TDI,
     },
     {

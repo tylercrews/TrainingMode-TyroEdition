@@ -13,7 +13,7 @@ import subprocess
 import unittest
 import test_settings as fixtures
 from test_lowlaser import load_probe
-from test_techchase import plco_common
+from test_techchase import plco_common, iso_file, dat_roots
 from unicorn import ppc_const as reg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,9 +57,10 @@ MOVEMENT_RANDOM, MOVEMENT_STILL, MOVEMENT_MOVING = range(3)  # CPU Movement's.
 THROW, HIT = range(2)  # Success Criteria's.
 MIN_PERCENT, MAX_PERCENT = 0, 120  # CPU Percent Min's and Max's defaults; each is 0% to 256%.
 # CPU DI as saved: None and Natural were its old None and Random, its first two.
-DI_NONE, DI_NATURAL, DI_IN, DI_OUT, DI_RANDOM = range(5)
-TDI_MENU = ['None', 'Random', 'Inwards', 'Outwards', 'Natural']  # Its menu, and each choice as saved.
-TDI_SAVED = [DI_NONE, DI_RANDOM, DI_IN, DI_OUT, DI_NATURAL]
+DI_NONE, DI_NATURAL, DI_IN, DI_OUT, DI_RANDOM, DI_AMBIGUOUS, DI_AMBIGUOUS_MIXUP = range(7)
+# Its menu, and each choice as saved.
+TDI_MENU = ['None', 'Random', 'Inwards', 'Outwards', 'Natural', 'Ambiguous Only', 'Ambiguous Mixup']
+TDI_SAVED = [DI_NONE, DI_RANDOM, DI_IN, DI_OUT, DI_NATURAL, DI_AMBIGUOUS, DI_AMBIGUOUS_MIXUP]
 # Natural: the stick all the way one of its eight ways, and the first after a spawn never down.
 DI_WAYS = {(127, 0), (89, 89), (0, 127), (-89, 89), (-127, 0), (-89, -89), (0, -127), (89, -89)}
 DI_LEVEL_OR_UP = {way for way in DI_WAYS if way[1] >= 0}
@@ -1420,15 +1421,15 @@ class GrabDITests(unittest.TestCase):
 
     def test_trajectory_di_has_the_labs_choices_saved_as_their_values(self):
         p = self.hit_mode(DI_NONE)
-        self.assertEqual([p.string(p.m.call('TestGrabsRowChoice', OPT_DI, i)) for i in range(5)], TDI_MENU)
-        self.assertEqual((p.row(OPT_DI), p.row(OPT_DI, 2), p.row(OPT_DI, 3)), (0, 1, 5))  # None; OPTKIND_STRING.
-        for choice in (4, 1, 2, 3, 0, 4):
+        self.assertEqual([p.string(p.m.call('TestGrabsRowChoice', OPT_DI, i)) for i in range(7)], TDI_MENU)
+        self.assertEqual((p.row(OPT_DI), p.row(OPT_DI, 2), p.row(OPT_DI, 3)), (0, 1, 7))  # None; OPTKIND_STRING.
+        for choice in (4, 1, 5, 2, 6, 3, 0, 4):
             p.menu(OPT_DI, choice)
             self.assertEqual(p.pref(DI), TDI_SAVED[choice])
         # The next match's menu shows what was saved: CPU DI's old Random, 1, is Natural.
         for choice, saved in enumerate(TDI_SAVED):
             self.assertEqual(self.hit_mode(saved).row(OPT_DI), choice)
-        self.assertEqual(self.hit_mode(7).row(OPT_DI), 0)  # No choice: None.
+        self.assertEqual(self.hit_mode(7).row(OPT_DI), 0)  # No choice: None.  The Ambiguous two took 5 and 6.
 
     def test_smash_di_amount_direction_and_asdi_are_the_labs_and_saved(self):
         p = self.hit_mode()
@@ -1736,6 +1737,268 @@ class GrabDITests(unittest.TestCase):
         held, read = self.throw(p)  # No C-stick throughout,
         self.assertEqual((len(set(held)), read), (1, held[0]))
         self.assertEqual(p.stat(35), 0)  # and no Smash DI.
+
+
+# Ambiguous DI (ambiguous_di.h), from the decomp with PlCo.dat's values ------------
+
+AMBIGUOUS_PAST = 8  # How far past you Ambiguous Only lands.
+FOX_FALL = (2300, 28000)  # Fox's gravity and fall speed, x 10000, for the CPU.
+_plco = []
+
+
+def plco_through_asdi():
+    """PlCo.dat's common data through its ASDI terms (0x4BC), well inside the 0x814 of ftCommonData."""
+    if not _plco:
+        dat = iso_file("PlCo.dat")
+        common = 32 + struct.unpack_from(">I", dat, dat_roots(dat)["ftLoadCommonData"])[0]
+        _plco.append(dat[common:common + 0x500])
+    return _plco[0]
+
+
+def plco(offset):
+    """A float of PlCo.dat's common data."""
+    return struct.unpack_from('>f', plco_through_asdi(), offset)[0]
+
+
+def stick_axis(value, deadzone_at):
+    """A stick axis as the input proc reads it, past PlCo's deadzone (0x0 or 0x4), or 0."""
+    axis = value / 127
+    return 0 if abs(axis) <= plco(deadzone_at) else axis
+
+
+def di_turn(kb, x, y):
+    """ftCo_8008E5A4: the launch turned toward the stick's side by PlCo 0x1A8 degrees
+    times the square of the stick's part across it."""
+    kx, ky = kb
+    length = kx * kx + ky * ky
+    if (not x and not y) or length < .00001:
+        return kb
+    across = (ky * x - kx * y) ** 2 / length
+    if kx * y - ky * x < 0:
+        across = -across
+    turn = math.radians(plco(0x1A8)) * across
+    return kx * math.cos(turn) - ky * math.sin(turn), kx * math.sin(turn) + ky * math.cos(turn)
+
+
+def flight_x(pos, kb, fall=FOX_FALL, floor=0.0):
+    """Where a launch comes down to the floor: each frame gravity, down to the fall
+    speed, then the knockback slows by PlCo 0x204 along its heading, then both move it."""
+    gravity, terminal = fall[0] / 10000, fall[1] / 10000
+    x, y = pos
+    speed = math.hypot(*kb)
+    ux, uy = (kb[0] / speed, kb[1] / speed) if speed else (0, 0)
+    vy, above = 0, y >= floor
+    for _ in range(2000):
+        vy = max(vy - gravity, -terminal)
+        speed = 0 if speed < plco(0x204) else speed - plco(0x204)
+        dx, ny = ux * speed, y + uy * speed + vy
+        if above and ny < floor:
+            return x + dx * (y - floor) / (y - ny)
+        x, y = x + dx, ny
+        above = above or y >= floor
+        if not speed:
+            return x
+    return x
+
+
+def ambiguous_landing(pos, kb, stick, hit=True, cstick=(0, 0), fall=FOX_FALL, floor=0.0):
+    """Where a launch lands with this stick: a hit's hitlag end ASDIs by PlCo 0x4BC,
+    with the C-stick if it's PlCo 0x4B0 out, else with the stick if that is; then DI."""
+    x, y = stick_axis(stick[0], 0x0), stick_axis(stick[1], 0x4)
+    px, py = pos
+    if hit:
+        out = plco(0x4B0) ** 2
+        cx, cy = cstick[0] / 127, cstick[1] / 127
+        way = (cx, cy) if cx * cx + cy * cy >= out else (x, y) if x * x + y * y >= out else (0, 0)
+        px, py = px + way[0] * plco(0x4BC), py + way[1] * plco(0x4BC)
+    return flight_x((px, py), di_turn(kb, x, y), fall, floor)
+
+
+def throw_speed(percent, pending, damage, growth, set_kb, base):
+    """ftColl_80079AB0 for a throw (ftCo_800DDDE4): at the set throw weight PlCo 0x10C,
+    with the throw's damage pending, times PlCo 0x100."""
+    w = plco(0x10C) * plco(0xF4)
+    if set_kb:
+        inner = plco(0x118) * plco(0x110) + plco(0x114) * (plco(0x118) * set_kb)
+    else:
+        p = int(percent) + pending + damage
+        inner = plco(0x110) * p + plco(0x114) * (int(damage) * p)
+    kb = .01 * growth * (plco(0x11C) * ((plco(0xF8) - w * plco(0xF8) / (1 + w)) * inner) + plco(0x120)) + base
+    return min(kb, plco(0x108)) * plco(0x100)
+
+
+def install_knockback(p):
+    """The game's knockback (ftColl_80079AB0) copied from the DOL, its r2 constants,
+    and PlCo's common data, for the probe's Fighter_KnockbackCalculate."""
+    m = p.m
+    dol = (ROOT / 'build/Start.dol').read_bytes()
+    def native(address, size):
+        for i in range(18):
+            offset, base, length = [struct.unpack_from('>I', dol, at + i * 4)[0] for at in (0, 0x48, 0x90)]
+            if base <= address and address + size <= base + length:
+                return dol[offset + address - base:offset + address - base + size]
+        raise AssertionError('Native routine missing from DOL')
+    address, size = 0x80079AB0, 0x1C0
+    code = native(address, size)
+    for i in range(0, size, 4):
+        word = struct.unpack_from('>I', code, i)[0]
+        op, base, displacement = word >> 26, word >> 16 & 31, word & 0xFFFF
+        if op in (48, 50) and base == 2:  # lfs/lfd from r2's constants
+            constant = R2 + displacement - (0x10000 if displacement & 0x8000 else 0)
+            m.cpu.mem_write(constant, native(constant, 8 if op == 50 else 4))
+    m.cpu.mem_write(address, code)
+    m.cpu.reg_write(reg.UC_PPC_REG_2, R2)  # The probe itself uses neither (-msdata=none).
+    m.cpu.reg_write(reg.UC_PPC_REG_13, R13)
+    m.cpu.mem_write(m.symbols['knockback_native'], struct.pack('>I', address))
+    use_plco(p)
+
+
+def use_plco(p):
+    """PlCo.dat's common data in place of the probe's."""
+    common = struct.unpack('>I', p.m.cpu.mem_read(R13 - 0x514C, 4))[0]  # stc_ftcommon
+    p.m.cpu.mem_write(common, plco_through_asdi())
+
+
+class GrabAmbiguousDITests(unittest.TestCase):
+    """CPU DI's Ambiguous Only: the CPU leans the stick off the launch just enough
+    to land AMBIGUOUS_PAST past you, on the other side of you from where no DI
+    lands it, or as far toward there as it can; and Ambiguous Mixup, that or no
+    DI, half each. Each landing here is the game's, worked out from the decomp
+    with PlCo.dat's values (ambiguous_landing)."""
+    @classmethod
+    def setUpClass(cls): build()
+
+    def stick(self, p): return p.info(11), p.info(29)
+    def read(self, p): return p.stat(37), p.stat(38)
+
+    def juggle(self, di=DI_AMBIGUOUS, you=0, prefs=None):
+        p = juggled(you=you, height=3000, di=di, prefs=prefs)
+        p.m.call('TestGrabsCPUFall', *FOX_FALL, 0)
+        use_plco(p)
+        return p
+
+    def hit(self, p, at, kb, hitlag=4):
+        """The CPU at `at`, hit with knockback `kb`: each hitlag frame's stick, and the
+        stick the game DI'd with as it ended."""
+        p.m.call('TestGrabsMoveCPU', int(at[0] * 1000), int(at[1] * 1000))
+        p.set_state(ASID_DAMAGEFLYN, hitlag=hitlag, air=1)
+        p.m.call('TestGrabsKnockback', int(kb[0] * 1000), int(kb[1] * 1000))
+        sticks = []
+        for _ in range(hitlag - 1):
+            p.run(1)
+            sticks.append(self.stick(p))
+        p.run(1)
+        return sticks, self.read(p)
+
+    def assertJustPast(self, landed, you, side):
+        """At least AMBIGUOUS_PAST past you from `side`, where no DI lands, and only just."""
+        past = -side * (landed - you)
+        self.assertGreaterEqual(past, AMBIGUOUS_PAST - .05, (landed, you, side))
+        self.assertLess(past, AMBIGUOUS_PAST + 2, (landed, you, side))
+
+    def test_ambiguous_only_dis_a_hit_just_enough_to_land_behind_you(self):
+        cases = (  # Where you and the CPU are, and its knockback, from both sides.
+            (0, (6, 10), (.3, 3)), (0, (-6, 10), (-.3, 3)),
+            (0, (4, 0), (0, 2.6)), (30, (36, 25), (.3, 3)),
+            (30, (24, 25), (-.3, 3)), (-50, (-40, 5), (.4, 3.4)),
+        )
+        for you, at, kb in cases:
+            with self.subTest(you=you, at=at, kb=kb):
+                p = self.juggle(you=you)
+                sticks, read = self.hit(p, at, kb)
+                self.assertEqual(set(sticks), {read})  # Held through the hitlag, which the game takes.
+                none = ambiguous_landing(at, kb, (0, 0))
+                side = 1 if none >= you else -1
+                self.assertEqual(side, 1 if at[0] > you else -1)  # No DI lands it on its own side,
+                self.assertJustPast(ambiguous_landing(at, kb, read), you, side)  # this, just behind you.
+                self.assertGreaterEqual(math.hypot(*read), 115)  # All the way out, leaning,
+                self.assertGreater(read[0] * side * -1, 0)  # toward behind you.
+
+    def test_ambiguous_only_takes_the_c_sticks_asdi_into_account(self):
+        at, kb = (6, 10), (.3, 3)
+        for asdi, cstick in ((ASDI_LEFT, (-127, 0)), (ASDI_UP, (0, 127))):
+            with self.subTest(asdi=asdi):
+                p = self.juggle(prefs={ASDI: asdi})
+                sticks, read = self.hit(p, at, kb)
+                self.assertJustPast(ambiguous_landing(at, kb, read, cstick=cstick), 0, 1)
+                self.assertNotEqual(read, self.hit(self.juggle(), at, kb)[1])  # Not the stick it holds without.
+
+    def test_ambiguous_only_does_its_best_when_no_di_can_get_it_behind_you(self):
+        p = self.juggle(you=-40, prefs={ASDI: ASDI_UP})  # The C-stick's ASDI, whatever the stick.
+        at, kb = (10, 0), (1.6, 1.4)
+        sticks, read = self.hit(p, at, kb)
+        best = min(ambiguous_landing(at, kb, (round(126 * math.cos(math.radians(a))),
+                                             round(126 * math.sin(math.radians(a)))), cstick=(0, 127))
+                   for a in range(360))
+        landed = ambiguous_landing(at, kb, read, cstick=(0, 127))
+        self.assertGreater(best, -40)  # Nothing gets it past you,
+        self.assertLess(landed, ambiguous_landing(at, kb, (0, 0), cstick=(0, 127)) - 2)
+        self.assertLess(landed - best, .5)  # so it gets as close as any stick can.
+
+    def test_ambiguous_only_lands_by_the_floor_under_you(self):
+        at, kb = (6, 70), (.3, 3)
+        for you_y, air, floor in ((0, 0, 0), (20, 1, 0), (60, 1, 54.4)):  # The top platform's under you at 60.
+            with self.subTest(you_y=you_y, air=air):
+                p = self.juggle()
+                p.m.call('TestGrabsHumanAt', 0, int(you_y * 1000), air)
+                sticks, read = self.hit(p, at, kb)
+                self.assertJustPast(ambiguous_landing(at, kb, read, floor=floor), 0, 1)
+
+    def test_ambiguous_only_aims_a_throw_by_the_knockback_its_release_will_have(self):
+        throws = (  # Your throw, facing, angle and the CPU's facing; where it is; the hitbox; its percent.
+            (ASID_THROWHI, 1, 90, -1, (5, 12), (4, 100, 0, 70), 50),
+            (ASID_THROWHI, -1, 90, 1, (-5, 12), (4, 100, 0, 70), 50),
+            (ASID_THROWLW, 1, 80, -1, (8, 0), (5, 110, 0, 60), 90),
+            (ASID_THROWF, -1, 88, 1, (-8, 4), (0, 100, 130, 0), 0),  # Set knockback.
+        )
+        for state, facing, degrees, cpu_facing, at, hitbox, percent in throws:
+            with self.subTest(state=state, facing=facing, degrees=degrees):
+                p = Probe(prefs={FREE_PRACTICE: 1, SUCCESS: HIT, DI: DI_AMBIGUOUS})
+                p.place(-20, MAIN_LEFT, STAND, 1)
+                install_knockback(p)
+                you = -40
+                p.m.call('TestGrabsHumanAt', you * 1000, 0, 0)
+                p.m.call('TestGrabsThrower', state, facing, degrees, cpu_facing)
+                p.m.call('TestGrabsThrowHitbox', hitbox[0] * 1000, *hitbox[1:])
+                p.m.call('TestGrabsCPUFall', *FOX_FALL, 1500)  # 1.5% pending already.
+                p.m.call('TestGrabsPercent', percent)
+                p.set_state(ASID_CAPTUREPULLEDHI)
+                p.run(1)
+                p.set_state(state - ASID_THROWF + ASID_THROWNF)
+                cpu = (you + at[0], at[1])
+                held = []
+                for _ in range(6):
+                    p.m.call('TestGrabsMoveCPU', int(cpu[0] * 1000), int(cpu[1] * 1000))
+                    p.run(1)
+                    held.append(self.stick(p))
+                p.m.call('TestGrabsRelease')
+                read = self.read(p)
+                self.assertEqual((set(held), read), ({read}, held[0]))
+                self.assertEqual(p.m.call('TestGrabsPending'), 1500)  # Its pending damage is as it was.
+                angle, _ = lab_throw_launch(state, facing, degrees, cpu_facing)
+                speed = throw_speed(percent, 1.5, *hitbox)
+                kb = (speed * math.cos(angle), speed * math.sin(angle))
+                none = ambiguous_landing(cpu, kb, (0, 0), hit=False)
+                side = 1 if none >= you else -1
+                self.assertEqual(side, facing)  # In front of you with no DI,
+                self.assertJustPast(ambiguous_landing(cpu, kb, read, hit=False), you, side)  # just behind with it.
+
+    def test_ambiguous_mixup_is_ambiguous_only_or_none_half_each(self):
+        p = self.juggle(di=DI_AMBIGUOUS_MIXUP)
+        at, kb = (6, 10), (.3, 3)
+        ambiguous = self.hit(self.juggle(), at, kb)[1]
+        picks = []
+        for _ in range(200):
+            sticks, read = self.hit(p, at, kb)
+            self.assertEqual(set(sticks), {read})
+            self.assertIn(read, ((0, 0), ambiguous))
+            picks.append(read)
+        self.assertAlmostEqual(picks.count((0, 0)) / len(picks), .5, delta=.1)
+
+    def test_auto_smash_di_follows_ambiguous_onlys_stick(self):
+        p = self.juggle(prefs={SDI_AMOUNT: 1})
+        sticks, read = self.hit(p, (6, 10), (.3, 3), hitlag=6)
+        self.assertEqual((p.stat(35), p.stat(39), p.stat(40)), (1, *read))
 
 
 class GrabMashTests(unittest.TestCase):

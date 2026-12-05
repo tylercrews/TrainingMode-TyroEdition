@@ -205,6 +205,18 @@ static void Enter(int state, int length) {
     eng.anim_len = length;
 }
 GOBJ *Fighter_GetGObj(int player) { return player < 2 ? &fighters[player] : 0; }
+/* A match's ratios, all 1 as in Grabs-ercise, and the game's knockback
+ * (ftColl_80079AB0), once a test has copied it from the DOL with PlCo's common
+ * data and r2's constants (knockback_native): ambiguous_di.h works a throw's
+ * launch out with it. */
+float Match_GetDamageRatio(void) { return 1; }
+float Fighter_GetAttackRatio(int ply) { return 1; }
+float Fighter_GetDefenseRatio(int ply) { return 1; }
+float (*knockback_native)(float, float, float, float, FighterData *, ftHit *, int);
+float Fighter_KnockbackCalculate(float ratio, float attack, float defense, float weight, FighterData *fp, ftHit *hit,
+    int dmg) {
+    return knockback_native ? knockback_native(ratio, attack, defense, weight, fp, hit, dmg) : 0;
+}
 GOBJ *Fighter_GetSubcharGObj(int player, int ms) {
     if (player >= 2) return 0;
     if (!ms) return &fighters[player];
@@ -951,6 +963,29 @@ void TestGrabsThrower(int state, int facing, int angle, int cpu_facing) {
  * still out as a hit lands (a tech roll's, say). */
 void TestGrabsLastStick(int x, int y) { ft[CPU_FT].input.lstick = (Vec2){x / 127.f, y / 127.f}; }
 void TestGrabsPercent(int percent) { ft[CPU_FT].dmg.percent = percent; }
+/* Your throw hitbox's damage (x 1000; its int is the whole damage), knockback
+ * growth, set knockback and base knockback, as its script sets them
+ * (ftAction_80071E04). */
+void TestGrabsThrowHitbox(int damage1000, int growth, int set, int base) {
+    ftHit *hit = &ft[HMN_FT].throw_hitbox[0];
+    hit->dmg_f = damage1000 / 1000.f;
+    hit->dmg = damage1000 / 1000;
+    hit->kb_growth = growth;
+    hit->wdsk = set;
+    hit->kb = base;
+}
+// The CPU's gravity and fall speed (x 10000), and its pending damage (x 1000).
+void TestGrabsCPUFall(int gravity, int terminal, int pending1000) {
+    ft[CPU_FT].attr.gravity = gravity / 10000.f;
+    ft[CPU_FT].attr.terminal_velocity = terminal / 10000.f;
+    ft[CPU_FT].dmg.percent_temp = pending1000 / 1000.f;
+}
+int TestGrabsPending(void) { return ft[CPU_FT].dmg.percent_temp * 1000; }
+// You in the air (x, y, x 1000), over whatever floor is there, or on the floor at y.
+void TestGrabsHumanAt(int x1000, int y1000, int air) {
+    ft[HMN_FT].phys.pos = (Vec3){x1000 / 1000.f, y1000 / 1000.f, 0};
+    ft[HMN_FT].phys.air_state = air;
+}
 /* The grab timer, as a grab sets it when it connects: from then the hold counts
  * it down and lets go at 0 (GrabBreakout). */
 void TestGrabsStanding(int place, int cap) { placing = place; handicap = cap; }
