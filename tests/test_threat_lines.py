@@ -28,7 +28,7 @@ HEADER = ROOT / "src/threat_lines.h"
 DOC = ROOT / "docs/THREAT-RANGE-LINES.md"
 FIFO = 0xCC008000
 GX_LINES = 0xA8
-FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE = range(8)
+FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE, FLAG_YOU = range(9)
 DASH, SH_BACK, SH_FORWARD, FH_BACK, FH_FORWARD = range(5)
 # The OSD palette (OSD_PaletteColor): Yellow, Blue, Cyan, Red, Magenta.
 PALETTE = [0xFFF000, 0x4691FF, 0x00FFFF, 0xFF4646, 0xFF50FF]
@@ -104,8 +104,9 @@ class Machine(NativeMachine):
             self.fn("TestFloor", i, bits(x0), bits(x1), bits(y))
         self.fn("TestSet", 3, len(floors))
 
-    def fighter(self, ply, kind, x, y, air=False, state=WAIT, dead=False, present=True, which=0):
-        self.fn("TestFighter", ply, kind, bits(x), bits(y), state, int(present) | which << 1 | int(air) << 2 | int(dead) << 3)
+    def fighter(self, ply, kind, x, y, air=False, state=WAIT, dead=False, present=True, which=0, cpu=False):
+        self.fn("TestFighter", ply, kind, bits(x), bits(y), state,
+                int(present) | which << 1 | int(air) << 2 | int(dead) << 3 | int(cpu) << 4)
 
     def anchor(self, ply):
         return (f32(self.fn("TestAnchor", ply, 0)), f32(self.fn("TestAnchor", ply, 1)), self.fn("TestAnchor", ply, 2))
@@ -178,6 +179,7 @@ class ThreatLineTests(unittest.TestCase):
     def test_the_build_s_constants(self):
         m = self.m
         self.assertEqual((m.info(COUNT), m.info(WIDTH), m.info(ALPHA), m.info(ROY)), (5, 18, 230, 26))
+        self.assertEqual((m.info(FLAG), m.info(FLAG_YOU)), (18, 19))
         self.assertEqual(f32(m.fn("TestConstant", 0)), 3.0)
         self.assertEqual(f32(m.fn("TestConstant", 1)), 1.0)
 
@@ -346,6 +348,51 @@ class ThreatLineTests(unittest.TestCase):
         self.assertEqual(m.draws(), [])
         m.fn("TestSet", 0, 1 << m.info(FLAG))
         self.assertLines(m.draws()[0], FOX, 30, single(27.2))
+
+    def test_all_draws_cpus_too(self):
+        m = self.m
+        m.fighter(0, FOX, -20, 0)
+        m.fighter(1, PEACH, 20, 0, cpu=True)
+        m.fn("TestSet", 4, 0)
+        draws = m.draws()
+        self.assertEqual(len(draws), 2)
+        self.assertLines(draws[1], PEACH, 20, 0)
+        self.assertEqual(m.fn("TestSlotRequests"), 0)  # Every fighter: no need to ask who's human.
+
+    def test_you_draws_only_human_players(self):
+        m = self.m
+        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU))
+        m.fighter(0, FOX, -20, 0)
+        m.fighter(1, PEACH, 20, 0, cpu=True)
+        m.fighter(3, FALCON, 40, single(27.2))
+        m.fn("TestSet", 4, 0)
+        draws = m.draws()
+        self.assertEqual(len(draws), 2)
+        self.assertLines(draws[0], FOX, -20, 0)
+        self.assertLines(draws[1], FALCON, 40, single(27.2))
+        self.assertEqual(m.anchor(1)[2], 0)  # The CPU's are never placed.
+        self.assertEqual(m.fn("TestSlotRequests"), 3)  # Asked only for the ports with a fighter.
+        # Both On: All covers the humans and adds the CPU.
+        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU) | 1 << m.info(FLAG))
+        self.assertEqual(len(m.draws()), 3)
+
+    def test_switching_to_you_keeps_a_human_s_lines_where_they_were_and_drops_the_cpu_s(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0)
+        m.fighter(1, PEACH, -10, 0, cpu=True)
+        m.draws()
+        m.fighter(0, FOX, 30, 40, air=True, state=JUMPF)
+        m.fighter(1, PEACH, -30, 40, air=True, state=JUMPF, cpu=True)
+        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU))
+        draws = m.draws()
+        self.assertEqual(len(draws), 1)
+        self.assertLines(draws[0], FOX, 10, single(27.2))  # Still where Fox jumped from.
+        self.assertEqual(m.anchor(1)[2], 0)
+        # Back to All, still in the air: the CPU's start over where Peach is.
+        m.fn("TestSet", 0, 1 << m.info(FLAG))
+        draws = m.draws()
+        self.assertLines(draws[0], FOX, 10, single(27.2))
+        self.assertLines(draws[1], PEACH, -30, single(27.2))
 
     def test_a_new_scene_forgets_where_they_were(self):
         m = self.m

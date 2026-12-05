@@ -21,12 +21,12 @@ IDS = [0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28]
 EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
     # The right column starts with Translucent Very Fast (39) and Instant (40),
-    # beside Hitbox Trails Very Fast (2) and Instant (4), and Threat Range
-    # Lines (41) under them, then after a gap development builds' Disable Dev
-    # Debug Menu (37); the settings ELF is built with TM_DEBUG. Randall Timer
-    # Minimap (38) sits under Randall Overlay (31), so Don't Reset Timers (34)
-    # fills the left column's last row.
-    [2,4,7,17,11,25,36,255,23,255,35,31,38,255,34, 39,40,41,255,37] + [255] * 9,
+    # beside Hitbox Trails Very Fast (2) and Instant (4), and Threat Lines (All)
+    # (41) and (You) (42) under them, then after a gap development builds'
+    # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
+    # Randall Timer Minimap (38) sits under Randall Overlay (31), so Don't
+    # Reset Timers (34) fills the left column's last row.
+    [2,4,7,17,11,25,36,255,23,255,35,31,38,255,34, 39,40,41,42,255,37] + [255] * 8,
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -3224,7 +3224,7 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_every_setting_has_exactly_one_row_and_all_osds_are_on_page_one(self):
         rows = [id for page in EDITOR[:2] for id in page if id != 255]
-        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41]))
+        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[2][:27], EDITOR[0][:27])
@@ -3275,7 +3275,7 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         m = self.m
         self.assertEqual(m.call("Settings_Get", 11, DEBUG_OFF), 0)  # Off by default.
-        row = 19  # Under the translucent trail rows, Threat Range Lines and a gap.
+        row = 20  # Under the translucent trail rows, both Threat Lines rows and a gap.
         self.assertEqual(editor_row(37), (1, row))
         open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
@@ -3305,37 +3305,41 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, DEBUG_OFF), self.choice(m, row)), (0, "Off"))
         self.assertEqual(m.cpu.mem_read(extension + 81, 1)[0], byte81)
 
-    def test_threat_range_lines_row_sits_under_the_translucent_trails_and_saves_the_global_flags_bit(self):
-        THREAT = 18  # TM_FLAG_THREAT_LINES.
+    def test_threat_lines_rows_sit_under_the_translucent_trails_and_save_their_global_flags_bits(self):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
-        m = self.m
-        self.assertEqual(m.call("Settings_Get", 11, THREAT), 0)  # Off by default.
-        self.assertEqual(editor_row(41), (1, editor_row(40)[1] + 1))
-        open_editor(m, 1)
-        row = editor_row(41)[1]
-        label = "Threat Range Lines"
-        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
-        self.assertEqual(self.choice(m, row), "Off")
-        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
-        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
-        core = m.record()
-        record = bytes(m.cpu.mem_read(extension, 92))
-        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
-        m.call("TestEditorInput", MENU_A, row)
-        self.assertEqual((m.call("Settings_Get", 11, THREAT), self.choice(m, row)), (1, "On"))
-        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0x01)  # Byte 0 bit 0.
-        self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # Nothing in the record,
-        self.assertEqual(m.record(), core)  # or the core record.
-        m.call("TestEditorAnimate", row)
-        # The native exit save writes the row back unchanged.
-        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
-        self.assertEqual(m.call("Settings_Get", 11, THREAT), 1)
-        for flag in (9, 10, 11, 12, 13, 14, TRANSLUCENT, TVF, TI):  # The other extension flags stay Off.
-            self.assertEqual(m.call("Settings_Get", 11, flag), 0)
-        m.call("TestEditorInput", MENU_B, row)
-        self.assertEqual((m.call("Settings_Get", 11, THREAT), self.choice(m, row)), (0, "Off"))
-        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+        # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, the rows under Translucent Instant.
+        rows = ((41, 18, 0x01, "Threat Lines (All)"), (42, 19, 0x02, "Threat Lines (You)"))
+        self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(40)[1] + 1), (1, editor_row(40)[1] + 2)])
+        for id, flag, bit, label in rows:
+            with self.subTest(label=label):
+                m = Machine(); m.init()
+                other = 18 + 19 - flag
+                self.assertEqual(m.call("Settings_Get", 11, flag), 0)  # Off by default.
+                open_editor(m, 1)
+                row = editor_row(id)[1]
+                self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+                self.assertEqual(self.choice(m, row), "Off")
+                self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+                m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+                core = m.record()
+                record = bytes(m.cpu.mem_read(extension, 92))
+                self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+                m.call("TestEditorInput", MENU_A, row)
+                self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (1, "On"))
+                self.assertEqual(m.cpu.mem_read(flags, 1)[0], bit)
+                self.assertEqual(m.call("Settings_Get", 11, other), 0)  # The other row's bit stays Off.
+                self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # Nothing in the record,
+                self.assertEqual(m.record(), core)  # or the core record.
+                m.call("TestEditorAnimate", row)
+                # The native exit save writes the row back unchanged.
+                m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+                self.assertEqual(m.call("Settings_Get", 11, flag), 1)
+                for each in (9, 10, 11, 12, 13, 14, TRANSLUCENT, TVF, TI, other):  # The other extension flags stay Off.
+                    self.assertEqual(m.call("Settings_Get", 11, each), 0)
+                m.call("TestEditorInput", MENU_B, row)
+                self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (0, "Off"))
+                self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
 
     def test_translucent_trail_rows_sit_beside_the_opaque_ones(self):
         self.assertEqual([editor_row(id) for id in TRAIL_ROWS], [(1, 0), (1, 1), (1, 15), (1, 16)])

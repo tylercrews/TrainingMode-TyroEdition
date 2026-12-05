@@ -397,45 +397,26 @@ static Vec2 timer_position(void) {
     }
     return randall_path[0];
 }
-#define THREAT_LINE_WIDTH 18 /* 3 pixels, in sixths. */
-#define THREAT_TICK 3.f      /* How far each line's ends rise above it. */
-static void ThreatLines_Clear(ThreatAnchor *a) {
-    a->fighter = 0;
-    a->live = false;
-}
 static void ThreatLines_Forget(void) {
     for (int ply = 0; ply < 6; ++ply) ThreatLines_Clear(&threat_anchors[ply]);
 }
+static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0, color); }
 /* Each port's main fighter's lines, one GX_LINES batch each with no depth
- * test: the lines from the longest, then each line's two end ticks in the
- * same order, so a tick shows over every line. */
-static void ThreatLines_Draw(void) {
+ * test (ThreatLines_Emit): every fighter's with all, or else only human
+ * players' (Threat Lines (You)). A port that isn't drawn forgets its lines. */
+static void ThreatLines_Draw(bool all) {
     unsigned serial = event_vars->get_restore_serial();
     float bottom = Stage_GetBlastzoneBottom();
     for (int ply = 0; ply < 6; ++ply) {
         ThreatAnchor *a = &threat_anchors[ply];
         GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0);
-        if (!fighter || !fighter->userdata) {
+        if (!fighter || !fighter->userdata || (!all && Fighter_GetSlotType(ply) != 0)) {
             ThreatLines_Clear(a);
             continue;
         }
         if (!ThreatLines_Track(a, fighter, serial, bottom)) continue;
-        const float *ranges = ThreatRanges[((FighterData *)fighter->userdata)->kind];
-        u8 order[THREAT_LINE_COUNT];
-        ThreatLines_Order(((FighterData *)fighter->userdata)->kind, order);
-        begin(THREAT_LINE_COUNT * 6, GX_LINES, THREAT_LINE_WIDTH);
-        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-            float d = ThreatLines_Size(ranges[order[i]]);
-            GFX_AddVtx(a->x - d, a->y, 0, ThreatColors[order[i]]);
-            GFX_AddVtx(a->x + d, a->y, 0, ThreatColors[order[i]]);
-        }
-        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-            float d = ThreatLines_Size(ranges[order[i]]);
-            for (int side = -1; side <= 1; side += 2) {
-                GFX_AddVtx(a->x + side * d, a->y, 0, ThreatColors[order[i]]);
-                GFX_AddVtx(a->x + side * d, a->y + THREAT_TICK, 0, ThreatColors[order[i]]);
-            }
-        }
+        begin(THREAT_VERTICES, GX_LINES, THREAT_LINE_WIDTH);
+        ThreatLines_Emit(a, ((FighterData *)fighter->userdata)->kind, threat_vertex);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {
@@ -455,8 +436,9 @@ static void StageOverlay_GX(GOBJ *gobj, int pass) {
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_BLAST_ZONES)) BlastZones_Draw();
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL)) Randall_Draw();
     /* Off forgets where the lines were, so turning them on in the air places
-     * them where the fighter is. */
-    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES)) ThreatLines_Draw();
+     * them where the fighter is. Threat Lines (All) covers (You)'s fighters. */
+    bool all = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES);
+    if (all || Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU)) ThreatLines_Draw(all);
     else ThreatLines_Forget();
 }
 void StageOverlay_SceneChange(void) {

@@ -17,8 +17,9 @@ static EventVars test_event_vars;
 #define TEST_PORTS 6
 static GOBJ test_fighters[TEST_PORTS][2];
 static FighterData test_data[TEST_PORTS][2];
-static u8 test_present[TEST_PORTS], test_which[TEST_PORTS];
+static u8 test_present[TEST_PORTS], test_which[TEST_PORTS], test_slot_type[TEST_PORTS];
 static int test_sub_requests; /* Fighter_GetSubcharGObj calls for anything but the main fighter. */
+static int test_slot_requests; /* Fighter_GetSlotType calls. */
 
 /* Floors for the raycast: flat lines from x0 to x1 at y. */
 #define TEST_FLOORS 8
@@ -49,6 +50,10 @@ GOBJ *Fighter_GetSubcharGObj(int ply, int ms) {
     if (ms != 0) ++test_sub_requests;
     if (ply < 0 || ply >= TEST_PORTS || ms != 0 || !test_present[ply]) return 0;
     return &test_fighters[ply][test_which[ply]];
+}
+int Fighter_GetSlotType(int ply) {
+    ++test_slot_requests;
+    return ply >= 0 && ply < TEST_PORTS ? test_slot_type[ply] : 3;
 }
 /* As mpCheckFloor finds floors: the line crossed nearest the ray's start. The
  * fixtures are flat, so for a ray straight down that's the highest floor at x
@@ -112,9 +117,10 @@ int TestInit(void) {
     TestClear(test_data, sizeof(test_data));
     TestClear(test_present, sizeof(test_present));
     TestClear(test_which, sizeof(test_which));
+    TestClear(test_slot_type, sizeof(test_slot_type));
     for (int ply = 0; ply < TEST_PORTS; ++ply)
         for (int i = 0; i < 2; ++i) test_fighters[ply][i].userdata = &test_data[ply][i];
-    test_sub_requests = test_floor_count = test_rays = 0;
+    test_sub_requests = test_slot_requests = test_floor_count = test_rays = 0;
     StageOverlay_SceneChange();
     live = 1; /* As StageOverlay_MatchStart leaves it, without the GObjs. */
     return 1;
@@ -125,7 +131,7 @@ void TestSet(int what, int value) {
     case 1: test_serial = value; break;
     case 2: test_bottom = value; break;
     case 3: test_floor_count = value; break;
-    case 4: test_rays = test_sub_requests = 0; break;
+    case 4: test_rays = test_sub_requests = test_slot_requests = 0; break;
     }
 }
 void TestFloor(int i, uint32_t x0, uint32_t x1, uint32_t y) {
@@ -134,8 +140,8 @@ void TestFloor(int i, uint32_t x0, uint32_t x1, uint32_t y) {
     test_floor[i][2] = test_float(y);
 }
 /* A port's fighter. Bit 0 of how: present; bit 1: the other fighter in its
- * slot; bit 2: in the air; bit 3: dead. (Eight arguments at most: the rest
- * would go on the stack.) */
+ * slot; bit 2: in the air; bit 3: dead; bit 4: a CPU (slot type 1, or else 0,
+ * a human). (Eight arguments at most: the rest would go on the stack.) */
 void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) {
     int which = how >> 1 & 1;
     test_present[ply] = how & 1;
@@ -147,6 +153,7 @@ void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) 
     ft->phys.air_state = how >> 2 & 1;
     ft->state_id = state;
     ft->flags.dead = how >> 3 & 1;
+    test_slot_type[ply] = how >> 4 & 1;
 }
 void TestNoUserdata(int ply) { test_fighters[ply][test_which[ply]].userdata = 0; }
 void TestStageGX(int pass) {
@@ -159,6 +166,7 @@ int TestBegin(int i, int what) { return test_begin[i][what]; }
 int TestRays(void) { return test_rays; }
 uint32_t TestRay(int i) { return test_bits(test_ray[i]); }
 int TestSubRequests(void) { return test_sub_requests; }
+int TestSlotRequests(void) { return test_slot_requests; }
 uint32_t TestAnchor(int ply, int what) {
     ThreatAnchor *a = &threat_anchors[ply];
     return what == 0 ? test_bits(a->x) : what == 1 ? test_bits(a->y) : a->live;
@@ -178,6 +186,7 @@ int TestInfo(int what) {
     case 5: return THREAT_LINE_ALPHA;
     case 6: return TM_FLAG_BLAST_ZONES;
     case 7: return live;
+    case 8: return TM_FLAG_THREAT_LINES_YOU;
     }
     return -1;
 }
