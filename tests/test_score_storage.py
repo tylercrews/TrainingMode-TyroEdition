@@ -26,7 +26,7 @@ COLOR_START, COLOR_SIZE = 0x1AC0, 32  # Slots 20..27: the event name colors sinc
 GLOBALS_START, GLOBALS_SIZE = 0x1ABC, 4  # Slot 19: the global flags word since version 28 (T11).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
-PAGE_SIZES = (8, 17, 11, 3)
+PAGE_SIZES = (8, 17, 12, 3)
 SAVE_START, SAVE_SIZE = 0x1868, 0x1790
 STOP = 0x100000
 
@@ -130,8 +130,10 @@ class ScoreStorageAudit(unittest.TestCase):
             counts.append(len(re.findall(r"&\w+", body)))
         # Grab Punish moved from General Tech's end to the Doubles page in T10,
         # and Grabs-ercise, then Target Practice, joined the end of Minigames.
-        # Passing Practice Co-op (T11) joined the end of Doubles, which saves no score.
-        self.assertEqual(counts, [8, 17, 11, 3])
+        # Passing Practice Co-op (T11) joined the end of Doubles, and Powershield
+        # Powershielded Laser Training (T11) the end of Character-specific Tech,
+        # neither of which saves a score.
+        self.assertEqual(counts, [8, 17, 12, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)
         self.assertEqual(SCORE_START + 51 * 4, SPARE_END)
         self.assertEqual(SPARE_END, SCORE_END)

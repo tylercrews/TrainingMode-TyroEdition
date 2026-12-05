@@ -610,6 +610,26 @@ EventDesc Powershield = {
     .callbackPriority = 3,
     .matchData = &Powershield_MatchData,
 };
+/* Falco only (T11): the CPU, Marth unless Change Characters picks another,
+ * powershields each laser back, and you powershield it back to it. The CPU is
+ * locked on the character select; Final Destination, no stage select. */
+EventDesc PowershieldRally = {
+    .tyro_edited = true,
+    .eventName = "Powershield Powershielded Laser Training\n",
+    .eventDescription = "Shoot a laser: the CPU powershields\nit back. Now powershield it!",
+    .eventFile = "psrally",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = { .hmn = CSSID_FALCO, .cpu = CSSID_MARTH },
+    .cpuKind = -1,
+    .cpuDefault = CKIND_MARTH,
+    .stage = GRKINDEXT_FD,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3,
+    .matchData = &Powershield_MatchData,
+};
 
 static EventMatchData EscapeDThrowKnee_MatchData = {
     .timer = MATCH_TIMER_HIDE,
@@ -1054,6 +1074,7 @@ static EventDesc *CharacterSpecific_Events[] = {
     &LowLaser,
     &EscapeSamus,
     &EscapeIC,
+    &PowershieldRally,
 };
 static EventPage CharacterSpecific_Page = {
     .name = "Character-specific Tech",
@@ -1101,6 +1122,7 @@ static EventDesc *AllEvents_Events[] = {
     &LowLaser,
     &CoopPassing,
     &Passing,
+    &PowershieldRally,
     &Powershield,
     &Reaction,
     &Reversal,
@@ -1142,7 +1164,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 11 &&
+    countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events entry to where it sits on its own page. The caller has
  * checked page and event. */
@@ -1196,6 +1218,7 @@ static EventDesc *const EventColor_Slots[] = {
     &TechCounter, &Edgeguard, &Sweetspot, &UpBSweetspot, &LaserLand, &EscapeSheik, &EscapeDThrowKnee,
     &FloatCancel, &LowLaser, &EscapeSamus, &EscapeIC,
     &GrabPunish, &Passing, &CoopPassing,
+    &PowershieldRally,
 };
 typedef char event_colors_have_slots[(countof(EventColor_Slots) >= countof(AllEvents_Events) &&
     countof(EventColor_Slots) <= TM_EVENT_COLOR_SLOTS) ? 1 : -1];

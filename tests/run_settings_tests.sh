@@ -81,5 +81,6 @@ python tests/test_stage_swap.py -v
 python tests/test_form_toggle.py -v
 python tests/test_lab_session.py -v
 python tests/test_powershield.py -v
+python tests/test_psrally.py -v
 
 python tests/test_shield_training.py -v

@@ -682,16 +682,16 @@ int TestPSDelay(int low, int high) {
 }
 int TestPSInfo(unsigned field) {
     switch (field) {
-    case 0: return data.act_frame;
-    case 1: return data.act_kind;
+    case 0: return data.readouts.act_frame;
+    case 1: return data.readouts.act_kind;
     case 2: return overlay_color;
-    case 3: return data.opportunities;
+    case 3: return data.readouts.opportunities;
     case 4: return text[0].hidden;
     case 5: return text[1].hidden;
     case 6: return suppression ? *suppression : -1;
     case 7: return text_colors[0][1];
     case 8: return text_colors[1][1];
-    case 9: return data.ps_valid;
+    case 9: return data.readouts.ps_valid;
     case 10: return contact_cb != 0;
     case 11: return saved;
     case 12: return ended;
