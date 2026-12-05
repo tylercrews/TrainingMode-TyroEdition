@@ -1,6 +1,7 @@
 #include "../MexTK/mex.h"
 #include "events.h"
 #include "powershield_osd.h"
+#include "powershield_readouts.h"
 #include "laser_jumps.h"
 #include "stage_swap.h"
 #include "fighter_swap.h"
@@ -432,16 +433,10 @@ static int restarting;
 
 typedef struct PowershieldData {
     EventDesc *desc;
-    FighterData *fighter;
-    int spawn, kind, armed, ready, opportunities, opportunity_tick, input_tick, input_state, in_iasa;
-    int tick, seen_tick, cue_green, cue_color;
-    int act_frame, act_kind, act_fail, ps_valid, ps_kind, ps_frame, ps_reason;
-    Text *text[2];
+    PSReadouts readouts;
 } PowershieldData;
 typedef char powershield_data_fits[(sizeof(PowershieldData) <= EVENT_DATASIZE) ? 1 : -1];
 static PowershieldData *Data(void) { return event_vars->event_gobj->userdata; }
-/* Rolling or spotdodging out of laser stun fails the attempt, whatever its frame. */
-enum { ACT_OK, ACT_FAIL_ROLL, ACT_FAIL_DODGE };
 /* Each saved preference's row. Laser Height's range is both height rows, and
  * Falco Position's row holds the saved spot's place in its location's list. */
 static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
@@ -454,96 +449,14 @@ static int CPUIsSamus(void) {
     GOBJ *cpu = Fighter_GetGObj(1);
     return cpu && IsSamus(cpu->userdata);
 }
-static int CommonState(FighterData *ft, int state) {
-    return ft->kind == FTKIND_YOSHI && state >= 341 && state <= 345 ? state - 341 + ASID_GUARDON : state;
-}
-static int IgnoreLaserAction(FighterData *ft, int state) {
-    state = CommonState(ft, state);
-    /* Include walking turns/stops and shield release so these cannot finish
-     * an attempt indirectly after the initial shield/walk was ignored. */
-    return (state >= ASID_WAIT && state <= ASID_TURN) ||
-           (state >= ASID_GUARDON && state <= ASID_GUARDREFLECT);
-}
-static void ApplyCue(void) {
-    PowershieldData *data = Data();
-    GOBJ *fighter = Fighter_GetGObj(0);
-    if (!fighter) return;
-    static const GXColor yellow = {255,240,0,220}, green = {80,255,90,220};
-    const GXColor *color = !Options_Main[OPT_OVERLAY].val ? 0 :
-        data->cue_color == TM_CUE_YELLOW ? &yellow : data->cue_color == TM_CUE_GREEN ? &green : 0;
-    event_vars->set_timing_overlay(fighter, color);
-}
-static void ClearTiming(void) {
-    PowershieldData *data = Data();
-    data->fighter = 0;
-    data->armed = data->ready = data->opportunities = data->in_iasa = 0;
-    data->seen_tick = data->cue_green = data->cue_color = data->ps_valid = 0;
-    data->opportunity_tick = data->input_tick = -1;
-    data->act_frame = -1; data->act_fail = ACT_OK;
-    ApplyCue();
-}
+/* The shared powershield observer's calls, to the readouts (powershield_readouts.h). */
+static void ApplyCue(void) { PSReadouts_ApplyCue(&Data()->readouts, Options_Main[OPT_OVERLAY].val); }
+static void ClearTiming(void) { PSReadouts_Clear(&Data()->readouts, Options_Main[OPT_OVERLAY].val); }
 static void LaserContact(FighterData *ft, int kind, int frame, int reason) {
-    if (ft->ply != 0 || ft->flags.ms) return;
-    PowershieldData *data = Data();
-    data->fighter = ft; data->spawn = ft->spawn_num;
-    data->kind = kind; data->armed = 1; data->ready = data->opportunities = data->in_iasa = 0;
-    data->opportunity_tick = data->input_tick = -1;
-    data->act_frame = -1; data->act_kind = kind; data->act_fail = ACT_OK;
-    data->ps_valid = 1; data->ps_kind = kind; data->ps_frame = frame; data->ps_reason = reason;
-    data->cue_green = data->cue_color = 0;
-    ApplyCue();
+    PSReadouts_Contact(&Data()->readouts, ft, kind, frame, reason, Options_Main[OPT_OVERLAY].val);
 }
 static void LaserTiming(FighterData *ft, int phase, int next) {
-    PowershieldData *data = Data();
-    if (ft != data->fighter || ft->ply != 0 || ft->flags.ms) return;
-    if (ft->spawn_num != data->spawn || ft->flags.dead || ft->flags.sleep) { ClearTiming(); return; }
-    if (phase == 1) { data->in_iasa = 0; return; }
-    if (ft->flags.hitlag || ft->flags.freeze || ft->dmg.hitlag_frames > 0) {
-        if (phase == 4) { data->cue_color = 0; ApplyCue(); }
-        return;
-    }
-    int tick = stc_match->time_frames;
-    if (phase == 4) {
-        if (data->seen_tick && tick < data->tick) { ClearTiming(); return; }
-        if (data->seen_tick && tick == data->tick) return;
-        data->seen_tick = 1; data->tick = tick;
-        int state = CommonState(ft, ft->state_id);
-        int ready = data->kind == TM_LASER_HIT ? !ft->flags.hitstun : state != ASID_GUARDSETOFF;
-        if (ready && !data->ready) {
-            data->ready = 1;
-            data->cue_green = data->kind == TM_LASER_POWERSHIELD ? 4 : 2;
-        } else if (data->cue_green) --data->cue_green;
-        data->cue_color = 0;
-        if (data->kind == TM_LASER_HIT) {
-            float stun;
-            memcpy(&stun, &ft->state_var.state_var1, sizeof(stun));
-            if (ft->flags.hitstun && stun > 0 && stun <= 2) data->cue_color = TM_CUE_YELLOW;
-        } else if (state == ASID_GUARDSETOFF && ft->state.rate > 0) {
-            /* Shieldstun is a rate-scaled animation, not a hitstun timer.
-             * Read its native boundary (including animation blending) and
-             * wait for the real state exit before showing recovery green. */
-            float end = Fighter_GetCurrentAnimLength(ft->fighter);
-            if (end > 0 && ft->state.frame >= 0 && ft->state.frame < end &&
-                ft->state.frame + 2 * ft->state.rate >= end)
-                data->cue_color = TM_CUE_YELLOW;
-        }
-        if (!data->cue_color && data->cue_green) data->cue_color = TM_CUE_GREEN;
-        ApplyCue();
-    } else if (phase == 0 && data->armed && data->ready) {
-        data->in_iasa = 1; data->input_tick = tick; data->input_state = ft->state_id;
-        if (data->opportunity_tick != tick) {
-            data->opportunity_tick = tick;
-            if (data->opportunities < 32767) ++data->opportunities;
-        }
-    } else if (phase == 2 && data->armed && data->ready && data->in_iasa &&
-        data->input_tick == tick && data->input_state == ft->state_id && next != ft->state_id &&
-        !(next >= ASID_DAMAGEHI1 && next <= ASID_DAMAGEFLYROLL) &&
-        next > ASID_REBIRTHWAIT && !IgnoreLaserAction(ft, next)) {
-        data->act_frame = data->opportunities; data->act_kind = data->kind;
-        data->act_fail = next == ASID_ESCAPE ? ACT_FAIL_DODGE :
-            next == ASID_ESCAPEF || next == ASID_ESCAPEB ? ACT_FAIL_ROLL : ACT_OK;
-        data->armed = data->in_iasa = 0;
-    }
+    PSReadouts_Timing(&Data()->readouts, ft, phase, next, Options_Main[OPT_OVERLAY].val);
 }
 /* The platforms the stage has: none on Final Destination (or a stage that
  * isn't legal), and no top one on Pokémon Stadium. Fountain's side platforms
@@ -640,47 +553,11 @@ void Event_Init(GOBJ *event) {
     event_vars->set_osd_suppression(&Options_Main[OPT_SUPPRESS].val);
     event_vars->set_powershield_observer(LaserContact, LaserTiming, ClearTiming);
     ClearTiming();
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    GXColor white = {255,255,255,255};
-    for (int i = 0; i < 2; ++i) {
-        Text *text = data->text[i] = Text_CreateText(2, canvas);
-        if (!text) continue;
-        text->kerning = text->align = 1;
-        text->trans = (Vec3){i ? 385 : 255, 100, 0};
-        text->viewport_scale.X = text->viewport_scale.Y = 1;
-        text->scale.X = text->scale.Y = .45f;
-        Text_AddSubtext(text, 0, 0, i ? "Powershield" : CPUIsSamus() ? "Act out of Missile" : "Act out of Laser");
-        Text_AddSubtext(text, 0, 22, "-");
-        Text_AddSubtext(text, 0, 44, "-");
-        for (int row = 0; row < 3; ++row) Text_SetColor(text, row, &white);
-    }
+    PSReadouts_Create(&data->readouts, CPUIsSamus() ? "Act out of Missile" : "Act out of Laser");
 }
 void Event_Update(void) {
-    PowershieldData *data = Data();
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
-    static const char *laser_sources[] = {"Laser hit", "Shield hit", "Powershield"};
-    static const char *missile_sources[] = {"Missile hit", "Shield hit", "Powershield"};
-    const char **sources = CPUIsSamus() ? missile_sources : laser_sources;
-    static const char *reasons[] = {"Reflected laser", "Reflect active", "Reflect ended", "No hard press", "No shield"};
-    static const char *fails[] = {"", "ROLL", "DODGE"};
-    GXColor white = {255,255,255,255}, cyan = {0,255,255,255}, green = {141,255,110,255}, yellow = {255,240,0,255}, red = {255,80,80,255};
-    GXColor fail = {255,162,186,255}; /* Jump Out Of Shine's FAIL color. */
-    for (int i = 0; i < 2; ++i) if (data->text[i]) data->text[i]->hidden = paused || !Options_Main[OPT_OSDS].val;
-    if (data->text[0]) {
-        if (data->act_frame < 0) Text_SetText(data->text[0], 1, "-");
-        else if (data->act_fail) Text_SetText(data->text[0], 1, "%s", fails[data->act_fail]);
-        else Text_SetText(data->text[0], 1, "%df", data->act_frame);
-        Text_SetText(data->text[0], 2, "%s", data->ps_valid ? sources[data->act_kind] : "-");
-        Text_SetColor(data->text[0], 1, data->act_frame < 0 ? &white : data->act_fail ? &fail : data->act_frame == 1 ? &cyan :
-            data->act_frame == 2 ? &green : data->act_frame == 3 ? &yellow : &red);
-    }
-    if (data->text[1]) {
-        if (!data->ps_valid || !data->ps_frame || data->ps_kind == TM_LASER_HIT) Text_SetText(data->text[1], 1, "-");
-        else Text_SetText(data->text[1], 1, data->ps_kind == TM_LASER_POWERSHIELD ? "Success: %df" : "Shield: %df", data->ps_frame);
-        Text_SetText(data->text[1], 2, "%s", data->ps_valid ? (data->ps_reason == TM_PS_SUCCESS && CPUIsSamus() ?
-            "Reflected missile" : reasons[data->ps_reason]) : "-");
-        Text_SetColor(data->text[1], 1, !data->ps_valid ? &white : data->ps_kind == TM_LASER_POWERSHIELD ? &green : &red);
-    }
+    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, CPUIsSamus());
 }
 static void ChangePreference(GOBJ *menu, int value) {
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i)

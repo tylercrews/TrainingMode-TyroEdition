@@ -60,7 +60,13 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
 - for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
-- powershield powershielded lasers - make an event where you shoot the laser, they always powershield it, and you have to powershield the laser back. gotta do something for the falcbros to get into 20XX. 
+- Powershield Powershielded Laser Training, past the simple version:
+    - movement settings: the CPU walking, dashing or hopping around between lasers instead of standing still, and spacing presets for you
+    - saved settings, so Your Side and the OSD rows stick
+    - skip the character select and boot straight into the match (needs new scene flow code)
+    - let the CPU powershield lasers that come in while it's still letting go of its last shield (a double laser's second shot gets through now)
+    - a rally counter: how many times in a row the laser came back, with a session best
+    - Change Stage, and Fox as an option for you
 - cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
@@ -99,6 +105,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Its VS team select keeps both humans on one team and the CPU on the other, and shares the Doubles events' saved teams.
         - Under the match timer: the team's **Passes** this volley (each hit by the player who didn't touch it last), with a session best for each percent mode, then **Team Kills** (a KO before the volley ends is a kill for whoever touched the enemy last) and each player's passes and kills.
         - Pick the enemy's percent (**Frozen %** or **Rising %**), **Reset If Hitstun Ends** and the distance (all Passing Practice CPU Partner's saved settings), which side the lower port starts on, each player's facing, where the enemy hangs (**Enemy Spot**, **Enemy Height**) and **Friendly Fire** (on by default, as in doubles). Either player's D-pad sets their own side (left/right) and facing (down).
+    - **Powershield Powershielded Laser Training** (Character-specific Tech, Falco only): shoot a laser and the CPU powershields it back at you, so you can practice powershielding your own laser coming back. Gotta do something for the falcbros to get into 20XX.
+        - It's on Final Destination with you and Marth across from each other. The character select only has Falco for you and Marth locked in as the CPU, and **Change Characters** in the pause menu changes your costume or the CPU (anyone but Ice Climbers and Yoshi).
+        - **Your Side** switches which side you and the CPU start on.
+        - Powershield Training's **Act out of Laser** and **Powershield** OSDs and its **Laser Recovery Cue**, for you. Nothing is saved yet.
+        - The CPU only powershields from standing, so a laser that gets there while it's still letting go of its last shield gets through (not tested in Dolphin yet).
 - **Globals and all events**
     - **Event name colors** (saved): on the Event Select Screen, hold Z and press left or right on the D-pad or stick to change the highlighted event's name color, so you can recognize events in the list at a glance. There are 16 choices: Default (the screen's usual colors) and the OSD colors, White to Lavender. While Z is held, the description box names the highlighted event's color. A tip above R = Help (Z + D-pad = Event Color) shows how. Each event keeps its color on its own page and on All Events.
     - **Gray** replaces **Gold** in the OSD colors, because Gold was nearly halfway between Yellow and Orange. It's in every list of them: the Global OSDs page, Training Lab, the event name colors and Target Practice's line colors. Anything saved as Gold is now Gray, and older Tyro builds show Gray as Gold.
