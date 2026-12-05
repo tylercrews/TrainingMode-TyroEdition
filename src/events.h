@@ -301,7 +301,7 @@ typedef struct EventVars
     void (*set_tangibility_overlay)(const s16 *);
     void (*set_cpu_invincibility_overlay)(const s16 *);
     void (*set_osd_suppression)(const s16 *);
-    void (*set_powershield_observer)(void (*)(FighterData *, int, int, int),
+    void (*set_powershield_observer)(void (*)(FighterData *, int, int, int, int),
         void (*)(FighterData *, int, int), void (*)(void));
     void (*set_timing_overlay)(GOBJ *, const GXColor *);
     void (*HUD_DrawInfoPanelWithStick)(const char **label, const char **info, int count,

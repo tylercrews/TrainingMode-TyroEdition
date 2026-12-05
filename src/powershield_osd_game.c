@@ -7,7 +7,7 @@ typedef struct ShieldAttempt {
     int spawn, age, tick, seen_tick;
 } ShieldAttempt;
 static ShieldAttempt attempts[12];
-static void (*event_contact)(FighterData *, int, int, int);
+static void (*event_contact)(FighterData *, int, int, int, int);
 static void (*event_timing)(FighterData *, int, int);
 static void (*event_clear)(void);
 
@@ -23,7 +23,7 @@ static ShieldAttempt *Attempt(FighterData *ft) {
         *a = (ShieldAttempt){.fighter = ft, .spawn = ft->spawn_num};
     return a;
 }
-void Powershield_SetObserver(void (*contact)(FighterData *, int, int, int),
+void Powershield_SetObserver(void (*contact)(FighterData *, int, int, int, int),
     void (*timing)(FighterData *, int, int), void (*clear)(void)) {
     event_contact = contact; event_timing = timing; event_clear = clear;
 }
@@ -35,11 +35,12 @@ void Powershield_SceneChange(void) {
     event_contact = 0; event_timing = 0; event_clear = 0;
     memset(attempts, 0, sizeof(attempts));
 }
-void EventTiming_Observe(FighterData *ft, int phase, int next) {
+void EventTiming_Observe(FighterData *ft, int phase, int next, int damage) {
     /* Reuse the final shared export instead of overflowing its 50-slot table.
-     * Phases 0..4 are timing, 5..7 carry an accepted contact's ItemData pointer. */
+     * Phases 0..4 are timing, 5..7 carry an accepted contact's ItemData pointer.
+     * Only the reflection hook (phase 7) passes damage; the others leave r6 alone. */
     if (phase >= 5 && phase <= 7) {
-        Powershield_Contact((ItemData *)next, ft, phase - 5);
+        Powershield_Contact((ItemData *)next, ft, phase - 5, phase == 7 ? damage : 0);
         return;
     }
     ShieldAttempt *a = Attempt(ft);
@@ -61,7 +62,7 @@ void EventTiming_Observe(FighterData *ft, int phase, int next) {
     if (event_timing) event_timing(ft, phase, next);
     UnderFire_Timing(ft, phase, next);
 }
-void Powershield_Contact(ItemData *item, FighterData *ft, int kind) {
+void Powershield_Contact(ItemData *item, FighterData *ft, int kind, int damage) {
     if (!item || !ft || ft->flags.dead || ft->flags.sleep) return;
     int state = Powershield_CommonState(ft, ft->state_id);
     /* The reflection hook is inside the accepted-damage branch, not the
@@ -82,7 +83,7 @@ void Powershield_Contact(ItemData *item, FighterData *ft, int kind) {
     /* The event's CPU shots: Falco's laser or Samus's missile (both kinds of
      * missile share one item). */
     if (event_contact && (item->kind == ITEM_FALCOLASER || item->kind == ITEM_SAMUSMISSILE))
-        event_contact(ft, kind, frame, reason);
+        event_contact(ft, kind, frame, reason, kind == TM_LASER_POWERSHIELD ? damage : 0);
     if (kind == TM_LASER_HIT || ft->flags.ms ||
         !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_Powershield))) return;
     /* This is a contact outcome, not a best-frame contest: both native reflect

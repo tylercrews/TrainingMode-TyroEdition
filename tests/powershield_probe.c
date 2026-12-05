@@ -9,13 +9,13 @@ static CmSubject camera[3];
 static PowershieldData data;
 static MenuData menu_data;
 static Text text[2];
-static int paused, text_count, rows[2], result[2], saved, ended, rng_bound, overlay_color;
+static int paused, text_count, rows[2], result[2], second[2], saved, ended, rng_bound, overlay_color;
 static float animation_end;
 static u32 text_colors[2][3];
 static char labels[2][3][80];
 static unsigned preferences[TM_PS_PREF_COUNT] = {0,0,20,0,0,0,1,1,0,1,0};
 static const s16 *suppression;
-static void (*contact_cb)(FighterData *, int, int, int);
+static void (*contact_cb)(FighterData *, int, int, int, int);
 static void (*timing_cb)(FighterData *, int, int);
 static void (*clear_cb)(void);
 static u32 Read(unsigned field, unsigned index) { return preferences[index]; }
@@ -36,7 +36,7 @@ int sprintf(char *out, const char *format, ...) {
     va_end(args);
     return 0;
 }
-static void Observe(void (*contact)(FighterData *, int, int, int), void (*timing)(FighterData *, int, int), void (*clear)(void)) {
+static void Observe(void (*contact)(FighterData *, int, int, int, int), void (*timing)(FighterData *, int, int), void (*clear)(void)) {
     contact_cb = contact; timing_cb = timing; clear_cb = clear;
 }
 static void Suppress(const s16 *value) { suppression = value; }
@@ -55,6 +55,15 @@ void Fighter_SetPosition(int ply, int sub, Vec3 *position) { }
 void Fighter_UpdateCameraBox(GOBJ *object) { }
 void Fighter_SetAllHurtboxState(GOBJ *object, int kind) { }
 float Fighter_GetCurrentAnimLength(GOBJ *object) { return animation_end; }
+/* PlCo.dat's ftLoadCommonData, which the tests copy in from the ISO. */
+static float common_data[0x200];
+/* The native routine (ftCommon_CalcHitlag), with its constants from PlCo.dat;
+ * the relocated event test runs the real one. Squat's multiplier never applies
+ * to a shield hit. */
+float Fighter_CalcHitlagFrames(int dmg, int state, float mult) {
+    int frames = dmg * common_data[0x198 / 4] + common_data[0x19C / 4];
+    return (int)(frames * mult);
+}
 void JOBJ_SetMtxDirtySub(JOBJ *object) { }
 void EnvironmentCollision_WaitLanding(GOBJ *object) { }
 void Match_CorrectCamera(void) { }
@@ -114,7 +123,11 @@ void Text_SetText(Text *t, int row, const char *format, ...) {
     va_list args; va_start(args, format);
     const char *source = format;
     if (format[0] == '%' && format[1] == 's') source = va_arg(args, const char *);
-    else if (row == 1) result[which] = format[0] == '-' ? -1 : va_arg(args, int);
+    else if (row == 1) {
+        result[which] = format[0] == '-' ? -1 : va_arg(args, int);
+        second[which] = -1000; /* No second number. */
+        for (const char *s = format + 1; *s; ++s) if (s[0] == '%' && s[1] == 'd') second[which] = va_arg(args, int);
+    }
     unsigned i = 0;
     for (; source[i] && i < 79; ++i) labels[which][row][i] = source[i];
     labels[which][row][i] = 0;
@@ -632,10 +645,11 @@ void TestPSInit(void) {
         ft[i].camera_subject = &camera[i]; ft[i].state_id = ASID_WAIT;
     }
     ft[1].kind = FTKIND_FALCO;
+    *stc_ftcommon = (ftCommonData *)common_data;
     Event_Init(&event); Event_Update();
 }
 void TestPSReenter(void) { text_count = rows[0] = rows[1] = 0; TestPSInit(); }
-void TestPSContact(int kind, int frame, int reason, int slot) { contact_cb(&ft[slot], kind, frame, reason); Event_Update(); }
+void TestPSContact(int kind, int frame, int reason, int slot, int damage) { contact_cb(&ft[slot], kind, frame, reason, damage); Event_Update(); }
 void TestPSTiming(int phase, int next) { timing_cb(&ft[0], phase, next); Event_Update(); }
 void TestPSSample(int tick, int state, int stun, int frozen) {
     stc_match->time_frames = tick; ft[0].state_id = state;
@@ -653,6 +667,7 @@ void TestPSChoice(unsigned index, int value) {
 void TestPSPause(int value) { paused = value ? 2 : 0; menu_data.mode = value; Event_Update(); }
 void TestPSRestore(void) { clear_cb(); Event_Update(); }
 void TestPSYoshi(void) { ft[0].kind = FTKIND_YOSHI; }
+void TestPSLightShield(int hundredths) { ft[0].shield.lightshield_amt = hundredths / 100.f; }
 void TestPSAnimation(int frame_tenths, int rate_tenths, int end_tenths) {
     ft[0].state.frame = frame_tenths / 10.f;
     ft[0].state.rate = rate_tenths / 10.f;
@@ -685,6 +700,8 @@ int TestPSInfo(unsigned field) {
     case 15: return (unsigned)&Options_Main;
     case 16: return (unsigned)&help_menu;
     case 17: return (unsigned)&ft[0];
+    case 18: return (unsigned)common_data;
+    case 19: return second[0];
     }
     return 0;
 }
