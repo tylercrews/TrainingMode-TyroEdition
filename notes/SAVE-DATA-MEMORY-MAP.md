@@ -1,6 +1,6 @@
 # Save data memory map
 
-What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T11 (core settings format 3, `TYEX` extension version 27).
+What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T11 (core settings format 3, `TYEX` extension version 28).
 
 Everything here is inside Melee's existing main save entry, so it uses the game's own save, checksum and encryption. Tyro never adds a new file or grows the save. Offsets are from the start of the game-data object (`stc_memcard`), not raw GCI offsets.
 
@@ -10,14 +10,15 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | --- | --- | --- | --- | --- |
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
-| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..19 | `0x1A70..0x1ABF` | 80 bytes | 7 scores | **13 slots (52 bytes)** no event writes ([free score slots](#free-score-slots)) |
+| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..18 | `0x1A70..0x1ABB` | 76 bytes | 7 scores | **12 slots (48 bytes)** no event writes ([free score slots](#free-score-slots)) |
+| [Global flags word](#global-flags-word-0x1abc0x1abf), slot 19 | `0x1ABC..0x1ABF` | 4 bytes | 1 of 32 bits | **31 bits**, for global On/Off settings |
 | [Event name colors](#event-name-colors-0x1ac00x1adf), slots 20..27 | `0x1AC0..0x1ADF` | 32 bytes | 39 of 64 colors | **25 colors**, one for each event added later |
 | [`TYEX` extension record](#tyex-extension-record-0x1ae00x1b3b) | `0x1AE0..0x1B3B` | 92 bytes | 92 bytes | none |
 | Native completion word | `0x1B3C..0x1B3F` | 4 bytes | native | not ours |
 
-**Bottom line:** the `TYEX` record is full, and 13 score slots (52 bytes) are free but not yet claimed. Version 27 (T11) took 8 of the 21 the audit freed, slots 20..27 (`0x1AC0..0x1ADF`), for the event name colors: enough for 64 events, so every event added later already has its color. T11's [score audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) found that only 7 of the 29 score slots are ever written: Eggs-ercise's, Slalom's, Shined Blind's, Under Fire's, Combo Training's, SDI Training's and Ledgetech Training's. `Events_ScoreIndex` gives the other 22 events no slot since T11, so the game reads 0 for them and never writes them. Version 26 (T11) took one of those 22, slot 50 (`0x1B38..0x1B3B`, Ledgechase's, which no build ever wrote), as word 88, for Grabs-ercise's CPU Percent Min and Max. That freed CPU Percent's old bits 0-3 in word 80. Passing Practice Co-op (T11) took word 88's bits 18-27, and Powershield Training (T11) its bits 28-31 (Laser Pattern and Laser Height's top bit) and word 80's bits 0-2 (Falco Position). Grab Punish Practice's Mash Out Release (T11) took word 84's bit 31 and word 80's bit 31, and the global hitbox trails' Translucent (T11) word 80's bit 3, the last free bit. The core record is full too, so the next setting needs a free score slot.
+**Bottom line:** the `TYEX` record is full, and 12 score slots (48 bytes) are free but not yet claimed. Version 27 (T11) took 8 of the 21 the audit freed, slots 20..27 (`0x1AC0..0x1ADF`), for the event name colors: enough for 64 events, so every event added later already has its color. Version 28 (T11) took slot 19 (`0x1ABC..0x1ABF`) as a word of global flags, for Threat Range Lines, which leaves it 31 free bits. T11's [score audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) found that only 7 of the 29 score slots are ever written: Eggs-ercise's, Slalom's, Shined Blind's, Under Fire's, Combo Training's, SDI Training's and Ledgetech Training's. `Events_ScoreIndex` gives the other 22 events no slot since T11, so the game reads 0 for them and never writes them. Version 26 (T11) took one of those 22, slot 50 (`0x1B38..0x1B3B`, Ledgechase's, which no build ever wrote), as word 88, for Grabs-ercise's CPU Percent Min and Max. That freed CPU Percent's old bits 0-3 in word 80. Passing Practice Co-op (T11) took word 88's bits 18-27, and Powershield Training (T11) its bits 28-31 (Laser Pattern and Laser Height's top bit) and word 80's bits 0-2 (Falco Position). Grab Punish Practice's Mash Out Release (T11) took word 84's bit 31 and word 80's bit 31, and the global hitbox trails' Translucent (T11) word 80's bit 3, the last free bit. The core record is full too, so the next setting needs a free score slot, or a free bit of the global flags word if it's a global On/Off.
 
-The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score slots 28..50: 28..49 were never used, and Ledgechase never wrote slot 50. The event name colors fill the 32 bytes just below it, slots 20..27, which no event ever wrote either. See the [score storage audit](SCORE-STORAGE-AUDIT.md) for how that space was proven safe. In particular, "Reset records" keeps all these bytes on Tyro saves.
+The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score slots 28..50: 28..49 were never used, and Ledgechase never wrote slot 50. The event name colors fill the 32 bytes just below it, slots 20..27, and the global flags word the 4 below those, slot 19, which no event ever wrote either. See the [score storage audit](SCORE-STORAGE-AUDIT.md) for how that space was proven safe. In particular, "Reset records" keeps all these bytes on Tyro saves.
 
 ### Growth of the `TYEX` record
 
@@ -40,6 +41,7 @@ The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score 
 | 25 | T10 | 88 bytes | Target Practice's line colors, in word 84, the last 4 bytes before slot 50. Migrating version 24 keeps FH Multi Lasers' bits; only versions 23 and older have the retired bits cleared |
 | 26 | T11 | 92 bytes | Grabs-ercise's CPU Percent Min and Max, in word 88: score slot 50, which Ledgechase held but never wrote. Every migration to 26 zeroes word 88, turns the old CPU Percent (word 80 bits 0-3, in versions 23 to 25) into the range, and zeroes those 4 bits |
 | 27 | T11 | 92 bytes, and the 32 below it | The [event name colors](#event-name-colors-0x1ac00x1adf), in score slots 20..27, just below the record. Every migration to 27, and every new record, zeroes them. A version 26 record keeps every byte: only its version changes |
+| 28 | T11 | 92 bytes, and the 36 below it | The [global flags word](#global-flags-word-0x1abc0x1abf), score slot 19, just below the event name colors, for Threat Range Lines. Every migration to 28, and every new record, zeroes it. A version 27 record keeps every byte and its colors: only its version changes. A version 26 record claims both the colors and the word |
 
 ## Core settings record (`0x1F24..0x1F4F`)
 
@@ -86,7 +88,7 @@ Each high score is a 4-byte slot at `0x1A70 + slot × 4`. Score slots don't foll
 
 `0x1A68..0x1A6F` is the game's 64-bit event-played field: the game sets bit N when the event at index N on its page finishes a run, record or not, and the Event Select Screen shows a high score only when its bit is set (a dash otherwise). The four categorized pages share each index's bit. All Events (Alphabetized) uses its events' own pages' bits (T10), so it shows a score exactly when that page does.
 
-Slots 0..27 were the original 28 events' (each event's slot is in the table). Since T11 slots 20..27 are the [event name colors](#event-name-colors-0x1ac00x1adf), and only the seven events that save a high score have a slot (`Events_ScoreIndex` in [src/events.c](../src/events.c)); the "Written by" column says what writes it. Every other event reads 0 through the native getter and writes nothing through the setter, which is what it always read, since nothing ever wrote its slot.
+Slots 0..27 were the original 28 events' (each event's slot is in the table). Since T11 slot 19 is the [global flags word](#global-flags-word-0x1abc0x1abf) and slots 20..27 the [event name colors](#event-name-colors-0x1ac00x1adf), and only the seven events that save a high score have a slot (`Events_ScoreIndex` in [src/events.c](../src/events.c)); the "Written by" column says what writes it. Every other event reads 0 through the native getter and writes nothing through the setter, which is what it always read, since nothing ever wrote its slot.
 
 | Slot | Offset | Event | Written by |
 | --- | --- | --- | --- |
@@ -109,7 +111,7 @@ Slots 0..27 were the original 28 events' (each event's slot is in the table). Si
 | 16 | `0x1AB0` | Amsah-Tech Training | **Free** since T11 |
 | 17 | `0x1AB4` | Shield Drop Training | **Free** since T11 |
 | 18 | `0x1AB8` | Waveshine SDI | **Free** since T11 |
-| 19 | `0x1ABC` | Slide-Off Training | **Free** since T11 |
+| 19 | `0x1ABC` | Slide-Off Training | The [global flags word](#global-flags-word-0x1abc0x1abf) since version 28 (T11). Nothing wrote it before |
 | 20..27 | `0x1AC0..0x1ADF` | Grab Mash Training, Ledgetech Marth Counter (which shows a KO count, but never sets up the exit function that saves it), Edgeguard Training, Side-B Sweetspot, Laser Land Training, Escape Sheik Techchase, Escape DThrow Knee, Float Cancel Training | The [event name colors](#event-name-colors-0x1ac00x1adf) since version 27 (T11). Nothing wrote them before |
 | 28..50 | `0x1AE0..0x1B3B` | `TYEX` record (next section). Slot 50 was Ledgechase Training's until T11, which never wrote it; version 26 made it word 88 | — |
 | — | — | No event added after the original 28 but Ledgechase ever had a slot | — |
@@ -118,12 +120,26 @@ Slots 0..27 were the original 28 events' (each event's slot is in the table). Si
 
 ### Free score slots
 
-The 13 slots marked **Free** (52 bytes) belong to no event and no setting yet. They're spread out: 3, 5..9, 11, 12, 14, then 16..19, which are 16 bytes in a row (`0x1AB0..0x1ABF`) ending right where the event name colors start. A setting that claims any of them has to do what version 27 did for slots 20..27:
+The 12 slots marked **Free** (48 bytes) belong to no event and no setting yet. They're spread out: 3, 5..9, 11, 12, 14, then 16..18, which are 12 bytes in a row (`0x1AB0..0x1ABB`) ending right where the global flags word starts. A setting that claims any of them has to do what version 27 did for slots 20..27 and version 28 for slot 19:
 
-1. **Zero them when it claims them.** They're 0 in every Tyro save, as far as the [audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) can tell, but the claiming version's migration zeroes them anyway, the way version 26 zeroed slot 50 and version 27 slots 20..27.
-2. **Survive Reset Records.** `Settings_ResetEventRecords` ([src/settings_game.c](../src/settings_game.c)) clears all of `0x1A68..0x1ABF`, played flags and slots 0..19, so it has to skip a claimed slot. Older builds clear slots 0..27 all the same, so a setting stored there resets to its default (stored as 0) if someone resets records in an older build.
-3. **Stay out of `Events_ScoreIndex`.** A slot an event maps to is written by the native setter. `Settings_EventScoreSlot` only hands out slots below 20.
-4. **Teach the codec where they are.** The `TYEX` codec takes the record's address and reaches the name colors at the 32 bytes before it. Slots 16..19 could extend that the same way; the others would need their own access.
+1. **Zero them when it claims them.** They're 0 in every Tyro save, as far as the [audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) can tell, but the claiming version's migration zeroes them anyway, the way version 26 zeroed slot 50, version 27 slots 20..27 and version 28 slot 19.
+2. **Survive Reset Records.** `Settings_ResetEventRecords` ([src/settings_game.c](../src/settings_game.c)) clears all of `0x1A68..0x1ABB`, played flags and slots 0..18, so it has to skip a claimed slot. Older builds clear slots 0..27 all the same, so a setting stored there resets to its default (stored as 0) if someone resets records in an older build.
+3. **Stay out of `Events_ScoreIndex`.** A slot an event maps to is written by the native setter. `Settings_EventScoreSlot` only hands out slots below 19.
+4. **Teach the codec where they are.** The `TYEX` codec takes the record's address and reaches the name colors at the 32 bytes before it and the global flags at the 4 before those. Slots 16..18 could extend that the same way (the private record in `settings_game.c` keeps that many bytes before it too); the others would need their own access.
+
+## Global flags word (`0x1ABC..0x1ABF`)
+
+Score slot 19, Slide-Off Training's until T11, which never wrote it. A `TYEX` record of version 28 or later (T11) owns it. Code: [src/settings_extension.c](../src/settings_extension.c) (`globals`).
+
+| Byte | Bit | Setting |
+| --- | --- | --- |
+| 0 | 0 | Global: Threat Range Lines (`TM_FLAG_THREAT_LINES`, T11), Off as 0. Each fighter's dash and burst jump distances as lines at its feet ([docs/THREAT-RANGE-LINES.md](../docs/THREAT-RANGE-LINES.md)) |
+| 0 | 1-7 | Free |
+| 1..3 | all | Free |
+
+- **Ownership.** Every migration to version 28, and every new record, zeroes all 4 bytes, so every flag reads Off. Version 28 has every byte version 27 had, and its colors, so migrating 27 changes only the version byte. Until a record migrates, its flags read Off. A record this build can't read keeps the card's word untouched, and the session uses a private one.
+- **A new flag** takes the next free bit and needs no version bump: every record that owns the word has it zeroed. Store it so 0 is its default, give it a `TM_FLAG_*` (append-only) in `TM_EXTENSION_FLAG`, and teach `TMExtension_Read` and `TMExtension_Write` its bit, as Threat Range Lines does.
+- **Reset Records** keeps it, with the colors and the record. An older build's Reset Records clears it, which turns every flag Off, and its Event Select Screen reads slot 19 as Slide-Off Training's score, though that event never saved one.
 
 ## Event name colors (`0x1AC0..0x1ADF`)
 
@@ -143,7 +159,7 @@ Tyro's own versioned record. Code: [src/settings_extension.c](../src/settings_ex
 
 | Bytes | Owner | Contents | Free inside |
 | --- | --- | --- | --- |
-| 0..7 | Header | `TYEX`, version (26), payload size (84), marker `A5 5A` | — |
+| 0..7 | Header | `TYEX`, version (28), payload size (84), marker `A5 5A` | — |
 | 8 | Global OSDs / overlays / gameplay | bits 0-2 A-Smash Release color, bit 3 Randall Overlay, bits 4-6 Act OoAttack color, bit 7 Don't Reset Timers (T8, no version bump: every record zeroed byte 8 and nothing ever set bit 7) | — |
 | 9..11 | Techchase, Under Fire | word 9 bits 0-23, fully used (table below). Bit 15 (byte 10 bit 7) is Player Distance's top bit since T10, and bit 14 CPU Followup Action's low bit | — |
 | 12..15 | Ledgechase, Under Fire, Low Laser, Target Practice, Edgeguard | word 12 (table below) | — |
@@ -441,10 +457,10 @@ These live in RAM only and reset when the game closes:
 - Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
 - Escape Samus Up-B's escape and SDI totals, and Escape ICs Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
 - Up-B Sweetspot's **Start**, **Knockback** and **Knockback Angle** (T11). They'd need 7 bits, more than the record's 3 spare ones (none since T11's Mash Out Release and translucent hitbox trails). Change Stage keeps them with the event's carry store, along with its success rate.
-- All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 52 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32).
+- All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 48 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32 and the global flags word 4).
 
 ## Adding something new
 
-1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. None are left since T11's translucent hitbox trails took word 80's bit 3.
-2. **Whole bytes:** the record fills the 92-byte region (`0x1AE0..0x1B3B`) since version 26, and the static assert in [src/settings_extension.h](../src/settings_extension.h) stops the build if it outgrows it; past `0x1B3B` is the game's own completion word. Versions 25 and 26 show how an append goes: bump `TM_EXTENSION_VERSION` and `TM_EXTENSION_SIZE`, add a `versionN()` check for the previous version (and to every "this version or later" list in `settings_extension.c`), and zero the new bytes in `TMExtension_Prepare` when migrating. Version 26 also moved a setting (CPU Percent) out of its old bits, which its migration converts and then zeroes. Version 27 claimed bytes outside the record without changing its layout: `full()` reads a version 26 record as the current one, and `TMExtension_Prepare` only changes its version byte and zeroes the claimed bytes.
-3. **More bytes:** the 13 [free score slots](#free-score-slots) (52 bytes). Slots 16..19 are 16 bytes in a row just below the event name colors. Claiming one takes the four steps listed there, as version 27 did. Past that, Tyro would need a separate save file, which hasn't been designed.
+1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. None are left in the record since T11's translucent hitbox trails took word 80's bit 3, but a global On/Off setting can take one of the [global flags word's](#global-flags-word-0x1abc0x1abf) 31 free bits, with no version bump.
+2. **Whole bytes:** the record fills the 92-byte region (`0x1AE0..0x1B3B`) since version 26, and the static assert in [src/settings_extension.h](../src/settings_extension.h) stops the build if it outgrows it; past `0x1B3B` is the game's own completion word. Versions 25 and 26 show how an append goes: bump `TM_EXTENSION_VERSION` and `TM_EXTENSION_SIZE`, add a `versionN()` check for the previous version (and to every "this version or later" list in `settings_extension.c`), and zero the new bytes in `TMExtension_Prepare` when migrating. Version 26 also moved a setting (CPU Percent) out of its old bits, which its migration converts and then zeroes. Version 27 claimed bytes outside the record without changing its layout: `full()` reads a version 26 record as the current one, and `TMExtension_Prepare` only changes its version byte and zeroes the claimed bytes. Version 28 did the same for slot 19, so `full()` reads versions 26 and 27 as the current one, and `owns_colors()` says which own the colors.
+3. **More bytes:** the 12 [free score slots](#free-score-slots) (48 bytes). Slots 16..18 are 12 bytes in a row just below the global flags word. Claiming one takes the four steps listed there, as versions 27 and 28 did. Past that, Tyro would need a separate save file, which hasn't been designed.

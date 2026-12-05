@@ -69,6 +69,8 @@
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_ROW 39 /* Editor-only logical rows, beside the opaque ones. */
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_ROW 40
+#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical row. */
+#define TM_GLOBAL_THREAT_LINES_NAME "Threat Range Lines"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -132,11 +134,14 @@ enum TMSettingsFlag {
      * on turns the other pair's rows off (settings_game.c). */
     TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST,
     TM_FLAG_TRAILS_TRANSLUCENT_INSTANT,
+    /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): each
+     * fighter's dash and burst jump distances as colored lines at its feet. */
+    TM_FLAG_THREAT_LINES,
 };
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
-    (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT)
+    (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES)
 /* The four global trail rows' flags, whose values combine both records. */
 #define TM_TRAIL_FLAG(index) ((index) == TM_FLAG_TRAILS_VERY_FAST || (index) == TM_FLAG_TRAILS_INSTANT || \
     (index) == TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST || (index) == TM_FLAG_TRAILS_TRANSLUCENT_INSTANT)

@@ -1,7 +1,12 @@
 #include "events.h"
+#include "threat_lines.h"
 
 /* Global stage overlays, drawn by GX callbacks created at match start: one in
  * the match camera for the stage, one in the HUD camera for the timer.
+ *
+ * Threat Range Lines (threat_lines.h): each fighter's dash and burst jump
+ * distances as colored lines at its feet, drawn from the stage camera's
+ * callback after the stage overlays.
  *
  * Blast Zone Overlay: on every stage, a crisp red line on the blast zones and
  * a red glow fading out past them.
@@ -85,6 +90,7 @@ static const Vec2 randall_path[RANDALL_PATH_POINTS] = {
 };
 static GOBJ *manager;
 static int live;
+static ThreatAnchor threat_anchors[6]; /* By port: each fighter's lines (its main fighter's: not Nana's). */
 
 static int in_tree(JOBJ *joint, JOBJ *target) {
     for (; joint; joint = joint->sibling) {
@@ -391,6 +397,47 @@ static Vec2 timer_position(void) {
     }
     return randall_path[0];
 }
+#define THREAT_LINE_WIDTH 18 /* 3 pixels, in sixths. */
+#define THREAT_TICK 3.f      /* How far each line's ends rise above it. */
+static void ThreatLines_Clear(ThreatAnchor *a) {
+    a->fighter = 0;
+    a->live = false;
+}
+static void ThreatLines_Forget(void) {
+    for (int ply = 0; ply < 6; ++ply) ThreatLines_Clear(&threat_anchors[ply]);
+}
+/* Each port's main fighter's lines, one GX_LINES batch each with no depth
+ * test: the lines from the longest, then each line's two end ticks in the
+ * same order, so a tick shows over every line. */
+static void ThreatLines_Draw(void) {
+    unsigned serial = event_vars->get_restore_serial();
+    float bottom = Stage_GetBlastzoneBottom();
+    for (int ply = 0; ply < 6; ++ply) {
+        ThreatAnchor *a = &threat_anchors[ply];
+        GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0);
+        if (!fighter || !fighter->userdata) {
+            ThreatLines_Clear(a);
+            continue;
+        }
+        if (!ThreatLines_Track(a, fighter, serial, bottom)) continue;
+        const float *ranges = ThreatRanges[((FighterData *)fighter->userdata)->kind];
+        u8 order[THREAT_LINE_COUNT];
+        ThreatLines_Order(((FighterData *)fighter->userdata)->kind, order);
+        begin(THREAT_LINE_COUNT * 6, GX_LINES, THREAT_LINE_WIDTH);
+        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
+            float d = ThreatLines_Size(ranges[order[i]]);
+            GFX_AddVtx(a->x - d, a->y, 0, ThreatColors[order[i]]);
+            GFX_AddVtx(a->x + d, a->y, 0, ThreatColors[order[i]]);
+        }
+        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
+            float d = ThreatLines_Size(ranges[order[i]]);
+            for (int side = -1; side <= 1; side += 2) {
+                GFX_AddVtx(a->x + side * d, a->y, 0, ThreatColors[order[i]]);
+                GFX_AddVtx(a->x + side * d, a->y + THREAT_TICK, 0, ThreatColors[order[i]]);
+            }
+        }
+    }
+}
 static void RandallTimer_GX(GOBJ *gobj, int pass) {
     if (!live || pass != 0 || !Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL_TIMER)) return;
     if (Stage_ExternalToInternal(Stage_GetExternalID()) != GRKIND_STORY) return;
@@ -407,13 +454,19 @@ static void StageOverlay_GX(GOBJ *gobj, int pass) {
     if (!live || pass != 2) return;
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_BLAST_ZONES)) BlastZones_Draw();
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL)) Randall_Draw();
+    /* Off forgets where the lines were, so turning them on in the air places
+     * them where the fighter is. */
+    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES)) ThreatLines_Draw();
+    else ThreatLines_Forget();
 }
 void StageOverlay_SceneChange(void) {
     live = 0;
     manager = 0; /* Native scene cleanup owns the old GOBJs. */
+    ThreatLines_Forget();
 }
 void StageOverlay_MatchStart(void) {
     if (manager) return;
+    ThreatLines_Forget();
     live = 1;
     manager = GObj_Create(0, 7, 0);
     if (!manager) { live = 0; return; }

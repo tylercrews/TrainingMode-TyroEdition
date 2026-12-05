@@ -1,0 +1,100 @@
+# Threat Range Lines
+
+**Threat Range Lines** is a global setting on the Global Overlays & Gameplay page, at the top of the right column under the translucent hitbox trails. It's also in the Training Lab's Global Settings, at the end. It's Off by default and saved, and both places change the same setting.
+
+It draws colored lines at every fighter's feet, out in front of it and behind it, as far as its burst movement goes:
+
+| Line | Color |
+| --- | --- |
+| Dash | Yellow |
+| Short hop out of a dash, drifting back | Blue |
+| Short hop out of a dash, drifting forward | Cyan |
+| Full hop out of a dash, drifting back | Red |
+| Full hop out of a dash, drifting forward | Magenta |
+
+Each line goes from the fighter to where that movement lands, the same distance on both sides. The longest is drawn first, so each shorter line covers the middle of the longer ones and every color shows as its own band, and each line's ends have a short tick that shows over everything. Which band is outside which changes by character: Fox's dash band is inside all four jump bands but the full hop drifting back, and Captain Falcon's is inside all of them.
+
+Every port's fighter gets them (not Nana: the Ice Climbers get Popo's), players and CPUs, in every match, on every stage. Dead fighters, fighters on the revival platform and players who aren't in don't. Zelda's and Sheik's swap when they transform.
+
+## Where they go
+
+- **On the ground** they're at the fighter's feet and move with it.
+- **In the air** they stay at the X where it left the ground, and sit on the floor under the fighter: a platform it's above, or the main floor once it's past one or below one. With no floor under it (off the stage) they stay where they were.
+- **Landing** puts them at the fighter's feet again, on whatever it landed on.
+
+A fighter starting in the air (off the revival platform, after a savestate load, or with the setting just turned on) gets them where it is once there's a floor under it. A savestate load places them again from where the fighter is. The ledge counts as the air: the lines stay where the fighter last stood.
+
+## The distances
+
+Every distance starts from standing still. They're [scripts/threat_ranges.py](../scripts/threat_ranges.py)'s, which walks the game's own movement code frame by frame in single precision, with each character's attributes and animations from the ISO.
+
+- **The dash** is how far the initial dash goes before it would become a run, holding forward: the longest a dash dance's leg can be. A dash's first frame doesn't move (the initial speed comes in after that frame's movement), and holding forward it becomes Run on the frame the Dash script sets command variable 0, so it moves for one frame less than that.
+- **The jumps** come out of a dash, as early as gives the most momentum. Jumping on a later dash frame leaves the ground faster, until the speed stops growing: either it reaches the character's jump speed limit (`jump_h_max_velocity`), or the dash has reached its top speed. Each jump uses the **earliest dash frame that leaves the ground at the fastest speed any dash frame gives**. That's the dash's **second frame** for everyone but Captain Falcon (fourth) and Ganondorf (third). The second frame is the earliest there is: on the first frame, Wait's inputs are read with the jump checked before the dash, so pressing both is a standing jump, not one out of a dash. Jumpsquat then slides with ground friction (doubled above walking speed), and the jump leaves the ground at that speed times the ground-to-air multiplier plus the stick's push, held to the limit.
+- **The drift** starts on the second frame in the air, the first frame the stick moves anything (the first airborne frame skips its physics). The stick is held forward through jumpsquat and the takeoff, then forward or back. No fast fall and no Peach float.
+- **Landing** is the frame the bottom of the fighter's collision box (ECB) reaches the floor. For the first 9 frames in the air the box's bottom is held at the feet. After that it's the lowest of the six ECB bones in that frame's pose, which in a jump is above the feet, so a hop lands a frame or two later than its feet alone would.
+- **Behind** is the mirror of in front: a dash or jump the other way covers the same ground. A jump drifting back can land behind where it started (Peach, Jigglypuff, Zelda, and many full hops). Its line is that distance's size, which is where the mirrored jump, out of a dash backward and drifting forward, lands in front.
+
+Everything is in Melee units, measured to the landing point. Negative numbers land behind where the fighter stood:
+
+| Character | Dash | Jump on dash frame | SH back | SH forward | FH back | FH forward |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mario | 13.5 (10 frames) | 2 | 30.5 | 45.9 | 22.3 | 63.5 |
+| Fox | 21.8 (11 frames) | 2 | 23.7 | 37.6 | 16.2 | 53.4 |
+| Captain Falcon | 32.1 (15 frames) | 4 | 49.5 | 74.3 | 43.6 | 96.4 |
+| Donkey Kong | 22.4 (15 frames) | 2 | 37.5 | 48.1 | 33.8 | 71.1 |
+| Kirby | 15.4 (12 frames) | 2 | 13.5 | 43.6 | 3.4 | 53.7 |
+| Bowser | 16.2 (13 frames) | 2 | 13.7 | 29.1 | -0.5 | 45.1 |
+| Link | 14.3 (12 frames) | 2 | 13.0 | 42.1 | -4.5 | 59.2 |
+| Sheik | 10.8 (7 frames) | 2 | 14.4 | 40.1 | 4.0 | 49.7 |
+| Ness | 16.8 (13 frames) | 2 | 13.8 | 39.0 | -8.3 | 61.3 |
+| Peach | 18.2 (15 frames) | 2 | -9.6 | 50.8 | -28.3 | 69.5 |
+| Ice Climbers (Popo) | 16.8 (13 frames) | 2 | 25.3 | 35.0 | 10.4 | 53.9 |
+| Pikachu | 21.6 (13 frames) | 2 | 37.6 | 61.4 | 32.4 | 80.5 |
+| Samus | 11.3 (8 frames) | 2 | 27.6 | 63.3 | 16.6 | 75.8 |
+| Yoshi | 19.0 (13 frames) | 2 | 27.4 | 58.0 | 14.1 | 77.2 |
+| Jigglypuff | 12.5 (12 frames) | 2 | -27.7 | 50.2 | -52.0 | 74.5 |
+| Mewtwo | 23.8 (18 frames) | 2 | 24.7 | 50.4 | 0.3 | 80.4 |
+| Luigi | 12.1 (10 frames) | 2 | 0.4 | 35.6 | -22.1 | 57.3 |
+| Marth | 24.6 (15 frames) | 2 | 15.2 | 48.5 | -3.4 | 68.0 |
+| Zelda | 15.4 (15 frames) | 2 | -8.3 | 48.4 | -22.6 | 63.6 |
+| Young Link | 17.8 (12 frames) | 2 | 14.2 | 41.5 | -5.0 | 61.7 |
+| Dr. Mario | 13.5 (10 frames) | 2 | 31.1 | 45.9 | 23.7 | 64.1 |
+| Falco | 15.8 (11 frames) | 2 | 28.6 | 44.9 | 10.2 | 69.5 |
+| Pichu | 20.6 (13 frames) | 2 | 36.0 | 58.4 | 30.2 | 78.6 |
+| Mr. Game & Watch | 10.5 (8 frames) | 2 | 28.1 | 43.9 | 16.6 | 64.9 |
+| Ganondorf | 18.9 (15 frames) | 3 | 18.3 | 41.1 | 10.6 | 48.1 |
+| Roy | 22.3 (15 frames) | 2 | 19.8 | 39.4 | 6.6 | 58.2 |
+
+The table in [src/threat_lines.h](../src/threat_lines.h) (`ThreatRanges`, by internal kind) is the script's output. Rerun `python -I scripts/threat_ranges.py` (the C table) and `--markdown` (this table) after changing the model.
+
+What isn't modeled: the slide after landing (about 4 more units for Fox), an aerial's pose moving the ECB and the landing by a frame (about 1 unit), Peach's float, and any jump from a run or with other momentum. A dash backward from standing takes a turn frame first, which changes when, not how far.
+
+## Drawing
+
+`StageOverlay_GX` (the stage camera's GX link 5 callback, render pass 2) draws them after Blast Zone Overlay and Randall Overlay, from [src/threat_lines.h](../src/threat_lines.h):
+
+- **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test: the five lines from the longest, then each line's two ticks (3 units up from its ends) in the same order. The colors are the OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at alpha 230.
+- **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`). In the air it casts a ray from 1 unit above the fighter's feet straight down to the bottom blast zone with `GrColl_RaycastGround` (0x8004F008, the decomp's `mpCheckFloor`), which keeps the floor crossed nearest the ray's start, platforms and moving floors included. It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
+- **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, the setting turned Off and a scene change all forget where the lines were.
+
+## Saved setting
+
+`TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 41 (`TM_GLOBAL_THREAT_LINES_ROW`). It's bit 0 of the **global flags word**, score slot 19 (`0x1ABC`), which `TYEX` version 28 claims the way version 27 claimed the event name colors: every migration to 28 and every new record zeroes it, and only a version 28 record owns it, so older records read Off. The other 31 bits are free. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf).
+
+## Tests
+
+`tests/test_threat_lines.py` builds `tests/threat_lines_probe.c`, which includes the production `src/stage_overlay_game.c`, and runs it in Unicorn with the fighters, floors, settings and restore serial as fixtures, recording the GX FIFO:
+
+- the lines at a grounded fighter's feet, longest first with their ticks, for all 27 kinds, in the palette's colors, 3 pixels wide with no depth test, and a negative distance drawn by its size;
+- in the air, the takeoff X kept and the floor under the fighter followed over Battlefield-like floors (each platform, the main floor under and past them, nothing off the stage), with the ray straight down from 1 unit above its feet to the live bottom blast zone, and landing on a platform;
+- starting in the air with and without a floor, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the setting off and on in the air, and a scene change.
+
+With `melee.iso` it checks the header's table, and this page's, against the script, each jump's dash frame (the earliest with the fastest takeoff, Captain Falcon's 4, Ganondorf's 3 and everyone else's 2), and Fox's dash (21.76 in 11 frames) and takeoff by hand. `tests/test_settings_extension.py` and `tests/test_score_storage.py` cover the save, and `tests/test_settings.py` the editor row.
+
+## Checking in Dolphin
+
+- That Fox's lines match a real dash (the yellow end) and a short hop out of a dash's second frame drifting forward (the cyan end), and the same for a character whose jumps come later (Captain Falcon, dash frame 4).
+- That the lines stay put through a jump, move up onto a platform you're above and back down past it, and come with you when you land.
+- Peach's or Jigglypuff's drift back lines (those land behind).
+- The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
+- That turning it on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that it's saved.

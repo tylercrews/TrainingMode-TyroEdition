@@ -985,6 +985,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_INVINCIBILITY_ENDING (TM_SETTINGS_OSDS + 12)
 #define LABOSD_TRAILS_TRANSLUCENT_VERY_FAST (TM_SETTINGS_OSDS + 13)
 #define LABOSD_TRAILS_TRANSLUCENT_INSTANT (TM_SETTINGS_OSDS + 14)
+#define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 15)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1204,6 +1205,14 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_NAME,
         .desc = {"Instant hitboxes, translucent, in every match.", "Very Fast takes precedence when both are On.", "Turns the opaque trails Off."},
         .OnChange = Lab_ChangeGlobalTranslucentInstant,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_THREAT_LINES_NAME,
+        .desc = {"How far each fighter dashes (yellow) and jumps out of a dash.",
+                 "Short hop blue/cyan, full hop red/magenta: drift back/forward.",
+                 "In the air the lines stay where you jumped until you land."},
+        .OnChange = Lab_ChangeGlobalCue,
     },
 };
 

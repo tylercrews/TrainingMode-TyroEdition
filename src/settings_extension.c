@@ -563,11 +563,15 @@ static int version23(const uint8_t *r) { return format(r,23,76); }
 static int version24(const uint8_t *r) { return format(r,24,76); }
 static int version25(const uint8_t *r) { return format(r,25,80); }
 static int version26(const uint8_t *r) { return format(r,26,TM_EXTENSION_SIZE-8); }
+static int version27(const uint8_t *r) { return format(r,27,TM_EXTENSION_SIZE-8); }
 /* Version 27 has version 26's bytes, and only adds the event name colors below
- * the record (TM_EVENT_COLOR_OFFSET), so a version 26 record reads as the
- * current one but for those. */
-static int full(const uint8_t *r) { return supported(r) || version26(r); }
-typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==27 && TM_EXTENSION_SIZE==92) ? 1 : -1];
+ * the record (TM_EVENT_COLOR_OFFSET), and version 28 version 27's, and only
+ * adds the global flags word below those (TM_GLOBALS_OFFSET), so a version 26
+ * or 27 record reads as the current one but for what's below it. */
+static int full(const uint8_t *r) { return supported(r) || version27(r) || version26(r); }
+/* Records that own the event name colors. */
+static int owns_colors(const uint8_t *r) { return supported(r) || version27(r); }
+typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==28 && TM_EXTENSION_SIZE==92) ? 1 : -1];
 /* The event name colors are the 32 bytes before the record. */
 static uint8_t *event_colors(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE; }
 static unsigned event_color(const uint8_t *r,unsigned slot) {
@@ -578,6 +582,11 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
     uint8_t *byte=&event_colors(r)[slot/2];
     *byte=(*byte&~(15u<<shift))|(value<<shift);
 }
+/* The global flags word is the 4 bytes before the colors (TM_GLOBALS_OFFSET).
+ * Threat Range Lines (T11) is its byte 0 bit 0, Off as 0. The other 31 bits
+ * are free. */
+static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
+#define THREAT_LINES_BIT 0x01u
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
@@ -836,6 +845,7 @@ static void init_escape_preferences(uint8_t *r) {
 void TMExtension_Init(uint8_t *r) {
     memset(r,0,TM_EXTENSION_SIZE);
     memset(event_colors(r),0,TM_EVENT_COLOR_SIZE); /* Every name Default. */
+    memset(globals(r),0,TM_GLOBALS_SIZE); /* Every global flag Off. */
     init_shield_preferences(r);
     r[0]='T'; r[1]='Y'; r[2]='E'; r[3]='X';
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
@@ -856,10 +866,12 @@ void TMExtension_Init(uint8_t *r) {
 int TMExtension_Prepare(uint8_t *r) {
     if(!signature(r)) return TM_EXTENSION_ABSENT;
     /* Version 27 keeps every byte of version 26's and claims the event name
-     * colors below the record (zeroed below, with every older migration's).
-     * Nothing else changes, so none of the older migrations below run. */
-    int claimed=version26(r);
-    if(claimed) r[4]=TM_EXTENSION_VERSION;
+     * colors below the record, and version 28 every byte of 27's and claims the
+     * global flags word below those (each zeroed below, with every older
+     * migration's). Nothing else changes, so none of the older migrations
+     * below run. */
+    int claimed=version26(r), claimed_globals=claimed||version27(r);
+    if(claimed_globals) r[4]=TM_EXTENSION_VERSION;
     int v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r), migrated=legacy(r),
         keep_shield=version11(r)||version12(r)||version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, keep_randall=version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25;
     if(migrated) {
@@ -963,6 +975,9 @@ int TMExtension_Prepare(uint8_t *r) {
      * all the same: every name starts Default. Every value is a choice, so
      * they never need repairing. */
     if(migrated || claimed) memset(event_colors(r),0,TM_EVENT_COLOR_SIZE);
+    /* Version 28 claims score slot 19 from every older record the same way:
+     * every global flag starts Off. */
+    if(migrated || claimed_globals) memset(globals(r),0,TM_GLOBALS_SIZE);
     int changed=0;
     for(unsigned slot=0;slot<TM_OSD_CATEGORIES;++slot)
         if(color_extra(r,slot)>=COLOR_EXTRA_COUNT) { set_color_extra(r,slot,0); changed=1; }
@@ -991,14 +1006,17 @@ int TMExtension_Prepare(uint8_t *r) {
             if(value>=p->count) { set_preference(r,field,i,p->initial); changed=1; }
         }
     }
-    return migrated||claimed?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
+    return migrated||claimed_globals?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
 }
 uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     int v2=version2(r), older=v2||version3(r), v4=version4(r), v5=version5(r), v6=version6(r), v7=version7(r), v8=version8(r), v9=version9(r), v10=version10(r), v11=version11(r), v12=version12(r), v13=version13(r), v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r),
         current=full(r)||older||v4||v5||v6||v7||v8||v9||v10||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, old=legacy(r);
-    /* Only a version 27 record owns the event name colors. */
+    /* Only a version 27 or later record owns the event name colors, and only a
+     * version 28 one the global flags. */
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
-        return supported(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
+        return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
+    if(field==TM_SETTING_FLAG && index==TM_FLAG_THREAT_LINES)
+        return supported(r)?!!(globals((uint8_t *)r)[0]&THREAT_LINES_BIT):0;
     if(field==TM_SETTING_OSD_COLOR_EXTRA) {
         unsigned value=(full(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_CATEGORIES?color_extra(r,index):0;
         return value<COLOR_EXTRA_COUNT?value:0;
@@ -1158,17 +1176,19 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int console=field==TM_SETTING_FLAG && index==TM_FLAG_DEBUG_CONSOLE_OFF;
     int randall_timer=field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL_TIMER;
     int translucent=field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT;
+    int threat=field==TM_SETTING_FLAG && index==TM_FLAG_THREAT_LINES;
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
-    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
-    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r)) TMExtension_Prepare(r);
+    uint8_t globals_before=threat?globals(r)[0]:0;
+    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
     if(color) r[8]=(r[8]&~7u)|value;
     else if(attack) r[8]=(r[8]&~ACT_OO_ATTACK_BITS)|(value<<ACT_OO_ATTACK_SHIFT);
@@ -1179,12 +1199,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(console) r[CONSOLE_OFF_BYTE]=(r[CONSOLE_OFF_BYTE]&~CONSOLE_OFF_BIT)|(value?CONSOLE_OFF_BIT:0);
     else if(randall_timer) r[RANDALL_TIMER_BYTE]=(r[RANDALL_TIMER_BYTE]&~RANDALL_TIMER_BIT)|(value?RANDALL_TIMER_BIT:0);
     else if(translucent) r[TRAILS_TRANSLUCENT_BYTE]=(r[TRAILS_TRANSLUCENT_BYTE]&~TRAILS_TRANSLUCENT_BIT)|(value?TRAILS_TRANSLUCENT_BIT:0);
+    else if(threat) globals(r)[0]=(globals(r)[0]&~THREAT_LINES_BIT)|(value?THREAT_LINES_BIT:0);
     else if(extra) set_color_extra(r,index,value);
     else if(grid) set_grid_cell(r,index,value);
     else if(costume) r[COSTUME_OFFSET+index]=(r[COSTUME_OFFSET+index]&~COSTUME_MASK)|value;
     else if(name) set_event_color(r,index,value);
     else set_preference(r,field,index,value);
     if(name && event_colors(r)[index/2]!=name_before) return 1;
+    if(threat && globals(r)[0]!=globals_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;
 }

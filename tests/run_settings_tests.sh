@@ -63,6 +63,7 @@ python tests/test_under_fire.py -v
 python tests/test_stadium.py -v
 python tests/test_fountain.py -v
 python tests/test_randall_timer.py -v
+python tests/test_threat_lines.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v
