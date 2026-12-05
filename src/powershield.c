@@ -350,7 +350,10 @@ static EventOption Options_Main[] = {
         .OnChange = ChangeAllowNana,
     },
     {.kind = OPTKIND_TOGGLE, .name = "Event OSDs", .val = 1, .OnChange = ChangePreference,
-     .desc = {"Show Act out of Laser and Powershield side by side.", "Defaults On. This setting is saved."}},
+     .desc = {"Show Act out of Laser and Powershield side by side.",
+              "Powershield (s): the number in parentheses counts",
+              "from when regular shieldstun would have ended.",
+              "Defaults On. This setting is saved."}},
     {.kind = OPTKIND_TOGGLE, .name = "Suppress Global OSDs", .OnChange = ChangePreference,
      .desc = {"Hide global OSDs during this event only.", "Keeps the event's two OSDs independent.", "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_TOGGLE, .name = "Laser Recovery Cue", .val = 1, .OnChange = ChangeOverlay,
@@ -436,6 +439,7 @@ typedef struct PowershieldData {
     int spawn, kind, armed, ready, opportunities, opportunity_tick, input_tick, input_state, in_iasa;
     int tick, seen_tick, cue_green, cue_color;
     int act_frame, act_kind, act_fail, ps_valid, ps_kind, ps_frame, ps_reason;
+    int normal; /* A powershield's NormalShieldDelay, or -1. */
     Text *text[2];
 } PowershieldData;
 typedef char powershield_data_fits[(sizeof(PowershieldData) <= EVENT_DATASIZE) ? 1 : -1];
@@ -479,10 +483,37 @@ static void ClearTiming(void) {
     data->armed = data->ready = data->opportunities = data->in_iasa = 0;
     data->seen_tick = data->cue_green = data->cue_color = data->ps_valid = 0;
     data->opportunity_tick = data->input_tick = -1;
-    data->act_frame = -1; data->act_fail = ACT_OK;
+    data->act_frame = data->normal = -1; data->act_fail = ACT_OK;
     ApplyCue();
 }
-static void LaserContact(FighterData *ft, int kind, int frame, int reason) {
+/* Every character's shieldstun animation (GuardDamage, which GuardSetOff
+ * plays) is 20 frames long. Yoshi's egg shield has none. */
+#define GUARD_DAMAGE_END 20.f
+/* How many frames after a powershield's contact a regular shield hit by the
+ * same shot would have first let you act, past a reflection's 1f: Act out of
+ * Laser's (#f) is the act frame less this. The regular hit freezes you for its
+ * hitlag (the game's own Fighter_CalcHitlagFrames). The frame the hitlag runs
+ * out unfreezes you before that frame's animation, which plays GuardSetOff at
+ * ftCo_80092F2C's rate, (0.1 + end) / stun, and the frame it reaches the end
+ * goes back to Guard, ready for that frame's input. So its 1f is hitlag +
+ * frames - 1 frames after the hit, while a reflection, with neither, has 1f
+ * the frame after it. */
+static int NormalShieldDelay(FighterData *ft, int damage) {
+    ftCommonData *common = *stc_ftcommon;
+    int hitlag = Fighter_CalcHitlagFrames(damage, ASID_GUARD, 1);
+    if (hitlag > common->hitlag_max) hitlag = common->hitlag_max;
+    /* Without an animation, Yoshi's GuardDamage ends on its first frame. */
+    int frames = 1;
+    if (ft->kind != FTKIND_YOSHI) {
+        float light = ft->shield.lightshield_amt;
+        float stun = common->x28c * (damage * (1 - (light * (common->x2e8 - common->x2e4) +
+            common->x2e4))) + common->x290;
+        float rate = (0.1f + GUARD_DAMAGE_END) / stun, frame = rate;
+        while (frame < GUARD_DAMAGE_END && frames < 255) { frame += rate; ++frames; }
+    }
+    return hitlag + frames - 2;
+}
+static void LaserContact(FighterData *ft, int kind, int frame, int reason, int damage) {
     if (ft->ply != 0 || ft->flags.ms) return;
     PowershieldData *data = Data();
     data->fighter = ft; data->spawn = ft->spawn_num;
@@ -490,6 +521,7 @@ static void LaserContact(FighterData *ft, int kind, int frame, int reason) {
     data->opportunity_tick = data->input_tick = -1;
     data->act_frame = -1; data->act_kind = kind; data->act_fail = ACT_OK;
     data->ps_valid = 1; data->ps_kind = kind; data->ps_frame = frame; data->ps_reason = reason;
+    data->normal = kind == TM_LASER_POWERSHIELD && damage > 0 ? NormalShieldDelay(ft, damage) : -1;
     data->cue_green = data->cue_color = 0;
     ApplyCue();
 }
@@ -667,10 +699,17 @@ void Event_Update(void) {
     GXColor fail = {255,162,186,255}; /* Jump Out Of Shine's FAIL color. */
     for (int i = 0; i < 2; ++i) if (data->text[i]) data->text[i]->hidden = paused || !Options_Main[OPT_OSDS].val;
     if (data->text[0]) {
+        /* After a powershield, (#f) counts the same action from when a regular
+         * shield hit by that shot would have let you act ("(s)"), since you
+         * can't count on getting the powershield. */
+        int normal = data->act_frame >= 0 && !data->act_fail &&
+            data->act_kind == TM_LASER_POWERSHIELD && data->normal >= 0;
         if (data->act_frame < 0) Text_SetText(data->text[0], 1, "-");
         else if (data->act_fail) Text_SetText(data->text[0], 1, "%s", fails[data->act_fail]);
+        else if (normal) Text_SetText(data->text[0], 1, "%df (%df)", data->act_frame, data->act_frame - data->normal);
         else Text_SetText(data->text[0], 1, "%df", data->act_frame);
-        Text_SetText(data->text[0], 2, "%s", data->ps_valid ? sources[data->act_kind] : "-");
+        Text_SetText(data->text[0], 2, "%s", !data->ps_valid ? "-" : normal ? "Powershield (s)" :
+            sources[data->act_kind]);
         Text_SetColor(data->text[0], 1, data->act_frame < 0 ? &white : data->act_fail ? &fail : data->act_frame == 1 ? &cyan :
             data->act_frame == 2 ? &green : data->act_frame == 3 ? &yellow : &red);
     }

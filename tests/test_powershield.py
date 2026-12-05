@@ -1,4 +1,5 @@
 """Production event plus real native laser/reflection paths and shared DAT."""
+import importlib.util
 from pathlib import Path
 import struct
 import subprocess
@@ -6,9 +7,23 @@ import unittest
 import test_settings as fixtures  # Puts build/test-deps on sys.path first.
 from unicorn import UC_HOOK_CODE
 from test_score_storage import NativeMachine
+from test_techchase import plco_common
 
 ROOT = Path(__file__).resolve().parents[1]
 YELLOW, GREEN = 0xFFF000DC, 0x50FF5ADC
+_spec = importlib.util.spec_from_file_location('airdodge_ledge_lines', ROOT / 'scripts/airdodge_ledge_lines.py')
+iso_data = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(iso_data)
+
+
+def regular_shield_frame(damage):
+    """Act out of Laser's (s) number for acting on a hard powershield's 1f, from
+    the community's formulas: hitlag floor(d / 3 + 3), at most 20, and hard
+    shieldstun floor((0.45d + 2) * 200 / 201). A regular shield hit's 1f is
+    hitlag + shieldstun frames after the hit, and a powershield's the frame after it."""
+    hitlag = min(damage // 3 + 3, 20)
+    stun = int((0.45 * damage + 2) * 200 / 201)
+    return 1 - (hitlag + stun - 1)
 
 
 def build():
@@ -77,8 +92,8 @@ class EventTests(unittest.TestCase):
         self.m.call('TestPSSample',tick,state,stun,frozen)
         self.m.call('TestPSTiming',4,0)
     def phase(self, phase, next=0): self.m.call('TestPSTiming',phase,next)
-    def contact(self, kind=0, frame=0, reason=4, slot=0):
-        self.m.call('TestPSContact',kind,frame,reason,slot)
+    def contact(self, kind=0, frame=0, reason=4, slot=0, damage=0):
+        self.m.call('TestPSContact',kind,frame,reason,slot,damage)
     def label(self, which, row):
         return bytes(self.m.call('TestPSLabel',which,row,i) for i in range(80)).split(b'\0',1)[0].decode()
 
@@ -234,6 +249,75 @@ class EventTests(unittest.TestCase):
                 self.phase(2,20)
                 self.assertEqual(self.info(0),frame)
                 self.assertEqual(self.info(7)&0xFFFFFFFF,color)
+
+    def powershield_act(self, damage, frame=1, light=100):
+        """Powershield a shot of this damage and act on this frame: (act frame, (s) number)."""
+        self.m.call('TestPSRestore'); self.m.call('TestPSLightShield', light)
+        self.contact(2, 1, 0, damage=damage)
+        for tick in range(1, frame + 1):
+            self.sample(tick, 179); self.phase(0)
+            if tick < frame: self.phase(1)
+        self.phase(2, 24)
+        return self.info(0), self.info(19)
+
+    def test_powershield_act_also_counts_from_regular_shieldstun(self):
+        self.m.cpu.mem_write(self.info(18), plco_common())
+        # Falco's laser (3%): 4 frames of hitlag and 3 of hard shieldstun, so a
+        # powershield's 7f is when a regular shield hit's 1f would be.
+        for frame, regular in ((1, -5), (6, 0), (7, 1), (9, 3)):
+            with self.subTest(frame=frame):
+                self.assertEqual(self.powershield_act(3, frame), (frame, regular))
+                self.assertEqual(self.label(0, 1), '%df (%df)')
+                self.assertEqual(self.label(0, 2), 'Powershield (s)')
+                self.assertEqual(self.info(7) & 0xFFFFFFFF,
+                    (0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF)[frame - 1] if frame < 4 else 0xFF5050FF)
+        # Staled lasers, missiles and the hitlag cap, against the usual formulas.
+        for damage in list(range(1, 31)) + [60]:
+            with self.subTest(damage=damage):
+                self.assertEqual(self.powershield_act(damage), (1, regular_shield_frame(damage)))
+        # A lighter press has more shieldstun: GuardSetOff's 20 frames play at
+        # 20.1 / (1.5d(0.95 - 0.65 light) + 2) a frame.
+        self.assertEqual(self.powershield_act(3, light=50)[1], -6)
+        self.assertEqual(self.powershield_act(3, light=0)[1], -8)
+        # Yoshi's egg shield has no GuardDamage animation, so only hitlag.
+        self.m.call('TestPSYoshi')
+        self.assertEqual(self.powershield_act(3)[1], -2)
+        self.assertEqual(self.powershield_act(3, 4)[1], 1)
+
+    def test_regular_shield_frame_only_follows_a_counted_powershield(self):
+        self.m.cpu.mem_write(self.info(18), plco_common())
+        for kind, damage, source in ((1, 3, 'Shield hit'), (0, 3, 'Laser hit'), (2, 0, 'Powershield')):
+            with self.subTest(kind=kind, damage=damage):
+                self.m.call('TestPSRestore'); self.contact(kind, damage=damage)
+                self.sample(1, 179 if kind else 14); self.phase(0); self.phase(2, 24)
+                self.assertEqual((self.label(0, 1), self.info(19)), ('%df', -1000))
+                self.assertEqual(self.label(0, 2), source)
+        # Rolling out of a powershield still fails without a number.
+        self.m.call('TestPSRestore'); self.contact(2, damage=3)
+        self.sample(1, 179); self.phase(0)
+        self.assertEqual(self.label(0, 2), 'Powershield')
+        self.phase(2, self.m.call('TestPSEscape', 0))
+        self.assertEqual((self.label(0, 1), self.label(0, 2)), ('ROLL', 'Powershield'))
+        # Restoring forgets the powershield's frames.
+        self.m.call('TestPSRestore')
+        self.assertEqual((self.label(0, 1), self.label(0, 2)), ('-', '-'))
+
+    def test_every_shieldstun_animation_is_twenty_frames_but_yoshis(self):
+        # NormalShieldDelay's GUARD_DAMAGE_END: common action 40, GuardDamage.
+        with (ROOT / 'melee.iso').open('rb') as iso:
+            for kind, name, file in iso_data.CHARACTERS:
+                body, roots = iso_data.archive(iso_data.read_file(iso, file + '.dat'))
+                ft = next(at for n, at in roots.items() if n.startswith('ftData'))
+                action = iso_data.u32(body, ft + 0x0C) + 40 * 0x18
+                start, size = iso_data.u32(body, action + 4), iso_data.u32(body, action + 8)
+                with self.subTest(name=name):
+                    if name == 'Yoshi':
+                        self.assertEqual(size, 0)
+                        continue
+                    aj = iso_data.read_file(iso, file + 'AJ.dat')
+                    anim, anim_roots = iso_data.archive(aj[start:start + size])
+                    tree = next(at for n, at in anim_roots.items() if n.endswith('_GuardDamage_figatree'))
+                    self.assertEqual(struct.unpack_from('>f', anim, tree + 8)[0], 20)
 
     def test_rolling_or_spotdodging_out_of_laser_stun_fails_in_shines_fail_color(self):
         for which,label in enumerate(('ROLL','ROLL','DODGE')):
@@ -992,7 +1076,9 @@ class NativePowershieldTests(unittest.TestCase):
         self.m.cpu.mem_write(self.ft+0x2354,struct.pack('>f',1))
         # SDK double pointer to common data, matching the original global.
         self.m.cpu.mem_write(0x804DB6A0-0x514C,struct.pack('>I',0x805E1000))
+        self.m.cpu.mem_write(0x805E1000,plco_common())
         self.m.cpu.mem_write(0x805E1000+0x2A4,struct.pack('>f',1))
+        self.m.cpu.mem_write(self.ft+0x199C,struct.pack('>f',1))  # A hard shield.
         self.results=[]
         self.hook=self.m.cpu.hook_add(UC_HOOK_CODE,self.dependencies)
         self.m.install_hook(0x8007758C,0x806A0000)
@@ -1123,7 +1209,8 @@ class NativePowershieldTests(unittest.TestCase):
             elif address==0x803A6B98:
                 row=subtexts[r(3)];subtexts[r(3)]+=1;cpu.reg_write(fixtures.gpr(3),row)
             elif address==0x803A70A0:
-                fmt=string(r(5));value=string(r(6)) if fmt=='%s' else r(6)
+                fmt=string(r(5))
+                value=string(r(6)) if fmt=='%s' else (r(6),r(7)-(1<<32)*(r(7)>>31)) if fmt.count('%d')==2 else r(6)
                 updates.append((r(3),r(4),fmt,value))
             elif address not in (0x803A74F0,0x803A7548):return
             cpu.reg_write(fixtures.reg.UC_PPC_REG_PC,cpu.reg_read(fixtures.reg.UC_PPC_REG_LR))
@@ -1145,7 +1232,10 @@ class NativePowershieldTests(unittest.TestCase):
             m.call(self.functions[49],self.ft,2,24)
             m.call(self.functions[49],self.ft,1,0)
             m.call(event_functions[1])
-            self.assertIn((texts[0],1,'%df',1),updates)
+            # The real hook's damage (3) and the real hitlag routine: 4 frames
+            # of hitlag and 3 of shieldstun put a regular shield's 1f at 7f.
+            self.assertIn((texts[0],1,'%df (%df)',(1,-5)),updates)
+            self.assertIn((texts[0],2,'%s','Powershield (s)'),updates)
             # Run each other actual hook and displaced instruction, with the
             # original live registers at its injection point.
             for address,allocation,registers,label in [

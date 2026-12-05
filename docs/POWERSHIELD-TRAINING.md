@@ -44,6 +44,36 @@ hold, release and reflection, all walking speeds, walking turns and stops are
 excluded, including Yoshi's egg-shield states.
 
 Frame 1 is cyan, frame 2 green, frame 3 yellow, and frame 4 onward red.
+
+After a powershield it reads **#f (#f)** over **Powershield (s)**. You can act
+the frame after a reflection, but you can't count on getting the powershield, so
+the number in parentheses counts the same action from when a regular shield hit
+by that shot would have let you act: **(1f)** is the regular shield's frame 1,
+and **(0f)** or less acted before it. The Event OSDs row's description says so.
+For Falco's 3% laser on a hard shield, the regular hit has 4 frames of hitlag
+and 3 of shieldstun, so a powershield's **7f** reads **(1f)**.
+
+The regular hit is worked out from the shot that was reflected:
+
+- The reflection hook (`0x8007758C`) passes the hit's integer damage, the value
+  its damage-cap test compared and the one a shield hit would log.
+- Hitlag is the game's own `Fighter_CalcHitlagFrames` (`floor(d / 3 + 3)`, at
+  most PlCo's 20). The frame it runs out unfreezes you before that frame's
+  animation.
+- GuardSetOff plays the 20-frame GuardDamage animation (every character's; the
+  test reads them from the ISO) at `ftCo_80092F2C`'s rate,
+  `(0.1 + 20) / (1.5d(0.95 - 0.65 light) + 2)`, from PlCo and your live
+  light-shield amount (1 for a hard press). The frame it reaches 20 goes back
+  to Guard in time for that frame's input, the regular shield's 1f. For a hard
+  shield that's the usual `floor((0.45d + 2) * 200 / 201)` frames of shieldstun.
+- Yoshi's egg shield has no GuardDamage animation (`PlYs.dat` leaves action 40
+  empty), so it leaves on its first frame: only the hitlag counts.
+
+A regular shield hit's 1f is hitlag + shieldstun frames after the hit, and a
+powershield's the frame after it, so the parentheses are the act frame less
+hitlag + shieldstun - 1. A roll or spotdodge still reads **ROLL** or **DODGE**
+without a number, and a Laser hit or Shield hit has no parentheses.
+
 Hitlag, pause, duplicate callbacks, automatic
 recovery transitions and CPU/subfighter actions do not advance or complete the
 measurement. State-preserving inputs such as shield tilt are not completed
