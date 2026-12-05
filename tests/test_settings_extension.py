@@ -36,8 +36,9 @@ HEADER = b'TYEX\x1C\x54\xA5\x5A'
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 64
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
-# slot 19. Threat Range Lines (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0.
-GLOBALS, THREAT_LINES = 4, 18
+# slot 19. Threat Range Lines (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
+# and its human players' version (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1.
+GLOBALS, THREAT_LINES, THREAT_LINES_YOU = 4, 18, 19
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -3421,7 +3422,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', 11, THREAT_LINES, 1)  # No change, no save.
         m.call('Settings_Set', 11, THREAT_LINES, 2)  # Out of range is ignored.
         self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, THREAT_LINES)), (0, 1))
-        m.cpu.mem_write(flags, b'\xFE\xFF\xFF\xFF')  # The free bits are its own:
+        m.cpu.mem_write(flags, b'\xFE\xFF\xFF\xFF')  # The other bits aren't its own:
         self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES), 0)  # only bit 0 reads,
         m.call('Settings_Set', 11, THREAT_LINES, 1)
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\xFF' * GLOBALS)  # and only bit 0 writes.
@@ -3431,6 +3432,35 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', 16, 41, 1)
         self.assertEqual((m.call('Settings_Get', 16, 41), m.call('Settings_Get', 11, THREAT_LINES)), (1, 1))
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)
+
+    def test_threat_lines_you_takes_the_global_flags_byte_0_bit_1_beside_all(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES_YOU), 0)  # Default Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, THREAT_LINES_YOU, 1)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, THREAT_LINES_YOU)), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x02' + bytes(GLOBALS - 1))
+        self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES), 0)  # Each its own bit.
+        m.call('Settings_Set', 11, THREAT_LINES, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x03' + bytes(GLOBALS - 1))
+        m.call('Settings_Set', 11, THREAT_LINES_YOU, 0)
+        self.assertEqual((m.call('Settings_Get', 11, THREAT_LINES), m.call('Settings_Get', 11, THREAT_LINES_YOU)), (1, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x01' + bytes(GLOBALS - 1))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, THREAT_LINES_YOU, 0)  # No change, no save.
+        m.call('Settings_Set', 11, THREAT_LINES_YOU, 2)  # Out of range is ignored.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, THREAT_LINES_YOU)), (0, 0))
+        m.call('Settings_Set', 16, 42, 1)  # Its logical editor row.
+        self.assertEqual((m.call('Settings_Get', 16, 42), m.call('Settings_Get', 11, THREAT_LINES_YOU)), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # Never the record itself.
+        # A version 27 record doesn't own it: it reads Off until it migrates.
+        old = bytearray(record); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, THREAT_LINES_YOU), 0)
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m
@@ -3667,7 +3697,7 @@ class EventColorTests(unittest.TestCase):
             m.call('Settings_Set', EVENT_COLOR_SLOT, slot, (slot * 5 + 1) % 16)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
         values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)
-                  if (f, i) != (11, THREAT_LINES)}
+                  if (f, i) not in ((11, THREAT_LINES), (11, THREAT_LINES_YOU))}
         current, colors = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()
         old = bytearray(current); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))

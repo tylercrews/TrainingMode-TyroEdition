@@ -1,8 +1,15 @@
 # Threat Range Lines
 
-**Threat Range Lines** is a global setting on the Global Overlays & Gameplay page, at the top of the right column under the translucent hitbox trails. It's also in the Training Lab's Global Settings, at the end. It's Off by default and saved, and both places change the same setting.
+**Threat Range Lines** are two global settings on the Global Overlays & Gameplay page, at the top of the right column under the translucent hitbox trails:
 
-It draws colored lines at every fighter's feet, out in front of it and behind it, as far as its burst movement goes:
+- **Threat Lines (All)** draws them for every fighter, players and CPUs. Seeing both players' ranges is for footsies, but with every fighter's lines on screen it can get crowded.
+- **Threat Lines (You)** draws them only for human players, not CPUs. Seeing only your own range shows how you want to approach.
+
+Both are also in the Training Lab's Global Settings, at the end. They're Off by default and saved, and the Lab and the page change the same settings. With both On, All covers it.
+
+[Two Slippi Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) draw the same lines in vanilla Melee, netplay and replays: one for your character (online, only yours), one for every character.
+
+They draw colored lines at a fighter's feet, out in front of it and behind it, as far as its burst movement goes:
 
 | Line | Color |
 | --- | --- |
@@ -14,7 +21,7 @@ It draws colored lines at every fighter's feet, out in front of it and behind it
 
 Each line goes from the fighter to where that movement lands, the same distance on both sides. The longest is drawn first, so each shorter line covers the middle of the longer ones and every color shows as its own band, and each line's ends have a short tick that shows over everything. Which band is outside which changes by character: Fox's dash band is inside all four jump bands but the full hop drifting back, and Captain Falcon's is inside all of them.
 
-Every port's fighter gets them (not Nana: the Ice Climbers get Popo's), players and CPUs, in every match, on every stage. Dead fighters, fighters on the revival platform and players who aren't in don't. Zelda's and Sheik's swap when they transform.
+With Threat Lines (All), every port's fighter gets them (not Nana: the Ice Climbers get Popo's), players and CPUs; with Threat Lines (You), only the ports a human plays (`Fighter_GetSlotType` 0). Either way, in every match, on every stage. Dead fighters, fighters on the revival platform and players who aren't in don't. Zelda's and Sheik's swap when they transform.
 
 ## Where they go
 
@@ -74,12 +81,13 @@ What isn't modeled: the slide after landing (about 4 more units for Fox), an aer
 `StageOverlay_GX` (the stage camera's GX link 5 callback, render pass 2) draws them after Blast Zone Overlay and Randall Overlay, from [src/threat_lines.h](../src/threat_lines.h):
 
 - **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test: the five lines from the longest, then each line's two ticks (3 units up from its ends) in the same order. The colors are the OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at alpha 230.
+- **`ThreatLines_Emit`** sends a placed fighter's vertices, and `ThreatLines_Draw(all)` asks `Fighter_GetSlotType` for each port with a fighter only without All, forgetting the lines of a port it doesn't draw. The [Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) include the same header, so the table, the placement and the vertices are the same code.
 - **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`). In the air it casts a ray from 1 unit above the fighter's feet straight down to the bottom blast zone with `GrColl_RaycastGround` (0x8004F008, the decomp's `mpCheckFloor`), which keeps the floor crossed nearest the ray's start, platforms and moving floors included. It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
-- **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, the setting turned Off and a scene change all forget where the lines were.
+- **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, both settings Off, a port that isn't drawn (a CPU with only You On) and a scene change all forget where the lines were.
 
 ## Saved setting
 
-`TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 41 (`TM_GLOBAL_THREAT_LINES_ROW`). It's bit 0 of the **global flags word**, score slot 19 (`0x1ABC`), which `TYEX` version 28 claims the way version 27 claimed the event name colors: every migration to 28 and every new record zeroes it, and only a version 28 record owns it, so older records read Off. The other 31 bits are free. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf).
+Threat Lines (All) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 41 (`TM_GLOBAL_THREAT_LINES_ROW`), and Threat Lines (You) `TM_FLAG_THREAT_LINES_YOU` (index 19), logical row 42 (`TM_GLOBAL_THREAT_LINES_YOU_ROW`). They're bits 0 and 1 of the **global flags word**, score slot 19 (`0x1ABC`), which `TYEX` version 28 claims the way version 27 claimed the event name colors: every migration to 28 and every new record zeroes it, and only a version 28 record owns it, so older records read Off. (You) took bit 1 with no version bump, since every record that owns the word has it zeroed. The other 30 bits are free. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf).
 
 ## Tests
 
@@ -87,9 +95,12 @@ What isn't modeled: the slide after landing (about 4 more units for Fox), an aer
 
 - the lines at a grounded fighter's feet, longest first with their ticks, for all 27 kinds, in the palette's colors, 3 pixels wide with no depth test, and a negative distance drawn by its size;
 - in the air, the takeoff X kept and the floor under the fighter followed over Battlefield-like floors (each platform, the main floor under and past them, nothing off the stage), with the ray straight down from 1 unit above its feet to the live bottom blast zone, and landing on a platform;
-- starting in the air with and without a floor, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the setting off and on in the air, and a scene change.
+- starting in the air with and without a floor, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the setting off and on in the air, and a scene change;
+- All drawing CPUs without asking who's human, You drawing only human players (asking only about ports with a fighter), both On drawing everyone, and switching from All to You keeping a human's lines where they were and dropping a CPU's.
 
-With `melee.iso` it checks the header's table, and this page's, against the script, each jump's dash frame (the earliest with the fastest takeoff, Captain Falcon's 4, Ganondorf's 3 and everyone else's 2), and Fox's dash (21.76 in 11 frames) and takeoff by hand. `tests/test_settings_extension.py` and `tests/test_score_storage.py` cover the save, and `tests/test_settings.py` the editor row.
+`tests/test_threat_range_lines_gecko.py` runs both Gecko codes, and checks each draws the same vertices as this overlay through the same moves (see [their README](../slippi-gecko-codes/threat-range-lines/README.md#tests)).
+
+With `melee.iso` it checks the header's table, and this page's, against the script, each jump's dash frame (the earliest with the fastest takeoff, Captain Falcon's 4, Ganondorf's 3 and everyone else's 2), and Fox's dash (21.76 in 11 frames) and takeoff by hand. `tests/test_settings_extension.py` and `tests/test_score_storage.py` cover the save, and `tests/test_settings.py` the editor rows.
 
 ## Checking in Dolphin
 
@@ -97,4 +108,6 @@ With `melee.iso` it checks the header's table, and this page's, against the scri
 - That the lines stay put through a jump, move up onto a platform you're above and back down past it, and come with you when you land.
 - Peach's or Jigglypuff's drift back lines (those land behind).
 - The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
-- That turning it on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that it's saved.
+- That turning each on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that they're saved.
+- Threat Lines (You) in the Training Lab: your lines and not the CPU's; and both On.
+- Both Gecko codes in a Slippi match: You online only for you, All for both players.

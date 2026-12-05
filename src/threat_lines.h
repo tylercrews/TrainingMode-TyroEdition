@@ -17,7 +17,12 @@
  * becomes a run, and each hop out of a dash on the earliest dash frame that
  * leaves the ground the fastest, drifting from its first airborne frame that
  * moves, to where it lands. A drift back can land behind where it started; the
- * line is that distance's size, the mirrored burst's landing. */
+ * line is that distance's size, the mirrored burst's landing.
+ *
+ * The Threat Range Lines Gecko codes (slippi-gecko-codes/threat-range-lines)
+ * include it too, so it uses no Training Mode globals, and calls only
+ * GrColl_RaycastGround, which they define as its address. Include MexTK
+ * first. */
 
 enum ThreatLine {
     THREAT_DASH, THREAT_SH_BACK, THREAT_SH_FORWARD, THREAT_FH_BACK, THREAT_FH_FORWARD,
@@ -117,6 +122,10 @@ static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned se
     }
     return a->live;
 }
+static inline void ThreatLines_Clear(ThreatAnchor *a) {
+    a->fighter = 0;
+    a->live = false;
+}
 static inline float ThreatLines_Size(float distance) { return distance < 0 ? -distance : distance; }
 /* The lines longest first, a tie in ThreatLine's order, so each shorter line
  * draws over the longer ones. */
@@ -127,6 +136,29 @@ static inline void ThreatLines_Order(int kind, u8 order[THREAT_LINE_COUNT]) {
         for (; j > 0 && ThreatLines_Size(ranges[order[j - 1]]) < ThreatLines_Size(ranges[i]); --j)
             order[j] = order[j - 1];
         order[j] = i;
+    }
+}
+#define THREAT_LINE_WIDTH 18 /* 3 pixels, in sixths. */
+#define THREAT_TICK 3.f      /* How far each line's ends rise above it. */
+#define THREAT_VERTICES (THREAT_LINE_COUNT * 6) /* One GX_LINES batch per fighter. */
+/* A placed fighter's lines, as THREAT_VERTICES GX_LINES vertices to
+ * vertex(x, y, color): the lines from the longest, then each line's two end
+ * ticks in the same order, so a tick shows over every line. */
+static inline void ThreatLines_Emit(const ThreatAnchor *a, int kind, void (*vertex)(float x, float y, GXColor color)) {
+    const float *ranges = ThreatRanges[kind];
+    u8 order[THREAT_LINE_COUNT];
+    ThreatLines_Order(kind, order);
+    for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
+        float d = ThreatLines_Size(ranges[order[i]]);
+        vertex(a->x - d, a->y, ThreatColors[order[i]]);
+        vertex(a->x + d, a->y, ThreatColors[order[i]]);
+    }
+    for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
+        float d = ThreatLines_Size(ranges[order[i]]);
+        for (int side = -1; side <= 1; side += 2) {
+            vertex(a->x + side * d, a->y, ThreatColors[order[i]]);
+            vertex(a->x + side * d, a->y + THREAT_TICK, ThreatColors[order[i]]);
+        }
     }
 }
 
