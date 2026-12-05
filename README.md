@@ -59,6 +59,11 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+- watched a "where are the 5 gods now" video on youtube where PPMD was talking about unclepunch and how sometimes there aren't the events you want to play. So on stream I asked him what kind of events he'd want. He was signing off for the day so it was a quick thought but they were the following (https://www.twitch.tv/ppmd/clip/StrangeScaryLegTakeNRG-SzxECPd1sGiPar_X):
+    - make one for edgetrapping, where someone does like a conventional option from the ledge and you punish it. and then you could have a harder variation where they do a mixup, and you could have it be like a toggle, or you could have it toggle between options
+        - this seems like it's covered by my ledgechase training, but maybe I could improve the variations on it.
+    - make one where you juggle. and people get down on different stages in different ways.
+    - make one where you have to start a combo and then follow up with one to two moves. 
 - for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
 - Powershield Powershielded Laser Training, past the simple version:
     - movement settings: the CPU walking, dashing or hopping around between lasers instead of standing still, and spacing presets for you
