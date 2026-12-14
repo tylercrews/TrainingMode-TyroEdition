@@ -520,6 +520,30 @@ class PassingTests(unittest.TestCase):
         self.assertGreater(e.info(46), jumps)
         self.assertTrue(swung)
 
+    def test_your_teammate_hits_a_pass_before_the_enemy_catches_the_ledge(self):
+        # Out of hitstun, tumbling down past the ledge and facing the stage,
+        # the enemy catches it, which ends the volley: its path ends there, so
+        # the teammate goes for a hit before then. It used to jump with it for
+        # a hit under the ledge that never came, and not swing.
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.5, 60)
+        e.step(10)  # Until the catch is in the path's reach.
+        e.m.call('TestPassPlanNow')
+        self.assertTrue(signed(e.m.call('TestPassDebug', 19)))
+        self.assertTrue(e.wait_for_return(200))
+
+    def test_your_teammate_stays_on_for_a_pass_the_enemy_catches_the_ledge_from(self):
+        # Nothing to hit before the enemy catches the ledge: it doesn't jump off.
+        e = self.off_stage_pass(PEACH, PEACH, NAIR, PEACH_NAIR, 4.0, 40, distance=2)
+        jumps, caught = e.info(46), False
+        for _ in range(300):
+            e.step()
+            caught |= bool(e.info(54))
+            if e.phase() != VOLLEY:
+                break
+        self.assertTrue(caught)
+        self.assertEqual(e.info(46), jumps)
+        self.assertEqual(e.mate()[1], 0)
+
     # Drops and records.
     def test_hits_are_under_the_timer_and_the_records_on_one_row_at_the_bottom(self):
         e = Event()

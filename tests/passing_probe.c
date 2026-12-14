@@ -4,7 +4,8 @@
  * Destination's floor (only between its edges: past them, fighters fall to a
  * blast zone, and a teammate on the ground teeters at them unless it dashes
  * off: a dash let go of slides to a stop on ground friction, still a dash), hitlag, the enemy's hitstun (floor(0.4 * knockback) frames, run
- * down outside hitlag) and its double jump once it can act. The procs run in
+ * down outside hitlag, facing against its knockback, then tumble, which
+ * catches a ledge as the game's does) and its double jump once it can act. The procs run in
  * the game's order around the event's think: hitlag (0) and animation (1)
  * before it, then input (3) and physics (4), then hitbox spots and collision.
  *
@@ -172,6 +173,15 @@ void Text_SetText(Text *text, int subtext, const char *fmt, ...) {
 
 static float Stick(s8 value) { return value > 0 ? value / 127.f : value / 128.f; }
 
+/* The enemy's hitstun, in its damage state's variable (FtDamage) as well, and
+ * its facing: against its knockback (ftCo_Damage_CalcVel sends it -x * facing). */
+static void Hitstun(FighterData *e, int frames) {
+    e->flags.hitstun = 1;
+    enemy_hitstun = frames;
+    ((FtDamage *)&e->state_var)->hitstun = frames;
+    if (e->phys.kb_vel.X) e->facing_direction = e->phys.kb_vel.X > 0 ? -1 : 1;
+}
+
 /* Melee's knockback for a hit of `damage` at the enemy's percent, with
  * growth 100 and base 10, at 45 degrees (361 in the air). */
 static void Launch(int attacker, float damage) {
@@ -190,8 +200,7 @@ static void Launch(int attacker, float damage) {
     e->cb.Coll = 0;
     e->flags.freeze = a->flags.freeze = 1;
     e->dmg.hitlag_frames = a->dmg.hitlag_frames = 5;
-    e->flags.hitstun = 1;
-    enemy_hitstun = (int)(kb * .4f);
+    Hitstun(e, (int)(kb * .4f));
 }
 
 static void EnterFall(FighterData *f) { f->state_id = ASID_FALL; anim[f - ft] = 0; }
@@ -231,7 +240,13 @@ static void BeforeThink(void) {
     FighterData *e = &ft[ENEMY];
     if (!e->flags.freeze && e->flags.hitstun) {
         if (enemy_hitstun > 0) enemy_hitstun--;
-        if (enemy_hitstun <= 0) e->flags.hitstun = 0;
+        ((FtDamage *)&e->state_var)->hitstun = enemy_hitstun;
+        if (enemy_hitstun <= 0) {
+            e->flags.hitstun = 0;
+            // The probe's damage animations have no frames left, so DamageFly
+            // goes on into DamageFall (ftCo_DamageFly_Anim).
+            if (e->state_id >= ASID_DAMAGEFLYHI && e->state_id <= ASID_DAMAGEFLYROLL) e->state_id = ASID_DAMAGEFALL;
+        }
     }
     FighterData *m = &ft[MATE];
     if (m->flags.freeze) return;
@@ -334,6 +349,25 @@ static void EngineInput(void) {
 
 static float DriftOf(FighterData *f, float vx, float s) { return DriftStep(f, vx, s); }
 
+/* The game's ledge catch from a fall from (x0, y0) (mpColl_800443C4 and its
+ * mirror, ftCliffCommon_80081298): moving down, facing the ledge, the grab box
+ * over the frame's move (cliffgrab_y_offset +/- half cliffgrab_height above the
+ * feet, cliffgrab_width past the ECB's front) takes in the ledge, and the
+ * ECB's bottom is outside it and under it. Only DamageFall and a double jump
+ * look for one: DamageFly's collision doesn't. */
+void TestPassEnemyOnLedge(void);
+static int GrabsLedge(FighterData *f, float x0, float y0) {
+    if (f->state_id != ASID_DAMAGEFALL && f->state_id != ASID_JUMPAERIALF) return 0;
+    float x = f->phys.pos.X, y = f->phys.pos.Y;
+    CollData *c = &f->coll_data;
+    if (y >= y0 || y + c->ecbCurr_bot.Y >= 0) return 0;
+    if (y + c->cliffgrab_y_offset - c->cliffgrab_height / 2 > 0 || y0 + c->cliffgrab_y_offset + c->cliffgrab_height / 2 < 0)
+        return 0;
+    float lo = x < x0 ? x : x0, hi = x > x0 ? x : x0;
+    if (f->facing_direction < 0) return x > EDGE && EDGE >= lo + c->ecbCurr_left.X - c->cliffgrab_width && EDGE <= hi;
+    return x < -EDGE && -EDGE <= hi + c->ecbCurr_right.X + c->cliffgrab_width && -EDGE >= lo;
+}
+
 /* Proc 4: physics, then landing. */
 static void Physics(void) {
     FighterData *m = &ft[MATE];
@@ -385,10 +419,14 @@ static void Physics(void) {
         float kx = e->phys.kb_vel.X, ky = e->phys.kb_vel.Y, k = sqrtf(kx * kx + ky * ky);
         if (k < decay) e->phys.kb_vel = (Vec3){0};
         else { e->phys.kb_vel.X -= decay * kx / k; e->phys.kb_vel.Y -= decay * ky / k; }
-        float y = e->phys.pos.Y;
+        float x = e->phys.pos.X, y = e->phys.pos.Y;
         e->phys.pos.X += e->phys.self_vel.X + e->phys.kb_vel.X;
         e->phys.pos.Y += e->phys.self_vel.Y + e->phys.kb_vel.Y;
         if (e->phys.pos.Y < BLAST_BOTTOM) e->flags.dead = 1;
+        if (GrabsLedge(e, x, y)) {
+            TestPassEnemyOnLedge();
+            e->phys.kb_vel = e->phys.self_vel = (Vec3){0};
+        }
         if (e->phys.pos.Y <= 0 && y > 0 && fabs(e->phys.pos.X) <= EDGE) {
             e->phys.pos.Y = 0;
             e->phys.air_state = 0;
@@ -490,6 +528,11 @@ int TestPassInit(int mate_kind, int enemy_kind) {
         ft[i].pad_index = i;
         ft[i].state.rate = 1;
         ft[i].facing_direction = 1;
+        ft[i].coll_data.ecbCurr_left = (Vec2){-4, 7};
+        ft[i].coll_data.ecbCurr_right = (Vec2){4, 7};
+        ft[i].coll_data.cliffgrab_width = 11;
+        ft[i].coll_data.cliffgrab_y_offset = 13;
+        ft[i].coll_data.cliffgrab_height = 9;
         players[i].state = 1;
         players[i].p_kind = i == HMN ? PKIND_HMN : PKIND_CPU;
         players[i].team = i == ENEMY ? 1 : 0;
@@ -543,8 +586,7 @@ void TestPassYouHit(int vx100, int vy100, int damage, int hitstun) {
     e->cb.Phys = 0;
     e->flags.freeze = 1;
     e->dmg.hitlag_frames = 4;
-    e->flags.hitstun = 1;
-    enemy_hitstun = hitstun;
+    Hitstun(e, hitstun);
     player_hits++;
 }
 /* Your teammate has just landed from a jump with no aerial: Landing's first frame. */
@@ -620,6 +662,7 @@ int TestPassInfo(int key) {
     case 51: return m->cpu.ai;
     case 52: return m->flags.is_fastfall;
     case 53: return control.recovering;
+    case 54: return OnLedge(e);
     }
     return -1;
 }
@@ -665,6 +708,7 @@ int TestPassDebug(int key) {
     case 17: return control.chasing;
     // The ground plan's feet at its hit, over the ground.
     case 18: return debug_plan.valid ? jumps.height[debug_plan.full][debug_plan.at - debug_plan.wait] * 10 : 0;
+    case 19: return path.catches;
     }
     return -1;
 }
