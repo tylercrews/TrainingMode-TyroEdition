@@ -48,6 +48,25 @@ void TMAttack_Before(TMAttackEpisode *attack, uint32_t frame, int state, unsigne
     int actionable, int frozen);
 /* Return the 1-based actionable frame of the action just taken; 0 = none. */
 unsigned TMAttack_After(TMAttackEpisode *attack, uint32_t frame, int state, unsigned instance, int frozen);
+/* Act OoShield: unfrozen IASA calls from the first one after shieldstun, through
+ * shield, its release, jumpsquat and the jump, to the attack taken out of it. */
+enum { TM_OOS_PENDING, TM_OOS_ACTION, TM_OOS_NONE };
+typedef struct TMShieldEpisode {
+    int active;
+    unsigned opportunity;
+    uint32_t counted; /* Frame + 1 of the last counted update. */
+    int prepared, prepared_state;
+} TMShieldEpisode;
+/* Guard, GuardOff, KneeBend, the first jump and a fall: not yet the action. */
+int TMShield_Route(int state);
+void TMShield_Start(TMShieldEpisode *shield);
+/* TM_OOS_NONE: left the route outside an IASA call (hit, shield release ended in Wait).
+ * A new shieldstun ends the attempt quietly, since its end starts the next one. */
+int TMShield_Before(TMShieldEpisode *shield, uint32_t frame, int state, int frozen);
+/* action: the new state is an attack this OSD names. TM_OOS_ACTION: its frame is
+ * shield->opportunity, taken in prepared_state's IASA. TM_OOS_NONE: some other
+ * action, or TM_NO_ACTION_FRAMES updates without one, shows "--". */
+int TMShield_After(TMShieldEpisode *shield, uint32_t frame, int state, int action, int frozen);
 /* Act Oo OSDs other than Jump Out Of Shine, which reports FAIL: an attempt with
  * no result after this many unfrozen updates shows a blank "--" result, so a
  * stable layout never keeps showing an older attempt's frame. */

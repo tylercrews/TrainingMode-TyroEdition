@@ -94,6 +94,31 @@ unsigned TMAttack_After(TMAttackEpisode *a, uint32_t frame, int state, unsigned 
     a->active = 0;
     return a->opportunity;
 }
+int TMShield_Route(int state) {
+    return state == ASID_GUARD || state == ASID_GUARDOFF || state == ASID_KNEEBEND ||
+        (state >= ASID_JUMPF && state <= ASID_JUMPB) || (state >= ASID_FALL && state <= ASID_FALLB);
+}
+void TMShield_Start(TMShieldEpisode *e) { *e = (TMShieldEpisode){.active = 1}; }
+int TMShield_Before(TMShieldEpisode *e, uint32_t frame, int state, int frozen) {
+    if (e->counted == frame + 1) return TM_OOS_PENDING;
+    e->prepared = 0;
+    if (!e->active || frozen) return TM_OOS_PENDING;
+    if (!TMShield_Route(state)) {
+        e->active = 0;
+        return state == ASID_GUARDSETOFF ? TM_OOS_PENDING : TM_OOS_NONE;
+    }
+    ++e->opportunity; e->counted = frame + 1;
+    e->prepared = 1; e->prepared_state = state;
+    return TM_OOS_PENDING;
+}
+int TMShield_After(TMShieldEpisode *e, uint32_t frame, int state, int action, int frozen) {
+    if (frozen || !e->prepared || e->counted != frame + 1) return TM_OOS_PENDING;
+    e->prepared = 0;
+    if (action) { e->active = 0; return TM_OOS_ACTION; }
+    if (TMShield_Route(state) && e->opportunity < TM_NO_ACTION_FRAMES) return TM_OOS_PENDING;
+    e->active = 0;
+    return TM_OOS_NONE;
+}
 void TMNoAction_Start(TMNoAction *n, int delay, const char *label) {
     n->pending = 1; n->elapsed = -delay; n->label = label;
 }

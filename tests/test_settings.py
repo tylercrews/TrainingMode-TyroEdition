@@ -2737,8 +2737,11 @@ class NoActionTests(unittest.TestCase):
 
     def test_act_oos_and_oohitstun_start_when_stun_ends(self):
         m=self.m;self.game([3,28])
-        self.step(GUARDSETOFF,4);self.assertEqual(self.step(GUARD,20),20)
+        # Act OoShield counts in the IASA hooks, so holding shield blanks on its 20th IASA call.
+        self.step(GUARDSETOFF,4,attack=True);self.assertEqual(self.step(GUARD,20,attack=True),20)
         self.blank(3,3,2)
+        self.assertEqual(self.step(GUARD,40,attack=True),0)  # Once per shieldstun.
+        self.step(GUARDSETOFF,4);self.assertEqual(self.step(GUARD,40),0)  # Not without them.
         m.call("TestCueHitstun",0,1);self.step(DAMAGE,5)
         m.call("TestCueHitstun",0,0);self.assertEqual(self.step(DAMAGE,20),20)
         self.blank(28,5,2)
@@ -2762,6 +2765,176 @@ class NoActionTests(unittest.TestCase):
         self.step(FTILT,3,attack=True)
         self.assertEqual(self.step(WAIT,21,attack=True),21)  # Wait 1 is opportunity 1.
         self.blank(27,27,3,b"Ftilt")
+
+
+GUARDOFF, JUMPB, ATTACKHI4, ATTACKAIRN, ATTACKAIRB, ESCAPEAIR = 180, 26, 63, 65, 67, 236
+OOS_PENDING, OOS_ACTION, OOS_NONE = 0, 1, 2
+
+class ShieldEpisodeTests(unittest.TestCase):
+    """Act OoShield counts unfrozen IASA calls from shieldstun's end to the attack."""
+    def setUp(self):
+        self.m=Machine(); self.e=0x80405000
+        self.start()
+
+    def start(self):
+        self.m.cpu.mem_write(self.e,bytes(20)); self.m.call("TMShield_Start",self.e)
+
+    def before(self,frame,state,frozen=0):
+        return self.m.call("TMShield_Before",self.e,frame,state,frozen)
+
+    def act(self,frame,before,after,action=0,frozen=0):
+        return (self.before(frame,before,frozen),
+                self.m.call("TMShield_After",self.e,frame,after,action,frozen))
+
+    def fields(self):  # active, opportunity, counted, prepared, prepared_state
+        return struct.unpack(">5I",self.m.cpu.mem_read(self.e,20))
+
+    def test_an_aerial_counts_shield_jumpsquat_and_the_jump(self):
+        self.assertEqual(self.act(1,GUARD,KNEEBEND),(0,0))
+        for frame in (2,3): self.assertEqual(self.act(frame,KNEEBEND,KNEEBEND),(0,0))
+        self.assertEqual(self.act(4,JUMPF,ATTACKAIRN,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[:2],(0,4));self.assertEqual(self.fields()[4],JUMPF)
+        self.assertEqual(self.act(4,JUMPF,ATTACKAIRN,1),(0,0))  # Never twice.
+        self.start()  # A fall, from a jump or off the edge, is still on the way.
+        for frame,(state,after) in enumerate(((GUARD,KNEEBEND),(KNEEBEND,KNEEBEND),
+                                              (KNEEBEND,KNEEBEND),(JUMPB,JUMPB)),1):
+            self.assertEqual(self.act(frame,state,after),(0,0))
+        self.assertEqual(self.act(5,FALL,ATTACKAIRB,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[1],5)
+
+    def test_jumpsquat_attacks_and_shield_release(self):
+        self.act(1,GUARD,KNEEBEND)
+        self.assertEqual(self.act(2,KNEEBEND,ATTACKHI4,1),(0,OOS_ACTION))
+        self.assertEqual((self.fields()[1],self.fields()[4]),(2,KNEEBEND))
+        self.start()  # A powershield's GuardOff takes attacks and specials.
+        self.assertEqual(self.act(1,GUARDOFF,360,1),(0,OOS_ACTION))
+        self.assertEqual((self.fields()[1],self.fields()[4]),(1,GUARDOFF))
+        self.start()  # Releasing shield and jumping from GuardOff still counts.
+        self.act(1,GUARD,GUARDOFF);self.act(2,GUARDOFF,KNEEBEND)
+        self.assertEqual(self.act(3,KNEEBEND,ATTACKHI4,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[1],3)
+
+    def test_hitlag_is_not_an_opportunity(self):
+        self.assertEqual(self.act(1,GUARD,GUARD,0,1),(0,0))
+        self.assertEqual(self.fields()[1],0)
+        self.act(2,GUARD,KNEEBEND);self.assertEqual(self.fields()[1],1)
+
+    def test_other_actions_and_the_window_end_with_no_result(self):
+        for other in (CATCH,ESCAPEAIR,WAIT):
+            self.start();self.act(1,GUARD,KNEEBEND);self.act(2,KNEEBEND,JUMPF if other == ESCAPEAIR else KNEEBEND)
+            self.assertEqual(self.act(3,JUMPF if other == ESCAPEAIR else KNEEBEND,other),(0,OOS_NONE))
+            self.assertEqual(self.act(4,other,other),(0,0))  # Once.
+        for limit,result in ((20,OOS_NONE),(19,OOS_PENDING)):
+            self.start()
+            for frame in range(1,limit): self.assertEqual(self.act(frame,GUARD,GUARD),(0,0))
+            self.assertEqual(self.act(limit,GUARD,GUARD),(0,result))
+        self.start()
+        for frame in range(1,20): self.act(frame,GUARD,GUARD)
+        self.assertEqual(self.act(20,GUARD,ATTACKHI4,1),(0,OOS_ACTION))
+
+    def test_leaving_outside_an_iasa_call(self):
+        self.act(1,GUARD,GUARDOFF)
+        self.assertEqual(self.before(2,WAIT),OOS_NONE)  # Shield release ran out into Wait.
+        self.start();self.act(1,GUARD,GUARD)
+        self.assertEqual(self.before(2,DAMAGE),OOS_NONE)
+        self.start();self.act(1,GUARD,GUARD)
+        self.assertEqual(self.before(2,GUARDSETOFF),0)  # Hit again: the next stun's end starts over.
+        self.assertEqual(self.fields()[0],0)
+        self.assertEqual(self.act(3,GUARD,ATTACKHI4,1),(0,0))
+
+
+class ActOoShieldTests(unittest.TestCase):
+    """The native adapter: attack names, best frames, hitlag and "--"."""
+    FOX_UPB, FOX_SHINE, FOX_AIR_SHINE, FOX_SIDEB = 355, 360, 365, 350
+
+    def setUp(self):
+        m=self.m=Machine();m.init();m.call("TestCueInit")
+        m.write(14,3,6);m.call("Settings_Set",21,0,1);m.call("TestWaitClear")
+        m.call("TestCueSpacie",0,0);m.call("TestCueJumpsquat",0,3)
+        self.f=0
+
+    def frame(self,state,after=None,frozen=0,stick=(0,0,0)):
+        m=self.m;self.f+=1
+        m.call("TestCueState",0,state,self.f,40,100);m.call("TestCueFrozen",0,frozen)
+        m.call("TestCueStick",0,*stick)
+        m.call("TestContextTick",0,self.f);m.call("TestShineBefore",0)
+        m.call("TestCueState",0,state if after is None else after,self.f,40,100);m.call("TestShineAfter",0)
+
+    def stun(self,hitlag=0,end=GUARD):
+        self.m.call("TestWaitClear")
+        for _ in range(hitlag): self.frame(GUARDSETOFF,frozen=1)
+        for _ in range(3): self.frame(GUARDSETOFF)
+        return end
+
+    def jump(self,squat=3,late=0):
+        state=self.stun()
+        for _ in range(late): self.frame(state)
+        self.frame(state,KNEEBEND)
+        for _ in range(squat-1): self.frame(KNEEBEND)
+
+    def result(self):
+        m=self.m;tag=m.call("TestWaitTag")
+        label=bytes(m.call("TestWaitLabelChar",i) for i in range(12)).split(b"\0")[0].decode()
+        return label,m.call("TestWaitFrame"),m.call("OSD_MessageBestFrame",tag),m.call("OSD_MessageSettings",tag)
+
+    def test_aerials_and_shine_count_jumpsquat_and_color_by_the_first_airborne_frame(self):
+        m=self.m
+        self.jump();self.frame(JUMPF,ATTACKAIRN)
+        self.assertEqual(self.result(),("Nair",4,4,3))
+        self.assertEqual(m.call("TestStyleColor",2),m.call("OSD_TimingColorFor",4,4))  # Cyan.
+        self.jump(late=1);self.frame(JUMPF,self.FOX_AIR_SHINE,stick=(0,-100,1))
+        self.assertEqual(self.result(),("Shine",5,4,3))
+        self.assertEqual(m.call("TestStyleColor",2),m.call("OSD_TimingColorFor",5,4))  # Green.
+        self.jump();self.frame(JUMPF);self.frame(JUMPF,ATTACKAIRB)
+        self.assertEqual(self.result()[:3],("Bair",5,4))
+        m.call("TestCueJumpsquat",0,5)  # Five frames of jumpsquat make 6f the best.
+        self.jump(5);self.frame(JUMPF,ATTACKAIRN+3)
+        self.assertEqual(self.result()[:3],("Uair",6,6))
+
+    def test_jumpsquat_and_shield_release_attacks(self):
+        state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,ATTACKHI4)
+        self.assertEqual(self.result(),("Usmash",2,2,3))
+        state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,self.FOX_UPB,stick=(0,100,1))
+        self.assertEqual(self.result()[:3],("Up-B",2,2))
+        # Released during shieldstun: a powershield's GuardOff shines straight away.
+        state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SHINE,stick=(0,-100,1))
+        self.assertEqual(self.result()[:3],("Shine",1,1))
+        state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SIDEB,stick=(-100,0,1))
+        self.assertEqual(self.result()[0],"Side-B")
+        state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SIDEB,stick=(30,0,1))
+        self.assertEqual(self.result()[0],"Neutral-B")
+        self.m.cpu.mem_write(self.m.call("TestCueData",0)+4,struct.pack(">I",2))  # Not a spacie.
+        state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SHINE,stick=(0,-100,1))
+        self.assertEqual(self.result()[0],"Down-B")
+
+    def test_shield_hitlag_prefixes_the_frame(self):
+        self.stun(hitlag=4);self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
+        self.frame(JUMPF,ATTACKAIRN)
+        text,_,_=styled_ascii(self.m,2)
+        self.assertEqual(text,"4hl->4f")
+
+    def test_grab_roll_and_waiting_show_no_frame(self):
+        m=self.m
+        for other in (CATCH,233):  # Shield grab, roll.
+            state=self.stun();self.frame(state,other)
+            self.assertEqual((m.call("OSD_MessageSettings",m.call("TestWaitTag")),m.call("TestStyleBlank")),(3,1))
+            self.assertEqual(styled_ascii(m,1)[0],"--")
+        self.jump();m.call("TestWaitClear");self.frame(JUMPF,ESCAPEAIR)  # Wavedash.
+        self.assertEqual(m.call("TestStyleBlank"),1)
+        m.write(14,3,0)  # Off: nothing.
+        state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,ATTACKHI4)
+        self.assertEqual(m.call("TestWaitTag"),0)
+        state=self.stun();self.frame(state,CATCH)
+        self.assertEqual(m.call("TestWaitTag"),0)
+
+    def test_nana_never_reports(self):
+        m=self.m;m.call("TestWaitClear")
+        for _ in range(3):
+            self.f+=1;m.call("TestCueState",1,GUARDSETOFF,self.f,40,100);m.call("TestContextTick",1,self.f)
+        for state,after in ((GUARD,KNEEBEND),(KNEEBEND,ATTACKHI4)):
+            self.f+=1;m.call("TestCueState",1,state,self.f,40,100);m.call("TestContextTick",1,self.f)
+            m.call("TestShineBefore",1);m.call("TestCueState",1,after,self.f,40,100);m.call("TestShineAfter",1)
+        self.assertEqual(m.call("TestWaitTag"),0)
 
 
 class ShineEpisodeTests(unittest.TestCase):

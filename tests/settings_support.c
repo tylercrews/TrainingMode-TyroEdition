@@ -433,6 +433,7 @@ void TestCueInit(void) {
     *stc_ftcommon = &cue_common;
     cue_common.lcancel_input_window = 7; cue_common.x260 = 60;
     cue_common.x3b8 = 30; /* CaptureJump's first actionable frame count. */
+    cue_common.x218 = .6f; cue_common.x21c = .6f; /* Side-B's and up/down-B's stick thresholds. */
     for (unsigned slot = 0; slot < 12; ++slot) {
         cue_objects[slot].userdata = &cue_data[slot];
         cue_objects[slot].gx_cb = TestCueNativeDraw;
@@ -573,6 +574,12 @@ void TestCueSpawn(unsigned slot, int spawn, int dead) {
     cue_data[slot].spawn_num = spawn; cue_data[slot].flags.dead = dead;
 }
 void TestCueInputTimer(unsigned slot, int timer) { cue_data[slot].input.timer_trigger_any_ignore_hitlag = timer; }
+/* This update's control stick (hundredths) and whether B was just pressed. */
+void TestCueStick(unsigned slot, int x100, int y100, int b) {
+    cue_data[slot].input.lstick.X = x100 / 100.0f; cue_data[slot].input.lstick.Y = y100 / 100.0f;
+    cue_data[slot].input.down = b ? PAD_BUTTON_B : 0;
+}
+void TestCueJumpsquat(unsigned slot, int frames) { cue_data[slot].attr.jump_startup_time = frames; }
 void TestCueHitstun(unsigned slot, int hitstun) { cue_data[slot].flags.hitstun = hitstun; }
 void TestCuePrevious(unsigned slot, int state) { cue_data[slot].TM.state_prev[0] = state; }
 unsigned TestCueDrawCount(unsigned slot) { return cue_draw_count[slot]; }

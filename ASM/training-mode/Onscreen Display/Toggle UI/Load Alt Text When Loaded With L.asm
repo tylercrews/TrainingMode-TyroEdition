@@ -335,7 +335,7 @@ TextASCIILeft:
     .string "Wavedash Info"
     .string "L-Cancel"
     TyroTrailLabel_VERY_FAST # Global flag; native row ID 2
-    .string "Act OoS Frame"
+    .string "Act OoShield"
     TyroTrailLabel_INSTANT # Global flag; native row ID 4
     .string "Dashback"
     .string "TURN OSDS OFF" # Global flag; native row ID 6

@@ -8,7 +8,7 @@ typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <=
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
     TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1) ? 1 : -1];
 static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
-    [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoS Frame", [5] = "Dashback",
+    [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
     [16] = "Act OoWait", [18] = "Act OoJump", [19] = "Jump Cancel Timing",
