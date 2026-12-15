@@ -673,7 +673,9 @@ shot, dash-dotted (an 8-unit dash every 14 with a dot in the gap, `LowDashDots`
 in `src/laser_lines.h`) so it reads apart from the hops' dashes, the solid
 Threat Range Lines on the floors and the double jumps' dots. It's
 [Target Practice's Lowest Laser Lines](TARGET-PRACTICE.md#lowest-laser-lines)
-for the CPU (`DrawLowestLines`, `CPULowestShot`):
+for the CPU (`DrawLowestLines`, `CPULowestShot`), but still from blast zone to
+blast zone over each floor, as they all were before T12: they mark where the
+CPU's shots fly, not where it can shoot from.
 
 - **Falco:** his lowest laser, 4.10 over the floor: his aerial laser over TopN
   (9.32) less his laser loop's ECB bottom (5.22), the most TopN can go under the

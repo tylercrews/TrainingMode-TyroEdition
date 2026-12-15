@@ -2,7 +2,8 @@
 #define TM_LASER_LINES_H
 /* Fox's and Falco's laser heights, and lines across the stage's floors where a
  * laser flies. Shared by Target Practice (its Hop Peak Lines and Lowest Laser
- * Lines), Low Laser Puff Practice (its Lowest Laser Lines) and Powershield
+ * Lines, through hop_reach.h on the legal stages), Low Laser Puff Practice
+ * (its Lowest Laser Lines, the same way) and Powershield
  * Training (its CPU Hop Peak Lines, Samus's missile's too). How the heights
  * are measured is in src/targets.c's header comment. */
 #include "stage_points.h"
@@ -72,18 +73,21 @@ static inline GXColor ShadedColor(int value, int shade) {
 /* Each floor's line, from left to right x at its height, and its shade: the
  * main floor at the middle (dark), then each platform FindPlatform finds
  * (left, top, right) above it, a side one (base) only on its side of x = 0,
- * the top one light. */
-typedef struct PeakFloor { float left, right, y; int shade; } PeakFloor;
+ * the top one light. Each also has its own ends, x0 to x1 (T12): a platform's
+ * line's, and the main floor's all of the solid ground's (GroundEdges). */
+typedef struct PeakFloor { float left, right, y; int shade; float x0, x1; } PeakFloor;
 static inline int PeakFloors(PeakFloor *floors) {
     Vec3 ground, at;
-    int line, count = 0;
+    Vec2 a, b;
+    int line, platform, count = 0;
     if (!FindSolidGround(0, &ground, &line)) return 0;
-    float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
-    floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK};
+    float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight(), x0, x1;
+    GroundEdges(&x0, &x1);
+    floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK, x0, x1};
     for (int side = -1; side <= 1; ++side)
-        if (FindPlatform(side, &at, &line) && at.Y >= ground.Y + SUNK_PLATFORM)
+        if (FindPlatform(side, &at, &line) && at.Y >= ground.Y + SUNK_PLATFORM && FloorLine(line, &a, &b, &platform))
             floors[count++] = (PeakFloor){side > 0 ? 0 : left, side < 0 ? 0 : right, at.Y,
-                                          side ? SHADE_BASE : SHADE_LIGHT};
+                                          side ? SHADE_BASE : SHADE_LIGHT, a.X, b.X};
     return count;
 }
 static inline void PeakVertex(float x, float y, unsigned rgba) {
@@ -144,10 +148,13 @@ static inline int LowDashDots(float left, float right, float y, unsigned rgba,
     }
     return count;
 }
-/* The lowest shot's line `height` over each floor PeakFloors finds, in line
- * color `value` shaded for the floor, dash-dotted (LowDashDots), in one
- * GX_LINES batch drawn as DrawOverFloors draws. Draw it on LINES_GX_LINK's
- * LINES_GX_PASS, behind the fighters and items. */
+/* The lowest shot's line `height` over each floor PeakFloors finds, across as
+ * DrawOverFloors' lines go, in line color `value` shaded for the floor,
+ * dash-dotted (LowDashDots), in one GX_LINES batch drawn as DrawOverFloors
+ * draws. Draw it on LINES_GX_LINK's LINES_GX_PASS, behind the fighters and
+ * items. Powershield Training's CPU lines go across like this, where the CPU's
+ * shots fly; the Lowest Laser Lines (T12) only go over their floors
+ * (hop_reach.h's HopLines_DrawLowest), and across only off the legal stages. */
 static inline void DrawLowestLines(float height, int value) {
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors), vertices = 0;
@@ -159,11 +166,6 @@ static inline void DrawLowestLines(float height, int value) {
         LowDashDots(floors[f].left, floors[f].right, floors[f].y + height,
                     (unsigned)color.r << 24 | color.g << 16 | color.b << 8 | color.a, PeakVertex);
     }
-}
-/* The lowest laser's line over each floor, for Fox or Falco, in line color
- * `value`. */
-static inline void DrawLowestLaserLines(FighterData *ft, int value) {
-    DrawLowestLines(LowestLaser(BlasterOf(ft)), value);
 }
 
 #endif

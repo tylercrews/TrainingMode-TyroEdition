@@ -28,7 +28,7 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
 from unicorn import ppc_const as reg
 
 import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Hop Peak Lines codes' tests and fixtures.
-from peak_dashes import DOTS, HOPS, JUMP_DOTS, SHORT_HOP, dashed, dashes  # noqa: E402
+from peak_dashes import DOTS, HOPS, JUMP_DOTS, SHORT_HOP, dashed, dashes, fit, fitted  # noqa: E402
 groups = fox_falco.groups
 
 _spec = importlib.util.spec_from_file_location('whole_cast_hop_peak_lines', ROOT / 'scripts/whole_cast_hop_peak_lines.py')
@@ -52,7 +52,7 @@ MARIO, FOX, FALCON, DK, KIRBY, POPO, NANA, PIKACHU, SAMUS, PUFF = 0, 1, 2, 3, 4,
 SHEIK, MARTH, ZELDA, FALCO, GANONDORF, ROY = 7, 18, 19, 22, 25, 26
 CAST = range(ROY + 1)
 DARK, BASE, LIGHT = 0, 1, 2
-SUNK = 1.0
+SUNK, MERGE = fox_falco.SUNK, fox_falco.MERGE
 STAGES, BLAST = fox_falco.STAGES, fox_falco.BLAST
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x8039069C: 'GObj_AddGXLink', 0x80034110: 'Player_GetEntity',
@@ -91,30 +91,43 @@ def float_double(value):
 
 def tables():
     """tables.h's [(short hop, full hop)] and [highest double jump] by kind, {Kirby: [each
-    jump in the air's highest], Jigglypuff: [...]}, and {external ID: ([platform lines],
-    main floor y)}."""
+    jump in the air's highest], Jigglypuff: [...]}, {external ID: ([platform lines], main floor
+    y, (its left end, its right))}, and how far each highest line goes past the highest floor's
+    ends: [the double jump's] by kind and {Kirby: [each jump in the air's], Jigglypuff: [...]}."""
     text = numbers.TABLES.read_text()
     rows = re.findall(r'^\s*\{([-\d.]+)f, ([-\d.]+)f, ([-\d.]+)f\},', text, re.M)
     heights = [(f32(float(a)), f32(float(b))) for a, b, _ in rows]
     highest = [f32(float(c)) for _, _, c in rows]
-    multi = re.search(r'multi_heights\[2\]\[MULTI_JUMPS\] = \{(.*?)\n\};', text, re.S)[1]
-    multi = dict(zip((KIRBY, PUFF), ([f32(float(v.strip().rstrip('f'))) for v in row.split(',')]
-                                     for row in re.findall(r'\{(.*?)\}', multi))))
+
+    def multis(name):
+        rows = re.search(name + r'\[2\]\[MULTI_JUMPS\] = \{(.*?)\n\};', text, re.S)[1]
+        return dict(zip((KIRBY, PUFF), ([f32(float(v.strip().rstrip('f'))) for v in row.split(',')]
+                                        for row in re.findall(r'\{(.*?)\}', rows))))
+    multi, multi_reach = multis('multi_heights'), multis('multi_reaches')
+    reach = [f32(float(v)) for v in re.findall(r'([-\d.]+)f,', re.search(
+        r'hop_reaches\[HOP_KINDS\] = \{(.*?)\n\};', text, re.S)[1])]
     stages = {}
-    for match in re.finditer(r'^\s*\{(\d+), \{(0x\w+), (0x\w+), (0x\w+)\}, ([-\d.]+)f\},', text, re.M):
+    for match in re.finditer(r'^\s*\{(\d+), \{(0x\w+), (0x\w+), (0x\w+)\}, ([-\d.]+)f, ([-\d.]+)f, ([-\d.]+)f\},',
+                             text, re.M):
         lines = [int(v, 16) for v in match.groups()[1:4] if int(v, 16) != 0xFF]
-        stages[int(match[1])] = (lines, f32(float(match[5])))
-    assert len(heights) == len(CAST) and len(stages) == 6 and all(len(v) == 5 for v in multi.values())
-    return heights, highest, multi, stages
+        stages[int(match[1])] = (lines, f32(float(match[5])), (f32(float(match[6])), f32(float(match[7]))))
+    assert len(heights) == len(CAST) == len(reach) and len(stages) == 6
+    assert all(len(v) == 5 for v in list(multi.values()) + list(multi_reach.values()))
+    return heights, highest, multi, stages, reach, multi_reach
 
 
-HEIGHTS, HIGHEST, MULTI_HIGHEST, STAGE_TABLE = tables()
+HEIGHTS, HIGHEST, MULTI_HIGHEST, STAGE_TABLE, REACH, MULTI_REACH = tables()
 
 
 def highests(kind):
     """The kind's highest jumps' lines above the floor: its double jump's, or Kirby's and
     Jigglypuff's five jumps in the air's."""
     return MULTI_HIGHEST.get(kind, [HIGHEST[kind]])
+
+
+def reaches(kind):
+    """How far each of highests' lines goes past the highest floor's ends (T12)."""
+    return MULTI_REACH.get(kind, [REACH[kind]])
 
 
 def premultiply(rgb):
@@ -140,9 +153,10 @@ def code():
 
 def floors(stage, lines, enabled, blast):
     """The main floor across, then each enabled platform in the table's order, on its side
-    of the middle or across it, unless it's sunk: (left, right, y, shade)."""
-    platforms, main = STAGE_TABLE[stage]
-    result = [(blast[0], blast[1], main, DARK)]
+    of the middle or across it, unless it's sunk: (left, right, y, shade, x0, x1), x0 and x1
+    where the floor itself ends (the table's for the main floor)."""
+    platforms, main, (main_x0, main_x1) = STAGE_TABLE[stage]
+    result = [(blast[0], blast[1], main, DARK, main_x0, main_x1)]
     for line in platforms:
         if line not in enabled or line not in lines:
             continue
@@ -151,37 +165,46 @@ def floors(stage, lines, enabled, blast):
         y = f32(f32(ay + by) * 0.5)
         if y < f32(main + SUNK):
             continue
+        ends = (min(ax, bx), max(ax, bx))
         if ax < 0 and bx < 0:
-            result.append((blast[0], 0.0, y, BASE))
+            result.append((blast[0], 0.0, y, BASE, *ends))
         elif ax > 0 and bx > 0:
-            result.append((0.0, blast[1], y, BASE))
+            result.append((0.0, blast[1], y, BASE, *ends))
         else:
-            result.append((blast[0], blast[1], y, LIGHT))
-    return [(f32(left), f32(right), y, which) for left, right, y, which in result]
+            result.append((blast[0], blast[1], y, LIGHT, *ends))
+    return [(f32(left), f32(right), y, which, x0, x1) for left, right, y, which, x0, x1 in result]
 
 
 def expected(kinds, stage, lines, enabled, blast):
-    """expected_lines' dashes (src/peak_dashes.h), then expected_tops' dots, each line in its
-    jump's (PeakDots)."""
-    tops = expected_tops(kinds, stage, lines, enabled, blast)
+    """expected_lines' dashes (src/peak_dashes.h), then expected_tops' dots."""
     return (dashed(expected_lines(kinds, stage, lines, enabled, blast)) +
-            dashed([line for line, _ in tops], [pattern for _, pattern in tops]))
+            expected_tops(kinds, stage, lines, enabled, blast))
 
 
 def expected_tops(kinds, stage, lines, enabled, blast):
     """Each kind's highest double jump's line (Kirby's and Jigglypuff's five, one for each jump
-    in the air), across, over the highest floor, in light red: [((left, right, y, color),
-    its dots)]."""
+    in the air) over the highest floor, from the leftmost end of the floors as high (within
+    MERGE: both of Stadium's side platforms) out as far as its reach to the rightmost one's, cut
+    to the blast zones (T12), in its jump's dots (PeakDots) fitted to its ends, in light red:
+    [(start, end, y, color)]."""
     found = floors(stage, lines, enabled, blast)
-    left, right, top = found[0][0], found[0][1], max(y for _, _, y, _ in found)
-    return [((left, right, f32(top + line), shade(RED, LIGHT)), JUMP_DOTS[jump])
-            for kind in kinds for jump, line in enumerate(highests(kind))]
+    top = max(y for _, _, y, *_ in found)
+    high = [f for f in found if f[2] > f32(top - MERGE)]
+    x0, x1 = min(f[4] for f in high), max(f[5] for f in high)
+    out = []
+    for kind in kinds:
+        for jump, (line, reach) in enumerate(zip(highests(kind), reaches(kind))):
+            left, right = max(f32(x0 - reach), f32(blast[0])), min(f32(x1 + reach), f32(blast[1]))
+            pattern = JUMP_DOTS[jump]
+            out += [(s, e, f32(top + line), shade(RED, LIGHT))
+                    for s, e in fitted(left, right, pattern, *fit(f32(right - left), pattern))]
+    return out
 
 
 def expected_lines(kinds, stage, lines, enabled, blast):
     """Each floor's lines: each kind's short hop, then full hop, shaded for the floor."""
     return [(left, right, f32(y + HEIGHTS[kind][hop]), COLORS[which][hop])
-            for left, right, y, which in floors(stage, lines, enabled, blast)
+            for left, right, y, which, _, _ in floors(stage, lines, enabled, blast)
             for kind in kinds for hop in (0, 1)]
 
 
@@ -461,7 +484,7 @@ class TableTests(unittest.TestCase):
         # ShadedColor: 3/5 of each channel over the main floor, halfway to white over the top platform.
         self.assertIn('v = shade == SHADE_DARK ? v * 3 / 5 : shade == SHADE_LIGHT ? v + (255 - v) / 2 : v;', source)
         self.assertIn('rgb[i] = v * PEAK_ALPHA / 255;', source)
-        self.assertIn('floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK};', source)
+        self.assertIn('floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK, x0, x1};', source)
         self.assertIn('side ? SHADE_BASE : SHADE_LIGHT', source)
         # The defaults, Sky Blue and Gray, from LineColors, named in jump_lines.h's LineColorText.
         names = re.findall(r'"([^"]+)"', re.search(r'LineColorText\[TM_TARGETS_LOW_LINE_COUNT\] = \{(.*?)\};',
@@ -482,8 +505,26 @@ class TableTests(unittest.TestCase):
         self.assertEqual(rgbs[names.index('Red')], RED)
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
         self.assertEqual(shade(RED, LIGHT), fox_falco.DJ_LIGHT)
-        self.assertIn('JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT);',
-                      (ROOT / 'src/jump_lines.h').read_text())
+        # T12: only as far past the highest floors' ends as the full hop and then each jump drift,
+        # cut to the blast zones, each fitted to its ends, as the events draw them.
+        jump_lines = (ROOT / 'src/jump_lines.h').read_text()
+        self.assertIn('if (floors[f].y > top - HOP_MERGE) {', jump_lines)
+        self.assertIn('l = x0 - lines->highest_reach[jump];', jump_lines)
+        self.assertIn('r = x1 + lines->highest_reach[jump];', jump_lines)
+        self.assertIn('JumpLines_DrawSpans(spans, lines->highests, dj_color, SHADE_LIGHT);', jump_lines)
+        self.assertIn('gaps[i] = PeakFit(l->total, &PeakDots[l->jump], &space[i]);', jump_lines)
+        self.assertIn('#define HOP_MERGE .5f', (ROOT / 'src/hop_reach.h').read_text())
+
+    def test_the_reaches_are_the_hop_peak_lines_codes(self):
+        # How far each highest line goes past the highest floor's ends: the same as each
+        # character's own code (whose tests hold them to the events'), Nana's Popo's.
+        for name, (kind, _, _) in fox_falco.CODES.items():
+            with self.subTest(code=name):
+                self.assertEqual(reaches(kind), fox_falco.reaches(name))
+        self.assertEqual(REACH[NANA], REACH[POPO])
+        self.assertEqual([MULTI_REACH[kind][0] for kind in (KIRBY, PUFF)], [REACH[KIRBY], REACH[PUFF]])
+        for kind in CAST:
+            self.assertEqual(reaches(kind), sorted(reaches(kind)))  # Each jump wider: a V.
 
     def test_the_highest_double_jump_is_from_a_full_hops_apex(self):
         # The events' JumpLines.highest: a full hop's apex, then the top of the character in its
@@ -566,9 +607,11 @@ class DrawTests(unittest.TestCase):
             (-224, 0, 58.310, base[0]), (-224, 0, 79.351, base[1]),         # the left platform, to the middle
             (-224, 224, 85.510, light[0]), (-224, 224, 106.551, light[1]),  # the top one, across, lighter
             (0, 224, 58.310, base[0]), (0, 224, 79.351, base[1]),           # the right one, from the middle
-        ]) + dashed([(-224, 224, 131.16, shade(RED, LIGHT))], (DOTS,)))
+        ]) + [(round(-68.5 + 1.5 * i, 3), round(-68 + 1.5 * i, 3), 131.16, shade(RED, LIGHT)) for i in range(92)])
         # Then the highest double jump, dotted in light red: from his full hop's 35.09 apex, his top
-        # reaches 41.67 more, 76.76 over the top platform's 54.4.
+        # reaches 41.67 more, 76.76 over the top platform's 54.4. It goes 49.7 past the platform's
+        # ends (18.8 out), his full hop's drift (27.15) and his double jump's (22.55): 137 long, 92
+        # dots 1.5 apart.
 
     def test_kirbys_jumps_on_battlefield_by_hand(self):
         # Over the top platform's 54.4, Kirby's five jumps in the air from a full hop's peak, each
@@ -577,12 +620,14 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, KIRBY)
         tops = groups(m.draw())[8:]
         self.assertEqual([round(y, 2) for _, y, _ in tops], [116.93, 140.4, 157.72, 171.63, 181.5])
-        # Cut to the blast zones at +-224: the fours' group from -225 loses its first dot, and the
-        # fives' from 220 its last two.
-        self.assertEqual([len(dots) for dots, _, _ in tops], [299, 2 * 75, 3 * 45, 3 + 4 * 29, 5 * 22 + 3])
-        self.assertEqual(tops[1][0][:3], [(-222, -221.5), (-220.5, -220), (-216, -215.5)])
-        self.assertEqual(tops[4][0][:6], [(-220, -219.5), (-218.5, -218), (-217, -216.5), (-215.5, -215),
-                                         (-214, -213.5), (-200, -199.5)])
+        # Each as far past the top platform's ends (18.8 out) as the full hop (19.92) and each jump
+        # to it drift, wider each time, a V, fitted: 72 dots, 23 pairs, 17 threes, 13 fours, 11 fives.
+        self.assertEqual([(round(dots[0][0], 3), round(dots[-1][1], 3)) for dots, _, _ in tops],
+                         [(-53.516, 53.516), (-68.312, 68.312), (-81.236, 81.236), (-92.912, 92.912),
+                          (-102.716, 102.716)])
+        self.assertEqual([len(dots) for dots, _, _ in tops], [72, 2 * 23, 3 * 17, 4 * 13, 5 * 11])
+        self.assertEqual([(round(s, 4), round(e, 4)) for s, e in tops[1][0][:3]],
+                         [(-68.312, -67.812), (-66.812, -66.312), (-62.1927, -61.6927)])
 
     def test_fox_and_falco_are_where_their_own_codes_draw(self):
         # The same floors, heights and shades as the Fox and Falco Hop Peak Lines codes.
@@ -610,9 +655,15 @@ class DrawTests(unittest.TestCase):
                                  sorted(STAGES[stage][1]))
                 self.assertEqual(len(groups(lines)), 2 * counts[stage] + 1)
                 self.assertLines(lines, [DK])
-                # Over the highest floor: the top platform, Stadium's side ones or FD's main floor.
+                # Over the highest floor: the top platform, Stadium's side ones or FD's main floor,
+                # 52 past its ends (or both of Stadium's), DK's full hop's drift (28) and his double
+                # jump's (24).
                 top = {2: 42.75, 3: 25.0, 8: 42.0, 28: 51.4253, 31: 54.4, 32: 0.0}[stage]
-                self.assertAlmostEqual(groups(lines)[-1][1], top + HIGHEST[DK], places=3)
+                end = {2: 14.25, 3: 55.0, 8: 15.75, 28: 19.0181, 31: 18.8, 32: 85.5657}[stage]
+                dots, y, _ = groups(lines)[-1]
+                self.assertAlmostEqual(y, top + HIGHEST[DK], places=3)
+                self.assertAlmostEqual(dots[0][0], -end - 52, places=3)
+                self.assertAlmostEqual(dots[-1][1], {28: 19.0171}.get(stage, end) + 52, places=3)
 
     def test_dream_lands_side_lines_read_apart(self):
         m = self.m
@@ -666,10 +717,17 @@ class DrawTests(unittest.TestCase):
         self.assertEqual({(l, r) for l, r, _, c in lines if c != light_red},
                          {d for p in HOPS for l, r in ((-160.25, 190.5), (-160.25, 0), (0, 190.5))
                           for d in dashes(l, r, p)})
-        # Kirby's five jumps in the air, each in its own dots, the first dense and the rest in groups.
-        self.assertEqual([(l, r) for l, r, _, c in lines if c == light_red],
-                         [d for p in JUMP_DOTS for d in dashes(-160.25, 190.5, p)])
         self.assertEqual((len(m.named('Stage_GetBlastzoneLeft')), len(m.named('Stage_GetBlastzoneRight'))), (1, 1))
+        # Kirby's five jumps in the air don't: each stops as far past the top platform's ends
+        # (15.75 out) as he drifts. The blast zones only cut those that would go past them: his
+        # three widest, at -70.25.
+        m.blast = (-70.25, 190.5)
+        lines = m.draw()
+        self.assertLines(lines, [KIRBY])
+        ends = [(round(dots[0][0], 3), round(dots[-1][1], 3)) for dots, _, color in groups(lines)
+                if color == light_red]
+        self.assertEqual(ends, [(-50.466, 50.466), (-65.262, 65.262), (-70.25, 78.186), (-70.25, 89.862),
+                                (-70.25, 99.666)])
 
     def test_only_yours(self):
         m = self.m

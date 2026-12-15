@@ -26,8 +26,10 @@ def build():
         "*Fox and Falco: the highest laser each hop shoots, Samus the highest super missile. Over the floor and each "
         "platform.",
         "*Darker over the main floor, lighter over the top platform. Fighters draw over them.",
-        "*Light red dots on top: your highest double jump, from a full hop off the highest floor.",
-        "*Kirby and Jigglypuff: one for each jump in the air, each from the last one's peak, sparser each time.",
+        "*Light red dots on top: your highest double jump, from a full hop off the highest floor, as far out as you "
+        "can drift.",
+        "*Kirby and Jigglypuff: one for each jump in the air, each from the last one's peak, sparser and wider each "
+        "time.",
         "*Legal stages, humans only, online just you. Visual only."],
         "whole-cast-hop-peak-lines", None)
 

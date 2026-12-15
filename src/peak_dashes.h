@@ -4,9 +4,11 @@
  * Lines, which are solid on the floors: Hop Peak Lines are dashed, the short
  * hop's short and close together and the full hop's long and far apart, and
  * Double Jump Height's line is densely dotted. (The events' lowest laser
- * and missile lines are dash-dotted, by laser_lines.h's LowDashDots.) Each dash (or group of them)
- * starts at a multiple of its pattern's every in x, cut to the line, so the
- * dashes line up from floor to floor and stay put as the camera moves. Shared
+ * and missile lines are dash-dotted, by laser_lines.h's LowDashDots.) Lines
+ * across the stage put each dash (or group of them) at a multiple of its
+ * pattern's every in x, cut to the line (PeakDashes), so the dashes line up
+ * from floor to floor and stay put as the camera moves; lines that stop short
+ * are fitted to their ends instead (PeakFit, below). Shared
  * by src/laser_lines.h, src/jump_lines.h and the Whole Cast Hop Peak Lines
  * Gecko code; the Hop Peak Lines codes (hop-peak-lines.inc) and the Double
  * Jump Height code (double-jump-height.inc) do the same in assembly. It includes nothing, since the Gecko code is freestanding. */
@@ -26,9 +28,9 @@ static const PeakPattern PeakFullHop = {PEAK_FH_DASH, PEAK_FH_EVERY, 1, 0};
 /* The jumps in the air's dots, by which jump it is: the first (everyone's
  * double jump) densely dotted, and Kirby's and Jigglypuff's next four sparser,
  * in groups of 2 to 5 dots PEAK_DOT_EVERY apart, every 6, 10, 15 and 20, so
- * the gap after each group is about twice its width, as a lone dot's is. Each
- * every divides 60 and JUMP_LINES_DOTS_REACH's 1200, which the Double Jump
- * Height code steps by to its first dot. */
+ * the gap after each group is about twice its width, as a lone dot's is. Every
+ * line of them is fitted to its ends (PeakFit, below); the Double Jump Height
+ * and Hop Peak Lines Gecko codes fit them the same way in assembly. */
 #define PEAK_JUMPS 5
 static const PeakPattern PeakDots[PEAK_JUMPS] = {
     {PEAK_DOT, PEAK_DOT_EVERY, 1, 0},
@@ -69,6 +71,50 @@ static inline int PeakDashes(float left, float right, float y, const PeakPattern
             float d = x;
             for (int i = 0; i < group; ++i, d += apart) count += PeakDash(d, dash, left, right, y, rgba, vertex);
         }
+    }
+    return count;
+}
+
+/* Lines with ends that matter (T12: the Hop Peak Lines, the lowest laser's and
+ * the double jumps') are fitted instead, so a dash (or a group) starts at the
+ * line's start and one ends at its end, marking both whatever its length. The
+ * dashes keep their length and a group its dots' spacing; the gaps between them
+ * stretch or shrink from the pattern's by at most half of every, shared out
+ * over the line, but never to under half the pattern's gap (there's one fewer
+ * then), so they never run together. Returns how many gaps there are (the
+ * dashes or groups are one more), each one's start space after the last's in
+ * *space. With none, the one dash, or group, is stretched over the whole line
+ * (PeakFitted). */
+static inline int PeakFit(float total, const PeakPattern *p, float *space) {
+    float unit = p->dash + (p->group - 1) * p->apart, gap = p->every - unit;
+    int gaps = total > unit ? (int)((total - unit) / p->every + .5f) : 0;
+    if (gaps > 0 && (total - unit) / gaps - unit < gap * .5f) --gaps;
+    *space = gaps > 0 ? (total - unit) / gaps : 0;
+    return gaps;
+}
+/* A lone dash or group's stretch over a whole line `total` long (PeakFit gave
+ * no gaps): a dash as long as the line, or the group's dots spread from one
+ * end to the other. Into *dash and *apart. */
+static inline void PeakStretch(float total, const PeakPattern *p, float *dash, float *apart) {
+    *dash = p->dash;
+    *apart = p->apart;
+    if (p->group < 2 || total <= p->dash) *dash = total;
+    else *apart = (total - p->dash) / (p->group - 1);
+}
+/* The line from left to right at y in pattern p, fitted (PeakFit's gaps and
+ * space): each dash or group from left, space after the last, each dash cut at
+ * right. Vertices as PeakDashes gives them. */
+static inline int PeakFitted(float left, float right, float y, const PeakPattern *p, int gaps, float space,
+                             unsigned rgba, void (*vertex)(float x, float y, unsigned rgba)) {
+    float dash = p->dash, apart = p->apart, s = left;
+    int group = p->group, count = 0;
+    if (!gaps) {
+        PeakStretch(right - left, p, &dash, &apart);
+        if (dash >= right - left) group = 1;
+    }
+    for (int d = 0; d <= gaps; ++d, s += space) {
+        float x = s;
+        for (int i = 0; i < group; ++i, x += apart) count += PeakDash(x, dash, left, right, y, rgba, vertex);
     }
     return count;
 }

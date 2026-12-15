@@ -51,11 +51,11 @@ The callbacks they run (audio, retrace, pads) aren't measured, so budget a few K
 - **Threat Range Lines Gecko codes:** 3,808 bytes at the deepest (Opponents and All; You 3,800). The path is the draw (8), its body (3,288), `ThreatLines_PlanHop` (480) and `ThreatLines_FlyLaunch` (32). It was 3,848 before the dash line got a pass of its own (T12), which plans again into the same stack plan. It was 4,912 through `ThreatLines_DoubleJump` (1,304) until the run's double jump line was commented out (T11). The plan lives on the stack because a Gecko code's `.bss` would be part of the code.
 - **Training Mode's Threat Lines** keep the plan in static memory (`threat_plan`) instead.
 - **Infinite Shields' draw** copies 384 bytes of colors onto the stack.
-- **The Hop Peak Lines** (T12, `src/hop_reach.h`) work out where each hop can peak on the draw's stack: `JumpLines_DrawHops` is 7,032 bytes (6,984 where it's specialized), most of it the `HopLines` work (5,716) and `Hop_Raise`'s breaks, inlined. That's Target Practice's and Grabs-ercise's line draws and Hop Peak Lines (You)'s, one fighter at a time. Static memory would put the work in `eventMenu.dat` for good, for a draw that only some matches have.
+- **The Hop Peak Lines** (T12, `src/hop_reach.h`) work out where each hop can peak on the draw's stack, in two frames of their own that never run at once: `HopLines_DrawHops` (5,816 to 6,840 bytes) and the Lowest Laser Lines' `HopLines_DrawLowest` (5,928 to 6,856), most of each the `HopLines` work. The deepest path is about 7.7 KB, through Hop Peak Lines (You): `PlayerOverlays_GX` (224), `JumpLines_DrawHops` (480, with the highest lines' spans), `HopLines_DrawHops` (6,840) and `Hop_Dashes` (200). Target Practice's is about 7.4 KB (`Targets_LinesGX` 432, `HopLines_DrawHops` 5,816, `HopLines_Find` 120, `Hop_Raise` 1,016), Grabs-ercise's about 7.6 KB and Low Laser's about 7.1 KB, one fighter at a time. Static memory would put the work in `eventMenu.dat` for good, for a draw that only some matches have.
 
 ## Leeway
 
-That leaves about 60 KB for any one think or draw: 64 KB, less the game's 0.5 KB and a few KB for interrupts. The biggest user so far takes 7 KB (the Hop Peak Lines). A few KB of locals is fine. Something in the tens of KB belongs in static memory or the heap, which also keeps room for whatever Slippi's codes add to the same path.
+That leaves about 60 KB for any one think or draw: 64 KB, less the game's 0.5 KB and a few KB for interrupts. The biggest user so far takes about 8 KB (the Hop Peak Lines). A few KB of locals is fine. Something in the tens of KB belongs in static memory or the heap, which also keeps room for whatever Slippi's codes add to the same path.
 
 ## Measuring
 

@@ -1,7 +1,8 @@
     # Shared body of the Hop Peak Lines codes, one for each character. Each
     # character's .asm sets FIGHTER_KIND and HIGHESTS (its jumps in the air's
     # lines: 1, or Kirby's and Jigglypuff's 5), defines character_data (its
-    # heights: the short hop's, the full hop's, then each jump in the air's),
+    # heights: the short hop's, the full hop's, then each jump in the air's;
+    # then how far each of those goes past the highest floor's ends),
     # stage_data (the legal stages) and original_instruction (the instruction
     # its hook replaces), then includes this file. scripts/hop_peak_lines.py
     # writes the .asm files from the ISO.
@@ -19,12 +20,19 @@
     # middle (x = 0), so the two sides read apart. Each is darker over the main
     # floor and lighter over the top platform, Target Practice's shades
     # (ShadedColor in src/laser_lines.h). Above them all, a light red dotted
-    # line from blast zone to blast zone at the highest double jump: from a
-    # full hop's apex off the highest floor there is now (the top platform,
-    # Stadium's side ones, or the main floor), as src/jump_lines.h's
-    # JumpLines_DrawHops draws it. Kirby and Jigglypuff get one for each of
-    # their five jumps in the air, each from the last one's apex, each in its
-    # jump's dots (PeakDots), sparser and in groups for each next jump.
+    # line at the highest double jump: from a full hop's apex off the highest
+    # floor there is now (the top platform, Stadium's side ones, or the main
+    # floor), as src/jump_lines.h's JumpLines_DrawHops draws it. It goes only
+    # as far past that floor's ends (and past both of Stadium's side
+    # platforms, which are as high) as the full hop and then the double jump
+    # drift out by their peaks (T12: the character's reach, which
+    # scripts/hop_peak_lines.py works out), cut to the blast zones. Kirby and
+    # Jigglypuff get one for each of their five jumps in the air, each from
+    # the last one's apex, each wider by its jump's drift, a V, and each in
+    # its jump's dots (PeakDots), sparser and in groups for each next jump,
+    # fitted to its ends so a dot or group marks each (PeakFit, PeakFitted).
+    # The main floor's ends are the stage's (its base layout's on Stadium,
+    # which only count while it's transformed and its platforms are off).
     # Platforms come from their live collision lines, so Fountain's lines
     # follow its side platforms and go while one is sunk into the stage, and a
     # platform whose line the game has turned off (Stadium's, during a
@@ -68,14 +76,17 @@
     .set LINE_WIDTH, 12              # 2 pixels, in sixths
     .set PLAYER_COUNT, 6
     .set STAGE_COUNT, 6
-    .set STAGE_SIZE, 8
+    .set STAGE_SIZE, 0x10
     .set PLATFORMS, 3
     .set NO_LINE, 0xFF
 
-    # stage_data: external ID, PLATFORMS platform line IDs, main floor y.
-    .macro stage id, first, second, third, main
+    # stage_data: external ID, PLATFORMS platform line IDs, main floor y, and
+    # its ends.
+    .macro stage id, first, second, third, main, left, right
     .byte \id, \first, \second, \third
     .float \main
+    .float \left
+    .float \right
     .endm
 
     # A PeakPattern (src/peak_dashes.h): each dash's length, how far apart
@@ -100,7 +111,9 @@
     # Data table offsets
     .set D_ZERO, 0x00
     .set D_HALF, 0x04
+    .set D_MERGE, D_HALF             # .5, hop_reach.h's HOP_MERGE: floors this close to the highest are as high
     .set D_SUNK, 0x08                # a platform closer than this to the main floor is sunk
+    .set D_ONE, D_SUNK               # 1.0
     .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of each pattern's every left of every blast zone
     .set D_KIND, 0x10
     .set D_COLORS, 0x14              # each shade's short hop line, then its full hop's
@@ -108,8 +121,9 @@
     .set D_PATTERNS, 0x30            # the short hop's dashes, then the full hop's,
     .set D_DOTS, D_PATTERNS + 2 * P_SIZE  # then each jump in the air's dots,
     .set D_HEIGHTS, D_DOTS + HIGHESTS * P_SIZE  # character_data, in the same order: the short hop's, the full hop's,
-    .set D_HIGHEST, D_HEIGHTS + 8    # then each jump in the air's
-    .set D_STAGES, D_HIGHEST + HIGHESTS * 4  # stage_data
+    .set D_HIGHEST, D_HEIGHTS + 8    # then each jump in the air's,
+    .set D_REACH, D_HIGHEST + HIGHESTS * 4  # then how far each of those goes past the highest floor's ends
+    .set D_STAGES, D_REACH + HIGHESTS * 4  # stage_data
 
     # A floor's shade: its colors' offset from D_COLORS.
     .set SHADE_DARK, 0x0             # the main floor
@@ -117,12 +131,17 @@
     .set SHADE_LIGHT, 0x10           # the top platform
 
     # Draw's frame: each floor's line, then the blast zones and the main floor.
-    .set FLOORS, 0x10                # 1 + PLATFORMS x (left x, right x, y, shade)
-    .set FLOOR_SIZE, 0x10
-    .set LEFT, 0x50
-    .set RIGHT, 0x54
-    .set MAIN_Y, 0x58
-    .set TOP_Y, 0x5C                 # the highest floor's y
+    .set FLOORS, 0x10                # 1 + PLATFORMS x (left x, right x, y, shade, its two ends' x)
+    .set FLOOR_SIZE, 0x18
+    .set ENDS, 0x10                  # in a floor, its ends, either first
+    .set LEFT, 0x70
+    .set RIGHT, 0x74
+    .set MAIN_Y, 0x78
+    .set TOP_Y, 0x7C                 # the highest floor's y
+    .set X0, 0x80                    # and the leftmost and rightmost ends of the floors as high
+    .set X1, 0x84
+    .set DRAW_SAVED, 0x88            # r24 to r31
+    .set DRAW_FRAME, 0xA8
 
 #############################
 ## Match start: create GObj
@@ -151,8 +170,8 @@ Draw:
     bnelr
     mflr r0
     stw r0, 0x4(r1)
-    stwu r1, -0x80(r1)
-    stmw r24, 0x60(r1)
+    stwu r1, -DRAW_FRAME(r1)
+    stmw r24, DRAW_SAVED(r1)
 
     bl DataTable
     mflr r31
@@ -210,6 +229,10 @@ FoundStage:
     stfs f3, 0x8(r29)
     li r3, SHADE_DARK
     stw r3, 0xC(r29)
+    lfs f1, 0x8(r30)                 # its ends
+    lfs f2, 0xC(r30)
+    stfs f1, ENDS(r29)
+    stfs f2, ENDS + 4(r29)
     addi r29, r29, FLOOR_SIZE
 
     # Then each platform whose line is on, from its live vertices.
@@ -270,6 +293,8 @@ StoreFloor:
     stfs f7, 0x4(r29)
     stfs f5, 0x8(r29)
     stw r26, 0xC(r29)
+    stfs f1, ENDS(r29)
+    stfs f3, ENDS + 4(r29)
     addi r29, r29, FLOOR_SIZE
     addi r25, r25, 1
     lfs f0, TOP_Y(r1)
@@ -280,6 +305,39 @@ NextPlatform:
     addi r28, r28, 1
     cmpwi r28, PLATFORMS
     ble Platform
+
+    # The leftmost and rightmost ends of the floors as high as the highest
+    # (within D_MERGE: both of Stadium's side platforms), for the jumps in the
+    # air's lines.
+    lfs f1, RIGHT(r1)                # f1 = X0, f2 = X1
+    lfs f2, LEFT(r1)
+    lfs f3, TOP_Y(r1)
+    lfs f0, D_MERGE(r31)
+    fsubs f3, f3, f0
+    mr r27, r25
+    addi r29, r1, FLOORS
+HighFloor:
+    lfs f0, 0x8(r29)
+    fcmpo cr0, f0, f3
+    ble NextHighFloor
+    li r28, ENDS
+HighEnd:
+    lfsx f0, r29, r28
+    fcmpo cr0, f0, f1
+    bge 0f
+    fmr f1, f0
+0:  fcmpo cr0, f0, f2
+    ble 0f
+    fmr f2, f0
+0:  addi r28, r28, 4
+    cmpwi r28, ENDS + 8
+    blt HighEnd
+NextHighFloor:
+    addi r29, r29, FLOOR_SIZE
+    subic. r27, r27, 1
+    bgt HighFloor
+    stfs f1, X0(r1)
+    stfs f2, X1(r1)
 
     # Two dashed lines a floor, at its height plus each hop's, in its shade.
     # First count each floor's dashes, for GXBegin.
@@ -305,12 +363,11 @@ CountHop:
     bgt CountFloor
     li r27, 0                        # and each jump in the air's dots (r27 its pattern's offset).
 CountJump:
-    lfs f1, LEFT(r1)
-    lfs f2, RIGHT(r1)
-    li r5, 0
     addi r7, r27, D_DOTS
     add r7, r7, r31
-    bl Dashes
+    bl Span
+    li r5, 0
+    bl Fitted
     add r24, r24, r3
     addi r27, r27, P_SIZE
     cmpwi r27, HIGHESTS * P_SIZE
@@ -347,30 +404,29 @@ Hop:
     subic. r25, r25, 1
     bgt Floor
 
-    # Then each jump in the air's dotted line, across, over the highest
-    # floor, in its jump's dots.
+    # Then each jump in the air's dotted line over the highest floor, as far
+    # past its ends as the character drifts, in its jump's dots, fitted.
     li r27, 0                        # r27 = its pattern's offset from D_DOTS
     addi r28, r31, D_HIGHEST         # r28 = its height
 Jump:
-    lfs f1, LEFT(r1)
-    lfs f2, RIGHT(r1)
+    addi r7, r27, D_DOTS
+    add r7, r7, r31
+    bl Span
     lfs f3, TOP_Y(r1)
     lfs f0, 0x0(r28)
     fadds f3, f3, f0
     lwz r4, D_DJ_COLOR(r31)
     li r5, 1
-    addi r7, r27, D_DOTS
-    add r7, r7, r31
-    bl Dashes
+    bl Fitted
     addi r28, r28, 4
     addi r27, r27, P_SIZE
     cmpwi r27, HIGHESTS * P_SIZE
     blt Jump
 
 DrawExit:
-    lmw r24, 0x60(r1)
-    lwz r0, 0x84(r1)
-    addi r1, r1, 0x80
+    lmw r24, DRAW_SAVED(r1)
+    lwz r0, DRAW_FRAME + 4(r1)
+    addi r1, r1, DRAW_FRAME
     mtlr r0
     blr
 
@@ -427,6 +483,131 @@ SkipDash:
     fadds f4, f4, f6
     b NextGroup
 DashesDone:
+    blr
+
+########################################################
+## Span(r27 jump, r7 its pattern): jump r27's line (its
+## pattern's offset from D_DOTS, P_SIZE each), as
+## src/jump_lines.h's JumpLines_DrawHops spans it: from
+## the highest floors' ends (X0, X1) out as far as its
+## reach (D_REACH), cut to the blast zones, and
+## src/peak_dashes.h's PeakFit for it. Returns f1 its
+## left, f2 its right, r9 its gaps and f10 the space from
+## one group's start to the next. Every highest line is
+## more than two full hops' drift long, so there are
+## always gaps: PeakFit's stretch is never needed. A
+## leaf: it uses only r8, r9, f0 to f2, f4 and f10 to
+## f13.
+########################################################
+Span:
+    srwi r8, r27, 2                  # its reach's offset: P_SIZE is 0x10
+    addi r8, r8, D_REACH
+    lfsx f0, r31, r8
+    lfs f1, X0(r1)
+    fsubs f1, f1, f0                 # left: X0 - reach, no further than the blast zone
+    lfs f4, LEFT(r1)
+    fcmpo cr0, f1, f4
+    bge 0f
+    fmr f1, f4
+0:  lfs f2, X1(r1)
+    fadds f2, f2, f0                 # right: X1 + reach, the same
+    lfs f4, RIGHT(r1)
+    fcmpo cr0, f2, f4
+    ble 0f
+    fmr f2, f4
+0:  lfs f11, P_DASH(r7)              # f11 = unit: the dash, and each next one's start in a group
+    lfs f0, P_APART(r7)
+    lwz r8, P_GROUP(r7)
+1:  subic. r8, r8, 1
+    ble 2f
+    fadds f11, f11, f0
+    b 1b
+2:  fsubs f12, f2, f1
+    fsubs f12, f12, f11              # f12 = total - unit
+    li r9, 0                         # r9 = gaps,
+    lfs f10, D_ZERO(r31)             # f10 = the same, as a float
+    fcmpo cr0, f12, f10
+    ble SpanDone                     # None unless total > unit.
+    lfs f0, P_EVERY(r7)
+    fdivs f13, f12, f0
+    lfs f0, D_HALF(r31)
+    fadds f13, f13, f0               # f13 = (total - unit) / every + .5,
+    lfs f0, D_ONE(r31)
+3:  fadds f4, f10, f0                # gaps = its whole part: the most that are
+    fcmpo cr0, f4, f13               # no more than it.
+    bgt 4f
+    fmr f10, f4
+    addi r9, r9, 1
+    b 3b
+4:  cmpwi r9, 0
+    ble SpanDone
+    fdivs f13, f12, f10              # One fewer if each gap would be under half
+    fsubs f13, f13, f11              # the pattern's (every - unit).
+    lfs f4, P_EVERY(r7)
+    fsubs f4, f4, f11
+    lfs f0, D_HALF(r31)
+    fmuls f4, f4, f0
+    fcmpo cr0, f13, f4
+    bge 5f
+    lfs f0, D_ONE(r31)
+    fsubs f10, f10, f0
+    subi r9, r9, 1
+5:  cmpwi r9, 0
+    ble SpanDone
+    fdivs f10, f12, f10              # space = (total - unit) / gaps
+    blr
+SpanDone:
+    lfs f10, D_ZERO(r31)
+    blr
+
+########################################################
+## Fitted(f1 left, f2 right, f3 y, r4 color, r5 draw,
+## r7 pattern, r9 gaps, f10 space): src/peak_dashes.h's
+## PeakFitted, with gaps. The pattern's group of dashes
+## from left and from each space after it, gaps + 1 of
+## them, each dash cut to the line, to the GX FIFO (r26)
+## unless r5 is 0. Returns r3, how many vertices. A
+## leaf: it uses only r3, r6, r8, r9, f0, f4, f5 and f7
+## to f9.
+########################################################
+Fitted:
+    li r3, 0
+    li r6, 0                         # z: 0.0's bits
+    fmr f4, f1                       # f4 = each group's start
+    lfs f5, P_DASH(r7)
+    lfs f9, P_APART(r7)
+FitGroup:
+    lwz r8, P_GROUP(r7)
+    fmr f8, f4                       # f8 = each dash's start
+FitDash:
+    fmr f7, f8
+    fcmpo cr0, f8, f1
+    bge 0f
+    fmr f7, f1
+0:  fadds f0, f8, f5
+    fcmpo cr0, f0, f2
+    ble 0f
+    fmr f0, f2
+0:  fcmpo cr0, f7, f0
+    bge SkipFitDash
+    addi r3, r3, 2
+    cmpwi r5, 0
+    beq SkipFitDash
+    stfs f7, 0(r26)
+    stfs f3, 0(r26)
+    stw r6, 0(r26)
+    stw r4, 0(r26)
+    stfs f0, 0(r26)
+    stfs f3, 0(r26)
+    stw r6, 0(r26)
+    stw r4, 0(r26)
+SkipFitDash:
+    fadds f8, f8, f9
+    subic. r8, r8, 1
+    bgt FitDash
+    fadds f4, f4, f10
+    subic. r9, r9, 1
+    bge FitGroup
     blr
 
 ########################################################

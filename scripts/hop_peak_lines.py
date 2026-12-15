@@ -26,11 +26,17 @@ then laser_heights.rise), a double jump's rise from there, which sets its own
 speed (laser_heights.rise), and the aerial laser over TopN. The codes draw it
 over the highest floor, as src/jump_lines.h's Hop Peak Lines do.
 
-For each legal stage: the main floor's height at the middle (x = 0), and its
-platform lines: one-way floor lines at least 10 wide, from Stadium's base
-layout and Yoshi's without Randall's line. The codes read those lines' live
-vertices each frame, so their DAT coordinates (Fountain's are joint-local)
-don't matter, only their IDs.
+And how far each highest line goes past the highest floor's ends (T12): a full hop's
+drift and then each jump's in the air (scripts/jump_reach.py's highest), the Whole Cast
+code's too.
+
+For each legal stage: the main floor's height at the middle (x = 0) and its ends (its
+solid floor lines' leftmost and rightmost x), and its platform lines: one-way floor lines
+at least 10 wide, from Stadium's base layout and Yoshi's without Randall's line. The codes
+read those lines' live vertices each frame, so their DAT coordinates (Fountain's are
+joint-local) don't matter, only their IDs. The main floor's ends only count where it's the
+highest floor: Final Destination, and Stadium while it's transformed (its base layout's
+ends).
 
 Usage: python -I scripts/hop_peak_lines.py [path/to/melee.iso] [--write]
        --write rewrites slippi-gecko-codes/hop-peak-lines/*.asm.
@@ -108,14 +114,16 @@ def peaks(iso, name):
 
 
 def stage_numbers(iso):
-    """[(external ID, name, [platform line IDs], main floor y at x = 0)]."""
+    """[(external ID, name, [platform line IDs], main floor y at x = 0, its left end, its right
+    end)]."""
     result = []
     for filename, name, stage_id, normal in STAGES:
         lines = [l for l in stages.floors(stages.read_file(iso, filename)) if normal is None or l[0] in normal]
         solid = [l for l in lines if not l[5] & 0x100]
         platforms = [l[0] for l in lines if l[5] & 0x100 and l[3] - l[1] >= 10]
         assert len(platforms) <= PLATFORMS, name
-        result.append((stage_id, name, platforms, stages.ground_y(solid, 0)))
+        result.append((stage_id, name, platforms, stages.ground_y(solid, 0), min(l[1] for l in solid),
+                       max(l[3] for l in solid)))
     return result
 
 
@@ -124,15 +132,18 @@ def numbers(iso):
     'full' hop's line and its jumps in the air's ('highests'), above the floor: the Whole
     Cast Hop Peak Lines code's, which are peaks' for Fox and Falco (whose keep peaks' other
     numbers, for the .asm's notes) and samus_missile.missile's for Samus (whose keeps its
-    others the same way)."""
+    others the same way), and how far each of those jumps' lines goes past the highest floor's
+    ends ('reaches')."""
     import whole_cast_hop_peak_lines as whole  # It reads peaks and stage_numbers from here.
-    heights, lasers, stage_table, multis, missiles = whole.numbers(iso)
+    heights, lasers, stage_table, multis, missiles, (reach, multi_reach) = whole.numbers(iso)
     result = {}
     for name, kind, *_ in CODES:
         short, full, highest = heights[kind]
-        n = dict(lasers.get(kind, missiles.get(kind, {})), short=short, full=full, highests=[highest])
+        n = dict(lasers.get(kind, missiles.get(kind, {})), short=short, full=full, highests=[highest],
+                 reaches=[reach[kind]])
         if kind in MULTI:
             n['highests'] = multis[whole.MULTI.index(kind)]
+            n['reaches'] = multi_reach[whole.MULTI.index(kind)]
         result[name] = n
     return result, stage_table
 
@@ -158,13 +169,14 @@ def notes(name, kind):
                 f"legal stage, draws a sky blue line in short dashes where the highest laser of {w}'s short hop "
                 f"flies, and a gray one in long dashes for a full hop, over the main floor and each platform, then "
                 f"a light red dotted one where the highest double jump's laser flies, from a full hop's apex off "
-                f"the highest floor.")
+                f"the highest floor, as far past its ends as {w} can drift by then.")
     elif kind in MISSILES:
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} is in the match on a "
                 f"legal stage, draws a sky blue line in short dashes where the highest super missile of {w}'s "
                 f"short hop flies, from its apex, and a gray one in long dashes for a full hop, over the main floor "
                 f"and each platform, then a light red dotted one where the highest double jump's super missile "
-                f"flies, from a full hop's apex off the highest floor.")
+                f"flies, from a full hop's apex off the highest floor, as far past its ends as {w} can drift by "
+                f"then.")
     else:
         top = 'Popo' if kind == 10 else w
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} "
@@ -174,17 +186,17 @@ def notes(name, kind):
         if kind in MULTI:
             text += (f"five light red dotted ones at the top of {top} at the peak of each jump in the air, the first "
                      f"from a full hop's apex off the highest floor and each next from the last one's, sparser each "
-                     f"time.")
+                     f"time, each as far past that floor's ends as {top} can drift by its peak.")
         else:
             text += (f"a light red dotted one at the top of {top} at the highest double jump's peak, from a full "
-                     f"hop's apex off the highest floor.")
+                     f"hop's apex off the highest floor, as far past its ends as {top} can drift by then.")
     text += ' Written by scripts/hop_peak_lines.py from the ISO; the drawing is shared in hop-peak-lines.inc.'
     return ['    # ' + line for line in textwrap.wrap(text, 66)]
 
 
 def asm(code, n, stage_table):
     name, kind, _, hook, original = code
-    highests = n['highests']
+    highests, reaches = n['highests'], n['reaches']
     lines = [f'    # To be inserted at {hook:08x}'] + notes(name, kind) + [
         '',
         f'    .set FIGHTER_KIND, {kind}',
@@ -220,15 +232,22 @@ def asm(code, n, stage_table):
             lines.append(f'    .float {highests[0]:.6f}'.ljust(36) + '# jump 1 in the air: from the full hop\'s apex')
             lines += [f'    .float {h:.6f}'.ljust(36) + f'# jump {i + 2}: from jump {i + 1}\'s apex'
                       for i, h in enumerate(highests[1:])]
+    if len(reaches) == 1:
+        lines.append(f'    .float {reaches[0]:.6f}'.ljust(36) + '# how far it goes past the highest floor\'s ends: a '
+                     'full hop\'s drift, then the double jump\'s')
+    else:
+        lines.append(f'    .float {reaches[0]:.6f}'.ljust(36) + '# how far jump 1\'s goes past the highest floor\'s '
+                     'ends: a full hop\'s drift, then its')
+        lines += [f'    .float {d:.6f}'.ljust(36) + f'# jump {i + 2}\'s: and its drift too' for i, d in enumerate(reaches[1:])]
     lines += [
         '    .endm',
         '',
-        '    # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0.',
+        '    # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0, its ends.',
         '    .macro stage_data',
     ]
-    for stage_id, stage_name, platforms, main in stage_table:
+    for stage_id, stage_name, platforms, main, left, right in stage_table:
         ids = ', '.join(f'0x{i:02X}' for i in platforms + [NO_LINE] * (PLATFORMS - len(platforms)))
-        lines.append(f'    stage {stage_id}, {ids}, {main:.6f}'.ljust(52) + f'# {stage_name}')
+        lines.append(f'    stage {stage_id}, {ids}, {main:.6f}, {left:.6f}, {right:.6f}'.ljust(72) + f'# {stage_name}')
     lines += [
         '    .endm',
         '',
@@ -265,8 +284,9 @@ def main():
         if '--write' in sys.argv:
             asm_path(name).write_text(asm(code, n, stage_table), newline='\n')
             print(f'  wrote {asm_path(name).name}')
-    for stage_id, name, platforms, main_y in stage_table:
-        print(f'{name} ({stage_id}): main floor {main_y:.4f} at x = 0, platform lines {platforms}')
+    for stage_id, name, platforms, main_y, left, right in stage_table:
+        print(f'{name} ({stage_id}): main floor {main_y:.4f} at x = 0, from {left:.4f} to {right:.4f}, '
+              f'platform lines {platforms}')
 
 
 if __name__ == '__main__':

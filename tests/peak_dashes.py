@@ -42,6 +42,52 @@ def dashes(left, right, pattern):
     return out
 
 
+def fit(total, pattern):
+    """PeakFit, in single precision: (gaps, space) for a fitted line total long, so a dash (or
+    group) starts at its start and one ends at its end: the gaps between them as near the
+    pattern's as fits, never under half of it (one fewer then)."""
+    dash, every, group, apart = (*pattern, 1, 0.0)[:4]
+    unit = f32(dash + f32((group - 1) * apart))
+    gap = f32(every - unit)
+    gaps = int(f32(f32(f32(total - unit) / every) + .5)) if total > unit else 0
+    if gaps > 0 and f32(f32(f32(total - unit) / gaps) - unit) < f32(gap * .5):
+        gaps -= 1
+    return gaps, f32(f32(total - unit) / gaps) if gaps > 0 else 0.0
+
+
+def stretch(total, pattern):
+    """PeakStretch: a lone dash or group over a whole line total long, (dash, apart, group)."""
+    dash, every, group, apart = (*pattern, 1, 0.0)[:4]
+    if group < 2 or total <= dash:
+        return f32(total), apart, 1
+    return dash, f32(f32(total - dash) / (group - 1)), group
+
+
+def fitted(left, right, pattern, gaps, space):
+    """PeakFitted's dashes from left to right (fit's gaps and space), as [(start, end)]."""
+    dash, every, group, apart = (*pattern, 1, 0.0)[:4]
+    left, right = f32(left), f32(right)
+    if not gaps:
+        dash, apart, group = stretch(f32(right - left), pattern)
+    out, s = [], left
+    for _ in range(gaps + 1):
+        x = s
+        for _ in range(group):
+            a, e = max(x, left), min(f32(x + dash), right)
+            if a < e:
+                out.append((a, e))
+            x = f32(x + apart)
+        s = f32(s + space)
+    return out
+
+
+def span(left, total, pattern):
+    """A double jump's line (jump_lines.h's JumpSpan) from left, total long, fitted: [(start,
+    end)]."""
+    left, total = f32(left), f32(total)
+    return fitted(left, f32(left + total), pattern, *fit(total, pattern))
+
+
 def dash_dots(left, right):
     """LowDashDots' dashes and dots on the line from left to right, as [(start, end)], left
     first: a dash LOW_DASH long from each multiple of LOW_EVERY and a dot LOW_DOT after it,

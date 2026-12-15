@@ -270,36 +270,48 @@ def find(lines, heights, reaches, top=-1, randall=-1):
     return [(l['points'], l['shade'], l['hop']) for l in Hop(lines, heights, reaches, top, randall).line]
 
 
-def dashes(points, pattern):
-    """Hop_Dashes: the line through points' dashes, each [(x, y), ...] (a dash over a corner
-    has the corner in it), so that one starts at the line's start and one ends at its end."""
-    dash, every = pattern[:2]
+def dashes(points, pattern, dot=0.0):
+    """Hop_Dashes: the line through points' dashes (or groups of dots), each [(x, y), ...] (a
+    dash over a corner has the corner in it), so that one starts at the line's start and one
+    ends at its end (peak_dashes.fit); a lone one stretched over the line. With a dot, one that
+    long halfway across each gap too (the lowest laser's dash-dots)."""
+    dash, every, group, apart = (*pattern, 1, 0.0)[:4]
     lengths = [math.dist(a, b) for a, b in zip(points, points[1:])]
     total = sum(lengths)
-    n = int((total - dash) / every + .5) if total > dash else 0
-    if n > 0 and (total - dash) / n - dash < (every - dash) * .5:
+    unit = dash + (group - 1) * apart
+    n = int((total - unit) / every + .5) if total > unit else 0
+    if n > 0 and (total - unit) / n - unit < (every - unit) * .5:
         n -= 1
-    space = (total - dash) / n if n > 0 else 0
+    space = (total - unit) / n if n > 0 else 0
     if n <= 0:
-        dash = total
-    out = []
+        if group < 2 or total <= dash:
+            dash, group = total, 1
+        else:
+            apart = (total - dash) / (group - 1)
+        unit = dash + (group - 1) * apart
+    spans, s = [], 0.0
     for d in range(n + 1):
-        s, e = d * space, d * space + dash
-        piece, at = [], 0.0
+        spans += [(s + i * apart, s + i * apart + dash) for i in range(group)]
+        if dot > 0 and d < n:
+            m = s + (unit + space - dot) * .5
+            spans.append((m, m + dot))
+        s += space
+    out = []
+    for s, e in spans:
+        at = 0.0
         for (a, b), length in zip(zip(points, points[1:]), lengths):
             lo, hi = max(s, at), min(e, at + length)
             if hi > lo and length > 0:
                 t0, t1 = (lo - at) / length, (hi - at) / length
-                piece.append(((a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0),
-                              (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)))
+                out.append(((a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0),
+                            (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)))
             at += length
-        out += piece
     return out
 
 
-def vertices(found, patterns):
+def vertices(found, patterns, dot=0.0):
     """The GX_LINES vertex pairs HopLines_Draw gives for find()'s lines: [((x, y), (x, y), shade, hop)]."""
-    return [(a, b, shade, hop) for points, shade, hop in found for a, b in dashes(points, patterns[hop])]
+    return [(a, b, shade, hop) for points, shade, hop in found for a, b in dashes(points, patterns[hop], dot)]
 
 
 # ---- The stages in melee.iso ----
