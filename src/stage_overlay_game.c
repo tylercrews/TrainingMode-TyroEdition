@@ -416,14 +416,19 @@ static void ThreatLines_Colors(GXColor *colors) {
     }
 }
 /* Each port's main fighter's lines, with no depth test (ThreatLines_Emit):
- * a GX_LINES batch of their black outline, then one of the lines over it, in
- * the line colors (ThreatLines_Colors).
+ * a GX_LINES batch of their black outline, then one of the lines over it but
+ * the dash, in the line colors (ThreatLines_Colors). Then each one's dash line
+ * in a batch of its own, over every fighter's other lines and their ticks, the
+ * last port first: the last one planned uses the plan it has, and the rest
+ * plan their floors again (ThreatLines_PlanDash).
  * Human players' with you (Threat Lines (You)), and
  * everyone else's with opponents (Threat Lines (Opps)). A port that isn't
  * drawn forgets its lines. */
 static void ThreatLines_Draw(bool you, bool opponents) {
     unsigned serial = event_vars->get_restore_serial();
     GXColor colors[THREAT_LINE_COUNT];
+    unsigned dashes = 0; /* The ports with a dash line to draw last. */
+    int planned = -1;    /* The port whose plan threat_plan holds. */
     ThreatLines_Colors(colors);
     for (int ply = 0; ply < 6; ++ply) {
         ThreatAnchor *a = &threat_anchors[ply];
@@ -434,12 +439,26 @@ static void ThreatLines_Draw(bool you, bool opponents) {
         }
         if (!ThreatLines_Track(a, fighter, serial)) continue;
         ThreatLines_Plan(a, fighter->userdata, &threat_plan);
-        int count = ThreatLines_Emit(a, &threat_plan, 0, colors, false);
+        planned = ply;
+        int lines = ThreatLines_Emit(a, &threat_plan, 0, colors, THREAT_LAYER_LINES);
+        int count = lines + ThreatLines_Emit(a, &threat_plan, 0, colors, THREAT_LAYER_DASH);
         if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
         begin(count, GX_LINES, THREAT_OUTLINE_WIDTH);
-        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, true);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, THREAT_LAYER_OUTLINE);
+        if (lines) {
+            begin(lines, GX_LINES, THREAT_LINE_WIDTH);
+            ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, THREAT_LAYER_LINES);
+        }
+        if (lines < count) dashes |= 1u << ply;
+    }
+    for (int ply = 5; ply >= 0; --ply) {
+        if (!(dashes >> ply & 1)) continue;
+        ThreatAnchor *a = &threat_anchors[ply];
+        if (ply != planned) ThreatLines_PlanDash(a, a->fighter->userdata, &threat_plan);
+        int count = ThreatLines_Emit(a, &threat_plan, 0, colors, THREAT_LAYER_DASH);
+        if (!count) continue;
         begin(count, GX_LINES, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, false);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, THREAT_LAYER_DASH);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {

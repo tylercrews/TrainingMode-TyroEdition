@@ -87,12 +87,15 @@ static void vertex(float x, float y, GXColor color) {
 }
 
 /* Each port's main fighter's lines, their outline's GX_LINES batch and then
- * theirs, as Training Mode's ThreatLines_Draw. A port that isn't drawn forgets its lines. There's
+ * theirs but the dash, and then each one's dash line over every fighter's
+ * others, the last port first, as Training Mode's ThreatLines_Draw. A port that isn't drawn forgets its lines. There's
  * no savestate serial outside Training Mode. The plan is on the stack: a
  * static one's zeros would be part of the code. */
 static void draw(GOBJ *gobj, int pass) {
     if (pass != 2) return; /* The match camera draws three passes: the lines once. */
     ThreatPlan plan;
+    unsigned dashes = 0; /* The ports with a dash line to draw last. */
+    int planned = -1;    /* The port whose plan plan holds. */
     for (int port = 0; port < 6; ++port) {
         ThreatAnchor *a = &anchors[port];
         GOBJ *fighter = SubcharGObj(port, 0);
@@ -102,12 +105,26 @@ static void draw(GOBJ *gobj, int pass) {
         }
         if (!ThreatLines_Track(a, fighter, 0)) continue;
         ThreatLines_Plan(a, fighter->userdata, &plan);
-        int count = ThreatLines_Emit(a, &plan, 0, ThreatColors, 0);
+        planned = port;
+        int lines = ThreatLines_Emit(a, &plan, 0, ThreatColors, THREAT_LAYER_LINES);
+        int count = lines + ThreatLines_Emit(a, &plan, 0, ThreatColors, THREAT_LAYER_DASH);
         if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
         begin(count, THREAT_OUTLINE_WIDTH);
-        ThreatLines_Emit(a, &plan, vertex, ThreatColors, 1);
+        ThreatLines_Emit(a, &plan, vertex, ThreatColors, THREAT_LAYER_OUTLINE);
+        if (lines) {
+            begin(lines, THREAT_LINE_WIDTH);
+            ThreatLines_Emit(a, &plan, vertex, ThreatColors, THREAT_LAYER_LINES);
+        }
+        if (lines < count) dashes |= 1u << port;
+    }
+    for (int port = 5; port >= 0; --port) {
+        if (!(dashes >> port & 1)) continue;
+        ThreatAnchor *a = &anchors[port];
+        if (port != planned) ThreatLines_PlanDash(a, a->fighter->userdata, &plan);
+        int count = ThreatLines_Emit(a, &plan, 0, ThreatColors, THREAT_LAYER_DASH);
+        if (!count) continue;
         begin(count, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, &plan, vertex, ThreatColors, 0);
+        ThreatLines_Emit(a, &plan, vertex, ThreatColors, THREAT_LAYER_DASH);
     }
 }
 

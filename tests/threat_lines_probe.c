@@ -244,7 +244,14 @@ uint32_t TestAnchor(int ply, int what) {
     }
     return 0;
 }
-/* The last fighter's plan (stage_overlay_game.c's threat_plan): 0, how many
+/* Plans a port's fighter's lines again, where they are, into threat_plan, for
+ * TestPlan: the draw leaves the last dash line's plan there (ThreatLines_PlanDash). */
+void TestReplan(int ply) {
+    ThreatAnchor *a = &threat_anchors[ply];
+    if (a->live && a->fighter) ThreatLines_Plan(a, a->fighter->userdata, &threat_plan);
+    else threat_plan.count = 0;
+}
+/* threat_plan (TestReplan's): 0, how many
  * floors; for floor i, 1 its h, 2 its chain, 3 line n's lo, 4 its hi, 5 end n
  * (x0, y0, x1, y1); 6, line n's ceiling. */
 uint32_t TestPlan(int i, int what, int n) {
@@ -350,6 +357,7 @@ uint32_t TestConstant(int what) {
     case 1: return test_bits(THREAT_START_TICK);
     case 2: return test_bits(THREAT_WD_COS);
     case 3: return test_bits(THREAT_OUTLINE_REACH);
+    case 4: return test_bits(THREAT_WD_BELOW);
     }
     return 0;
 }
