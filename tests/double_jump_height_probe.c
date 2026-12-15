@@ -2,7 +2,7 @@
  * hold the Gecko code to: src/jump_lines.h's own measuring, tracking and ready
  * rules, run on the same FighterData the test gives the code. TestStep is
  * Grabs-ercise's TrackLines (measure, then track, after the fighters move), and
- * TestLines is JumpLines_DrawDoubleJump's choice of heights, dots and shades,
+ * TestLines is JumpLines_DrawDoubleJump's lines (JumpLines_DoubleJumpSpans),
  * without the drawing. */
 #include "../src/jump_lines.h"
 
@@ -16,19 +16,8 @@ void TestStep(FighterData *ft) {
 }
 
 /* How many lines show, 0 to 2, in the order JumpLines_DrawDoubleJump draws
- * them: each one's height in ys, which jump's dots (PeakDots) it's in in jumps
- * and its shade in shades. */
-int TestLines(FighterData *ft, float *ys, int *jumps, int *shades) {
-    int count = 0;
-    if (lines.frozen) {
-        ys[count] = lines.held;
-        jumps[count] = lines.held_jump;
-        shades[count++] = SHADE_DARK;
-    }
-    if (JumpLines_Ready(ft)) {
-        ys[count] = JumpLines_DoubleJumpLine(&lines, ft);
-        jumps[count] = JumpLines_NextJump(ft);
-        shades[count++] = SHADE_BASE;
-    }
-    return count;
+ * them: each one's JumpSpan (left, total, y, which jump's dots) in spans and
+ * its shade in shades. */
+int TestLines(FighterData *ft, JumpSpan *spans, int *shades) {
+    return JumpLines_DoubleJumpSpans(&lines, ft, spans, shades);
 }

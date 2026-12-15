@@ -13,7 +13,7 @@ import subprocess
 import unittest
 import test_settings as fixtures
 from test_lowlaser import load_probe
-from peak_dashes import DOTS, HOPS, JUMP_DOTS, SHORT_HOP, dashes
+from peak_dashes import HOPS, JUMP_DOTS, SHORT_HOP
 from test_techchase import plco_common, iso_file, dat_roots
 from unicorn import ppc_const as reg
 
@@ -2515,8 +2515,9 @@ OPTKIND_MENU, OPTKIND_STRING, OPTKIND_TOGGLE = 0, 1, 5
 MATCHGX_4 = 4  # LINES_GX_LINK
 # Battlefield in the probe (BuildStage), as tests/hop_reach.py takes it: its ground in two halves, a
 # wall under its left ledge (no kind, so not solid), its side platforms and its top one, line 5.
-# The Hop Peak Lines go over each floor a drift past its ends (src/hop_reach.h), dashed; the double
-# jump's line from blast zone to blast zone, dotted (src/peak_dashes.h).
+# The Hop Peak Lines go over each floor a drift past its ends (src/hop_reach.h), dashed; the
+# highest double jumps' over the top platform, as far past its ends as the jumps drift, and the
+# double jump's line as far as it drifts each way from where you are, dotted (src/peak_dashes.h).
 BLAST = (-224, 224)
 BATTLEFIELD_STAGE = [(-68.4, 0, 0, 0, 1, False), (0, 0, 68.4, 0, 1, False), (-68.4, 0, -68.4, -20, 0, False),
                      (-57.6, 27.2, -20, 27.2, 1, True), (20, 27.2, 57.6, 27.2, 1, True),
@@ -2537,17 +2538,35 @@ def hop_vertices(p):
     return 2 * len(hr.vertices(hop_lines(p), HOPS))
 
 
-def dot_vertices(blast=BLAST, jumps=1):
-    """How many vertices the double jump's dotted lines from blast zone to blast zone take: the
-    first jump in the air's, or the first `jumps` (PeakDots')."""
-    return sum(2 * len(dashes(*blast, pattern)) for pattern in JUMP_DOTS[:jumps])
+def dot_vertices(kind, x=0, jump=0):
+    """How many vertices Double Jump Height's dotted line takes for kind at x, in jump in the
+    air `jump`'s dots (test_targets.dj_dots)."""
+    import test_targets
+    return 2 * len(test_targets.dj_dots(kind, x, jump))
 
 
-def top_batch(jumps=1):
+def top_lines(p):
+    """The highest double jumps' lines over Battlefield (jump_lines.h's JumpLines_DrawHops), each
+    ([(start, end)], y): over its top platform, as far past its ends (18.8 out) as the full hop
+    and then each jump in the air drift out by their peaks, so Kirby's and Jigglypuff's go
+    wider with each jump, a V (T12), cut to the blast zones; in each jump's dots, fitted to its
+    ends."""
+    import hop_reach as hr
+    import peak_dashes as pd
+    import test_targets
+    reach, lines = hr.f32(p.reaches[1]), []
+    for jump, line in enumerate(p.highest()):
+        reach = hr.f32(reach + hr.f32(test_targets.jump_reach(p.kind, jump)))
+        left, right = max(hr.f32(-18.8 - reach), BLAST[0]), min(hr.f32(18.8 + reach), BLAST[1])
+        lines.append((pd.span(left, hr.f32(right - left), JUMP_DOTS[jump]), 54.4 + line))
+    return lines
+
+
+def top_batch(p):
     """The Hop Peak Lines' last batch: the highest double jump's dotted line (Kirby's and
     Jigglypuff's five), as TestGrabsDrawInfo gives it."""
     import test_targets
-    return (test_targets.GX_LINES, dot_vertices(jumps=jumps), 12, 1)
+    return (test_targets.GX_LINES, sum(2 * len(dots) for dots, _ in top_lines(p)), 12, 1)
 
 
 def jump_tops_measured():
@@ -2598,6 +2617,7 @@ class LinesProbe(Probe):
         test_targets.drift), or none at all."""
         import hop_reach as hr
         import test_targets as tt
+        self.kind = kind
         a = attr or {'jump_v': 0, 'hop_v': 0, 'air_jump_mult': 0, 'gravity': 0, 'terminal': 0}
         self.m.call('TestGrabsYou', kind, *[round(a[k] * 10000) for k in
                                             ('jump_v', 'hop_v', 'air_jump_mult', 'gravity', 'terminal')])
@@ -2700,7 +2720,8 @@ class GrabJumpLineTests(unittest.TestCase):
         for kind, (*values, name) in enumerate(rows):
             for got, want in zip(map(float, values), self.tops[kind]):
                 self.assertAlmostEqual(got, want, delta=.0002, msg=name)
-        multi = re.findall(r'\{([\d.f, ]+)\}, // (Kirby|Jigglypuff)', header.split('MultiJumpTops[2]', 1)[1])
+        multi = re.findall(r'\{([\d.f, ]+)\}, // (Kirby|Jigglypuff)', header.split('MultiJumpTops[2]', 1)[1]
+                           .split('};', 1)[0])
         self.assertEqual([name for _, name in multi], ['Kirby', 'Jigglypuff'])
         for (values, name), kind in zip(multi, (KIND_KIRBY, KIND_PUFF)):
             got = [float(v.strip().rstrip('f')) for v in values.split(',')]
@@ -2713,6 +2734,37 @@ class GrabJumpLineTests(unittest.TestCase):
     def jump_names(self):
         import jump_tops
         return jump_tops.NAMES
+
+    def test_jump_reach_tables_are_the_isos(self):
+        # src/jump_lines.h's JumpReach and MultiJumpReach, against scripts/jump_reach.py on
+        # melee.iso: how far each jump in the air drifts out by its peak.
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import jump_reach
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            reach, multis = jump_reach.measure(iso)
+        names = re.findall(r'f, // (.+)', self.tt.JUMP_LINES_H.split('JumpReach[FTKIND_ROY + 1] = {', 1)[1]
+                           .split('};', 1)[0])
+        self.assertEqual(names, self.jump_names())
+        self.assertEqual(len(self.tt.JUMP_REACH), 27)
+        for kind, (got, want) in enumerate(zip(self.tt.JUMP_REACH, reach)):
+            self.assertAlmostEqual(got, want, delta=.0001, msg=names[kind])
+        for kind in (KIND_KIRBY, KIND_PUFF):
+            self.assertEqual(len(self.tt.MULTI_JUMP_REACH[kind]), 5)
+            for got, want in zip(self.tt.MULTI_JUMP_REACH[kind], multis[kind]):
+                self.assertAlmostEqual(got, want, delta=.0001)
+            self.assertEqual(self.tt.JUMP_REACH[kind], self.tt.MULTI_JUMP_REACH[kind][0])  # Their double jump.
+        # By hand: a double jump starts as fast out as the stick times air_jump_h_multiplier,
+        # past Marth's 0.9 drift (1.0) and Fox's 0.83 (0.9), so air friction slows it each frame
+        # to that. Marth's rises 24 frames (2.112 up, 0.085 gravity), at 0.995 down to 0.9 by
+        # frame 20: 19.05 + 4 x 0.9 = 22.55. Fox's rises 19 (4.416 up, 0.23 gravity), at 0.88,
+        # 0.86 and 0.84, then 0.83: 2.58 + 16 x 0.83 = 15.86.
+        self.assertAlmostEqual(self.tt.JUMP_REACH[KIND_MARTH], 22.55, delta=.0001)
+        self.assertAlmostEqual(self.tt.JUMP_REACH[KIND_FOX], 15.86, delta=.0001)
+        self.assertEqual(self.tt.JUMP_REACH[KIND_NANA], self.tt.JUMP_REACH[KIND_POPO])
+        # Each of Kirby's and Jigglypuff's jumps in the air rises less, so goes no farther.
+        for kind in (KIND_KIRBY, KIND_PUFF):
+            self.assertEqual(self.tt.MULTI_JUMP_REACH[kind], sorted(self.tt.MULTI_JUMP_REACH[kind], reverse=True))
 
     def test_the_tops_are_above_each_jumps_rise(self):
         # Sanity: each line is the jump's height plus a top between a small character's and a big one's.
@@ -2836,26 +2888,37 @@ class GrabJumpLineTests(unittest.TestCase):
                 self.assertEqual(jumps, 5 if kind in (KIND_KIRBY, KIND_PUFF) else 1)
                 batches, vertices = p.draw()
                 # One batch, Kirby's and Jigglypuff's five lines too.
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(jumps)])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(p)])
                 vertices = vertices[hop_vertices(p):]
                 # Battlefield's top platform, the highest floor: each jump's line, first to last, in
-                # its own dots, the first dense and the rest in groups of 2 to 5.
-                want = [(x, 54.4 + line) for line, pattern in zip(p.highest(), JUMP_DOTS)
-                        for dot in dashes(*BLAST, pattern) for x in dot]
+                # its own dots, the first dense and the rest in groups of 2 to 5, each wider.
+                want = [(x, y) for dots, y in top_lines(p) for dot in dots for x in dot]
                 self.assertEqual(len(vertices), len(want))
                 for (x, vy, z, rgba), (wx, wy) in zip(vertices, want):
                     self.assertAlmostEqual(x, wx, delta=.002)
                     self.assertAlmostEqual(vy, wy, delta=.002)
                     # The Double Jump Lines color, red, lightened as over the top platform.
                     self.assertEqual((z, rgba), (0, self.tt.line_color(1, self.tt.LIGHT)))
-        # By hand, Kirby's second jump's line: pairs of dots from each multiple of 6, so from -228
-        # (both before -224), -222 and -220.5, then -216 and -214.5, and on to 222 and 223.5.
+        # By hand, Kirby's: his full hop drifts 19.92 out by its peak (HopReach), and his first
+        # two jumps in the air 14.796 each (scripts/jump_reach.py), so his first jump's line goes
+        # 34.716 past the top platform's ends, 18.8 out, and his second's 49.512: a V.
         p = self.start(KIND_KIRBY, lines=1)
+        self.assertAlmostEqual(p.reaches[1], 19.92, delta=.001)
+        lines = top_lines(p)
+        for (dots, _), wide in zip(lines, (18.8 + 34.716, 18.8 + 49.512)):
+            self.assertAlmostEqual(dots[0][0], -wide, delta=.002)
+            self.assertAlmostEqual(dots[-1][1], wide, delta=.002)
+        self.assertEqual([round(dots[0][0], 3) for dots, _ in lines], sorted(round(dots[0][0], 3) for dots, _ in lines)[::-1])
+        # The second's 136.624 in pairs of dots 1.5 apart, about every 6 and fitted to its ends:
+        # 22 gaps of 6.1193, 23 pairs.
         _, vertices = p.draw()
-        second = [x for x, y, _, _ in vertices[hop_vertices(p) + dot_vertices():] if abs(y - 54.4 - 86.0) < .01]
-        self.assertEqual(second[:8], [-222, -221.5, -220.5, -220, -216, -215.5, -214.5, -214])
-        self.assertEqual(second[-4:], [222, 222.5, 223.5, 224])
-        self.assertEqual(len(second), 2 * 2 * 75)
+        second = [x for x, y, _, _ in vertices[hop_vertices(p):] if abs(y - 54.4 - 86.0) < .01]
+        self.assertEqual(len(second), 2 * 2 * 23)
+        start = -18.8 - 49.512
+        self.assertEqual([round(x, 2) for x in second[:6]],
+                         [round(v, 2) for v in (start, start + .5, start + 1.5, start + 2, start + 6.1193,
+                                                start + 6.6193)])
+        self.assertAlmostEqual(second[-1], -start, delta=.002)
 
     def test_kirby_and_jigglypuff_each_jump_in_the_air_has_its_own_line(self):
         for kind in (KIND_KIRBY, KIND_PUFF):
@@ -2867,11 +2930,15 @@ class GrabJumpLineTests(unittest.TestCase):
                     jump = max(used, 1) - 1
                     self.assertEqual(p.lines(17), jump)
                     self.assertAlmostEqual(p.height(9), self.multi[kind][jump], delta=.001)
-                    # In that jump's dots.
+                    # In that jump's dots, as far as it drifts each way (MultiJumpReach).
                     batches, vertices = p.draw()
-                    self.assertEqual(batches, [(self.tt.GX_LINES, 2 * len(dashes(*BLAST, JUMP_DOTS[jump])), 12, 1)])
-                    for (x, *_), wx in zip(vertices, [x for dot in dashes(*BLAST, JUMP_DOTS[jump]) for x in dot]):
+                    dots = self.tt.dj_dots(kind, 0, jump)
+                    self.assertEqual(batches, [(self.tt.GX_LINES, 2 * len(dots), 12, 1)])
+                    self.assertEqual(len(vertices), 2 * len(dots))
+                    for (x, *_), wx in zip(vertices, [x for dot in dots for x in dot]):
                         self.assertAlmostEqual(x, wx, delta=.002)
+                    self.assertAlmostEqual(vertices[-1][0] - vertices[0][0], 2 * self.tt.MULTI_JUMP_REACH[kind][jump],
+                                           delta=.002)
         # Everyone else's is the first jump's, however many they've used.
         for kind in (KIND_MARTH, KIND_FOX):
             p = self.start(kind)
@@ -2884,7 +2951,7 @@ class GrabJumpLineTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 p = self.start(kind, lines=1, colors=(2, 13))
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(p)])
                 vertices = vertices[:hop_vertices(p)]
                 want = hr.vertices(hop_lines(p), HOPS)
                 self.assertEqual(len(vertices), 2 * len(want))
@@ -2924,12 +2991,12 @@ class GrabJumpLineTests(unittest.TestCase):
         p = self.start()
         self.assertEqual(p.draw(), ([], []))
         p.lines_menu(0, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(p)])
         p.lines_menu(3, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(),
-                                       (self.tt.GX_LINES, dot_vertices(), 12, 1)])  # Hops, then this.
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(p),
+                                       (self.tt.GX_LINES, dot_vertices(KIND_MARTH), 12, 1)])  # Hops, then this.
         p.lines_menu(0, 0)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, dot_vertices(), 12, 1)])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, dot_vertices(KIND_MARTH), 12, 1)])
         # Behind the paused menu too, but on no other pass.
         p.m.call('TestGrabsPause', 1)
         self.assertEqual(len(p.draw()[0]), 1)
@@ -2942,7 +3009,7 @@ class GrabJumpLineTests(unittest.TestCase):
         so they show as the row's do, and the row stays Off."""
         p = self.start()
         p.m.call('TestGrabsHopLinesYou', 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(p)])
         self.assertEqual(p.lines_row(0), 0)
         p.m.call('TestGrabsHopLinesYou', 0)
         self.assertEqual(p.draw(), ([], []))
@@ -2954,16 +3021,21 @@ class GrabJumpLineTests(unittest.TestCase):
         p.track()
         self.assertEqual(len(p.draw()[0]), 3)  # The hop lines, the highest double jump's and the double jump's.
 
-    def test_the_double_jump_line_spans_the_stage_from_where_you_are(self):
-        for kind in (KIND_MARTH, KIND_YOSHI, KIND_FALCO):
+    def test_the_double_jump_line_goes_as_far_as_the_jump_drifts_from_where_you_are(self):
+        # By hand: Marth's double jump drifts 22.55 out by its peak, Yoshi's 63.6 (he rises with
+        # his animation, longer) and Falco's 18.51, so from 150 their lines go to 127.45 and
+        # 172.55, 86.4 and 213.6, and 131.49 and 168.51, whatever the blast zones.
+        for kind, ends in ((KIND_MARTH, (127.45, 172.55)), (KIND_YOSHI, (86.4, 213.6)), (KIND_FALCO, (131.49, 168.51))):
             with self.subTest(kind=kind):
                 p = self.start(kind, double_jump=1)
                 p.m.call('TestGrabsBlast', -230500, 198250)
                 p.air(x=150, y=33.5)
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, dot_vertices((-230.5, 198.25)), 12, 1)])
+                self.assertEqual(batches, [(self.tt.GX_LINES, dot_vertices(kind, 150), 12, 1)])
                 y = 33.5 + p.height(9)
-                dots = [x for dot in dashes(-230.5, 198.25, DOTS) for x in dot]
+                dots = [x for dot in self.tt.dj_dots(kind, 150) for x in dot]
+                self.assertAlmostEqual(dots[0], ends[0], delta=.002)
+                self.assertAlmostEqual(dots[-1], ends[1], delta=.002)
                 self.assertEqual(len(vertices), len(dots))
                 for (x, vy, z, rgba), wx in zip(vertices, dots):
                     self.assertAlmostEqual(x, wx, delta=.002)
@@ -3052,8 +3124,8 @@ class GrabJumpLineTests(unittest.TestCase):
         return lines
 
     def test_kirby_and_jigglypuff_hold_the_last_jump_used_and_show_the_next(self):
-        dots = lambda jump: 2 * len(dashes(*BLAST, JUMP_DOTS[jump]))
         for kind, states in ((KIND_KIRBY, (0, 5)), (KIND_PUFF, (0,))):
+            dots = lambda jump: dot_vertices(kind, 0, jump)  # Each jump's as far as it drifts, from x = 0.
             for offset in states:
                 with self.subTest(kind=kind, offset=offset):
                     p = self.start(kind, double_jump=1)

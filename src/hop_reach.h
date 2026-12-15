@@ -401,67 +401,113 @@ static inline float Hop_Length(Vec2 a, Vec2 b) {
     float dx = b.X - a.X, dy = b.Y - a.Y;
     return sqrtf(dx * dx + dy * dy);
 }
-/* The dashes of the line through points p, in pattern's dash and every (its
- * groups aren't used: the hops' dashes are single), each piece's two ends to
- * vertex(x, y, rgba) if there is one. Returns how many vertices. The dashes are
- * spread along the line's length so one starts at its start and one ends at its
- * end, which marks both ends whatever its length: the dashes keep their length
- * and the gaps stretch or shrink by at most half of every, shared out over the
- * whole line, but never to under half the pattern's gap (there's a dash fewer
- * then), so dashes never run together. A line too short for two is one dash. A
- * dash over a corner is cut there, so it follows the floor. */
-static inline int Hop_Dashes(const Vec2 *p, int n, const PeakPattern *pattern, unsigned rgba,
+/* Where Hop_Span is along a line: segment seg (from point seg - 1 to point
+ * seg), which starts `at` along it and is `length` long. */
+typedef struct HopWalk { int seg; float at, length; } HopWalk;
+/* The part of the line through points p from s to e along it (s no less than
+ * the last call's), each piece's two ends to vertex(x, y, rgba) if there is
+ * one: cut at each corner, so it follows the floor. Returns how many vertices. */
+static inline __attribute__((always_inline)) int Hop_Span(const Vec2 *p, int n, float s, float e, HopWalk *w, unsigned rgba,
+                           void (*vertex)(float x, float y, unsigned rgba)) {
+    while (w->seg < n - 1 && w->at + w->length <= s) {
+        w->at += w->length;
+        ++w->seg;
+        w->length = Hop_Length(p[w->seg - 1], p[w->seg]);
+    }
+    int count = 0;
+    float a = w->at, len = w->length;
+    for (int i = w->seg;;) {
+        float from = s > a ? s : a, to = e < a + len ? e : a + len;
+        if (to > from && len > 0) {
+            if (vertex) {
+                float t0 = (from - a) / len, t1 = (to - a) / len, dx = p[i].X - p[i - 1].X, dy = p[i].Y - p[i - 1].Y;
+                vertex(p[i - 1].X + dx * t0, p[i - 1].Y + dy * t0, rgba);
+                vertex(p[i - 1].X + dx * t1, p[i - 1].Y + dy * t1, rgba);
+            }
+            count += 2;
+        }
+        if (e <= a + len || i >= n - 1) break;
+        a += len;
+        ++i;
+        len = Hop_Length(p[i - 1], p[i]);
+    }
+    return count;
+}
+/* The line through points p in pattern's dashes (or groups), fitted along its
+ * length (PeakFit), so one starts at its start and one ends at its end, whatever
+ * its length; a lone one is stretched over it (PeakStretch). With a dot, a dot
+ * that long also goes halfway across each gap (the lowest laser's dash-dots).
+ * Each piece's two ends to vertex(x, y, rgba) if there is one; returns how many
+ * vertices. */
+static inline int Hop_Dashes(const Vec2 *p, int n, const PeakPattern *pattern, float dot, unsigned rgba,
                              void (*vertex)(float x, float y, unsigned rgba)) {
     if (n < 2) return 0;
-    float total = 0, dash = pattern->dash, gap = pattern->every - dash, space = 0;
+    float total = 0, space, dash = pattern->dash, apart = pattern->apart;
     for (int i = 1; i < n; ++i) total += Hop_Length(p[i - 1], p[i]);
-    int dashes = total > dash ? (int)((total - dash) / pattern->every + .5f) : 0;
-    if (dashes > 0 && (total - dash) / dashes - dash < gap * .5f) --dashes;
-    if (dashes > 0) space = (total - dash) / dashes;
-    else dash = total;
-    int count = 0, seg = 1;
-    float at = 0, length = Hop_Length(p[0], p[1]);
-    for (int d = 0; d <= dashes; ++d) {
-        float s = d * space, e = s + dash;
-        while (seg < n - 1 && at + length <= s) {
-            at += length;
-            ++seg;
-            length = Hop_Length(p[seg - 1], p[seg]);
-        }
-        float a = at, len = length;
-        for (int i = seg;;) {
-            float from = s > a ? s : a, to = e < a + len ? e : a + len;
-            if (to > from && len > 0) {
-                if (vertex) {
-                    float t0 = (from - a) / len, t1 = (to - a) / len, dx = p[i].X - p[i - 1].X, dy = p[i].Y - p[i - 1].Y;
-                    vertex(p[i - 1].X + dx * t0, p[i - 1].Y + dy * t0, rgba);
-                    vertex(p[i - 1].X + dx * t1, p[i - 1].Y + dy * t1, rgba);
-                }
-                count += 2;
-            }
-            if (e <= a + len || i >= n - 1) break;
-            a += len;
-            ++i;
-            len = Hop_Length(p[i - 1], p[i]);
+    int gaps = PeakFit(total, pattern, &space), group = pattern->group, count = 0;
+    if (!gaps) {
+        PeakStretch(total, pattern, &dash, &apart);
+        if (dash >= total) group = 1;
+    }
+    float unit = dash + (group - 1) * apart, s = 0;
+    HopWalk w = {1, 0, Hop_Length(p[0], p[1])};
+    for (int d = 0; d <= gaps; ++d, s += space) {
+        float x = s;
+        for (int i = 0; i < group; ++i, x += apart) count += Hop_Span(p, n, x, x + dash, &w, rgba, vertex);
+        if (dot > 0 && d < gaps) {
+            float m = s + (unit + space - dot) * .5f;
+            count += Hop_Span(p, n, m, m + dot, &w, rgba, vertex);
         }
     }
     return count;
 }
 /* The lines in one GX_LINES batch, line i in colors[hop] shaded for its floor
- * and dashed in patterns[hop], 2 pixels wide with no depth test, as
- * DrawOverFloors draws: on LINES_GX_LINK's LINES_GX_PASS, behind the fighters. */
-static inline void HopLines_Draw(const HopLines *w, const int *colors, const PeakPattern *const *patterns) {
+ * and in patterns[hop] (with dots, Hop_Dashes'), 2 pixels wide with no depth
+ * test, as DrawOverFloors draws: on LINES_GX_LINK's LINES_GX_PASS, behind the
+ * fighters. */
+static inline void HopLines_Draw(const HopLines *w, const int *colors, const PeakPattern *const *patterns, float dot) {
     int vertices = 0;
     for (int i = 0; i < w->lines; ++i)
-        vertices += Hop_Dashes(&w->point[w->line[i].first], w->line[i].count, patterns[w->line[i].hop], 0, 0);
+        vertices += Hop_Dashes(&w->point[w->line[i].first], w->line[i].count, patterns[w->line[i].hop], dot, 0, 0);
     if (!vertices) return;
     event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     for (int i = 0; i < w->lines; ++i) {
         const HopRun *l = &w->line[i];
         GXColor c = ShadedColor(colors[l->hop], l->shade);
-        Hop_Dashes(&w->point[l->first], l->count, patterns[l->hop],
+        Hop_Dashes(&w->point[l->first], l->count, patterns[l->hop], dot,
                    (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a, PeakVertex);
     }
+}
+/* Hop Peak Lines on a legal stage: `hops` hops' lines, hop i heights[i] over
+ * each floor and drifting reaches[i] past its ends, in colors[i] and
+ * patterns[i] (HopLines_Find, HopLines_Draw). Its own frame, for the ~6 KB of
+ * work (notes/STACK-MEMORY.md). */
+static __attribute__((noinline, unused)) void HopLines_DrawHops(const float *heights, const float *reaches, int hops,
+                                                                const int *colors, const PeakPattern *const *patterns) {
+    HopLines lines;
+    HopLines_Find(&lines, heights, reaches, hops);
+    HopLines_Draw(&lines, colors, patterns, 0);
+}
+/* Lowest Laser Lines (T12): the lowest shot's line `height` over each floor,
+ * only as long as the floor (hop_reach's floors and their lines with no
+ * drift past the ends: following Yoshi's Story's ramps and Fountain's lips),
+ * dash-dotted (LOW_DASH long every LOW_EVERY, a PEAK_DOT across each gap,
+ * fitted to start and end on a dash), in line color `value` shaded for the
+ * floor, in one GX_LINES batch drawn as HopLines_Draw draws. Off the legal
+ * stages, where hop_reach.h's work doesn't fit, they go across as they did
+ * (DrawLowestLines). Like HopLines_DrawHops it has its own frame, so a caller
+ * drawing both (Target Practice) holds only one HopLines on the stack at once. */
+static const PeakPattern HopLowDashes = {LOW_DASH, LOW_EVERY, 1, 0};
+static __attribute__((noinline, unused)) void HopLines_DrawLowest(float height, int value) {
+    if (!LegalStage()) {
+        DrawLowestLines(height, value);
+        return;
+    }
+    HopLines lines;
+    const float none = 0;
+    const PeakPattern *patterns[1] = {&HopLowDashes};
+    HopLines_Find(&lines, &height, &none, 1);
+    HopLines_Draw(&lines, &value, patterns, PEAK_DOT);
 }
 
 #endif

@@ -1,6 +1,13 @@
 /* Production event, with fixtures only at native engine boundaries. */
 #include "../src/lowlaser.c"
 #include <stdarg.h>
+/* The game's sqrtf, closely enough (the lowest laser lines measure their length). */
+float sqrtf(float value) {
+    if (value <= 0) return 0;
+    float root = value > 1 ? value : 1;
+    for (int i = 0; i < 24; ++i) root = (root + value / root) / 2;
+    return root;
+}
 static EventVars vars;
 static GOBJ event, fighters[2], menu_object;
 static FighterData ft[2];
@@ -149,6 +156,7 @@ int TestLaserAddLine(int ax, int ay, int bx, int by, int native_flags, int enabl
     test_descriptors[i].vert_prev = 2 * i;
     test_descriptors[i].vert_next = 2 * i + 1;
     test_descriptors[i].is_floor = 1;
+    ((u8 *)&test_descriptors[i])[0xD] = 1; /* Its kind, a floor: solid ground unless a platform. */
     ((u8 *)&test_descriptors[i])[0xE] = native_flags >> 8;
     ((u8 *)&test_descriptors[i])[0xF] = native_flags;
     test_enabled[i] = enabled;

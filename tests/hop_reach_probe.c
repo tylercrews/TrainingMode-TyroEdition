@@ -39,6 +39,9 @@ static void TestClear(void *at, unsigned size) {
 }
 
 int Stage_GetExternalID(void) { return test_stage_id; }
+static float test_blast[2] = {-240, 240};
+float Stage_GetBlastzoneLeft(void) { return test_blast[0]; }
+float Stage_GetBlastzoneRight(void) { return test_blast[1]; }
 int GrColl_CheckIfLineEnabled(int line) { return line >= 0 && line < TEST_LINES && test_enabled[line]; }
 static void TestGFXStart(u16 count, GFX_Params params) {
     ++test_starts;
@@ -130,14 +133,29 @@ int TestDraw(int sh, int fh) {
     int colors[2] = {sh, fh};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     test_starts = 0;
-    HopLines_Draw(&test_work, colors, patterns);
+    HopLines_Draw(&test_work, colors, patterns, 0);
+    return test_starts;
+}
+/* HopLines_DrawLowest: the lowest laser's lines `height` over each floor, in
+ * line color `value`; returns how many GFX_Start calls. */
+int TestDrawLowest(uint32_t height, int value) {
+    test_starts = 0;
+    HopLines_DrawLowest(test_float(height), value);
     return test_starts;
 }
 int TestStart(int what) { return test_start[what]; }
 /* Hop_Dashes' vertex count for a line through n points (x, y) at `at` (n * 2
  * floats), in the short hop's (0) or full hop's (1) pattern. */
 int TestDashes(const float *at, int n, int hop) {
-    return Hop_Dashes((const Vec2 *)at, n, hop ? &PeakFullHop : &PeakShortHop, 0, 0);
+    return Hop_Dashes((const Vec2 *)at, n, hop ? &PeakFullHop : &PeakShortHop, 0, 0, 0);
+}
+/* Hop_Dashes drawn (to the FIFO) in a pattern: 0 and 1 the hops', 2 to 6
+ * PeakDots', 7 the lowest laser's dash-dots (with its dot); returns how many
+ * vertices. */
+int TestPattern(const float *at, int n, int which) {
+    const PeakPattern *patterns[8] = {&PeakShortHop, &PeakFullHop, &PeakDots[0], &PeakDots[1],
+                                      &PeakDots[2],  &PeakDots[3], &PeakDots[4], &HopLowDashes};
+    return Hop_Dashes((const Vec2 *)at, n, patterns[which], which == 7 ? PEAK_DOT : 0, 0xFFFFFFFF, PeakVertex);
 }
 int TestInfo(int what) {
     switch (what) {

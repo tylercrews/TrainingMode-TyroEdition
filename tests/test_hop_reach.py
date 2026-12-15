@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 from test_score_storage import NativeMachine  # noqa: E402
 import hop_reach as hr  # noqa: E402
+import peak_dashes as pd  # noqa: E402
 from hop_reach import BASE, CEIL, DARK, FLOOR, LEFT, LIGHT, RIGHT  # noqa: E402
 
 ELF = ROOT / "build/hop-reach-test.elf"
@@ -477,6 +478,127 @@ class LineTests(Case):
                     self.m.fn("TestLine", i, bits(x0), bits(y0), bits(x1), bits(y1), OFF if off else kinds | DISABLED)
                 self.m.find(self.HEIGHTS, self.REACHES)
                 self.assertEqual(self.flat(self.m.found()), [(-55, 55, 10, DARK, 0), (-62, 62, 30, DARK, 1)])
+
+
+class PatternTests(Case):
+    """Hop_Dashes in every pattern (T12): the hops' dashes, the double jumps' dots and groups,
+    and the lowest laser's dash-dots, fitted to each line's ends."""
+    # TestPattern's patterns: the hops', PeakDots' five, the lowest laser's (dot after each dash).
+    PATTERNS = (pd.SHORT_HOP, pd.FULL_HOP, *pd.JUMP_DOTS, pd.LOWEST)
+    POINTS = 0x80700000
+
+    def pattern(self, points, which):
+        """TestPattern's pieces for a line through points: [((x, y), (x, y))]."""
+        self.m.cpu.mem_write(self.POINTS, struct.pack(f'>{2 * len(points)}f', *(v for p in points for v in p)))
+        self.m.fifo.clear()
+        count = self.m.fn("TestPattern", self.POINTS, len(points), which)
+        vertices = []
+        for at in range(0, len(self.m.fifo), 7):
+            values = [v for _, v in self.m.fifo[at:at + 7]]
+            vertices.append(struct.unpack('>2f', struct.pack('>2I', *values[:2])))
+        self.assertEqual(len(vertices), count)
+        return list(zip(vertices[::2], vertices[1::2]))
+
+    def test_every_pattern_is_the_mirrors_and_marks_both_ends(self):
+        for which, pattern in enumerate(self.PATTERNS):
+            dot = pd.DOTS[0] if which == 7 else 0.0
+            for tenths in range(3, 900, 13):
+                width = tenths / 10
+                for points in ([(-width / 2, 4.0), (width / 2, 4.0)],
+                               [(0.0, 0.0), (width / 2, width / 4), (width, width / 4 - 1)]):
+                    with self.subTest(pattern=which, width=width, bent=len(points)):
+                        got = self.pattern(points, which)
+                        wanted = hr.dashes(points, pattern, dot)
+                        self.assertEqual(len(got), len(wanted))
+                        for (a, b), (wa, wb) in zip(got, wanted):
+                            self.assertPoints([a, b], [wa, wb], 2e-3)
+                        self.assertPoints([got[0][0], got[-1][1]], [points[0], points[-1]], 2e-3)
+
+    def test_groups_keep_their_dots_spacing_and_stretch_only_the_gaps(self):
+        # Kirby's and Jigglypuff's later jumps: 2 to 5 dots 1.5 apart in each group, on a line
+        # long enough for several groups.
+        for which in range(3, 7):
+            dash, every, group, apart = self.PATTERNS[which]
+            with self.subTest(group=group):
+                got = self.pattern([(0.0, 0.0), (97.3, 0.0)], which)
+                self.assertEqual(len(got) % group, 0)
+                starts = [a[0] for a, _ in got]
+                for g in range(0, len(starts), group):
+                    for i in range(1, group):
+                        self.assertAlmostEqual(starts[g + i] - starts[g + i - 1], apart, delta=1e-3)
+                self.assertAlmostEqual(got[-1][1][0], 97.3, delta=1e-3)
+                for a, b in got:
+                    self.assertAlmostEqual(b[0] - a[0], dash, delta=1e-3)
+                firsts = starts[::group]
+                spaces = [b - a for a, b in zip(firsts, firsts[1:])]
+                self.assertLess(max(spaces) - min(spaces), 1e-3)
+                self.assertLessEqual(abs(spaces[0] - every), every / 2)
+
+    def test_a_line_too_short_for_two_groups_spreads_one_over_it(self):
+        # Five dots over 12 units: one group, its dots spread from end to end.
+        got = self.pattern([(0.0, 0.0), (12.0, 0.0)], 6)
+        self.assertEqual([round(a[0], 3) for a, _ in got], [0, 2.875, 5.75, 8.625, 11.5])
+        self.assertAlmostEqual(got[-1][1][0], 12, delta=1e-4)
+        # A dash over a line shorter than it is the whole line.
+        self.assertPoints(self.pattern([(0.0, 0.0), (2.0, 0.0)], 0)[0], [(0, 0), (2, 0)], 1e-4)
+
+    def test_the_lowest_laser_s_dots_sit_halfway_across_each_gap(self):
+        got = self.pattern([(0.0, 0.0), (100.0, 0.0)], 7)
+        dashes, dots = got[0::2], got[1::2]
+        self.assertEqual(len(dashes), len(dots) + 1)
+        for (a, b), (c, d), (e, _) in zip(dashes, dots, dashes[1:]):
+            self.assertAlmostEqual(b[0] - a[0], 8, delta=1e-3)
+            self.assertAlmostEqual(d[0] - c[0], .5, delta=1e-3)
+            self.assertAlmostEqual(c[0] - b[0], e[0] - d[0], delta=1e-3)
+        self.assertAlmostEqual(dashes[-1][1][0], 100, delta=1e-3)
+
+
+class LowestTests(Case):
+    """HopLines_DrawLowest (T12): the lowest laser's lines only over each floor."""
+    HEIGHT, COLOR = 5.1149, 2  # Fox's lowest laser, in Green (the color plus one is the row's).
+
+    def lowest(self, height=HEIGHT, color=COLOR):
+        self.m.fifo.clear()
+        starts = self.m.fn("TestDrawLowest", bits(height), color)
+        vertices = []
+        for at in range(0, len(self.m.fifo), 7):
+            values = [v for _, v in self.m.fifo[at:at + 7]]
+            vertices.append((*struct.unpack('>2f', struct.pack('>2I', *values[:2])), tuple(values[3:])))
+        return starts, vertices
+
+    def test_every_legal_stage_s_lines_are_the_mirror_s(self):
+        for filename, stage_id, form in STAGES:
+            lines = hr.stage_lines(filename, hr.STADIUM_FORMS.get(form))
+            with self.subTest(stage=filename, form=form):
+                self.m.stage(lines, stage_id)
+                starts, vertices = self.lowest()
+                found = self.m.mirror((self.HEIGHT,), (0,))
+                pairs = hr.vertices(found, (pd.LOWEST,), pd.DOTS[0])
+                self.assertEqual((starts, len(vertices)), (1, 2 * len(pairs)))
+                for (a, b), (wa, wb, shade, _) in zip(zip(vertices[::2], vertices[1::2]), pairs):
+                    self.assertEqual((a[2], b[2]), (shaded(self.COLOR, shade),) * 2)
+                    self.assertPoints([a[:2], b[:2]], [wa, wb])
+
+    def test_on_battlefield_each_line_is_its_floor_s_width(self):
+        self.m.stage(BATTLEFIELD, GRKINDEXT_BATTLE)
+        _, vertices = self.lowest()
+        ends = {}
+        for x, y, _ in vertices:
+            lo, hi = ends.get(round(y, 3), (x, x))
+            ends[round(y, 3)] = (min(lo, x), max(hi, x))
+        h = round(self.HEIGHT, 3)
+        self.assertEqual({y: (round(lo, 3), round(hi, 3)) for y, (lo, hi) in ends.items()}, {
+            h: (-68.4, 68.4), round(27.2 + self.HEIGHT, 3): (-57.6, 57.6), round(54.4 + self.HEIGHT, 3): (-18.8, 18.8)})
+
+    def test_off_the_legal_stages_they_go_across(self):
+        # As they did before T12 (DrawLowestLines): the main floor's, from blast zone to blast
+        # zone (the probe's are at 240).
+        self.m.stage(BATTLEFIELD, 0)
+        starts, vertices = self.lowest()
+        wanted = pd.dash_dots(-240, 240)
+        self.assertEqual((starts, len(vertices)), (1, 2 * len(wanted)))
+        self.assertEqual([round(x, 3) for x, _, _ in vertices], [round(v, 3) for d in wanted for v in d])
+        self.assertTrue(all(abs(y - self.HEIGHT) < 1e-4 for _, y, _ in vertices))
 
 
 class StageTests(Case):

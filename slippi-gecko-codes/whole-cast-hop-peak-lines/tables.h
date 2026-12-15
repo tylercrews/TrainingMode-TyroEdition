@@ -8,9 +8,12 @@
  * highest double jump's: from the full hop's apex, the top of the character in its
  * double jump, or Fox's and Falco's laser, or Samus's missile. Then
  * Kirby's and Jigglypuff's for each of their five jumps in the air, each from the
- * last one's apex, the first the same as their highest double jump. Then each legal
- * stage: its external ID, its platform lines (NO_LINE: none) and the main floor's
- * height at x = 0. */
+ * last one's apex, the first the same as their highest double jump. Then how far
+ * each of those lines goes past the highest floor's ends (T12): a full hop's drift
+ * and then each jump's in the air by its peak (scripts/jump_reach.py, the events'
+ * JumpLines.highest_reach). Then each legal stage: its external ID, its platform lines
+ * (NO_LINE: none), the main floor's height at x = 0 and its ends (its solid floor
+ * lines', in the base layout). */
 #define HOP_KINDS 27
 #define MULTI_JUMPS 5
 #define PLATFORMS 3
@@ -49,16 +52,49 @@ static const float multi_heights[2][MULTI_JUMPS] = {
     {62.526153f, 85.997550f, 103.319037f, 117.230265f, 127.097839f}, /* Kirby */
     {56.032991f, 74.343481f, 89.858506f, 102.975794f, 113.927094f}, /* Jigglypuff */
 };
+static const float hop_reaches[HOP_KINDS] = {
+    42.856003f,   /* Mario */
+    29.000000f,   /* Fox */
+    49.770004f,   /* Captain Falcon */
+    52.000000f,   /* Donkey Kong */
+    34.716003f,   /* Kirby */
+    36.950001f,   /* Bowser */
+    42.000000f,   /* Link */
+    39.599998f,   /* Sheik */
+    72.148605f,   /* Ness */
+    85.360008f,   /* Peach */
+    37.841000f,   /* Popo */
+    37.841000f,   /* Nana */
+    39.900002f,   /* Pikachu */
+    54.059994f,   /* Samus */
+    95.100006f,   /* Yoshi */
+    57.592007f,   /* Jigglypuff */
+    84.600006f,   /* Mewtwo */
+    47.470005f,   /* Luigi */
+    49.699997f,   /* Marth */
+    49.568008f,   /* Zelda */
+    44.000000f,   /* Young Link */
+    44.463997f,   /* Dr. Mario */
+    39.070000f,   /* Falco */
+    39.900002f,   /* Pichu */
+    48.950001f,   /* Mr. Game & Watch */
+    31.160000f,   /* Ganondorf */
+    40.700005f,   /* Roy */
+};
+static const float multi_reaches[2][MULTI_JUMPS] = {
+    {34.716003f, 49.512001f, 62.436001f, 74.112000f, 83.916000f}, /* Kirby */
+    {57.592007f, 81.464005f, 103.176003f, 123.807999f, 142.279999f}, /* Jigglypuff */
+};
 
 typedef struct HopStage {
     unsigned char id, lines[PLATFORMS];
-    float main;
+    float main, left, right;
 } HopStage;
 static const HopStage hop_stages[] = {
-    {2, {0x00, 0x01, 0x02}, 0.002775f},     /* Fountain of Dreams */
-    {3, {0x23, 0x24, 0xFF}, 0.000000f},     /* Pokemon Stadium */
-    {8, {0x01, 0x04, 0x05}, 0.000000f},     /* Yoshi's Story */
-    {28, {0x00, 0x01, 0x02}, 0.008800f},    /* Dream Land */
-    {31, {0x02, 0x03, 0x04}, 0.000000f},    /* Battlefield */
-    {32, {0xFF, 0xFF, 0xFF}, 0.000000f},    /* Final Destination */
+    {2, {0x00, 0x01, 0x02}, 0.002775f, -63.347551f, 63.347551f},    /* Fountain of Dreams */
+    {3, {0x23, 0x24, 0xFF}, 0.000000f, -87.750000f, 87.750000f},    /* Pokemon Stadium */
+    {8, {0x01, 0x04, 0x05}, 0.000000f, -55.999999f, 55.999999f},    /* Yoshi's Story */
+    {28, {0x00, 0x01, 0x02}, 0.008800f, -77.271301f, 77.271301f},   /* Dream Land */
+    {31, {0x02, 0x03, 0x04}, 0.000000f, -68.400001f, 68.400001f},   /* Battlefield */
+    {32, {0xFF, 0xFF, 0xFF}, 0.000000f, -85.565697f, 85.565697f},   /* Final Destination */
 };
