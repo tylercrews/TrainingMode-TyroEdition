@@ -1,8 +1,8 @@
-# Escape events research (T10)
+# Escape events research (T10, T11)
 
-The numbers behind **Escape Samus Up-B** ([src/escapesamus.c](../src/escapesamus.c)) and **Escape IC Grab (Beta)** ([src/escapeic.c](../src/escapeic.c)), and research on the Ice Climbers' handoffs for a later version of the IC event.
+The numbers behind **Escape Samus Up-B** ([src/escapesamus.c](../src/escapesamus.c)) and **Escape ICs Grab** ([src/escapeic.c](../src/escapeic.c)), and the Ice Climbers' handoffs: the down throw handoff the IC event does since T11, and the other IC regrabs, with how to escape each.
 
-Move data comes from the vanilla NTSC 1.02 ISO's `PlSs.dat` and `PlPp.dat` subaction scripts. Common constants come from `PlCo.dat`'s `ftLoadCommonData`. Native behavior was read from the disassembled `Start.dol` (devkitPPC's `powerpc-eabi-objdump` on the DOL's text sections). Frame numbers in the move tables are the scripts' own timer counts. The events never depend on how those map to "frame 1" conventions: they identify hits by their properties, not by frame.
+Move data comes from the vanilla NTSC 1.02 ISO's `PlSs.dat` and `PlPp.dat` subaction scripts. Common constants come from `PlCo.dat`'s `ftLoadCommonData`. Native behavior was read from the disassembled `Start.dol` (devkitPPC's `powerpc-eabi-objdump` on the DOL's text sections) and, for T11, from the Melee decomp ([doldecomp/melee](https://github.com/doldecomp/melee)). Frame numbers in the move tables are the scripts' own timer counts. The events never depend on how those map to "frame 1" conventions: they identify hits by their properties, not by frame.
 
 ## Escape Samus Up-B
 
@@ -31,7 +31,7 @@ She doesn't rise until frame 5. Then her root motion carries her up fast: 1.1 at
 
 The aerial loop's knockback growth is 0, so its hits knock you the same distance at any percent: that version traps you the same way at every percent. The grounded loop's growth is 100, so higher percents knock you farther out of it. The aerial version rises by physics (2.5 up against 0.066 gravity), not root motion. The event uses the grounded version, as when Samus up-Bs out of shield.
 
-**Why it pulls you in.** A hit's horizontal direction comes from the two fighters' positions, not the attacker's facing (`ftColl_8007A06C`, see [the Passing Practice notes](../DEVELOPMENT.md#passing-practice-t10)). Angles past 90 point back toward the attacker. So the loop's 100-110 degrees lift you and pull you slightly toward Samus, and the high column's 200 degrees in the second loop push you down and toward her. The launcher's 70 degrees sends you up and away. Its hitbox is about three times as wide as the loop's (6.9 at her scale) and centered 1.4 in front of her, so it still catches you at the edge of a column.
+**Why it pulls you in.** A hit's horizontal direction comes from the two fighters' positions, not the attacker's facing (`ftColl_8007A06C`, see [the Passing Practice CPU Partner notes](../DEVELOPMENT.md#passing-practice-cpu-partner-t10)). Angles past 90 point back toward the attacker. So the loop's 100-110 degrees lift you and pull you slightly toward Samus, and the high column's 200 degrees in the second loop push you down and toward her. The launcher's 70 degrees sends you up and away. Its hitbox is about three times as wide as the loop's (6.9 at her scale) and centered 1.4 in front of her, so it still catches you at the edge of a column.
 
 **Hitlag.** In Melee a hit's hitlag is `floor(damage / 3 + 3)` frames, so every Screw Attack hit gives 3 frames. Electric hits multiply it by 1.5, so the launcher gives 4.
 
@@ -49,7 +49,7 @@ The aerial loop's knockback growth is 0, so its hits knock you the same distance
 - **SDI inputs.** Each frame, before the physics proc, and again after the frame's damage, the event replaces your `cb.EveryHitlag` with a wrapper whenever it's the native `8008E4F0`. Each hit's damage entry puts the native one back. The wrapper calls the native function and counts the call if your position changed, because the native check only moves you when it takes an SDI. That's every input the game took, OSD or not.
 - **The last hit.** An s_link 15 proc runs after hit detection and damage. A hit on you that frame shows up as a rise in `dmg.percent + dmg.percent_temp`, and Samus's hitboxes are still the ones that hit. The launcher is her only Screw Attack hitbox with set knockback (`wdsk` 80), so a hit while one is active is the last hit.
 - **The result.** The attempt resolves once Samus's animation is past frame 33 (every hitbox is gone by 30) or she leaves the up-B. Launched if the last hit landed, Escaped if any other hit did, Samus Missed if none did. A miss isn't counted.
-- **Holding you still.** Until her first hit you can't act. In the air you're held in Fall the way Passing Practice floats its enemy. On the ground, Wait's interrupt callback is cleared every frame. Your stick still feeds the tilt timers, so SDIing the first hit works as it does in a match. Locking your controller instead would have handed you a free SDI on the first hit if you were holding a direction.
+- **Holding you still.** Until her first hit you can't act. In the air you're held in Fall the way Passing Practice CPU Partner floats its enemy. On the ground, Wait's interrupt callback is cleared every frame. Your stick still feeds the tilt timers, so SDIing the first hit works as it does in a match. Locking your controller instead would have handed you a free SDI on the first hit if you were holding a direction.
 
 ### Goal: Punish
 
@@ -69,7 +69,7 @@ The aerial loop's knockback growth is 0, so its hits knock you the same distance
 - The Air position (feet 6 up) is caught by her opener for a few characters, tall and short.
 - Ice Climbers players get solo Popo (`force_sopo`).
 
-## Escape IC Grab (Beta)
+## Escape ICs Grab
 
 ### The grab timer
 
@@ -101,7 +101,9 @@ An input every 6 frames (10 a second) takes 2 a frame on average. 20 a second ta
 
 ### How the event counts
 
-Because the tick is an animation callback (s_link 1), the event measures in an s_link 15 proc. On the frame the grab connects it sees the full timer the grab set. It counts from the first frame the timer drops, after the pull, and from then on it sees the timer after each frame's tick: the drop is 1 + 6 x that frame's inputs, rounded and capped at 2 inputs. The frame you get out is counted too, so not mashing at 0% reads exactly 75. (Before T10's Actionable Flash it counted the pull's frame or two as well.) Popo presses Z on the setup's second frame, as Grab Punish's teammate does. A missed grab is tried again from the next of four gaps (8, 5, 11, 14). You can't act until the grab connects (Wait's interrupt callback is cleared), so mashing early can't dodge it. Both climbers run with no AI, so Nana stands still.
+Because the tick is an animation callback (s_link 1), the event measures in an s_link 15 proc. On the frame the grab connects it sees the full timer the grab set. It counts from the first frame the timer drops, after the pull, and from then on it sees the timer after each frame's tick: the drop is 1 + 6 x that frame's inputs, rounded and capped at 2 inputs. The frame you get out is counted too, so not mashing at 0% reads exactly 75. (Before T10's Actionable Flash it counted the pull's frame or two as well.) Popo presses Z on the setup's second frame, as Grab Punish's teammate does. A missed grab is tried again from the next of four gaps (8, 5, 11, 14). You can't act until the grab connects (Wait's interrupt callback is cleared), so mashing early can't dodge it. Both climbers run with no AI: Nana stands still, unless a handoff has the event press her buttons (see the handoffs below). Each later hold, after a regrab, is counted the same way from its own first drop.
+
+**Mashing that can't help isn't counted (T11).** CaptureDamage's tick (`800DB8A4`, the decomp's `fn_800DB8A4`) takes 1 and your mash off the timer with no check for 0, and only CaptureWait's (`ftCo_CaptureWaitHi_Anim`) lets go. So in a pummel's flinch the timer can run out and keep dropping while you're still held, and you get out on your first CaptureWait frame after the flinch whatever you mash. The counter stops there: a frame's inputs count only if the timer was above 0 going into it, and Mash Speed is over those frames. Held For still counts the whole hold, and the big Mash count turns green while the flinch holds you, so you can see you've mashed enough. Before this, the count kept climbing through the rest of the flinch, which felt like mash counted after it mattered. A throw never needed this: its start (`ftCo_800DD398`) puts you in Thrown at once through `ftCo_800DE3FC`, which zeroes the timer, so nothing you press during a throw counts, in the game or the event.
 
 ### Ground and air releases
 
@@ -117,6 +119,25 @@ What each does:
 - **CaptureCut** pushes you back along the ground at PlCo `0x370` (1) with friction. It has no interrupt (`800DC82C` is a `blr`). At its animation's end `Fighter_EnterFallOrWait` (`8007D92C`) puts you in Wait, or Fall if you're airborne. It's 30 frames for every character but DK, whose is 20 (`PlXxAJ.dat`).
 - **CaptureJump** sets you moving back at PlCo `0x374` (1) and up at `0x378` (2), with gravity and aerial drift (`800DC224`). Its animation callback counts `state_var1` up from 0 (`800DC110`). From 30 (PlCo `0x3B8`) its interrupt check (`800DC160`) runs the same aerial interrupts as Fall's (`800CCAAC`: specials, items, attacks, air dodge, jump). Its animation is 50 frames for everyone, then Fall (`800CC730`). The interrupt check runs in the input proc (`8006B7F4`), after the animation proc that counted the frame, so you can act on the 30th frame after the release.
 
+### Which release acts sooner (T11)
+
+Escape ICs Grab's Help rows **Which Release Is Better** and **Fox and Falco**, and Grab Punish Practice's **Mash Out Release** countdown, come from this. Sources: the decomp (`ftCo_CatchCut.c`, `ftCo_CaptureJump.c`, `ftCo_CaptureCut.c`, `ft_081B.c`, `ftCo_Landing.c`, `fighter.c`), `800D0EC8` disassembled from `build/Start.dol`, and each character's attributes and animation lengths read from the vanilla ISO's `Pl??.dat` and `Pl??AJ.dat` (with `scripts/fighter_move_data.py`'s readers).
+
+- **The grabber.** The `800DB974` that releases you puts the grabber in CatchCut on the same frame (`ftCo_800DA698`). Like CaptureCut, it has no interrupt (`ftCo_CatchCut_IASA` is empty) and goes to Wait or Fall at its animation's end. CatchCut is 30 frames for every character but Bowser, whose is 20. So a ground release is even: you and the grabber act on the same frame, the 30th after the release. DK's 20-frame CaptureCut gives him 10 frames on a ground release, and Bowser's CatchCut gives him 10 on either. SmashWiki says the same ([Grab release](https://www.ssbwiki.com/Grab_release): both are stuck "29 frames", Bowser's release animation "10 frames shorter", DK's ground release "10 frames shorter").
+- **The air release acts on that frame too:** CaptureJump's count reaches 30 the frame CaptureCut's animation would end. But it's in the air, with only the aerial options, and its physics are plain gravity and drift (`ftCommon_Fall`, no fast fall check).
+- **Landing.** CaptureJump's collision is `ftCo_AirCatchHit_Coll` (`80082B78`), the one Fall uses. Touching down falling slower than PlCo `0x310` (1.0) enters Wait (`ft_8008A2BC`; `800D0EC8` returns `-0x310`, scaled by the fighter's size). Otherwise it enters Landing (`ftCo_Landing_Enter_Basic`, interrupt allowed), which takes every grounded action once its frame reaches the normal landing lag (`ftCo_Landing_IASA`, attribute `0xE4`: 4 for most, Pichu 2, DK and Ganondorf 5, Bowser 6).
+- **Where it starts.** The release puts your feet where they'd be if you stood under your hips: `ftCo_800DC920` adds the rest pose's hip-to-feet offset (`x1A70`, from `Fighter_UnkUpdateVecFromBones_8006876C`) to your hips, then snaps you onto the floor if that's within 3 of it (PlCo `0x3BC`, -3).
+- **Who lands before 30.** From the floor, moving up at 2 with each character's gravity (attribute `0x5C`), stepped in the game's order (physics in s_link 4, landing in 6):
+
+| Character | Gravity | Lands (frames after the release) | Can act | Against the ground release |
+| --- | --- | --- | --- | --- |
+| Fox | 0.23 | 16th, falling at 1.91 | 20th (Landing, 4) | 10 frames sooner |
+| Falco | 0.17 | 22nd, falling at 1.91 | 26th | 4 sooner |
+| Captain Falcon, Ganondorf, Bowser | 0.13 | 29th, only 0.45 under the floor | 33rd to 35th (Landing, 4 to 6), or the 30th in the air if they start a little higher | 3 to 5 later, or the same |
+| Everyone else | 0.12 or less | after the 30th | 30th, in the air | the same frame, in the air |
+
+Fox and Falco pass well under the floor the frame they land, so a slightly higher start or a raised airborne ECB costs them a frame at most: starting 3 higher, Fox acts on the 21st and Falco on the 28th. Falcon's, Ganondorf's and Bowser's 0.45 margin isn't enough to call, so the Help names only Fox and Falco. Everyone else acts no sooner in the air, and has fewer options there, so the ground release is the better one for them, and for DK by 10 frames. SmashWiki doesn't mention fast fallers landing early.
+
 ### The Actionable Flash
 
 The event's **Actionable Flash** (T10, default On) is the global Actionable Yellow>Green cue, on you, for the release after you mash out. `ActionCues_Remaining` now times both releases. CaptureCut is timed to its animation's end. CaptureJump is timed to whichever comes first, its 30th counted frame or its end. The event reaches that function through `event_vars->cue_remaining`. It runs `TMCue_Update` from `action_cues.c`, compiled into the event, so its yellow and green are the global cue's. It shows them through the timing overlay, as Powershield does. It's armed when you get out. It ends once the green is over, or when you leave the release for a state the cue doesn't time: a jump's squat, an air dodge or a special. It's saved in the core record's last free bit, byte 37 bit 7, inverted so 0 is On.
@@ -127,59 +148,171 @@ The event's **Actionable Flash** (T10, default On) is the global Actionable Yell
 - Not mashing gives exactly the No-Mash Hold (75 at 0%), and the count matches a slow, countable mash.
 - Popo's pull lasts a frame or two: a mash on the grab's first frame doesn't count, and a stick held through the pull counts once.
 - An X or Y press in the first 16 frames, or holding up as you get out, gives an air release. Neither gives a ground release. Both still end the attempt.
+- As Fox, an air release lands and can act about 20 frames after you get out, and Falco about 26 (Which Release Is Better, Fox and Falco). Grab Punish Practice with a Fox enemy on Mash Out Release: Air shows it in its release countdown.
 - The Actionable Flash: yellow on the last two frames of either release, green on your first two actionable frames (Wait after a ground release, frame 30 of an air release), and nothing during the grab or after the green.
-- Nana doesn't follow Popo or act while he holds you.
+- With Handoff on None, Nana doesn't follow Popo or act while he holds you.
 
-## Ice Climbers handoffs (research for a later version)
+<a id="ice-climbers-handoffs-research-for-a-later-version"></a>
+
+## Ice Climbers handoffs (T11)
 
 ### What a handoff is
 
-A **handoff** is a chain grab: one climber throws, and the other, acting separately (desynced), regrabs you before you can act. Handoffs became the Ice Climbers' main grab game after most tournaments banned wobbling (from 2019-2020). The other climber can act during grabs and throws in Melee, so the desync comes free with the grab.
+A **handoff** is the Ice Climbers' chain grab: one climber throws, and the other, acting separately (desynced), regrabs you before you can act. Handoffs became the Ice Climbers' main grab game after most tournaments banned wobbling (from 2019-2020). In Melee the other climber can act during grabs and throws, so the desync comes free with the grab ([SmashWiki: Desyncing](https://www.ssbwiki.com/Desyncing)). The basic handoff is Popo's down throw into Nana's regrab. "Re-grabbing is capable from both directions": when Nana holds you and down throws, Popo regrabs the same way.
 
 ### Popo's grab and throws, from `PlPp.dat`
 
-| Move | Damage | Angle | KB growth | Base KB | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Grab (Catch) | 0% | - | - | - | out frames 6-7: radius 4.49 on the hand (bone 26), 3.12 on bone 22 |
-| Pummel | 3% | 80 | 100 | 0 | set KB 30, frame 12 |
-| Forward throw | 5% | 45 | 60 | 70 | plus a 6% hitbox on frame 24 |
-| Back throw | 7% | 60 | 30 | 80 | |
-| Up throw | 5% | 88 | 28 | 110 | plus 6% hitboxes on frame 25 |
-| Down throw | 6% | 80 | 40 | 70 | puts you right in front of them |
-| Release | 3% | 361 | 100 | 40 | the throws' release hitbox |
+| Move | Damage | Angle | KB growth | Base KB | Script frames (release) | Length | Speed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Grab (Catch) | 0% | - | - | - | grab boxes on 6-7 | 30 | fixed |
+| Dash grab (CatchDash) | 0% | - | - | - | grab boxes on 6-7 | 40 | fixed |
+| Pummel (CatchAttack) | 3% | 80 | 100 | set KB 30 | hit on 12 | 25 | fixed |
+| Forward throw | 5% | 45 | 60 | 70 | releases on 28; a 6% kick on 24 | 50 | fixed |
+| Back throw | 7% | 60 | 30 | 80 | turns on 8, releases on 17 | 40 | your weight |
+| Up throw | 5% | 88 | 28 | 110 | releases on 31; 6% kicks on 25 | 60 | fixed |
+| Down throw | 6% | 80 | 40 | 70 | releases on 36 | 50 | your weight |
+| Down air | 9% | 361 | 110 | set KB 36 | one hitbox from 3 to 53 | 66 | fixed |
 
-Melee plays a throw faster or slower with the victim's weight, so its release frame depends on who's thrown.
+The grab boxes are a 4.49 sphere on the hand (bone 26) and a 3.13 one on bone 22, and they catch grounded and airborne fighters alike (the hitbox command's ground and air bits). Posing the skeleton on Catch's script frames 6 and 7 puts the hand about 6.7 forward and 7.8 up from Popo's feet, then 6.1 and 5.8 (CatchDash: 7.9 and 7.1, then 7.5 and 6.0). Hit and hurt radii scale with the player's size (`x34_scale`, 1 normally), not the model's 1.15. Every throw's release command is the `0x50` command with value 0, which sets the flag `ftCo_800DD724` releases you on (the same one that ends CatchPull). Nana's archive (`PlNn.dat`) has only her specials: she runs Popo's common moves.
+
+**Throw speed.** `ftCo_800DD4B0` plays a throw at `1 / (your weight x PlCo 0x37C)`, and `0x37C` is 0.01, unless the thrower's weight-independent mask (`ftData` attributes `+0x180`) has that throw's bit. Popo's mask is `0x05`, forward and up throw, so his down and back throws run at 100 / your weight frames a frame. In the game's float steps, a down throw releases you `ceil(36 x weight / 100)` frames after it starts: Pichu 20, Jigglypuff 22, Fox 27, Falco and Pikachu 29, Marth and the Ice Climbers 32, Sheik 33, Mario 36, Falcon 38, Ganondorf 40, Bowser 43. That's the release column of Nicki's data sheet for every character it lists.
+
+**Throw knockback.** The release (`ftCo_800DDDE4`) works out knockback with PlCo `0x10C` as your weight, and `0x10C` is 100: every character takes the same knockback from a throw. The down throw at 0% is 78.5 (from 3% on, 80 or more), the back throw's is 86.7. A down throw's release (`ftCo_800DE7C0` with `motion_id == 222`) also forces knockback level 3 and DamageFlyTop, a tumble state, whatever the knockback.
+
+**DI, and no SDI.** The release puts you at the thrower's TransN2 bone, sets your knockback, and applies trajectory DI on the spot (`ftCo_8008E5A4`, right after `ftCo_8008DCE0`). A throw has no hitlag, so there's no SDI or ASDI on it: only the DI angle, up to 18 degrees, from your stick as of the release frame.
+
+**Grabbable again at once.** Being held or thrown sets your grab immunity mask (`x1A6A`) to `0x1FF`, and the release's state change clears it (`Fighter_ChangeMotionState`, `fighter.c`). The grab check (`ftColl_80078A2C`) needs that mask clear of the grabber's bit, the grab box's ground or air bit for your state, no intangibility, and a grabbable hurtbox in the sphere. So the other climber can catch you the frame you're released.
+
+### The down throw handoff, frame by frame
+
+Nicki's data sheet ("Ice Climbers Information and Data Sheet", section 1.2) lists, for each character, the release frame and "on which of the following frames they can be regrabbed by the other climber (when the other climber's grab hitbox needs to be active)", for DI in and DI away, at about 50%. Every window starts on the release frame, for both DIs:
+
+| Character | Release | Window DI in / away |
+| --- | --- | --- |
+| Jigglypuff | 22 | 3 / 3 |
+| Kirby | 26 | 4 / 4 |
+| Fox | 27 | 4 / 3 |
+| Falco | 29 | 3 / 2 |
+| Pikachu | 29 | 5 / 4 |
+| Mewtwo | 31 | 5 / 6 |
+| Marth | 32 | 2 / 3 |
+| Sheik | 33 | 5 / 4 |
+| Mario | 36 | 3 / 3 |
+| Captain Falcon | 38 | 3 / 4 |
+| Ganondorf | 40 | 3 / 4 |
+| Bowser | 43 | 6 / 7 |
+
+Nicki's notes: "handoff windows often become 1 frame smaller as an opponent gains more percent", and are larger at 0%. Against characters whose window is smaller DI'd away, like Falco, Nana can walk forward a little during the throw. Against Marth or Luigi she has to be right on top of Popo, or DI in can't be regrabbed. Pichu "only works when walking forward with Nana".
+
+So a climber standing on top of the thrower, with its grab out on the release frame, catches every DI at low and mid percents. DI only beats a late regrab, by a frame for the lighter characters DI'd away (Fox: 3 frames instead of 4).
+
+### Nana's grab, from the decomp
+
+When Nana holds someone, her AI's grab mode (`x18 = 9`, from `ftCo_IsGrabbing` in `ftCo_0A01.c`) runs the CPU grab routine `ftCo_800B683C` (`ftcpuattack.c`). Nothing in it is Nana's own:
+
+1. It pummels if `HSD_Randf() x (1 + pummels so far) < 0.5`: half the time first, then a quarter, then a sixth.
+2. Otherwise, if she's within 30 of either edge of the floor under her (`mpIsland_8005AC14` and its extents), she pushes the stick toward that edge: forward if she faces it, back if not. Off the ledge this is what makes her throw predictable.
+3. Otherwise she throws up, down, forward or back at 1 in 4 each (`HSD_Randf()` against 0.25, 0.5 and 0.75).
+
+The throw input is the stick at neutral for a frame, then pushed (`CpuCmd_WaitFor 1`), so her throw starts a frame after the decision. Her AI level is Popo's percent / 20 (`ftCo_800B101C`), which this routine doesn't use. HDR's frame data page lists 50% up, 20% down, 15% forward and 15% back for Nana's random throw. The decomp's routine has no such weights, so the event uses 1 in 4.
+
+### What the event does (Handoff: Down Throw)
+
+- Nana stands on top of Popo, facing you.
+- Popo down throws on his first CatchWait frame (stick down past PlCo `0xB0`, -0.25, from neutral: CatchWait's IASA, `ftCo_800DD1E4`), before a mash can get you out.
+- Each frame of the throw, the event steps Popo's animation frame by his rate, in floats as the game does, to the frame the script releases you (36). With 6 frames to go, Nana presses Z (A and the shield bit, through Wait's own IASA), so her grab boxes come out on your release frame and the one after.
+- Nana then holds you the way her AI would (above), with the event pressing her buttons and no AI running.
+- If she down throws, Popo, now on top of her, regrabs it the same way, and down throws again. Any other throw ends the chain, and so does mashing out, or a regrab that misses.
+- Each new hold is normalized as if tied with handicap off, as Popo's first grab is.
+
+### Handoff Precision (T11)
+
+A player times the handoffs: Popo's down throw, Nana's regrab (her desync takes the player's Z while Popo is busy throwing) and Popo's regrab of Nana's down throw. Only Nana's holds are her AI's. Frame-perfect timing every time made the event feel unlike a player, so the **Handoff Precision** row makes the player's timings late at random:
+
+| Precision | Popo's down throw | Each regrab |
+| --- | --- | --- |
+| Perfect (default) | his first CatchWait frame | grab out on your release frame |
+| Tight | 0 to 2 frames later | 0 to 1 frame late |
+| Human | 0 to 4 frames later | 0 to 3 frames late |
+| Sloppy | 0 to 8 frames later | 0 to 5 frames late |
+
+Each is picked evenly at random, the throw's as Popo's grab connects and the regrab's as the throw starts. A regrab `k` frames late presses Z `k` frames later, so its grab boxes are out on the release frame + `k` and the one after. It catches you if that's inside your regrab window from Nicki's table above, which starts on the release frame: so `k` under the window's length. Tight is inside every listed window (the shortest are 2). Human's 2 and 3 miss Falco DI'd away and Marth DI'd in (2), then Jigglypuff, Fox DI'd away, Falco DI'd in, Marth DI'd away, Mario, and Captain Falcon and Ganondorf DI'd in (3). Sloppy's 4 and 5 also miss Kirby, Fox DI'd in, Pikachu, Sheik, and Falcon and Ganondorf DI'd away (4), and Mewtwo DI'd in (5), but never Mewtwo DI'd away or Bowser (6 and 7). Windows shrink a frame at high percent. So the more precision is off, the more DI decides: the Escape DI arrow points the way that shortens your window. Popo's late throw holds you in CaptureWait longer, and your mash counts there, though a few frames can't get you out of a fresh grab. The numbers are a guess at a player's spread, not measured.
+
+### Holding Nana still: her copy flag (T11)
+
+Until this fix, Nana in Dolphin drifted away from Popo before her regrab, ending far out on the other side of you, turned around, too far to grab you. Setting her `cpu.ai` to 15 doesn't stop her following Popo on its own:
+
+- **What runs.** `CPU_LogicStart` (`800B3900`, the decomp's `ftCo_800B3900`) is the CPU proc (s_link 2). It dispatches on `cpu.ai` (`ftCo_800B2AFC`): 15 only zeroes the CPU's mode, so Nana's own routine, `CPUType_Nana_CheckToSwitchToAI` (`800B101C`), no longer runs. But it always ends in `CPUType_Nana_CopyInputs+CorrectFacingDirection` (`800B0AF4`), whatever `cpu.ai` is.
+- **The copy flag.** `800B0AF4` acts only while the CPU block's byte `0xFA` bit `0x01` is set (`lbz r0,0xFA(r4)`, `clrlwi.` at `800B0B74`, with `r4` at `fp + 0x1A88`). MexTK calls it the "isCopy" flag, `cpu.xf8 & 0x100`, and the decomp `xFA_b7`. While it's set, `800B0AF4` copies the leader's logged sticks and buttons from the delayed log entry (`cpu + 0x448`) into Nana's CPU input, and in a state whose motion flag sets `x2225_b3` (Wait does) it moves her 5% a frame toward the logged position and sets her facing to the logged facing.
+- **Why it's stale.** Only Nana's own routine logs Popo (`ftCo_800B0918`, which advances the log pointers) and sets or clears the flag (`ftCo_800B101C`: set when she's near Popo and can follow, cleared when she's too far or he's in an up-B). With her AI off, the log stops on the frames before the event first held her still, as the match began, and the flag stays set. A savestate doesn't restore the CPU block (see Edgeguard in DEVELOPMENT.md), so a load doesn't fix either. Every attempt, Nana stood on top of Popo, then slid toward where Popo stood at the start and turned to the way he faced then.
+- **The fix.** `HoldStill` clears the flag every frame, beside `cpu.ai` 15. `PlaceClimbers` holds both climbers still before it places them, so the CPU proc after a reset or a retry can't pull Nana off her spot. Nothing else in the DOL writes that bit (the readers of `fp + 0x1B82` are CPU behaviors, which `cpu.ai` 15 skips). Edgeguard Training keeps Nana's AI on and seeds her log from Popo instead, since its Nana should follow.
+
+Other events that set a Nana's `cpu.ai` to 15 (Grab Punish Practice's climbers, for one) keep the flag and will drift the same way if they leave her in Wait.
+
+### Escape DI (T11)
+
+The event's **Escape DI** row (default Off) draws an arrow on you while you're thrown: where to hold the control stick for the DI that gets you away.
+
+- **DI on a throw.** A throw's release (`ftCo_800DE7C0`) sets your knockback (`ftCo_8008DCE0`) and DIs it right away (`ftCo_8008E5A4`). That reads only the control stick (`fp->input.lstick`), and turns the launch toward it by PlCo `0x1A8` (18) degrees times `d|d|`, where `d` is the stick's component across the launch (the cross product with the unit launch). So the most DI is a full stick straight across the launch, and holding along it gives none.
+- **No C-stick.** The C-stick is read only by `ftCo_Damage_OnExitHitlag` (`8008E714`), the ASDI that runs as hitlag ends, which takes it over the control stick when it's past its threshold (`800DF608`). A throw's release has no hitlag, so the C-stick does nothing on a throw, and neither does SDI.
+- **Which way you go.** `ftCo_8008DCE0` sends you at the throw's angle with `x = cos(angle) x` the thrower's facing at the release (`facing_dir_1` is minus his facing, and the velocity's x is `-x x facing_dir_1`). Popo's (and Nana's) throws: forward 45, back 60, up 88, down 80 degrees (`PlPp.dat`). The back throw's script turns him around on frame 8, so it sends you behind where he faced as it started. The event takes the side from the thrower's facing as the throw starts, reversed for a back throw.
+- **Which frame's stick.** The release runs in the thrower's animation callback, in the animation proc (s_link 1). The input proc (`PlayerThink_Interrupt`, `8006AD10`, s_link 3) builds `input.lstick`, so the release reads the stick from your last frame in the Thrown state. The arrow updates in the event's s_link 15 proc, so its color on your last Thrown frame is the stick the release reads, and it keeps that color for 45 frames after.
+- **Which side it points.** Away: straight across the launch on the side that turns it down toward its own side, so you land farther from the climbers (the down throw's 80 degrees becomes 62, against 98 DI'd in). On a down throw handoff, Nicki's data sheet has the regrab window a frame shorter DI'd in for Marth (2 against 3), Mewtwo (5, 6), Captain Falcon (3, 4), Ganondorf (3, 4) and Bowser (6, 7), and its notes say DI in escapes Luigi unless the regrabber is right on top of the thrower, so the arrow points in for those six. Fox, Falco, Pikachu and Sheik have shorter windows DI'd away, Jigglypuff, Kirby and Mario the same either way, and the sheet doesn't list the rest, so they get away. Nana's forward, back and up throws end the chain, so the arrow points away on those for everyone.
+- **Colors.** Yellow until your stick gives at least 80% of the arrow's DI (`d|d|` against the arrow's), then green. After the release: green if your last Thrown frame's stick gave that much, red if not. The arrow is 16 long from your ECB's middle, with a 5-long head, 4 pixels wide, drawn over everything.
+- **Saved** in the global flags word's byte 0 bit 2 (`TM_FLAG_ESCAPE_IC_DI`), Off as 0: the `TYEX` record had no bit left.
 
 ### The techniques
 
-1. **Down throw, Nana regrab.** This is the basic handoff. The down throw pops you low and almost straight up (80 degrees), and Nana, a step behind, grabs you once you land. Players describe the cue as "once they hit the ground, regrab", with a small walk forward first. One handoff is always possible, while a second is "possible but iffy" ([Smashboards Q&A](https://smashboards.com/threads/general-ics-q-a-thread.199633/page-106), [Smashboards](https://smashboards.com/threads/ice-climbers-grabs-and-desynces.344412/page-3)).
-2. **Handoff chains near the ledge.** Popo down throws (sometimes forward throws) and Nana regrabs. Nana's throw is chosen by her AI, and near the edge she always throws toward it, so the chain becomes predictable. SmashWiki calls handoffs "only a true infinite when done near the edge of the stage (due to the CPU AI's throw behavior)" ([SmashWiki: Wobbling](https://www.ssbwiki.com/Wobbling), [SmashWiki: Chain grab](https://www.ssbwiki.com/Chaingrab)).
-3. **The cookhold.** SmashWiki lists it as a variation of handoffs that, like them, needs the climbers close to the ledge so Nana's throw is predictable ([SmashWiki: Ice Climbers' grab](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Grab)). I couldn't find a step-by-step description.
-4. **Down throw, Nana down air, regrab.** Nana's down air during Popo's down throw holds you on the ground and forces a stand-up that can be regrabbed. It's escapable with SDI ([SmashWiki: Ice Climbers' grab](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Grab), [SmashWiki: Chain grab](https://www.ssbwiki.com/Chaingrab)).
-5. **Down throw into Nana's smash attacks.** At kill percents, Popo down throws and Nana up-smashes, forward-smashes or down-smashes you as you land (the "down throw forward smash" idea).
-6. **Wobbling (banned).** Popo pummels while Nana forward-tilts or down-tilts in rhythm (about 200 BPM), so every hit puts you back in the grab flinch. You "cannot get out of the grab while they are in a special form of grab hitstun" ([SmashWiki: Wobbling](https://www.ssbwiki.com/Wobbling)). The DOL agrees, though not because the timer stops. Each hit's hitlag does freeze it. Between hits CaptureDamage ticks and counts your mashing, but only CaptureWait lets go, and every hit starts the 20-frame flinch again before you get back to it (above). **Blizzobbling** does the same with Blizzard.
-7. **Popo's solo down throw chain grab.** Even without Nana, Popo can chain down throw Sheik, Ganondorf and Roy until about 50% ([SmashWiki: Chain grab](https://www.ssbwiki.com/Chaingrab)).
-8. **The freeze glitch.** Banned, and fixed in PAL. It freezes the opponent in place ([SmashWiki: Ice Climbers](https://www.ssbwiki.com/Ice_Climbers_(SSBM))).
+1. **Down throw handoff.** Above. One handoff is always possible, while a second is "possible but iffy" ([Smashboards Q&A](https://smashboards.com/threads/general-ics-q-a-thread.199633/page-106)): the second depends on Nana's random throw.
+2. **Ledge handoffs and the cookhold.** Near the edge Nana always throws toward it, so the chain becomes predictable. SmashWiki calls handoffs "only a true infinite when done near the edge of the stage (due to the CPU AI's throw behavior)" ([SmashWiki: Wobbling](https://www.ssbwiki.com/Wobbling)). The cookhold is a harder variation, pioneered by CookBook ([SmashWiki: CookBook](https://www.ssbwiki.com/Smasher:CookBook)), with a [video](https://www.youtube.com/watch?v=2c23FZJK6Hs&t=128s) linked from the grab page. No step-by-step description was found. Nicki's sheet lists back throw handoffs that "work when synced" against Marth, the Ice Climbers, Sheik, Ness, Falcon, Peach, Zelda, the Marios, Pikachu, Samus, Link, Young Link, Ganondorf, DK, Bowser and Mewtwo, with an unexplained "L" on some.
+3. **Down throw, Nana down air, regrab.** Nana's down air during Popo's down throw holds you down and forces a stand-up that can be regrabbed. It's escapable with SDI ([SmashWiki: Ice Climbers' grab](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Grab)). The down air is one long hitbox (frames 3 to 53) with set knockback, so its hit gives 6 frames of hitlag to SDI in.
+4. **Down throw, Nana forward air, Popo regrab.** Grab and down throw with Popo, short hop forward air (a meteor) with Nana, then regrab with Popo. A Smashboards tech thread says it's "significantly harder to smash DI than d-throw dair" (seen only in a search summary).
+5. **Back throw regrab ("pitching").** Popo back throws and Nana wavedashes back to regrab, on fast fallers, to about 120% (Smashboards tech thread, the author's own testing).
+6. **Down throw into Nana's smash attacks.** At kill percents, Nana's up smash, forward smash or down smash as you leave the throw. Nicki times the smash "so that it hits them right as they leave your grab".
+7. **Wobbling (banned).** Popo pummels while Nana forward-tilts or down-tilts in rhythm (about 200 BPM), so every hit puts you back in the grab flinch. The DOL agrees: each hit's hitlag freezes the timer, CaptureDamage ticks and counts your mash, but only CaptureWait lets go, and every hit starts the 20-frame flinch again (see Mashing above). **Blizzobbling** does the same with Blizzard.
+8. **Popo's solo down throw chain grab.** Even without Nana, Popo can chain down throw Sheik, Ganondorf and Roy until about 50% ([SmashWiki: Chain grab](https://www.ssbwiki.com/Chaingrab)). Nicki's sheet has percent bands for each DI (No DI, DI In, DI Away) with Popo's answer to each (standing, walk or dash jump-canceled grab, walk turn, dash, wavedash), and "Jump Out" bands.
+9. **The freeze glitch.** Banned, and fixed in PAL ([SmashWiki: Ice Climbers](https://www.ssbwiki.com/Ice_Climbers_(SSBM))).
 
 ### Getting out, as the victim
 
-From a Fox-against-Ice-Climbers guide ([Dignitas](https://dignitas.gg/articles/blogs/smash/13619/fox-vs-ice-climbers-common-mistakes-to-avoid-as-fox)):
+These are the hints in the event's Help, with where each comes from.
 
-- **Down throw, down air:** hold down on the C-stick, and quarter-circle SDI down and away on the control stick.
-- **Down throw, up-smash:** DI away, and be ready to tech the landing, or you'll most likely be jab reset.
-- **Blizzard:** SDI up and away in the air, down and away on the ground.
-- In general, DI away from the follow-up they're setting up, and tech on landing. Mashing only helps before the throw: a handoff throws you before you can mash out.
+| Technique | How to get out | Source |
+| --- | --- | --- |
+| Down throw handoff | DI doesn't stop a well-timed regrab at low and mid percents. It only beats a late one, by a frame for lighter characters DI'd away. Mash in Nana's grab: she pummels before throwing half the time, and a pummel's flinch gives a fast masher time to get out at low percent. Away from the ledge 3 of her 4 throws end the chain. | Nicki's windows; the decomp's grab routine; the DOL's mash rules |
+| At the ledge | Her throw is always toward the ledge there. Mash in her grab, and DI her throw up and in to make it back. | The decomp; general DI |
+| Down air regrab | SDI down and away with quarter circles on the control stick while holding down on the C-stick. | [Dignitas](https://dignitas.gg/articles/blogs/smash/13619/fox-vs-ice-climbers-common-mistakes-to-avoid-as-fox), SmashWiki |
+| Forward air regrab | SDI it like the down air, though players say its timing makes it much harder to SDI. | Smashboards (search summary) |
+| Back throw regrab | You come down in tumble: DI changes where you land, so tech or act as soon as you can. Which DI escapes isn't documented for Melee. A fandom wiki that may be about Project+ says to DI it up. | Physics above; unverified |
+| Popo alone | Only a few characters, at low percents, and he has to react to your DI. At some percents you can jump out. | SmashWiki, Nicki's sheet |
+| Wobbling | It can't be escaped once it's going. Mash before it starts. | SmashWiki, the DOL |
+| Down throw, up smash | DI away, and be ready to tech the landing, or you'll most likely be jab reset. | Dignitas |
+| Blizzard | SDI up and away in the air, down and away on the ground. | Dignitas |
 
-### What adding a handoff would take
+### What the other handoffs would take
 
-The event already runs both climbers with no AI, so a handoff means scripting them frame by frame:
+The event has only the down throw handoff because it's the one whose timing is fully known: the release frame from your weight, Nana on top of Popo, her grab on the release frame. The others need things no source documents:
 
-1. **The throw.** Popo throws (the stick down in CatchWait for a down throw) on a chosen frame of the hold, before a fast masher gets out (at 0%, the fastest possible mash takes 6 frames).
-2. **Your path.** Where and when you land depends on your weight (throw speed), your percent, your DI and the throw's knockback. Passing Practice already predicts a launched fighter's flight (`PredictEnemy` in [src/passing.c](../src/passing.c): gravity, knockback decay, hitlag), and that would carry over.
-3. **Nana's regrab.** Nana has to stand near where you'll land and press Z so her grab, out on frames 6-7, meets your first frames where you can be grabbed. That's a window of a few frames, and it moves with every character and DI. She'd need to re-plan every frame, the way Passing Practice's teammate does.
-4. **The loop and the lesson.** Nana throws, Popo regrabs, and so on. The anti-handoff version from the to-do list would show which way to DI each throw.
+1. **Back and forward throw regrabs** need Nana to move to where you'll come down and grab you there. That means predicting your flight (Passing Practice CPU Partner's `PredictEnemy` does that), the grab geometry above, and a wavedash or dash for her. How a real Nana moves for "pitching" isn't written down, and the escape advice depends on it.
+2. **Down and forward air regrabs** need Nana's short hop aerial timed to the release (like Passing Practice CPU Partner's aerials), and Popo's regrab after his throw ends. What the down air does to you next ("forces a stand-up") needs checking in Dolphin.
+3. **Popo alone** needs Popo to react to your DI after his own throw ends: walking, dashing, turning and jump-canceled grabs, per Nicki's percent bands.
+4. **Ledge handoffs** need Popo to regrab Nana's back throw toward the ledge, which is where Nicki's back throw handoff list comes in.
 
-**Confidence.** Moderate for one down throw regrab, low for full chains, until it's tried in Dolphin. The pieces exist in this codebase, but the windows are a few frames wide and depend on the character, the percent and your DI. None of that can be tuned offline. Down Throw Regrab is the one to build first: Popo down throws at a set hold frame and Nana regrabs where you land. Test it in Dolphin on a few characters (light, heavy, fast faller) before adding Nana's throws, the down air, smash attacks or the ledge chain.
+### To check in Dolphin
+
+- On Down Throw, Nana's grab catches you on the frame Popo's down throw lets you go, for a light, a middle and a heavy character (Pichu, Fox, Mario, Bowser), with no DI, DI in and DI away. The event's timing matches Nicki's release frames exactly, so a miss would mean the grab box doesn't reach where you're released, not a wrong frame.
+- Pichu: Nicki's sheet says the handoff only works if Nana walks forward. Nana standing on top of Popo may miss Pichu, which would be correct.
+- At high percents, whether the regrab still connects, and from what percent it stops (Nicki: the window shrinks as you take damage).
+- Nana's pummels and throws: about half her first decisions are pummels, and her throws spread evenly over up, down, forward and back.
+- How quickly Nana acts after her grab: the event decides on her first CatchWait frame. The real AI may take a frame or two longer.
+- Mashing out of Nana's grab during a pummel at 0% to 20%.
+- Popo regrabs Nana's down throw, and the chain goes on until a throw other than down.
+- Nana's AI level is Popo's percent / 20, and the event leaves Popo at 0%. Nothing in the grab routine reads the level.
+- Nana stays on top of Popo, facing you, from the reset until her regrab, every attempt and after missed-grab retries (the copy flag fix).
+- Handoff Precision: at Perfect nothing changes. At Human and Sloppy, Popo sometimes holds you a few frames before his down throw (your Mash count climbs), and some regrabs miss: more of them for Fox and Falco DI'd away than not, more for Marth, Falcon and Ganondorf DI'd in. A late regrab that misses says Regrab Miss.
+- The mash cutoff: at 0% to 20%, let Nana's pummel hit without mashing, then mash fast in the flinch. The Mash count turns green and stops while you're still flinching, and you get out as the flinch ends.
+- Escape DI: the arrow comes up as each throw starts, from your middle, pointing straight across the launch: down and away on Popo's down throw (in for Marth, Luigi, Mewtwo, Falcon, Ganondorf and Bowser), and away on Nana's other throws, behind her on a back throw. It's yellow, green while the stick is held its way, and after the release green or red for the stick held on your last Thrown frame. With Handoff on None it never shows.
+- Escape DI: holding the arrow's way, then letting go on the release frame, still DIs the throw (and the arrow stays green). Holding it only from the release frame doesn't. The Training Lab's DI display, or the launch you see, shows which.
 
 ## Sources
 
@@ -195,3 +328,9 @@ The event already runs both climbers with no AI, so a handoff means scripting th
 - [Smashboards: C-stick ASDI](https://smashboards.com/threads/proper-way-to-sdi-out-of-uair.398521/post-18959077): the C-stick only does ASDI, and its ASDI replaces the control stick's.
 - [Dignitas: Fox vs Ice Climbers](https://dignitas.gg/articles/blogs/smash/13619/fox-vs-ice-climbers-common-mistakes-to-avoid-as-fox): how to SDI and DI out of the common follow-ups.
 - Smashboards threads on [handoff timing](https://smashboards.com/threads/hand-off-timing-w-pictures-frames.394226/), [grabs and desyncs](https://smashboards.com/threads/ice-climbers-grabs-and-desynces.344412/page-3) and the [IC Q&A](https://smashboards.com/threads/general-ics-q-a-thread.199633/page-106). Smashboards blocks automated reading, so only search summaries of these were seen.
+- T11: Nicki's [Ice Climbers Information and Data Sheet](https://docs.google.com/document/d/1e2WfuNH1I86On59O53FubxYzA-zYMZKZVIrCPNVEqhk/edit) (linked from SmashWiki's grab page, majority of its information compiled by Nopia): the down throw handoff's release frames and regrab windows for DI in and away, back throw handoffs, Popo's chain grab by percent and DI, in-grab combos and frame data.
+- T11: the Melee decomp, [doldecomp/melee](https://github.com/doldecomp/melee): `ftcpuattack.c` (`ftCo_800B683C`, the CPU grab routine), `ftCo_0A01.c` (Nana's AI, its grab mode), `ftCo_Throw.c` and `ftCo_Thrown.c` (throw speed, release, knockback, DI), `ftcoll.c` (`ftColl_80078A2C`, the grab check), `ftaction.c` and `lb/types.h` (the subaction commands' bitfields), `ft/types.h` (the attributes and the weight-independent throw mask).
+- T11: [SmashWiki: back throw](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Back_throw), [forward throw](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Forward_throw) and [up throw](https://www.ssbwiki.com/Ice_Climbers_(SSBM)/Up_throw): their frame data, and which throws depend on your weight (matches the ISO). [SmashWiki: CookBook](https://www.ssbwiki.com/Smasher:CookBook): he pioneered the cookhold.
+- T11: [Smashboards: New Ice Climbers Tech (20IC)](https://smashboards.com/threads/new-ice-climbers-tech-20ic.483823/): the down throw, forward air, regrab, "pitching" (back throw into Nana's wavedash regrab, fast fallers to about 120%), and Nana's throws being random but at the ledge. Seen only in search summaries.
+- T11: the [HDR frame data page](https://hdr-development.github.io/hdr-website/characters/melee/popo.html) gives Nana's random throw as 50% up, 20% down, 15% forward, 15% back. The decomp's grab routine has 1 in 4 each, which the event uses.
+- T11: the [Ice Climber Plus wiki's Hand-offs page](https://ice-climber-plus.fandom.com/wiki/Hand-offs) couldn't be read (paywalled). Search summaries of it give "DI as far up as possible" against a back throw regrab, but the wiki may be about Project+, so the event's Help doesn't use it.

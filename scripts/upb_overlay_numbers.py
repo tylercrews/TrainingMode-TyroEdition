@@ -18,7 +18,8 @@ does:
   the target at the travel distance, from the special attributes the event's
   AimedDistance reads. It's the offstage half, except for the UNDER_STAGE
   characters, who can up-B from under the stage: theirs carries on under it
-  to 2/3 of a circle. The ring leaves out the angles the stick can't aim, a
+  to 2/3 of a circle, and a little way over it past straight up
+  (OVER_STAGE_ARC). The ring leaves out the angles the stick can't aim, a
   gap either side of straight across, up and down (see STICK_UNITS), with a
   white tick at each straight one and a bit of ring through it. The teleports
   and Quick Attack go farther the more you tilt the stick, so they also get a
@@ -32,6 +33,12 @@ does:
 - Landing Line codes, for Fox and Falco: an add-on to either code, a pink line
   for the lowest they can up-B from and still land on the stage, for each angle
   up toward it and straight across. See LANDING_ECB.
+- All-in-One codes, for Fox and Falco: the regular code and the Landing Line
+  in one, and for each of them in the match with knockback left, the ring
+  grayed out to a faint line and drawn again moved back against how far the
+  knockback will still carry them, faded out where the stage is in the way.
+  The code works the move out live each frame; only the shapes are fixed. See
+  ALL_IN_ONE_HOOKS.
 - Path up-Bs (Mario, Dr. Mario, Luigi, Marth, Roy, Falcon, Ganondorf, Peach,
   Kirby, Samus): a blue dot where to up-B for the fastest grab, and a line to
   where the slower grab, falling back at the end, starts. Mario, Dr. Mario,
@@ -60,11 +67,14 @@ _spec.loader.exec_module(_dj)
 f32, read_file, roots = _dj.f32, _dj.read_file, _dj.roots
 
 BLUE, DIM_BLUE, WHITE, PINK = 0x30C8FFFF, 0x1C6C94FF, 0xFFFFFFFF, 0xFF60E0FF
+GAP_FILL = 0x40000040  # GAP_FILL_COLOR in the event: faint red, premultiplied, a quarter opaque
+GRAY = 0x28282828   # GRAYED_COLOR in the event: the ring under the knockback ring, faint white, premultiplied
 # Line widths and point size in sixths of a pixel, as the event draws them.
 ARC_WIDTH, LINE_WIDTH, DOT_SIZE = 10, 12, 42
 ARC_STEP = 4        # ARC_STEP in the event: degrees of ring per line
 B0XX_DOT_SIZE = 30  # B0XX_DOT_SIZE in the event
 TARGET_SIZE = 2.5   # half the X's width
+GAP_FILL_CLEAR = 2    # GAP_FILL_CLEAR in the event: degrees left clear beside each straight direction
 
 # Slug, name, internal kind (FTKIND), DAT, hook, the instruction it replaces,
 # ECB front. Every hook is an unconditional instruction in StartMelee that
@@ -115,22 +125,42 @@ LANDING_HOOKS = {
     'fox': (0x8016E754, 'addi r3, r3, -17676'),
     'falco': (0x8016E758, 'addi r4, r4, -17484'),
 }
-# Every code: key names its text file, and b0xx or landing says which kind it is.
-Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing')
+# Fox's and Falco's up-Bs' action states, first and last: UpB_Info in
+# src/upb_guides.h. Once the up-B has started, where it starts is set, so no
+# knockback ring.
+UPB_STATES = {'fox': (353, 359), 'falco': (353, 359)}
+# The All-in-One codes' hooks: Fox's and Falco's codes together, one code each.
+# Fox's is StartMelee's third instruction, which makes its frame. Falco's is
+# in the float math after 8016E774: f1 holds a float StartMelee divides by at
+# 8016E788, so that code keeps f1 (KEEP_F1 in up-b-overlay.inc). Nothing else
+# is live in a float register or a compare at either.
+ALL_IN_ONE_HOOKS = {
+    'fox': (0x8016E738, 'stwu r1, -32(r1)'),
+    'falco': (0x8016E778, 'lis r3, -32768'),
+}
+KEEP_F1_HOOKS = {0x8016E778}
+# Every code: key names its text file, and b0xx, landing or combined says
+# which kind it is. A combined one is an All-in-One code.
+Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing combined',
+                  defaults=(False,))
 CODES = [Code(c[0], *c, False, False) for c in CHARACTERS] + [
     Code(f'{slug}-b0xx', slug, name, kind, dat, *B0XX_HOOKS[slug], ecb, True, False)
     for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in B0XX_HOOKS] + [
     Code(f'{slug}-landing', slug, name, kind, dat, *LANDING_HOOKS[slug], ecb, False, True)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS]
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS] + [
+    Code(f'{slug}-all', slug, name, kind, dat, *ALL_IN_ONE_HOOKS[slug], ecb, False, False, True)
+    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in ALL_IN_ONE_HOOKS]
 
 # Aimed up-Bs. Fox and Falco: travel speed 0x74 for 0x68 frames, slowing by
 # 0x78 a frame from frame 0x70. The rest: (frames, speed per tilt, base
 # speed, least tilt), from TravelFrames, TravelSpeed and AimedThreshold.
 SPACIES = ('fox', 'falco')
 # 2/3 of a ring, on under the stage, stopping 30 degrees short of level so it
-# doesn't stick up into it, as the event gives Fox and Falco.
+# doesn't stick up into it, and on past straight up over the stage to 2 short
+# of 45 degrees past it, as the event gives Fox and Falco (UpB_Span).
 UNDER_STAGE = ('fox', 'falco')
 UNDER_STAGE_SWEEP = 240   # as in the event
+OVER_STAGE_ARC = 43       # as in the event
 LEVEL_TICK = 6      # LEVEL_TICK in the event: half a tick's length
 STRAIGHT_ARC = 2    # STRAIGHT_ARC in the event: degrees of ring either side of a straight mark
 # The Landing Line: Fox's and Falco's ECB at the end of the travel, (bottom
@@ -236,25 +266,69 @@ def stick(across, up):
     return {'least': least, 'gaps': (gap(least[1]), gap(least[0]))}
 
 
-def ring_arcs(sweep, gaps):
-    """Each stretch of a ring the stick can aim at, as (from, to) ring angles:
-    90 is straight above the target, 0 straight out, -90 below. Each quarter
-    between straight directions loses a gap at both ends."""
-    level, upright = gaps
+def ring_span(slug):
+    """(top, bottom): how far round the ring goes, in ring angles, as UpB_Span
+    in the event: 90 is straight above the target, 0 straight out, -90 below."""
+    if slug in UNDER_STAGE:
+        return 90 + OVER_STAGE_ARC, 90 - UNDER_STAGE_SWEEP
+    return 90, -90
+
+
+def upright(straight):
+    return straight in (90, -90)
+
+
+def ring_arcs(span, gaps):
+    """Each stretch of a ring the stick can aim at, as (from, to) ring angles,
+    within the span. Each quarter between straight directions loses a gap at
+    both ends."""
+    level_gap, upright_gap = gaps
+    gap = lambda straight: upright_gap if upright(straight) else level_gap
+    top, bottom = span
     arcs = []
-    for top in (90, 0, -90):
-        if top <= 90 - sweep:
+    for straight in (180, 90, 0, -90):
+        if straight <= bottom:
             break
-        start = top - (upright if top else level)
-        end = max(top - 90 + (level if top else upright), 90 - sweep)
+        start = min(straight - gap(straight), top)
+        end = max(straight - 90 + gap(straight - 90), bottom)
         if start > end:
             arcs.append((start, end))
     return arcs
 
 
-def straights(sweep):
+def straights(span):
     """The straight directions on a ring, as ring angles."""
-    return [angle for angle in (90, 0, -90, -180) if angle >= 90 - sweep]
+    top, bottom = span
+    return [angle for angle in (90, 0, -90, -180) if bottom <= angle <= top]
+
+
+def gap_fill(span, gaps, full, target, snap):
+    """Fox's and Falco's gap fill, as GapFill draws it in the event: a quad
+    strip over each side of each gap beside a straight direction, inside the
+    span, from GAP_FILL_CLEAR degrees off straight to the gap's edge, ARC_STEP
+    degrees or less a quad, from LEVEL_TICK inside the ring to LEVEL_TICK
+    outside it, where the ticks reach, around the snap above level and the X
+    below. Its points, four a quad."""
+    level_gap, upright_gap = gaps
+    top, bottom = span
+    inner, outer, points = full - LEVEL_TICK, full + LEVEL_TICK, []
+    for straight in (180, 90, 0, -90):
+        if straight < bottom:
+            break
+        gap = upright_gap if upright(straight) else level_gap
+        span_degrees = gap - GAP_FILL_CLEAR
+        steps = int(span_degrees / ARC_STEP) + 1
+        for side in (1, -1):
+            edge, middle = straight + side * gap, straight + side * gap * 0.5
+            if not bottom <= edge <= top:
+                continue
+            cx, cy = snap if middle > 0 else target
+            for i in range(steps):
+                a0, a1 = (math.radians(straight + side * (GAP_FILL_CLEAR + span_degrees * j / steps))
+                          for j in (i, i + 1))
+                points += [(cx + math.cos(a) * r, cy + math.sin(a) * r)
+                           for a, r in ((a0, inner), (a0, outer), (a1, outer), (a1, inner))]
+    return points
 
 
 def least_tilt(angle, least, threshold):
@@ -275,10 +349,10 @@ def arc_points(target, radius, start, end, steps):
     return points
 
 
-def b0xx_spots(distance, threshold, spacie, least, sweep, target=(0, 0), snap=(0, 0)):
+def b0xx_spots(distance, threshold, spacie, least, span, target=(0, 0), snap=(0, 0)):
     """[(out, up, color)]: where up-B with each B0XX stick ends at the target,
     or coming down, at the snap, by the move's own rule, within the ring's
-    sweep. Plain sticks are white, Mod X and Mod Y with B blue, and without B
+    span. Plain sticks are white, Mod X and Mod Y with B blue, and without B
     dim, each left out where an earlier one already is."""
     spots = []
     for sticks, color in ((B0XX_PLAIN, WHITE), (B0XX_MOD_B, BLUE), (B0XX_MOD, DIM_BLUE)):
@@ -294,7 +368,7 @@ def b0xx_spots(distance, threshold, spacie, least, sweep, target=(0, 0), snap=(0
                         x, y, length, tilt = 0, 1, 1, 1.0
                     out, up = x / length, -y / length
                     angle = math.degrees(math.atan2(up, out))
-                    if angle > 90.5 or angle < 89.5 - sweep:
+                    if angle > span[0] + 0.5 or angle < span[1] - 0.5:
                         continue
                     d = distance(tilt)
                     center = snap if up > 0 else target
@@ -335,15 +409,15 @@ def numbers(slug, dat, ecb, stick_numbers):
 def aimed_shapes(slug, n, b0xx):
     """The ring stretches, their least-tilt edges and the straight marks, or
     the B0XX dots. Above the X, where the up-B comes down and grabs at the
-    snap, they go around the snap: the quarter from straight above out to level,
-    and the mark straight above."""
+    snap, they go around the snap: the ring above level and the mark straight
+    above."""
     target, distance, threshold = n['target'], n['distance'], n['threshold']
     snap = n.get('snap', target)
     spacie, least = slug in SPACIES, n['stick']['least']
-    sweep = UNDER_STAGE_SWEEP if slug in UNDER_STAGE else 180
+    span = ring_span(slug)
     drawn = []
     if b0xx:
-        spots = b0xx_spots(distance, threshold, spacie, least, sweep, target, snap)
+        spots = b0xx_spots(distance, threshold, spacie, least, span, target, snap)
         for color, what in ((DIM_BLUE, 'Mod X or Mod Y without B'),
                             (BLUE, 'Mod X or Mod Y, B held or not' if spacie else 'Mod X or Mod Y, with B'),
                             (WHITE, 'no modifier')):
@@ -352,10 +426,16 @@ def aimed_shapes(slug, n, b0xx):
                 drawn.append(('GX_POINTS', B0XX_DOT_SIZE, color, points, f'B0XX: {what}'))
         return drawn
     full = distance(1)
-    arcs = ring_arcs(sweep, n['stick']['gaps'])
-    arc_center = lambda start: snap if start > 0 else target    # The quarter above the X is all above 0.
+    arcs = ring_arcs(span, n['stick']['gaps'])
+    marks = straights(span)
+    arc_center = lambda start: snap if start > 0 else target    # The stretches above the X are all above 0.
     mark_center = lambda angle: snap if angle == 90 else target
     bit_steps = int(2 * STRAIGHT_ARC / ARC_STEP) + 1   # as the event steps any stretch of ring
+    if spacie:
+        points = []
+        points = gap_fill(span, n['stick']['gaps'], full, target, snap)
+        if points:
+            drawn.append(('GX_QUADS', 0, GAP_FILL, points, 'the gaps, filled: no stick aims at the X from in them'))
     if not spacie:
         for start, end in arcs:
             steps = 2 * (int((start - end) / ARC_STEP) + 1)
@@ -363,7 +443,7 @@ def aimed_shapes(slug, n, b0xx):
                                 start, end, steps)
             drawn.append(('GX_LINESTRIP', ARC_WIDTH, DIM_BLUE, points,
                           f'least tilt that aims, {start:.2f} to {end:.2f} degrees'))
-        for angle in straights(sweep):
+        for angle in marks:
             points = arc_points(mark_center(angle), lambda _: distance(threshold), angle + STRAIGHT_ARC,
                                 angle - STRAIGHT_ARC, bit_steps)
             drawn.append(('GX_LINESTRIP', ARC_WIDTH, DIM_BLUE, points, f'least tilt through the {angle} degree mark'))
@@ -372,12 +452,12 @@ def aimed_shapes(slug, n, b0xx):
         drawn.append(('GX_LINESTRIP', ARC_WIDTH, BLUE, points,
                       f'ring at the full travel {full:.2f}, {start:.2f} to {end:.2f} degrees'
                       + (', around the snap' if start > 0 else '')))
-    for angle in straights(sweep):
+    for angle in marks:
         points = arc_points(mark_center(angle), lambda _: full, angle + STRAIGHT_ARC, angle - STRAIGHT_ARC, bit_steps)
         drawn.append(('GX_LINESTRIP', ARC_WIDTH, BLUE, points, f'ring through the {angle} degree mark'))
     inner, outer = (full - LEVEL_TICK, full + LEVEL_TICK) if spacie else (distance(threshold), full)
     points = []
-    for angle in straights(sweep):
+    for angle in marks:
         (cx, cy), c, s = mark_center(angle), math.cos(math.radians(angle)), math.sin(math.radians(angle))
         points += [(cx + c * inner, cy + s * inner), (cx + c * outer, cy + s * outer)]
     drawn.append(('GX_LINES', LINE_WIDTH, WHITE, points, 'straight across, up and down: hold straight here'))
@@ -421,10 +501,24 @@ def landing_shapes(n):
     ]
 
 
+def grayed(drawn):
+    """Shapes in the faint gray where they are, the gap fill left out
+    (UpB_Grayed in the event)."""
+    return [(shape, width, GRAY, points, f'grayed out: {comment}', False)
+            for shape, width, color, points, comment in drawn if color != GAP_FILL]
+
+
+def moved(drawn):
+    """Shapes in their colors, marked to move back against the knockback, and
+    to fade out where the stage is in the way of it (CarryBlocked)."""
+    return [(shape, width, color, points, f'knockback ring: {comment}', True)
+            for shape, width, color, points, comment in drawn]
+
+
 def shapes(slug, n, b0xx=False, landing=False):
-    """(GX shape, width, color, points, comment), drawn in order: dim first,
-    then blue, then white, then the snap's bar and the X. A Landing Line code
-    draws only its line."""
+    """(GX shape, width, color, points, comment), drawn in order: Fox's and
+    Falco's gap fill first, then dim, then blue, then white, then the
+    snap's bar and the X. A Landing Line code draws only its line."""
     if landing:
         return landing_shapes(n)
     tx, ty = n['target']
@@ -449,11 +543,112 @@ def shapes(slug, n, b0xx=False, landing=False):
     return drawn
 
 
+def combined_shapes(slug, n):
+    """A character's whole guide in a combined code: the regular code's, with
+    Fox's and Falco's Landing Line under it. The B0XX dots stay a separate code,
+    to add or not."""
+    landing = landing_shapes(n) if 'landing' in n else []
+    return landing + shapes(slug, n)
+
+
+def combined_knocked_shapes(slug, n):
+    """A combined code's guide for a character with knockback left, drawn in
+    place of combined_shapes: the ring in the faint gray with no gap fill, as
+    UpB_DrawRings draws it in the event, and the rest as it is."""
+    landing = landing_shapes(n) if 'landing' in n else []
+    regular = shapes(slug, n)
+    return landing + grayed(aimed_shapes(slug, n, False)) + regular[-2:]
+
+
+def combined_knockback_shapes(slug, n):
+    """(GX shape, width, color, points, comment, moved): a combined code's
+    knockback ring, the whole ring and its gap fill moved."""
+    return moved(aimed_shapes(slug, n, False))
+
+
+def shape_lines(drawn):
+    """The asm for a list of shapes, with or without a moved flag."""
+    lines = []
+    for shape, width, color, points, comment, *moved in drawn:
+        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}' + (', 1' if moved and moved[0] else '')
+                     + f'    # {comment}')
+        lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
+    return lines
+
+
+def combined_characters(code):
+    """The characters a combined code holds: the All-in-One code's own."""
+    return [c for c in CHARACTERS if c[0] == code.slug]
+
+
+def combined_asm(code, all_numbers):
+    """The All-in-One codes: the character's guide and knockback ring, as lists
+    the shared drawing walks (up-b-overlay.inc)."""
+    what = [
+        f"    # While {code.name} is in the match on a legal stage, draws {code.name}'s Up-B",
+        "    # Overlay and Landing Line in one at both ledges, and for each of them with",
+        "    # knockback left, the ring grayed out to a faint line and drawn again,",
+        "    # moved back against how far the knockback will still carry them, faded",
+        "    # out where the stage is in the way. Use it instead of those separate",
+        "    # codes; the B0XX code can go with it.",
+    ]
+    lines = [
+        f'    # To be inserted at {code.hook:08x}',
+        f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
+        *what,
+        '    # Written by scripts/upb_overlay_numbers.py from the ISO; the drawing is',
+        '    # shared in up-b-overlay.inc.',
+        '',
+        f'    .set FIGHTER_KIND, {code.kind}',
+        '    .set COMBINED, 1',
+    ]
+    if code.hook in KEEP_F1_HOOKS:
+        lines.append('    .set KEEP_F1, 1                  # StartMelee divides by f1 after the hook')
+    lines += [
+        '',
+        '    # Points are (out from the right ledge, up from it); the left ledge',
+        '    # mirrors them. Each character: its kind, then its shapes.',
+        '    .macro character_data',
+    ]
+    for slug, name, kind, *_ in combined_characters(code):
+        lines.append(f'    character {kind}    # {name}')
+        lines += shape_lines(combined_shapes(slug, all_numbers[slug]))
+        lines.append('    end_shapes')
+    lines += ['    end_characters', '',
+              "    # Knockback rings: kind, the up-B's first and last action states, then the",
+              "    # guide to draw instead while any of that kind has knockback left, with",
+              "    # the ring grayed, then the ring moved for each of them."]
+    for slug, name, kind, *_ in combined_characters(code):
+        if slug in UPB_STATES:
+            first, last = UPB_STATES[slug]
+            lines.append(f'    knockback_of {kind}, {first}, {last}    # {name}')
+            lines += shape_lines([(*shape, False) if len(shape) == 5 else shape
+                                  for shape in combined_knocked_shapes(slug, all_numbers[slug])])
+            lines.append('    end_shapes')
+            lines += shape_lines(combined_knockback_shapes(slug, all_numbers[slug]))
+            lines.append('    end_shapes')
+    lines += [
+        '    end_characters',
+        '    .endm',
+        '',
+        '    .macro original_instruction',
+        f'    {code.original}',
+        '    .endm',
+        '',
+        '    .include "up-b-overlay.inc"',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
 def title(code):
+    if code.combined:
+        return f'{code.name} Up-B Overlay All-in-One'
     return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing else '')
 
 
 def asm(code, n):
+    if code.combined:
+        return combined_asm(code, n)
     tx, ty = n['target']
     what = ("Sweetspot event's B0XX Angles at both ledges. Written by" if code.b0xx else
             "Sweetspot event's Landing Line at both ledges. Written by" if code.landing else
@@ -467,6 +662,8 @@ def asm(code, n):
         '    # in up-b-overlay.inc.',
         '',
         f'    .set FIGHTER_KIND, {code.kind}',
+    ]
+    lines += [
         '',
         '    # Points are (out from the right ledge, up from it); the left ledge',
         '    # mirrors them.',
@@ -486,9 +683,7 @@ def asm(code, n):
         ]
         if 'rings' in n:
             lines.append(f'    # Snap: the top of the box, {snap_h / 2:g} above that.')
-    for shape, width, color, points, comment in shapes(code.slug, n, code.b0xx, code.landing):
-        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}    # {comment}')
-        lines += [f'    point {x:.4f}, {y:.4f}' for x, y in points]
+    lines += shape_lines(shapes(code.slug, n, code.b0xx, code.landing))
     lines += [
         '    .long 0                          # end',
         '    .endm',
@@ -507,6 +702,10 @@ def asm_path(code):
 
 
 def code_numbers(iso, code, stick_numbers):
+    """The code's numbers, or for a combined code, each of its characters' by slug."""
+    if code.combined:
+        return {slug: numbers(slug, read_file(iso, dat), ecb, stick_numbers)
+                for slug, _, _, dat, _, _, ecb in combined_characters(code)}
     return numbers(code.slug, read_file(iso, code.dat), code.ecb, stick_numbers)
 
 
@@ -519,11 +718,16 @@ def main():
             *stick_numbers['least'], *stick_numbers['gaps']))
         for code in CODES:
             n = code_numbers(iso, code, stick_numbers)
+            if code.combined:
+                print(f'{code.key}: hook {code.hook:08X}; the guide, Landing Line and knockback ring')
+                if '--write' in sys.argv:
+                    with open(asm_path(code), 'wb') as f:
+                        f.write(asm(code, n).encode('utf-8'))
+                continue
             tx, ty = n['target']
             if code.b0xx:
-                sweep = UNDER_STAGE_SWEEP if code.slug in UNDER_STAGE else 180
-                spots = b0xx_spots(n['distance'], n['threshold'], code.slug in SPACIES, n['stick']['least'], sweep,
-                                   n['target'], n['snap'])
+                spots = b0xx_spots(n['distance'], n['threshold'], code.slug in SPACIES, n['stick']['least'],
+                                   ring_span(code.slug), n['target'], n['snap'])
                 guide = f'{len(spots)} B0XX dots'
             elif code.landing:
                 guide = 'landing line, clearing the ledge by ' + ', '.join(

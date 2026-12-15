@@ -966,10 +966,11 @@
 
     # Typed metadata, not text parsing. arg 1/2/3 means the first/second/third
     # integer vararg already supplied by the caller (r7/r8/r9 in these hooks).
-    .macro Message_DisplayOSD id, arg=0, line=1, inline=0, best=1
+    # failed=1 marks the measured frame as a miss, so its result reads FAIL Nf (TM_OSD_FAILED).
+    .macro Message_DisplayOSD id, arg=0, line=1, inline=0, best=1, failed=0
         rlwinm r3, r3, 0, 24, 31
         ori r3, r3, (\id << 8)
-        oris r3, r3, (0x4000 | \arg | (\line << 3) | (\inline << 5) | ((\best - 1) << 7))
+        oris r3, r3, (0x4000 | \arg | (\line << 3) | (\inline << 5) | ((\best - 1) << 7) | (\failed << 13))
         Message_Display
     .endm
 
@@ -1000,6 +1001,8 @@
 .set SettingsField_SweetspotCamera, 32
 .set SettingsField_EditorPage, 35
 .set SettingsField_EventHome, 55
+.set SettingsField_EventColor, 57
+.set SettingsField_EventNameColor, 59
 
 # Preserve the native hook's entire register context, including volatile FPRs,
 # r0, CR, CTR and XER. Leave ABI linkage/argument space below the saves.

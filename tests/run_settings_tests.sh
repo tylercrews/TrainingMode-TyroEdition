@@ -13,7 +13,7 @@ esac
     -t MexTK/tmFunction.txt -o build/settings-relocated-test.dat \
     -i src/events.c src/shield_training.c src/menu.c src/osds.c src/savestate_v1.c src/settings.c src/settings_extension.c src/settings_game.c \
        src/trails.c src/trails_game.c src/osd_context.c src/osd_context_game.c src/osd_style.c src/osd_style_game.c src/osd_layout.c src/osd_layout_game.c src/osd_editor_game.c \
-       src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/asmash_osd_game.c src/stage_overlay_game.c -dat dats/eventMenu.dat
+       src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/full_charge_game.c src/asmash_osd_game.c src/stage_overlay_game.c src/player_overlays_game.c -dat dats/eventMenu.dat
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/sweetspot-reset-test.dat -i src/sweetspot.c src/ledgedash_logic.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
@@ -22,6 +22,7 @@ esac
     -t MexTK/evFunction.txt -o build/grabpunish-test.dat -i src/grabpunish.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/passing-test.dat -i src/passing.c
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction     -t MexTK/evFunction.txt -o build/cooppassing-test.dat -i src/coop_passing.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/escapesamus-test.dat -i src/escapesamus.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
@@ -39,7 +40,7 @@ esac
 # development-only Disable Dev Debug Menu row (a gap in release).
 powerpc-eabi-gcc -O2 -DTM_DEBUG -ffreestanding -fno-builtin -msdata=none -mcpu=750 \
     -nostdlib -Wa,-mregnames -Wl,-Ttext=0x101000,-e,TMSettings_Init \
-    src/settings.c src/settings_extension.c src/settings_game.c src/trails.c src/trails_game.c src/osd_context.c src/osd_context_game.c src/osd_style.c src/osd_style_game.c src/osd_layout.c src/osd_layout_game.c src/osd_editor_game.c src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/asmash_osd_game.c src/ledgedash_logic.c tests/settings_support.c tests/settings_hooks.S \
+    src/settings.c src/settings_extension.c src/settings_game.c src/trails.c src/trails_game.c src/osd_context.c src/osd_context_game.c src/osd_style.c src/osd_style_game.c src/osd_layout.c src/osd_layout_game.c src/osd_editor_game.c src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/full_charge_game.c src/asmash_osd_game.c src/ledgedash_logic.c tests/settings_support.c tests/settings_hooks.S \
     -o build/settings-test.elf
 "${settings_hgecko}" -q ASM build/settings-codes-test.gct
 # Keep labels for executing the actual Under Fire think/restart assembly.
@@ -62,12 +63,15 @@ python tests/test_under_fire.py -v
 python tests/test_stadium.py -v
 python tests/test_fountain.py -v
 python tests/test_randall_timer.py -v
+python tests/test_threat_lines.py -v
+python tests/test_player_overlays.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v
 python tests/test_edgeguard.py -v
 python tests/test_grabpunish.py -v
 python tests/test_passing.py -v
+python tests/test_coop_passing.py -v
 python tests/test_escapesamus.py -v
 python tests/test_escapeic.py -v
 python tests/test_grabercise.py -v
@@ -78,5 +82,6 @@ python tests/test_stage_swap.py -v
 python tests/test_form_toggle.py -v
 python tests/test_lab_session.py -v
 python tests/test_powershield.py -v
+python tests/test_psrally.py -v
 
 python tests/test_shield_training.py -v

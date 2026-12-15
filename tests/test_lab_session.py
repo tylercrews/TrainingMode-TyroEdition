@@ -468,5 +468,79 @@ class FighterSwapTests(unittest.TestCase):
         self.assertEqual((same.value(RECOVERY, 0), same.value(RNG, 0)), (0, 6))
 
 
+TDI_AMBIGUOUS, TDI_AMBIGUOUS_MIXUP, TDI_NONE = 7, 8, 6  # Trajectory DI's, as lab.h's cpu_tdi numbers them.
+LAB_ASDI_AUTO, LAB_ASDI_UP, LAB_SDI_AUTO = 0, 5, 0
+
+
+class LabAmbiguousDITests(unittest.TestCase):
+    """Trajectory DI's Ambiguous Only and Ambiguous Mixup as CPUOnHit picks them:
+    the stick that lands the CPU just behind you, by the landing Grabs-ercise's
+    tests check (test_grabercise.ambiguous_landing), or no DI half the time."""
+    @classmethod
+    def setUpClass(cls): build()
+
+    def setUp(self):
+        from test_grabercise import plco_through_asdi
+        self.lab = Lab()
+        self.lab.m.cpu.mem_write(self.lab.m.symbols['lab_common'], plco_through_asdi())
+
+    def call(self, name, *args):
+        """A call with room for the landings CPUOnHit follows, which must return."""
+        cpu = self.lab.m.cpu
+        cpu.reg_write(reg.UC_PPC_REG_1, 0x80400000)
+        cpu.reg_write(reg.UC_PPC_REG_LR, 0x100000)
+        for i, value in enumerate(args, 3):
+            cpu.reg_write(getattr(reg, "UC_PPC_REG_" + str(i)), value & 0xFFFFFFFF)
+        cpu.emu_start(self.lab.m.symbols[name], 0x100000, count=5000000)
+        self.assertEqual(cpu.reg_read(reg.UC_PPC_REG_PC), 0x100000, name + ' did not return')
+        value = cpu.reg_read(reg.UC_PPC_REG_3)
+        return value if value < 0x80000000 else value - 0x100000000
+
+    def hit(self, tdi, at, kb, you=0, asdi=LAB_ASDI_AUTO, sdi=LAB_SDI_AUTO):
+        """The TDI stick and the Smash DI stick CPUOnHit picked, and whether it's Ambiguous Only's."""
+        self.call('TestLabAmbiguousHit', tdi, asdi, sdi, *(int(v * 1000) for v in (*at, *kb, you)))
+        info = [self.call('TestLabAmbiguous', key) for key in range(7)]
+        return tuple(info[0:2]), tuple(info[2:4]), info[6]
+
+    def test_trajectory_di_lists_the_ambiguous_choices_last(self):
+        self.assertEqual(self.call('TestLabAmbiguous', 7), 9)
+        names = [self.lab.text(self.call('TestLabTDIName', i)).decode() for i in range(9)]
+        self.assertEqual(names, ["Random", "Inwards", "Outwards", "Natural", "Custom", "Random Custom", "None",
+                                 "Ambiguous Only", "Ambiguous Mixup"])
+
+    def test_ambiguous_only_lands_a_hit_just_behind_you_and_smash_di_follows_it(self):
+        from test_grabercise import ambiguous_landing, AMBIGUOUS_PAST
+        for you, at, kb in ((0, (6, 10), (.3, 3)), (0, (-6, 10), (-.3, 3)), (-50, (-40, 5), (.4, 3.4))):
+            with self.subTest(you=you, at=at, kb=kb):
+                stick, sdi, ambiguous = self.hit(TDI_AMBIGUOUS, at, kb, you)
+                side = 1 if at[0] > you else -1
+                self.assertEqual(side, 1 if ambiguous_landing(at, kb, (0, 0)) > you else -1)
+                past = -side * (ambiguous_landing(at, kb, stick) - you)
+                self.assertTrue(AMBIGUOUS_PAST - .05 <= past < AMBIGUOUS_PAST + 2, (stick, past))
+                self.assertEqual((sdi, ambiguous), (stick, 1))  # Auto Smash DI follows it, and it's worked out again.
+
+    def test_ambiguous_only_takes_the_asdi_c_stick_into_account(self):
+        from test_grabercise import ambiguous_landing, AMBIGUOUS_PAST
+        at, kb = (6, 10), (.3, 3)
+        stick = self.hit(TDI_AMBIGUOUS, at, kb, asdi=LAB_ASDI_UP)[0]
+        self.assertEqual((self.call('TestLabAmbiguous', 4), self.call('TestLabAmbiguous', 5)), (0, 127))
+        past = -(ambiguous_landing(at, kb, stick, cstick=(0, 127)))
+        self.assertTrue(AMBIGUOUS_PAST - .05 <= past < AMBIGUOUS_PAST + 2, (stick, past))
+
+    def test_ambiguous_mixup_is_ambiguous_only_or_none_half_each(self):
+        at, kb = (6, 10), (.3, 3)
+        ambiguous = self.hit(TDI_AMBIGUOUS, at, kb)[0]
+        picks = []
+        for _ in range(120):
+            stick, sdi, flag = self.hit(TDI_AMBIGUOUS_MIXUP, at, kb)
+            self.assertEqual((stick, flag), (ambiguous, 1) if stick != (0, 0) else ((0, 0), 0))
+            picks.append(stick)
+        self.assertAlmostEqual(picks.count((0, 0)) / len(picks), .5, delta=.12)
+
+    def test_another_choice_isnt_worked_out_again(self):
+        self.hit(TDI_AMBIGUOUS, (6, 10), (.3, 3))
+        self.assertEqual(self.hit(TDI_NONE, (6, 10), (.3, 3)), ((0, 0), (0, 0), 0))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

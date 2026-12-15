@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_actionable_gecko import c2, elf_symbols, relocation_offsets, run  # noqa: E402
+import gecko_versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "slippi-gecko-codes/invincibility-overlay"
@@ -18,19 +19,22 @@ BUILD = ROOT / "build/invincibility-gecko"
 HOOK = 0x80080E18  # Fighter GX callback, first instruction (mflr r0).
 
 
-def build_code(source, build, hook, lines, stem):
-    """Link source's entry.S and overlay.c with src/action_cues.c into one C2 code."""
+def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.c", defines=()):
+    """Link source's entry.S and overlay.c with a shared Tyro source (src/action_cues.c
+    unless given; None for a code whose shared code is all in headers) into one C2 code.
+    defines are extra -D flags for the C sources."""
     build.mkdir(parents=True, exist_ok=True)
     # No jump tables: action_cues.c's single .got2 would otherwise keep the
     # script lookahead's switch table, needing a relocation per case.
     flags = ["-O2", "-ffreestanding", "-fno-builtin", "-msdata=none", "-mcpu=750",
              "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections", "-fno-jump-tables",
              "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-w"]
-    for path, output in [(source / "overlay.c", "overlay.o"), (ROOT / "src/action_cues.c", "cues.o")]:
-        run("gcc", *flags, "-c", path, "-o", build / output)
+    sources = [(source / "overlay.c", "overlay.o")] + ([(shared, "cues.o")] if shared else [])
+    for path, output in sources:
+        run("gcc", *flags, *(f"-D{define}" for define in defines), "-c", path, "-o", build / output)
     run("as", "-mregnames", "-mgekko", source / "entry.S", "-o", build / "entry.o")
     run("ld", "--gc-sections", "--emit-relocs", "-T", ROOT / "slippi-gecko-codes/actionable/payload.ld",
-        build / "entry.o", build / "overlay.o", build / "cues.o", "-o", build / "payload.elf")
+        build / "entry.o", *(build / output for _, output in sources), "-o", build / "payload.elf")
     run("objcopy", "-O", "binary", build / "payload.elf", build / "payload.bin")
     elf = (build / "payload.elf").read_bytes()
     symbols = elf_symbols(elf)
@@ -46,7 +50,7 @@ def build_code(source, build, hook, lines, stem):
     # Slippi's bootloader supports 04/06/C2, not standard Gecko conditionals.
     code = c2(hook, body)
     lines = lines + [f"{a:08X} {b:08X}" for a, b in struct.iter_unpack(">II", code)]
-    (source / f"{stem}.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+    gecko_versions.write(source / f"{stem}.txt", lines)
     (source / f"{stem}.gct").write_bytes(
         bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
     print(f"Built {len(code):,} bytes; {len(offsets)} position-independent data relocations.")

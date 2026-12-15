@@ -42,20 +42,22 @@ int sprintf(char *out, const char *format, ...) {
     *out = 0; va_end(args); return out - start;
 }
 int TestDirty(void) { return stc_memcard_state->memcard_changed; }
+/* events.c's map: only the seven events that save a high score have a slot. */
 unsigned Events_ScoreIndex(unsigned page, unsigned event) {
-    static const unsigned counts[3] = {5, 17, 8};
-    if (page >= 3 || event >= counts[page]) return UINT32_MAX;
-    if(page==1 && event==16) return 50;
-    if(page==2 && event==3) return UINT32_MAX; /* Up-B Sweetspot is unscored. */
-    unsigned index = event - (page==2 && event>3);
-    for (unsigned p = 0; p < page; ++p) index += p==1?16:counts[p];
-    return index;
+    if (page == 0) return event < 5 && event != 3 ? event : UINT32_MAX;
+    if (page == 1) return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
+    return UINT32_MAX;
 }
 unsigned Events_HomeEvent(unsigned page, unsigned event) { (void)page; return event; } /* No All Events here. */
+/* events.c's color slots are a fixed list; here each page's events take 16
+ * slots in turn, and the fifth page, All Events, has none. */
+int Events_ColorSlot(unsigned page, unsigned event) { return page < 4 && event < 16 ? (int)(page * 16 + event) : -1; }
+/* The real colors come from events.c's descriptors (tests/test_all_events.py). */
+uint32_t Events_NameColor(unsigned page, unsigned event) { (void)page; (void)event; return 0; }
 unsigned test_character_steps; /* Each hook call's step + 1, a nibble each. */
 void TestEventCharacters(unsigned step) {
     test_character_steps = test_character_steps << 4 | (step + 1);
-    if (step != TM_CHARACTERS_OPEN) Settings_Characters(step, -1, -1, 1);
+    if (step != TM_CHARACTERS_OPEN) Settings_Characters(step, -1, -1, 1, 0);
 }
 int TestTextCopyFormat(char *out, int limit, const char *format, void *args) {
     /* Native SetText fixture inputs are already formatted, as in the timing
@@ -258,6 +260,7 @@ void TestStyleCallerColor(int subtext, uint32_t color) { style_colors[subtext] =
 void TestStyleQueue(int queue) { style_message.queue_num = queue; }
 void TestStyleDraw(void) { OSD_MessageGX(&style_object, 2); }
 uint32_t TestStyleColor(int subtext) { return style_colors[subtext]; }
+uint32_t TestStyleResultColor(void) { return OSD_ResultColor(&style_message); }
 int TestStyleHidden(void) { return style_text.hidden; }
 unsigned TestStyleBackgrounds(void) { return backgrounds; }
 void TestEditorInit(void) {
@@ -304,9 +307,12 @@ static ftCommonData cue_common;
 static Playerblock cue_players[6];
 static int cue_active[12];
 static float cue_lengths[12];
-static void (*cue_early)(GOBJ *), (*cue_late)(GOBJ *);
-static void (*trail_think)(GOBJ *), (*trail_draw)(GOBJ *, int);
+static void (*cue_early)(GOBJ *), (*cue_input)(GOBJ *), (*cue_late)(GOBJ *);
+static void (*trail_think)(GOBJ *), (*trail_draw)(GOBJ *, int), (*trail_behind)(GOBJ *, int);
+static int trail_behind_link = -1; /* Hitbox Trails Behind's GX link and priority. */
+static int trail_behind_priority = -1;
 static int trail_spheres;
+static unsigned trail_alpha; /* The last trail capsule's alpha. */
 static GOBJ *trail_lookup[64];
 static GOBJ shield_objects[4];
 static Effect shield_effects[4];
@@ -372,14 +378,16 @@ static unsigned cue_draw_count[12];
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &cue_manager; }
 GOBJProc *GObj_AddProc(GOBJ *gobj, void *callback, int priority) {
     if (priority == 0) cue_early = callback;
+    if (priority == 3) cue_input = callback;
     if (priority == 23) cue_late = callback;
     if (priority == 22) trail_think = callback;
     return 0;
 }
 void GObj_AddGXLink(GOBJ *gobj, void *callback, int link, int priority) {
     if (link == 5) trail_draw = callback;
+    if (link == 4) { trail_behind = callback; trail_behind_link = link; trail_behind_priority = priority; }
 }
-void Develop_DrawSphere(float size, Vec3 *a, Vec3 *b, GXColor *diffuse, GXColor *ambient) { ++trail_spheres; }
+void Develop_DrawSphere(float size, Vec3 *a, Vec3 *b, GXColor *diffuse, GXColor *ambient) { ++trail_spheres; trail_alpha = diffuse->a; }
 /* Native: Playerblock.gobj[isTransformed[sub]]. Zelda/Sheik swap the indexes. */
 GOBJ *Fighter_GetSubcharGObj(int ply, int sub) {
     unsigned slot = ply >= 0 && ply < 6 && sub >= 0 && sub < 2 ? ply * 2 + cue_players[ply].isTransformed[sub] : 12;
@@ -463,6 +471,15 @@ void TestTrailHit(int active) {
 }
 void TestTrailTick(unsigned frame) { stc_match->time_frames=frame; trail_think(&cue_manager); }
 int TestTrailDraw(void) { trail_spheres=0; trail_draw(&cue_manager,2); return trail_spheres; }
+/* Spheres the normal link (5) or Behind's (4) draws on one pass, as the match camera calls them. */
+int TestTrailDrawLink(int behind, int pass) {
+    trail_spheres=0;
+    void (*draw)(GOBJ *, int) = behind ? trail_behind : trail_draw;
+    if (draw) draw(&cue_manager,pass);
+    return trail_spheres;
+}
+int TestTrailBehindLink(void) { return trail_behind_link * 1000 + trail_behind_priority; }
+int TestTrailAlpha(void) { return trail_alpha; }
 uintptr_t TestCueObject(unsigned slot) { return (uintptr_t)&cue_objects[slot]; }
 void TestCueState(unsigned slot, int state, int frame, int end, int rate100) {
     cue_active[slot] = 1;
@@ -483,6 +500,47 @@ void TestCueHeld(unsigned slot, int frames) {
 void TestCueFrozen(unsigned slot, int frozen) { cue_data[slot].flags.hitlag = frozen; cue_data[slot].flags.freeze = frozen; }
 void TestCueIASA(unsigned slot, int ready) { cue_data[slot].flags.past_iasa = ready; }
 void TestCueKind(unsigned slot, int kind) { cue_data[slot].kind = kind; }
+/* Full Charge B Moves: a charge character's special attributes, a buffer the
+ * test fills at the game's offsets, Kirby's copy ability (fighter var 0xC),
+ * and an animation callback that counts its calls and the state's first
+ * variable (the held count) when it runs. */
+static u8 cue_special[12][0x400];
+static int cue_anim_calls[12], cue_anim_count[12];
+static void TestCueAnim(GOBJ *gobj) {
+    unsigned slot = gobj - cue_objects;
+    ++cue_anim_calls[slot];
+    cue_anim_count[slot] = *(s32 *)((u8 *)gobj->userdata + 0x2340);
+}
+uintptr_t TestCueCharger(unsigned slot, int kind, int copy) {
+    FighterData *data = &cue_data[slot];
+    data->kind = kind;
+    if (kind == FTKIND_KIRBY) *(s32 *)((u8 *)data + 0x222C + 0xC) = copy;
+    memset(cue_special[slot], 0, sizeof(cue_special[slot]));
+    data->special_attributes = cue_special[slot];
+    data->cb.Anim = TestCueAnim;
+    cue_anim_calls[slot] = cue_anim_count[slot] = 0;
+    return (uintptr_t)cue_special[slot];
+}
+int TestCueAnimCalls(unsigned slot) { return cue_anim_calls[slot]; }
+int TestCueAnimCount(unsigned slot) { return cue_anim_count[slot]; }
+/* A charging projectile in the item list: its kind, and its max charge (its
+ * special attribute 0x4, param_ext[1]). Returns the charge's address. */
+static GOBJ charge_items[4];
+static ItemData charge_item_data[4];
+static itData charge_item_desc[4];
+static float charge_item_params[4][2];
+uintptr_t TestChargeItem(unsigned which, int kind, int max100) {
+    GOBJ *object = &charge_items[which];
+    ItemData *item = &charge_item_data[which];
+    object->userdata = item;
+    object->next = trail_lookup[MATCHPLINK_ITEM];
+    trail_lookup[MATCHPLINK_ITEM] = object;
+    item->kind = kind;
+    item->itData = &charge_item_desc[which];
+    charge_item_desc[which].param_ext = charge_item_params[which];
+    charge_item_params[which][1] = max100 / 100.0f;
+    return (uintptr_t)&item->item_var.var2;
+}
 /* Vanilla NTSC 1.02 Fox or Falco: the jump, drift, side-B and ledge-grab
  * numbers scripts/sweetspot_dj_platforms.py reads from the ISO. */
 static float cue_spacie_special[0x44 / sizeof(float)];
@@ -564,7 +622,14 @@ void TestCueMissed(unsigned slot, int timer) {
 void TestCueTick(unsigned frame) {
     stc_match->time_frames = frame;
     cue_early(&cue_manager);
+    cue_input(&cue_manager);
     cue_late(&cue_manager);
+}
+/* One of the cue manager's procs by its priority: 0, 3 (before the fighters'
+ * input callbacks) or 23. */
+void TestCueProc(int priority) {
+    void (*proc)(GOBJ *) = priority == 0 ? cue_early : priority == 3 ? cue_input : cue_late;
+    proc(&cue_manager);
 }
 void TestCueDraw(unsigned slot) { cue_objects[slot].gx_cb(&cue_objects[slot], 2); }
 uint32_t TestCueDrawColor(unsigned slot) { return cue_draw_colors[slot]; }
@@ -620,12 +685,15 @@ void Message_FreeObject(GOBJ *object) {
     for (unsigned i = 0; i < countof(layout_results); ++i) if (&layout_results[i].object == object) layout_results[i].live = 0;
 }
 void Message_Add(GOBJ *object, int queue) { if (!Message_LayoutAdd(object, queue)) ++layout_recent; }
+static COBJ layout_camera;
 void TestLayoutInit(void) {
     memset(layout_results, 0, sizeof(layout_results)); memset(layout_texts, 0, sizeof(layout_texts));
     layout_freed = layout_recent = 0;
     layout_pause = 0;
-    Message_LayoutInit(0);
+    memset(&layout_camera, 0, sizeof(layout_camera)); layout_camera.scissor_bottom = MSG_CLIPBOTTOM;
+    Message_LayoutInit(0, &layout_camera);
 }
+unsigned TestLayoutClip(void) { return layout_camera.scissor_bottom; }
 int Pause_CheckStatus(int kind) { return layout_pause; }
 void TestLayoutPause(int value) { layout_pause = value; }
 GOBJ *TestLayoutEmit(int queue, int id, int frame, int kind) {
@@ -713,6 +781,7 @@ unsigned TestLayoutFooterRowChar(GOBJ *object,unsigned row,unsigned index) {
 }
 void TestStyleFailed(int fail) { style_message.timing_failed=fail; }
 void TestLayoutBlank(GOBJ *object) { ((MsgData *)object->userdata)->timing_blank = 1; }
+void TestLayoutFailed(GOBJ *object, int failed) { ((MsgData *)object->userdata)->timing_failed = failed; }
 int TestLayoutFooterMetric(GOBJ *object,unsigned row,unsigned metric){
     int i=layout_text_index(((MsgData *)object->userdata)->layout_footer);
     return i<0 || row>=9 ? 0 : (metric<2 ? layout_texts[i].pos[row][metric] : layout_texts[i].scale[row][metric-2]*100+.5f);

@@ -351,7 +351,7 @@ static void StandAt(GOBJ *fighter, Vec3 ground, int line, int facing) {
     MakeHittable(fighter);
 }
 
-/* In the air you're held in Fall the way Passing Practice floats its enemy:
+/* In the air you're held in Fall the way Passing Practice CPU Partner floats its enemy:
  * this physics callback pins you, a no-op collision callback keeps you from
  * landing, and with no interrupt callback you can't act. Her first hit's
  * damage state replaces all of them. */

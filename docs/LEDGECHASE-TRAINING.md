@@ -161,6 +161,8 @@ option pointer before the event module unloads.
 General Tech #17 entry, selectable CPU, fixed stage and native HUD contract.
 The score-storage and extension tests cover all original scores, the new
 fixed score slot and migration from the earlier T4 settings extension.
+Ledgechase never saved a score in its slot (50), so since T11 it has none:
+`TYEX` version 26 uses slot 50 for settings ([the save map](../notes/SAVE-DATA-MEMORY-MAP.md)).
 
 The 20-byte settings extension is version 10. Byte 19 stores the expanded preset
 in bits 0..3 and the aerial selector in bits 4..7. The earlier preset bits remain

@@ -1,5 +1,6 @@
 """Build the Up-B Overlay Gecko codes, one per character, plus a B0XX one for
-each aimed up-B and a Landing Line add-on for Fox and Falco.
+each aimed up-B, Landing Line add-ons for Fox and Falco, and their All-in-One
+codes, with the regular code, the Landing Line and the knockback ring in one.
 
 Assembles slippi-gecko-codes/up-b-overlay with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
@@ -14,6 +15,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gecko_versions  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/up-b-overlay'
 GCT = ROOT / 'build/up-b-overlay.gct'
@@ -24,6 +28,9 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 
 def description(code):
+    if code.combined:
+        return (f"{code.name}'s ring and Landing Line in one; with your knockback left, the ring moves to where to up-B "
+                "from. B0XX: add its own code.")
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.b0xx and code.slug in numbers.SPACIES:
@@ -51,11 +58,11 @@ def main():
         address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
         code = by_hook[address]
         filename = f'{code.key}-up-b-overlay.txt'
-        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + NOTE]
+        note = f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE
+        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
-        with open(FOLDER / filename, 'wb') as f:
-            f.write(('\n'.join(lines) + '\n').encode('utf-8'))
-        print(f'wrote {filename} ({count} lines at {address:08X})')
+        version = gecko_versions.write(FOLDER / filename, lines)
+        print(f'wrote {filename} v{version} ({count} lines at {address:08X})')
         built.add(address)
         at = end
     assert built == set(by_hook), 'expected one code per character, B0XX and Landing Line code'

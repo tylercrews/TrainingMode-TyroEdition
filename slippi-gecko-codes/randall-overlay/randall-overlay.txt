@@ -1,4 +1,4 @@
-$Randall Overlay (Slippi NTSC 1.02)
+$Randall Overlay v1 (Slippi NTSC 1.02)
 *Yoshi's Story: always shows Randall's platform and cloud, even behind the stage.
 *Visual only; reads stage collision and never changes game state.
 C216E8C8 000000CA

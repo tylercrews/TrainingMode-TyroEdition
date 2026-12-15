@@ -3,10 +3,11 @@
  * Guard and roll transitions as the decomp has them (see src/grabercise.c);
  * ground speed; floors that end, with rolls and run turnarounds stopping at
  * the end and everything else falling off; a knockback landing's tech or
- * knockdown and the getups, with the L/R and A timers they read; and
+ * knockdown and the getups, with the L/R and A timers they read; where the
+ * game reads DI (a throw's release, a hitlag's end) and takes Smash DI; and
  * Battlefield's or Final Destination's floors. Each frame runs the game's
- * order around the event's think: animation and scripts (s_link 1), then input
- * and interrupts (3) and physics (4). */
+ * order around the event's think: hitlag (s_link 0), animation and scripts
+ * (1), then input and interrupts (3) and physics (4). */
 #include "../src/grabercise.c"
 #include <stdarg.h>
 
@@ -20,6 +21,9 @@ static ftCommonData common;
 static int stale[11];
 static unsigned prefs[TM_GRABS_PREF_COUNT];
 static unsigned counter_pref;
+static unsigned mash_pref; // Grab Punish's CPU Mashing, which Grabs-ercise shares.
+static unsigned target_prefs[TM_TARGETS_PREF_COUNT]; // Target Practice's rows, which Jump Lines share.
+static int target_writes;
 static int retries, ended, post_sfx, records, error_sfx, pref_writes;
 static int stage_kind;
 static unsigned seed = 12345;
@@ -42,24 +46,55 @@ int sprintf(char *out, const char *format, ...) {
         if (format[0] == '%' && format[1] == 's') {
             for (const char *s = va_arg(args, const char *); *s; ++s) *out++ = *s;
             ++format;
+        } else if (format[0] == '%' && format[1] == 'd') {
+            int value = va_arg(args, int);
+            char digits[12];
+            int count = 0;
+            unsigned magnitude = value < 0 ? -(unsigned)value : (unsigned)value;
+            if (value < 0) *out++ = '-';
+            do { digits[count++] = '0' + magnitude % 10; magnitude /= 10; } while (magnitude);
+            while (count) *out++ = digits[--count];
+            ++format;
         } else *out++ = *format;
     }
     *out = 0;
     va_end(args);
     return out - start;
 }
+/* The series, folded into a quarter turn, as edgeguard_probe.c's: Trajectory
+ * DI's throws and Random Smash DI's angles. */
+#define PROBE_PI 3.14159265f
+float sin(float a) {
+    while (a > PROBE_PI) a -= 2 * PROBE_PI;
+    while (a < -PROBE_PI) a += 2 * PROBE_PI;
+    if (a > PROBE_PI / 2) a = PROBE_PI - a;
+    if (a < -PROBE_PI / 2) a = -PROBE_PI - a;
+    float a2 = a * a;
+    return a * (1.f - a2 / 6.f * (1.f - a2 / 20.f * (1.f - a2 / 42.f * (1.f - a2 / 72.f))));
+}
+float cos(float a) { return sin(a + PROBE_PI / 2); }
 static unsigned NextRand(void) { seed = seed * 1103515245 + 12345; return seed >> 16 & 0x7FFF; }
 int HSD_Randi(int max) { return max > 0 ? NextRand() % max : 0; }
 float HSD_Randf(void) { return NextRand() / 32768.f; }
 
+static unsigned hop_lines_you; /* The global Hop Peak Lines (You). */
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_GRABERCISE && index < TM_GRABS_PREF_COUNT) return prefs[index];
     if (field == TM_SETTING_EGGS_COUNTER) return counter_pref;
+    if (field == TM_SETTING_GRAB_PUNISH && index == TM_GP_MASH) return mash_pref;
+    if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) return target_prefs[index];
+    /* The line colors: the hops' are Target Practice's, the others their defaults. */
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return target_prefs[TM_TARGETS_SH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return target_prefs[TM_TARGETS_FH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index < TM_LINE_COUNT) return TM_LineDefault(index);
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_HOP_LINES_YOU) return hop_lines_you;
     return 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_GRABERCISE && index < TM_GRABS_PREF_COUNT) { prefs[index] = value; pref_writes++; }
     if (field == TM_SETTING_EGGS_COUNTER) counter_pref = value;
+    if (field == TM_SETTING_GRAB_PUNISH && index == TM_GP_MASH) mash_pref = value;
+    if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) { target_prefs[index] = value; target_writes++; }
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 
@@ -131,13 +166,19 @@ static struct engine {
     float pending;   // A new dash's push, applied by its first physics (xE8).
     int dash_entered;
     int down_wait;   // DownWait's frames left before it stands up on its own (PlCo 0x424).
+    int grab_timing; // A test set the grab timer, so a hold counts it down (GrabBreakout),
+    int mash_dir;    // and the stick's last direction there.
 } eng;
 /* Tech and getup lengths; techs and getup rolls move ROLL_SPEED a frame for
  * their first ROLL_FRAMES, forward (F) or back (B) from the way they face. */
 enum { DOWNBOUND_LEN = 26, DOWNWAIT_LEN = 220, GETUP_LEN = 30, TECH_LEN = 40, ROLL_FRAMES = 20 };
+// A spotdodge (EscapeN): Fox's 22 frames, then Wait (ftCo_Escape_Anim).
+enum { SPOTDODGE_LEN = 22 };
 #define ROLL_SPEED 1.5f
 static struct stats {
     int frames, fell, runs, redashes, dash_starts, dash_turns, run_turns, rolls, walk_dashes;
+    // Spotdodges, and the Wait frames between one ending and the next starting.
+    int spotdodges, spotdodge_waits;
     // Run mode's crouch turnaround: crouches, dashes out of a crouch, and
     // drops through a platform (which it mustn't).
     int crouches, squat_dashes, passes;
@@ -154,6 +195,14 @@ static struct stats {
     // The tech chase: the first tech or knockdown, how far it moved, and its getup.
     int chase_state, getup_state;
     float chase_x, chase_last_x;
+    // DI: the Smash DI inputs the game took, the sticks it DI'd with (as a
+    // throw let go or a hitlag ended), and the last of them; the last Smash
+    // DI's stick; and the last hitlag end's ASDI: 0 none, 1 the stick, 2 the
+    // C-stick, and the way it went.
+    int sdi, di_reads;
+    float di_x, di_y, sdi_x, sdi_y;
+    int asdi_kind;
+    float asdi_x, asdi_y;
 } st;
 
 static void Enter(int state, int length) {
@@ -162,12 +211,28 @@ static void Enter(int state, int length) {
     eng.anim_len = length;
 }
 GOBJ *Fighter_GetGObj(int player) { return player < 2 ? &fighters[player] : 0; }
+/* A match's ratios, all 1 as in Grabs-ercise, and the game's knockback
+ * (ftColl_80079AB0), once a test has copied it from the DOL with PlCo's common
+ * data and r2's constants (knockback_native): ambiguous_di.h works a throw's
+ * launch out with it. */
+float Match_GetDamageRatio(void) { return 1; }
+float Fighter_GetAttackRatio(int ply) { return 1; }
+float Fighter_GetDefenseRatio(int ply) { return 1; }
+float (*knockback_native)(float, float, float, float, FighterData *, ftHit *, int);
+float Fighter_KnockbackCalculate(float ratio, float attack, float defense, float weight, FighterData *fp, ftHit *hit,
+    int dmg) {
+    return knockback_native ? knockback_native(ratio, attack, defense, weight, fp, hit, dmg) : 0;
+}
 GOBJ *Fighter_GetSubcharGObj(int player, int ms) {
     if (player >= 2) return 0;
     if (!ms) return &fighters[player];
     return player == CPU_FT && ft[CPU_FT].flags.has_follower ? &nana_gobj : 0;
 }
 int *Fighter_GetStaleMoveTable(int player) { return stale; }
+// The CPU's place (0 first) and handicap (9 off), which a grab's hold counts.
+static int placing, handicap;
+int Fighter_GetCurrentPlacing(int player) { return player == CPU_FT ? placing : 0; }
+int Fighter_GetHandicap(int player) { return player == CPU_FT ? handicap : 9; }
 int Fighter_GetExternalID(int player) { return player ? CKIND_MARTH : CKIND_FOX; }
 int Fighter_GetCostumeID(int player) { return 0; }
 void Fighter_SetPosition(int ply, int ms, Vec3 *pos) { }
@@ -192,7 +257,56 @@ void Fighter_EnterWait(GOBJ *fighter) {
     else ((FighterData *)fighter->userdata)->state_id = ASID_WAIT;
 }
 float Fighter_GetCurrentAnimLength(GOBJ *fighter) { return eng.anim_len; }
-int Pause_CheckStatus(int kind) { return 0; }
+static int menu_open; // The pause menu (Pause_CheckStatus(1) is 2).
+int Pause_CheckStatus(int kind) { return kind == 1 && menu_open ? 2 : 0; }
+/* The event's GX link, the CPU's timing overlay, and what its GX link draws
+ * through HUD_DrawTextEx. */
+static void (*gx_link)(GOBJ *gobj, int pass);
+/* Jump Lines' gobj: its proc, which Frame runs after the physics, as the game
+ * runs priority 15 after the fighters move, and its GX link. */
+static GOBJ lines_gobj;
+static void (*lines_proc)(GOBJ *gobj);
+static void (*lines_draw)(GOBJ *gobj, int pass);
+static int lines_priority, lines_link, lines_gx_priority, lines_gobjs;
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { lines_gobjs++; return &lines_gobj; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) {
+    if (gobj == &lines_gobj) { lines_proc = cb; lines_priority = priority; }
+    return 0;
+}
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link_id, int gx_pri) {
+    if (gobj == &lines_gobj) { lines_draw = cb; lines_link = gx_link_id; lines_gx_priority = gx_pri; }
+    else gx_link = cb;
+}
+/* The lines' batches: each GFX_Start's shape, count, width and depth test.
+ * The vertices go to the GX FIFO, which the test records. */
+#define DRAWS 8
+static int draws, draw_info[DRAWS][4];
+static void GFXStart(u16 count, GFX_Params params) {
+    if (draws < DRAWS) {
+        draw_info[draws][0] = params.shape; draw_info[draws][1] = count;
+        draw_info[draws][2] = params.size; draw_info[draws][3] = params.no_depth;
+    }
+    ++draws;
+}
+static float blast_left = -224, blast_right = 224;
+float Stage_GetBlastzoneLeft() { return blast_left; }
+float Stage_GetBlastzoneRight() { return blast_right; }
+static struct { int active; GXColor color; } overlay;
+static void SetTimingOverlay(GOBJ *fighter, const GXColor *color) {
+    if (fighter != &fighters[1]) return;
+    overlay.active = color != 0;
+    if (color) overlay.color = *color;
+}
+static struct { int count; char text[24]; Rect rect; GXColor color; } drawn;
+static void DrawTextEx(const char *text, Rect *pos, float size, GXColor text_color, GXColor border_color,
+                       float border_offset, int align) {
+    drawn.count++;
+    int i = 0;
+    for (; text[i] && i < 23; ++i) drawn.text[i] = text[i];
+    drawn.text[i] = 0;
+    drawn.rect = *pos;
+    drawn.color = text_color;
+}
 int SFX_PlayCommon(int sfx) { if (sfx == 3) error_sfx++; return 0; }
 void Memcard_SaveIfChanged(void) { }
 void Match_EndVS(void) { retries++; }
@@ -266,12 +380,52 @@ static void KnockbackLanding(void) {
     }
 }
 
+/* Where the game DIs: the stick of last frame's input proc, as a throw lets go
+ * (ftCo_800DE7C0) or a hit's hitlag ends (ftCo_Damage_OnExitHitlag). */
+static void ReadDI(void) {
+    st.di_reads++;
+    st.di_x = ft[CPU_FT].input.lstick.X;
+    st.di_y = ft[CPU_FT].input.lstick.Y;
+}
+/* ftCo_Damage_OnExitHitlag's ASDI, before its DI: the C-stick if it's PlCo
+ * 0x4B0 (0.7) out (ftCo_800DF608), else the stick if it is. */
+static int Out(Vec2 stick) { return stick.X * stick.X + stick.Y * stick.Y >= .7f * .7f; }
+static void ReadASDI(void) {
+    FighterData *f = &ft[CPU_FT];
+    st.asdi_kind = Out(f->input.cstick) ? 2 : Out(f->input.lstick) ? 1 : 0;
+    Vec2 way = st.asdi_kind == 2 ? f->input.cstick : f->input.lstick;
+    st.asdi_x = st.asdi_kind ? way.X : 0;
+    st.asdi_y = st.asdi_kind ? way.Y : 0;
+}
 /* s_link 0 and 1: hitlag, then animations and their scripts. */
+/* ftCommon_GrabMash, as CapturePulled's and CaptureWait's animation runs it,
+ * once a test has set the grab timer: 1 off it a frame, 6 (the x3A8 CaptureWait
+ * passes) for a fresh A, B, X or Y, and 6 when the stick goes a new direction
+ * (the mash's is all the way out); at 0 the grab lets go into the ground
+ * release (ftCo_CaptureCut_Enter), 30 frames, then Wait. */
+#define MASH_INPUT 6
+static void GrabBreakout(FighterData *f) {
+    f->grab.grab_timer -= 1;
+    if (f->input.down & (PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y)) f->grab.grab_timer -= MASH_INPUT;
+    int dir = f->input.lstick.X > .5f ? 1 : f->input.lstick.X < -.5f ? -1 : eng.mash_dir;
+    if (dir != eng.mash_dir) {
+        eng.mash_dir = dir;
+        f->grab.grab_timer -= MASH_INPUT;
+    }
+    if (f->grab.grab_timer <= 0) Enter(ASID_CAPTURECUT, 30);
+}
 static void Animate(void) {
     FighterData *f = &ft[CPU_FT];
     if (f->dmg.hitlag_frames > 0) {
         f->dmg.hitlag_frames -= 1;
-        if (f->dmg.hitlag_frames <= 0) { f->dmg.hitlag_frames = 0; f->flags.hitlag = f->flags.freeze = 0; }
+        if (f->dmg.hitlag_frames <= 0) {
+            f->dmg.hitlag_frames = 0;
+            f->flags.hitlag = f->flags.freeze = 0;
+            if (KnockedBack(f->state_id)) {
+                ReadASDI();
+                ReadDI();
+            }
+        }
         return;
     }
     int s = f->state_id;
@@ -309,8 +463,20 @@ static void Animate(void) {
             if (s == ASID_ESCAPEF && (int)frame == eng.anim_len / 2) f->facing_direction = -f->facing_direction;
             if (frame >= eng.anim_len) { f->phys.self_vel_ground.X = 0; Enter(ASID_WAIT, 60); }
             break;
+        case ASID_ESCAPE: // Only an item throw cuts a spotdodge short: it ends in Wait.
+            if (frame >= eng.anim_len) { f->phys.self_vel_ground.X = 0; Enter(ASID_WAIT, 60); }
+            break;
         case ASID_LANDING:
             if (frame >= 4) Enter(ASID_WAIT, 60);
+            break;
+        case ASID_CAPTUREPULLEDHI:
+        case ASID_CAPTUREWAITHI:
+        case ASID_CAPTUREPULLEDLW:
+        case ASID_CAPTUREWAITLW:
+            if (eng.grab_timing) GrabBreakout(f);
+            break;
+        case ASID_CAPTURECUT:
+            if (frame >= eng.anim_len) Enter(ASID_WAIT, 60);
             break;
         case ASID_RUNBRAKE:
             if (f->phys.self_vel_ground.X == 0 || frame >= 20) Enter(ASID_WAIT, 60);
@@ -364,6 +530,7 @@ static void Input(void) {
     else timer_y = 254;
     f->input.timer_lstick_tilt_y = timer_y;
     f->input.lstick.Y = y;
+    f->input.cstick = (Vec2){f->cpu.cstickX / 127.f, f->cpu.cstickY / 127.f};
     // Newly pressed buttons, and the frames since A, B and L/R were (fighter.c's input proc).
     int held_before = f->input.held;
     f->input.held = f->cpu.held;
@@ -379,6 +546,15 @@ static void Input(void) {
     if (f->cpu.lstickX || f->cpu.held) st.inputs++;
 }
 
+/* A stick PlCo 0x314 (-0.7) down with the y timer under 0x318 (4) spotdodges:
+ * from shield (ftCo_8009980C), and from Wait with L/R held (ftCo_80099794). */
+static int Spotdodge(FighterData *f) {
+    if (f->input.lstick.Y > -.7f || (u8)f->input.timer_lstick_tilt_y >= 4) return 0;
+    if (f->state_id == ASID_WAIT && st.spotdodges) st.spotdodge_waits += (int)f->state.frame;
+    Enter(ASID_ESCAPE, SPOTDODGE_LEN);
+    st.spotdodges++;
+    return 1;
+}
 /* s_link 3, then: its interrupts. */
 static void Interrupt(void) {
     FighterData *f = &ft[CPU_FT];
@@ -388,7 +564,8 @@ static void Interrupt(void) {
     u8 timer = f->input.timer_lstick_tilt_x, timer_y = f->input.timer_lstick_tilt_y;
     int shield = f->cpu.held & PAD_TRIGGER_R;
     switch (f->state_id) {
-        case ASID_WAIT:
+        case ASID_WAIT: // ftCo_Wait_IASA: the spotdodge before the shield.
+            if (shield && Spotdodge(f)) break;
             if (shield) { Enter(ASID_GUARDON, 8); break; }
             if (DashCheck()) break;
             if (toward <= -.25f) { TurnEnter(0); break; }
@@ -454,6 +631,7 @@ static void Interrupt(void) {
         case ASID_GUARDON:
         case ASID_GUARD:
             if (!shield) { Enter(ASID_WAIT, 60); break; }
+            if (Spotdodge(f)) break; // ftCo_Guard_IASA: the spotdodge before the roll.
             if (fabs(x) >= .7f && timer < 4) {
                 Enter(toward >= 0 ? ASID_ESCAPEF : ASID_ESCAPEB, eng.c->roll_len);
                 eng.roll_dir = Sign(x);
@@ -489,10 +667,23 @@ static float DashRun(float v, float x) {
     return slower;
 }
 
+/* ftCo_Damage_OnEveryHitlag, each hitlag frame from the physics proc: a stick
+ * at least PlCo 0x4B0 (0.7) long with either tilt timer under 0x4B4 (4), a
+ * flick, is a Smash DI input, and both timers then read 254. */
+static void SmashDI(FighterData *f) {
+    float x = f->input.lstick.X, y = f->input.lstick.Y;
+    if (x * x + y * y < .7f * .7f) return;
+    if ((u8)f->input.timer_lstick_tilt_x >= 4 && (u8)f->input.timer_lstick_tilt_y >= 4) return;
+    st.sdi++;
+    st.sdi_x = x;
+    st.sdi_y = y;
+    f->input.timer_lstick_tilt_x = f->input.timer_lstick_tilt_y = 254;
+}
 /* s_link 4: speed and movement along the floor. */
 static void Physics(void) {
     FighterData *f = &ft[CPU_FT];
     int s = f->state_id;
+    if (Frozen(f) && KnockedBack(s)) SmashDI(f);
     if (Frozen(f) || Held(s) || s == ASID_SLEEP || s == ASID_REBIRTH) return;
     const Char *c = eng.c;
     float x = f->input.lstick.X, v = f->phys.self_vel_ground.X, frame = f->state.frame;
@@ -654,12 +845,28 @@ static void ResetStats(void) {
 
 void TestGrabsLoaded(void) { }
 void TestGrabsPref(int index, int value) { prefs[index] = value; }
+void TestGrabsMashPref(int value) { mash_pref = value; }
 /* stage: 0 Battlefield, 1 Final Destination. */
 void TestGrabsInit(int stage_id, int character, int signed_timer) {
     *event_vars_ptr_loc = &vars;
     vars.settings = &api;
+    vars.set_timing_overlay = SetTimingOverlay;
+    vars.HUD_DrawTextEx = DrawTextEx;
+    vars.GFX_Start = GFXStart;
+    overlay.active = 0;
+    menu_open = 0;
+    gx_link = 0;
+    lines_proc = 0;
+    lines_draw = 0;
+    lines_gobjs = target_writes = 0;
     *stc_ftcommon = &common;
     common.x260 = 60;
+    // PlCo's grab hold terms: 8 a handicap step under the most, 9, and 15 a place.
+    common.grab_mash_per_handicap = 8;
+    common.grab_max_handicap = 9;
+    common.grab_placing_mult = 15;
+    placing = 0;
+    handicap = 9;
     BuildStage(stage_id);
     for (int i = 0; i < 2; ++i) {
         fighters[i].userdata = &ft[i];
@@ -701,6 +908,7 @@ static void Frame(void) {
     Event_Think(&event);
     Interrupt();
     Physics();
+    if (lines_proc) lines_proc(&lines_gobj);
     Observe();
 }
 void TestGrabsRun(int frames) { while (frames-- > 0) Frame(); }
@@ -709,7 +917,7 @@ void TestGrabsPlace(int x1000, int line, int move, int dir) {
     FighterData *f = &ft[CPU_FT];
     float y;
     if (!target.placed) Frame(); // The first spawn.
-    target.shield = 0;
+    target.stance = TM_GRABS_STAND;
     LineY(line, x1000 / 1000.f, &y);
     f->phys.pos = (Vec3){x1000 / 1000.f, y, 0};
     f->phys.air_state = 0;
@@ -737,8 +945,61 @@ void TestGrabsState(int state, int hitlag, int air) {
     f->flags.hitlag = hitlag > 0;
     f->phys.air_state = air;
     f->phys.self_vel = (Vec3){0};
+    // A hit's damage entry (ftCo_8008DCE0) sets both tilt timers to 254.
+    if (hitlag > 0 && KnockedBack(state)) f->input.timer_lstick_tilt_x = f->input.timer_lstick_tilt_y = 254;
 }
+/* A throw lets go, in the thrower's animation before this frame's think: DI
+ * from last frame's stick, at once, into knockback in the air. */
+void TestGrabsRelease(void) {
+    ReadDI();
+    TestGrabsState(ASID_DAMAGEFLYN, 0, 1);
+}
+/* A hit's knockback, as damage entry sets it before the hitlag. */
+void TestGrabsKnockback(int x1000, int y1000) { ft[CPU_FT].phys.kb_vel = (Vec3){x1000 / 1000.f, y1000 / 1000.f, 0}; }
+/* You hold the CPU for a throw: your state (ThrowF, ThrowB...), the way you
+ * face, the throw hitbox's angle, and the way the CPU faces. */
+void TestGrabsThrower(int state, int facing, int angle, int cpu_facing) {
+    ft[CPU_FT].grab.attacker = &fighters[HMN_FT];
+    ft[HMN_FT].state_id = state;
+    ft[HMN_FT].facing_direction = facing;
+    ft[HMN_FT].throw_hitbox[0].angle = angle;
+    ft[CPU_FT].facing_direction = cpu_facing;
+}
+/* The stick as last frame's input proc left it, in the CPU's units: a stick
+ * still out as a hit lands (a tech roll's, say). */
+void TestGrabsLastStick(int x, int y) { ft[CPU_FT].input.lstick = (Vec2){x / 127.f, y / 127.f}; }
 void TestGrabsPercent(int percent) { ft[CPU_FT].dmg.percent = percent; }
+/* Your throw hitbox's damage (x 1000; its int is the whole damage), knockback
+ * growth, set knockback and base knockback, as its script sets them
+ * (ftAction_80071E04). */
+void TestGrabsThrowHitbox(int damage1000, int growth, int set, int base) {
+    ftHit *hit = &ft[HMN_FT].throw_hitbox[0];
+    hit->dmg_f = damage1000 / 1000.f;
+    hit->dmg = damage1000 / 1000;
+    hit->kb_growth = growth;
+    hit->wdsk = set;
+    hit->kb = base;
+}
+// The CPU's gravity and fall speed (x 10000), and its pending damage (x 1000).
+void TestGrabsCPUFall(int gravity, int terminal, int pending1000) {
+    ft[CPU_FT].attr.gravity = gravity / 10000.f;
+    ft[CPU_FT].attr.terminal_velocity = terminal / 10000.f;
+    ft[CPU_FT].dmg.percent_temp = pending1000 / 1000.f;
+}
+int TestGrabsPending(void) { return ft[CPU_FT].dmg.percent_temp * 1000; }
+// You in the air (x, y, x 1000), over whatever floor is there, or on the floor at y.
+void TestGrabsHumanAt(int x1000, int y1000, int air) {
+    ft[HMN_FT].phys.pos = (Vec3){x1000 / 1000.f, y1000 / 1000.f, 0};
+    ft[HMN_FT].phys.air_state = air;
+}
+/* The grab timer, as a grab sets it when it connects: from then the hold counts
+ * it down and lets go at 0 (GrabBreakout). */
+void TestGrabsStanding(int place, int cap) { placing = place; handicap = cap; }
+void TestGrabsGrabTimer(int timer) {
+    ft[CPU_FT].grab.grab_timer = timer;
+    eng.grab_timing = 1;
+    eng.mash_dir = 0;
+}
 void TestGrabsMoveCPU(int x1000, int y1000) { ft[CPU_FT].phys.pos.X = x1000 / 1000.f; ft[CPU_FT].phys.pos.Y = y1000 / 1000.f; }
 void TestGrabsClock(int frames, int count) { stc_match->time_frames = frames; grab_count = count; }
 void TestGrabsBest(int value) { best = value; }
@@ -754,14 +1015,17 @@ int TestGrabsRow(int row, int key) {
         case 0: return option->val;
         case 1: return option->disable;
         case 2: return option->kind;
+        case 3: return option->value_num;
     }
     return -1;
 }
 unsigned TestGrabsRowName(int row) { return (unsigned)Options_Main[row].name; }
+unsigned TestGrabsRowFormat(int row) { return (unsigned)Options_Main[row].format; }
 unsigned TestGrabsRowChoice(int row, int i) { return (unsigned)Options_Main[row].values[i]; }
 int TestGrabsChooseMove(void) { return ChooseMove(); }
-int TestGrabsChooseShield(void) { return ChooseShield(); }
-void TestGrabsShield(int on) { target.shield = on; }
+int TestGrabsChooseStance(void) { return ChooseStance(); }
+void TestGrabsShield(int on) { target.stance = on ? TM_GRABS_SHIELD : TM_GRABS_STAND; }
+void TestGrabsStance(int stance) { target.stance = stance; }
 void TestGrabsShieldHealth(int health) { ft[CPU_FT].shield.health = health; }
 int TestGrabsSpot(int key) {
     FighterData *f = &ft[CPU_FT];
@@ -777,6 +1041,7 @@ int TestGrabsSpot(int key) {
     }
     return -1;
 }
+static int Units(float stick) { return stick * 127 + (stick < 0 ? -.5f : .5f); }
 int TestGrabsInfo(int key) {
     FighterData *f = &ft[CPU_FT];
     switch (key) {
@@ -799,7 +1064,7 @@ int TestGrabsInfo(int key) {
         case 16: return f->show_hit;
         case 17: return counter_pref;
         case 18: return run_frame;
-        case 19: return target.shield;
+        case 19: return target.stance;
         case 20: return f->state_id;
         case 21: return target.hit;
         case 22: return total_hits;
@@ -810,6 +1075,24 @@ int TestGrabsInfo(int key) {
         case 27: return (u8)f->input.timer_LR;
         case 28: return (u8)f->input.since_rapid_lr;
         case 29: return f->cpu.lstickY;
+        // The processed stick, in the CPU's units, and the DI way picked.
+        case 30: return Units(f->input.lstick.X);
+        case 31: return Units(f->input.lstick.Y);
+        case 32: return target.di;
+        // The late count, the CPU's timing overlay, and a stopped count still shown.
+        case 33: return target.late;
+        case 34: return overlay.active;
+        case 35: return overlay.color.r << 24 | overlay.color.g << 16 | overlay.color.b << 8 | overlay.color.a;
+        case 36: return late_show_frames ? late_shown : 0;
+        // The C-stick, and the Smash DI inputs this hit has left.
+        case 37: return f->cpu.cstickX;
+        case 38: return f->cpu.cstickY;
+        case 39: return target.sdi_left;
+        case 40: return target.di_count;
+        // CPU Mashing: Grab Punish's saved setting, the grab timer, and whether the hold ended in a throw.
+        case 41: return mash_pref;
+        case 42: return (int)f->grab.grab_timer;
+        case 43: return target.thrown;
     }
     return -1;
 }
@@ -851,6 +1134,17 @@ int TestGrabsStat(int key) {
         case 32: return st.chase_state;
         case 33: return (st.chase_last_x - st.chase_x) * 1000;
         case 34: return st.getup_state;
+        case 35: return st.sdi;
+        case 36: return st.di_reads;
+        case 37: return Units(st.di_x);
+        case 38: return Units(st.di_y);
+        case 39: return Units(st.sdi_x);
+        case 40: return Units(st.sdi_y);
+        case 41: return st.asdi_kind;
+        case 42: return Units(st.asdi_x);
+        case 43: return Units(st.asdi_y);
+        case 44: return st.spotdodges;
+        case 45: return st.spotdodge_waits;
     }
     return -1;
 }
@@ -878,6 +1172,23 @@ void TestGrabsFall(int vy1000, int hitstun) {
 void TestGrabsHuman(int x1000) { ft[HMN_FT].phys.pos.X = x1000 / 1000.f; }
 void TestGrabsFace(int dir) { ft[CPU_FT].facing_direction = dir; }
 void TestGrabsResetStats(void) { ResetStats(); }
+void TestGrabsPause(int open) { menu_open = open; }
+/* Runs the event's GX link's HUD pass: how many texts it drew. TestGrabsDrawn
+ * reads the last: its text, its rect's y (x 1000) and its color. */
+int TestGrabsDraw(void) {
+    drawn.count = 0;
+    drawn.text[0] = 0;
+    if (gx_link) gx_link(&event, 2);
+    return drawn.count;
+}
+unsigned TestGrabsDrawn(int key) {
+    switch (key) {
+        case 0: return (unsigned)drawn.text;
+        case 1: return (int)(drawn.rect.y * 1000);
+        case 2: return drawn.color.r << 24 | drawn.color.g << 16 | drawn.color.b << 8 | drawn.color.a;
+    }
+    return 0;
+}
 /* A frame up to the native checks: animation, the event's think and the input
  * proc, without the probe's own interrupts or physics. */
 void TestGrabsThinkInput(void) {
@@ -911,4 +1222,94 @@ void TestGrabsDownBound(void) { // As a knockdown leaves it: its anim, and A and
 void TestGrabsDownWait(void) {
     Enter(ASID_DOWNWAITU, 1000);
     eng.down_wait = DOWNWAIT_LEN;
+}
+
+// Jump Lines ------------------------------------------------------------------
+
+void TestGrabsTargetPref(int index, int value) { target_prefs[index] = value; }
+int TestGrabsTargetPrefValue(int index) { return target_prefs[index]; }
+/* You: your kind, and the attributes a jump walks (x 10000). */
+void TestGrabsYou(int kind, int jump_v, int hop_v, int air_jump_mult, int gravity, int terminal) {
+    FighterData *f = &ft[HMN_FT];
+    f->kind = kind;
+    f->attr.jump_v_initial_velocity = jump_v / 10000.f;
+    f->attr.hop_v_initial_velocity = hop_v / 10000.f;
+    f->attr.air_jump_v_multiplier = air_jump_mult / 10000.f;
+    f->attr.gravity = gravity / 10000.f;
+    f->attr.terminal_velocity = terminal / 10000.f;
+}
+/* Kirby's or Jigglypuff's speeds for each jump in the air (x 10000), where the
+ * game points multi_jump_desc. */
+static FtMultiJumpDesc multi_jumps;
+void TestGrabsYouMultiJumps(int v1, int v2, int v3, int v4, int v5) {
+    int speeds[JUMP_LINES_MULTI] = {v1, v2, v3, v4, v5};
+    for (int i = 0; i < JUMP_LINES_MULTI; ++i) multi_jumps.jump_vel_y[i] = speeds[i] / 10000.f;
+    ft[HMN_FT].multi_jump_desc = &multi_jumps;
+}
+/* Airborne or not, the jumps used and allowed, the state and its attack kind
+ * (the move ID Fighter_ChangeMotionState sets it to), and where you are (x 1000). */
+void TestGrabsYouAir(int air, int used, int max, int state, int atk_kind, int x1000, int y1000) {
+    FighterData *f = &ft[HMN_FT];
+    f->phys.air_state = air;
+    f->jump.jumps_used = used;
+    f->attr.max_jumps = max;
+    f->state_id = state;
+    f->atk_kind = atk_kind;
+    f->phys.pos.X = x1000 / 1000.f;
+    f->phys.pos.Y = y1000 / 1000.f;
+}
+// The lines' proc once, as after the fighters move.
+void TestGrabsTrackLines(void) { if (lines_proc) lines_proc(&lines_gobj); }
+// Run the lines' GX link; returns how many batches it started.
+int TestGrabsDrawLines(int pass) {
+    draws = 0;
+    if (lines_draw) lines_draw(&lines_gobj, pass);
+    return draws;
+}
+int TestGrabsDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
+void TestGrabsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
+int TestGrabsLines(int key) {
+    switch (key) {
+        case 0: return lines_priority;
+        case 1: return lines_link;
+        case 2: return lines_gx_priority;
+        case 3: return lines_proc == TrackLines && lines_draw == DrawLines;
+        case 4: return jump_lines.kind;
+        case 5: return jump_lines.hops[0] * 10000;
+        case 6: return jump_lines.hops[1] * 10000;
+        case 7: return jump_lines.frozen;
+        case 8: return jump_lines.held * 10000;
+        case 9: return JumpLines_DoubleJump(&jump_lines, &ft[HMN_FT]) * 10000;
+        case 10: return Options_Main[OPT_LINES].menu == &Menu_Lines;
+        case 11: return Menu_Lines.option_num;
+        case 12: return target_writes;
+        case 13: return lines_gobjs;
+        case 14: return JumpLines_Ready(&ft[HMN_FT]);
+        case 15: return jump_lines.highest[0] * 10000;
+        case 16: return jump_lines.highests;
+        case 17: return JumpLines_NextJump(&ft[HMN_FT]);
+    }
+    return -1;
+}
+// The highest line jump `jump` in the air can reach, above the floor (x 10000).
+int TestGrabsHighest(int jump) { return jump_lines.highest[jump] * 10000; }
+// The Jump Lines submenu's rows: their value, kind and number of values, as TestGrabsRow.
+int TestGrabsLinesRow(int row, int key) {
+    EventOption *option = &Options_Lines[row];
+    switch (key) {
+        case 0: return option->val;
+        case 1: return option->disable;
+        case 2: return option->kind;
+        case 3: return option->value_num;
+        case 4: return option->val_prev;
+    }
+    return -1;
+}
+unsigned TestGrabsLinesRowName(int row) { return (unsigned)Options_Lines[row].name; }
+unsigned TestGrabsLinesRowChoice(int row, int i) { return (unsigned)Options_Lines[row].values[i]; }
+void TestGrabsHopLinesYou(int on) { hop_lines_you = on; }
+void TestGrabsLinesMenu(int row, int value) {
+    Options_Lines[row].val_prev = Options_Lines[row].val;
+    Options_Lines[row].val = value;
+    if (Options_Lines[row].OnChange) Options_Lines[row].OnChange(&event, value);
 }

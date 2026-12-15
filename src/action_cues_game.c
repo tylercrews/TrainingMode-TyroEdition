@@ -2,6 +2,7 @@
 #include "powershield_osd.h"
 #include "action_cues.h"
 #include "asmash_osd.h"
+#include "full_charge.h"
 #include <stddef.h>
 
 typedef char cue_script_layout[(sizeof(TMCueScript) == 0x24 &&
@@ -278,7 +279,14 @@ int ActionCues_Remaining(GOBJ *gobj) {
      * reaches PlCo 0x3B8 (30). Its animation callback counts that frame before
      * the interrupt check, the way TMCue_Remaining counts frames. */
     int release = state == ASID_CAPTURECUT || state == ASID_CAPTUREJUMP;
-    if ((!landing && !attack && !thrown && !ledge && !release) || state == ASID_ATTACK100START ||
+    /* Missed grabs: Catch (standing, shield and jump-cancel grabs) and
+     * CatchDash (running grabs, and boost grabs, which are dash attack's IASA
+     * entering CatchDash, 800D8AE0). Both IASA callbacks are empty (800D8D80,
+     * 800D8D84), so they act only once their animation ends into Wait
+     * (800D8CC8, 800D8D24). A grab that catches moves on to CatchPull, which
+     * isn't cued. */
+    int grab = state == ASID_CATCH || state == ASID_CATCHDASH;
+    if ((!landing && !attack && !thrown && !ledge && !release && !grab) || state == ASID_ATTACK100START ||
         state == ASID_ATTACK100LOOP || data->action_flags.loop_anim || !(data->state.rate > 0))
         return -1;
     float end = Fighter_GetCurrentAnimLength(gobj);
@@ -334,7 +342,14 @@ static void full_shields(void) {
                 ((FighterData *)ft->userdata)->shield.health = health;
         }
 }
-static void Cue_Early(GOBJ *gobj) { full_shields(); }
+static int full_charge(void) { return live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_FULL_CHARGE); }
+static void Cue_Early(GOBJ *gobj) {
+    full_shields();
+    if (full_charge()) FullCharge_Early();
+}
+/* Between the fighters' animation (1) and input (3) callbacks: this p_link (7)
+ * runs before theirs (MATCHPLINK_FIGHTER) at the same priority. */
+static void Cue_Input(GOBJ *gobj) { if (full_charge()) FullCharge_Input(); }
 static void Cue_Think(GOBJ *gobj) {
     if (!live) return;
     full_shields(); /* Runs after event-local shield writes. */
@@ -477,5 +492,6 @@ void ActionCues_MatchStart(void) {
     manager = GObj_Create(0, 7, 0);
     if (!manager) { live = 0; return; }
     GObj_AddProc(manager, Cue_Early, 0);
+    GObj_AddProc(manager, Cue_Input, 3);
     GObj_AddProc(manager, Cue_Think, 23); /* After fighter/item/event and trail callbacks. */
 }

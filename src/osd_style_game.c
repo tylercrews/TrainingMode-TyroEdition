@@ -1,4 +1,5 @@
 #include "events.h"
+#include "osds.h"
 
 /* Event-owned runtime choice; never change the saved global override. */
 static const s16 *event_suppression;
@@ -19,11 +20,15 @@ static char *append_text(char *out, const char *in) {
     while (*in) *out++ = *in++;
     return out;
 }
+/* The measured frame's color: its best-frame rank, or Boost Grab's own. */
+static uint32_t timing_color(const MsgData *msg) {
+    return msg->settings_id == OSD_BoostGrab ? OSD_BoostGrabColor(msg->timing_frame) :
+        OSD_TimingColorFor(msg->timing_frame, msg->timing_best);
+}
 /* The result's color: muted like an empty cell for "--", red for FAIL. */
 uint32_t OSD_ResultColor(const MsgData *msg) {
     if (msg->timing_blank) return 0xB4BECDFF;
-    return msg->timing_second_turn || msg->timing_failed ? 0xFFA2BAFF :
-        OSD_TimingColorFor(msg->timing_frame, msg->timing_best);
+    return msg->timing_second_turn || msg->timing_failed ? 0xFFA2BAFF : timing_color(msg);
 }
 void OSD_TimingText(MsgData *msg, char *line, int which) {
     char part[24];
@@ -40,7 +45,8 @@ void OSD_TimingText(MsgData *msg, char *line, int which) {
     }
     if (which != 1) {
     out = append_color(out, OSD_ResultColor(msg));
-    if (msg->timing_failed) strcpy(part, "FAIL");
+    if (msg->timing_failed == TM_OSD_FAIL_FRAME) sprintf(part, "FAIL %df", msg->timing_frame);
+    else if (msg->timing_failed) strcpy(part, "FAIL");
     else if (msg->timing_blank) strcpy(part, "--");
     else sprintf(part, msg->timing_second_turn ? "%dtrn" : msg->settings_id == 1 ? "%df/7f" : "%df", msg->timing_frame);
     out = append_text(out, part);
@@ -72,7 +78,7 @@ void OSD_ApplyMessageStyle(MsgData *msg) {
     GXColor title = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(msg->text, 0, &title);
     if (msg->timing_frame >= 0 && !msg->timing_encoded) {
-        rgba = OSD_TimingColorFor(msg->timing_frame, msg->timing_best);
+        rgba = timing_color(msg);
         GXColor result = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
         Text_SetColor(msg->text, msg->timing_subtext, &result);
     }

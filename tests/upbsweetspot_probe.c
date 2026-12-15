@@ -52,6 +52,17 @@ void Fighter_EnterRebirthWait(GOBJ *f) {
     data->phys.air_state = 1;
 }
 void Fighter_UpdateRebirthPlatformPos(GOBJ *f) { }
+/* Both put a grounded fighter in the air themselves. */
+void Fighter_EnterDamageFall(GOBJ *f) {
+    FighterData *data = f->userdata;
+    data->state_id = ASID_DAMAGEFALL;
+    data->phys.air_state = 1;
+}
+void Fighter_EnterFall(GOBJ *f) {
+    FighterData *data = f->userdata;
+    data->state_id = ASID_FALL;
+    data->phys.air_state = 1;
+}
 void Fighter_EnterWait(GOBJ *f) { ((FighterData *)f->userdata)->state_id = ASID_WAIT; }
 void FSmash_GetASForAnalogAngle(GOBJ *f) {
     FighterData *data = f->userdata;
@@ -102,6 +113,38 @@ float atan2(float y, float x) {
     if (x + r <= 0) return y < 0 ? -PROBE_PI : PROBE_PI;
     return 2 * Atan(y / (r + x));
 }
+/* The line check (mpCheckMultiple) against a solid box for the stage, off
+ * until a test sets stage_bottom under 0: its top, from x -85 to 85 at y 0, a
+ * floor, crossed going down; its bottom at stage_bottom a ceiling, crossed going
+ * up; its sides walls, crossed going in. */
+static float stage_bottom;
+static int line_checks;
+int GrColl_RaycastMultiple(float x0, float y0, float x1, float y1, Vec3 *pos, int *line, int *kind, Vec3 *normal,
+                           int checks, int skip, int only) {
+    ++line_checks;
+    if (stage_bottom >= 0) return 0;
+    float t, at;
+    if ((checks & LINECHECK_FLOOR) && y0 >= 0 && y1 < 0) {
+        t = y0 / (y0 - y1), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if ((checks & LINECHECK_CEILING) && y0 <= stage_bottom && y1 > stage_bottom) {
+        t = (stage_bottom - y0) / (y1 - y0), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if (checks & LINECHECK_WALLS) {
+        for (int side = -1; side <= 1; side += 2) {
+            float wall = side * 85;
+            if (side * x0 < 85 || side * x1 >= 85) continue; /* not going in from outside */
+            t = (wall - x0) / (x1 - x0), at = y0 + (y1 - y0) * t;
+            if (at <= 0 && at >= stage_bottom) return 1;
+        }
+    }
+    return 0;
+}
+/* The probe stage (GrColl_RaycastMultiple), with its bottom at y, 0 for none. */
+void TestUpBStage(int y) { stage_bottom = y; }
+int TestUpBLineChecks(void) { return line_checks; }
 int CObj_SetCurrent(COBJ *camera) { return 1; }
 COBJ *COBJ_GetCurrent(void) { return 0; }
 static int on_top_vertices;
@@ -130,6 +173,11 @@ int TestUpBInit(int attack) {
     vars.GFX_Start = GFXStart;
     *stc_ftcommon = &common;
     common.x0 = common.x4 = .28f; /* PlCo.dat's stick deadzones. */
+    common.kb_frameDecay = .051f; /* And its knockback decay and meteor cancel lockout, */
+    common.meteor_lockout = 40;
+    common.force_applied_to_kb_mag_multiplier = .03f; /* and knockback's speed and hitstun. */
+    common.x154 = .4f;
+    common.x160 = 32; /* Hitstun that tumbles: 80 knockback. */
     for (int i = 0; i < PLAYERS; ++i) {
         fighters[i].userdata = &ft[i];
         fighters[i].hsd_object = &joints[i];
@@ -199,9 +247,39 @@ void TestUpBBox(int width, int y_offset, int height) {
 }
 /* The processed stick, in thousandths. */
 void TestUpBStick(int x, int y) { ft[HMN].input.lstick = (Vec2){ x / 1000.f, y / 1000.f }; }
+/* Knockback left, in thousandths a frame. */
+void TestUpBKnockback(int x, int y) { ft[HMN].phys.kb_vel = (Vec3){ x / 1000.f, y / 1000.f, 0 }; }
+/* Hitstun left in tenths of a frame (0 for none), whether it was a meteor, the
+ * meteor's countdown to when it can cancel, and frames since up-B was pressed. */
+void TestUpBHitstun(int tenths, int meteor, int countdown, int since_up_b) {
+    FtDamage *dmg = (FtDamage *)&ft[HMN].state_var;
+    ft[HMN].flags.hitstun = tenths > 0;
+    dmg->hitstun = tenths / 10.f;
+    dmg->is_meteor = meteor;
+    dmg->meteor_lockout = countdown;
+    ft[HMN].input.timer_specialhi = since_up_b;
+}
+/* The Knockback rows, by index into their values. */
+void TestUpBKnockbackRows(int amount, int angle) {
+    Options_Main[OPT_KNOCKBACK].val = amount;
+    Options_Main[OPT_KNOCKBACK_ANGLE].val = angle;
+}
+/* The Start row: 0 the platform, 1 midair. */
+void TestUpBStartRow(int start) { Options_Main[OPT_START].val = start; }
+/* Gravity and terminal velocity, in thousandths a frame. */
+void TestUpBFallSpeed(int gravity, int terminal) {
+    ft[HMN].attr.gravity = gravity / 1000.f;
+    ft[HMN].attr.terminal_velocity = terminal / 1000.f;
+}
+int TestUpBKnockbackAngleDisabled(void) { return Options_Main[OPT_KNOCKBACK_ANGLE].disable; }
+void TestUpBChangeKnockback(int amount) {
+    Options_Main[OPT_KNOCKBACK].val = amount;
+    ChangeKnockback(0, amount);
+}
 void TestUpBBlastBottom(int y) { blast_bottom = y; }
 void TestUpBBlastSide(int x) { blast_side = x; }
-void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(); }
+void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(0, 2); }
+int TestUpBDrawPass(int pass) { on_top_vertices = 0; Draw_Guides(0, pass); return on_top_vertices; }
 int TestUpBOnTopVertices(void) { return on_top_vertices; }
 int TestUpBInfo(int key) {
     switch (key) {
@@ -218,6 +296,13 @@ int TestUpBInfo(int key) {
     case 10: return ft[HMN].phys.pos.X * 10;
     case 11: return ft[HMN].phys.pos.Y * 10;
     case 12: return ft[HMN].facing_direction;
+    case 13: return ft[HMN].phys.kb_vel.X * 1000;
+    case 14: return ft[HMN].phys.kb_vel.Y * 1000;
+    case 15: return ft[HMN].state_id;
+    case 16: return ft[HMN].phys.self_vel.Y * 1000;
+    case 17: return ft[HMN].jump.jumps_used;
+    case 18: return attempt.target.X * 10;
+    case 19: return attempt.target.Y * 10;
     }
     return -1;
 }

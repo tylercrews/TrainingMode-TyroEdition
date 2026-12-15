@@ -326,3 +326,67 @@ int TestLabInfo(int key) {
     }
     return -999;
 }
+
+/* Trajectory DI in CPUOnHit, as the CPU think runs it as a hit's hitlag
+ * starts: Fox's fall for the CPU, the math and RNG it needs, and PlCo's common
+ * data, which the test copies into lab_common. */
+static LabData hit_data;
+static GOBJ hit_event;
+ftCommonData lab_common;
+static unsigned lab_seed = 12345;
+int HSD_Randi(int max) {
+    lab_seed = lab_seed * 1103515245 + 12345;
+    return max > 0 ? (lab_seed >> 16 & 0x7FFF) % max : 0;
+}
+float Fighter_GetKnockbackAngle(FighterData *fighter) { return 0; }
+float sqrtf(float value) {
+    if (value <= 0) return 0;
+    float root = value > 1 ? value : 1;
+    for (int i = 0; i < 24; ++i) root = (root + value / root) / 2;
+    return root;
+}
+#define PROBE_PI 3.14159265f
+float sin(float a) {
+    while (a > PROBE_PI) a -= 2 * PROBE_PI;
+    while (a < -PROBE_PI) a += 2 * PROBE_PI;
+    if (a > PROBE_PI / 2) a = PROBE_PI - a;
+    if (a < -PROBE_PI / 2) a = -PROBE_PI - a;
+    float a2 = a * a;
+    return a * (1.f - a2 / 6.f * (1.f - a2 / 20.f * (1.f - a2 / 42.f * (1.f - a2 / 72.f))));
+}
+float cos(float a) { return sin(a + PROBE_PI / 2); }
+/* A hit on the CPU in the air at (x, y) with knockback (kx, ky), you on the
+ * floor at hx (all x 1000), with Trajectory DI, ASDI and Smash DI Direction. */
+void TestLabAmbiguousHit(int tdi, int asdi, int sdi, int x, int y, int kx, int ky, int hx) {
+    vars.event_gobj = &hit_event;
+    hit_event.userdata = &hit_data;
+    *stc_ftcommon = &lab_common;
+    LabOptions_CPU[OPTCPU_TDI].val = tdi;
+    LabOptions_CPU[OPTCPU_ASDI].val = asdi;
+    LabOptions_CPU[OPTCPU_SDIDIR].val = sdi;
+    FighterData *cpu = &ft[1], *you = &ft[0];
+    cpu->state_id = ASID_DAMAGEFLYN;
+    cpu->grab.attacker = 0;
+    cpu->phys.air_state = 1;
+    cpu->phys.pos = (Vec3){x / 1000.f, y / 1000.f, 0};
+    cpu->phys.kb_vel = (Vec3){kx / 1000.f, ky / 1000.f, 0};
+    cpu->attr.gravity = .23f;
+    cpu->attr.terminal_velocity = 2.8f;
+    you->phys.air_state = 0;
+    you->phys.pos = (Vec3){hx / 1000.f, 0, 0};
+    CPUOnHit();
+}
+int TestLabAmbiguous(int key) {
+    switch (key) {
+    case 0: return hit_data.cpu_tdi_lstick_x;
+    case 1: return hit_data.cpu_tdi_lstick_y;
+    case 2: return hit_data.cpu_sdi_lstick_x;
+    case 3: return hit_data.cpu_sdi_lstick_y;
+    case 4: return hit_data.cpu_asdi_cstick_x;
+    case 5: return hit_data.cpu_asdi_cstick_y;
+    case 6: return stc_tdi_ambiguous;
+    case 7: return LabOptions_CPU[OPTCPU_TDI].value_num;
+    }
+    return -999;
+}
+unsigned TestLabTDIName(int value) { return (unsigned)LabOptions_CPU[OPTCPU_TDI].values[value]; }

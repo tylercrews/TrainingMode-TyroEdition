@@ -34,15 +34,18 @@ void TMTrail_Add(TMTrailBank *bank, const TMTrailSample *sample) {
 unsigned TMTrail_Alpha(unsigned mode, uint32_t age) {
     static const uint8_t hold[] = {15, 10, 5, 0, 30, 0};
     static const uint8_t fade[] = {4, 8, 13, 200, 2, 0};
+    unsigned translucent = mode & TM_TRAIL_TRANSLUCENT;
+    mode &= ~TM_TRAIL_TRANSLUCENT;
     if (mode >= TM_TRAIL_DISABLED) return 0;
-    if (age == 0) return TM_TRAIL_CURRENT_ALPHA;
+    if (age == 0) return translucent ? TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA : TM_TRAIL_CURRENT_ALPHA;
+    unsigned history = translucent ? TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA : TM_TRAIL_HISTORY_ALPHA;
     unsigned lost = 0;
     if (fade[mode] && age > hold[mode]) {
         uint32_t elapsed = age - hold[mode];
         if (elapsed >= (TM_TRAIL_FADE_BASE + fade[mode] - 1) / fade[mode]) return 0;
         lost = elapsed * fade[mode];
     }
-    return (TM_TRAIL_HISTORY_ALPHA * (TM_TRAIL_FADE_BASE - lost) + TM_TRAIL_FADE_BASE / 2) / TM_TRAIL_FADE_BASE;
+    return (history * (TM_TRAIL_FADE_BASE - lost) + TM_TRAIL_FADE_BASE / 2) / TM_TRAIL_FADE_BASE;
 }
 uint32_t TMTrail_DamageColor(uint32_t player_color, int damage) {
     /* Strength changes hue, never opacity. Blend the player's base toward its
@@ -65,10 +68,13 @@ unsigned TMTrail_SampleAlpha(unsigned mode, uint32_t age, uint32_t color) {
     return TMTrail_Alpha(mode, age);
 }
 
-unsigned TMTrail_Effective(unsigned very_fast, unsigned instant, unsigned local_enabled, unsigned local_mode) {
-    /* Very Fast includes Instant's age-zero geometry; render that union only once. */
-    if (very_fast) return TM_TRAIL_VERY_FAST;
-    if (instant) return TM_TRAIL_INSTANT;
+unsigned TMTrail_Effective(unsigned very_fast, unsigned instant, unsigned translucent,
+                           unsigned local_enabled, unsigned local_mode) {
+    /* Very Fast includes Instant's age-zero geometry; render that union only
+     * once. Translucent applies to the global profiles, not local trails. */
+    unsigned flag = translucent ? TM_TRAIL_TRANSLUCENT : 0;
+    if (very_fast) return TM_TRAIL_VERY_FAST | flag;
+    if (instant) return TM_TRAIL_INSTANT | flag;
     return local_enabled && local_mode < TM_TRAIL_DISABLED ? local_mode : TM_TRAIL_DISABLED;
 }
 unsigned TMTrail_OverrideMode(unsigned choice) {

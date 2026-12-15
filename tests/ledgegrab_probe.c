@@ -13,6 +13,17 @@ static void (*gx_callback)(GOBJ *, int);
 static GOBJ marker_gobj;
 static MenuData menu_data;
 static Text text;
+/* The practice clock: Event_Init's first text. Its own fixtures, so the rows'
+ * counts above don't change. */
+static Text clock_text;
+static int texts_made, clock_subtexts, clock_writes, clock_shown = -1, clock_colon_fields;
+static u32 clock_color;
+/* The time base: a 162 MHz bus clock, so 40.5 million ticks a second. Each
+ * frame is a sixtieth of that unless a test makes it longer. */
+#define TICKS_PER_SECOND 40500000
+static u32 now_tick = 0xFFF00000; // Near the top, so the clock wraps on the way.
+static u32 frame_ticks = TICKS_PER_SECOND / 60;
+int OSGetTick(void) { return now_tick; }
 static CollDataStage test_stage;
 static CollLine test_lines[180];
 static CollLineDesc test_descriptors[180];
@@ -116,12 +127,16 @@ int Pause_CheckStatus(int kind) { return paused; }
 void Memcard_SaveIfChanged(void) { }
 void Match_EndVS(void) { ended = 1; }
 int Text_CreateCanvas(int sis, GOBJ *cam, int entity, int plink, int priority, int gxlink, int gxpri, int cobjpri) { return 1; }
-Text *Text_CreateText(int sis, int canvas) { return &text; }
+Text *Text_CreateText(int sis, int canvas) { return texts_made++ ? &text : &clock_text; }
 int Text_AddSubtext(Text *t, float x, float y, char *fmt, ...) {
+    if (t == &clock_text) return clock_subtexts++;
     row_y_shown[text_rows] = y;
     return text_rows++;
 }
-void Text_SetColor(Text *t, int subtext, GXColor *color) { subtext_colors[subtext] = *(u32 *)color; }
+void Text_SetColor(Text *t, int subtext, GXColor *color) {
+    if (t == &clock_text) clock_color = *(u32 *)color;
+    else subtext_colors[subtext] = *(u32 *)color;
+}
 void Text_SetScale(Text *t, int subtext, float x, float y) { }
 /* Only BestText's "%d". */
 int sprintf(char *out, const char *fmt, ...) {
@@ -141,10 +156,20 @@ static int ShownBest(int side, const char *text) {
         value = value * 10 + text[i] - '0';
     return text[0] == '-' ? -1 : value;
 }
+/* The clock's "%02d:%02d" or "%d:%02d:%02d", read back as seconds. */
+static void SetClockText(const char *fmt, va_list args) {
+    clock_colon_fields = 1;
+    for (const char *c = fmt; *c; ++c) clock_colon_fields += *c == ':';
+    clock_shown = 0;
+    for (int i = 0; i < clock_colon_fields; ++i) clock_shown = clock_shown * 60 + va_arg(args, int);
+    ++clock_writes;
+}
 /* The row formats: "%s: %d", "%s: DNF", "%s: --", and Session Best's two times. */
 void Text_SetText(Text *t, int subtext, const char *fmt, ...) {
     va_list args; va_start(args, fmt);
-    if (fmt[0] == 'S') {
+    if (t == &clock_text) {
+        SetClockText(fmt, args);
+    } else if (fmt[0] == 'S') {
         best_format = fmt;
         shown_label[subtext] = 'S';
         shown_value[subtext] = ShownBest(0, va_arg(args, const char *));
@@ -158,7 +183,7 @@ void Text_SetText(Text *t, int subtext, const char *fmt, ...) {
         }
     }
     va_end(args);
-    ++text_writes;
+    if (t != &clock_text) ++text_writes;
 }
 unsigned TestLedgeBestText(int which) {
     return which == 2 ? (unsigned)best_format : (unsigned)best_text[which];
@@ -179,15 +204,21 @@ int TestLedgeInit(void) {
     }
     subject.boundtop_proj = 16; subject.boundbottom_proj = -9;
     *stc_colldata = &test_stage; *stc_collline = test_lines; *stc_collvert = test_vertices;
-    text_rows = 0;
+    os_info->bus_clock = TICKS_PER_SECOND * 4;
+    text_rows = texts_made = clock_subtexts = 0;
     Event_Init(&event);
     return (unsigned)&event;
 }
-void TestLedgeReset(void) { text_rows = 0; vars.game_timer = 0; }
+void TestLedgeReset(void) { text_rows = texts_made = clock_subtexts = 0; vars.game_timer = 0; }
 unsigned TestLedgeObject(void) { return (unsigned)&event; }
-void TestLedgeTimer(void) { ++vars.game_timer; }
+void TestLedgeTimer(void) { now_tick += frame_ticks; ++vars.game_timer; }
+// Each frame's length in time base ticks: slow motion, a lag spike or a load.
+void TestLedgeFrameTicks(int ticks) { frame_ticks = ticks; }
+// Time that passes between frames, as a restart's loading does.
+void TestLedgeWait(int ticks) { now_tick += ticks; }
 void TestLedgeThink(int frames) {
     while (frames--) {
+        now_tick += frame_ticks;
         ++vars.game_timer;
         HSD_Pad *pad = PadGetEngine(0);
         pad->down = pad->held & ~pad->heldPrev;
@@ -298,6 +329,15 @@ int TestLedgeInfo(int key) {
     case 43: return counter_time[0];
     case 44: return counter_time[1];
     case 45: return options[OPT_MARKERS].val;
+    case 46: return clock_shown;
+    case 47: return clock_text.hidden;
+    case 48: return clock_writes;
+    case 49: return clock_color;
+    case 50: return clock_text.trans.X;
+    case 51: return clock_text.trans.Y;
+    case 52: return clock_subtexts;
+    case 53: return clock_colon_fields;
+    case 54: return clock_text.kerning;
     }
     return -1;
 }

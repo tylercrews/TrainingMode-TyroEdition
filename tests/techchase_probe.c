@@ -335,9 +335,12 @@ int TestTCASID(int which) {
  * `bus_clock` (the time base runs at a quarter of it). */
 int TestTCClockStart(int tick, int bus_clock) {
     os_info->bus_clock = bus_clock;
-    clock_seconds = clock_ticks = 0;
-    clock_tick = tick;
+    practice_clock.seconds = practice_clock.ticks = 0;
+    practice_clock.tick = tick;
     return 1;
 }
 // One frame at time base tick `now`; returns the whole seconds counted.
-int TestTCClockFrame(int now, int paused) { AdvanceClock(now, paused); return clock_seconds; }
+int TestTCClockFrame(int now, int paused) {
+    PracticeClock_Advance(&practice_clock, now, paused);
+    return practice_clock.seconds;
+}

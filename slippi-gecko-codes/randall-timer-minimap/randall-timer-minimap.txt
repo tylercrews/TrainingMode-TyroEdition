@@ -1,4 +1,4 @@
-$Randall Timer Minimap (Slippi NTSC 1.02) [Tyro]
+$Randall Timer Minimap v1 (Slippi NTSC 1.02) [Tyro]
 *Yoshi's Story: a map of Randall's loop through the match timer, with an arrow
 *where Randall is, behind the numbers while he is behind the stage. Visual only.
 C216E750 00000177

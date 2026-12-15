@@ -1,4 +1,4 @@
-$Blast Zone Overlay (Slippi NTSC 1.02)
+$Blast Zone Overlay v1 (Slippi NTSC 1.02)
 *Every stage: a red line on the blast zones, with a red glow past them.
 *Visual only; reads the stage and never changes game state.
 C216E8C0 0000007C

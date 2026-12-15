@@ -54,60 +54,22 @@ CustomEvent:
     lfs f2, -0x3870(rtoc)
     branchl r12, Text_InitializeSubtext
 
-    # Tyro-specific event edits take priority over the legacy/module colors.
-    lwz r3, MemcardData(r13)
-    SettingsRead SettingsField_Page, 3
-    mr r4, r27
-    rtocbl r12, TM_GetEventDesc
-    lbz r0, 0x14(r3) # EventDesc.tyro_edited, third bit in the flag byte
-    andi. r0, r0, 0x10
-    bne MutedEvent
-    lbz r0, 0x14(r3)
-    andi. r0, r0, 0x20
-    beq CheckEventFile
-    bl Cyan
-    mflr r5
-    b ChangeColor
-
-MutedEvent:
-    bl MutedCyan
-    mflr r5
-    b ChangeColor
-
-CheckEventFile:
-    # Get event file
-    lwz r3, MemcardData(r13)
-    SettingsRead SettingsField_Page, 3
-    mr r4, r27
-    rtocbl r12, TM_GetEventFile
+    # The name's color (Events_NameColor): the one saved for this event with
+    # Z + D-pad left/right, or else the screen's own, muted cyan, cyan or gray
+    # by what Tyro changed. 0 keeps the native white.
+    SettingsReadIndexed SettingsField_EventNameColor, 27, 3
     cmpwi r3, 0
-    bne HasFile
-
-NoFile:
-    bl Color
-    mflr r5
-
-ChangeColor:
+    beq NativeColor
+    stw r3, 0x40(sp)            # RGBA; the color command takes its RGB
     mr r3, text
     li r4, 0
+    addi r5, sp, 0x40
     branchl r12, Text_ChangeTextColor
 
-HasFile:
+NativeColor:
     # Exit
     restore
     branch r12, 0x8024d4c8
-
-Color:
-    blrl
-    .byte 180, 180, 180, 255
-
-MutedCyan:
-    blrl
-    .byte 0, 180, 180, 255
-
-Cyan:
-    blrl
-    .byte 0, 255, 255, 255
 
 VanillaEvent:
 

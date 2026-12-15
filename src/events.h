@@ -110,6 +110,11 @@ typedef struct EventDesc
     u8 force_sopo : 1;
     u8 tyro_edited : 1; // event-specific Tyro changes; ESS reads byte 0x14, mask 0x20
     u8 tyro_muted : 1; // muted cyan legacy events; ESS reads byte 0x14, mask 0x10
+    /* The event draws Hop Peak Lines or the Up-B Overlay itself (mask 0x08
+     * and 0x04), so the global (You) ones leave it alone and the event draws
+     * them while its row or the global one is On (player_overlays_game.c). */
+    u8 own_hop_lines : 1;
+    u8 own_upb_overlay : 1;
     u8 CSSType;
     AllowedCharacters allowed_characters;
     s8 playerKind;                    // -1 = use selected fighter
@@ -118,6 +123,10 @@ typedef struct EventDesc
     u8 scoreType;
     u8 callbackPriority;
     EventMatchData *matchData;
+    /* Training CSS with a CPU list (allowed_characters.cpu): the CPU it starts
+     * on when the saved one isn't on the list (CKIND_*). 0 takes the list's
+     * lowest ID, as before. */
+    s8 cpuDefault;
 } EventDesc;
 typedef struct EventPage
 {
@@ -297,7 +306,7 @@ typedef struct EventVars
     void (*set_tangibility_overlay)(const s16 *);
     void (*set_cpu_invincibility_overlay)(const s16 *);
     void (*set_osd_suppression)(const s16 *);
-    void (*set_powershield_observer)(void (*)(FighterData *, int, int, int),
+    void (*set_powershield_observer)(void (*)(FighterData *, int, int, int, int),
         void (*)(FighterData *, int, int), void (*)(void));
     void (*set_timing_overlay)(GOBJ *, const GXColor *);
     void (*HUD_DrawInfoPanelWithStick)(const char **label, const char **info, int count,
@@ -455,7 +464,7 @@ typedef struct MsgData
 } MsgData;
 void OSD_DrawStickDiagram(Text *text, float x, float y, Vec2 direction);
 void Message_FreeObject(GOBJ *object);
-void Message_LayoutInit(int canvas);
+void Message_LayoutInit(int canvas, COBJ *camera);
 int Message_LayoutAdd(GOBJ *object, int queue);
 int Message_LayoutImport(GOBJ *object, int queue);
 void Message_LayoutUpdate(void);
@@ -484,6 +493,11 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
+/* Global Hop Peak Lines (You) and Up-B Overlay (You), TM_FLAG_HOP_LINES_YOU
+ * and TM_FLAG_UPB_OVERLAY_YOU (player_overlays_game.c): a GX callback made at
+ * each match start, behind the fighters. */
+void PlayerOverlays_MatchStart(void);
+void PlayerOverlays_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);
@@ -540,6 +554,8 @@ enum MsgColors
 #define MSGTEXT_GXPRI MSG_GXPRI + 1
 #define MSG_COBJLGXLINKS (1 << MSG_GXLINK)
 #define MSG_COBJLGXPRI 8
+#define MSG_CLIPBOTTOM 400 // OSD camera scissor at y -16.18: keeps Recent stacks off the percent HUD
+#define MSG_CLIPSCREEN 480 // No clip, while Fixed Grid shows its bottom row (see Message_LayoutUpdate)
 
 typedef struct TipMgr
 {

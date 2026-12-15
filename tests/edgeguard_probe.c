@@ -7,14 +7,21 @@ static FighterData fighters[2];
 static ftCommonData common;
 static float attributes[48];
 static u32 preferences[TM_EG_PREF_COUNT];
+#define FLAGS (TM_FLAG_UPB_OVERLAY_YOU + 1)
+static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
 static float rand_float;
 static int rand_int;
 static float launch_mag, launch_angle, launch_distance;
 static int launch_percent;
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
-static u32 Read(unsigned field, unsigned index) { return preferences[index]; }
-static void Write(unsigned field, unsigned index, u32 value) { preferences[index] = value; }
+static u32 Read(unsigned field, unsigned index) {
+    if (field == TM_SETTING_FLAG) return index < FLAGS ? flags[index] : 0;
+    return field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT ? preferences[index] : 0;
+}
+static void Write(unsigned field, unsigned index, u32 value) {
+    if (field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT) preferences[index] = value;
+}
 static const TMSettingsAPI api = {Read, Write, 0};
 static u32 NextRand(void);
 static u32 lcg;
@@ -340,6 +347,37 @@ int TestResetCpuClears(int stale) {
 
 /* The Player and CPU Up-B Overlays. Draw_UpBOverlays's vertices go to the GX
  * pipe, which the test records; GFXStart counts the ones drawn over the stage. */
+/* The line check (mpCheckMultiple) against a solid box for the stage, off
+ * until a test sets stage_bottom under 0: its top, from x -85 to 85 at y 0, a
+ * floor, crossed going down; its bottom at stage_bottom a ceiling, crossed going
+ * up; its sides walls, crossed going in. */
+static float stage_bottom;
+static int line_checks;
+int GrColl_RaycastMultiple(float x0, float y0, float x1, float y1, Vec3 *pos, int *line, int *kind, Vec3 *normal,
+                           int checks, int skip, int only) {
+    ++line_checks;
+    if (stage_bottom >= 0) return 0;
+    float t, at;
+    if ((checks & LINECHECK_FLOOR) && y0 >= 0 && y1 < 0) {
+        t = y0 / (y0 - y1), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if ((checks & LINECHECK_CEILING) && y0 <= stage_bottom && y1 > stage_bottom) {
+        t = (stage_bottom - y0) / (y1 - y0), at = x0 + (x1 - x0) * t;
+        if (at >= -85 && at <= 85) return 1;
+    }
+    if (checks & LINECHECK_WALLS) {
+        for (int side = -1; side <= 1; side += 2) {
+            float wall = side * 85;
+            if (side * x0 < 85 || side * x1 >= 85) continue; /* not going in from outside */
+            t = (wall - x0) / (x1 - x0), at = y0 + (y1 - y0) * t;
+            if (at <= 0 && at >= stage_bottom) return 1;
+        }
+    }
+    return 0;
+}
+/* The probe stage (GrColl_RaycastMultiple), with its bottom at y, 0 for none. */
+void TestOverlayStage(int y) { stage_bottom = y; }
 int CObj_SetCurrent(COBJ *camera) { return 1; }
 COBJ *COBJ_GetCurrent(void) { return 0; }
 static int on_top_vertices;
@@ -383,10 +421,19 @@ void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) 
     ft->coll_data.cliffgrab_y_offset = y_offset / 10.f;
     ft->coll_data.cliffgrab_height = height / 10.f;
 }
+/* Fighter `ply` falling with knockback left, in thousandths a frame. */
+void TestOverlayKnockback(int ply, int x, int y) {
+    FighterData *ft = &fighters[ply];
+    ft->state_id = ASID_FALL;
+    ft->phys.air_state = 1;
+    ft->phys.kb_vel = (Vec3) { x / 1000.f, y / 1000.f, 0 };
+}
 void TestOverlayRows(int player, int cpu) {
     Options_Main[OPT_MAIN_UPB_PLAYER].val = player;
     Options_Main[OPT_MAIN_UPB_CPU].val = cpu;
 }
+void TestFlag(int index, int value) { flags[index] = value; }
+int TestUpBOverlayYouFlag(void) { return TM_FLAG_UPB_OVERLAY_YOU; }
 void TestOverlayDraw(int pass) {
     on_top_vertices = 0;
     Draw_UpBOverlays(0, pass);

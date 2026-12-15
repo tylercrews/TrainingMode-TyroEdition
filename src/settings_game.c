@@ -20,9 +20,16 @@ static unsigned osd_page, editor_page;
 typedef char TMSettings_EditorPageField[TM_SETTING_EDITOR_PAGE == 35 ? 1 : -1];
 /* And TM_SETTING_EVENT_HOME as SettingsField_EventHome. */
 typedef char TMSettings_EventHomeField[TM_SETTING_EVENT_HOME == 55 ? 1 : -1];
+/* And the event name colors as SettingsField_EventColor and SettingsField_EventNameColor. */
+typedef char TMSettings_EventColorFields[(TM_SETTING_EVENT_COLOR == 57 && TM_SETTING_EVENT_NAME_COLOR == 59) ? 1 : -1];
 static int pending_save; /* Survives native archive unload clearing its own xC. */
 static int queued_to_native;
-static u8 extension_fallback[TM_EXTENSION_SIZE];
+/* The private record, after its own global words and event name colors: the
+ * codec reaches those through the record's address (TM_GLOBALS2_OFFSET,
+ * TM_GLOBALS_OFFSET, TM_EVENT_COLOR_OFFSET). */
+#define EXTENSION_BELOW (TM_GLOBALS2_SIZE + TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE)
+static u8 extension_fallback_area[EXTENSION_BELOW + TM_EXTENSION_SIZE];
+#define extension_fallback (extension_fallback_area + EXTENSION_BELOW)
 static int extension_private_mode;
 static int card_ready(void) {
     return stc_memcard_state->enable && stc_memcard_state->x5C &&
@@ -66,7 +73,7 @@ static const u8 extension_osds[] = { TM_GLOBAL_ASMASH_RELEASE_ID, TM_GLOBAL_ACT_
  * stays enabled and an older build still draws a close color. */
 static const u8 legacy_color[TM_COLOR_COUNT-TM_COLOR_LEGACY_COUNT] = {
     TM_COLOR_YELLOW, TM_COLOR_MAGENTA, TM_COLOR_MAGENTA, TM_COLOR_CYAN,
-    TM_COLOR_GREEN, TM_COLOR_YELLOW, TM_COLOR_BLUE, TM_COLOR_MAGENTA,
+    TM_COLOR_GREEN, TM_COLOR_WHITE, TM_COLOR_BLUE, TM_COLOR_MAGENTA,
 };
 /* The extension's last validated bytes and what validating them found, as
  * settings_view keeps for the core record. TMExtension_Prepare checks every
@@ -128,6 +135,13 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_OSD_PAGE) return osd_page;
     if (field == TM_SETTING_EDITOR_PAGE) return editor_page;
     if (field == TM_SETTING_EVENT_HOME) return Events_HomeEvent(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+    if (field == TM_SETTING_EVENT_NAME_COLOR) return Events_NameColor(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+    /* An event's name color is saved by its color slot, so it's the same on
+     * its own page and on All Events. */
+    if (field == TM_SETTING_EVENT_COLOR) {
+        int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+        return slot < 0 ? TM_EVENT_COLOR_DEFAULT : Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
+    }
     /* All Events is page 4 to everything but the save: see TM_EVENT_PAGE_ALL. */
     if ((field == TM_SETTING_EVENT_PAGE || field == TM_SETTING_EVENT_SELECTION) && all_events_shown())
         return field == TM_SETTING_EVENT_PAGE ? TM_EVENT_PAGE_ALL :
@@ -142,7 +156,7 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
         u32 extra=TMExtension_Read(extension_view(),TM_SETTING_OSD_COLOR_EXTRA,slot);
         return extra?TM_COLOR_LEGACY_COUNT-1+extra:base;
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_EVENT_LIST)
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT)
         return TMExtension_Read(extension_view(),field,index);
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index))
         return !!Settings_Get(TM_SETTING_OSD_COLOR,index);
@@ -161,7 +175,12 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
     if (field == TM_SETTING_EDITOR_PAGE) { if (value < TM_EDITOR_PAGES) editor_page = value; return; }
     if(field==TM_SETTING_EDITOR_ROW) { index=TMSettings_EditorIDFor(editor_page,index); field=TM_SETTING_NATIVE_ROW; }
     if(field==TM_SETTING_NATIVE_ROW && TM_EXTENSION_FLAG(TMSettings_NativeFlag(index))) { index=TMSettings_NativeFlag(index); field=TM_SETTING_FLAG; }
-    if(field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_EVENT_HOME) return; /* Written through OSD_COLOR, and EVENT_PAGE and EVENT_SELECTION; HOME is read-only. */
+    if(field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_EVENT_HOME || field==TM_SETTING_EVENT_NAME_COLOR) return; /* Written through OSD_COLOR, and EVENT_PAGE and EVENT_SELECTION; HOME and NAME_COLOR are read-only. */
+    if (field == TM_SETTING_EVENT_COLOR) {
+        int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+        if (slot >= 0) extension_set(TM_SETTING_EVENT_COLOR_SLOT, slot, value);
+        return;
+    }
     if (field == TM_SETTING_EVENT_SELECTION && all_events_shown()) {
         extension_set(TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SELECTION, value);
         return;
@@ -187,7 +206,7 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
         extension_set(TM_SETTING_OSD_COLOR_EXTRA,slot,extended?value-TM_COLOR_LEGACY_COUNT+1:0);
         if(extended) value=legacy_color[value-TM_COLOR_LEGACY_COUNT];
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS) {
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT) {
         extension_set(field,index,value); return;
     }
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index)) {
@@ -213,31 +232,33 @@ int Settings_Status(void) {
 }
 void *Settings_EventScoreSlot(unsigned event) {
     unsigned slot = Events_ScoreIndex(Settings_Get(TM_SETTING_EVENT_PAGE, 0), event);
-    /* Older opaque extensions were allowed to occupy all 92 spare bytes.
-     * Claim slot 50 only when this build understands the owning save format. */
-    if(slot==TM_EVENT_LEDGECHASE_SCORE_SLOT && extension_view()==extension_fallback) return 0;
     /* Under Fire now records perfect-refresh counts. Keep old time records
      * untouched and invisible until the first counter record replaces one.
      * Never claim an opaque future/foreign record for the new score format. */
     if(slot==TM_EVENT_UNDERFIRE_SCORE_SLOT && (extension_view()==extension_fallback ||
         !Settings_Get(TM_SETTING_UNDERFIRE,TM_UNDERFIRE_COUNTER_SCORE))) return 0;
-    return slot<TM_EVENT_LEGACY_SCORE_SLOTS || slot==TM_EVENT_LEDGECHASE_SCORE_SLOT
-        ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
+    /* Slot 50, Ledgechase's until T11, is the TYEX record's since version 26,
+     * slots 20..27 its event name colors since version 27, slot 19 its global
+     * flags since version 28, and slot 18 its second global word since
+     * version 29. */
+    return slot<TM_GLOBALS2_SLOT ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
 }
 void Settings_ResetEventRecords(void *card) {
     u8 *bytes = card;
     if (!bytes) return;
     if (same_bytes((const u8 *)0x80000000, (const u8 *)TM_GAME_ID, 6)) {
-        /* Validate private copies: records erasure must neither migrate the
-         * preferences nor claim the final four bytes of an opaque old record. */
-        u8 core[TM_SETTINGS_SIZE], extension[TM_EXTENSION_SIZE];
-        memcpy(core,bytes+TM_SETTINGS_OFFSET,sizeof(core));
-        memcpy(extension,bytes+TM_EXTENSION_OFFSET,sizeof(extension));
-        int understood=TMSettings_Prepare(core,1)!=TM_SETTINGS_UNSUPPORTED &&
-            TMExtension_Prepare(extension)!=TM_EXTENSION_UNSUPPORTED;
-        memset(bytes+0x1A68,0,TM_EXTENSION_OFFSET-0x1A68);
-        if(understood) memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
-        else memset(bytes+0x1B3C,0,4);
+        /* Clear the played flags and score slots 0..17, and the native word
+         * after slot 50, but keep slots 18..50: the global words, the event
+         * name colors and the TYEX record, whatever its version. Until T11 a
+         * record this build couldn't read kept slot 50 and one it could lost
+         * it, as Ledgechase's score; since version 26 every record keeps it.
+         * A record older than version 27 doesn't own slots 20..27, nor one
+         * older than 28 slot 19, nor one older than 29 slot 18, which hold
+         * zeros, and claims them by zeroing them when it migrates. Slots
+         * 0..17 that no event writes any more are cleared with the scores
+         * until a setting claims one. */
+        memset(bytes+0x1A68,0,TM_GLOBALS2_OFFSET-0x1A68);
+        memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
     } else memset(bytes + 0x1A68, 0, 216);
 }
 
@@ -269,7 +290,7 @@ static const u8 character_costumes[26] = {
 static int character_allowed(unsigned kind, int mask) {
     return kind < 26 && (mask == -1 || ((u32)mask & (1u << character_css_id[kind])));
 }
-void Settings_Characters(unsigned save, int hmn_mask, int cpu_mask, int cpu_selectable) {
+void Settings_Characters(unsigned save, int hmn_mask, int cpu_mask, int cpu_selectable, int cpu_default) {
     u8 *backup = (u8 *)stc_memcard + 3344;
     for (unsigned player = 0; player < 2; ++player) {
         unsigned offset = player ? 140 : 104, costume = player ? 143 : 107;
@@ -289,9 +310,13 @@ void Settings_Characters(unsigned save, int hmn_mask, int cpu_mask, int cpu_sele
         if (!character_allowed(kind, mask)) {
             kind = 2; /* Fox for an uninitialized unrestricted backup. */
             if (mask != -1) {
-                for (kind = 0; kind < 26; ++kind)
-                    if (character_allowed(kind, mask)) break;
-                if (kind == 26) continue; /* Empty whitelist: leave native behavior. */
+                /* The event's own default CPU, if it names one on the list. */
+                if (player && cpu_default > 0 && character_allowed(cpu_default, mask)) kind = cpu_default;
+                else {
+                    for (kind = 0; kind < 26; ++kind)
+                        if (character_allowed(kind, mask)) break;
+                    if (kind == 26) continue; /* Empty whitelist: leave native behavior. */
+                }
             }
         }
         if (kind != backup[offset]) {
@@ -349,7 +374,7 @@ void Settings_RestoreCharacters(void) {
  * simply P1 to P4. */
 #define EVENT_CSS ((VSMinorData *)0x80497758) /* Restore Event CPU.asm's CSS Match Info. */
 #define TEAM_SELECT_SHARED 2 /* The memories every event shares: yours and the CPU's. */
-#define TEAM_SELECT_OPEN 3 /* You and two CPUs, all the event uses. */
+#define TEAM_SELECT_OPEN 3 /* You and two others, all the event uses. */
 #define NO_NAMETAG 120
 static void team_select_doors(int doors[4]) {
     int hmn = EVENT_CSS->snglply_port - 1, slot = 1;
@@ -360,8 +385,10 @@ static void team_select_doors(int doors[4]) {
 /* Runs between the native character restore and the CSS's load, which builds
  * each door from its player, the same as coming back from a VS match. So the
  * pucks, portraits and door animations are all the native ones. P4 stays closed
- * but keeps their character, for grabpunish_css.c to open them with. */
-void Settings_OpenTeamSelect(void) {
+ * but keeps their character, for grabpunish_css.c to open them with. With two
+ * humans (Passing Practice Co-op), the second door, the one the CPU teammate's memory
+ * goes to, is the other human's, and the third is the enemy CPU. */
+void Settings_OpenTeamSelect(int humans) {
     PlayerData *players = EVENT_CSS->vs_data.match_init.playerData;
     int doors[4];
     team_select_doors(doors);
@@ -378,7 +405,7 @@ void Settings_OpenTeamSelect(void) {
         door_zelda[doors[slot]] = saved == CKIND_ZELDA;
         if (player->c_kind == CKIND_SHEIK) player->c_kind = CKIND_ZELDA;
         if (slot) player->nametag = NO_NAMETAG; /* The native restore gives the CPU a stale one. */
-        if (slot < TEAM_SELECT_OPEN) player->p_kind = slot ? PKIND_CPU : PKIND_HMN;
+        if (slot < TEAM_SELECT_OPEN) player->p_kind = slot < humans ? PKIND_HMN : PKIND_CPU;
     }
 }
 /* Start on a team select. A closed door keeps its memory. Your character and the

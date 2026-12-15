@@ -253,7 +253,7 @@ EventDesc GrabPunish = {
     .matchData = &GrabPunish_MatchData,
 };
 
-// Passing Practice (Doubles)
+// Passing Practice CPU Partner (Doubles)
 static EventMatchData Passing_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
     .matchType = MATCH_MATCHTYPE_TIME,
@@ -272,11 +272,33 @@ static EventMatchData Passing_MatchData = {
  * and characters. */
 EventDesc Passing = {
     .tyro_edited = true,
-    .eventName = "Passing Practice\n",
+    .eventName = "Passing Practice CPU Partner\n",
     .eventDescription = "Your teammate passes the enemy to you. Hit it\nback and see how long you can keep it up!",
     .eventFile = "passing",
     .jumpTableIndex = -1,
     .eventCSSFile = "TM/grabpunishCSS.dat",
+    .CSSType = SLCHRKIND_VS,
+    .allowed_characters = { .hmn = -1, .cpu = -1 },
+    .playerKind = -1,
+    .cpuKind = -1,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3,
+    .matchData = &Passing_MatchData,
+};
+/* Passing Practice Co-op (Doubles, T11): you and a second human on one team, the enemy
+ * CPU on another. Its CSS keeps the humans together (TM/coopCSS.dat), and
+ * TwoVsOne_PrepareMatch makes the match the same way, sharing the Doubles
+ * events' saved teams. */
+EventDesc CoopPassing = {
+    .tyro_edited = true,
+    .eventName = "Passing Practice Co-op (Beta)\n",
+    .eventDescription = "Pass the enemy back and forth with a friend,\nand count your passes and kills together!",
+    .eventFile = "cooppassing",
+    .jumpTableIndex = -1,
+    .eventCSSFile = "TM/coopCSS.dat",
     .CSSType = SLCHRKIND_VS,
     .allowed_characters = { .hmn = -1, .cpu = -1 },
     .playerKind = -1,
@@ -359,6 +381,7 @@ EventDesc Sweetspot = {
 /* Every character with a recovery up-B: Yoshi's and Jigglypuff's don't recover. */
 EventDesc UpBSweetspot = {
     .tyro_edited = true,
+    .own_upb_overlay = true, // Its own guides, at its one ledge.
     .eventName = "Up-B Sweetspot\n",
     .eventDescription = "Up-B from the right spot to grab the\nledge, and don't overshoot into Marth!",
     .eventFile = "upbsweetspot",
@@ -399,7 +422,7 @@ EventDesc LowLaser = {
     .matchData = &LowLaser_MatchData,
 };
 
-/* Escape Samus Up-B and Escape IC Grab: snapshot escapes against a fixed CPU,
+/* Escape Samus Up-B and Escape ICs Grab: snapshot escapes against a fixed CPU,
  * with a count-up timer and the percent HUD, like Grab Punish Practice. */
 static EventMatchData Escape_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -434,8 +457,8 @@ EventDesc EscapeSamus = {
 };
 EventDesc EscapeIC = {
     .tyro_edited = true,
-    .eventName = "Escape IC Grab (Beta)\n",
-    .eventDescription = "Mash out of the Ice Climbers' grab as fast as\nyou can! Beta: no handoffs yet.",
+    .eventName = "Escape ICs Grab (Beta)\n",
+    .eventDescription = "Mash out of the Ice Climbers' grab as fast as\nyou can, and escape their handoffs!",
     .eventFile = "escapeic",
     .jumpTableIndex = -1,
     .CSSType = SLCHRKIND_EVENT,
@@ -569,15 +592,38 @@ static EventMatchData Powershield_MatchData = {
     .useKOCounter = false,
     .timerSeconds = 0,
 };
+/* Falco's lasers or Samus's super missiles (T11), from the training character
+ * select, on the stage select's stage. */
 EventDesc Powershield = {
     .tyro_edited = true,
     .eventName = "Powershield Training\n",
-    .eventDescription = "Powershield Falco's laser!",
+    .eventDescription = "Powershield Falco's lasers or\nSamus's super missiles!",
     .eventFile = "powershield",
     .jumpTableIndex = -1,
-    .CSSType = SLCHRKIND_EVENT,
-    .allowed_characters = { .hmn = -1, .cpu = -1 },
-    .cpuKind = CKIND_FALCO,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = { .hmn = -1, .cpu = CSSID_FALCO | CSSID_SAMUS },
+    .cpuKind = -1,
+    .cpuDefault = CKIND_FALCO,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3,
+    .matchData = &Powershield_MatchData,
+};
+/* Falco only (T11): the CPU, Marth unless Change Characters picks another,
+ * powershields each laser back, and you powershield it back to it. The CPU is
+ * locked on the character select; Final Destination, no stage select. */
+EventDesc PowershieldRally = {
+    .tyro_edited = true,
+    .eventName = "Powershield Powershielded Laser\n",
+    .eventDescription = "Shoot a laser: the CPU powershields\nit back. Now powershield it!",
+    .eventFile = "psrally",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = { .hmn = CSSID_FALCO, .cpu = CSSID_MARTH },
+    .cpuKind = -1,
+    .cpuDefault = CKIND_MARTH,
     .stage = GRKINDEXT_FD,
     .disable_hazards = true,
     .force_sopo = false,
@@ -758,6 +804,7 @@ EventDesc Edgeguard = {
     .eventFile = "edgeguard",
     .jumpTableIndex = -1,
     .tyro_edited = true,
+    .own_upb_overlay = true, // Player Up-B Overlay.
     .CSSType = SLCHRKIND_TRAINING,
     .allowed_characters = {
         .hmn = -1,
@@ -830,6 +877,7 @@ EventDesc Eggs = {
  * TYEX word 76, not a score slot, so Events_ScoreIndex gives it none. */
 EventDesc Grabercise = {
     .tyro_edited = true,
+    .own_hop_lines = true, // Jump Lines' Hop Peak Lines.
     .eventName = "Grabs-ercise\n",
     .eventDescription = "Grab the CPU as it walks, runs, dashes\nand rolls around! Start = more options.",
     .eventFile = "grabercise",
@@ -850,6 +898,7 @@ EventDesc Grabercise = {
  * score slot, so Events_ScoreIndex gives it none. */
 EventDesc TargetPractice = {
     .tyro_edited = true,
+    .own_hop_lines = true,
     .eventName = "Target Practice\n",
     .eventDescription = "Shoot the targets with your blaster!\nStart = more options.",
     .eventFile = "targets",
@@ -1029,6 +1078,7 @@ static EventDesc *CharacterSpecific_Events[] = {
     &LowLaser,
     &EscapeSamus,
     &EscapeIC,
+    &PowershieldRally,
 };
 static EventPage CharacterSpecific_Page = {
     .name = "Character-specific Tech",
@@ -1036,10 +1086,12 @@ static EventPage CharacterSpecific_Page = {
     .events = CharacterSpecific_Events,
 };
 
-// Page 4 Events: you, a CPU teammate and a CPU enemy, from the VS team select.
+// Page 4 Events: you and a teammate (a CPU, or a second human for Passing
+// Practice Co-op) against a CPU enemy, from the VS team select.
 static EventDesc *Doubles_Events[] = {
     &GrabPunish,
     &Passing,
+    &CoopPassing,
 };
 static EventPage Doubles_Page = {
     .name = "Doubles",
@@ -1072,7 +1124,9 @@ static EventDesc *AllEvents_Events[] = {
     &TechCounter,
     &Ledgetech,
     &LowLaser,
+    &CoopPassing,
     &Passing,
+    &PowershieldRally,
     &Powershield,
     &Reaction,
     &Reversal,
@@ -1109,11 +1163,13 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
     countof(General_Events) + countof(CharacterSpecific_Events) + countof(Doubles_Events) &&
     countof(AllEvents_Events) <= 64) ? 1 : -1];
 /* Persisted score identities do not follow menu insertion order. The original
- * 28 scores retain slots 0..27; Ledgechase owns slot 50. Slots 28..49 hold the
- * versioned preferences extension. Further catalogue changes need a mapping. */
+ * 28 events keep slots 0..27, but since T11 only the seven that save a high
+ * score own theirs (Events_ScoreIndex); the other slots are free. Slots 28..50
+ * hold the versioned preferences extension. Further catalogue changes need a
+ * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 11 &&
-    countof(Doubles_Events) == 2) ? 1 : -1];
+    countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 12 &&
+    countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events entry to where it sits on its own page. The caller has
  * checked page and event. */
 static void Events_Home(unsigned *page, unsigned *event) {
@@ -1132,19 +1188,79 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     /* All Events shares each event's own page's score. */
     Events_Home(&page, &event);
     if (page == TM_EVENT_PAGE_ALL) return UINT32_MAX;
-    /* Ledgegrab Speedrun (5) only keeps session bests, in RAM, and Grabs-ercise
-     * (6, T10) and Target Practice (7, T10) keep their bests in the TYEX
-     * extension. */
+    /* Only the events that save a high score keep a slot, each the one it
+     * always had (T11). Eggs-ercise (0), Slalom (1) and Under Fire (4) save
+     * theirs in C, and Shined Blind (2) in the legacy event code. Reaction
+     * Test (3) never saved one, Ledgegrab Speedrun (5) only keeps session
+     * bests, in RAM, and Grabs-ercise (6, T10) and Target Practice (7, T10)
+     * keep their bests in the TYEX extension. notes/SCORE-STORAGE-AUDIT.md
+     * has what writes each slot. */
     if (page == 0)
-        return event < 5 ? event : UINT32_MAX;
-    if (page == 1) /* Grab Punish was 17 here, unscored, until it moved to Doubles in T10. */
-        return event == 16 ? TM_EVENT_LEDGECHASE_SCORE_SLOT : event < 16 ? 5 + event : UINT32_MAX;
-    if (page == 3) /* Both Doubles events are unscored free practice. */
-        return UINT32_MAX;
-    /* Up-B Sweetspot (3), Low Laser (8), Escape Samus Up-B (9) and Escape IC
-     * Grab (10) are unscored free practice; the events after Up-B Sweetspot
-     * keep their original slots. */
-    return event == 3 || event > 7 ? UINT32_MAX : 21 + event - (event > 3);
+        return event < 5 && event != 3 ? event : UINT32_MAX;
+    /* Combo Training (5, slot 10), SDI Training (8, slot 13) and Ledgetech
+     * Training (10, slot 15) save theirs in the legacy event code; no other
+     * General Tech event ever saved one. Ledgechase (16) had slot 50, which is
+     * the TYEX extension's since T11, slot 19 (event 14's) holds its
+     * global flags since T11 (TM_GLOBALS_OFFSET), and slot 18 (event 13's)
+     * its second global word (TM_GLOBALS2_OFFSET). */
+    if (page == 1)
+        return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
+    /* No Character-specific or Doubles event saves a score: slots 21..27 were
+     * the first seven Character-specific events'. They and slot 20 hold the
+     * event name colors since T11 (TM_EVENT_COLOR_OFFSET). */
+    return UINT32_MAX;
+}
+/* The event name colors' slots (TM_SETTING_EVENT_COLOR): an event's slot is
+ * its place in this list, never its place on a page, so a saved color stays
+ * with its event however the pages change. Append a new event here; never
+ * reorder this list or take an event out of it (leave a removed event's place
+ * as 0). The first 39 are the categorized pages' order when the colors were
+ * added (T11). tests/test_all_events.py checks that each event is here once. */
+static EventDesc *const EventColor_Slots[] = {
+    &Eggs, &Slalom, &Multishine, &Reaction, &Ledgestall, &LedgegrabSpeedrun, &Grabercise, &TargetPractice,
+    &Lab, &LCancel, &Ledgedash, &Wavedash, &TechChase, &Combo, &AttackOnShield, &Reversal, &SDI,
+    &Powershield, &Ledgetech, &AmsahTech, &ShieldDrop, &WaveshineSDI, &SlideOff, &GrabMash, &LedgeChase,
+    &TechCounter, &Edgeguard, &Sweetspot, &UpBSweetspot, &LaserLand, &EscapeSheik, &EscapeDThrowKnee,
+    &FloatCancel, &LowLaser, &EscapeSamus, &EscapeIC,
+    &GrabPunish, &Passing, &CoopPassing,
+    &PowershieldRally,
+};
+typedef char event_colors_have_slots[(countof(EventColor_Slots) >= countof(AllEvents_Events) &&
+    countof(EventColor_Slots) <= TM_EVENT_COLOR_SLOTS) ? 1 : -1];
+int Events_ColorSlot(unsigned page, unsigned event) {
+    if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return -1;
+    EventDesc *desc = EventPages[page]->events[event];
+    for (unsigned slot = 0; slot < countof(EventColor_Slots); ++slot)
+        if (EventColor_Slots[slot] == desc) return slot;
+    return -1;
+}
+/* What the Event Select Screen draws an event's name in (Display Custom Event
+ * Names on ESS.asm), as RGBA: the color saved for it (Z + D-pad left/right, in
+ * Custom ESS Button Actions.asm), or else Default, the screen's own colors:
+ * muted cyan for a muted legacy event, cyan for an event Tyro changed, gray for
+ * another legacy event (no .dat) and 0, the native white, for the rest. */
+u32 Events_NameColor(unsigned page, unsigned event) {
+    if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return 0;
+    int slot = Events_ColorSlot(page, event);
+    unsigned saved = slot < 0 ? TM_EVENT_COLOR_DEFAULT : Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
+    if (saved != TM_EVENT_COLOR_DEFAULT) return OSD_PaletteColor(saved);
+    EventDesc *desc = EventPages[page]->events[event];
+    if (desc->tyro_muted) return 0x00B4B4FF;
+    if (desc->tyro_edited) return 0x00FFFFFF;
+    return desc->eventFile ? 0 : 0xB4B4B4FF;
+}
+/* What the Event Select Screen's description box shows while Z is held
+ * (GetEventDescription): the event's name color, by the name the OSD colors
+ * use, and how to change it. NULL for an event with no color slot. */
+static char *Events_ColorHint(unsigned page, unsigned event) {
+    static const char *const names[TM_EVENT_COLOR_COUNT] = { TM_OSD_COLOR_NAMES };
+    static char hint[80];
+    int slot = Events_ColorSlot(page, event);
+    if (slot < 0) return 0;
+    unsigned color = Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
+    sprintf(hint, "Name color: %s\nPress left or right to change it.",
+            color == TM_EVENT_COLOR_DEFAULT || color >= TM_EVENT_COLOR_COUNT ? "Default" : names[color]);
+    return hint;
 }
 
 ////////////////////////
@@ -2246,12 +2362,14 @@ static int TeamCostume(int c_kind, int team) {
     return CSS_GetCostumeRed(c_kind);
 }
 
-/* The Doubles events, Grab Punish Practice and Passing Practice, are always a
- * team match of you, a teammate CPU and an enemy CPU. The CPU on your team is
- * the teammate (their CSS keeps that to one), or else the first CPU; the next
- * CPU is the enemy, on another team. Anyone else sits out. Everyone wears
- * their team's costume. Both events share the saved teams. */
-static void TwoVsOne_PrepareMatch(MatchInit *match) {
+/* The Doubles events, Grab Punish Practice and Passing Practice CPU Partner,
+ * are always a team match of you, a teammate CPU and an enemy CPU. The CPU on
+ * your team is the teammate (their CSS keeps that to one), or else the first
+ * CPU; the next CPU is the enemy, on another team. Anyone else sits out.
+ * Everyone wears their team's costume. All three events share the saved teams.
+ * Passing Practice Co-op (human_partner) is the same with the next human as
+ * your teammate: the first CPU is the enemy. */
+static void TwoVsOne_PrepareMatch(MatchInit *match, bool human_partner) {
     PlayerData *players = match->playerData;
     int hmn = -1, mate = -1, enemy = -1;
     for (int i = 0; i < 4; i++)
@@ -2262,11 +2380,13 @@ static void TwoVsOne_PrepareMatch(MatchInit *match) {
     int was_teams = match->is_teams;
     int team = was_teams ? players[hmn].team : TEAMKIND_RED;
     if (team > TEAMKIND_GREEN) team = TEAMKIND_RED;
-    for (int i = 0; i < 6 && was_teams && mate < 0; i++)
+    for (int i = hmn + 1; i < 6 && human_partner && mate < 0; i++)
+        if (players[i].p_kind == PKIND_HMN) mate = i;
+    for (int i = 0; i < 6 && was_teams && !human_partner && mate < 0; i++)
         if (players[i].p_kind == PKIND_CPU && players[i].team == team) mate = i;
     for (int i = 0; i < 6; i++) {
         if (players[i].p_kind != PKIND_CPU || i == mate) continue;
-        if (mate < 0) mate = i;
+        if (mate < 0 && !human_partner) mate = i;
         else if (enemy < 0) enemy = i;
     }
 
@@ -2287,7 +2407,7 @@ static void TwoVsOne_PrepareMatch(MatchInit *match) {
     match->is_teams = 1;
     match->hudPos = count;
 
-    // The next time, grabpunish_css.c starts from these teams.
+    // The next time, grabpunish_css.c and coop_passing_css.c start from these teams.
     Settings_Set(TM_SETTING_GRAB_PUNISH, TM_GP_YOUR_TEAM, team);
     if (enemy >= 0)
         Settings_Set(TM_SETTING_GRAB_PUNISH, TM_GP_ENEMY_TEAM, players[enemy].team);
@@ -2428,8 +2548,8 @@ void EventInit(int page, int eventID, MatchInit *matchData)
         matchData->hudPos = hudPos;
     }
 
-    if (event == &GrabPunish || event == &Passing)
-        TwoVsOne_PrepareMatch(matchData);
+    if (event == &GrabPunish || event == &Passing || event == &CoopPassing)
+        TwoVsOne_PrepareMatch(matchData, event == &CoopPassing);
 
     // set to enter fall on match start
     for (int i = 0; i < 6; i++)
@@ -2692,6 +2812,7 @@ void OnSceneChange(void)
     OSD_SetEventSuppression(0);
     Trails_SceneChange();
     StageOverlay_SceneChange();
+    PlayerOverlays_SceneChange();
     ActionCues_SceneChange();
     // Hook exists at 801a4c94
     TM_CreateWatermark();
@@ -2712,6 +2833,7 @@ void OnStartMelee(void)
     Settings_Status();
     Trails_MatchStart();
     StageOverlay_MatchStart();
+    PlayerOverlays_MatchStart();
     ActionCues_MatchStart();
     Message_Init();
     Tip_Init();
@@ -2948,7 +3070,7 @@ void Message_Init(void)
     GOBJ *cam_gobj = GObj_Create(19, 20, 0);
     COBJDesc *cam_desc = stc_event_vars.menu_assets->hud_cobjdesc;
     COBJ *cam_cobj = COBJ_LoadDescSetScissor(cam_desc);
-    cam_cobj->scissor_bottom = 400;
+    cam_cobj->scissor_bottom = MSG_CLIPBOTTOM;
     // init camera
     GObj_AddObject(cam_gobj, R13_U8(-0x3E55), cam_cobj);
     GOBJ_InitCamera(cam_gobj, Message_CObjThink, MSG_COBJLGXPRI);
@@ -2969,7 +3091,7 @@ void Message_Init(void)
 
     // store gobj pointer
     stc_msgmgr = mgr_gobj;
-    Message_LayoutInit(canvas);
+    Message_LayoutInit(canvas, cam_cobj);
 }
 GOBJ *Message_Display(int msg_kind, int queue_num, int msg_color, char *format, ...)
 {
@@ -2991,6 +3113,7 @@ GOBJ *Message_Display(int msg_kind, int queue_num, int msg_color, char *format, 
     msg_data->timing_frame = -1;
     msg_data->timing_subtext = OSD_MessageLine(msg_kind);
     msg_data->timing_best = OSD_MessageBestFrame(msg_kind);
+    msg_data->timing_failed = OSD_MessageFailed(msg_kind) ? TM_OSD_FAIL_FRAME : 0;
     msg_data->timing_prefix = -1;
     msg_data->queue_num = queue_num;
     msg_data->layout_key = -1;
@@ -3660,10 +3783,13 @@ char *GetEventName(int page, int event)
     EventDesc *desc = GetEventDesc(page, event);
     return desc->eventName;
 }
-char *GetEventDescription(int page, int event)
+/* show_color: Z is held on the Event Select Screen, so the description box
+ * names the event's color instead (Display Custom Event Descriptions.asm). */
+char *GetEventDescription(int page, int event, int show_color)
 {
     EventDesc *desc = GetEventDesc(page, event);
-    return desc->eventDescription;
+    char *hint = show_color ? Events_ColorHint(page, event) : 0;
+    return hint ? hint : desc->eventDescription;
 }
 char *GetPageName(int page)
 {
@@ -3866,7 +3992,7 @@ int Settings_EventCharacters(unsigned step) {
     int team_select = desc->CSSType == SLCHRKIND_VS;
     switch (step) {
     case TM_CHARACTERS_OPEN:
-        if (team_select) Settings_OpenTeamSelect();
+        if (team_select) Settings_OpenTeamSelect(desc == &CoopPassing ? 2 : 1);
         break;
     case TM_CHARACTERS_CSS_LOADED:
         FormToggle_Start(desc);
@@ -3882,7 +4008,7 @@ int Settings_EventCharacters(unsigned step) {
         // Fall through.
     default:
         Settings_Characters(step, desc->allowed_characters.hmn, desc->allowed_characters.cpu,
-            desc->CSSType == SLCHRKIND_TRAINING && desc->cpuKind == -1);
+            desc->CSSType == SLCHRKIND_TRAINING && desc->cpuKind == -1, desc->cpuDefault);
         if (step == TM_CHARACTERS_RESTORE) Settings_LoadDoorForms();
     }
     return 0;

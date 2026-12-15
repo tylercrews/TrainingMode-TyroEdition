@@ -553,6 +553,98 @@ class LedgegrabRunTests(Harness, unittest.TestCase):
         self.assertEqual((self.info(11), self.info(9), self.info(10)), (BATTLEFIELD, 0, 0))
 
 
+SECOND = 40500000  # Time base ticks: a quarter of the 162 MHz bus clock.
+
+
+class LedgegrabClockTests(Harness, unittest.TestCase):
+    """The practice clock in the bottom left: real, unpaused time since the event started."""
+    @classmethod
+    def setUpClass(cls): build()
+
+    def setUp(self):
+        self.start()
+        self.battlefield()
+        self.step()  # 1 frame in.
+
+    def clock(self): return self.info(46)
+
+    def test_clock_sits_in_the_bottom_left_in_white_like_techchases(self):
+        self.assertEqual((self.info(50), self.info(51)), (50, 433))
+        self.assertEqual((self.m.call('TestLedgeInfo', 49), self.info(52), self.info(54)), (WHITE, 1, 1))
+        self.assertEqual((self.clock(), self.info(53), self.info(47)), (0, 2, 0))  # 00:00, shown.
+
+    def test_clock_counts_seconds_through_runs_and_restarts(self):
+        self.step(58)
+        self.assertEqual(self.clock(), 0)
+        self.step()
+        self.assertEqual(self.clock(), 1)  # 60 frames.
+        frames = 60
+        self.finish(50)  # A restart loads the savestate, which doesn't hold the clock.
+        self.press(DPAD_RIGHT)
+        self.move(DNF)
+        self.step(LINGER)
+        frames += 50 + 1 + LINGER + 1 + DNF + LINGER
+        self.assertEqual(self.clock(), frames // 60)
+
+    def test_pause_menu_stops_and_hides_the_clock(self):
+        self.step(59)
+        self.m.call('TestLedgePause', 1)
+        self.step(600)
+        self.assertEqual((self.clock(), self.info(47)), (1, 1))
+        self.m.call('TestLedgePause', 0)
+        self.step(59)  # Only its own frames count, not the time paused.
+        self.assertEqual((self.clock(), self.info(47)), (1, 0))
+        self.step()
+        self.assertEqual(self.clock(), 2)
+
+    def test_clock_counts_real_time_whatever_the_frame_length(self):
+        self.step(59)
+        self.m.call('TestLedgeFrameTicks', SECOND // 30)  # Half speed.
+        self.step(30)
+        self.assertEqual(self.clock(), 2)
+        self.m.call('TestLedgeFrameTicks', 3 * SECOND + SECOND // 2)
+        self.step()  # A long frame counts in full,
+        self.assertEqual(self.clock(), 5)
+        self.m.call('TestLedgeFrameTicks', SECOND // 60)
+        self.step(30)  # and its leftover half second carries.
+        self.assertEqual(self.clock(), 6)
+
+    def test_clock_shows_minutes_then_hours(self):
+        self.m.call('TestLedgeFrameTicks', 50 * SECOND)
+        self.step(71)
+        self.assertEqual((self.clock(), self.info(53)), (3550, 2))  # 59:10
+        self.step()
+        self.assertEqual((self.clock(), self.info(53)), (3600, 3))  # 1:00:00
+
+    def test_clock_only_rewrites_when_a_second_passes(self):
+        self.assertEqual(self.info(48), 1)
+        self.step(58)
+        self.assertEqual(self.info(48), 1)
+        self.step()
+        self.assertEqual(self.info(48), 2)
+        self.m.call('TestLedgePause', 1)
+        self.step()
+        self.assertEqual(self.info(48), 2)  # Hiding it isn't a new second.
+
+    def test_change_stage_keeps_the_clock_running_without_the_load(self):
+        self.step(149)  # 2.5 seconds.
+        self.m.call('TestLedgeStageSwap', 4)
+        self.m.call('TestLedgeWait', 10 * SECOND)  # The restart's loading.
+        self.m.call('TestLedgeInit')
+        self.step(29)
+        self.assertEqual(self.clock(), 2)
+        self.step()  # The carried half second and this one.
+        self.assertEqual(self.clock(), 3)
+
+    def test_leaving_the_event_starts_the_clock_over(self):
+        self.step(119)
+        self.assertEqual(self.clock(), 2)
+        self.m.call('TestLedgeExit')
+        self.m.call('TestLedgeInit')
+        self.step()
+        self.assertEqual(self.clock(), 0)
+
+
 class LedgegrabMarkerTests(Harness, unittest.TestCase):
     @classmethod
     def setUpClass(cls): build()
@@ -907,6 +999,7 @@ class LedgegrabDATTests(unittest.TestCase):
             self.assertEqual(m.call('TestLedgeInfo', 3), color)
             frame(LINGER)
         self.assertEqual(m.call('TestLedgeInfo', 2), 28)
+        self.assertEqual(m.call('TestLedgeInfo', 46), 3)  # The practice clock: 183 frames.
         # The DAT's own GX callback, through its relocated tables.
         writes = []
         m.cpu.mem_map(FIFO, 0x1000)

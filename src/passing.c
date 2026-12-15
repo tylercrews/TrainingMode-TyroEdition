@@ -1,7 +1,9 @@
+#include "recovery.c"
 #include "events.h"
 #include "stage_points.h"
+#include "passing_common.h"
 
-/* Passing Practice (Doubles page): your CPU teammate passes the enemy CPU to
+/* Passing Practice CPU Partner (Doubles page): your CPU teammate passes the enemy CPU to
  * you with an aerial, you hit the enemy back, and your teammate jumps up and
  * hits it back to you with the same aerial. Hits counts your hits in a row, and
  * the volley is over when the enemy lands. The VS character select picks the
@@ -27,11 +29,13 @@
  * loses kb_frameDecay a frame along its direction (Fighter_procUpdate), and
  * position += self_vel + kb_vel. The teammate's jump follows ftCo_800CB110 and
  * ftCo_Jump_Phys (the first frame in the air skips gravity and drift), and its
- * drift ftCommon_CalcSelfAccel_AccelToVelClampedFrom. It only goes for an
- * enemy that's coming down nearer it than you. One coming down nearer you is
- * still yours, as when an up tilt sets up your own back air, so your teammate
- * waits on its spot for where your last hit sends it. However many times you
- * hit it first, that's one pass.
+ * drift ftCommon_CalcSelfAccel_AccelToVelClampedFrom. Whose each of your hits
+ * is gets worked out once, from where everyone is as it connects, so following
+ * your pass doesn't call your teammate off: it's your teammate's if the enemy
+ * comes down nearer it than you, or in its area after your hit sent it its
+ * way. One that goes up and comes down near you is still yours, as when an up
+ * tilt sets up your own back air, so your teammate waits on its spot for where
+ * your last hit sends it. However many times you hit it first, that's one pass.
  *
  * The volley is over when the enemy lands or catches the ledge: a fighter on
  * the ledge is airborne (ftCliffCommon_80081370 calls ftCommon_8007D5D4). With
@@ -56,35 +60,30 @@
 #define HIT_CHOICES 6           // The planner aims with the first hitting frame and this many after it.
 #define JUMP_FRAMES 100         // How far into its jumps your teammate's height is worked out.
 #define JUMP_HEIGHTS 64         // Whole heights a jump is looked up by.
+#define JUMP_DEPTHS 64          // Whole depths under where it began, for a jump off the stage.
 #define AIR_PLAN_FRAMES 40      // In the air, the aerial can be planned this many frames ahead.
+#define AIM_SLACK .75f          // A planned hit is this close to the enemy, for its reach.
+#define SWING_SLACK 1.25f       // With no planned hit, the aerial still swings if it comes this close.
 #define FLOOR_MAX 48            // Floor lines kept for landing checks.
 #define EDGE_MARGIN 10.f        // Starting spots stay this far in from the ledges.
 #define HOME_SLACK 2.f          // Your teammate stops walking home this close to its spot.
 #define DIRECTION_MARGIN 1.5f   // At the hit, the enemy is this far on your side of your teammate.
 #define BODY_RADIUS 4.f         // About how far a fighter's body reaches around its center, at scale 1.
 #define FALL_LIMIT 40.f         // An enemy this far under the stage can't be returned.
+#define LEDGE_CLEAR 2.f         // A jump that comes back down this far past a ledge misses the stage.
+#define CHASE_FRAMES 12         // A pass behind your teammate is chased if its jump is this far off.
 #define WALK_STICK 70           // Walk, well short of a dash.
 #define TURN_STICK 45           // A standing turn.
 #define LCANCEL_LOOKAHEAD 4     // R this many frames or fewer before landing, of the 7 that count.
+#define PASS_TRAVEL 8.f         // A hit that sends the enemy this far toward your teammate is a pass...
+#define MATE_AREA 25.f          // ...if it comes down this close to your teammate.
 
 void Exit(GOBJ *menu);
 
 enum menu_options { OPT_AERIAL, OPT_PERCENT, OPT_MODE, OPT_HITSTUN, OPT_DISTANCE, OPT_SIDE, OPT_FACING };
 enum aerial { AERIAL_NAIR, AERIAL_FAIR, AERIAL_BAIR, AERIAL_UAIR, AERIAL_DAIR };
 static const char *Values_Aerial[] = {"Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air"};
-enum mode { MODE_FROZEN, MODE_RISING, MODE_COUNT };
-static const char *Values_Mode[] = {"Frozen %", "Rising %"};
-static const char *Values_Percent[] = {
-    "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
-    "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%",
-};
-static const char *Values_OnOff[] = {"Off", "On"};
-static const char *Values_Distance[] = {"Very Close", "Close", "Medium", "Far", "Very Far"};
-static const float Distances[] = {20, 30, 42, 55, 70};
-enum side { SIDE_LEFT, SIDE_RIGHT, SIDE_RANDOM };
-static const char *Values_Side[] = {"Left", "Right", "Random"};
-enum facing { FACING_TOWARD, FACING_AWAY };
-static const char *Values_Facing[] = {"Toward", "Away"};
+// The other rows' values are in passing_common.h, shared with Passing Practice Co-op.
 
 /* Before the first measurement, where each aerial is guessed to hit: in front
  * of and above your teammate's feet, at scale 1, this many frames in. */
@@ -201,7 +200,7 @@ static EventOption Options_Main[] = {
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
-    .name = "Passing Practice",
+    .name = "Passing Practice CPU Partner",
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };
@@ -227,15 +226,6 @@ static void LoadSettings(void) {
 static int hmn_ply = -1, mate_ply = -1, enemy_ply = -1;
 static bool roles_found;
 
-static GOBJ *Body(int ply, int ms) {
-    GOBJ *leader = Fighter_GetGObj(ply);
-    if (!ms) return leader;
-    // Zelda and Sheik's second GOBJ is a sleeping form; only Nana follows along.
-    if (!leader || !((FighterData *)leader->userdata)->flags.has_follower) return 0;
-    return Fighter_GetSubcharGObj(ply, ms);
-}
-static FighterData *Data(int ply) { return Fighter_GetGObj(ply)->userdata; }
-
 static void FindRoles(void) {
     roles_found = true;
     hmn_ply = mate_ply = enemy_ply = -1;
@@ -254,20 +244,8 @@ static void FindRoles(void) {
 }
 static bool RolesReady(void) { return hmn_ply >= 0 && mate_ply >= 0 && enemy_ply >= 0; }
 
-static void SetPercent(int ply, float percent) {
-    for (int ms = 0; ms < 2; ms++) {
-        GOBJ *fighter = Body(ply, ms);
-        if (!fighter) continue;
-        FighterData *ft = fighter->userdata;
-        ft->dmg.percent = percent;
-        // Pending damage to add, not a copy of the percent.
-        ft->dmg.percent_temp = 0;
-    }
-    Fighter_SetHUDDamage(ply, percent);
-}
 static float BasePercent(void) { return Options_Main[OPT_PERCENT].val * 10; }
 
-static float Sign(float x) { return x < 0 ? -1 : 1; }
 static float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int Ceil(float x) {
     int whole = (int)x;
@@ -311,11 +289,12 @@ static struct layout {
     int facing;          // Your teammate's facing for its aerial.
     int you_facing;      // Yours: toward your teammate, or away.
     float floor;         // The main stage's lowest ground.
+    float left, right;   // The main stage's ledges.
 } layout;
 
 static void ChooseLayout(void) {
-    float left, right;
-    GroundEdges(&left, &right);
+    GroundEdges(&layout.left, &layout.right);
+    float left = layout.left, right = layout.right;
     int side = Options_Main[OPT_SIDE].val;
     if (side == SIDE_RANDOM) side = HSD_Randi(2) ? SIDE_RIGHT : SIDE_LEFT;
     layout.toward = side == SIDE_RIGHT ? 1 : -1;
@@ -330,93 +309,8 @@ static void ChooseLayout(void) {
     layout.floor = layout.you.Y < layout.mate.Y ? layout.you.Y : layout.mate.Y;
 }
 
-static void PlaceAt(GOBJ *fighter, Vec3 ground, int line, int facing) {
-    if (!fighter) return;
-    FighterData *ft = fighter->userdata;
-    GroundAt(fighter, ground, line);
-    ft->facing_direction = ft->facing_direction_prev = facing;
-    Fighter_EnterWait(fighter);
-    Fighter_UpdateCameraBox(fighter);
-}
-// The fighter, and Nana a little behind Popo.
-static void PlacePlayer(int ply, Vec3 ground, int line, int facing) {
-    PlaceAt(Body(ply, 0), ground, line, facing);
-    ground.X -= facing * 6;
-    Vec3 behind;
-    int behind_line;
-    GroundPoint(ground.X, &behind, &behind_line);
-    PlaceAt(Body(ply, 1), behind, behind_line, facing);
-}
-// A CPU's Nana sits out: only Popo passes, and only Popo is passed around.
-static void BenchFollower(int ply) {
-    GOBJ *nana = Body(ply, 1);
-    if (!nana) return;
-    FighterData *ft = nana->userdata;
-    if (ft->state_id != ASID_SLEEP) Fighter_EnterSleep(nana, 1);
-    ft->phys.pos.X = 999.f;
-    ft->phys.pos.Y = -999.f;
-}
-
-/* Where a fighter's body is: the middle of its hurtboxes, from its feet. */
-static Vec2 BodyOffset(FighterData *ft) {
-    float x = 0, y = 0;
-    int count = 0;
-    for (int i = 0; i < ft->hurt_num && i < 15; i++) {
-        FtHurt *hurt = &ft->hurtbox[i];
-        x += (hurt->hurt1_pos.X + hurt->hurt2_pos.X) * .5f;
-        y += (hurt->hurt1_pos.Y + hurt->hurt2_pos.Y) * .5f;
-        count++;
-    }
-    Vec2 standing = {0, 8 * ft->scale.Y};
-    if (!count) return standing;
-    Vec2 offset = {x / count - ft->phys.pos.X, y / count - ft->phys.pos.Y};
-    // Right after it's moved, the hurtboxes are still where it was.
-    if (fabs(offset.X) > 15 * ft->scale.Y || offset.Y < -10 * ft->scale.Y || offset.Y > 25 * ft->scale.Y)
-        return standing;
-    return offset;
-}
-
-// The floating enemy -------------------------------------------------------
-
-/* While it waits to be served, the enemy is held in Fall, as Low Laser Puff
- * Practice holds Puff: its own physics callback pins it, and a no-op
- * collision callback keeps it from landing. Any hit replaces both. */
-static Vec3 float_spot;   // Feet.
-static void HoldEnemy(GOBJ *fighter) {
-    FighterData *ft = fighter->userdata;
-    ft->phys.pos = float_spot;
-    ClearVelocity(ft);
-}
-static void HoldEnemyCollision(GOBJ *fighter) { }
-static bool Floating(FighterData *ft) { return ft->cb.Phys == HoldEnemy; }
-
-static void FloatEnemy(Vec3 feet) {
-    GOBJ *fighter = Body(enemy_ply, 0);
-    FighterData *ft = fighter->userdata;
-    float_spot = feet;
-    ft->phys.pos = feet;
-    ClearVelocity(ft);
-    ft->facing_direction = ft->facing_direction_prev = -layout.facing;
-    Fighter_SetAirborne(ft);
-    ActionStateChange(0, 1, -1, fighter, ASID_FALL, 0, 0);
-    ft->cb.Anim = 0;
-    ft->cb.IASA = 0;
-    ft->cb.Phys = HoldEnemy;
-    ft->cb.Coll = HoldEnemyCollision;
-    ft->cpu.ai = 15;
-    Fighter_ZeroCPUInputs(ft);
-    ft->hurt.kind_game = ft->hurt.kind_script = 0;
-    ft->hurt.intang_frames.ledge = ft->hurt.intang_frames.respawn = 0;
-    Fighter_SetAllHurtboxState(fighter, 0);
-    UpdatePosition(fighter);
-    Fighter_UpdateCameraBox(fighter);
-}
-// Puts the enemy's body, not its feet, at a spot.
-static void MoveFloat(Vec2 body) {
-    FighterData *ft = Data(enemy_ply);
-    Vec2 offset = BodyOffset(ft);
-    float_spot = (Vec3){body.X - offset.X, body.Y - offset.Y, 0};
-}
+/* Placing everyone, the floating enemy (FloatEnemy, MoveFloat) and its escape
+ * (CanAct, EnemyInputs) are in passing_common.h, shared with Passing Practice Co-op. */
 
 // The volley ---------------------------------------------------------------
 
@@ -435,6 +329,8 @@ static struct volley {
     int since_touch;
     float enemy_pct;   // The enemy's percent last frame.
     bool new_best;
+    bool judge;        // You just hit it: whose it is gets worked out on the next plan.
+    bool to_mate;      // Your last hit is your teammate's to return.
 } volley;
 
 /* Session-only: this .dat reloads with each match, which clears them. */
@@ -460,6 +356,7 @@ static void TrackHits(FighterData *enemy) {
         if (who == hmn_ply) {
             if (volley.last != TOUCH_YOU && phase != PHASE_RESULT) volley.hits++;
             volley.last = TOUCH_YOU;
+            volley.judge = true;
         } else if (who == mate_ply) {
             volley.last = TOUCH_MATE;
         }
@@ -476,29 +373,13 @@ static void TrackHits(FighterData *enemy) {
     volley.enemy_pct = percent;
 }
 
-static bool OnLedge(FighterData *ft) { return ft->state_id >= ASID_CLIFFCATCH && ft->state_id <= ASID_CLIFFJUMPQUICK2; }
-
 /* Reset If Hitstun Ends: the frame the enemy can act in the air again, it
  * double jumps away from whichever of you is nearer, and the volley is over. */
-static struct escape { int dir, at; } escape;
-static bool CanAct(FighterData *enemy) {
-    return enemy->phys.air_state && !enemy->flags.hitstun && !enemy->flags.freeze && !Floating(enemy);
-}
 static void Escape(FighterData *enemy, FighterData *hmn, FighterData *mate) {
     float from_you = enemy->phys.pos.X - hmn->phys.pos.X, from_mate = enemy->phys.pos.X - mate->phys.pos.X;
     escape.dir = Sign(fabs(from_you) < fabs(from_mate) ? from_you : from_mate);
     escape.at = frame;
     EndVolley();
-}
-/* The enemy never acts on its own: no DI, no tech, no jump out of tumble. An
- * escape holds the stick away, and presses X on its first frame, which the
- * enemy's own input proc reads later this frame. */
-static void EnemyInputs(FighterData *enemy) {
-    enemy->cpu.ai = 15;
-    Fighter_ZeroCPUInputs(enemy);
-    if (!escape.dir) return;
-    enemy->cpu.lstickX = escape.dir > 0 ? 127 : -128;
-    if (frame == escape.at) enemy->cpu.held = PAD_BUTTON_X;
 }
 
 // Your teammate's aerial and jumps ------------------------------------------
@@ -517,12 +398,17 @@ static struct jumps {
     int kind;
     int liftoff;                    // Frames from the jump press to the jump: measured, or the jumpsquat.
     bool liftoff_measured;
-    float height[2][JUMP_FRAMES];   // Short hop, full hop: over the ground, by frames since the press.
+    // Short hop, full hop: over the ground, by frames since the press. Past
+    // its landing, under it, as a jump off the stage falls on.
+    float height[2][JUMP_FRAMES];
     float reach[JUMP_FRAMES];       // The farthest drift either way by then, from a standing jump.
     int apex[2], land[2];           // The highest frame, and the first back on the ground.
     // By whole heights: the first frame at or over it on the way up, and at
     // or under it on the way down. -1 where the jump never gets there.
     s8 rise_at[2][JUMP_HEIGHTS], fall_at[2][JUMP_HEIGHTS];
+    // By whole depths under the ground: the first frame at or under it. -1
+    // where it hasn't fallen that far by JUMP_FRAMES.
+    s8 sink_at[2][JUMP_DEPTHS];
 } jumps = { .kind = -1 };
 
 /* Horizontal air speed after a frame of drift with the stick at s, as in
@@ -579,11 +465,8 @@ static void WorkOutJumps(FighterData *ft) {
                 if (t > jumps.liftoff + 1) vy = FallStep(ft, vy); // Its first frame up skips gravity.
                 y += vy;
             }
-            if (y <= 0 && t > jumps.liftoff) {
-                y = 0;
-                if (!jumps.land[full]) jumps.land[full] = t;
-            }
-            jumps.height[full][t] = jumps.land[full] ? 0 : y;
+            if (y <= 0 && t > jumps.liftoff && !jumps.land[full]) jumps.land[full] = t;
+            jumps.height[full][t] = y;
             if (!jumps.land[full] && y > jumps.height[full][jumps.apex[full]]) jumps.apex[full] = t;
         }
         if (!jumps.land[full]) jumps.land[full] = JUMP_FRAMES;
@@ -599,6 +482,10 @@ static void WorkOutJumps(FighterData *ft) {
             jumps.rise_at[full][h] = rise;
             jumps.fall_at[full][h] = fall;
         }
+        for (int d = 0, t = land; d < JUMP_DEPTHS; d++) {
+            while (t < JUMP_FRAMES && height[t] > -d) t++;
+            jumps.sink_at[full][d] = t < JUMP_FRAMES ? t : -1;
+        }
     }
     float vx = JumpSpeed(ft, 0, 1), x = 0;
     for (int t = 0; t < JUMP_FRAMES; t++) {
@@ -611,13 +498,21 @@ static void WorkOutJumps(FighterData *ft) {
 }
 
 /* The frame since the press when the jump is height h, on its way up or its
- * way down: the closest frame, or -1 if it never gets there. */
+ * way down: the closest frame, or -1 if it never gets there. Under the ground
+ * (h < 0), it's falling past where it would have landed, off the stage. */
 static int JumpFrameAt(int full, int falling, float h) {
     const float *height = jumps.height[full];
-    if (h < 0 || h > height[jumps.apex[full]] + 1) return -1;
-    int whole = (int)h;
-    if (whole >= JUMP_HEIGHTS) return -1;
-    int t = falling ? jumps.fall_at[full][whole] : jumps.rise_at[full][whole];
+    if (h > height[jumps.apex[full]] + 1 || (h < 0 && !falling)) return -1;
+    int t;
+    if (h < 0) {
+        int depth = Ceil(-h);
+        if (depth >= JUMP_DEPTHS) return -1;
+        t = jumps.sink_at[full][depth];
+    } else {
+        int whole = (int)h;
+        if (whole >= JUMP_HEIGHTS) return -1;
+        t = falling ? jumps.fall_at[full][whole] : jumps.rise_at[full][whole];
+    }
     if (t < 0) return -1;
     // The frame just before can be closer: the table rounds toward the apex on
     // the way up, and toward the ground on the way down.
@@ -706,10 +601,25 @@ static struct control {
     bool lcancelled;    // This aerial's R is pressed.
     bool aimed;         // The planner's aerial: its hit index and frame.
     int aim_index;
+    int planned_hit;    // The frame the jump's planned hit lands: -1 for none.
+    bool reaches;       // That hit is in reach: not a jump anyway.
+    bool chasing;       // Turned around on the ground to go after a pass behind it.
+    bool recovering;    // Off the stage with nothing to hit: recovery.c brings it back.
+    bool recovery_began;
 } control;
 
 static void ResetControl(void) {
-    control = (struct control) { .jump_at = -1, .lifted_at = -1, .aerial_at = -1, .aerial_state = -1, .measured_at = -1 };
+    control = (struct control) {
+        .jump_at = -1, .lifted_at = -1, .aerial_at = -1, .aerial_state = -1, .measured_at = -1, .planned_hit = -1,
+    };
+}
+
+/* A plain landing (Landing, not LandingAir) takes a jump, dash, turn or walk
+ * once its frame reaches the normal landing lag (ftCo_Landing_IASA), long
+ * before its animation ends. allow_interrupt is mv.co.landing's first word.
+ * Teetering at a ledge takes them all the time. */
+static bool LandingActionable(FighterData *ft) {
+    return ft->state_id == ASID_LANDING && ft->state_var.state_var1 && ft->state.frame >= ft->attr.normal_landing_lag;
 }
 
 enum category { CAT_BUSY, CAT_GROUND, CAT_KNEEBEND, CAT_AIR, CAT_AERIAL };
@@ -718,8 +628,8 @@ static int Category(FighterData *ft) {
     if (state == ASID_KNEEBEND) return CAT_KNEEBEND;
     if (control.aerial_at >= 0 && state == control.aerial_state) return CAT_AERIAL;
     if (ft->phys.air_state == 0)
-        return (state >= ASID_WAIT && state <= ASID_RUNBRAKE) || (state >= ASID_SQUAT && state <= ASID_SQUATRV)
-            ? CAT_GROUND : CAT_BUSY;
+        return (state >= ASID_WAIT && state <= ASID_RUNBRAKE) || (state >= ASID_SQUAT && state <= ASID_SQUATRV) ||
+            state == ASID_OTTOTTO || state == ASID_OTTOTTOWAIT || LandingActionable(ft) ? CAT_GROUND : CAT_BUSY;
     return state >= ASID_JUMPF && state <= ASID_FALLAERIALB ? CAT_AIR : CAT_BUSY;
 }
 
@@ -731,6 +641,7 @@ static void PressJump(FighterData *mate, Input *in, bool full, float stick) {
     control.jump_at = frame;
     control.full_hop = full;
     control.stick = stick;
+    control.planned_hit = -1;
     control.lifted_at = -1;
     control.aerial_at = -1;
     control.aimed = false;
@@ -801,7 +712,7 @@ static void MeasureAerial(FighterData *mate) {
     if (control.serving && index == measured.first && !measured.serve_known) {
         measured.serve_known = true;
         measured.serve_hit = (Vec2){(hit->pos.X - layout.mate.X) * layout.facing, hit->pos.Y - layout.mate.Y};
-        if (phase == PHASE_SERVE && Floating(Data(enemy_ply))) MoveFloat((Vec2){hit->pos.X, hit->pos.Y});
+        if (phase == PHASE_SERVE && Floating(Data(enemy_ply))) MoveFloat(enemy_ply, (Vec2){hit->pos.X, hit->pos.Y});
     }
 }
 
@@ -861,21 +772,26 @@ typedef struct Plan {
     float cost;
 } Plan;
 
+/* How far from the enemy's body the aerial's hit frame `index` reaches. */
+static float Reach(int index, float enemy_scale) { return measured.hit[index].r + BODY_RADIUS * enemy_scale; }
+
 /* How a hit at prediction frame t with the aerial's hit frame `index` lines up
  * with the enemy: the error in the hitbox's height, and where your teammate's
- * feet would have to be. False if it can't hit. */
-static bool Aim(const Path *path, int t, int index, float facing, float feet_y, float enemy_scale, float *error, float *x) {
+ * feet would have to be. False if it's off by more than `slack` of its reach:
+ * AIM_SLACK to plan on, more for a swing that may miss. */
+static bool Aim(const Path *path, int t, int index, float facing, float feet_y, float enemy_scale, float slack,
+                float *error, float *x) {
     HitFrame *hit = &measured.hit[index];
     if (!hit->r) return false;
     Vec2 body = path->body[t];
-    float reach = hit->r + BODY_RADIUS * enemy_scale;
+    float reach = Reach(index, enemy_scale);
     float dy = feet_y + hit->y - body.Y;
     float need = body.X - facing * hit->x;
     // Knockback goes away from your teammate, so keep the enemy on your side.
     float side = (path->feet_x[t] - need) * layout.toward;
     float shift = side < DIRECTION_MARGIN ? DIRECTION_MARGIN - side : 0;
     need -= layout.toward * shift;
-    float squared = dy * dy + shift * shift, most = reach * .75f;
+    float squared = dy * dy + shift * shift, most = reach * slack;
     if (squared > most * most) return false;
     *error = sqrtf(squared);
     *x = need;
@@ -889,28 +805,45 @@ static float PlanCost(float error, int index, int t, float stick, float x) {
     return cost;
 }
 
+/* The stick that drifts dx, from how far it goes with the stick held back
+ * (lo), let go (mid) and held forward (hi): past 1 if it can't. */
+static float StickFor(float dx, float lo, float mid, float hi) {
+    if (dx >= mid) return hi - mid > .01f ? (dx - mid) / (hi - mid) : dx > mid ? 2 : 0;
+    return mid - lo > .01f ? -(mid - dx) / (mid - lo) : -2;
+}
+static float DriftFor(float stick, float lo, float mid, float hi) {
+    return stick >= 0 ? mid + stick * (hi - mid) : mid + stick * (mid - lo);
+}
+
 /* On the ground: the best jump, now or later, with your teammate standing
- * still until then. A moving teammate only gets plans that jump now. */
+ * still until then. A moving teammate only gets plans that jump now, and none
+ * if standing still would do. A jump can go off the stage and come down under
+ * it, if it falls past the ledge instead of landing. Out of reach, `nearest`
+ * needs the least drift past its farthest. */
 static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
     Plan best = { .valid = false, .cost = 1e9f };
     *nearest = (Plan) { .valid = false, .cost = 1e9f };
-    float facing = mate->facing_direction > 0 ? 1 : -1;
+    float facing = layout.facing; // It turns to it before it jumps.
     float enemy_scale = Data(enemy_ply)->scale.Y;
     float ground_vx = mate->phys.self_vel.X;
     bool moving = fabs(ground_vx) > .05f;
-    // From a run, the jump keeps some of its speed: where that alone carries it.
-    static float carried[JUMP_FRAMES];
+    // From a run, the jump keeps some of its speed, up to its air speed: how
+    // far it goes with the stick held back, let go, and held forward.
+    static float carried[3][JUMP_FRAMES];
     if (moving) {
-        float vx = JumpSpeed(mate, ground_vx, 0), drift = 0;
-        for (int i = 0; i < JUMP_FRAMES; i++) {
-            if (i > jumps.liftoff) {
-                if (i > jumps.liftoff + 1) vx = DriftStep(mate, vx, 0);
-                drift += vx;
+        for (int s = 0; s < 3; s++) {
+            float vx = JumpSpeed(mate, ground_vx, s - 1), drift = 0;
+            for (int i = 0; i < JUMP_FRAMES; i++) {
+                if (i > jumps.liftoff) {
+                    if (i > jumps.liftoff + 1) vx = DriftStep(mate, vx, s - 1);
+                    drift += vx;
+                }
+                carried[s][i] = drift;
             }
-            carried[i] = drift;
         }
     }
     float x0 = mate->phys.pos.X, ground = mate->phys.pos.Y;
+    bool stop = false;
     int last = measured.first + HIT_CHOICES;
     if (last > measured.last) last = measured.last;
     // How far above and below its feet the aerial reaches, to skip frames
@@ -925,7 +858,7 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
     float highest = jumps.height[1][jumps.apex[1]];
     for (int t = 1; t <= path->frames; t++) {
         float over = path->body[t].Y - ground;
-        if (over > highest + top + BODY_RADIUS * 2 || over < bottom - BODY_RADIUS * 2) continue;
+        if (over > highest + top + BODY_RADIUS * 2 || over < bottom - BODY_RADIUS * 2 - JUMP_DEPTHS) continue;
         for (int full = 0; full < 2; full++) {
             for (int index = measured.first; index <= last; index++) {
                 HitFrame *hit = &measured.hit[index];
@@ -935,17 +868,34 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
                     int since = JumpFrameAt(full, falling, h);
                     if (since < 0) continue;
                     int wait = t - since;
-                    if (wait < 0 || (moving && wait)) continue;
+                    if (wait < 0) continue;
                     if (since - index < jumps.liftoff + 1) continue; // The aerial waits a frame after liftoff.
                     float error, x;
-                    if (!Aim(path, t, index, facing, ground + jumps.height[full][since], enemy_scale, &error, &x)) continue;
-                    float dx = x - x0 - (moving ? carried[since] : 0), reach = jumps.reach[since];
-                    float stick = reach > .01f ? dx / reach : dx ? Sign(dx) * 2 : 0;
+                    if (!Aim(path, t, index, facing, ground + jumps.height[full][since], enemy_scale, AIM_SLACK, &error, &x))
+                        continue;
+                    bool carry = moving && !wait;
+                    float dx = x - x0, stick;
+                    if (carry) {
+                        stick = StickFor(dx, carried[0][since], carried[1][since], carried[2][since]);
+                    } else {
+                        float reach = jumps.reach[since];
+                        stick = reach > .01f ? dx / reach : dx ? Sign(dx) * 2 : 0;
+                    }
+                    // Under the ground: only if it's past a ledge by the time it falls that far,
+                    // with the stick it jumps with: one that can't reach jumps anyway at its most.
+                    int land = jumps.land[full];
+                    if (since >= land) {
+                        float most = Clamp(stick, -1, 1);
+                        float down = x0 + (carry ? DriftFor(most, carried[0][land], carried[1][land], carried[2][land])
+                                                 : most * jumps.reach[land]);
+                        if (down > layout.left - LEDGE_CLEAR && down < layout.right + LEDGE_CLEAR) continue;
+                    }
                     float cost = PlanCost(error, index, t, stick, x);
                     Plan plan = { true, wait, full, index, t, Clamp(stick, -1, 1), x, cost };
                     if (fabs(stick) <= 1) {
-                        if (cost < best.cost) best = plan;
-                    } else if (fabs(stick) < fabs(nearest->stick) || !nearest->valid) {
+                        if (moving && wait) stop = true;
+                        else if (cost < best.cost) best = plan;
+                    } else if (!nearest->valid || fabs(stick) < fabs(nearest->stick)) {
                         plan.stick = stick;
                         *nearest = plan;
                     }
@@ -953,6 +903,7 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
             }
         }
     }
+    if (!best.valid && stop) nearest->valid = false; // Stop, then jump from where it stands.
     return best;
 }
 
@@ -985,29 +936,78 @@ static void Fly(FighterData *mate, float s, int frames, Flight *flight) {
     }
 }
 
-/* In the air: when to press the aerial, and which way to drift. */
-static Flight flights[3]; // Stick left, still, right.
-static Plan PlanInAir(FighterData *mate, const Path *path, int soonest) {
+/* Your teammate's flights from now with the stick held left, let go, and held
+ * right, to path.frames. They fall alike, so a stick between them lands only
+ * where they fall through a floor's height: those frames are `crossings`. */
+static Flight flights[3];
+static struct crossings { int count; u8 at[PATH_FRAMES]; float bottom; } crossings;
+static void FlyAll(FighterData *mate, int frames) {
+    for (int i = 0; i < 3; i++) Fly(mate, i - 1, frames, &flights[i]);
+    float bottom = mate->coll_data.ecbCurr_bot.Y;
+    crossings.bottom = bottom < 0 ? 0 : bottom;
+    crossings.count = 0;
+    const float *y = flights[1].y;
+    for (int t = 1; t <= frames; t++) {
+        float from = y[t - 1] + crossings.bottom, to = y[t] + crossings.bottom;
+        if (to >= from) continue;
+        for (int i = 0; i < floors.count; i++) {
+            float a = floors.a[i].Y, b = floors.b[i].Y;
+            if (from >= (a < b ? a : b) && to < (a > b ? a : b)) {
+                crossings.at[crossings.count++] = t;
+                break;
+            }
+        }
+    }
+}
+/* The stick, between the flights', that has your teammate's feet at x at
+ * prediction frame t: past 1 if it can't. */
+static float StickAt(float x, int t) {
+    float lo = flights[0].x[t], mid = flights[1].x[t], hi = flights[2].x[t];
+    if (x >= mid) return hi - mid > .01f ? (x - mid) / (hi - mid) : x > mid + .5f ? 2 : 0;
+    return mid - lo > .01f ? -(mid - x) / (mid - lo) : x < mid - .5f ? -2 : 0;
+}
+/* Whether, with the stick at s, it comes down on a floor by prediction frame
+ * t. One that drifts past a ledge first falls on, off the stage. */
+static bool LandsBy(float s, int t) {
+    for (int i = 0; i < crossings.count && crossings.at[i] <= t; i++) {
+        int f = crossings.at[i];
+        float x = DriftFor(s, flights[0].x[f], flights[1].x[f], flights[2].x[f]);
+        if (Lands(x, flights[1].y[f - 1] + crossings.bottom, flights[1].y[f] + crossings.bottom)) return true;
+    }
+    return false;
+}
+
+/* In the air: when to press the aerial, and which way to drift. With no hit
+ * that lines up, `swing` comes closest, if it comes within SWING_SLACK: the
+ * aerial is worth a try. */
+static Plan PlanInAir(FighterData *mate, const Path *path, int soonest, Plan *swing) {
     Plan best = { .valid = false, .cost = 1e9f };
+    *swing = (Plan) { .valid = false, .cost = 1e9f };
     float facing = mate->facing_direction > 0 ? 1 : -1;
     float enemy_scale = Data(enemy_ply)->scale.Y;
     int frames = path->frames;
-    for (int i = 0; i < 3; i++) Fly(mate, i - 1, frames, &flights[i]);
+    FlyAll(mate, frames);
     int last = measured.first + HIT_CHOICES;
     if (last > measured.last) last = measured.last;
     for (int wait = soonest; wait <= AIR_PLAN_FRAMES; wait++) {
         for (int index = measured.first; index <= last; index++) {
             int t = wait + index;
             if (t > frames) break;
-            if (t >= flights[1].land) break;
             float error, x;
-            if (!Aim(path, t, index, facing, flights[1].y[t], enemy_scale, &error, &x)) continue;
-            float lo = flights[0].x[t], mid = flights[1].x[t], hi = flights[2].x[t];
-            if (x < lo - .5f || x > hi + .5f) continue;
-            float stick = x >= mid ? (hi - mid > .01f ? (x - mid) / (hi - mid) : 0)
-                                   : (mid - lo > .01f ? -(mid - x) / (mid - lo) : 0);
-            float cost = PlanCost(error, index, t, stick, x);
-            if (cost < best.cost) best = (Plan){ true, wait, 0, index, t, Clamp(stick, -1, 1), x, cost };
+            if (!Aim(path, t, index, facing, flights[1].y[t], enemy_scale, SWING_SLACK, &error, &x)) continue;
+            float reach = Reach(index, enemy_scale);
+            float stick = StickAt(x, t), most = Clamp(stick, -1, 1);
+            if (LandsBy(most, t)) continue;
+            if (x >= flights[0].x[t] - .5f && x <= flights[2].x[t] + .5f && error <= reach * AIM_SLACK) {
+                float cost = PlanCost(error, index, t, stick, x);
+                if (cost < best.cost) best = (Plan){ true, wait, 0, index, t, most, x, cost };
+            } else if (!best.valid) {
+                // As close as its drift gets it.
+                float gap = x - DriftFor(most, flights[0].x[t], flights[1].x[t], flights[2].x[t]);
+                float miss = sqrtf(error * error + gap * gap) / reach;
+                if (miss <= SWING_SLACK && miss < swing->cost)
+                    *swing = (Plan){ true, wait, 0, index, t, most, x, miss };
+            }
         }
     }
     return best;
@@ -1033,48 +1033,147 @@ static void WalkHome(FighterData *mate, Input *in) {
     else if (facing != layout.facing) in->lx = layout.facing * TURN_STICK;
 }
 
+/* Past a ledge or under the stage in the air, or on a ledge. */
+static bool OffStage(FighterData *ft) {
+    if (OnLedge(ft)) return true;
+    float x = ft->phys.pos.X;
+    return ft->phys.air_state && (x < layout.left || x > layout.right || ft->phys.pos.Y < layout.floor - 1);
+}
+
+/* Whether a fast fall now, drifting with the stick at s, comes down on the
+ * stage: one past a ledge would leave it less to recover with. */
+static bool FastFallLands(FighterData *mate, float s) {
+    float x = mate->phys.pos.X, y = mate->phys.pos.Y, vx = mate->phys.self_vel.X;
+    float bottom = mate->coll_data.ecbCurr_bot.Y;
+    if (bottom < 0) bottom = 0;
+    for (int t = 0; t < PATH_FRAMES && y > layout.floor - FALL_LIMIT; t++) {
+        vx = DriftStep(mate, vx, s);
+        float ny = y - mate->attr.fastfall_velocity;
+        x += vx;
+        if (Lands(x, y + bottom, ny + bottom)) return true;
+        y = ny;
+    }
+    return false;
+}
+/* Down toward x: fast falling, if that lands on the stage. */
+static void FallToward(FighterData *mate, float x, Input *in) {
+    float s = Clamp((x - mate->phys.pos.X) * .1f, -1, 1);
+    in->lx = StickValue(s);
+    if (mate->phys.self_vel.Y < 0 && FastFallLands(mate, s)) in->ly = -128;
+}
+
+/* Off the stage, the stick that drifts home, or under the ledges' height, to
+ * just outside the nearer one: under the stage, there's no way back up. */
+static s8 DriftBack(FighterData *mate) {
+    float x = mate->phys.pos.X, to = layout.mate.X;
+    if (mate->phys.pos.Y < layout.floor)
+        to = x > (layout.left + layout.right) * .5f ? layout.right + BODY_RADIUS * 2 : layout.left - BODY_RADIUS * 2;
+    return StickValue((to - x) * .1f);
+}
+static bool UnderStage(FighterData *mate) {
+    float x = mate->phys.pos.X;
+    return mate->phys.air_state && mate->phys.pos.Y < layout.floor && x > layout.left && x < layout.right;
+}
+
 /* In the air with nothing to hit: drift home and fast fall, so it's back on
- * the ground, where it has every option, as soon as it can be. */
+ * the ground, where it has every option, as soon as it can be. Off the stage,
+ * it recovers instead (TeammateThink), once its aerial is over. */
 static void FallHome(FighterData *mate, Input *in) {
-    in->lx = StickValue((layout.mate.X - mate->phys.pos.X) * .1f);
-    if (mate->phys.self_vel.Y < 0) in->ly = -128;
+    if (OffStage(mate)) {
+        in->lx = DriftBack(mate);
+        control.recovering = true;
+    } else {
+        FallToward(mate, layout.mate.X, in);
+    }
 }
 static void GoHome(FighterData *mate, int category, Input *in) {
     if (category == CAT_GROUND) WalkHome(mate, in);
     else if (category == CAT_AIR || category == CAT_AERIAL) FallHome(mate, in);
 }
 
-/* Whether the enemy comes down nearer your teammate than you: a pass. One that
- * comes down nearer you, as after an up tilt you'll back air, is still yours. */
+/* Whether your hit is a pass, from where everyone is as it connects: the enemy
+ * comes down nearer your teammate than you, or your hit sent it PASS_TRAVEL
+ * toward your teammate and it comes down within MATE_AREA of it. One that
+ * comes down nearer you without going your teammate's way, as after an up
+ * tilt you'll back air, is still yours. */
 static bool PassToMate(const Path *path, FighterData *hmn, FighterData *mate) {
-    float end = path->feet_x[path->frames];
-    return fabs(end - mate->phys.pos.X) <= fabs(end - hmn->phys.pos.X);
+    float start = path->feet_x[0], end = path->feet_x[path->frames], at = mate->phys.pos.X;
+    if (fabs(end - at) <= fabs(end - hmn->phys.pos.X)) return true;
+    return (end - start) * Sign(at - start) >= PASS_TRAVEL && fabs(end - at) <= MATE_AREA;
+}
+
+/* How far your teammate can go `way` (-1 or 1) before the ledge. */
+static float RoomAhead(FighterData *mate, int way) {
+    return way > 0 ? layout.right - mate->phys.pos.X : mate->phys.pos.X - layout.left;
+}
+/* How far your teammate slides once it lets go of a dash or run, from its
+ * speed or a dash's start: ground friction slows it (ftCo_Dash_Phys), and a
+ * dash keeps Dash's collision, which goes off a ledge. With a frame to let go
+ * in and BODY_RADIUS to spare. */
+static float SlideRoom(FighterData *mate) {
+    float v = fabs(mate->phys.self_vel.X), friction = mate->attr.ground_friction;
+    if (v < mate->attr.dash_initial_velocity) v = mate->attr.dash_initial_velocity;
+    if (friction < .01f) friction = .01f;
+    return v * v / (2 * friction) + v + BODY_RADIUS;
+}
+/* On the ground toward a spot `way`'s way: a run while it can slide to a stop
+ * before the ledge, then a walk, which stops at it instead of going off. */
+static void Approach(FighterData *mate, int way, Input *in) {
+    if (RoomAhead(mate, way) > SlideRoom(mate)) in->lx = way * 127;
+    else if (mate->state_id != ASID_DASH && mate->state_id != ASID_RUN) in->lx = way * WALK_STICK;
 }
 
 static Path path;
 static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, int category, Input *in) {
     PredictEnemy(enemy, &path);
+    // Decided once a hit, so it doesn't change as you follow your pass.
+    if (volley.judge) {
+        volley.judge = false;
+        volley.to_mate = PassToMate(&path, hmn, mate);
+    }
     // Not passed yet: back to its spot, ready for where your next hit sends it.
     // A jump already started goes ahead.
-    if (category != CAT_KNEEBEND && !PassToMate(&path, hmn, mate)) {
+    if (category != CAT_KNEEBEND && !volley.to_mate) {
+        control.chasing = false;
         GoHome(mate, category, in);
         return;
     }
     int facing = mate->facing_direction > 0 ? 1 : -1;
     switch (category) {
         case CAT_GROUND: {
+            Plan nearest, plan = PlanFromGround(mate, &path, &nearest);
             if (facing != layout.facing) {
-                in->lx = layout.facing * TURN_STICK;
+                // Turned around to chase a pass going past it: on toward it
+                // until standing still would do, then stop and turn back. (A
+                // jump now would be the wrong way around.)
+                if (control.chasing && nearest.valid && Sign(nearest.stick) == facing && !(plan.valid && plan.wait))
+                    Approach(mate, facing, in);
+                else if (!control.chasing || fabs(mate->phys.self_vel.X) <= .05f) {
+                    control.chasing = false;
+                    in->lx = layout.facing * TURN_STICK;
+                }
                 break;
             }
-            Plan nearest, plan = PlanFromGround(mate, &path, &nearest);
+            control.chasing = false;
             if (plan.valid) {
-                if (!plan.wait) PressJump(mate, in, plan.full, plan.stick);
-            } else if (nearest.valid && Sign(nearest.stick) == facing) {
-                // Too far ahead: run there. It can't run backward, but it can drift.
-                in->lx = facing * 127;
+                if (!plan.wait) {
+                    PressJump(mate, in, plan.full, plan.stick);
+                    control.planned_hit = frame + plan.at;
+                    control.reaches = true;
+                }
+            } else if (nearest.valid && Sign(nearest.stick) == facing && RoomAhead(mate, facing) > HOME_SLACK) {
+                // Too far ahead: go there.
+                Approach(mate, facing, in);
+            } else if (nearest.valid && Sign(nearest.stick) != facing && nearest.wait >= CHASE_FRAMES &&
+                       RoomAhead(mate, -facing) > HOME_SLACK) {
+                // Behind it, with time to turn around and back: go there.
+                control.chasing = true;
+                Approach(mate, -facing, in);
             } else if (nearest.valid && !nearest.wait) {
+                // Out of reach: it jumps anyway, and drifts its farthest.
                 PressJump(mate, in, nearest.full, Clamp(nearest.stick, -1, 1));
+                control.planned_hit = frame + nearest.at;
+                control.reaches = false;
             }
             break;
         }
@@ -1086,11 +1185,27 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             if (control.lifted_at < 0) control.lifted_at = frame;
             // Pressed on the frame it leaves the ground, the aerial's physics
             // would skip the jump's first frame, so it waits one.
-            Plan plan = PlanInAir(mate, &path, control.lifted_at == frame ? 1 : 0);
+            Plan swing, plan = PlanInAir(mate, &path, control.lifted_at == frame ? 1 : 0, &swing);
             if (!plan.valid) {
-                // Nothing to hit from this jump: down to the ground, toward where it lands.
-                in->lx = StickValue((path.body[path.frames].X - mate->phys.pos.X) * .1f);
-                if (mate->phys.self_vel.Y < 0) in->ly = -128;
+                // A long jump's hit can be past what's planned in the air:
+                // until then, the jump's drift. One that can't reach its hit
+                // swings at the enemy if it comes close on the way.
+                if (control.planned_hit - frame > AIR_PLAN_FRAMES && (control.reaches || !swing.valid)) {
+                    in->lx = StickValue(control.stick);
+                    break;
+                }
+                // Close enough to try: it swings where it comes closest.
+                if (swing.valid) plan = swing;
+            }
+            if (!plan.valid) {
+                // Nothing to hit from this jump: down to the ground, toward
+                // where it lands. Off the stage, back to it.
+                if (OffStage(mate)) {
+                    in->lx = DriftBack(mate);
+                    control.recovering = true;
+                    break;
+                }
+                FallToward(mate, path.body[path.frames].X, in);
                 break;
             }
             in->lx = StickValue(plan.stick);
@@ -1107,12 +1222,14 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             float best_cost = 1e9f, best_x = mate->phys.pos.X;
             int best_t = 1;
             float enemy_scale = enemy->scale.Y;
-            for (int i = 0; i < 3; i++) Fly(mate, i - 1, path.frames, &flights[i]);
+            FlyAll(mate, path.frames);
             for (int index = since + 1; index <= measured.last && index < HIT_FRAMES; index++) {
                 int t = index - since;
-                if (t > path.frames || t >= flights[1].land) break;
+                if (t > path.frames) break;
                 float error, x;
-                if (!Aim(&path, t, index, facing, flights[1].y[t], enemy_scale, &error, &x)) continue;
+                // A swing that may miss steers as close as it can, too.
+                if (!Aim(&path, t, index, facing, flights[1].y[t], enemy_scale, SWING_SLACK, &error, &x)) continue;
+                if (LandsBy(Clamp(StickAt(x, t), -1, 1), t)) continue;
                 float cost = error + .5f * (index - since) + (index == control.aim_index ? 0 : 1);
                 if (cost < best_cost) { best_cost = cost; best_x = x; best_t = t; }
             }
@@ -1123,9 +1240,9 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             // Too late for this one: another aerial once it ends, if it's
             // still in the air then. Else down to the ground to try from there.
             if (measured.length > since) {
-                Plan plan = PlanInAir(mate, &path, measured.length - since);
-                if (plan.valid) {
-                    in->lx = StickValue(plan.stick);
+                Plan swing, plan = PlanInAir(mate, &path, measured.length - since, &swing);
+                if (plan.valid || swing.valid) {
+                    in->lx = StickValue(plan.valid ? plan.stick : swing.stick);
                     break;
                 }
             }
@@ -1147,9 +1264,29 @@ static void TeammateThink(FighterData *hmn, FighterData *mate, FighterData *enem
         }
     }
     if (category == CAT_GROUND) control.jump_at = -1;
-    if (phase == PHASE_SERVE) Serve(mate, category, &in);
+    /* Off the stage with nothing to hit, it recovers with recovery.c, as
+     * Edgeguard's CPU does, until it's back on the ground: even if that's too
+     * late and it falls. Until then its aerial plays out, drifting back, and
+     * from under the stage it drifts out first: recovery.c takes anywhere
+     * between the ledges for over the stage, and drifts in. */
+    if (mate->phys.air_state == 0 && !OnLedge(mate)) control.recovering = control.recovery_began = false;
+    if (category == CAT_BUSY && OffStage(mate)) control.recovering = true;
+    if (control.recovering) in.lx = DriftBack(mate);
+    else if (phase == PHASE_SERVE) Serve(mate, category, &in);
     else if (phase == PHASE_VOLLEY && volley.last == TOUCH_YOU && AerialKnown()) Intercept(hmn, mate, enemy, category, &in);
     else GoHome(mate, category, &in);
+    if (control.recovering && category != CAT_AERIAL && !UnderStage(mate)) {
+        GOBJ *gobj = Fighter_GetGObj(mate_ply);
+        if (!control.recovery_began) {
+            control.recovery_began = true;
+            ResetRecoveryPlans();
+            Fighter_ZeroCPUInputs(mate);
+            mate->cpu.held = 0;
+            mate->cpu.lstickX = mate->cpu.lstickY = mate->cpu.cstickX = mate->cpu.cstickY = 0;
+        }
+        Recovery_Think(gobj, RecoveryMenuOptFlags(gobj));
+        return;
+    }
 
     /* L-cancel: an R within 7 frames of landing halves the aerial's landing lag
      * (ftCo_LandingAir_Enter checks the frames since the last L or R, x67F).
@@ -1173,70 +1310,81 @@ static void TeammateThink(FighterData *hmn, FighterData *mate, FighterData *enem
 
 // The HUD --------------------------------------------------------------------
 
-static GXColor White = {0xff, 0xff, 0xff, 0xff};
-static GXColor Cyan = {0x00, 0xff, 0xff, 0xff};
-static GXColor Red = {0xff, 0x28, 0x28, 0xff};
-static GXColor Gold = {0xff, 0xe1, 0x41, 0xff};
-static GXColor Outline = {0x00, 0x00, 0x00, 0xff};
-
 /* Under the match timer: its digits end 74 down the 640x480 screen, and the
  * count's start about 9.6 into its line at this size, so they clear it by 5.
- * A black outline of four, then the colored text on top, as in Ledgegrab
- * Speedrun. */
+ * At the bottom of the screen, smaller, on one row, the session's best and
+ * the previous volley, as Passing Practice Co-op's team row: a smaller row's
+ * letters run from about 20 to 36 below its y and the version watermark in the
+ * bottom right ends about 463 down, so it starts just under the watermark,
+ * which it would otherwise cross, and ends at the bottom edge. A black outline
+ * of four, then the colored text on top, as in Ledgegrab Speedrun. */
 #define HUD_Y 70
+#define RECORDS_Y 443
+#define SMALL_SCALE .5625f
 #define ROW_SUBTEXTS 5
 #define ROW_FOREGROUND (ROW_SUBTEXTS - 1)
-enum hud_row { ROW_COUNTER, ROW_BEST, ROW_PREVIOUS, ROW_COUNT };
-static Text *hud_text;
-static int shown[ROW_COUNT][2];
+enum hud_row { ROW_COUNTER, ROW_RECORDS, ROW_COUNT };
+static Text *hud_text, *records_text; // One row each.
+static int shown[ROW_COUNT][3];
 
-static void CreateHUD(void) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    Text *text = hud_text = Text_CreateText(2, canvas);
-    if (!text) return;
+// A centered text at y.
+static Text *CreateText(int canvas, float y) {
+    Text *text = Text_CreateText(2, canvas);
+    if (!text) return 0;
     text->kerning = text->align = 1;
-    text->trans = (Vec3){320, HUD_Y, 0};
+    text->trans = (Vec3){320, y, 0};
     text->viewport_scale.X = text->viewport_scale.Y = 1;
     text->scale.X = text->scale.Y = .8f;
+    return text;
+}
+// A text's row: its outline, then its color on top.
+static void AddRow(Text *text, GXColor *color, float scale) {
     static const Vec2 offsets[ROW_SUBTEXTS] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
-    static const float row_y[ROW_COUNT] = {0, 34, 62};
-    for (int row = 0; row < ROW_COUNT; ++row) {
-        for (int i = 0; i < ROW_SUBTEXTS; ++i) {
-            int subtext = Text_AddSubtext(text, offsets[i].X, row_y[row] + offsets[i].Y, "");
-            Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : row == ROW_COUNTER ? &White : &Gold);
-            if (row != ROW_COUNTER) Text_SetScale(text, subtext, .5625f, .5625f);
-        }
-        shown[row][0] = shown[row][1] = -2;
+    for (int i = 0; i < ROW_SUBTEXTS; ++i) {
+        int subtext = Text_AddSubtext(text, offsets[i].X, offsets[i].Y, "");
+        Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : color);
+        if (scale != 1) Text_SetScale(text, subtext, scale, scale);
     }
 }
 
-static void SetRow(int row, int value, int extra, const char *format, const char *name) {
-    if (shown[row][0] == value && shown[row][1] == extra) return;
-    shown[row][0] = value;
-    shown[row][1] = extra;
-    for (int i = 0; i < ROW_SUBTEXTS; ++i) {
-        int subtext = row * ROW_SUBTEXTS + i;
-        if (value < 0) Text_SetText(hud_text, subtext, format, name, "--");
-        else Text_SetText(hud_text, subtext, format, name, value);
+static void CreateHUD(void) {
+    for (int row = 0; row < ROW_COUNT; ++row) shown[row][0] = shown[row][1] = shown[row][2] = -2;
+    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+    hud_text = CreateText(canvas, HUD_Y);
+    records_text = CreateText(canvas, RECORDS_Y);
+    if (!hud_text || !records_text) {
+        hud_text = 0;
+        return;
     }
+    AddRow(hud_text, &White, 1);
+    AddRow(records_text, &White, SMALL_SCALE);
 }
+
+// Whether a row shows something else now; it's redrawn only then.
+static bool RowChanged(int row, int a, int b, int c) {
+    if (shown[row][0] == a && shown[row][1] == b && shown[row][2] == c) return false;
+    shown[row][0] = a;
+    shown[row][1] = b;
+    shown[row][2] = c;
+    return true;
+}
+#define SHOW_ROW(text, ...) for (int i_ = 0; i_ < ROW_SUBTEXTS; ++i_) Text_SetText(text, i_, __VA_ARGS__)
 
 void Event_Update(void) {
     if (!hud_text) return;
-    hud_text->hidden = !roles_found || !RolesReady() ||
+    hud_text->hidden = records_text->hidden = !roles_found || !RolesReady() ||
         ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
     int mode = Options_Main[OPT_MODE].val;
     struct record *record = &records[mode];
     GXColor *color = phase != PHASE_RESULT ? &White : volley.new_best ? &Cyan : &Red;
-    Text_SetColor(hud_text, ROW_COUNTER * ROW_SUBTEXTS + ROW_FOREGROUND, color);
-    SetRow(ROW_COUNTER, volley.hits, 0, "%sHits: %d", "");
+    Text_SetColor(hud_text, ROW_FOREGROUND, color);
+    if (RowChanged(ROW_COUNTER, volley.hits, 0, 0)) SHOW_ROW(hud_text, "Hits: %d", volley.hits);
     // Session Best Frozen %: 5, with the mode named apart so its % isn't a format.
-    if (record->played) {
-        SetRow(ROW_BEST, record->best, mode, "Session Best %s: %d", Values_Mode[mode]);
-        SetRow(ROW_PREVIOUS, record->previous, mode, "%sPrevious: %d", "");
-    } else {
-        SetRow(ROW_BEST, -1, mode, "Session Best %s: %s", Values_Mode[mode]);
-        SetRow(ROW_PREVIOUS, -1, mode, "%sPrevious: %s", "");
+    if (RowChanged(ROW_RECORDS, record->played ? record->best : -1, record->played ? record->previous : -1, mode)) {
+        if (record->played)
+            SHOW_ROW(records_text, "Session Best %s: %d  Previous: %d", Values_Mode[mode], record->best,
+                     record->previous);
+        else SHOW_ROW(records_text, "Session Best %s: --  Previous: --", Values_Mode[mode]);
     }
 }
 
@@ -1255,14 +1403,6 @@ static void AfterHits(GOBJ *gobj) {
     MeasureAerial(Data(mate_ply));
 }
 
-#define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
-/* The savestate rewinds the fighter's buttons to none held, so the D-pad press
- * that restarted would look new again next frame. */
-static void KeepDPadHeld(FighterData *ft) {
-    int dpad = PadGetEngine(ft->pad_index)->held & DPAD_BUTTONS;
-    ft->input.held |= dpad;
-    ft->input.x664 |= dpad;
-}
 /* From the pad, not ft->input, which a restart rewinds. */
 static void ReadDPad(FighterData *hmn) {
     int down = PadGetEngine(hmn->pad_index)->down;
@@ -1298,8 +1438,8 @@ static void Reset(void) {
     phase_timer = 0;
     ResetControl();
     Vec2 spot = ServeSpot(mate);
-    FloatEnemy((Vec3){spot.X, spot.Y, 0});
-    MoveFloat(spot);
+    FloatEnemy(enemy_ply, (Vec3){spot.X, spot.Y, 0}, -layout.facing);
+    MoveFloat(enemy_ply, spot);
     Match_CorrectCamera();
     KeepDPadHeld(hmn);
 }
@@ -1333,7 +1473,7 @@ void Event_Think(GOBJ *gobj) {
     }
     GatherFloors();
     // Hold the floating enemy's body on its spot as its pose changes.
-    if (phase == PHASE_SERVE && Floating(enemy) && !control.serving) MoveFloat(ServeSpot(mate));
+    if (phase == PHASE_SERVE && Floating(enemy) && !control.serving) MoveFloat(enemy_ply, ServeSpot(mate));
     TrackHits(enemy);
     control.frozen_now = mate->flags.freeze;
 
@@ -1353,7 +1493,7 @@ void Event_Think(GOBJ *gobj) {
         Reset();
         return;
     }
-    EnemyInputs(enemy);
+    EnemyInputs(enemy, frame);
     TeammateThink(hmn, mate, enemy);
 }
 

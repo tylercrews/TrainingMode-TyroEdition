@@ -12,11 +12,16 @@ confirmed desync-free release.
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Use `Actionable Yellow-Green (Slippi NTSC 1.02)` as the name. Paste the hex
-   lines from `actionable.txt` into the code field, then save and enable it.
-   The `$` title and `*` description lines are metadata, not hex code.
+2. Paste all of `actionable.txt` into the box, its `$` title line included,
+   and click Add. The launcher names the code from the `$` line, and says
+   "Invalid Gecko code" without it. The `*` lines become its description, and
+   it's added switched on.
 3. Keep Slippi's standard **Required: General Codes**, **Required: Slippi
    Recording**, and **Required: Slippi Online** enabled. Restart the game.
+4. When a code changes, the version after its name goes up, like **v2**, so
+   the same name and version is the same code. To update, add the new one and
+   remove the old one: they hook the same place, so only one of them would
+   run.
 
 "Slippi Recording" is Slippi's standard live-game instrumentation code. This
 overlay reads the frame counter it maintains during live matches. You can turn
@@ -26,8 +31,11 @@ The tint appears on **all fighters**, including opponents and Ice Climbers'
 subfighters. Yellow lasts the final two unfrozen recovery frames; green confirms
 recovery for two frames. Normal/autocancel landing, special landing, aerial
 landing lag at its actual L-cancel rate, ordinary grounded/aerial attacks,
-ordinary throws (F/B/U/D) and the ledge options (getup, roll, attack and the
-end of ledge jump's airborne stage, under and over 100%) follow the Training Mode overlay. Game & Watch's custom normal attacks and
+ordinary throws (F/B/U/D), the ledge options (getup, roll, attack and the
+end of ledge jump's airborne stage, under and over 100%), grab releases (the
+ground release at its end, the air release at its 30th frame, when it can
+act in the air) and missed grabs (standing, running and boost grabs, at their
+end) follow the Training Mode overlay. Game & Watch's custom normal attacks and
 Kirby's dash attack are included. Specials, rapid-jab startup/loops, animation
 loops and other unsupported recovery types do not get guessed timing cues.
 FoD's separate floor reflection keeps its native appearance.
@@ -68,7 +76,8 @@ Slippi's bootloader installs a supported subset of Gecko commands and does not
 evaluate standard Gecko conditional commands.
 
 Tests execute the distributed C2 bodies at two unrelated allocations and check
-yellow/green timing, native-script IASA lookahead, scaled landing rates, corrected
+yellow/green timing, grab releases, missed grabs (which ignore IASA, as the game
+does), native-script IASA lookahead, scaled landing rates, corrected
 rollback futures, repeated ticks, hitlag, respawns, ring wrap, full injection
 register preservation, and byte-for-byte restoration of fighter color data.
 When `melee.iso` is present, another check executes the disc's actual native

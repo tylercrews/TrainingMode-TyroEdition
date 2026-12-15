@@ -1,12 +1,14 @@
 #include "events.h"
 #include "stage_points.h"
 #include "stage_swap.h"
+#include "practice_clock.h"
 
 /* Ledgegrab Speedrun: count the frames from your first move to the goal ledge.
  * Results are session-only. Character and stage change the times too much for
  * a saved record to mean anything, and this .dat reloads with each match, so
  * Change Stage and leaving the event both clear them. They stay in statics:
- * a savestate load rewinds the event's userdata. */
+ * a savestate load rewinds the event's userdata. The practice clock in the
+ * bottom left runs through Change Stage, and starts over when you leave. */
 
 #define FRAMES_PER_SECOND 60
 // Still going after 30 seconds is a DNF. Also the most a run can count.
@@ -19,7 +21,7 @@
 #define GREEN_RANGE 4
 #define YELLOW_RANGE 10
 
-// The menu choices survive Change Stage's restart; the results don't.
+// The menu choices and the practice clock survive Change Stage's restart; the results don't.
 #define LEDGEGRAB_CARRY_TAG 0x4C677253 /* "LgrS" */
 
 #define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
@@ -42,6 +44,7 @@ static LedgegrabRecord records[START_COUNT][FACING_COUNT];
 
 typedef struct LedgegrabCarry {
     int goal, start, facing, camera, markers;
+    unsigned clock_seconds, clock_ticks;
 } LedgegrabCarry;
 
 static void ChangeRun(GOBJ *menu, int value);
@@ -99,7 +102,8 @@ static EventOption options[] = {
               "This setting is saved."}},
     {.kind = OPTKIND_MENU, .name = "Change Stage", .menu = &StageSwap_Menu,
      .desc = {"Restart on another tournament-legal stage.",
-              "This clears every Session Best and Previous time."}},
+              "This clears every Session Best and Previous time.",
+              "The clock in the bottom left keeps running."}},
     {.kind = OPTKIND_INFO, .name = "Help",
      .desc = {"Grab the goal ledge in as few frames as you can.",
               "The count starts when you move. 30 seconds is a DNF.",
@@ -142,9 +146,11 @@ static GXColor Outline = {0x00, 0x00, 0x00, 0xff};
 
 static Text *hud_text;
 static int row_shown[ROW_COUNT] = {-1, -1, -1};
+/* Practice clock (practice_clock.h). One player's damage HUD takes the center
+ * slot (`ifAll_802F343C`, joint 9, the middle of three), leaving the corner free. */
+static PracticeClock practice_clock;
 
-static void CreateHUD(void) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+static void CreateHUD(int canvas) {
     Text *text = hud_text = Text_CreateText(2, canvas);
     if (!text)
         return;
@@ -497,6 +503,8 @@ static void StageSwap_BeforeRestart(void) {
     carry->facing = options[OPT_FACING].val;
     carry->camera = options[OPT_CAMERA].val;
     carry->markers = options[OPT_MARKERS].val;
+    carry->clock_seconds = practice_clock.seconds;
+    carry->clock_ticks = practice_clock.ticks;
 }
 
 // D-pad -----------------------------------------------------------------
@@ -529,6 +537,8 @@ static void ReadDPad(FighterData *ft) {
 
 void Event_Init(GOBJ *gobj) {
     const LedgegrabCarry *carry = event_vars->carry_take(LEDGEGRAB_CARRY_TAG, sizeof(LedgegrabCarry));
+    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+    PracticeClock_Start(&practice_clock, canvas, carry ? carry->clock_seconds : 0, carry ? carry->clock_ticks : 0);
     if (carry) {
         options[OPT_GOAL].val = options[OPT_GOAL].val_prev = carry->goal;
         options[OPT_START].val = options[OPT_START].val_prev = carry->start;
@@ -541,7 +551,7 @@ void Event_Init(GOBJ *gobj) {
     for (int i = 0; i < START_COUNT; ++i)
         start_display[i] = start_names[i];
     StageSwap_Init();
-    CreateHUD();
+    CreateHUD(canvas);
     // The in-game effects link draws after the stage and fighters.
     GObj_AddGXLink(GObj_Create(0, 7, 0), DrawMarkers, MATCHGX_EFFECT, 255);
 }
@@ -592,9 +602,11 @@ void Event_Think(GOBJ *gobj) {
 }
 
 void Event_Update(void) {
+    bool menu_open = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
+    PracticeClock_Update(&practice_clock, menu_open || Pause_CheckStatus(1) == 2);
     if (!hud_text)
         return;
-    hud_text->hidden = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
+    hud_text->hidden = menu_open;
     LedgegrabRecord *record = CurrentRecord();
     SetRow(ROW_COUNTER, "Frames", run.frames);
     SetBestRow(record->best);

@@ -133,16 +133,76 @@ NotInHelp:
     bne OpenHelp
 
 CheckToSwitchPage:
+    # Holding Z, left and right on the D-pad or stick pick the highlighted
+    # event's name color instead of turning the page, and the description box
+    # names the color (Display Custom Event Descriptions.asm). The combined
+    # pad's low words are its raw buttons (held at 0x4, so Z), and the high
+    # word of the menu's repeat (0x20) has the menu's own left and right, the
+    # D-pad's or the stick's, as Inputs_GetPlayerRapidInputs returns them for
+    # the page switch. Holding either keeps stepping.
+    load r3, 0x80479cf0         # combined pad
+    lwz r23, 0x4(r3)            # held
+    rlwinm r23, r23, 28, 31, 31 # Z
+    # r22 is 1 when Z changed since this last looked, which redraws the
+    # description. Help and the L/R menus skip this, so a change made while
+    # they're open shows once they close.
+    bl ColorHint_Z
+    .long 0                     # Z, the last time this looked
+ColorHint_Z:
+    mflr r4
+    lwz r22, 0(r4)
+    stw r23, 0(r4)
+    xor r22, r22, r23
+    cmpwi r23, 0
+    beq CheckToSwitchPage_Turn
+    lwz r4, 0x20(r3)            # repeated menu directions
+    li r25, -1
+    andi. r0, r4, 0x40          # left
+    bne RecolorEvent
+    li r25, 1
+    andi. r0, r4, 0x80          # right
+    bne RecolorEvent
+    b RedrawColorHint
+
+CheckToSwitchPage_Turn:
     li r3, 4
     branchl r12, Inputs_GetPlayerRapidInputs
+    # The menu's left and right (r3, the repeat's high word) are the D-pad's or
+    # the stick's. The C-stick's are in the low word (r4), the raw buttons:
+    # PAD_SUBSTICK_LEFT is 0x400000, _RIGHT 0x800000, _UP 0x100000 and _DOWN
+    # 0x200000, so they repeat while held like the stick.
     # Check For Left
     li r5, -1
     rlwinm. r0, r3, 0, 25, 25
+    bne SwitchPage
+    andis. r0, r4, 0x0040
     bne SwitchPage
     # Check For Right
     li r5, 1
     rlwinm. r0, r3, 0, 24, 24
     bne SwitchPage
+    andis. r0, r4, 0x0080
+    bne SwitchPage
+    # C-stick up and down turn a screen of the list (PageEvents).
+    li r25, -9
+    andis. r0, r4, 0x0010
+    bne PageEvents
+    li r25, 9
+    andis. r0, r4, 0x0020
+    bne PageEvents
+
+RedrawColorHint:
+    # Z went down or up: the box changes between the highlighted event's
+    # description and its name color. A page switch or a recolor redraws it
+    # on its own.
+    cmpwi r22, 0
+    beq exit
+    lwz r3, -0x4A40(r13)
+    lwz r4, 0x2C(r3)
+    lbz r5, 0(r4)               # row
+    lwz r4, 4(r4)               # scroll
+    add r4, r4, r5
+    branchl r12, 0x8024d7e0
     b exit
 
 OpenFDD:
@@ -396,7 +456,83 @@ SwitchPage_RowHeight:
     # Play SFX
     li r3, 2
     branchl r12, SFX_MenuCommonSound
-    
+
+    b exit
+
+PageEvents:
+    # r25 is -9 for up, 9 for down: the nine rows the screen shows. The list
+    # scrolls a whole screen and the cursor keeps its row, so the next nine
+    # events come into view, unless that would scroll past either end of the
+    # list: then it stops at the first or last screen, and the cursor moves
+    # nine events or to the first or last event, whichever is nearer.
+    lwz r24, -0x4A40(r13)
+    lwz r24, 0x2C(r24)
+    lbz r26, 0(r24)             # row
+    lwz r27, 4(r24)             # scroll
+    SettingsRead SettingsField_Page, 3
+    rtocbl r12, TM_GetPageEventNum
+    mr r23, r3                  # last event
+    add r22, r27, r26           # the highlighted event
+    add r3, r22, r25
+    cmpwi r3, 0
+    bge PageEvents_CheckLast
+    li r3, 0
+PageEvents_CheckLast:
+    cmpw r3, r23
+    ble PageEvents_Moved
+    mr r3, r23
+PageEvents_Moved:
+    # Already on the first or last event: let the native screen have the frame.
+    cmpw r3, r22
+    beq exit
+    mr r22, r3                  # the event to highlight
+    add r4, r27, r25            # scroll
+    subi r5, r23, 8             # the last scroll, below 0 for nine events or fewer
+    cmpw r4, r5
+    ble PageEvents_CheckTop
+    mr r4, r5
+PageEvents_CheckTop:
+    cmpwi r4, 0
+    bge PageEvents_Place
+    li r4, 0
+PageEvents_Place:
+    sub r5, r22, r4             # row
+    stw r4, 4(r24)
+    stb r5, 0(r24)
+    li r3, 2
+    branchl r12, SFX_MenuCommonSound
+    # Draw it as the X jump does after it moves the cursor (Jump Down.asm):
+    # the native redraw of the rows, description, high score and character,
+    # with the cursor's height from Jump Down - Update Cursor.asm. It expects
+    # r28 to point at the row and scroll.
+    restore
+    lwz r28, -0x4A40(r13)
+    lwz r28, 0x2C(r28)
+    branch r12, 0x8024d9dc
+
+RecolorEvent:
+    # r25 is -1 for left, 1 for right. The 16 choices, Default then the OSD
+    # palette's White to Lavender, wrap both ways. The color is saved by the
+    # event's color slot, so it's the same on its own page and All Events.
+    lwz r3, -0x4A40(r13)
+    lwz r3, 0x2C(r3)
+    lbz r26, 0(r3)              # row
+    lwz r24, 4(r3)              # scroll
+    add r24, r24, r26           # the event on the page shown
+    SettingsReadIndexed SettingsField_EventColor, 24, 3
+    add r3, r3, r25
+    andi. r3, r3, 15
+    SettingsToggle 24, 3, SettingsField_EventColor
+    # Redraw the row, which takes the new color, and the description box,
+    # which names it.
+    mr r3, r26
+    mr r4, r24
+    branchl r12, 0x8024d15c
+    lwz r3, -0x4A40(r13)
+    mr r4, r24
+    branchl r12, 0x8024d7e0
+    li r3, 2
+    branchl r12, SFX_MenuCommonSound
     b exit
 
 #######################################

@@ -6,19 +6,66 @@ A fork of Training Mode - Community Edition (a Super Smash Bros. Melee training 
 
 ## After every change, rebuild the ISO
 
-The user debugs every change in Dolphin straight from the built ISO. Once a change's tests pass, build it
-without asking:
+The user debugs every change in Dolphin from the built ISO. Once a change's tests pass, build it and copy it
+to their Dolphin games folder without asking:
 
-    ./build.sh melee.iso
+    ./build.sh melee.iso && scripts/copy-to-dolphin.sh
 
-It patches `TM-Tyro-<TM_VERSION>.iso` in the repo root in place, which is expected. Say whether it built.
-`./build.sh melee.iso build/<module>.dat` rebuilds one module, and a change to a shared header forces a full
-build on its own (see DEVELOPMENT.md, "Build Mode").
+It patches `TM-Tyro-<TM_VERSION>.iso` in the repo root in place, which is expected. Say whether it built and
+copied. `./build.sh melee.iso build/<module>.dat` rebuilds one module, and a change to a shared header forces a
+full build on its own (see DEVELOPMENT.md, "Build Mode").
+
+The Slippi Gecko codes in `slippi-gecko-codes/` aren't in the ISO, so a change that only touches them (their
+codes, READMEs, build scripts or tests) needs no build. Still commit it when it's done (see Committing). Each
+code's build script puts its version in its name (DEVELOPMENT.md, "Slippi Gecko code versions"), so rebuild a
+changed code with its script instead of editing its text file, and run `tests/test_gecko_versions.py`.
 
 On Windows, run it from devkitPro's MSYS2 bash. Git Bash reports `MINGW64`, so `build.sh` picks the Linux
 binaries in `bin/` and fails with "gc_fst: cannot execute binary file". From Git Bash:
 
-    MSYSTEM=MSYS /c/devkitPro/msys2/usr/bin/bash.exe -lc 'cd "$1" && export PATH="$DEVKITPPC/bin:$PATH" && ./build.sh melee.iso' _ "$(pwd)"
+    MSYSTEM=MSYS /c/devkitPro/msys2/usr/bin/bash.exe -lc 'cd "$1" && export PATH="$DEVKITPPC/bin:$PATH" && ./build.sh melee.iso && scripts/copy-to-dolphin.sh' _ "$(pwd)"
+
+### Copying it to Dolphin
+
+`scripts/copy-to-dolphin.sh` copies the ISO to the folder on the first line of `dolphin_games_folder`
+(gitignored) in the main checkout's root. Worktrees read the same file, so their builds are copied too, and the
+newest build from any checkout is the one in Dolphin. Run it after every successful build, one-module builds
+included.
+
+- Exit status 2 means there's no `dolphin_games_folder`. Ask the user whether builds should be copied to their
+  Dolphin games folder, and where it is. Write the path to that file, or `none` if they don't want it, and run the
+  script again. `none` means don't copy and don't ask again. If the folder it names doesn't exist, ask for the
+  new one the same way.
+- "Device or resource busy" means a game running in Dolphin has the ISO open, and the old one was left as it was.
+  Never close Dolphin. Ask the user to stop the game, and run the script again when they say so.
+- It copies to a `.part` file beside the ISO and renames it over the old one, which also replaces a read-only copy.
+
+## Worktrees
+
+Several sessions work at once, so make every change in its own worktree instead of on the current branch. That
+keeps each session's commits to its own work and avoids conflicts.
+
+- Branch from the T-branch the main checkout has checked out (e.g. `T11`), not `origin/main` (the built-in
+  worktree tool's default), which is far behind: `git worktree add .claude/worktrees/<name> -b T11-<name> T11`.
+  `.claude/worktrees/` is in `.git/info/exclude`.
+- Ignored inputs don't come along. Hard-link `melee.iso` (PowerShell `New-Item -ItemType HardLink`, no extra
+  disk) and copy `build/test-deps`, `build/Start.dol` and `build/settings-test.elf`.
+- The EnterWorktree tool can mangle this path on Windows; if it does, work in the worktree with absolute paths.
+- A build there writes its own ISO in the worktree root, and `scripts/copy-to-dolphin.sh` copies it as usual.
+- Merge each commit into the T-branch as soon as it's in, so other sessions branch from it and conflicts stay
+  small: `git merge --no-edit T11-<name>` in the main checkout. Its uncommitted changes belong to other sessions
+  or the user. If git refuses because the merge touches them, never stash, reset or commit them; tell the user.
+  Resolve a conflict by keeping both sides' work and rerunning the affected tests, and ask if it isn't clear.
+- Once the work is done and merged, remove the worktree and its branch right away:
+  `git worktree remove .claude/worktrees/<name>` and `git branch -d T11-<name>`.
+
+## Committing
+
+Commit each change without asking once its tests pass and the ISO builds. A docs-only change needs neither,
+and a Slippi Gecko code change needs no build, so commit it as soon as its tests pass.
+Commit to the worktree's branch and don't push. Stage only the files the change touched, since the working tree
+often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
+like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
 
 ## Tests
 
@@ -76,6 +123,9 @@ Every user-facing change goes in the README changelog, under the current version
 - Write brief descriptions of features, organized by event, the way the existing sections are: **New
   events**, **Globals and all events**, **Event changes** (a sub-list per event) and **Program changes**.
 - One concise bullet per feature. A later adjustment updates that feature's bullet instead of adding another.
+- Keep the reason for a change in its bullet when there is one (what wasn't working, or what it's for): it's part of
+  the summary and keeps the changelog in the user's voice. Tightening the README never drops a reason. Self-explanatory
+  changes don't need one.
 - No bugfix bullets for an event that's new in the current version. Fix it and, if what it does changed,
   update its description so the entry says what the event does now.
 - Don't rewrite an older version's entries. A change to a feature from an earlier version gets a new bullet

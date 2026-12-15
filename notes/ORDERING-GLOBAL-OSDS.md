@@ -30,21 +30,21 @@ All Auto is the original order, so old saves don't change.
 ### Placement in a match (Fixed Grid only)
 
 1. **An OSD with an assigned cell** is always drawn in that cell. If it's turned off, the cell is left blank and nothing moves into it.
-2. **Auto OSDs** only use the **top two rows**, so a user who never assigns a cell sees the original grid: ten per page, then the next page. On a player's first page they start after the *highest assigned cell in the top two rows*, in default order. That cell counts every OSD with an assigned cell, whether it's on or off, so turning an assigned OSD on or off never moves Auto OSDs. Unassigned cells before that point stay blank, which is how gaps are made. Auto OSDs still pack among themselves.
+2. **Auto OSDs** only use the **top two rows**, so a user who never assigns a cell sees the original grid: ten per page, then the next page. On a player's first page they fill the *free cells in the top two rows* (cells no OSD was assigned), earliest first, in default order. A cell assigned to an OSD that's off still isn't free, so turning an assigned OSD on or off never moves Auto OSDs. Auto OSDs still pack among themselves. Until T11 they started after the highest assigned top-two-row cell, leaving the free cells before it blank as gaps, but that sent an Auto OSD to page 2 with cells still free on page 1. To keep a gap now, assign every OSD that's on.
 3. **JC Shine** has its own cell. It's drawn only while the player is Fox or Falco; otherwise its cell is blank. On Auto it follows Fighter-specific Tech. It is **not** tied to "the cell after Fighter-specific Tech", because that cell may be assigned to another OSD or Fighter-specific Tech may be in column 5.
 4. **Extra owner blocks** (CPU OSDs when the CPU override is off) start on a fresh page and use the same layout. With every OSD on Auto, blocks run on as before.
 5. **CPU labels:** with cells assigned, a CPU's page is labeled `CPU OSDs 2/2 - paused L/R: page` instead of tagging every cell.
-6. **Page count** is the sum of each owner's pages: one for its assigned cells and first Auto cells, plus one per ten overflowing Auto OSDs.
+6. **Page count** is the sum of each owner's pages: one for its assigned cells and the Auto OSDs that fit the free top-two-row cells, plus one per ten overflowing Auto OSDs.
 7. **Bad saves:** a repeated or out-of-range cell falls back to Auto (the earlier slot keeps the cell).
 
 ### Editor: page 3, "Fixed Grid OSD Positions (3/3)"
 
 - Titles are `Global OSDs (1/3)`, `Global Overlays & Gameplay (2/3)` and `Fixed Grid OSD Positions (3/3)`. **R** goes forward and **L** goes back (before this change both went forward).
 - The OSD rows are in the same spots as on page 1. The two OVERRIDE rows in the bottom-right corner are replaced by **JC Shine (Fox/Falco)** and **Reset All to Auto**.
-- Rows read `Name: Value`, e.g. `Wavedash Info: R1 C1` (row 1, column 1) or `L-Cancel: Auto`.
+- Rows read `Name: Value`, e.g. `Wavedash Info: r1 c1` (row 1, column 1) or `L-Cancel: Auto`.
 - The row color matches page 1: the OSD's own color if it's on, grey if it's off. An OSD that's off can still be placed; its cell stays blank until it's turned on. JC Shine shows Fighter-specific Tech's color.
 - The checkbox shows whether the OSD is on, read-only. A/B never toggle it on this page. Reset All has no checkbox.
-- **A** moves the row to the next free cell and **B** to the previous one, in the order Auto → R1 C1…C5 → R2 C1 … → R6 C5 → Auto, wrapping both ways. Cells held by another OSD are skipped, so two OSDs can never share a cell. To swap two OSDs, move one to a free cell or Auto first. With 22 OSDs and 30 cells, there's always a free cell.
+- **A** moves the row to the next free cell and **B** to the previous one, in the order Auto → r1 c1…c5 → r2 c1 … → r6 c5 → Auto, wrapping both ways. Cells held by another OSD are skipped, so two OSDs can never share a cell. To swap two OSDs, move one to a free cell or Auto first. With 22 OSDs and 30 cells, there's always a free cell.
 - **Reset All to Auto**: the first A changes the row to `Press A Again`, and a second A puts every OSD back on Auto. B or moving off the row cancels.
 - **Start** saves and exits like the other pages. X/Y still change OSD Display. The positions only matter when the display is Fixed Grid.
 
@@ -83,6 +83,7 @@ Code is a few hundred bytes. Text-pool use goes down; see [Plan to keep text mem
 - **Box height:** a grid box (joint scale Y = 3) is about 5.15 units tall. Recent stacks the same boxes exactly 5.15 apart.
 - **Before T6's grid change:** rows at y = 18 and 11 left about 37 px above the top box and about 18 px between the rows.
 - **T6:** rows at y = 20.7 − row × 6.65 (20.7, 14.05, 7.4, 0.75, −5.9, −12.55) leave about 10 px above row 1, about 15 px between rows and about 10 px above the clip line. The pause-menu page label moved into the gap between rows 2 and 3, because its old spot (y = −12) is now row 6.
+- **T11:** row 6 at −12.55 covered characters standing on the main stage of zoomed-out stages like Battlefield and Dream Land (in a Battlefield screenshot, Fox's feet were at about −13.4 and the percent digits spanned about −17.1 to −20.1). Row 6 moved to y = −19 (box −16.4 to −21.6): under the stage lip, level with the percent HUD, and about 27 px above the screen bottom. It can overlap a percent display. Since that's below the clip line, the clip is lifted to the full screen only while the shown Fixed Grid page has a cell in row 6. Rows 1–5 didn't move.
 
 | Rows | Row spacing | Gap between rows | Positions |
 |---|---|---|---|
@@ -128,9 +129,10 @@ What Fixed Grid keeps in the pool:
 
 ## Still to check in Dolphin
 
-- Row 1 at the very top and row 6 just above the percent display, on stages and in VS mode with a timer at the top.
+- Row 1 at the very top, on stages and in VS mode with a timer at the top.
+- Row 6 (T11, y = −19) clear of characters on Battlefield and Dream Land, fully on screen, and how much it overlaps the percents with one, two and four players.
 - The page label in the gap between rows 2 and 3.
-- Row text width on page 3 (`Item Throw Interrupts: R6 C5` is about as long as the longest color row).
+- Row text width on page 3 (`Item Throw Interrupts: r6 c5` is about as long as the longest color row).
 - That leaving page 3 brings back the checkbox on page 1's `OVERRIDE ALL OSDS OFF`. Page 3 hides Reset All's checkbox the same way gap rows are hidden, which the native page reload has always undone.
 
 ## Rejected options

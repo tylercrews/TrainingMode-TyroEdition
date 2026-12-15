@@ -11,9 +11,14 @@ static int text_count, score_shown = -1;
 static const char *label_format;
 static GXColor *label_color;
 static unsigned prefs[TM_TARGETS_PREF_COUNT], counter;
+static unsigned hop_lines_you; /* The global Hop Peak Lines (You). */
+static unsigned line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's but the hops', which are prefs. */
 static int retries, ended, end_graphic, end_sfx, record_voice, sfx_count, gx_link, gx_priority, restarts;
 static int restart_stage = -1, fighter_restarts, restart_fighters[4], menu_sfx;
 static void *gx_callback;
+// The lines' GObj and the targets' GObj, each with its own GX link.
+static void *lines_callback;
+static int lines_link, lines_priority;
 static int stage_id = GRKINDEXT_BATTLE, paused;
 static unsigned seed = 12345;
 
@@ -65,24 +70,40 @@ int sprintf(char *out, const char *format, ...) {
     return out - start;
 }
 
+void TestTargetsHopLinesYou(int on) { hop_lines_you = on; }
 void TestTargetsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
-// Run the draw callback; returns how many batches it started.
+// The Global Overlays page's line color for a line (TMLine).
+void TestTargetsLineColor(int line, int value) { line_colors[line] = value; }
+/* Run one GX pass as the match camera does, the lines' link 4 before the
+ * targets' effect link; returns how many batches it started. */
 int TestTargetsDraw(int pass) {
     draws = 0;
+    if (lines_callback) Targets_LinesGX(&drawer, pass);
     Targets_GX(&drawer, pass);
     return draws;
 }
 int TestTargetsDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
-int TestTargetsPeak(int hop) { return peak_lasers[hop] * 10000; }
+// A short hop's (0) and a full hop's (1) peak laser, and the highest double jump's (2).
+int TestTargetsPeak(int hop) { return (hop < 2 ? jump_lines.hops[hop] : jump_lines.highest[0]) * 10000; }
 
 /* Airborne or not, the jumps used and allowed, the state and which way the
- * fighter faces (1 right, -1 left). */
+ * fighter faces (1 right, -1 left). The state's attack kind is its move ID,
+ * as Fighter_ChangeMotionState sets it: Fox's and Falco's specials after the
+ * common 341 are neutral-B (341-346), side-B (347-352), up-B (353-359) and
+ * down-B (360-369) (the decomp's ftFx_Init_MotionStateTable). The common
+ * states the tests use aren't attacks but the aerials. */
 void TestTargetsAir(int air, int used, int max, int state, int facing) {
     ft.phys.air_state = air;
     ft.jump.jumps_used = used;
     ft.attr.max_jumps = max;
     ft.state_id = state;
     ft.facing_direction = facing;
+    ft.atk_kind = state >= 341 && state <= 346   ? ATKKIND_SPECIALN
+                  : state >= 347 && state <= 352 ? ATKKIND_SPECIALS
+                  : state >= 353 && state <= 359 ? ATKKIND_SPECIALHI
+                  : state >= 360 && state <= 369 ? ATKKIND_SPECIALLW
+                  : state == ASID_ATTACKAIRN     ? ATKKIND_NAIR
+                                                 : ATKKIND_NONE;
 }
 // Move a line's ends, as a moving platform does, in thousandths.
 void TestTargetsMoveLine(int i, int ay, int by) {
@@ -92,6 +113,10 @@ void TestTargetsMoveLine(int i, int ay, int by) {
 
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) return prefs[index];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return prefs[TM_TARGETS_SH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return prefs[TM_TARGETS_FH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? line_colors[index] : 0;
+    if (field == TM_SETTING_FLAG) return index == TM_FLAG_HOP_LINES_YOU ? hop_lines_you : 0;
     return field == TM_SETTING_EGGS_COUNTER ? counter : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
@@ -113,7 +138,10 @@ int Fighter_GetExternalID(int ply) { return ply ? 0x21 : ft.kind == FTKIND_FALCO
 int Fighter_GetCostumeID(int ply) { return 0; }
 int SFX_PlayCommon(int sfx) { menu_sfx = sfx; return 0; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &drawer; }
-void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { gx_callback = cb; gx_link = link; gx_priority = priority; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) {
+    if (cb == Targets_LinesGX) { lines_callback = cb; lines_link = link; lines_priority = priority; }
+    else { gx_callback = cb; gx_link = link; gx_priority = priority; }
+}
 CmSubject *CameraSubject_Alloc() { return &subject; }
 int Stage_GetExternalID() { return stage_id; }
 int GrColl_CheckIfLineEnabled(int line) { return enabled[line]; }
@@ -165,8 +193,9 @@ void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int 
     ft.attr.terminal_velocity = terminal / 10000.f;
 }
 /* `colors` is the saved short hop color plus 1, and the full hop's plus 1
- * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, and bits
- * 17-20 Lowest Laser Lines' value (only eight arguments travel in registers). */
+ * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, bits 17-20
+ * Lowest Laser Lines' value, bits 21-22 Target Size (Single)'s and bits 23-24
+ * Target Size (Combo)'s (only eight arguments travel in registers). */
 void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_saved, int peak_lines, int full_hop,
                      int double_jump_saved, int colors) {
     *event_vars_ptr_loc = &vars;
@@ -177,6 +206,9 @@ void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_sa
     prefs[TM_TARGETS_FH_COLOR] = colors >> 8 & 0xFF ? (colors >> 8 & 0xFF) - 1 : TM_TARGETS_FH_COLOR_DEFAULT;
     prefs[TM_TARGETS_POINTERS] = !(colors >> 16 & 1);
     prefs[TM_TARGETS_LOW_LINE] = colors >> 17 & 0xF;
+    prefs[TM_TARGETS_SIZE] = colors >> 21 & 3;
+    prefs[TM_TARGETS_COMBO_SIZE] = colors >> 23 & 3;
+    for (int line = 0; line < TM_LINE_COUNT; ++line) line_colors[line] = TM_LineDefault(line);
     *stc_gobj_lookup = lookup;
     *stc_colldata = &stage;
     *stc_collline = lines;
@@ -263,6 +295,7 @@ void TestTargetsPlace(int x, int y) {
     for (int i = 1; i < MAX_TARGETS; ++i) targets[i].live = false;
     targets[0] = (struct target){{x / 1000.f, y / 1000.f}, true};
     placed = true;
+    group = 1;
 }
 int TestTargetsTarget(int i, int key) {
     switch (key) {
@@ -279,13 +312,16 @@ int TestTargetsShots(int press, int key) {
     return key == 0 ? fits : key == 1 ? high * 10000 : low * 10000;
 }
 /* FH Multi Lasers' combo `combo` (a menu value): key 0 its shots (0 if it
- * doesn't fit), 1 its press frame, 2 to 4 its heights and 5 to 7 its offsets
- * across, in ten-thousandths, and 8 its fastfall frame (0 for none). */
+ * doesn't fit), 1 its press frame, 2 to 4 its heights in ten-thousandths, and
+ * 8 its fastfall frame (0 for none). */
 int TestTargetsFullHop(int combo, int key) {
-    struct full_hop *c = &full_hops[combo];
+    LaserCombo *c = &full_hops[combo];
     if (key == 8) return c->fastfall;
-    return key == 0 ? c->shots : key == 1 ? c->press : key < 5 ? c->heights[key - 2] * 10000 : c->offsets[key - 5] * 10000;
+    return key == 0 ? c->shots : key == 1 ? c->press : key < 5 ? c->heights[key - 2] * 10000 : -1;
 }
+// Each size's radius, in ten-thousandths.
+int TestTargetsRadius(int size) { return TargetRadii[size] * 10000; }
+unsigned TestTargetsSizeText(int value) { return (unsigned)SizeText[value]; }
 int TestTargetsBlaster(int falco, int key) {
     const Blaster *b = &Blasters[falco];
     switch (key) {
@@ -295,7 +331,7 @@ int TestTargetsBlaster(int falco, int key) {
     case 3: return b->delay;
     case 4: return b->loop;
     case 5: return LowestLaser(b) * 10000;
-    case 6: return TARGET_RADIUS * 10000;
+    case 6: return TargetRadii[TM_TARGETS_SIZE_TINY] * 10000;
     }
     return -1;
 }
@@ -349,7 +385,7 @@ int TestTargetsInfo(int key) {
     case 45: return Options_Main[OPT_DOUBLE_JUMP].val;
     case 46: return prefs[TM_TARGETS_DOUBLE_JUMP];
     case 47: return Options_Main[OPT_DOUBLE_JUMP].val_prev;
-    case 48: return double_jump * 10000;
+    case 48: return jump_lines.dj_rise * 10000;
     case 50: return Options_Main[OPT_SH_COLOR].val;
     case 51: return Options_Main[OPT_FH_COLOR].val;
     case 52: return prefs[TM_TARGETS_SH_COLOR];
@@ -358,7 +394,7 @@ int TestTargetsInfo(int key) {
     case 55: return Options_Main[OPT_FH_COLOR].val_prev;
     case 56: return Options_Main[OPT_SH_COLOR].value_num == TM_TARGETS_COLOR_COUNT &&
                     Options_Main[OPT_FH_COLOR].value_num == TM_TARGETS_COLOR_COUNT;
-    case 57: return dj_frozen;
+    case 57: return jump_lines.frozen;
     case 58: return subject.boundleft_proj * 1000;
     case 59: return subject.boundright_proj * 1000;
     case 60: return Options_Main[OPT_POINTERS].val;
@@ -369,6 +405,20 @@ int TestTargetsInfo(int key) {
     case 65: return Options_Main[OPT_LOW_LINE].val_prev;
     case 66: return Options_Main[OPT_LOW_LINE].value_num;
     case 67: return low_laser * 10000;
+    case 68: return lines_callback == Targets_LinesGX;
+    case 69: return lines_link;
+    case 70: return lines_priority;
+    case 71: return Options_Main[OPT_SIZE].val;
+    case 72: return prefs[TM_TARGETS_SIZE];
+    case 73: return Options_Main[OPT_SIZE].val_prev;
+    case 74: return Options_Main[OPT_COMBO_SIZE].val;
+    case 75: return prefs[TM_TARGETS_COMBO_SIZE];
+    case 76: return Options_Main[OPT_COMBO_SIZE].val_prev;
+    case 77: return Options_Main[OPT_COMBO_SIZE].disable;
+    case 78: return Radius() * 10000;
+    case 79: return Options_Main[OPT_SIZE].value_num == TM_TARGETS_SIZE_COUNT &&
+                    Options_Main[OPT_COMBO_SIZE].value_num == TM_TARGETS_SIZE_COUNT;
+    case 80: return pops[0].radius * 10000;
     }
     return -1;
 }

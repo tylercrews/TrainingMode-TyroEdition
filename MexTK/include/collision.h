@@ -286,6 +286,14 @@ void GrColl_GetGroundLineEndRight_AllGroups(int floor_index, Vec3 *pos);        
 int GrColl_RaycastGround(Vec3 *coll_pos, int *line_index, int *line_kind, Vec3 *unk1, int unk2, int unk3, int unk4, void *cb, float fromX, float fromY, float toX, float toY, float unk5); // make unk5
 int GrColl_RaycastUnk(Vec3 *coll_pos, int *line_index, int *line_kind, Vec3 *direction, void *cb, void *unk2, float from_x, float from_y, float to_x, float to_y);                                   // unk = 0, unk2 = -1;
 int GrColl_RaycastAll(Vec3 *coll_pos, int *line_index, int *line_kind, Vec3 *direction, void *cb, void *unk2, float from_x, float from_y, float to_x, float to_y);
+// mpCheckMultiple: whether the line from (from_x, from_y) to (to_x, to_y) hits any of the stage's lines of the
+// kinds in `checks` (LINECHECK_*), and where first; any out pointer can be 0. joint_skip and joint_only are -1 for
+// every line group. Floors count crossed going down, ceilings going up and walls going into them.
+#define LINECHECK_FLOOR 0x1
+#define LINECHECK_CEILING 0x2
+#define LINECHECK_WALLS 0xC
+#define LINECHECK_ALL 0xF
+int GrColl_RaycastMultiple(float from_x, float from_y, float to_x, float to_y, Vec3 *coll_pos, int *line_index, int *line_kind, Vec3 *normal, int checks, int joint_skip, int joint_only);
 int GrColl_CrawlGround(int line_index, Vec3 *pos, int *return_line, Vec3 *return_pos, int *return_flags, Vec3 *return_slope, float x_offset, float y_offset);                                    // returns bool for if position on line series exists
 int GrColl_GetPosDifference(int line_index, Vec3 *pos, Vec3 *return_pos);
 int GrColl_GetLineInfo(int line_index, Vec3 *r4, void *r5, int *flags, Vec3 *return_slope);

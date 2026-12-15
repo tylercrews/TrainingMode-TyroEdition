@@ -542,7 +542,7 @@ static void ChangeBlastZones(GOBJ *menu_gobj, int value) {
 
 static void ChangeCamera(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_CAMERA, value);
-    ZoomCamera_Apply(value);
+    ZoomCamera_Apply(ZOOM_CAMERA_HALF_ZOOM(value));
 }
 
 static void ChangePlayerUpBOverlay(GOBJ *menu_gobj, int value) {
@@ -557,9 +557,10 @@ static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value) {
 
 /* The CPU's guide is orange, so it reads apart from yours where the two
  * overlap: the Change Characters Orange, a dim shade of it the way DimBlue is
- * of Blue, and a pale one for its X and marks. */
+ * of Blue, and a pale one for its X and marks. Its gap fill is the same faint
+ * red as yours. */
 static const UpBColors CPU_UpBColors = {
-    { 0xff, 0x96, 0x32, 0xff }, { 0x94, 0x57, 0x1d, 0xff }, { 0xff, 0xd8, 0xb0, 0xff },
+    { 0xff, 0x96, 0x32, 0xff }, { 0x94, 0x57, 0x1d, 0xff }, { 0xff, 0xd8, 0xb0, 0xff }, GAP_FILL_COLOR,
 };
 
 /* A fighter's up-B guide at both ledges, the way the Slippi Up-B Overlay codes
@@ -573,10 +574,15 @@ static void DrawUpBOverlay(GOBJ *fighter, const UpBColors *colors) {
 }
 
 /* The Player and CPU Up-B Overlays, in world space with the match camera, the
- * CPU's first so yours draws over it. Shown behind the pause menu too. */
+ * CPU's first so yours draws over it. Shown behind the pause menu too. Yours
+ * also shows while the global Up-B Overlay (You) is On, which leaves this
+ * event to draw it (EventDesc's own_upb_overlay). */
 static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
-    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val, cpu = Options_Main[OPT_MAIN_UPB_CPU].val;
-    if (pass != 2 || (!player && !cpu))
+    if (pass != 2)
+        return;
+    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_UPB_OVERLAY_YOU);
+    bool cpu = Options_Main[OPT_MAIN_UPB_CPU].val;
+    if (!player && !cpu)
         return;
     COBJ *cur_cam = COBJ_GetCurrent();
     CObj_SetCurrent(*stc_matchcam_cobj);
@@ -662,9 +668,9 @@ void Event_Init(GOBJ *gobj) {
     GetLedgePositions(ledge_positions);
 
     // Fighters fall far below the stage here, so Zoomed Out also keeps the
-    // bottom blast zone in view. The GObj's cleanup restores the stage's
-    // camera when the match ends.
-    ZoomCamera_Init(Options_Main[OPT_MAIN_CAMERA].val, 1);
+    // bottom blast zone in view, and Half Zoomed Out halfway down to it. The
+    // GObj's cleanup restores the stage's camera when the match ends.
+    ZoomCamera_Init(ZOOM_CAMERA_HALF_ZOOM(Options_Main[OPT_MAIN_CAMERA].val), 1);
     GOBJ *camera_gobj = GObj_Create(0, 0, 0);
     GObj_AddUserData(camera_gobj, 0, ZoomCamera_Restore, &ZoomCamera_Normal);
     // After the stage and fighters, as Up-B Sweetspot draws its guides.

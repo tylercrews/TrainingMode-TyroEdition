@@ -64,7 +64,7 @@ static EventOption Options_HitboxTrails[OPT_HITBOXTRAILS_COUNT] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = "Enable (local)",
-        .desc = {"Enable trails when both global profiles are Off."},
+        .desc = {"Enable trails when every global trail is Off."},
         .OnChange = Eggs_ChangeHitboxTrails,
     },
     {
@@ -78,7 +78,7 @@ static EventOption Options_HitboxTrails[OPT_HITBOXTRAILS_COUNT] = {
     {
         .kind = OPTKIND_INFO,
         .name = "Global: Off",
-        .desc = {"Global Very Fast/Instant override local controls.", "Both On draws the Very Fast union once.", "Change global trails in the L-button OSD menu."},
+        .desc = {"Global trails, opaque or translucent, override local.", "Both On draws the Very Fast union once.", "Change global trails in the L-button OSD menu."},
     },
 };
 
