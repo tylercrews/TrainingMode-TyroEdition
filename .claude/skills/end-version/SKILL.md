@@ -39,7 +39,8 @@ Between versions it keeps the last version's patch, so this is the only time it 
    release build, so the L/R + Z console isn't in it until the next dev build.
 6. **Commit** only `Install/patch.xdelta`, `Install/release-config.bat` and `Install/release-config.sh`, with a
    message like "updating the install patch to v1.4.1t12". Merge it, then remove the worktree and its branch
-   (CLAUDE.md). Don't push or open a pull request: the user merges the T-branch into main.
+   (CLAUDE.md), and push the T-branch as CLAUDE.md's Committing section says. Don't open a pull request or
+   merge into main: the user merges the T-branch into main.
 7. **Report** what compact-changelog merged and dropped, and anything it wasn't sure of. Say that the patch
    check passed, and give the zip's path in case they want to send it to someone directly. Copy the zip to the
    main checkout's root first if it was built in a worktree, since removing the worktree deletes it.

@@ -53,8 +53,9 @@ keeps each session's commits to its own work and avoids conflicts.
 - The EnterWorktree tool can mangle this path on Windows; if it does, work in the worktree with absolute paths.
 - A build there writes its own ISO in the worktree root, and `scripts/copy-to-dolphin.sh` copies it as usual.
 - Merge each commit into the T-branch as soon as it's in, so other sessions branch from it and conflicts stay
-  small: `git merge --no-edit T11-<name>` in the main checkout. Its uncommitted changes belong to other sessions
-  or the user. If git refuses because the merge touches them, never stash, reset or commit them; tell the user.
+  small: `git merge --no-edit T11-<name>` in the main checkout, then push it (see Committing). Its uncommitted
+  changes belong to other sessions or the user. If git refuses because the merge touches them, never stash, reset
+  or commit them; tell the user.
   Resolve a conflict by keeping both sides' work and rerunning the affected tests, and ask if it isn't clear.
 - Once the work is done and merged, remove the worktree and its branch right away:
   `git worktree remove .claude/worktrees/<name>` and `git branch -d T11-<name>`.
@@ -63,9 +64,14 @@ keeps each session's commits to its own work and avoids conflicts.
 
 Commit each change without asking once its tests pass and the ISO builds. A docs-only change needs neither,
 and a Slippi Gecko code change needs no build, so commit it as soon as its tests pass.
-Commit to the worktree's branch and don't push. Stage only the files the change touched, since the working tree
-often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
-like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
+Stage only the files the change touched, since the working tree often holds other in-progress work. Match the
+existing messages: a short lowercase summary of what changed, like "adding a spotdodge choice to grabs-ercise's
+standing cpu setting".
+
+Commit to the worktree's branch, merge it into the T-branch (see Worktrees), then push the T-branch without asking:
+`git push origin T11` from the main checkout, with `-u` the first time if origin doesn't have it yet. Don't push the
+worktree branches, since they're deleted once merged, and don't push main, which the user merges T-branches into.
+If the push is rejected because origin has commits the T-branch doesn't, never force it; tell the user.
 
 ## Ending a version
 
