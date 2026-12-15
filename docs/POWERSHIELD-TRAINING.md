@@ -659,10 +659,12 @@ the CPU's short hop and full hop lines over the main floor and each platform:
 for Falco the highest laser each hop can shoot, and for Samus where a super
 missile fired at the hop's peak flies (32.67 and 44.38 over the floor). They're
 [Hop Peak Lines'](JUMP-LINES.md) hop lines, measured the same way from the CPU's
-live attributes and drawn the same way, the full hop's dashes longer and
-sparser than the short hop's and both darker over the main floor and lighter
-over the top platform, but both in the one color you pick, so they stand apart
-from your own Hop Peak Lines (You). There's no double jump line. They draw
+live attributes, the full hop's dashes longer and sparser than the short hop's
+and both darker over the main floor and lighter over the top platform, but both
+in the one color you pick, so they stand apart from your own Hop Peak Lines
+(You). Unlike those (T12), they still go from blast zone to blast zone, a side
+platform's to the middle (`DrawFloorLines`), since they mark where the CPU's
+shots fly, not where it can drift. There's no double jump line. They draw
 behind the fighters, and while paused, and a change shows on the next frame.
 The row's description names the CPU's shot.
 

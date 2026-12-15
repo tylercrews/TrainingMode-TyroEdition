@@ -77,7 +77,6 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
-- I want to try a "cleaner" hop lines overlay that only shows the height for the drift distance from the platform level. so for example the top platform should only display the highest full hop lines to the left and right above the top platform where it is possible to drift with your jump. Additionally we can make the base of the stage more specific when there are lips and ramps so we can do more custom fitting lines for FoD, Pokemon, and the transformations.
 - dash lines for threat ranges should always be stacked so dashing is on top of wavedash length? but some people want to see wavedash length more not sure how to resolve this.
 - a color overlay that shows you when you successfully do a perfect boost grab
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
@@ -142,6 +141,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
 - **Globals and all events**
     - **Act OoShield** shows the frame you input your attack out of shieldstun and names it (`Nair`, `Usmash`, `Shine`, `Up-B` and so on), since it seemed broken and only timed leaving shield, not the shine or aerial I wanted to see. It counts from the first frame you can act through jumpsquat and the jump, so a jump on 1f puts Fox's aerials and shine at 4f. Cyan is the best frame the move allows: 1f for a powershield's attacks straight out of shield, 2f for up-smash and up-B out of jumpsquat, and jumpsquat + 1 for anything in the air. Grabs, rolls, spotdodges, wavedashes and holding shield for 20 frames show `--`. Its menu rows said **Act OoS Frame**, which was ambiguous.
+    - **Hop Peak Lines** (Hop Peak Lines (You), Target Practice and Grabs-ercise) only show where each hop can peak, for a cleaner overlay: each floor's lines go only as far past its ends as your character drifts out by that hop's peak, so the top platform's full hop lines stop where you can actually drift instead of crossing the screen. They follow the floor's shape too, so Yoshi's Story's ramps, Fountain of Dreams' lips and each of Pokémon Stadium's transformations get their own fitted lines, and they stop at walls and under overhangs. Each line starts and ends on a dash, so you can see exactly where it stops, and side platforms' lines that meet are drawn as one. The highest double jump's dotted line still goes across, and off the legal stages (Grabs-ercise) the lines are as before. [The doc](docs/JUMP-LINES.md#where-the-lines-go) lists every character's drift.
 
 ### T11 (V1.4.1T11) - *2026-11-23 - 2026-12-14*
 

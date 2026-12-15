@@ -55,6 +55,13 @@ float cos(float x) { return 1 - x; }
 
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
+// The game's sqrtf, closely enough: the Hop Peak Lines' dashes measure their lines with it.
+float sqrtf(float value) {
+    if (value <= 0) return 0;
+    float root = value > 1 ? value : 1;
+    for (int i = 0; i < 24; ++i) root = (root + value / root) / 2;
+    return root;
+}
 int sprintf(char *out, const char *format, ...) {
     va_list args;
     va_start(args, format);
@@ -191,6 +198,17 @@ void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int 
     ft.attr.air_jump_v_multiplier = mult / 10000.f;
     ft.attr.gravity = gravity / 10000.f;
     ft.attr.terminal_velocity = terminal / 10000.f;
+}
+/* The attributes a hop's drift uses (HopReach), in ten-thousandths: the jump's
+ * horizontal speed and its cap, and the aerial drift's. */
+void TestTargetsDrift(int h_initial, int h_max, int stick_mult, int base, int max, int friction, int air_max) {
+    ft.attr.jump_h_initial_velocity = h_initial / 10000.f;
+    ft.attr.jump_h_max_velocity = h_max / 10000.f;
+    ft.attr.aerial_drift_stick_mult = stick_mult / 10000.f;
+    ft.attr.aerial_drift_base = base / 10000.f;
+    ft.attr.aerial_drift_max = max / 10000.f;
+    ft.attr.aerial_friction = friction / 10000.f;
+    ft.attr.horizontal_air_mobility_constant = air_max / 10000.f;
 }
 /* `colors` is the saved short hop color plus 1, and the full hop's plus 1
  * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, bits 17-20

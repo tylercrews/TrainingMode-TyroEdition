@@ -8,9 +8,11 @@
  * peak flies. Samus's (T11) are her super missile's the same way
  * (SAMUS_MISSILE_RISE). Everyone else's are the top of
  * the character: the highest its hurtboxes reach in a short hop, a full hop or
- * a double jump, measured from the ISO by scripts/jump_tops.py. See
+ * a double jump, measured from the ISO by scripts/jump_tops.py. Where the hop
+ * lines go, only where each hop can peak, is hop_reach.h (T12). See
  * docs/JUMP-LINES.md. */
 #include "laser_jumps.h"
+#include "hop_reach.h"
 
 /* The top of each character's highest hurtbox, at its highest: a short hop's
  * and a full hop's above the floor they're from, and a double jump's above
@@ -99,7 +101,8 @@ static inline float FullHopApex(FighterData *ft) { return HopApex(ft, ft->attr.j
  * Double Jump Height's line from frame to frame. */
 typedef struct JumpLines {
     int kind;           // -1 until measured.
-    float hops[2];      // A short hop's and a full hop's line, above the floor.
+    float hops[2];      // A short hop's and a full hop's line, above the floor,
+    float reach[2];     // and how far each drifts out by its peak (HopReach).
     float dj_rise;      // Fox, Falco and Samus: a double jump's rise.
     /* The highest each jump in the air can go, its line above the floor: a
      * double jump from a full hop's apex, then Kirby's and Jigglypuff's next
@@ -132,11 +135,14 @@ static inline void JumpLines_Reset(JumpLines *lines) {
  * then jump again from each one's apex, which is its speed's Rise above where
  * it started (the game's own speeds, multi_jump_desc, which their OnLoad
  * points at their special attributes), to the top of the character in the
- * next one (MultiJumpTops). */
+ * next one (MultiJumpTops). Each hop's reach, how far it drifts out by its
+ * peak, is HopReach's from the live attributes, for everyone. */
 static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
     if (lines->kind == ft->kind) return;
     lines->kind = ft->kind;
     lines->hops[0] = lines->hops[1] = lines->dj_rise = 0;
+    lines->reach[0] = HopReach(ft, ft->attr.hop_v_initial_velocity);
+    lines->reach[1] = HopReach(ft, ft->attr.jump_v_initial_velocity);
     lines->highests = 0;
     if (JumpLines_Lasers(ft)) {
         const Blaster *blaster = BlasterOf(ft);
@@ -285,22 +291,34 @@ static inline void JumpLines_DrawDots(const float *ys, int first, int count, int
         PeakDashes(left, right, ys[i], &PeakDots[first + i], (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a,
                    PeakVertex);
 }
-/* Hop Peak Lines: each hop's dashed line over each floor (DrawOverFloors, in
- * laser_lines.h), in its row's color, darker over the main floor and lighter
- * over the top platform; the short hop's dashes short and close together, the
- * full hop's long and far apart (peak_dashes.h). Then, above them all, the
- * highest a double jump goes: from a full hop's apex off the highest floor
- * there is now (the top platform, Stadium's side ones, or the main floor),
- * dotted like Double Jump Height's line, in line color `dj_color` lightened as
- * over the top platform. Kirby and Jigglypuff get one for each of their five
- * jumps in the air, each from the last one's apex, in that jump's dots: the
- * first dense, the rest in groups of 2 to 5. */
+/* Hop Peak Lines: each hop's dashed line over each floor, only where the hop
+ * can peak (hop_reach.h: following the floor, a drift past its ends), in its
+ * row's color, darker over solid ground and lighter over the top platform; the
+ * short hop's dashes short and close together, the full hop's long and far
+ * apart (peak_dashes.h), each line starting and ending on a dash. That's on the
+ * legal stages; any other's collision is too big for hop_reach.h's work (Big
+ * Blue has 650 solid lines) and much of it moves, so there the lines are as
+ * they were: from blast zone to blast zone over PeakFloors' floors (only the
+ * main one, off the legal stages; DrawOverFloors). Then, above
+ * them all, the highest a double jump goes: from a full hop's apex off the
+ * highest floor PeakFloors finds (the top platform, Stadium's side ones, or the
+ * main floor), from blast zone to blast zone, dotted like Double Jump Height's
+ * line, in line color `dj_color` lightened as over the top platform. Kirby and
+ * Jigglypuff get one for each of their five jumps in the air, each from the
+ * last one's apex, in that jump's dots: the first dense, the rest in groups of
+ * 2 to 5. */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors);
-    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns);
+    if (LegalStage()) {
+        HopLines hop_lines;
+        HopLines_Find(&hop_lines, lines->hops, lines->reach, 2);
+        HopLines_Draw(&hop_lines, colors, patterns);
+    } else {
+        DrawOverFloors(floors, count, 2, lines->hops, colors, patterns);
+    }
     if (!count || !lines->highests) return;
     float top = floors[0].y, ys[JUMP_LINES_MULTI];
     for (int f = 1; f < count; ++f)

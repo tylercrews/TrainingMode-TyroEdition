@@ -13,7 +13,7 @@ import subprocess
 import unittest
 import test_settings as fixtures
 from test_lowlaser import load_probe
-from peak_dashes import DOTS, FULL_HOP, HOPS, JUMP_DOTS, SHORT_HOP, dashes, vertices as dash_vertices
+from peak_dashes import DOTS, HOPS, JUMP_DOTS, SHORT_HOP, dashes
 from test_techchase import plco_common, iso_file, dat_roots
 from unicorn import ppc_const as reg
 
@@ -2513,17 +2513,28 @@ SPECIAL = 345  # Any of a character's own states, after the common 341.
 MULTI_JUMP_FIRST = 341  # Kirby's and Jigglypuff's JumpAerialF1, then F2 to F5 (Kirby's F1Met to F5Met after).
 OPTKIND_MENU, OPTKIND_STRING, OPTKIND_TOGGLE = 0, 1, 5
 MATCHGX_4 = 4  # LINES_GX_LINK
-# Battlefield's floors in the probe, as the lines go over them: the main floor from blast zone to blast
-# zone (dark), the left platform to the middle (base), the top one across (light), the right one from the
-# middle (base). The Hop Peak Lines over them are dashed, and the double jump's line dotted
-# (src/peak_dashes.h).
+# Battlefield in the probe (BuildStage), as tests/hop_reach.py takes it: its ground in two halves, a
+# wall under its left ledge (no kind, so not solid), its side platforms and its top one, line 5.
+# The Hop Peak Lines go over each floor a drift past its ends (src/hop_reach.h), dashed; the double
+# jump's line from blast zone to blast zone, dotted (src/peak_dashes.h).
 BLAST = (-224, 224)
-BATTLEFIELD_LINES = [(BLAST[0], BLAST[1]), (BLAST[0], 0), (BLAST[0], BLAST[1]), (0, BLAST[1])]
+BATTLEFIELD_STAGE = [(-68.4, 0, 0, 0, 1, False), (0, 0, 68.4, 0, 1, False), (-68.4, 0, -68.4, -20, 0, False),
+                     (-57.6, 27.2, -20, 27.2, 1, True), (20, 27.2, 57.6, 27.2, 1, True),
+                     (-18.8, 54.4, 18.8, 54.4, 1, True)]
+BATTLEFIELD_TOP = 5
 
 
-def hop_vertices():
+def hop_lines(p):
+    """hop_reach.py's lines for the probe's fighter over Battlefield: [(points, shade, hop)]."""
+    import hop_reach as hr
+    stage = [(*(hr.f32(v) for v in line[:4]), *line[4:]) for line in BATTLEFIELD_STAGE]
+    return hr.find(stage, [hr.f32(p.height(5)), hr.f32(p.height(6))], p.reaches, BATTLEFIELD_TOP)
+
+
+def hop_vertices(p):
     """How many vertices both hops' dashed lines over Battlefield's floors take."""
-    return dash_vertices(BATTLEFIELD_LINES, (SHORT_HOP,)) + dash_vertices(BATTLEFIELD_LINES, (FULL_HOP,))
+    import hop_reach as hr
+    return 2 * len(hr.vertices(hop_lines(p), HOPS))
 
 
 def dot_vertices(blast=BLAST, jumps=1):
@@ -2583,9 +2594,19 @@ class LinesProbe(Probe):
                             self.fifo.append((size, value & 0xFFFFFFFF)), begin=0xCC008000, end=0xCC008003)
 
     def you(self, kind, attr=None):
+        """The fighter, and its attributes from the ISO (attr: its jumps', and the drift's from
+        test_targets.drift), or none at all."""
+        import hop_reach as hr
+        import test_targets as tt
         a = attr or {'jump_v': 0, 'hop_v': 0, 'air_jump_mult': 0, 'gravity': 0, 'terminal': 0}
         self.m.call('TestGrabsYou', kind, *[round(a[k] * 10000) for k in
                                             ('jump_v', 'hop_v', 'air_jump_mult', 'gravity', 'terminal')])
+        moves = tt.drift(kind) if attr else {name: 0 for name in tt.DRIFT}
+        self.m.call('TestGrabsYouDrift', *[round(moves[k] * 10000) for k in tt.DRIFT])
+        # Each hop's reach (HopReach), from the attributes as the probe holds them.
+        held = {name: tt.ten_thousandths(v) for name, v in moves.items()}
+        held.update({tt.FIGHTER_ATTRS[k]: tt.ten_thousandths(a[k]) for k in ('jump_v', 'hop_v', 'gravity', 'terminal')})
+        self.reaches = [hr.reach(held, held[v]) for v in ('hop_v_init', 'jump_v_init')]
         if 'multi' in a:  # Kirby's and Jigglypuff's jumps in the air, where the game points multi_jump_desc.
             self.m.call('TestGrabsYouMultiJumps', *[round(v * 10000) for v in a['multi']])
 
@@ -2815,8 +2836,8 @@ class GrabJumpLineTests(unittest.TestCase):
                 self.assertEqual(jumps, 5 if kind in (KIND_KIRBY, KIND_PUFF) else 1)
                 batches, vertices = p.draw()
                 # One batch, Kirby's and Jigglypuff's five lines too.
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch(jumps)])
-                vertices = vertices[hop_vertices():]
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(jumps)])
+                vertices = vertices[hop_vertices(p):]
                 # Battlefield's top platform, the highest floor: each jump's line, first to last, in
                 # its own dots, the first dense and the rest in groups of 2 to 5.
                 want = [(x, 54.4 + line) for line, pattern in zip(p.highest(), JUMP_DOTS)
@@ -2831,7 +2852,7 @@ class GrabJumpLineTests(unittest.TestCase):
         # (both before -224), -222 and -220.5, then -216 and -214.5, and on to 222 and 223.5.
         p = self.start(KIND_KIRBY, lines=1)
         _, vertices = p.draw()
-        second = [x for x, y, _, _ in vertices[hop_vertices() + dot_vertices():] if abs(y - 54.4 - 86.0) < .01]
+        second = [x for x, y, _, _ in vertices[hop_vertices(p) + dot_vertices():] if abs(y - 54.4 - 86.0) < .01]
         self.assertEqual(second[:8], [-222, -221.5, -220.5, -220, -216, -215.5, -214.5, -214])
         self.assertEqual(second[-4:], [222, 222.5, 223.5, 224])
         self.assertEqual(len(second), 2 * 2 * 75)
@@ -2858,30 +2879,44 @@ class GrabJumpLineTests(unittest.TestCase):
             self.assertEqual(p.lines(17), 0)
 
     def test_the_hop_lines_go_over_each_floor_in_their_colors(self):
+        import hop_reach as hr
         for kind in (KIND_MARTH, KIND_FOX):
             with self.subTest(kind=kind):
                 p = self.start(kind, lines=1, colors=(2, 13))
-                hops = [p.height(5), p.height(6)]
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
-                vertices = vertices[:hop_vertices()]
-                floors = [(BLAST[0], BLAST[1], 0, self.tt.DARK), (BLAST[0], 0, 27.2, self.tt.BASE),
-                          (BLAST[0], BLAST[1], 54.4, self.tt.LIGHT), (0, BLAST[1], 27.2, self.tt.BASE)]
-                want = []
-                for left, right, y, shade in floors:
-                    for hop, color, pattern in zip(hops, (2, 13), HOPS):
-                        rgba = self.tt.line_color(color, shade)
-                        for s, e in dashes(left, right, pattern):
-                            want += [(s, y + hop, rgba), (e, y + hop, rgba)]
-                self.assertEqual(len(vertices), len(want))
-                for (x, y, z, rgba), (wx, wy, wrgba) in zip(vertices, want):
-                    self.assertAlmostEqual(x, wx, delta=.002)
-                    self.assertAlmostEqual(y, wy, delta=.002)
-                    self.assertEqual((z, rgba), (0, wrgba))
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
+                vertices = vertices[:hop_vertices(p)]
+                want = hr.vertices(hop_lines(p), HOPS)
+                self.assertEqual(len(vertices), 2 * len(want))
+                for (a, b), (wa, wb, shade, hop) in zip(zip(vertices[::2], vertices[1::2]), want):
+                    rgba = self.tt.line_color((2, 13)[hop], shade)
+                    for (x, y, z, got), (wx, wy) in ((a, wa), (b, wb)):
+                        self.assertAlmostEqual(x, wx, delta=.002)
+                        self.assertAlmostEqual(y, wy, delta=.002)
+                        self.assertEqual((z, got), (0, rgba))
+        # By hand: Marth's short hop drifts 17.235 out by its peak and his full hop 27.15, so each
+        # floor's lines go that far past its ends: the main floor's (dark) past its ledges at
+        # 68.4, the side platforms' (as picked) past theirs, 27.2 up from 20 to 57.6 out, the top
+        # one's (light) past its ends 18.8 out, 54.4 up. The side platforms' full hop lines meet
+        # in the middle, so they're one.
+        p = self.start(KIND_MARTH, lines=1)
+        self.assertEqual([round(r, 3) for r in p.reaches], [17.235, 27.15])
+        sh, fh = p.height(5), p.height(6)
+        dark, base, light = self.tt.DARK, self.tt.BASE, self.tt.LIGHT
+        wanted = [(-85.635, 85.635, sh, dark, 0), (-95.55, 95.55, fh, dark, 1),
+                  (-74.835, -2.765, 27.2 + sh, base, 0), (-84.75, 84.75, 27.2 + fh, base, 1),
+                  (2.765, 74.835, 27.2 + sh, base, 0),
+                  (-36.035, 36.035, 54.4 + sh, light, 0), (-45.95, 45.95, 54.4 + fh, light, 1)]
+        got = hop_lines(p)
+        self.assertEqual([(len(points), shade, hop) for points, shade, hop in got], [(2, s, h) for *_, s, h in wanted])
+        for (points, _, _), (left, right, y, _, _) in zip(got, wanted):
+            self.assertAlmostEqual(points[0][0], left, delta=.005)
+            self.assertAlmostEqual(points[1][0], right, delta=.005)
+            self.assertAlmostEqual(points[0][1], y, delta=.002)
         # A color out of range draws the default, Sky Blue or Gray.
         p = self.start(lines=1, colors=(15, 99))
         _, vertices = p.draw()
-        first_fh = 2 * len(dashes(*BLAST, SHORT_HOP))  # The main floor's full hop line comes after its short hop's dashes.
+        first_fh = 2 * len(hr.dashes(hop_lines(p)[0][0], SHORT_HOP))  # The main floor's full hop line is next.
         self.assertEqual((vertices[0][3], vertices[first_fh][3]),
                          (self.tt.line_color(self.tt.SKY_BLUE, self.tt.DARK), self.tt.line_color(self.tt.GRAY, self.tt.DARK)))
 
@@ -2889,9 +2924,9 @@ class GrabJumpLineTests(unittest.TestCase):
         p = self.start()
         self.assertEqual(p.draw(), ([], []))
         p.lines_menu(0, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
         p.lines_menu(3, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch(),
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch(),
                                        (self.tt.GX_LINES, dot_vertices(), 12, 1)])  # Hops, then this.
         p.lines_menu(0, 0)
         self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, dot_vertices(), 12, 1)])
@@ -2907,7 +2942,7 @@ class GrabJumpLineTests(unittest.TestCase):
         so they show as the row's do, and the row stays Off."""
         p = self.start()
         p.m.call('TestGrabsHopLinesYou', 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(p), 12, 1), top_batch()])
         self.assertEqual(p.lines_row(0), 0)
         p.m.call('TestGrabsHopLinesYou', 0)
         self.assertEqual(p.draw(), ([], []))

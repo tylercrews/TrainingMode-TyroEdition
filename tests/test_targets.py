@@ -9,13 +9,13 @@ import sys
 import unittest
 import test_settings as fixtures
 from test_lowlaser import LEGAL, load_probe
-from peak_dashes import (DOTS, FULL_HOP, HOPS, SHORT_HOP, dash_dots, dashed, dashes, low_vertices,
-                         vertices as dash_vertices)
+from peak_dashes import DOTS, HOPS, dash_dots, dashes, low_vertices
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import laser_heights  # noqa: E402
+import hop_reach as hr  # noqa: E402
 
 FOX, FALCO = 1, 22  # FTKIND_FOX, FTKIND_FALCO
 NAMES = {FOX: 'Fox', FALCO: 'Falco'}
@@ -102,6 +102,26 @@ def dol_float(address):
 def fighters():
     with open(ROOT / 'melee.iso', 'rb') as iso:
         return {kind: laser_heights.Fighter(iso, NAMES[kind]) for kind in NAMES}
+
+
+# The attributes a hop's drift uses (HopReach), threat_ranges.py's names, as
+# TestTargetsDrift takes them; and laser_heights' names for the ones TestTargetsFighter
+# takes, as threat_ranges.py calls them.
+DRIFT = ('jump_h_init', 'jump_h_max', 'drift_mul', 'drift_base', 'drift_max', 'air_friction', 'air_max_h')
+FIGHTER_ATTRS = {'jump_v': 'jump_v_init', 'hop_v': 'hop_v_init', 'gravity': 'gravity', 'terminal': 'terminal',
+                 'fastfall': 'fast_fall'}
+
+
+def drift(kind):
+    """The drift attributes (DRIFT) from the ISO."""
+    import test_threat_lines
+    row = test_threat_lines.iso_data()[0][kind]
+    return {name: row['attrs'][name] for name in DRIFT}
+
+
+def ten_thousandths(value):
+    """A value as the probe holds it: sent in ten-thousandths, divided in single precision."""
+    return hr.f32(round(value * 10000) / 10000)
 
 
 def short_hop(attr, press=0, frames=64):
@@ -270,8 +290,14 @@ class TargetsMachine:
         self.m.call('TestTargetsFighter', kind, *[round(attr[k] * 10000) for k in
                                                   ('jump_v', 'hop_v', 'air_jump_mult', 'gravity', 'terminal',
                                                    'fastfall')])
+        moves = drift(kind)
+        self.m.call('TestTargetsDrift', *[round(moves[k] * 10000) for k in DRIFT])
+        # Each hop's reach (HopReach), from the attributes as the probe holds them.
+        a = {name: ten_thousandths(v) for name, v in moves.items()}
+        a.update({FIGHTER_ATTRS[k]: ten_thousandths(attr[k]) for k in FIGHTER_ATTRS})
+        self.reaches = [hr.reach(a, a[v]) for v in ('hop_v_init', 'jump_v_init')]
         self.m.call('TestTargetsSeed', seed)
-        self.lines = []
+        self.lines, self.all = [], []
 
     def init(self, free_practice=0, shdl=0, best=0, counter=0, lines=0, full_hop=0, double_jump=0, colors=None,
              pointers=1, full_hop_saved=None, low_line=0, size=TINY, combo_size=SMALL):
@@ -312,14 +338,31 @@ class TargetsMachine:
         return batches, vertices
 
     def stage(self, stage_id, floors, normal=None):
+        """The stage's floor lines. self.lines: the ones on, (left x, y, right x, y, platform);
+        self.all: every line by its index as the probe holds it, as hop_reach.py takes them
+        (None for one that's off)."""
         self.m.call('TestTargetsStage', stage_id)
-        self.lines = []
+        self.stage_id, self.lines, self.all = stage_id, [], []
         for index, ax, ay, bx, by, flags in floors:
             on = normal is None or index in normal
             self.m.call('TestTargetsAddLine', *[round(v * 1000) for v in (ax, ay, bx, by)], flags, on)
+            held = [hr.f32(round(v * 1000) / 1000) for v in (ax, ay, bx, by)]
+            self.all.append((*held, hr.FLOOR, bool(flags & 0x100)) if on else None)
             if on:
                 a, b = sorted(((ax, ay), (bx, by)))
                 self.lines.append((a[0], a[1], b[0], b[1], bool(flags & 0x100)))
+
+    def move(self, i, ay, by):
+        """Move line i's ends to heights ay and by, as a moving platform does."""
+        self.m.call('TestTargetsMoveLine', i, round(ay * 1000), round(by * 1000))
+        x0, _, x1, _, kinds, platform = self.all[i]
+        self.all[i] = (x0, hr.f32(round(ay * 1000) / 1000), x1, hr.f32(round(by * 1000) / 1000), kinds, platform)
+
+    def hop_lines(self, heights):
+        """hop_reach.py's lines for heights over this stage (the top platform found on the legal
+        stages only, Yoshi's Story's line 0 left out): [(points, shade, hop)]."""
+        top = hr.top_platform(self.all) if self.stage_id in LEGAL_IDS else -1
+        return hr.find(self.all, [hr.f32(h) for h in heights], self.reaches, top, 0 if self.stage_id == 8 else -1)
 
     def flat(self, platforms=()):
         """A flat floor from -80 to 80, and one-way platforms (left, right, y)."""
@@ -758,16 +801,23 @@ BLAST = (-224, 224)  # The probe's blast zones.
 TOP_BATCH = (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)
 
 
-def peak_vertices(floors):
-    """How many vertices the Hop Peak Lines' dashes over floors (left, right, ...) take: two
-    lines a floor, the short hop's and the full hop's."""
-    return dash_vertices(floors, (SHORT_HOP,)) + dash_vertices(floors, (FULL_HOP,))
+def peak_lasers(fighter):
+    """A short hop's and a full hop's highest laser above the floor, from the ISO."""
+    a, c = fighter.attr, fighter.constants()
+    return [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')]
+
+
+def hop_vertices(m, fighter):
+    """How many vertices the Hop Peak Lines' dashes take over m's stage, for fighter's peak
+    lasers (hop_reach.py's mirror)."""
+    return 2 * len(hr.vertices(m.hop_lines(peak_lasers(fighter)), HOPS))
 
 
 def peak_floors(lines):
-    """(left x, right x, y, shade) of each floor's lines, in drawing order: the main floor
-    at the middle (dark), then FindPlatform's left, top (light) and right platforms, a side
-    one only on its side of x = 0, and none closer than 1 to the main floor."""
+    """(left x, right x, y, shade) of PeakFloors' floors, which the highest double jump's line
+    and the Lowest Laser Lines go over: the main floor at the middle (dark), then
+    FindPlatform's left, top (light) and right platforms, a side one only on its side of
+    x = 0, and none closer than 1 to the main floor."""
     main = max(ay + (by - ay) * -ax / (bx - ax) for ax, ay, bx, by, platform in lines
                if not platform and ax <= 0 <= bx)
     platforms = [l for l in lines if l[4] and l[2] - l[0] >= 10]
@@ -787,8 +837,10 @@ def peak_floors(lines):
 
 
 class TargetPeakLineTests(unittest.TestCase):
-    """Hop Peak Lines: a short hop's and a full hop's peak laser over each floor. Lowest Laser
-    Lines: the lowest laser over each floor, the same way."""
+    """Hop Peak Lines: a short hop's and a full hop's peak laser over each floor, only where the
+    hop can peak (src/hop_reach.h, which tests/test_hop_reach.py checks on its own: here they're
+    checked against its mirror). Lowest Laser Lines: the lowest laser over each floor, from
+    blast zone to blast zone."""
     @classmethod
     def setUpClass(cls):
         build()
@@ -808,9 +860,7 @@ class TargetPeakLineTests(unittest.TestCase):
         return m
 
     def peaks(self, kind):
-        """A short hop's and a full hop's highest laser above the floor, from the ISO."""
-        a, c = self.fighters[kind].attr, self.fighters[kind].constants()
-        return [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')]
+        return peak_lasers(self.fighters[kind])
 
     def lines(self, vertices):
         """Each GX_LINES pair as (left x, right x, y, color)."""
@@ -819,11 +869,18 @@ class TargetPeakLineTests(unittest.TestCase):
         return [(a[0], b[0], a[1], a[3]) for a, b in zip(vertices[::2], vertices[1::2])]
 
     def drawn(self, m):
-        """A draw that starts with the Hop Peak Lines: their hop lines and then the highest
-        double jump's line, each as lines (left x, right x, y, color)."""
+        """A draw that starts with the Hop Peak Lines: their hop lines' vertices (x, y, z,
+        color), then the highest double jump's line as lines (left x, right x, y, color)."""
         batches, vertices = m.draw()
         hops, top = batches[0][1], batches[1][1]
-        return self.lines(vertices[:hops]), self.lines(vertices[hops:hops + top])
+        return vertices[:hops], self.lines(vertices[hops:hops + top])
+
+    def hops(self, m, kind=FOX):
+        """The mirror's Hop Peak Lines for the stage: each hop's peak laser over each floor."""
+        return m.hop_lines(self.peaks(kind))
+
+    def hop_vertices(self, m, kind=FOX):
+        return hop_vertices(m, self.fighters[kind])
 
     def highest(self, kind):
         """The highest double jump's laser above the floor, from the ISO: a full hop's apex (its
@@ -844,17 +901,16 @@ class TargetPeakLineTests(unittest.TestCase):
             self.assertAlmostEqual(gy, y, delta=.002)
             self.assertEqual(gc, color)
 
-    def assertLines(self, got, floors, kind, colors=(SKY_BLUE, GRAY)):
-        """got is each hop's dashed line over each floor (src/peak_dashes.h)."""
-        sh, fh = self.peaks(kind)
-        wanted = dashed([(left, right, y + h, line_color(color, shade))
-                         for left, right, y, shade in floors for h, color in zip((sh, fh), colors)])
-        self.assertEqual(len(got), len(wanted))
-        for g, w in zip(got, wanted):
-            self.assertAlmostEqual(g[0], w[0], delta=.001)
-            self.assertAlmostEqual(g[1], w[1], delta=.001)
-            self.assertAlmostEqual(g[2], w[2], delta=.002)
-            self.assertEqual(g[3], w[3])
+    def assertHops(self, got, m, kind=FOX, colors=(SKY_BLUE, GRAY)):
+        """got is the Hop Peak Lines' vertices (x, y, z, color): the mirror's dashes, each
+        line's in its hop's color shaded for its floor."""
+        wanted = hr.vertices(self.hops(m, kind), HOPS)
+        self.assertEqual(len(got), 2 * len(wanted))
+        for (a, b), (wa, wb, shade, hop) in zip(zip(got[::2], got[1::2]), wanted):
+            for g, w in ((a, wa), (b, wb)):
+                self.assertAlmostEqual(g[0], w[0], delta=.002)
+                self.assertAlmostEqual(g[1], w[1], delta=.002)
+            self.assertEqual((a[3], b[3]), (line_color(colors[hop], shade),) * 2)
 
     def test_heights_are_a_short_hops_and_a_full_hops_peak_laser(self):
         # By hand: a hop's first frame skips gravity, so Fox's short hop peaks at 2.1 + 8.55 and
@@ -875,7 +931,7 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertAlmostEqual(m.m.call('TestTargetsPeak', 0), m.m.call('TestTargetsShots', 2, 1), delta=2)
         self.assertAlmostEqual(m.m.call('TestTargetsPeak', 1), m.m.call('TestTargetsFullHop', FH_HIGH_LOW, 2), delta=2)
 
-    def test_every_legal_stage_gets_lines_over_its_floor_and_platforms(self):
+    def test_every_legal_stage_gets_lines_where_each_hop_can_peak(self):
         counts = {'GrNLa.dat': 1, 'GrPs.dat': 3}  # FD has no platforms; Stadium no top one.
         for kind in (FOX, FALCO):
             for filename, stage_id, normal in STAGES:
@@ -885,41 +941,76 @@ class TargetPeakLineTests(unittest.TestCase):
                     floors = peak_floors(m.lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
                     # No depth test, on link 4's pass 0: over the stage, behind the fighters.
-                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])
+                    self.assertEqual(batches, [(GX_LINES, self.hop_vertices(m, kind), 12, 1), TOP_BATCH])
                     self.assertTrue(all(v[2] == 0 for v in vertices))
                     hops, top = self.drawn(m)
-                    self.assertLines(hops, floors, kind)
+                    self.assertHops(hops, m, kind)
                     self.assertTop(top, max(f[2] for f in floors) + self.highest(kind))
 
-    def test_side_platforms_stop_at_the_middle_so_dream_lands_read_apart(self):
-        m = self.start(FOX, 'GrOp.dat', 28)
+    def test_fox_s_lines_on_battlefield_by_hand(self):
+        # Fox's short hop peaks with a laser 20.197 up and drifts 8.16 out by then, his full hop
+        # 40.827 up and 13.14 out (test_hop_reach.py works them out). Each floor's lines go
+        # that far past its ends: the main floor's to its ledges at 68.4, the side platforms'
+        # 27.2 up from 20 to 57.6 out, the top one's 54.4 up and 18.8 out each way. In the
+        # order of the stage's lines, each line starting and ending on a dash.
+        m = self.start(FOX)
+        self.assertEqual([round(r, 2) for r in m.reaches], [8.16, 13.14])
+        sh, fh = 20.197, 40.827
+        wanted = [(-76.56, 76.56, sh, DARK), (-81.54, 81.54, fh, DARK),
+                  (-65.76, -11.84, 27.2 + sh, BASE), (-70.74, -6.86, 27.2 + fh, BASE),
+                  (-26.96, 26.96, 54.4 + sh, LIGHT), (-31.94, 31.94, 54.4 + fh, LIGHT),
+                  (11.84, 65.76, 27.2 + sh, BASE), (6.86, 70.74, 27.2 + fh, BASE)]
+        found = self.hops(m)
+        self.assertEqual(len(found), len(wanted))
         got = self.drawn(m)[0]
-        sh, fh = self.peaks(FOX)
-        floors = [(-224, 224, 0.0088, DARK), (-224, 0, 30.1421, BASE), (-224, 224, 51.4253, LIGHT),
-                  (0, 224, 30.2425, BASE)]
-        self.assertLines(got, floors, FOX)
-        # The right platform's lines sit 0.1 over the left's, on their own half.
-        side = [g for g in got if g[3] == line_color(SKY_BLUE, BASE)]
-        left, right = [g[2] for g in side if g[1] <= 0], [g[2] for g in side if g[0] >= 0]
-        self.assertEqual((len(set(left)), len(set(right))), (1, 1))
-        self.assertAlmostEqual(right[0] - left[0], 30.2425 - 30.1421, delta=.001)
+        for (points, shade, hop), (left, right, y, wanted_shade) in zip(found, wanted):
+            self.assertEqual((len(points), shade), (2, wanted_shade))
+            self.assertAlmostEqual(points[0][0], left, delta=.005)
+            self.assertAlmostEqual(points[1][0], right, delta=.005)
+            self.assertAlmostEqual(points[0][1], y, delta=.002)
+            dashes_ = hr.dashes(points, HOPS[hop])
+            first, last = got[0], got[2 * len(dashes_) - 1]
+            got = got[2 * len(dashes_):]
+            self.assertAlmostEqual(first[0], left, delta=.005)
+            self.assertAlmostEqual(last[0], right, delta=.005)
+        self.assertEqual(got, [])
+
+    def test_dream_lands_side_platforms_lines_read_apart(self):
+        # Its right platform is 0.1 over its left one. Fox's lines over each go a drift past it,
+        # so they stop short of the middle, each 0.1 apart in height like the platforms.
+        m = self.start(FOX, 'GrOp.dat', 28)
+        self.assertHops(self.drawn(m)[0], m)
+        side = [(points, hop) for points, shade, hop in self.hops(m) if shade == BASE]
+        self.assertEqual(len(side), 4)
+        left = [(p, hop) for p, hop in side if p[-1][0] < 0]
+        right = [(p, hop) for p, hop in side if p[0][0] > 0]
+        self.assertEqual((len(left), len(right)), (2, 2))
+        for (lp, lh), (rp, rh) in zip(left, right):
+            self.assertEqual(lh, rh)
+            self.assertAlmostEqual(rp[0][1] - lp[0][1], 30.2425 - 30.1421, delta=.001)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
         m = self.start(FOX, 'GrIz.dat', GRKINDEXT_IZUMI)
-        main = 0.0028  # Its floor at the middle.
+        sh, fh = self.peaks(FOX)
         for left, right in ((12.375, 27.375), (27.375, 12.375), (19.875, 16.125), (1.5, 22.125)):
             with self.subTest(left=left, right=right):
-                m.m.call('TestTargetsMoveLine', 0, round(left * 1000), round(left * 1000))
-                m.m.call('TestTargetsMoveLine', 1, round(right * 1000), round(right * 1000))
-                self.assertLines(self.drawn(m)[0],
-                                 [(-224, 224, main, DARK), (-224, 0, left, BASE), (-224, 224, 42.75, LIGHT),
-                                  (0, 224, right, BASE)], FOX)
+                m.move(0, left, left)
+                m.move(1, right, right)
+                self.assertHops(self.drawn(m)[0], m)
+                # The left platform (from -49.5 to -21) gets its lines a drift past each end,
+                # at its height.
+                over = [p for p, shade, _ in self.hops(m) if shade == BASE and p[0][0] < 0]
+                self.assertEqual(len(over), 2)
+                for points, h, reach in zip(over, (sh, fh), m.reaches):
+                    self.assertAlmostEqual(points[0][0], -49.5 - reach, delta=.002)
+                    self.assertAlmostEqual(points[-1][0], -21 + reach, delta=.002)
+                    self.assertAlmostEqual(points[0][1], left + h, delta=.002)
         # Hidden, the game leaves the left one 0.375 up, inside the stage: its lines go.
-        m.m.call('TestTargetsMoveLine', 0, 375, 375)
+        m.move(0, .375, .375)
         batches, vertices = m.draw()
-        floors = [(-224, 224, main, DARK), (-224, 224, 42.75, LIGHT), (0, 224, 22.125, BASE)]
-        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])
-        self.assertLines(self.drawn(m)[0], floors, FOX)
+        self.assertEqual(batches, [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH])
+        self.assertHops(self.drawn(m)[0], m)
+        self.assertEqual(len([s for _, s, _ in self.hops(m) if s == BASE]), 2)  # The right one's.
 
     def test_each_hop_has_a_color_darker_over_the_floor_and_lighter_over_the_top(self):
         # By hand: Sky Blue 78C8FF and Gray A0A0A0 at 230/255 over the side platforms, 3/5 of each
@@ -931,9 +1022,8 @@ class TargetPeakLineTests(unittest.TestCase):
         m = self.start()
         batches, vertices = m.draw()
         vertices = vertices[:batches[0][1]]
-        floors = peak_floors(m.lines)
-        self.assertEqual([f[3] for f in floors], [DARK, BASE, LIGHT, BASE])
-        self.assertLines(self.lines(vertices), floors, FOX)
+        self.assertHops(vertices, m, FOX)
+        # Battlefield's main floor, then its left, top and right platforms.
         self.assertEqual([color for color, _ in groupby(v[3] for v in vertices[::2])],
                          [line_color(c, s) for s in (DARK, BASE, LIGHT, BASE) for c in (SKY_BLUE, GRAY)])
 
@@ -946,24 +1036,22 @@ class TargetPeakLineTests(unittest.TestCase):
             texts = [bytes(m.m.cpu.mem_read(m.m.call('TestTargetsColorText', row, v), 16)).split(b'\0', 1)[0].decode()
                      for v in range(15)]
             self.assertEqual(texts, LINE_NAMES)
-        floors = peak_floors(m.lines)
         for sh, fh in ((1, 7), (0, 14), (TEAL, 3)):  # Red and Orange, White and Lavender, Teal and Blue.
             with self.subTest(sh=LINE_NAMES[sh], fh=LINE_NAMES[fh]):
                 m.choose(OPT_SH_COLOR, sh); m.choose(OPT_FH_COLOR, fh)
                 self.assertEqual((m.info(52), m.info(53), m.info(4), m.info(29)), (sh, fh, 0, 0))  # Saved, no restart.
-                self.assertLines(self.drawn(m)[0], floors, FOX, (sh, fh))
+                self.assertHops(self.drawn(m)[0], m, FOX, (sh, fh))
         # Saved colors load into the rows, their values and the menu's copies alike, and draw.
         m = self.start(colors=(2, 6))
         self.assertEqual((m.info(50), m.info(51), m.info(54), m.info(55)), (2, 6, 2, 6))
-        self.assertLines(self.drawn(m)[0], floors, FOX, (2, 6))
+        self.assertHops(self.drawn(m)[0], m, FOX, (2, 6))
 
-    def test_the_lines_reach_the_blast_zones(self):
+    def test_only_the_highest_double_jump_s_line_reaches_the_blast_zones(self):
         m = self.start(FOX)
+        hops = self.drawn(m)[0]
         m.m.call('TestTargetsBlast', -230500, 198250)
         got, top = self.drawn(m)
-        lines = [(-230.5, 198.25)] * 2 + [(-230.5, 0)] * 2 + [(-230.5, 198.25)] * 2 + [(0, 198.25)] * 2
-        self.assertEqual([(round(l, 3), round(r, 3)) for l, r, _, _ in got],
-                         [d for i, (l, r) in enumerate(lines) for d in dashes(l, r, HOPS[i % 2])])
+        self.assertEqual(got, hops)  # The hop lines stop a drift past each floor.
         self.assertTop(top, 54.4 + self.highest(FOX), (-230.5, 198.25))
 
     def test_the_row_saves_and_the_lines_show_at_once(self):
@@ -972,7 +1060,7 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertEqual(m.draw(), ([], []))
         m.choose(OPT_LINES, 1)
         self.assertEqual((m.info(37), m.info(4), m.info(29)), (1, 0, 0))  # Saved; no retry or restart.
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH])
         m.choose(OPT_LINES, 0)
         self.assertEqual((m.info(37), m.draw()), (0, ([], [])))
         # A saved On loads into the row, its value and the menu's copy alike.
@@ -991,14 +1079,14 @@ class TargetPeakLineTests(unittest.TestCase):
         m.you(control=0); m.think()
         for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(m.draw(pass_), ([], []))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 1), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH])
 
     def test_hop_peak_lines_you_shows_them_with_the_row_off(self):
         """The global Hop Peak Lines (You) leaves Target Practice to draw them
         (own_hop_lines), so they show as the row's do, and the row stays Off."""
         m = self.start(lines=0)
         m.m.call('TestTargetsHopLinesYou', 1)
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH])
         self.assertEqual((m.info(36), m.info(37)), (0, 0))
         m.m.call('TestTargetsHopLinesYou', 0)
         self.assertEqual(m.draw(), ([], []))
@@ -1008,7 +1096,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.you(); m.think()
         self.assertEqual(len(m.targets()), 1)
         batches, _ = m.draw()
-        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual(batches[:2], [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH])
         self.assertGreater(len(batches), 2)  # The target, drawn after.
 
     def test_the_highest_double_jump_tops_them_from_the_highest_floor(self):
@@ -1132,7 +1220,7 @@ class TargetPeakLineTests(unittest.TestCase):
     def test_lowest_laser_lines_and_hop_peak_lines_are_their_own_rows(self):
         m = self.start(lines=1, low_line=0)
         m.choose(OPT_LOW_LINE, 5)  # Yellow.
-        peaks, lows = peak_vertices(peak_floors(m.lines)), low_vertices(peak_floors(m.lines))
+        peaks, lows = self.hop_vertices(m), low_vertices(peak_floors(m.lines))
         self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), TOP_BATCH, (GX_LINES, lows, 12, 1)])  # Peak lines, then these.
         m.choose(OPT_LINES, 0)
         floors = peak_floors(m.lines)
@@ -1143,7 +1231,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.choose(OPT_SH_COLOR, 0); m.choose(OPT_FH_COLOR, 1)
         self.assertLowLines(self.lines(m.draw()[1]), floors, FOX, 4)
         m.choose(OPT_LINES, 1)
-        self.assertLines(self.lines(m.draw()[1][:peaks]), floors, FOX, (0, 1))
+        self.assertHops(m.draw()[1][:peaks], m, FOX, (0, 1))
 
     def test_lowest_laser_lines_wait_for_the_fighters_first_frame_and_draw_on_one_pass(self):
         m = TargetsMachine(FOX, self.fighters[FOX].attr)
@@ -1163,7 +1251,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.air()  # In the air with the double jump left.
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
+        self.assertEqual(batches[:4], [(GX_LINES, self.hop_vertices(m), 12, 1), TOP_BATCH,
                                        (GX_LINES, low_vertices(peak_floors(m.lines)), 12, 1),
                                        (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
         self.assertGreater(len(batches), 4)  # Then the target.
@@ -1375,7 +1463,7 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m = self.start(lines=1)
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
+        self.assertEqual(batches[:3], [(GX_LINES, hop_vertices(m, self.fighters[FOX]), 12, 1), TOP_BATCH,
                                        (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])  # Lines, then this line,
         self.assertGreater(len(batches), 3)  # then the target.
 
