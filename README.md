@@ -13,6 +13,8 @@ So if you would like to access Aitch's original repo and discord you can go here
 
 To build the ISO yourself on Windows, macOS or Linux, see [BUILD.md](BUILD.md).
 
+The Slippi Gecko codes aren't part of the ISO and don't need building. Get them from the [slippi-gecko-codes](slippi-gecko-codes) folder, here on GitHub or in your downloaded copy of the repo. Each code's folder has a README with what it does and how to add it in the Slippi Launcher.
+
 ## Development
 Please read [DEVELOPMENT.md](DEVELOPMENT.md).
 
