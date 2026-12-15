@@ -1,6 +1,6 @@
 ---
 name: compact-changelog
-description: Compacts the README changelog section of the version in progress (TM_VERSION in version.h), and only that section. It merges redundant bullets, cuts repeated and stale detail, keeps and adds the reasons for each change, and rewrites it in the user's voice, using their own prompts from past Claude Code sessions. Use it whenever the user asks to compact, tighten, clean up, dedupe, shorten or make readable the README changelog, feature list, release notes or "the T<N> section", or is wrapping up a version before merging it to main, even if they don't say "compact".
+description: Compacts the README changelog section of the version in progress (TM_VERSION in version.h), and only that section. It merges redundant bullets, cuts repeated and stale detail, keeps and adds the reasons for each change, and rewrites it in the user's voice, using their own prompts from past Claude Code sessions. Use it whenever the user asks to compact, tighten, clean up, dedupe, shorten or make readable the README changelog, feature list, release notes or "the T<N> section", even if they don't say "compact". The end-version skill runs it when a version wraps up before merging to main.
 ---
 
 # Compact the current version's changelog

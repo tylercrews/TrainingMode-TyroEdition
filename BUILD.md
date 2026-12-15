@@ -1,14 +1,16 @@
 # Build
 
+Just want to play? You don't need to build anything: use the patcher in the `Install` folder (see [Install](README.md#install) in the README).
+
 You need your own vanilla NTSC 1.02 Super Smash Bros. Melee ISO. Copy it into the repo folder as `melee.iso` (ISOs are gitignored). The build leaves it alone and writes the patched game next to it as `TM-Tyro-<version>.iso`, like `TM-Tyro-V1.4.1T11.iso`. Open that in Dolphin like any other game. Run every command from the repo folder.
 
 ## Windows
 
 1. Install [devkitPro](https://github.com/devkitPro/installer/releases/latest) with the GameCube package, in its default folder (`C:\devkitPro`).
 2. Double-click `windows_setup.bat`. It opens devkitPro's MSYS2 terminal in the repo folder, with the compiler on its path.
-3. In that terminal, run `./build.sh melee.iso`.
+3. In that terminal, type `./build.sh melee.iso` and press Enter.
 
-Build from that terminal, not Git Bash. To `build.sh`, Git Bash looks like Linux, so it picks the Linux tools and stops with `gc_fst: cannot execute binary file`. The Windows tools, xdelta included, come with the repo.
+Don't double-click `build.sh`. It isn't a Windows program, so Windows opens it in a text editor (like Notepad++) instead of running it. Run it from the terminal `windows_setup.bat` opens, and not from Git Bash either: to `build.sh`, Git Bash looks like Linux, so it picks the Linux tools and stops with `gc_fst: cannot execute binary file`. The Windows tools, xdelta included, come with the repo.
 
 ## macOS
 
@@ -29,7 +31,7 @@ WSL works the same way. If the tools in `bin/` don't run on your system (usually
 ## Build options
 
 - `./build.sh melee.iso`: a development build, with the L/R + Z debug console.
-- `./build.sh melee.iso release`: an optimized build without the console. It also packages `TM-Tyro-<version>.zip`, with patchers so other people can patch their own ISO without building anything (on macOS and Linux it needs `zip`).
+- `./build.sh melee.iso release`: an optimized build without the console, from a fresh copy of `melee.iso`. It also packages `TM-Tyro-<version>.zip`, with patchers so other people can patch their own ISO without building anything (on macOS and Linux it needs `zip`).
 - `./build.sh melee.iso build/edgeguard.dat`: rebuild just one event's module (any `.dat` in `build/`), which is much faster while you're working on that event.
 - `./build.sh --version`: print the version and the output file's name.
 

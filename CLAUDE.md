@@ -67,6 +67,12 @@ Commit to the worktree's branch and don't push. Stage only the files the change 
 often holds other in-progress work. Match the existing messages: a short lowercase summary of what changed,
 like "adding a spotdodge choice to grabs-ercise's standing cpu setting".
 
+## Ending a version
+
+At the end of each version, before its T-branch merges to main, run a release build and commit the new patch in
+`Install/`, so a download of the repo can patch a vanilla ISO without building (the README's Install section). The
+`end-version` skill does this and compacts the changelog. Release builds made for tests don't touch `Install/`.
+
 ## Tests
 
 - In Git Bash, `hmex` and the PowerPC tests need

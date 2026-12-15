@@ -37,9 +37,11 @@ The build script takes an optional additional mode argument called the mode - `b
 This allows building an optimized release, or fine-grained recompilation.
 Examples:
 - `build.sh iso`: debug build from scratch. **You probably want to use this**.
-- `build.sh iso release`: release build from scratch.
+- `build.sh iso release`: release build from scratch, starting from a fresh copy of the ISO.
 - `build.sh iso build/codes.gct`: only rebuild asm.
 - `build.sh iso build/edgeguard.dat`: only rebuild edgeguard event. You can use any dat file here.
+
+`Install/` holds the patchers and the patch from the last finished version's release build, so a download of the repo can patch a vanilla ISO without building. A release build doesn't change it, since tests need release builds too. `scripts/update-install-patch.sh iso`, run right after a release build, checks that the build's patch turns the ISO into the one just built, then copies it and its `release-config` files into `Install/`. That happens once per version, at its end (the `end-version` skill).
 
 ## Tyro Version and Save Identity
 

@@ -3,8 +3,8 @@
 set -eo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 XDELTA_PATCH_PATH="$SCRIPT_DIR/patch.xdelta"
-if [[ ! -f "$SCRIPT_DIR/release-config.sh" ]]; then
-    echo "ERROR: Missing release-config.sh. Download the complete Tyro release archive."
+if [[ ! -f "$SCRIPT_DIR/release-config.sh" || ! -f "$XDELTA_PATCH_PATH" ]]; then
+    echo "ERROR: Missing patch.xdelta or release-config.sh. Run this from the Install folder of a whole TM-Tyro download, with its files kept together."
     exit 1
 fi
 source "$SCRIPT_DIR/release-config.sh"

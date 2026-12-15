@@ -9,6 +9,18 @@ So if you would like to access Aitch's original repo and discord you can go here
 * To download the regular Community Edition ISO, click [here](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition/releases/latest).
 * Join the Community Edition [discord](https://discord.gg/2Khb8CVP7A) to discuss changes, new features, or ask for assistance.
 
+## Install
+
+You don't need to build anything to play. You need your own vanilla NTSC 1.02 Super Smash Bros. Melee ISO.
+
+1. Download this repo (on GitHub, **Code → Download ZIP**) and unzip it.
+2. Open its `Install` folder.
+    - **Windows:** drag your ISO onto `DRAG VANILLA MELEE HERE.bat`.
+    - **macOS and Linux:** install xdelta (`brew install xdelta`, or `sudo apt install xdelta3`), then run `bash Install/build_linux_and_mac.sh path/to/melee.iso`.
+3. That makes `TM-Tyro-<version>.iso` in the `Install` folder. Open it in Dolphin.
+
+The patch in `Install` is updated at the end of each version, so the newest changes in the changelog may not be in it yet. To get those, build the ISO yourself.
+
 ## Build
 
 To build the ISO yourself on Windows, macOS or Linux, see [BUILD.md](BUILD.md).
@@ -223,6 +235,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - The save record is now version 29 (92 bytes), and older saves update on their own. T11's settings fill the record's last spare bits and 11 of the freed slots: eight for the event name colors (4 bits per event, enough for 64, so events added later already have room), one for Grabs-ercise's CPU Percent range and others, and two as words of global flags. That leaves 1 bit in the first global word, 22 in the second and 11 free slots (44 bytes) ([the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots)). Grabs-ercise's CPU Mashing takes none, since it's Grab Punish's setting and shares its code ([src/grab_mash.h](src/grab_mash.h)).
     - Every [Slippi Gecko code](slippi-gecko-codes)'s name now has a version after it, like **Fox Up-B Overlay All-in-One v1**, so you can tell whether a code you pasted is the latest one, or compare it with an older copy. A code's version goes up only when that code changes, and they all start at v1. The build scripts bump it ([scripts/gecko_versions.py](scripts/gecko_versions.py)), and [a test](tests/test_gecko_versions.py) catches a code that changed without it.
     - After every successful build, Claude copies the ISO to your Dolphin games folder with [scripts/copy-to-dolphin.sh](scripts/copy-to-dolphin.sh), so each change is ready to test without copying it by hand, worktree builds included. The folder's path goes in `dolphin_games_folder` (gitignored) in the repo root. If that file is missing, Claude asks for the path, and `none` turns the copy off so it stops asking. A read-only copy in the folder is still replaced, and a game running in Dolphin keeps the old ISO until you stop it.
+    - An [Install](Install) folder with the patcher and the latest version's patch, so you can download the repo and drag your vanilla ISO onto `DRAG VANILLA MELEE HERE.bat` without building anything ([how](#install)). The patcher used to only work from a release zip, and since there wasn't one to download, dropping an ISO on the copy in the source just failed with "Missing release-config.bat". The patch is updated at the end of each version, along with compacting the changelog, by the [end-version](.claude/skills/end-version/SKILL.md) skill.
 
 Whew this one was a doozy. Worked with Claude Opus 5.5 on Extra High thought. I wanted to play with worktrees more in this branch, and it pushed me to make more concurrent changes, especially when they kept turning out successful. I grew the features faster than I could validate they were working correctly and created a tremendous amount of work for myself checking everything at the end. Incredibly successful at rapid iteration, but for sure needed to be fine tuned with passovers. I think the amount of features I was able to produce in this section was amazing though. Probably will be sure to keep updates more narrow from now on though. Other notes - I think having a ton of worktrees open at the same time caused more merge conflicts to work through or something, and seemed to consume tokens way faster. Got much better mileage only working one to three features at a time.
 

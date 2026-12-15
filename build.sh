@@ -156,7 +156,8 @@ fi
 ${gc_fst} read "${iso}" Start.dol build/ISOStart.dol
 ${xdelta} -dfs build/ISOStart.dol "Build TM Start.dol/${patch}" build/Start.dol
 
-# copy iso over
+# copy iso over. A release starts from a fresh copy, so its patch holds only this build.
+if [ "${release}" = true ]; then rm -f "${tyro_output_iso}"; fi
 if [ ! -f "${tyro_output_iso}" ]; then cp "${iso}" "${tyro_output_iso}"; fi
 
 # add TM files to iso
@@ -203,7 +204,7 @@ echo "built ${tyro_output_iso} (${tyro_game_id})"
 if [ "${2}" = "release" ]; then
     tyro_release_dir="build/releases/${tyro_release_name}"
     mkdir -p "${tyro_release_dir}"
-    cp "TM-CE/DRAG VANILLA MELEE HERE.bat" TM-CE/build_linux_and_mac.sh TM-CE/xdelta3.exe "${tyro_release_dir}/"
+    cp "Install/DRAG VANILLA MELEE HERE.bat" Install/build_linux_and_mac.sh Install/xdelta3.exe "${tyro_release_dir}/"
     cp "build/${tyro_game_id}.map" "${tyro_release_dir}/"
     tyro_write_release_config "${tyro_release_dir}"
     ${xdelta} -fs "${iso}" -e "${tyro_output_iso}" "${tyro_release_dir}/patch.xdelta"
