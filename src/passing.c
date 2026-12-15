@@ -254,10 +254,12 @@ static int Ceil(float x) {
 
 // The stage --------------------------------------------------------------
 
-/* The live floor lines, gathered once a frame: Fountain's platforms move. */
-static struct floors { int count; Vec2 a[FLOOR_MAX], b[FLOOR_MAX]; u8 platform[FLOOR_MAX]; } floors;
+/* The live floor lines, gathered once a frame: Fountain's platforms move. And
+ * the main stage's ledges, its outermost ends, as GroundEdges finds them. */
+static struct floors { int count; Vec2 a[FLOOR_MAX], b[FLOOR_MAX]; u8 platform[FLOOR_MAX]; Vec2 ledge[2]; } floors;
 static void GatherFloors(void) {
     floors.count = 0;
+    bool found = false;
     for (int i = 0; i < LineCount() && floors.count < FLOOR_MAX; ++i) {
         Vec2 a, b;
         int platform;
@@ -266,7 +268,12 @@ static void GatherFloors(void) {
         floors.b[floors.count] = b;
         floors.platform[floors.count] = platform;
         floors.count++;
+        if (platform) continue;
+        if (!found || a.X < floors.ledge[0].X) floors.ledge[0] = a;
+        if (!found || b.X > floors.ledge[1].X) floors.ledge[1] = b;
+        found = true;
     }
+    if (!found) floors.ledge[0] = floors.ledge[1] = (Vec2){0, -1e9f};
 }
 /* Whether a fall from y_from to y_to at x lands on a floor: the main stage's,
  * or a platform's, which can only be landed on from above. */
@@ -532,9 +539,47 @@ static bool AerialKnown(void) { return measured.first > 0; }
 typedef struct Path {
     int frames;               // Predicted frames, up to its landing.
     bool lands;
+    bool catches;             // It catches a ledge after the last: the volley's over.
     Vec2 body[PATH_FRAMES + 1];
     float feet_x[PATH_FRAMES + 1];
 } Path;
+
+/* How many frames until the enemy could catch a ledge. Hit, it can't until
+ * its hitstun and its damage animation are both over: ftCo_DamageFly_Anim
+ * then goes to DamageFall, and ftCo_Damage_Anim to Fall, whose collision
+ * looks for a ledge, while DamageFly's and Damage's don't. This frame's
+ * animation has run, so the soonest is next frame's. */
+static int GrabsFrom(FighterData *ft, int frozen) {
+    if (Floating(ft)) return PATH_FRAMES + 1;
+    if (ft->state_id < ASID_DAMAGEHI1 || ft->state_id > ASID_DAMAGEFLYROLL) return frozen;
+    float left = ft->flags.hitstun ? ((FtDamage *)&ft->state_var)->hitstun : 0;
+    Figatree *anim = ft->figatree_curr;
+    if (anim && ft->state.rate > 0) {
+        float rest = (anim->frame_num - ft->state.frame) / ft->state.rate;
+        if (rest > left) left = rest;
+    }
+    return frozen + Ceil(left) + 1;
+}
+/* Whether a fall from (x0, y0) to (x, y) catches the main stage's ledge, as
+ * mpColl_800443C4 and its mirror look for one: facing it, the grab box
+ * (cliffgrab_y_offset, plus or minus half cliffgrab_height, above the feet,
+ * reaching cliffgrab_width past the front of the ECB, over the frame's move)
+ * takes in the ledge, with the ECB's bottom still outside it and under it.
+ * Only on a frame it moves down; holding down would refuse it, and the enemy
+ * holds nothing. */
+static bool CatchesLedge(FighterData *ft, float x0, float y0, float x, float y) {
+    if (y >= y0) return false;
+    CollData *c = &ft->coll_data;
+    int right = ft->facing_direction < 0; // Facing left, it catches the right one.
+    Vec2 ledge = floors.ledge[right];
+    float half = c->cliffgrab_height * .5f;
+    if (ledge.Y < y + c->cliffgrab_y_offset - half || ledge.Y > y0 + c->cliffgrab_y_offset + half) return false;
+    if (y + c->ecbCurr_bot.Y >= ledge.Y) return false;
+    float lo = x < x0 ? x : x0, hi = x > x0 ? x : x0;
+    if (right)
+        return x + c->ecbCurr_bot.X > ledge.X && ledge.X >= lo + c->ecbCurr_left.X - c->cliffgrab_width && ledge.X <= hi;
+    return x + c->ecbCurr_bot.X < ledge.X && ledge.X <= hi + c->ecbCurr_right.X + c->cliffgrab_width && ledge.X >= lo;
+}
 
 static void PredictEnemy(FighterData *ft, Path *path) {
     Vec2 offset = BodyOffset(ft);
@@ -549,7 +594,8 @@ static void PredictEnemy(FighterData *ft, Path *path) {
         frozen = Ceil(ft->dmg.hitlag_frames);
         if (frozen < 1) frozen = 1;
     }
-    path->lands = false;
+    int grabs = GrabsFrom(ft, frozen);
+    path->lands = path->catches = false;
     path->body[0] = (Vec2){x + offset.X, y + offset.Y};
     path->feet_x[0] = x;
     int t = 1;
@@ -565,6 +611,11 @@ static void PredictEnemy(FighterData *ft, Path *path) {
             float nx = x + vx + kx, ny = y + vy + ky;
             if (Lands(nx, y + bottom, ny + bottom)) {
                 path->lands = true;
+                break;
+            }
+            // On the ledge it's intangible, and the volley ends.
+            if (t >= grabs && CatchesLedge(ft, x, y, nx, ny)) {
+                path->catches = true;
                 break;
             }
             x = nx;
