@@ -2,10 +2,11 @@
     # Roy Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While Roy
     # is in the match on a legal stage, draws a sky blue line in short
     # dashes at the top of Roy at a short hop's peak, and a gray one in
-    # long dashes at a full hop's, over the main floor and each
-    # platform, then a light red dotted one at the top of Roy at the
-    # highest double jump's peak, from a full hop's apex off the highest
-    # floor, as far past its ends as Roy can drift by then. Written by
+    # long dashes at a full hop's, over the main floor and each platform
+    # as far past its ends as Roy drifts by the hop's peak, then a light
+    # red dotted one at the top of Roy at the highest double jump's
+    # peak, from a full hop's apex off the highest floor, as far past
+    # its ends as Roy can drift by then. Written by
     # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
     # hop-peak-lines.inc.
 
@@ -16,6 +17,8 @@
     .float 26.941976                # short hop: the top of the character at its peak
     .float 47.268138                # full hop
     .float 65.647390                # highest double jump: from the full hop's apex
+    .float 13.545001                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 21.750002                # the full hop's
     .float 40.700005                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

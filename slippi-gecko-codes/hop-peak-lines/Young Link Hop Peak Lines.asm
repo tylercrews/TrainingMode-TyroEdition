@@ -3,11 +3,12 @@
     # While Young Link is in the match on a legal stage, draws a sky
     # blue line in short dashes at the top of Young Link at a short
     # hop's peak, and a gray one in long dashes at a full hop's, over
-    # the main floor and each platform, then a light red dotted one at
-    # the top of Young Link at the highest double jump's peak, from a
-    # full hop's apex off the highest floor, as far past its ends as
-    # Young Link can drift by then. Written by scripts/hop_peak_lines.py
-    # from the ISO; the drawing is shared in hop-peak-lines.inc.
+    # the main floor and each platform as far past its ends as Young
+    # Link drifts by the hop's peak, then a light red dotted one at the
+    # top of Young Link at the highest double jump's peak, from a full
+    # hop's apex off the highest floor, as far past its ends as Young
+    # Link can drift by then. Written by scripts/hop_peak_lines.py from
+    # the ISO; the drawing is shared in hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 20
     .set HIGHESTS, 1
@@ -16,6 +17,8 @@
     .float 26.092625                # short hop: the top of the character at its peak
     .float 48.232298                # full hop
     .float 68.902786                # highest double jump: from the full hop's apex
+    .float 14.000000                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 24.000000                # the full hop's
     .float 44.000000                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

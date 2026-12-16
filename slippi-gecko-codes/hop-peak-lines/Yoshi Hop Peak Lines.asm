@@ -3,9 +3,10 @@
     # Yoshi is in the match on a legal stage, draws a sky blue line in
     # short dashes at the top of Yoshi at a short hop's peak, and a gray
     # one in long dashes at a full hop's, over the main floor and each
-    # platform, then a light red dotted one at the top of Yoshi at the
-    # highest double jump's peak, from a full hop's apex off the highest
-    # floor, as far past its ends as Yoshi can drift by then. Written by
+    # platform as far past its ends as Yoshi drifts by the hop's peak,
+    # then a light red dotted one at the top of Yoshi at the highest
+    # double jump's peak, from a full hop's apex off the highest floor,
+    # as far past its ends as Yoshi can drift by then. Written by
     # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
     # hop-peak-lines.inc.
 
@@ -16,6 +17,8 @@
     .float 34.472794                # short hop: the top of the character at its peak
     .float 49.982558                # full hop
     .float 108.114108               # highest double jump: from the full hop's apex
+    .float 23.100002                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 31.500008                # the full hop's
     .float 95.100006                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

@@ -3,11 +3,12 @@
     # Samus is in the match on a legal stage, draws a sky blue line in
     # short dashes where the highest super missile of Samus's short hop
     # flies, from its apex, and a gray one in long dashes for a full
-    # hop, over the main floor and each platform, then a light red
-    # dotted one where the highest double jump's super missile flies,
-    # from a full hop's apex off the highest floor, as far past its ends
-    # as Samus can drift by then. Written by scripts/hop_peak_lines.py
-    # from the ISO; the drawing is shared in hop-peak-lines.inc.
+    # hop, over the main floor and each platform as far past its ends as
+    # Samus drifts by the hop's peak, then a light red dotted one where
+    # the highest double jump's super missile flies, from a full hop's
+    # apex off the highest floor, as far past its ends as Samus can
+    # drift by then. Written by scripts/hop_peak_lines.py from the ISO;
+    # the drawing is shared in hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 13
     .set HIGHESTS, 1
@@ -16,6 +17,8 @@
     .float 32.668604                # short hop: a super missile from its 22.7500 apex, 9.9186 over TopN
     .float 44.382600                # full hop: from its 34.4640 apex
     .float 70.506596                # highest double jump: from the full hop's apex, rises 26.1240
+    .float 23.799997                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 29.139994                # the full hop's
     .float 54.059994                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

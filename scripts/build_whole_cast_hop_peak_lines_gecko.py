@@ -23,8 +23,8 @@ def build():
     build_code(SOURCE, BUILD, HOOK, [
         "$Whole Cast Hop Peak Lines (Slippi NTSC 1.02)",
         "*Sky blue, short dashes: the top of your character at a short hop's peak. Gray, long dashes: a full hop's.",
-        "*Fox and Falco: the highest laser each hop shoots, Samus the highest super missile. Over the floor and each "
-        "platform.",
+        "*Fox and Falco: the highest laser each hop shoots, Samus the highest super missile. Over each floor, as far "
+        "past it as you can drift.",
         "*Darker over the main floor, lighter over the top platform. Fighters draw over them.",
         "*Light red dots on top: your highest double jump, from a full hop off the highest floor, as far out as you "
         "can drift.",

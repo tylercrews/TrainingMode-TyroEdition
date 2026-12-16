@@ -3,11 +3,12 @@
     # Pikachu is in the match on a legal stage, draws a sky blue line in
     # short dashes at the top of Pikachu at a short hop's peak, and a
     # gray one in long dashes at a full hop's, over the main floor and
-    # each platform, then a light red dotted one at the top of Pikachu
-    # at the highest double jump's peak, from a full hop's apex off the
-    # highest floor, as far past its ends as Pikachu can drift by then.
-    # Written by scripts/hop_peak_lines.py from the ISO; the drawing is
-    # shared in hop-peak-lines.inc.
+    # each platform as far past its ends as Pikachu drifts by the hop's
+    # peak, then a light red dotted one at the top of Pikachu at the
+    # highest double jump's peak, from a full hop's apex off the highest
+    # floor, as far past its ends as Pikachu can drift by then. Written
+    # by scripts/hop_peak_lines.py from the ISO; the drawing is shared
+    # in hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 12
     .set HIGHESTS, 1
@@ -16,6 +17,8 @@
     .float 26.664497                # short hop: the top of the character at its peak
     .float 44.067290                # full hop
     .float 73.405641                # highest double jump: from the full hop's apex
+    .float 13.550002                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 20.350004                # the full hop's
     .float 39.900002                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

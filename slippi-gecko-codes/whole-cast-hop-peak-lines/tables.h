@@ -9,8 +9,10 @@
  * double jump, or Fox's and Falco's laser, or Samus's missile. Then
  * Kirby's and Jigglypuff's for each of their five jumps in the air, each from the
  * last one's apex, the first the same as their highest double jump. Then how far
- * each of those lines goes past the highest floor's ends (T12): a full hop's drift
- * and then each jump's in the air by its peak (scripts/jump_reach.py, the events'
+ * each of those lines goes past its floor's ends (T12): the short hop's and the full
+ * hop's past each floor's, their drift by their peak (the events' JumpLines.reach),
+ * and the highest ones past the highest floor's, a full hop's drift and then each
+ * jump's in the air by its peak (scripts/jump_reach.py, the events'
  * JumpLines.highest_reach). Then each legal stage: its external ID, its platform lines
  * (NO_LINE: none), the main floor's height at x = 0 and its ends (its solid floor
  * lines', in the base layout). */
@@ -52,34 +54,34 @@ static const float multi_heights[2][MULTI_JUMPS] = {
     {62.526153f, 85.997550f, 103.319037f, 117.230265f, 127.097839f}, /* Kirby */
     {56.032991f, 74.343481f, 89.858506f, 102.975794f, 113.927094f}, /* Jigglypuff */
 };
-static const float hop_reaches[HOP_KINDS] = {
-    42.856003f,   /* Mario */
-    29.000000f,   /* Fox */
-    49.770004f,   /* Captain Falcon */
-    52.000000f,   /* Donkey Kong */
-    34.716003f,   /* Kirby */
-    36.950001f,   /* Bowser */
-    42.000000f,   /* Link */
-    39.599998f,   /* Sheik */
-    72.148605f,   /* Ness */
-    85.360008f,   /* Peach */
-    37.841000f,   /* Popo */
-    37.841000f,   /* Nana */
-    39.900002f,   /* Pikachu */
-    54.059994f,   /* Samus */
-    95.100006f,   /* Yoshi */
-    57.592007f,   /* Jigglypuff */
-    84.600006f,   /* Mewtwo */
-    47.470005f,   /* Luigi */
-    49.699997f,   /* Marth */
-    49.568008f,   /* Zelda */
-    44.000000f,   /* Young Link */
-    44.463997f,   /* Dr. Mario */
-    39.070000f,   /* Falco */
-    39.900002f,   /* Pichu */
-    48.950001f,   /* Mr. Game & Watch */
-    31.160000f,   /* Ganondorf */
-    40.700005f,   /* Roy */
+static const float hop_reaches[HOP_KINDS][3] = {
+    {13.583999f, 22.184002f, 42.856003f},     /* Mario */
+    {8.160000f, 13.139999f, 29.000000f},      /* Fox */
+    {16.469999f, 26.550007f, 49.770004f},     /* Captain Falcon */
+    {16.000000f, 28.000000f, 52.000000f},     /* Donkey Kong */
+    {15.239998f, 19.920002f, 34.716003f},     /* Kirby */
+    {12.220001f, 19.700001f, 36.950001f},     /* Bowser */
+    {14.000000f, 23.000000f, 42.000000f},     /* Link */
+    {14.400002f, 19.199999f, 39.599998f},     /* Sheik */
+    {15.930002f, 26.160006f, 72.148605f},     /* Ness */
+    {20.650003f, 29.450006f, 85.360008f},     /* Peach */
+    {9.640999f, 18.740999f, 37.841000f},      /* Popo */
+    {9.640999f, 18.740999f, 37.841000f},      /* Nana */
+    {13.550002f, 20.350004f, 39.900002f},     /* Pikachu */
+    {23.799997f, 29.139994f, 54.059994f},     /* Samus */
+    {23.100002f, 31.500008f, 95.100006f},     /* Yoshi */
+    {21.840004f, 32.640007f, 57.592007f},     /* Jigglypuff */
+    {20.550001f, 33.750008f, 84.600006f},     /* Mewtwo */
+    {14.560002f, 24.080006f, 47.470005f},     /* Luigi */
+    {17.235003f, 27.150000f, 49.699997f},     /* Marth */
+    {20.120001f, 26.770006f, 49.568008f},     /* Zelda */
+    {14.000000f, 24.000000f, 44.000000f},     /* Young Link */
+    {13.863998f, 22.863995f, 44.463997f},     /* Dr. Mario */
+    {9.770000f, 20.559999f, 39.070000f},      /* Falco */
+    {13.550002f, 20.350004f, 39.900002f},     /* Pichu */
+    {15.000000f, 25.000000f, 48.950001f},     /* Mr. Game & Watch */
+    {12.899999f, 16.019999f, 31.160000f},     /* Ganondorf */
+    {13.545001f, 21.750002f, 40.700005f},     /* Roy */
 };
 static const float multi_reaches[2][MULTI_JUMPS] = {
     {34.716003f, 49.512001f, 62.436001f, 74.112000f, 83.916000f}, /* Kirby */

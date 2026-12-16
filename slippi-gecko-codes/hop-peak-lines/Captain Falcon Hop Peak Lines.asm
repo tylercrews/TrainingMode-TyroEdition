@@ -3,7 +3,8 @@
     # Slippi. While Captain Falcon is in the match on a legal stage,
     # draws a sky blue line in short dashes at the top of Captain Falcon
     # at a short hop's peak, and a gray one in long dashes at a full
-    # hop's, over the main floor and each platform, then a light red
+    # hop's, over the main floor and each platform as far past its ends
+    # as Captain Falcon drifts by the hop's peak, then a light red
     # dotted one at the top of Captain Falcon at the highest double
     # jump's peak, from a full hop's apex off the highest floor, as far
     # past its ends as Captain Falcon can drift by then. Written by
@@ -17,6 +18,8 @@
     .float 33.982312                # short hop: the top of the character at its peak
     .float 55.235334                # full hop
     .float 80.928294                # highest double jump: from the full hop's apex
+    .float 16.469999                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 26.550007                # the full hop's
     .float 49.770004                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 

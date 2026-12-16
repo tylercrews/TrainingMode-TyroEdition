@@ -26,9 +26,9 @@ then laser_heights.rise), a double jump's rise from there, which sets its own
 speed (laser_heights.rise), and the aerial laser over TopN. The codes draw it
 over the highest floor, as src/jump_lines.h's Hop Peak Lines do.
 
-And how far each highest line goes past the highest floor's ends (T12): a full hop's
-drift and then each jump's in the air (scripts/jump_reach.py's highest), the Whole Cast
-code's too.
+And how far each line goes past its floor's ends (T12): each hop's past every floor's, its
+drift by its peak, and each highest line's past the highest floor's, a full hop's drift and
+then each jump's in the air (scripts/jump_reach.py's highest), the Whole Cast code's too.
 
 For each legal stage: the main floor's height at the middle (x = 0) and its ends (its
 solid floor lines' leftmost and rightmost x), and its platform lines: one-way floor lines
@@ -132,15 +132,16 @@ def numbers(iso):
     'full' hop's line and its jumps in the air's ('highests'), above the floor: the Whole
     Cast Hop Peak Lines code's, which are peaks' for Fox and Falco (whose keep peaks' other
     numbers, for the .asm's notes) and samus_missile.missile's for Samus (whose keeps its
-    others the same way), and how far each of those jumps' lines goes past the highest floor's
-    ends ('reaches')."""
+    others the same way), how far the hops' lines go past each floor's ends ('hop_reaches':
+    the short hop's and the full hop's drift by its peak), and how far each of those jumps'
+    lines goes past the highest floor's ends ('reaches')."""
     import whole_cast_hop_peak_lines as whole  # It reads peaks and stage_numbers from here.
     heights, lasers, stage_table, multis, missiles, (reach, multi_reach) = whole.numbers(iso)
     result = {}
     for name, kind, *_ in CODES:
         short, full, highest = heights[kind]
         n = dict(lasers.get(kind, missiles.get(kind, {})), short=short, full=full, highests=[highest],
-                 reaches=[reach[kind]])
+                 hop_reaches=reach[kind][:2], reaches=[reach[kind][2]])
         if kind in MULTI:
             n['highests'] = multis[whole.MULTI.index(kind)]
             n['reaches'] = multi_reach[whole.MULTI.index(kind)]
@@ -167,14 +168,14 @@ def notes(name, kind):
     if kind in LASERS:
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} is in the match on a "
                 f"legal stage, draws a sky blue line in short dashes where the highest laser of {w}'s short hop "
-                f"flies, and a gray one in long dashes for a full hop, over the main floor and each platform, then "
-                f"a light red dotted one where the highest double jump's laser flies, from a full hop's apex off "
+                f"flies, and a gray one in long dashes for a full hop, over the main floor and each platform as far "
+                f"past its ends as {w} drifts by the hop's peak, then a light red dotted one where the highest double jump's laser flies, from a full hop's apex off "
                 f"the highest floor, as far past its ends as {w} can drift by then.")
     elif kind in MISSILES:
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} is in the match on a "
                 f"legal stage, draws a sky blue line in short dashes where the highest super missile of {w}'s "
                 f"short hop flies, from its apex, and a gray one in long dashes for a full hop, over the main floor "
-                f"and each platform, then a light red dotted one where the highest double jump's super missile "
+                f"and each platform as far past its ends as {w} drifts by the hop's peak, then a light red dotted one where the highest double jump's super missile "
                 f"flies, from a full hop's apex off the highest floor, as far past its ends as {w} can drift by "
                 f"then.")
     else:
@@ -182,7 +183,8 @@ def notes(name, kind):
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} "
                 f"{'are' if w.startswith('the ') else 'is'} in the match on a legal stage, draws a sky blue line "
                 f"in short dashes at the top of {top} at a short hop's peak, and a gray one in long dashes at a "
-                f"full hop's, over the main floor and each platform, then ")
+                f"full hop's, over the main floor and each platform as far past its ends as {top} drifts by the "
+                f"hop's peak, then ")
         if kind in MULTI:
             text += (f"five light red dotted ones at the top of {top} at the peak of each jump in the air, the first "
                      f"from a full hop's apex off the highest floor and each next from the last one's, sparser each "
@@ -232,6 +234,11 @@ def asm(code, n, stage_table):
             lines.append(f'    .float {highests[0]:.6f}'.ljust(36) + '# jump 1 in the air: from the full hop\'s apex')
             lines += [f'    .float {h:.6f}'.ljust(36) + f'# jump {i + 2}: from jump {i + 1}\'s apex'
                       for i, h in enumerate(highests[1:])]
+    lines += [
+        f'    .float {n["hop_reaches"][0]:.6f}'.ljust(36) + '# how far the short hop\'s lines go past each floor\'s '
+        'ends: its drift by its peak',
+        f'    .float {n["hop_reaches"][1]:.6f}'.ljust(36) + '# the full hop\'s',
+    ]
     if len(reaches) == 1:
         lines.append(f'    .float {reaches[0]:.6f}'.ljust(36) + '# how far it goes past the highest floor\'s ends: a '
                      'full hop\'s drift, then the double jump\'s')
@@ -281,6 +288,8 @@ def main():
         else:
             print(f'{name}: short hop {n["short"]:.4f} (sky blue), full hop {n["full"]:.4f} (gray), jumps in the air '
                   + ', '.join(f'{h:.4f}' for h in n['highests']) + ' (light red)')
+        print(f'  past each floor\'s ends: short hop {n["hop_reaches"][0]:.4f}, full hop {n["hop_reaches"][1]:.4f}; '
+              'past the highest floor\'s: ' + ', '.join(f'{d:.4f}' for d in n['reaches']))
         if '--write' in sys.argv:
             asm_path(name).write_text(asm(code, n, stage_table), newline='\n')
             print(f'  wrote {asm_path(name).name}')

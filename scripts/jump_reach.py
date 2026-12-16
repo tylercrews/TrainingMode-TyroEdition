@@ -30,7 +30,8 @@ fighter is at it, is the jump's: the same physics.
 The Hop Peak Lines' highest double jumps go from a full hop's apex off the highest floor,
 so they reach past its ends by a full hop's drift (src/hop_reach.h's HopReach, hop below)
 and then each jump's (JumpLines.highest_reach). The Gecko codes, which can't work that out
-live, store highest's sums (scripts/whole_cast_hop_peak_lines.py and hop_peak_lines.py).
+live, store highest's sums (scripts/whole_cast_hop_peak_lines.py and hop_peak_lines.py),
+and each short hop's and full hop's own drift, how far their lines go past each floor's ends.
 
 Usage: python -I scripts/jump_reach.py [path/to/melee.iso]   (from the repository root)
 """
@@ -148,16 +149,21 @@ def hop(a, velocity):
     return out
 
 
-def highest(iso):
+def highest(iso, hops=None):
     """How far each highest double jump's line reaches past the highest floor's ends
     (JumpLines.highest_reach): a full hop's drift (hop), then each jump in the air's, as
     src/jump_lines.h's tables round them, added up in single precision as JumpLines_Measure
-    does. ([each kind's double jump's, Mario to Roy], {Kirby and Jigglypuff: [their five]})."""
+    does. ([each kind's double jump's, Mario to Roy], {Kirby and Jigglypuff: [their five]}).
+    Each kind's (short hop's, full hop's) drift by its peak, JumpLines.reach, goes into hops if
+    given, Nana's Popo's."""
     attrs = {}
     reach, multis = measure(iso, attrs)
     out, multi_out = [0.0] * len(jt.CAST), {}
     for kind, a in attrs.items():
-        total, lines = r(hop(a, a['jump_v_init'])), []
+        full = r(hop(a, a['jump_v_init']))
+        if hops is not None:
+            hops[kind] = (r(hop(a, a['hop_v_init'])), full)
+        total, lines = full, []
         for d in multis.get(kind, [reach[kind]]):
             total = r(total + r(round(d, 4)))
             lines.append(total)

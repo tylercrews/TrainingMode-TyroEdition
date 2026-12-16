@@ -32,7 +32,8 @@ HIGHEST = ('Light red dots on top: the highest double jump, from a full hop off 
            'can drift.')
 MULTI = ('Light red dots on top: each jump in the air from a full hop off the highest floor, each from the '
          "last one's peak, sparser and wider each time, as far out as you can drift.")
-NOTE = 'Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.'
+NOTE = ('Each hop line goes as far past its floor as you can drift. Legal stages, while this character is in the '
+        'match. Visual only.')
 
 
 def description(kind):

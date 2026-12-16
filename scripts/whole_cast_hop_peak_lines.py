@@ -19,9 +19,11 @@ Jigglypuff get one for each of their five jumps in the air, each from the last o
 apex (its speed's laser_heights.rise above where it started) to the top of the
 character in the next (MultiJumpTops).
 
-And how far each highest line reaches past the highest floor's ends (T12): a full hop's
-drift and then each jump's in the air (scripts/jump_reach.py's highest, the events'
-JumpLines.highest_reach), so Kirby's and Jigglypuff's go wider with each jump, a V.
+And how far each line reaches past its floor's ends (T12): each hop's past every floor's, its
+drift by its peak (scripts/jump_reach.py's hop, the events' JumpLines.reach), and each highest
+line's past the highest floor's, a full hop's drift and then each jump's in the air
+(jump_reach.highest, the events' JumpLines.highest_reach), so Kirby's and Jigglypuff's go
+wider with each jump, a V.
 
 And each legal stage's platform lines, main floor height and main floor ends, the Fox and
 Falco codes' (hop_peak_lines.stage_numbers).
@@ -65,8 +67,9 @@ def multi_lines(attr, tops):
 def numbers(iso):
     """([(short hop, full hop, highest double jump) for each kind, Mario to Roy], {kind: peaks}
     for Fox and Falco, hop_peak_lines.stage_numbers, [Kirby's, Jigglypuff's] five highest jumps
-    in the air, {kind: samus_missile.missile} for Samus, and ([each kind's highest double jump's
-    reach], [Kirby's, Jigglypuff's] five) past the highest floor's ends)."""
+    in the air, {kind: samus_missile.missile} for Samus, and how far those lines go past their
+    floors' ends: ([(short hop, full hop, highest double jump) for each kind], [Kirby's,
+    Jigglypuff's] five highest jumps in the air)."""
     attrs = {}
     tops, multi = jump_tops.measure(iso, attrs)
     heights = [(*tops[kind][:2], apex(attrs[kind]) + tops[kind][2]) for kind in range(len(jump_tops.CAST))]
@@ -78,8 +81,9 @@ def numbers(iso):
     for kind, n in missiles.items():
         heights[kind] = (n['short'], n['full'], n['highest'])
     multis = [multi_lines(attrs[kind], multi[kind]) for kind in MULTI]
-    reach, multi_reach = jump_reach.highest(iso)
-    reaches = (reach, [multi_reach[kind] for kind in MULTI])
+    hops = {}
+    reach, multi_reach = jump_reach.highest(iso, hops)
+    reaches = ([(*hops[kind], reach[kind]) for kind in range(len(heights))], [multi_reach[kind] for kind in MULTI])
     return heights, lasers, hop_peak_lines.stage_numbers(iso), multis, missiles, reaches
 
 
@@ -99,8 +103,10 @@ def header(heights, lasers, stages, multis, missiles, reaches):
         ' * double jump, or Fox\'s and Falco\'s laser, or Samus\'s missile. Then',
         ' * Kirby\'s and Jigglypuff\'s for each of their five jumps in the air, each from the',
         ' * last one\'s apex, the first the same as their highest double jump. Then how far',
-        ' * each of those lines goes past the highest floor\'s ends (T12): a full hop\'s drift',
-        ' * and then each jump\'s in the air by its peak (scripts/jump_reach.py, the events\'',
+        ' * each of those lines goes past its floor\'s ends (T12): the short hop\'s and the full',
+        ' * hop\'s past each floor\'s, their drift by their peak (the events\' JumpLines.reach),',
+        ' * and the highest ones past the highest floor\'s, a full hop\'s drift and then each',
+        ' * jump\'s in the air by its peak (scripts/jump_reach.py, the events\'',
         ' * JumpLines.highest_reach). Then each legal stage: its external ID, its platform lines',
         ' * (NO_LINE: none), the main floor\'s height at x = 0 and its ends (its solid floor',
         ' * lines\', in the base layout). */',
@@ -130,10 +136,10 @@ def header(heights, lasers, stages, multis, missiles, reaches):
     reach, multi_reach = reaches
     out += [
         '};',
-        'static const float hop_reaches[HOP_KINDS] = {',
+        'static const float hop_reaches[HOP_KINDS][3] = {',
     ]
-    for kind, d in enumerate(reach):
-        out.append(f'    {d:.6f}f,'.ljust(18) + f'/* {jump_tops.NAMES[kind]} */')
+    for kind, (short, full, highest) in enumerate(reach):
+        out.append(f'    {{{short:.6f}f, {full:.6f}f, {highest:.6f}f}},'.ljust(46) + f'/* {jump_tops.NAMES[kind]} */')
     out += [
         '};',
         'static const float multi_reaches[2][MULTI_JUMPS] = {',
@@ -165,9 +171,10 @@ def main():
         extra = ' (lasers)' if kind in lasers else ' (super missiles)' if kind in missiles else ''
         if kind in MULTI:
             extra = ', each jump in the air ' + ', '.join(f'{line:.4f}' for line in multis[MULTI.index(kind)])
-        reach = reaches[1][MULTI.index(kind)] if kind in MULTI else [reaches[0][kind]]
+        reach = reaches[1][MULTI.index(kind)] if kind in MULTI else [reaches[0][kind][2]]
         print(f'{jump_tops.NAMES[kind]}: short hop {short:.4f}, full hop {full:.4f}, '
-              f'highest double jump {highest:.4f}{extra}; past the highest floor\'s ends '
+              f'highest double jump {highest:.4f}{extra}; past each floor\'s ends '
+              f'{reaches[0][kind][0]:.4f} and {reaches[0][kind][1]:.4f}, past the highest floor\'s '
               + ', '.join(f'{d:.4f}' for d in reach))
     if '--write' in sys.argv:
         TABLES.parent.mkdir(exist_ok=True)

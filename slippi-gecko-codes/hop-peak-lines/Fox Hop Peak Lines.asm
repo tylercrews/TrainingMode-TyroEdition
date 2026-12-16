@@ -3,9 +3,10 @@
     # is in the match on a legal stage, draws a sky blue line in short
     # dashes where the highest laser of Fox's short hop flies, and a
     # gray one in long dashes for a full hop, over the main floor and
-    # each platform, then a light red dotted one where the highest
-    # double jump's laser flies, from a full hop's apex off the highest
-    # floor, as far past its ends as Fox can drift by then. Written by
+    # each platform as far past its ends as Fox drifts by the hop's
+    # peak, then a light red dotted one where the highest double jump's
+    # laser flies, from a full hop's apex off the highest floor, as far
+    # past its ends as Fox can drift by then. Written by
     # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
     # hop-peak-lines.inc.
 
@@ -16,6 +17,8 @@
     .float 20.197140                # short hop: B on frame 2 shoots from 10.6500 up, laser 9.5471 over TopN
     .float 40.827142                # full hop: B on frame 8 shoots from 31.2800 up
     .float 81.031146                # highest double jump: from the full hop's 31.2800 apex, rises 40.2040
+    .float 8.160000                 # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 13.139999                # the full hop's
     .float 29.000000                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 
