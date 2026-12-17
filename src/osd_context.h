@@ -48,8 +48,9 @@ void TMAttack_Before(TMAttackEpisode *attack, uint32_t frame, int state, unsigne
     int actionable, int frozen);
 /* Return the 1-based actionable frame of the action just taken; 0 = none. */
 unsigned TMAttack_After(TMAttackEpisode *attack, uint32_t frame, int state, unsigned instance, int frozen);
-/* Act OoShield: unfrozen IASA calls from the first one after shieldstun, through
- * shield, its release, jumpsquat and the jump, to the attack taken out of it. */
+/* Act OoShield: unfrozen IASA calls from the first one in shield, or after
+ * shieldstun once it's hit, through shield, its release, jumpsquat and the jump,
+ * to the attack taken out of it. */
 enum { TM_OOS_PENDING, TM_OOS_ACTION, TM_OOS_NONE };
 typedef struct TMShieldEpisode {
     int active;
@@ -57,7 +58,8 @@ typedef struct TMShieldEpisode {
     uint32_t counted; /* Frame + 1 of the last counted update. */
     int prepared, prepared_state;
 } TMShieldEpisode;
-/* Guard, GuardOff, KneeBend, the first jump and a fall: not yet the action. */
+/* Shield (GuardOn, Guard, GuardOff, GuardReflect, not shieldstun), KneeBend, the
+ * first jump and a fall: not yet the action. */
 int TMShield_Route(int state);
 void TMShield_Start(TMShieldEpisode *shield);
 /* TM_OOS_NONE: left the route outside an IASA call (hit, shield release ended in Wait).

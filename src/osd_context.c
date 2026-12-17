@@ -95,8 +95,9 @@ unsigned TMAttack_After(TMAttackEpisode *a, uint32_t frame, int state, unsigned 
     return a->opportunity;
 }
 int TMShield_Route(int state) {
-    return state == ASID_GUARD || state == ASID_GUARDOFF || state == ASID_KNEEBEND ||
-        (state >= ASID_JUMPF && state <= ASID_JUMPB) || (state >= ASID_FALL && state <= ASID_FALLB);
+    return (state >= ASID_GUARDON && state <= ASID_GUARDOFF) || state == ASID_GUARDREFLECT ||
+        state == ASID_KNEEBEND || (state >= ASID_JUMPF && state <= ASID_JUMPB) ||
+        (state >= ASID_FALL && state <= ASID_FALLB);
 }
 void TMShield_Start(TMShieldEpisode *e) { *e = (TMShieldEpisode){.active = 1}; }
 int TMShield_Before(TMShieldEpisode *e, uint32_t frame, int state, int frozen) {

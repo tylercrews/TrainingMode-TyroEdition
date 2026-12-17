@@ -170,9 +170,16 @@ static void no_action_tick(OSDContextFighter *entry, FighterData *data, int froz
             else if (common == ASID_LANDING)
                 TMNoAction_Start(&n[NO_ACTION_WAIT], landing_lag(data), wait_label(data, ASID_LANDING,
                     ActionCues_CommonState(data->kind, data->TM.state_prev[0])));
-            /* Shieldstun's animation ends into Guard, or GuardOff if shield was
-             * released, and that state's IASA runs on the same update: frame 1. */
-            if (last == ASID_GUARDSETOFF && (state == ASID_GUARD || state == ASID_GUARDOFF))
+            /* Act OoShield's frame 1 is the first IASA call in shield: the update
+             * after the shield press, whose IASA entered GuardOn (or GuardReflect,
+             * a digital press's powershield), both of which take a jump. A hit
+             * starts it over where shieldstun's animation ends into Guard, or
+             * GuardOff if shield was released, as that state's IASA runs on the
+             * same update. Yoshi's shield is his own state after GuardOn. */
+            int raised = (state == ASID_GUARDON || state == ASID_GUARDREFLECT) &&
+                !(last >= ASID_GUARDON && last <= ASID_GUARDREFLECT);
+            if (data->kind != FTKIND_YOSHI && (raised ||
+                (last == ASID_GUARDSETOFF && (state == ASID_GUARD || state == ASID_GUARDOFF))))
                 TMShield_Start(&entry->oos);
             if (jump_state(data, state) || state == ASID_PASS ||
                 (state == ASID_FALL && !n[NO_ACTION_JUMP].pending && own_fall(data)))
@@ -259,8 +266,8 @@ typedef char oos_aerial_layout[(ASID_ATTACKAIRLW - ASID_ATTACKAIRN == 4) ? 1 : -
  * (a powershield's GuardOff attacks), out of jumpsquat (Usmash, Up-B), or the
  * first airborne update, jumpsquat + 1. */
 static unsigned oos_best(FighterData *data, int from) {
-    if (from == ASID_GUARD || from == ASID_GUARDOFF) return 1;
     if (from == ASID_KNEEBEND) return 2;
+    if (!(from >= ASID_JUMPF && from <= ASID_JUMPB) && !(from >= ASID_FALL && from <= ASID_FALLB)) return 1;
     float squat = data->attr.jump_startup_time;
     unsigned frames = squat > 0 ? (unsigned)squat + (squat > (unsigned)squat) : 0;
     return frames + 1;
