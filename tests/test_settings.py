@@ -2771,13 +2771,13 @@ GUARDON, GUARDOFF, GUARDREFLECT, JUMPB, ATTACKHI4, ATTACKAIRN, ATTACKAIRB, ESCAP
 OOS_PENDING, OOS_ACTION, OOS_NONE = 0, 1, 2
 
 class ShieldEpisodeTests(unittest.TestCase):
-    """Act OoShield counts unfrozen IASA calls from shieldstun's end to the attack."""
+    """Act OoShield counts unfrozen IASA calls from shield or shieldstun's end to the attack."""
     def setUp(self):
         self.m=Machine(); self.e=0x80405000
         self.start()
 
     def start(self):
-        self.m.cpu.mem_write(self.e,bytes(20)); self.m.call("TMShield_Start",self.e)
+        self.m.cpu.mem_write(self.e,bytes(28)); self.m.call("TMShield_Start",self.e)
 
     def before(self,frame,state,frozen=0):
         return self.m.call("TMShield_Before",self.e,frame,state,frozen)
@@ -2786,14 +2786,14 @@ class ShieldEpisodeTests(unittest.TestCase):
         return (self.before(frame,before,frozen),
                 self.m.call("TMShield_After",self.e,frame,after,action,frozen))
 
-    def fields(self):  # active, opportunity, counted, prepared, prepared_state
-        return struct.unpack(">5I",self.m.cpu.mem_read(self.e,20))
+    def fields(self):  # active, opportunity, counted, prepared, prepared_state, jump, squat
+        return struct.unpack(">7I",self.m.cpu.mem_read(self.e,28))
 
     def test_an_aerial_counts_shield_jumpsquat_and_the_jump(self):
         self.assertEqual(self.act(1,GUARD,KNEEBEND),(0,0))
         for frame in (2,3): self.assertEqual(self.act(frame,KNEEBEND,KNEEBEND),(0,0))
         self.assertEqual(self.act(4,JUMPF,ATTACKAIRN,1),(0,OOS_ACTION))
-        self.assertEqual(self.fields()[:2],(0,4));self.assertEqual(self.fields()[4],JUMPF)
+        self.assertEqual(self.fields()[:2],(0,4));self.assertEqual(self.fields()[4:],(JUMPF,1,3))
         self.assertEqual(self.act(4,JUMPF,ATTACKAIRN,1),(0,0))  # Never twice.
         self.start()  # A fall, from a jump or off the edge, is still on the way.
         for frame,(state,after) in enumerate(((GUARD,KNEEBEND),(KNEEBEND,KNEEBEND),
@@ -2831,6 +2831,25 @@ class ShieldEpisodeTests(unittest.TestCase):
         self.start()
         for frame in range(1,20): self.act(frame,GUARD,GUARD)
         self.assertEqual(self.act(20,GUARD,ATTACKHI4,1),(0,OOS_ACTION))
+        self.start()  # Jumping on the 20th still counts.
+        for frame in range(1,20): self.act(frame,GUARD,GUARD)
+        self.assertEqual(self.act(20,GUARD,KNEEBEND),(0,OOS_PENDING))
+
+    def test_once_airborne_there_is_no_limit_and_jumpsquat_is_measured(self):
+        for frame in range(1,10): self.act(frame,GUARD,GUARD)  # Nine frames in shield.
+        self.act(10,GUARD,KNEEBEND)
+        for frame in range(11,15): self.act(frame,KNEEBEND,KNEEBEND)  # Five frames of jumpsquat.
+        for frame in range(15,45): self.assertEqual(self.act(frame,JUMPF,JUMPF),(0,0))
+        for frame in range(45,50): self.assertEqual(self.act(frame,FALL,FALL),(0,0))
+        self.assertEqual(self.act(50,FALL,ATTACKAIRN+4,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[1],50);self.assertEqual(self.fields()[5:],(10,5))
+        self.start()  # Landing without an attack is "--".
+        self.act(1,GUARD,KNEEBEND);self.act(2,KNEEBEND,KNEEBEND);self.act(3,KNEEBEND,KNEEBEND)
+        for frame in range(4,40): self.act(frame,JUMPF,JUMPF)
+        self.assertEqual(self.before(40,LANDING),OOS_NONE)
+        self.start()  # Pushed off the edge, no jump: no jumpsquat.
+        self.act(1,GUARD,GUARD);self.assertEqual(self.act(2,FALL,ATTACKAIRN,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[5:],(0,0))
 
     def test_the_route_is_shield_without_shieldstun_jumpsquat_and_the_air(self):
         for state in (GUARDON,GUARD,GUARDOFF,GUARDREFLECT,KNEEBEND,JUMPF,JUMPB,FALL,FALL+1,FALL+2):
@@ -2856,7 +2875,7 @@ class ActOoShieldTests(unittest.TestCase):
     def setUp(self):
         m=self.m=Machine();m.init();m.call("TestCueInit")
         m.write(14,3,6);m.call("Settings_Set",21,0,1);m.call("TestWaitClear")
-        m.call("TestCueSpacie",0,0);m.call("TestCueJumpsquat",0,3)
+        m.call("TestCueSpacie",0,0)
         self.f=0
 
     def frame(self,state,after=None,frozen=0,stick=(0,0,0)):
@@ -2883,23 +2902,36 @@ class ActOoShieldTests(unittest.TestCase):
         label=bytes(m.call("TestWaitLabelChar",i) for i in range(12)).split(b"\0")[0].decode()
         return label,m.call("TestWaitFrame"),m.call("OSD_MessageBestFrame",tag),m.call("OSD_MessageSettings",tag)
 
-    def test_aerials_and_shine_count_jumpsquat_and_color_by_the_first_airborne_frame(self):
+    def test_aerials_and_shine_leave_out_jumpsquat_and_show_it_first(self):
         m=self.m
-        self.jump();self.frame(JUMPF,ATTACKAIRN)
-        self.assertEqual(self.result(),("Nair",4,4,3))
-        self.assertEqual(m.call("TestStyleColor",2),m.call("OSD_TimingColorFor",4,4))  # Cyan.
+        self.jump();self.frame(JUMPF,ATTACKAIRN)  # Jump on 1f, nair on the first airborne frame.
+        self.assertEqual(self.result(),("Nair",1,1,3))
+        text,colors,_=styled_ascii(m,2)
+        self.assertEqual(text,"3js->1f")
+        self.assertEqual((colors[0][1],colors[-1][1]),(0xFFFFFFFF,m.call("OSD_TimingColorFor",1,1)))  # White, cyan.
         self.jump(late=1);self.frame(JUMPF,self.FOX_AIR_SHINE,stick=(0,-100,1))
-        self.assertEqual(self.result(),("Shine",5,4,3))
-        self.assertEqual(m.call("TestStyleColor",2),m.call("OSD_TimingColorFor",5,4))  # Green.
+        self.assertEqual(self.result(),("Shine",2,1,3))
+        self.assertEqual(styled_ascii(m,2)[1][-1][1],m.call("OSD_TimingColorFor",2,1))  # Green.
         self.jump();self.frame(JUMPF);self.frame(JUMPF,ATTACKAIRB)
-        self.assertEqual(self.result()[:3],("Bair",5,4))
-        m.call("TestCueJumpsquat",0,5)  # Five frames of jumpsquat make 6f the best.
-        self.jump(5);self.frame(JUMPF,ATTACKAIRN+3)
-        self.assertEqual(self.result()[:3],("Uair",6,6))
+        self.assertEqual(self.result()[:3],("Bair",2,1))
+        self.jump(5);self.frame(JUMPF,ATTACKAIRN+3)  # A five-frame jumpsquat, as measured.
+        self.assertEqual(self.result()[:3],("Uair",1,1));self.assertEqual(styled_ascii(m,2)[0],"5js->1f")
+        # Drifting into the fall still counts.
+        self.jump()
+        for _ in range(25): self.frame(JUMPF)
+        for _ in range(5): self.frame(FALL)
+        self.frame(FALL,ATTACKAIRN+4)
+        self.assertEqual(self.result()[:3],("Dair",31,1));self.assertEqual(styled_ascii(m,2)[0],"3js->31f")
+        # Landing without one is "--".
+        self.jump()
+        for _ in range(10): self.frame(JUMPF)
+        m.call("TestWaitClear");self.frame(LANDING)
+        self.assertEqual((m.call("TestStyleBlank"),styled_ascii(m,1)[0]),(1,"--"))
 
     def test_jumpsquat_and_shield_release_attacks(self):
         state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,ATTACKHI4)
         self.assertEqual(self.result(),("Usmash",2,2,3))
+        self.assertEqual(self.m.call("TestStyleEncoded"),0)  # No jumpsquat prefix out of jumpsquat.
         state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,self.FOX_UPB,stick=(0,100,1))
         self.assertEqual(self.result()[:3],("Up-B",2,2))
         # Released during shieldstun: a powershield's GuardOff shines straight away.
@@ -2919,13 +2951,13 @@ class ActOoShieldTests(unittest.TestCase):
         m.call("TestWaitClear");self.frame(WAIT,GUARDON)
         self.frame(GUARDON,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
         self.frame(JUMPF,ATTACKAIRB)
-        self.assertEqual(self.result(),("Bair",4,4,3))
+        self.assertEqual(self.result(),("Bair",1,1,3))
         # A digital press powershields first; holding it into Guard keeps counting.
         m.call("TestWaitClear");self.frame(WAIT,GUARDREFLECT)
         for state in (GUARDREFLECT,GUARDREFLECT,GUARDON,GUARD): self.frame(state)
         self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
         self.frame(JUMPF,ATTACKAIRN+1)
-        self.assertEqual(self.result()[:3],("Fair",8,4))
+        self.assertEqual(self.result()[:3],("Fair",5,1))  # Four frames in shield before the jump.
         # A hit starts it over when shieldstun ends, without a "--" for the shield before it.
         self.frame(WAIT,GUARDON);self.frame(GUARDON)
         for _ in range(4): self.frame(GUARD)
@@ -2952,7 +2984,7 @@ class ActOoShieldTests(unittest.TestCase):
         self.stun(hitlag=4);self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
         self.frame(JUMPF,ATTACKAIRN)
         text,_,_=styled_ascii(self.m,2)
-        self.assertEqual(text,"4hl->4f")
+        self.assertEqual(text,"4hl->3js->1f")
 
     def test_grab_roll_and_waiting_show_no_frame(self):
         m=self.m

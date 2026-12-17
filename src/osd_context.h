@@ -57,6 +57,8 @@ typedef struct TMShieldEpisode {
     unsigned opportunity;
     uint32_t counted; /* Frame + 1 of the last counted update. */
     int prepared, prepared_state;
+    unsigned jump;  /* The opportunity whose IASA entered KneeBend; 0 = no jump yet. */
+    unsigned squat; /* Jumpsquat: updates from that one to the first airborne one. */
 } TMShieldEpisode;
 /* Shield (GuardOn, Guard, GuardOff, GuardReflect, not shieldstun), KneeBend, the
  * first jump and a fall: not yet the action. */
@@ -67,7 +69,8 @@ void TMShield_Start(TMShieldEpisode *shield);
 int TMShield_Before(TMShieldEpisode *shield, uint32_t frame, int state, int frozen);
 /* action: the new state is an attack this OSD names. TM_OOS_ACTION: its frame is
  * shield->opportunity, taken in prepared_state's IASA. TM_OOS_NONE: some other
- * action, or TM_NO_ACTION_FRAMES updates without one, shows "--". */
+ * action, or TM_NO_ACTION_FRAMES updates still in shield, shows "--". Once you
+ * jump there's no limit: an aerial late in the fall still counts. */
 int TMShield_After(TMShieldEpisode *shield, uint32_t frame, int state, int action, int frozen);
 /* Act Oo OSDs other than Jump Out Of Shine, which reports FAIL: an attempt with
  * no result after this many unfrozen updates shows a blank "--" result, so a

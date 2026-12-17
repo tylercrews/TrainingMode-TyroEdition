@@ -579,7 +579,6 @@ void TestCueStick(unsigned slot, int x100, int y100, int b) {
     cue_data[slot].input.lstick.X = x100 / 100.0f; cue_data[slot].input.lstick.Y = y100 / 100.0f;
     cue_data[slot].input.down = b ? PAD_BUTTON_B : 0;
 }
-void TestCueJumpsquat(unsigned slot, int frames) { cue_data[slot].attr.jump_startup_time = frames; }
 void TestCueHitstun(unsigned slot, int hitstun) { cue_data[slot].flags.hitstun = hitstun; }
 void TestCuePrevious(unsigned slot, int state) { cue_data[slot].TM.state_prev[0] = state; }
 unsigned TestCueDrawCount(unsigned slot) { return cue_draw_count[slot]; }

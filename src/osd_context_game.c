@@ -18,8 +18,8 @@ typedef struct OSDContextFighter {
     TMShieldEpisode oos; /* Act OoShield; its "--" is no_action[NO_ACTION_SHIELD]'s display. */
 } OSDContextFighter;
 typedef char osd_context_layout[(sizeof(TMOSDContext) == 64 && sizeof(TMShineEpisode) == 60 &&
-    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(TMShieldEpisode) == 20 &&
-    sizeof(OSDContextFighter) == 268) ? 1 : -1];
+    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(TMShieldEpisode) == 28 &&
+    sizeof(OSDContextFighter) == 276) ? 1 : -1];
 static OSDContextFighter contexts[12];
 static OSDContextFighter *entry_for(FighterData *fighter) {
     unsigned slot = (unsigned)(u8)fighter->ply * 2 + !!fighter->flags.ms;
@@ -262,16 +262,6 @@ static const char *oos_label(FighterData *data) {
     return (x < 0 ? -x : x) >= common->x218 ? "Side-B" : "Neutral-B";
 }
 typedef char oos_aerial_layout[(ASID_ATTACKAIRLW - ASID_ATTACKAIRN == 4) ? 1 : -1];
-/* The earliest frame the route the action came by allows: straight out of shield
- * (a powershield's GuardOff attacks), out of jumpsquat (Usmash, Up-B), or the
- * first airborne update, jumpsquat + 1. */
-static unsigned oos_best(FighterData *data, int from) {
-    if (from == ASID_KNEEBEND) return 2;
-    if (!(from >= ASID_JUMPF && from <= ASID_JUMPB) && !(from >= ASID_FALL && from <= ASID_FALLB)) return 1;
-    float squat = data->attr.jump_startup_time;
-    unsigned frames = squat > 0 ? (unsigned)squat + (squat > (unsigned)squat) : 0;
-    return frames + 1;
-}
 static void oos_before(FighterData *data, OSDContextFighter *entry) {
     if (data->flags.ms) return;
     if (data->flags.dead) { entry->oos.active = 0; return; }
@@ -289,11 +279,17 @@ static void oos_after(FighterData *data, OSDContextFighter *entry) {
         label != 0, data->flags.hitlag || data->flags.freeze || data->flags.dead);
     if (result == TM_OOS_NONE) no_action_display(data, &entry->no_action[NO_ACTION_SHIELD], NO_ACTION_SHIELD);
     if (result != TM_OOS_ACTION || !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_ActOoS))) return;
+    /* An action in the air leaves out the jumpsquat it measured, shown before
+     * the frame as "3js->": 1f is the first airborne update after jumping on
+     * the first frame in shield. Out of jumpsquat (Usmash, Up-B) 2f is best. */
+    int airborne = (from >= ASID_JUMPF && from <= ASID_JUMPB) || (from >= ASID_FALL && from <= ASID_FALLB);
+    unsigned squat = airborne ? oos->squat : 0;
     GOBJ *message = Message_Display(OSD_MessageTag(no_action_osds[NO_ACTION_SHIELD].kind, OSD_ActOoS, 2, 2, 0) |
-        TM_OSD_BEST_FRAME(oos_best(data, from)) | TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT,
-        data->ply, MSGCOLOR_WHITE, "Act OoShield\n%s\n%df", label, oos->opportunity);
+        TM_OSD_BEST_FRAME(from == ASID_KNEEBEND ? 2 : 1) | TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT,
+        data->ply, MSGCOLOR_WHITE, "Act OoShield\n%s\n%df", label, oos->opportunity - squat);
     MsgData *msg = message->userdata;
     msg->timing_hitlag = TMOSDContext_Hitlag(&entry->context, OSD_ActOoS); /* The shield hit's. */
+    msg->timing_squat = squat;
     OSD_FormatTiming(msg, 0, -MSGTEXT_YOFFSET);
     OSD_ApplyMessageStyle(msg);
 }

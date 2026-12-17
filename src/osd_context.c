@@ -110,13 +110,18 @@ int TMShield_Before(TMShieldEpisode *e, uint32_t frame, int state, int frozen) {
     }
     ++e->opportunity; e->counted = frame + 1;
     e->prepared = 1; e->prepared_state = state;
+    if (e->jump && !e->squat && state >= ASID_JUMPF && state <= ASID_JUMPB) e->squat = e->opportunity - e->jump;
     return TM_OOS_PENDING;
+}
+static int in_shield(int state) {
+    return (state >= ASID_GUARDON && state <= ASID_GUARDOFF) || state == ASID_GUARDREFLECT;
 }
 int TMShield_After(TMShieldEpisode *e, uint32_t frame, int state, int action, int frozen) {
     if (frozen || !e->prepared || e->counted != frame + 1) return TM_OOS_PENDING;
     e->prepared = 0;
     if (action) { e->active = 0; return TM_OOS_ACTION; }
-    if (TMShield_Route(state) && e->opportunity < TM_NO_ACTION_FRAMES) return TM_OOS_PENDING;
+    if (state == ASID_KNEEBEND && !e->jump) e->jump = e->opportunity;
+    if (TMShield_Route(state) && (!in_shield(state) || e->opportunity < TM_NO_ACTION_FRAMES)) return TM_OOS_PENDING;
     e->active = 0;
     return TM_OOS_NONE;
 }
