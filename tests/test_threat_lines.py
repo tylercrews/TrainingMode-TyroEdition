@@ -204,9 +204,12 @@ class Mirror:
         ceiling = [0.0] * LINES
         ceiling[SH], ceiling[FH] = apexes[SH_FAR], apexes[FH_FAR]
         platform = stood is not None and self.stage[anchor["line"]][4] & PLATFORM
+        wavedash = self.tr.wavedash(attrs, self.common or iso_data()[1], 0.0, 1.0)  # In place.
         for i, f in enumerate(floors):
             if f["chain"] == mine:
                 f["hi"][DASH] = row["dash"]
+                if wavedash > 0:
+                    f["hi"][WD] = wavedash
             for line, far_flight, near_flight in ((SH, SH_FAR, SH_NEAR), (FH, FH_FAR, FH_NEAR)):
                 far, near = lands[far_flight][i], lands[near_flight][i]
                 if far is None:
@@ -596,7 +599,7 @@ class ThreatLineTests(unittest.TestCase):
     def test_the_doc_s_table_is_the_script_s(self):
         import threat_ranges as tr
         doc = DOC.read_text(encoding="utf-8")
-        for row in tr.markdown(self.m.rows, self.m.pass_vy) + tr.run_markdown(self.m.rows, self.m.common):
+        for row in tr.markdown(self.m.rows, self.m.common) + tr.run_markdown(self.m.rows, self.m.common):
             self.assertIn(row + "\n", doc)
 
     def test_the_flights_are_the_script_s_bit_for_bit(self):
@@ -635,7 +638,7 @@ class ThreatLineTests(unittest.TestCase):
 
     # What the lines mean.
 
-    def test_standing_shows_the_dash_and_each_hop_s_range_on_its_own_floor(self):
+    def test_standing_shows_the_dash_a_wavedash_in_place_and_each_hop_s_range_on_its_own_floor(self):
         m = self.m
         m.lines(FLAT)
         m.fighter(0, FOX, -10, 0)
@@ -656,6 +659,14 @@ class ThreatLineTests(unittest.TestCase):
             self.assertIn(((single(-10 + lo), 0), (single(-10 + lo), -1.5)), ticks)
         # The dash starts at the fighter: no start tick, only the far ones.
         self.assertEqual(len(segments(draw, DASH, ticks=True)), 2)
+        # A wavedash in place, from the fighter out each way as far as the script's goes from
+        # standing, just under the floor, with only its far ticks.
+        import threat_ranges as tr
+        wd = tr.wavedash(self.m.rows[FOX]["attrs"], self.m.common, 0.0, 1.0)
+        y = -BELOW
+        self.assertEqual(sorted(segments(draw, WD)), [((single(-10 - wd), y), (-10, y)), ((-10, y), (single(-10 + wd), y))])
+        self.assertEqual(sorted(segments(draw, WD, ticks=True)),
+                         [((single(-10 - wd), y), (single(-10 - wd), y + 3)), ((single(-10 + wd), y), (single(-10 + wd), y + 3))])
         self.assertEqual(segments(draw, DROP), [])  # No platform under it to drop through.
 
     def test_each_line_is_drawn_in_its_line_color(self):
@@ -663,7 +674,7 @@ class ThreatLineTests(unittest.TestCase):
         m.lines(FLAT)
         m.fighter(0, FOX, -10, 0)
         # The defaults: teal dash, sky blue short hop, gray full hop.
-        self.assertEqual(set(v[3] for v in m.draws()[0][4]), {color(DASH), color(SH), color(FH)})
+        self.assertEqual(set(v[3] for v in m.draws()[0][4]), {color(DASH), color(SH), color(FH), color(WD)})
         # And the platform drop's blue.
         m.lines(STAGE)
         m.fighter(0, FOX, -40, 27.2)
@@ -674,7 +685,7 @@ class ThreatLineTests(unittest.TestCase):
         for line, value in picks.items():
             m.fn("TestSet", 5, line << 8 | value)
         self.assertEqual(set(v[3] for v in m.draws()[0][4]),
-                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (DASH, SH, FH)})
+                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (DASH, SH, FH, WD)})
         # In a run, the wavedash's.
         m.fighter(0, FOX, 20, 0, state=RUN, facing=1, speed=2.0)
         self.assertEqual(set(v[3] for v in m.draws()[0][4]),
@@ -1189,9 +1200,9 @@ class ThreatLineTests(unittest.TestCase):
         # On the floor it's on, it's drawn first, under the rest.
         firsts = list(dict.fromkeys(v[3] for v in draw[4] if v[1] <= 0))
         self.assertEqual(firsts[0], color(WD))
-        # Standing, there's no wavedash line.
+        # Standing, it's a wavedash in place, below the floor too.
         m.fighter(0, FOX, -10, 0)
-        self.assertEqual(segments(m.draws()[0], WD), [])
+        self.assertEqual({y for piece in segments(m.draws()[0], WD) for _, y in piece}, {-BELOW})
 
     def test_a_dash_left_draws_to_the_left_and_eats_its_left_half(self):
         m = self.m

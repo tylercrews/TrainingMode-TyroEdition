@@ -634,7 +634,7 @@ def main():
     if '--markdown' in sys.argv:
         with open(args[0] if args else 'melee.iso', 'rb') as iso:
             c = read_common(iso)
-        for line in markdown(rows, c['pass_vy']) + [''] + run_markdown(rows, c):
+        for line in markdown(rows, c) + [''] + run_markdown(rows, c):
             print(line)
         return
     print('static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {')
@@ -643,11 +643,13 @@ def main():
     print('};')
 
 
-def markdown(rows, drop_vy):
+def markdown(rows, c):
     """The doc's table: each line's reach on the floor it stands on, and on a floor DOC_HEIGHT
-    above and below, as the header draws them (shortest–farthest)."""
-    out = ['| Character | Dash | Jump on dash frame | SH | FH | SH up 27.2 | FH up 27.2 | Drop down 27.2 '
-           '| SH down 27.2 | FH down 27.2 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    above and below, as the header draws them (shortest–farthest), and a wavedash in place's.
+    c: PlCo's common values (read_common())."""
+    drop_vy = c['pass_vy']
+    out = ['| Character | Dash | Jump on dash frame | SH | FH | WD | SH up 27.2 | FH up 27.2 | Drop down 27.2 '
+           '| SH down 27.2 | FH down 27.2 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     h = r(DOC_HEIGHT)
     for kind, row in sorted(rows.items()):
         if kind == NANA:
@@ -657,6 +659,7 @@ def markdown(rows, drop_vy):
         a = row['attrs']
         cells = [f'{dash_x:.1f} ({dash_n} frames)', str(row['jump_frame'])]
         cells += [span(reach(a, row, line, 0.0, drop_vy)) for line in ('sh', 'fh')]
+        cells.append(f'{wavedash(a, c, 0.0, 1.0):.1f}')
         cells += [span(reach(a, row, line, h, drop_vy)) for line in ('sh', 'fh')]
         cells += [span(reach(a, row, line, -h, drop_vy)) for line in ('drop', 'sh', 'fh')]
         out.append(f'| {name} | ' + ' | '.join(cells) + ' |')

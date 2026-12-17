@@ -2,8 +2,9 @@
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
  * around each fighter, as far as its burst movement reaches on each. Teal is
- * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash
- * and blue a platform drop, each over a black outline so it shows on any stage.
+ * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash,
+ * lavender a wavedash in place and blue a platform drop, each over a black
+ * outline so it shows on any stage.
  * Each is the Global Overlays page's line color for it (TMLine), which
  * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
  * (ThreatColors). Each hop's line runs from its shortest landing (a fast
@@ -27,8 +28,8 @@
  * lands inside them; the dash's own line stays where it started.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
- * fighter stood on, and the floor lines it connects to, get the dash and the
- * hops landing back on it. Every other one gets the hops that land on it, at
+ * fighter stood on, and the floor lines it connects to, get the dash, the
+ * wavedash and the hops landing back on it. Every other one gets the hops that land on it, at
  * its height, and the floors below a platform the fighter stood on the drop
  * too. Each is drawn only on its own line, and not where a floor in between
  * catches the burst first (ThreatLines_Catches): a hop can't pass down through
@@ -56,7 +57,7 @@
  * first. */
 
 /* The lines. A run's or dash's short hop is THREAT_SH and a dash's full hop
- * THREAT_FH, and THREAT_WD is in a run or a dash. THREAT_DJ was a run's double
+ * THREAT_FH, and THREAT_WD is a wavedash standing, in a run or in a dash. THREAT_DJ was a run's double
  * jump, which isn't drawn (it's commented out in ThreatLines_PlanRun), but it
  * keeps its place and color in case it comes back. */
 enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_LINE_COUNT };
@@ -677,11 +678,12 @@ static inline void ThreatLines_DashLine(const ThreatAnchor *a, const ThreatChar 
         if (p->floors[i].chain == mine) p->floors[i].hi[THREAT_DASH] = c->dash;
 }
 /* A placed fighter's lines on every floor (ThreatLines_Floors): the flights to
- * each floor line's height, the dash and the hops back on the floor it stood on
- * (height 0), the hops on the rest, and the drop on those below the platform it
- * stood on. Each hop reaches from its shortest landing, no less than 0, to its
- * farthest. In a run or a dash, ThreatLines_PlanRun's instead, and a dash's own
- * line. */
+ * each floor line's height, the dash, the hops back and a wavedash in place
+ * (from standing, with no momentum) on the floor it stood on (height 0), the
+ * hops on the rest, and the drop on those below the platform it stood on. Each
+ * hop reaches from its shortest landing, no less than 0, to its farthest, and
+ * the wavedash from the fighter. In a run or a dash, ThreatLines_PlanRun's
+ * instead, and a dash's own line. */
 static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
     const ThreatChar *c = &ThreatChars[ft->kind];
     const CollLineDesc *stood;
@@ -696,8 +698,10 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
         apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
     p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
     p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
+    float wavedash = ThreatLines_Wavedash(ft, 0, 1); /* Back is the same, mirrored. */
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
+        if (f->chain == mine && wavedash > 0) f->hi[THREAT_WD] = wavedash;
         for (int hop = 0; hop < 2; ++hop) {
             float far = land[hop ? THREAT_FH_FAR : THREAT_SH_FAR][i], near = land[hop ? THREAT_FH_NEAR : THREAT_SH_NEAR][i];
             if (far == THREAT_NONE) continue;

@@ -16,6 +16,7 @@ They draw colored lines on the floors around a fighter, as far as its burst move
 | Dash | Teal | The floor it's standing on |
 | Short hop out of a dash | Sky Blue | Every floor it can land on |
 | Full hop out of a dash | Gray | Every floor it can land on |
+| Wavedash in place, at the shallowest angle | Lavender | Just under the floor it's standing on |
 | Drop through the platform it's standing on | Blue | The floors below that platform |
 
 In a run they switch to what the fighter can do out of the run, from where it is, at the speed it's running (see [In a run](#in-a-run)):
@@ -36,7 +37,7 @@ In a dash the dash line stays where the dash started, and the rest follow the fi
 | Full hop | Gray | Every floor it can land on |
 | Wavedash at the shallowest angle | Lavender | Just under the floor it's dashing on |
 
-Each hop's line is a range, from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), so it shows where that hop can come down. It has a short tick down where it starts and a taller tick up where it ends, so where the ranges overlap you can still see where each one starts and stops. The dash and the drop start at the fighter and have only the end tick. Each line is mirrored behind the fighter, since a burst the other way covers the same ground. On each floor the farthest-reaching line is drawn first, so the shorter ones sit on top, and the ticks over every line. The dash line and its ticks are drawn last, over every fighter's other lines and ticks, so it always shows. The wavedash line sits just under its floor (0.75 units, about 4.5 pixels on Battlefield) and under the other lines, so it doesn't compete with the dash line for the same spot.
+Each hop's line is a range, from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), so it shows where that hop can come down. It has a short tick down where it starts and a taller tick up where it ends, so where the ranges overlap you can still see where each one starts and stops. The dash, the drop and the wavedash in place start at the fighter and have only the end tick. Each line is mirrored behind the fighter, since a burst the other way covers the same ground. On each floor the farthest-reaching line is drawn first, so the shorter ones sit on top, and the ticks over every line. The dash line and its ticks are drawn last, over every fighter's other lines and ticks, so it always shows. The wavedash line sits just under its floor (0.75 units, about 4.5 pixels on Battlefield) and under the other lines, so it doesn't compete with the dash line for the same spot.
 
 Every port's main fighter can get them (not Nana: the Ice Climbers get Popo's), in every match, on every stage. Dead fighters, fighters on the revival platform and players who aren't in don't. Zelda's and Sheik's swap when they transform.
 
@@ -44,7 +45,7 @@ Every port's main fighter can get them (not Nana: the Ice Climbers get Popo's), 
 
 Every enabled floor line of the stage counts, read live from the game's collision each frame, so moving platforms and Pokémon Stadium's transformations are followed. A floor is one or more connected floor lines (each line's previous and next line); a wall between two floor lines splits them.
 
-- **The floor the fighter stands on** gets the dash and the hops landing back on it.
+- **The floor the fighter stands on** gets the dash, a wavedash in place and the hops landing back on it.
 - **Every other floor** gets the hops that can land on it: one as high as the fighter's floor shows the same ranges, one above shows them only if the hop gets that high, and one below shows how far the hop drifts on the longer fall.
 - **The floors below a platform the fighter stands on** get the drop: crouching through it and drifting forward with no fast fall, out to where it lands.
 
@@ -73,40 +74,41 @@ Every distance starts from standing still. The dash and the takeoff are [scripts
 - **The dash** is how far the initial dash goes before it would become a run, holding forward: the longest a dash dance's leg can be. A dash's first frame doesn't move (the initial speed comes in after that frame's movement), and holding forward it becomes Run on the frame the Dash script sets command variable 0, so it moves for one frame less than that.
 - **The hops** come out of a dash, as early as gives the most momentum. Jumping on a later dash frame leaves the ground faster, until the speed stops growing: either it reaches the character's jump speed limit (`jump_h_max_velocity`), or the dash has reached its top speed. Each hop uses the **earliest dash frame that leaves the ground at the fastest speed any dash frame gives**. That's the dash's **second frame** for everyone but Captain Falcon (fourth) and Ganondorf (third). The second frame is the earliest there is: on the first frame, Wait's inputs are read with the jump checked before the dash, so pressing both is a standing jump, not one out of a dash. Jumpsquat then slides with ground friction (doubled above walking speed), and the hop leaves the ground at that speed times the ground-to-air multiplier plus the stick's push, held to the limit.
 - **The flight** skips its first airborne frame's physics, as the game does. Each frame after, the stick is held forward (the farthest) or back (the shortest), with the game's drift. The farthest never fast falls. The shortest fast falls on the first frame it can, the frame after it starts falling. When JumpF ends and Fall starts, the speed is held to the character's air speed limit. No Peach float.
+- **The wavedash in place** is a jump from standing, with no momentum, and an air dodge at the shallowest angle: the run's wavedash (see [In a run](#in-a-run)) at speed 0. Back goes as far as forward, so it's mirrored like the dash, out to where the fighter can act. It's how far you can wavedash without dashing first; Fox's goes 21.0, about as far as his dash.
 - **The drop** is Pass, from crouching on a platform: it starts falling at PlCo's drop speed (0.5 units a frame), with physics from its first frame, drifting forward with no fast fall.
 - **Landing** is the frame the bottom of the fighter's collision box (ECB) comes down onto the floor's height. For the first 9 frames in the air the box's bottom is held at the feet. After that the flights use the bottom's average height above the feet over JumpF (from its 10th airborne frame to its end), and over Fall once it starts, from the table, instead of posing the box every frame. On the floor the fighter left, that lands within one frame of the full per-frame model (1.5 units at most, and exactly for most characters), which the tests check for every character.
 - **Behind** is the mirror of in front. A hop drifting back can land behind where it started (Peach, Jigglypuff, Zelda, Luigi and many full hops): its range starts at the fighter.
 
-Everything is in Melee units, measured from where the fighter stood to the landing point. The hops are their ranges (shortest–farthest), on the floor the fighter left and on a floor 27.2 above and below (Battlefield's side platforms). A — is a floor the line can't reach. The drop is from a platform to a floor 27.2 below:
+Everything is in Melee units, measured from where the fighter stood to the landing point. The hops are their ranges (shortest–farthest), on the floor the fighter left and on a floor 27.2 above and below (Battlefield's side platforms). A — is a floor the line can't reach. WD is the wavedash in place, out to its end each way. The drop is from a platform to a floor 27.2 below:
 
-| Character | Dash | Jump on dash frame | SH | FH | SH up 27.2 | FH up 27.2 | Drop down 27.2 | SH down 27.2 | FH down 27.2 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Mario | 13.5 (10 frames) | 2 | 27.9–45.9 | 29.4–63.5 | — | 30.0–48.7 | 0.0–12.0 | 30.5–60.1 | 23.1–77.3 |
-| Fox | 21.8 (11 frames) | 2 | 22.4–37.6 | 22.2–53.4 | — | 23.6–42.5 | 0.0–8.5 | 23.5–49.3 | 16.2–61.4 |
-| Captain Falcon | 32.1 (15 frames) | 4 | 44.4–74.3 | 49.8–96.4 | — | 49.0–84.1 | 0.0–10.3 | 48.6–87.5 | 47.2–106.5 |
-| Donkey Kong | 22.4 (15 frames) | 2 | 31.8–48.1 | 38.6–71.1 | — | 37.5–58.1 | 0.0–7.6 | 36.8–61.1 | 36.4–82.1 |
-| Kirby | 15.4 (12 frames) | 2 | 19.8–43.6 | 13.5–53.7 | — | — | 0.0–12.5 | 12.0–56.8 | 2.6–67.0 |
-| Bowser | 16.2 (13 frames) | 2 | 15.1–29.1 | 7.5–45.1 | — | 14.0–33.9 | 0.0–10.0 | 11.8–40.3 | 0.0–57.1 |
-| Link | 14.3 (12 frames) | 2 | 17.7–41.0 | 10.5–59.2 | — | 16.4–45.2 | 0.0–13.2 | 15.0–54.2 | 1.5–72.2 |
-| Sheik | 10.8 (7 frames) | 2 | 20.7–40.9 | 14.4–49.7 | — | 20.0–40.1 | 0.0–11.1 | 16.0–50.5 | 8.0–60.1 |
-| Ness | 16.8 (13 frames) | 2 | 18.5–39.0 | 3.8–61.3 | — | 14.5–46.5 | 0.0–12.8 | 12.1–53.0 | 0.0–75.3 |
-| Peach | 18.2 (15 frames) | 2 | 3.6–49.7 | 0.0–69.5 | — | 2.5–47.5 | 0.0–18.3 | 0.0–70.6 | 0.0–90.4 |
-| Ice Climbers (Popo) | 16.8 (13 frames) | 2 | 23.7–35.0 | 18.8–54.6 | — | 25.0–42.0 | 0.0–11.2 | 24.6–46.9 | 9.0–66.5 |
-| Pikachu | 21.6 (13 frames) | 2 | 33.7–59.9 | 37.5–80.5 | — | 35.8–64.3 | 0.0–10.2 | 37.5–78.0 | 34.3–93.3 |
-| Samus | 11.3 (8 frames) | 2 | 31.4–63.3 | 30.0–75.8 | — | 31.4–58.8 | 0.0–11.4 | 29.7–80.2 | 24.0–93.6 |
-| Yoshi | 19.0 (13 frames) | 2 | 29.1–58.0 | 27.4–77.2 | — | 29.4–59.2 | 0.0–11.1 | 28.7–74.8 | 21.4–95.2 |
-| Jigglypuff | 12.5 (12 frames) | 2 | 0.0–50.2 | 0.0–74.5 | — | — | 0.0–31.2 | 0.0–79.9 | 0.0–102.9 |
-| Mewtwo | 23.8 (18 frames) | 2 | 25.8–50.4 | 19.3–80.4 | — | 25.6–57.6 | 0.0–13.8 | 24.3–72.0 | 6.3–103.2 |
-| Luigi | 12.1 (10 frames) | 2 | 8.9–35.6 | 0.0–57.3 | — | 0.0–45.8 | 0.0–11.6 | 0.0–47.1 | 0.0–68.9 |
-| Marth | 24.6 (15 frames) | 2 | 20.3–48.5 | 9.2–68.0 | — | 17.7–55.4 | 0.0–12.1 | 16.5–60.8 | 0.0–78.8 |
-| Zelda | 15.4 (15 frames) | 2 | 4.6–47.5 | 0.0–63.6 | — | 4.6–42.7 | 0.0–15.8 | 0.0–66.5 | 0.0–81.7 |
-| Young Link | 17.8 (12 frames) | 2 | 18.0–41.5 | 5.0–61.7 | — | 15.5–47.7 | 0.0–13.2 | 11.9–53.7 | 0.0–74.7 |
-| Dr. Mario | 13.5 (10 frames) | 2 | 28.2–45.9 | 30.2–64.1 | — | 30.4–48.7 | 0.0–11.9 | 31.1–60.5 | 24.5–78.5 |
-| Falco | 15.8 (11 frames) | 2 | 27.1–44.9 | 19.3–69.5 | — | 25.7–62.9 | 0.0–9.6 | 28.6–54.8 | 12.7–77.0 |
-| Pichu | 20.6 (13 frames) | 2 | 32.6–58.4 | 35.8–78.6 | — | 34.6–61.3 | 0.0–10.2 | 36.1–76.1 | 31.0–91.3 |
-| Mr. Game & Watch | 10.5 (8 frames) | 2 | 26.3–43.9 | 26.3–64.9 | — | 27.9–44.9 | 0.0–11.5 | 27.9–60.9 | 17.6–80.9 |
-| Ganondorf | 18.9 (15 frames) | 3 | 22.0–41.1 | 19.0–48.9 | — | 22.1–37.2 | 0.0–10.1 | 16.8–51.2 | 11.4–59.0 |
-| Roy | 22.3 (15 frames) | 2 | 20.1–39.4 | 17.3–58.2 | — | 20.4–44.6 | 0.0–10.3 | 19.8–51.7 | 9.3–68.1 |
+| Character | Dash | Jump on dash frame | SH | FH | WD | SH up 27.2 | FH up 27.2 | Drop down 27.2 | SH down 27.2 | FH down 27.2 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mario | 13.5 (10 frames) | 2 | 27.9–45.9 | 29.4–63.5 | 22.7 | — | 30.0–48.7 | 0.0–12.0 | 30.5–60.1 | 23.1–77.3 |
+| Fox | 21.8 (11 frames) | 2 | 22.4–37.6 | 22.2–53.4 | 21.0 | — | 23.6–42.5 | 0.0–8.5 | 23.5–49.3 | 16.2–61.4 |
+| Captain Falcon | 32.1 (15 frames) | 4 | 44.4–74.3 | 49.8–96.4 | 20.5 | — | 49.0–84.1 | 0.0–10.3 | 48.6–87.5 | 47.2–106.5 |
+| Donkey Kong | 22.4 (15 frames) | 2 | 31.8–48.1 | 38.6–71.1 | 20.5 | — | 37.5–58.1 | 0.0–7.6 | 36.8–61.1 | 36.4–82.1 |
+| Kirby | 15.4 (12 frames) | 2 | 19.8–43.6 | 13.5–53.7 | 20.5 | — | — | 0.0–12.5 | 12.0–56.8 | 2.6–67.0 |
+| Bowser | 16.2 (13 frames) | 2 | 15.1–29.1 | 7.5–45.1 | 22.7 | — | 14.0–33.9 | 0.0–10.0 | 11.8–40.3 | 0.0–57.1 |
+| Link | 14.3 (12 frames) | 2 | 17.7–41.0 | 10.5–59.2 | 18.6 | — | 16.4–45.2 | 0.0–13.2 | 15.0–54.2 | 1.5–72.2 |
+| Sheik | 10.8 (7 frames) | 2 | 20.7–40.9 | 14.4–49.7 | 20.5 | — | 20.0–40.1 | 0.0–11.1 | 16.0–50.5 | 8.0–60.1 |
+| Ness | 16.8 (13 frames) | 2 | 18.5–39.0 | 3.8–61.3 | 22.7 | — | 14.5–46.5 | 0.0–12.8 | 12.1–53.0 | 0.0–75.3 |
+| Peach | 18.2 (15 frames) | 2 | 3.6–49.7 | 0.0–69.5 | 18.3 | — | 2.5–47.5 | 0.0–18.3 | 0.0–70.6 | 0.0–90.4 |
+| Ice Climbers (Popo) | 16.8 (13 frames) | 2 | 23.7–35.0 | 18.8–54.6 | 25.5 | — | 25.0–42.0 | 0.0–11.2 | 24.6–46.9 | 9.0–66.5 |
+| Pikachu | 21.6 (13 frames) | 2 | 33.7–59.9 | 37.5–80.5 | 19.7 | — | 35.8–64.3 | 0.0–10.2 | 37.5–78.0 | 34.3–93.3 |
+| Samus | 11.3 (8 frames) | 2 | 31.4–63.3 | 30.0–75.8 | 22.7 | — | 31.4–58.8 | 0.0–11.4 | 29.7–80.2 | 24.0–93.6 |
+| Yoshi | 19.0 (13 frames) | 2 | 29.1–58.0 | 27.4–77.2 | 22.7 | — | 29.4–59.2 | 0.0–11.1 | 28.7–74.8 | 21.4–95.2 |
+| Jigglypuff | 12.5 (12 frames) | 2 | 0.0–50.2 | 0.0–74.5 | 19.4 | — | — | 0.0–31.2 | 0.0–79.9 | 0.0–102.9 |
+| Mewtwo | 23.8 (18 frames) | 2 | 25.8–50.4 | 19.3–80.4 | 24.9 | — | 25.6–57.6 | 0.0–13.8 | 24.3–72.0 | 6.3–103.2 |
+| Luigi | 12.1 (10 frames) | 2 | 8.9–35.6 | 0.0–57.3 | 26.6 | — | 0.0–45.8 | 0.0–11.6 | 0.0–47.1 | 0.0–68.9 |
+| Marth | 24.6 (15 frames) | 2 | 20.3–48.5 | 9.2–68.0 | 22.8 | — | 17.7–55.4 | 0.0–12.1 | 16.5–60.8 | 0.0–78.8 |
+| Zelda | 15.4 (15 frames) | 2 | 4.6–47.5 | 0.0–63.6 | 18.3 | — | 4.6–42.7 | 0.0–15.8 | 0.0–66.5 | 0.0–81.7 |
+| Young Link | 17.8 (12 frames) | 2 | 18.0–41.5 | 5.0–61.7 | 20.5 | — | 15.5–47.7 | 0.0–13.2 | 11.9–53.7 | 0.0–74.7 |
+| Dr. Mario | 13.5 (10 frames) | 2 | 28.2–45.9 | 30.2–64.1 | 22.7 | — | 30.4–48.7 | 0.0–11.9 | 31.1–60.5 | 24.5–78.5 |
+| Falco | 15.8 (11 frames) | 2 | 27.1–44.9 | 19.3–69.5 | 20.8 | — | 25.7–62.9 | 0.0–9.6 | 28.6–54.8 | 12.7–77.0 |
+| Pichu | 20.6 (13 frames) | 2 | 32.6–58.4 | 35.8–78.6 | 18.6 | — | 34.6–61.3 | 0.0–10.2 | 36.1–76.1 | 31.0–91.3 |
+| Mr. Game & Watch | 10.5 (8 frames) | 2 | 26.3–43.9 | 26.3–64.9 | 22.7 | — | 27.9–44.9 | 0.0–11.5 | 27.9–60.9 | 17.6–80.9 |
+| Ganondorf | 18.9 (15 frames) | 3 | 22.0–41.1 | 19.0–48.9 | 21.6 | — | 22.1–37.2 | 0.0–10.1 | 16.8–51.2 | 11.4–59.0 |
+| Roy | 22.3 (15 frames) | 2 | 20.1–39.4 | 17.3–58.2 | 22.7 | — | 20.4–44.6 | 0.0–10.3 | 19.8–51.7 | 9.3–68.1 |
 
 The table in [src/threat_lines.h](../src/threat_lines.h) (`ThreatChars`, by internal kind) is the script's output: each character's dash, the takeoff's position and speed, the ECB bottoms and JumpF's length, and JumpAerialF's ECB bottom and length. Rerun `python -I scripts/threat_ranges.py` (the C table) and `--markdown` (this table) after changing the model.
 
@@ -119,7 +121,7 @@ The run lines are flown at run time from the fighter's ground speed (`phys.self_
 - **Jumpsquat** slides with ground friction, doubled above walking speed (`ft_80084F3C`), for the character's jumpsquat frames, from the run's speed.
 - **The short hop** leaves the ground at that speed times the ground-to-air multiplier plus the stick's push forward or back, held to the jump speed limit (`ftCo_800CB110`), then drifts with the stick. Its back end is the farther back of fast falling on the first frame it can and never fast falling: a run's momentum can carry a hop held back forward for a while, and then floating longer goes farther forward.
 - **The double jump** (not drawn: see above) comes out of a short hop or a full hop on whichever frame gets farthest, forward or back, before that hop would land on the floor. It replaces the speed with the stick times `air_jump_h_multiplier`, rises at the full hop's speed times `air_jump_v_multiplier`, has physics from its first frame, and holds the ECB's bottom at the feet for 9 frames again (`ftCo_JumpAerial_Enter_Basic`). It never fast falls: after it, the fighter moves the way the stick holds all the way down, so floating longer always goes farther. Its path from where it starts is the same whichever frame it starts on, so it's flown once and tried from every frame of both hops. JumpAerialF's average ECB bottom (from its 10th frame) and length are in the table; JumpB and JumpAerialB use JumpF's and JumpAerialF's. **No double jump line** for Kirby and Jigglypuff (several jumps), or Ness, Peach, Yoshi and Mewtwo (their double jumps rise by their animation, not the common physics): their table rows have a double jump length of 0.
-- **The wavedash** is the shallowest one a controller gives outside the dead zone, the stick at (75, −23) of 80, 17.1° below level. The air dodge comes on the frame it leaves the ground, replaces the speed with PlCo's air dodge speed (3.1) at that angle, decays a frame (0.9) and lands that same frame. The landing's speed is held to the ground speed limit, and it slides with friction through the landing's 10 frames (PlCo 0x344), to where the fighter can act. Forward and back, on the floor it's running on only.
+- **The wavedash** is the shallowest one a controller gives outside the dead zone, the stick at (75, −23) of 80, 17.1° below level. The air dodge comes on the frame it leaves the ground, replaces the speed with PlCo's air dodge speed (3.1) at that angle, decays a frame (0.9) and lands that same frame. The landing's speed is held to the ground speed limit, and it slides with friction through the landing's 10 frames (PlCo 0x344), to where the fighter can act. Forward and back, on the floor it's running on only. From standing it's the same at speed 0 (`ThreatLines_Plan`), mirrored like the dash.
 
 Out of a run at full speed (`dashrun_terminal_velocity`, units a frame), from where jump is pressed: negative is behind, and a — is a floor the line can't reach.
 
@@ -196,7 +198,7 @@ The full hop's and short hop's rows are the same settings as Target Practice's H
 `tests/test_threat_lines.py` builds `tests/threat_lines_probe.c`, which includes the production `src/stage_overlay_game.c`, and runs it in Unicorn with the fighters (their attributes from `melee.iso`), the stage's collision, PlCo's drop speed, the settings and the restore serial as fixtures, recording the GX FIFO. Its `Mirror` replays the header's plan and lines in Python with the script's `fly()` and `run_reach()` (a run's and a dash's), and every draw is checked against it vertex by vertex, its outline batch included (each piece black and a quarter unit longer at both ends, 6 pixels wide, just before the lines):
 
 - the header's table against the script, this page's table against the script, every character's flights against the script's bit for bit, the flights' ECB shortcut within 1.5 units of the full model, and every character's plan and lines on the floor, a side platform and the top platform;
-- the dash and each hop's range with its ticks on a flat floor, the longest first, a line over a join between floor lines, hops up onto the platforms they reach, a platform's drop and hops down only past the platforms, the drop only from a platform and not caught by the one it leaves, connected lines sharing a floor, walls, disabled, switched-off and zero-length lines skipped, a slope, the 32-line limit, a stood line the stage no longer has, and the drop speed read from PlCo;
+- the dash, the wavedash in place (against the script's) and each hop's range with its ticks on a flat floor, the longest first, a line over a join between floor lines, hops up onto the platforms they reach, a platform's drop and hops down only past the platforms, the drop only from a platform and not caught by the one it leaves, connected lines sharing a floor, walls, disabled, switched-off and zero-length lines skipped, a slope, the 32-line limit, a stood line the stage no longer has, and the drop speed read from PlCo;
 - nothing moving in the air, starting in the air, knockback and teching hiding them until the ground, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the settings off and on, and a scene change;
 - Opponents drawing every fighter but human players', You only human players', both On everyone without asking who's human, and switching between them;
 - a wavedash and a waveland sliding across the lines until they can act, each landing's lag, Mr. Game & Watch's own landings, starting in landing lag, a dash holding its line and eating its front half while its short hop, full hop and wavedash follow ahead with their ticks, every fighter's dash line drawn after every fighter's other lines and ticks, the wavedash just under its floor and under the rest, a dash to the left, a dash back and a dash out of a turn starting over, a jump out of a dash keeping where it pressed jump, every character's dash plan and lines against the mirror (at top speed, to the left, and still sliding back), and each hop's front end within 1.5 units of the full model on every dash frame;
@@ -214,6 +216,7 @@ It also checks that each line is drawn in its line color, the defaults and picke
 - That the lines stay put through a jump and come with you once you can act after landing, that a wavedash and a waveland slide across them, and an aerial's landing lag too.
 - That getting hit or teching hides them until you're on the ground again.
 - That the teal dash line shows over every other line and tick, a second fighter's too, and the lavender wavedash line sits just under it instead of on it.
+- That standing still shows the lavender wavedash in place both ways, just under the teal dash line, and a wavedash in place at the shallowest angle lands at its end.
 - That a dash holds the teal line and eats its front half up to you, while the sky blue, gray and lavender lines move ahead of you: a short hop, full hop or wavedash late in the dash lands inside them. That a dash dance starts them over each way, and the lines come back where you stand when you stop.
 - That a run switches to the sky blue and lavender run lines as soon as it starts, with no red double jump line, and they move with you: a short hop out of the run lands inside the sky blue range (forward at its front, held back at its back), and a wavedash forward and back at the shallowest angle near the lavender ends. That they shrink in RunBrake, point the old way in TurnRun until you turn around, and stay where you pressed jump through the jump or wavedash.
 - That the black outline goes round every line, its ends and the ticks' tips, with no black between overlapping lines, and that each line stands out on Dream Land's bright background as well as Battlefield's dark one.

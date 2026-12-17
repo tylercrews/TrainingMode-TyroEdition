@@ -1,6 +1,6 @@
 # Threat Range Lines (Slippi Gecko codes)
 
-Three standalone Slippi Gecko codes for vanilla NTSC 1.02 Melee, including Slippi netplay and replays, for every character. They draw lines on the floors around a character showing how far it can move in one burst: a dash, a short or full hop out of a dash, or a drop through the platform it's standing on, in a dash a short hop, full hop or wavedash out of the dash, and in a run a short hop or wavedash out of the run.
+Three standalone Slippi Gecko codes for vanilla NTSC 1.02 Melee, including Slippi netplay and replays, for every character. They draw lines on the floors around a character showing how far it can move in one burst: a dash, a short or full hop out of a dash, a wavedash in place, or a drop through the platform it's standing on, in a dash a short hop, full hop or wavedash out of the dash, and in a run a short hop or wavedash out of the run.
 
 - [threat-range-lines-you.txt](threat-range-lines-you.txt) (**Threat Range Lines (You)**): your character's lines. Online, only yours; offline, every human player's, not CPUs'. Seeing only your own range shows how you want to approach.
 - [threat-range-lines-opponents.txt](threat-range-lines-opponents.txt) (**Threat Range Lines (Opponents)**): every other character's lines. Online, everyone's but yours; offline, the CPUs'. Seeing your opponent's range is for footsies.
@@ -15,6 +15,7 @@ They only read the game and draw, so they can't cause a desync. Your opponent do
 - **Teal:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
 - **Sky blue:** a short hop out of a dash, on every floor it can land on.
 - **Gray:** a full hop out of a dash, on every floor it can land on.
+- **Lavender:** a wavedash in place (no dash first) at the shallowest angle, just under the floor the character stands on, out to where it can act.
 - **Blue:** a drop through the platform the character stands on, drifting forward, on the floors below it.
 
 In a dash the teal line stays where the dash started, its front half used up as the character passes over it. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: sky blue a short hop, gray a full hop and lavender a wavedash, as in a run below.
@@ -28,7 +29,7 @@ These are Training Mode's default line colors, which its Global Settings let you
 
 Each (in a dash too) runs from as far back as it can land (holding back) to as far forward, measured from where it would press jump, so it can start behind the character, with the short tick down at the back end.
 
-Each hop's line runs from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), with a short tick down where it starts and a taller tick up where it ends, so where ranges overlap you can still see where each starts and stops. The dash and the drop start at the character. Every line is mirrored behind it, and on each floor the farthest-reaching one is drawn first, so the shorter ones sit on top. The teal dash line is drawn last, over every character's other lines and ticks, so it always shows. The lavender wavedash line sits just under its floor and under the other lines, so it doesn't fight the dash line for the same spot. Standing, the hops leave the dash on its earliest frame with the most speed: dash frame 2, or 4 for Captain Falcon and 3 for Ganondorf. They're 3 pixels wide, and nothing hides them.
+Each hop's line runs from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), with a short tick down where it starts and a taller tick up where it ends, so where ranges overlap you can still see where each starts and stops. The dash, the drop and the wavedash in place start at the character. Every line is mirrored behind it, and on each floor the farthest-reaching one is drawn first, so the shorter ones sit on top. The teal dash line is drawn last, over every character's other lines and ticks, so it always shows. The lavender wavedash line sits just under its floor and under the other lines, so it doesn't fight the dash line for the same spot. Standing, the hops leave the dash on its earliest frame with the most speed: dash frame 2, or 4 for Captain Falcon and 3 for Ganondorf. They're 3 pixels wide, and nothing hides them.
 
 The floors are the stage's own, read live, moving platforms included. A hop can't fall through a platform in Melee, so the floor under one shows its hop lines only past the platform's edges.
 
