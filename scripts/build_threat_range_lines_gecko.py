@@ -15,7 +15,7 @@ from build_invincibility_gecko import ROOT, build_code  # noqa: E402
 
 SOURCE = ROOT / "slippi-gecko-codes/threat-range-lines"
 HOOK = 0x802F390C  # InitHUD, first instruction (mflr r0); only StartMelee calls it. Every code uses it: enable one.
-COLORS = "*Teal: dash. Sky blue: short hop. Gray: full hop. Blue: platform drop."
+COLORS = "*Teal: dash. Sky blue: short hop. Gray: full hop. Lavender: wavedash. Blue: platform drop."
 TICKS = "*Each hop's line: shortest landing (tick down) to farthest (tick up)."
 DASH = "*In a dash, ahead: sky blue short hop, gray full hop, lavender wavedash."
 RUN = "*In a run, ahead: sky blue short hop and lavender wavedash."
@@ -23,11 +23,11 @@ SAME_HOOK = "*Enable only one Threat Range Lines code."
 # Stem, name, who it's for and the define for each code.
 CODES = [
     ("threat-range-lines-you", "You",
-     "*How far your character can dash, hop and drop, on every floor it reaches.", None),
+     "*How far your character can dash, hop, wavedash and drop, on every floor it reaches.", None),
     ("threat-range-lines-opponents", "Opponents",
-     "*How far your opponents' characters can dash, hop and drop, on every floor.", "OPPONENTS"),
+     "*How far your opponents' characters can dash, hop, wavedash and drop, on every floor.", "OPPONENTS"),
     ("threat-range-lines-all", "All",
-     "*How far every character can dash, hop and drop, on every floor it reaches.", "ALL"),
+     "*How far every character can dash, hop, wavedash and drop, on every floor it reaches.", "ALL"),
 ]
 
 

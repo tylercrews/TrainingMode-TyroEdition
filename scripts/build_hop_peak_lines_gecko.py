@@ -22,15 +22,18 @@ GCT = ROOT / 'build/hop-peak-lines.gct'
 LASER = "Sky blue, short dashes: a short hop's highest laser. Gray, long dashes: a full hop's. Over each floor."
 TOP = "Sky blue, short dashes: the top of the character at a short hop's peak. Gray, long dashes: a full hop's."
 SHADES = 'Darker over the main floor, lighter over the top platform. Fighters draw over them.'
-LASER_HIGHEST = 'Light red dots on top: the highest double jump laser, from a full hop off the highest floor.'
+LASER_HIGHEST = ('Light red dots on top: the highest double jump laser, from a full hop off the highest floor, as far '
+                 'out as you can drift.')
 MISSILE = ("Sky blue, short dashes: a short hop's highest super missile. Gray, long dashes: a full hop's. Over each "
            "floor.")
 MISSILE_HIGHEST = ('Light red dots on top: the highest double jump super missile, from a full hop off the highest '
-                   'floor.')
-HIGHEST = 'Light red dots on top: the highest double jump, from a full hop off the highest floor.'
+                   'floor, as far out as you can drift.')
+HIGHEST = ('Light red dots on top: the highest double jump, from a full hop off the highest floor, as far out as you '
+           'can drift.')
 MULTI = ('Light red dots on top: each jump in the air from a full hop off the highest floor, each from the '
-         "last one's peak, sparser each time.")
-NOTE = 'Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.'
+         "last one's peak, sparser and wider each time, as far out as you can drift.")
+NOTE = ('Each hop line goes as far past its floor as you can drift. Legal stages, while this character is in the '
+        'match. Visual only.')
 
 
 def description(kind):

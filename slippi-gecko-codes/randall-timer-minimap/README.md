@@ -19,7 +19,7 @@ It only draws, and never writes game state, so it can't cause a desync. Your opp
 
 If you installed the first version of this code, which tinted the timer purple and teal, remove it: this one uses the same hook.
 
-It works in any match on Yoshi's Story with a timer, counting up or down. It doesn't show on other stages, in a match with no timer, while the game hides the timer, or in a timed match's last 5 seconds (the game swaps the timer for its big countdown). It hooks `8016E750`, so it can run alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), the [Hop Peak Lines](../hop-peak-lines/README.md), the [Up-B Overlays](../up-b-overlay/README.md), [Actionable Yellow-Green](../actionable/README.md) and the invincibility codes.
+It works in any match on Yoshi's Story with a timer, counting up or down. It doesn't show on other stages, in a match with no timer, while the game hides the timer, or in a timed match's last 5 seconds (the game swaps the timer for its big countdown). It hooks `8016E750`, so it can run alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Side-B Double-Jump Height Indicators](../side-b-dj-height-indicators/README.md) (`8016E8E0` and `8016E8E8`), the [Hop Peak Lines](../hop-peak-lines/README.md), the [Up-B Overlays](../up-b-overlay/README.md), [Actionable Yellow-Green](../actionable/README.md) and the invincibility codes.
 
 ## How it works
 

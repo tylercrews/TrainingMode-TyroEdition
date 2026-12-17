@@ -2,7 +2,7 @@
     # Falco Sweetspot Side-B Double-Jump Height Indicator for vanilla NTSC 1.02 Melee / Slippi.
     # On the six legal stages, draws Falco's double-jump platform and side-B
     # target X under each ledge, in sky blue. The drawing is shared with the
-    # Fox code in dj-height-indicator.inc; the numbers come from
+    # Fox code in side-b-dj-height-indicators.inc; the numbers come from
     # scripts/sweetspot_dj_platforms.py. This hook is two instructions after
     # Fox's, so both codes can be on at once.
 
@@ -17,4 +17,4 @@
     cmplwi r30, 0                    # Sets cr0 for the native beq that follows.
     .endm
 
-    .include "dj-height-indicator.inc"
+    .include "side-b-dj-height-indicators.inc"

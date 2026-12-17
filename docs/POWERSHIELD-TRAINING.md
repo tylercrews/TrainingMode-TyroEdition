@@ -659,10 +659,12 @@ the CPU's short hop and full hop lines over the main floor and each platform:
 for Falco the highest laser each hop can shoot, and for Samus where a super
 missile fired at the hop's peak flies (32.67 and 44.38 over the floor). They're
 [Hop Peak Lines'](JUMP-LINES.md) hop lines, measured the same way from the CPU's
-live attributes and drawn the same way, the full hop's dashes longer and
-sparser than the short hop's and both darker over the main floor and lighter
-over the top platform, but both in the one color you pick, so they stand apart
-from your own Hop Peak Lines (You). There's no double jump line. They draw
+live attributes, the full hop's dashes longer and sparser than the short hop's
+and both darker over the main floor and lighter over the top platform, but both
+in the one color you pick, so they stand apart from your own Hop Peak Lines
+(You). Unlike those (T12), they still go from blast zone to blast zone, a side
+platform's to the middle (`DrawFloorLines`), since they mark where the CPU's
+shots fly, not where it can drift. There's no double jump line. They draw
 behind the fighters, and while paused, and a change shows on the next frame.
 The row's description names the CPU's shot.
 
@@ -671,7 +673,9 @@ shot, dash-dotted (an 8-unit dash every 14 with a dot in the gap, `LowDashDots`
 in `src/laser_lines.h`) so it reads apart from the hops' dashes, the solid
 Threat Range Lines on the floors and the double jumps' dots. It's
 [Target Practice's Lowest Laser Lines](TARGET-PRACTICE.md#lowest-laser-lines)
-for the CPU (`DrawLowestLines`, `CPULowestShot`):
+for the CPU (`DrawLowestLines`, `CPULowestShot`), but still from blast zone to
+blast zone over each floor, as they all were before T12: they mark where the
+CPU's shots fly, not where it can shoot from.
 
 - **Falco:** his lowest laser, 4.10 over the floor: his aerial laser over TopN
   (9.32) less his laser loop's ECB bottom (5.22), the most TopN can go under the

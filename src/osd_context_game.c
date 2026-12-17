@@ -15,9 +15,11 @@ typedef struct OSDContextFighter {
     TMNoAction no_action[NO_ACTIONS];
     uint32_t no_action_frame; /* Last update + 1; 0 = not yet observed. */
     int no_action_state, no_action_hitstun;
+    TMShieldEpisode oos; /* Act OoShield; its "--" is no_action[NO_ACTION_SHIELD]'s display. */
 } OSDContextFighter;
 typedef char osd_context_layout[(sizeof(TMOSDContext) == 64 && sizeof(TMShineEpisode) == 60 &&
-    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(OSDContextFighter) == 248) ? 1 : -1];
+    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(TMShieldEpisode) == 28 &&
+    sizeof(OSDContextFighter) == 276) ? 1 : -1];
 static OSDContextFighter contexts[12];
 static OSDContextFighter *entry_for(FighterData *fighter) {
     unsigned slot = (unsigned)(u8)fighter->ply * 2 + !!fighter->flags.ms;
@@ -168,8 +170,17 @@ static void no_action_tick(OSDContextFighter *entry, FighterData *data, int froz
             else if (common == ASID_LANDING)
                 TMNoAction_Start(&n[NO_ACTION_WAIT], landing_lag(data), wait_label(data, ASID_LANDING,
                     ActionCues_CommonState(data->kind, data->TM.state_prev[0])));
-            if (last == ASID_GUARDSETOFF && (state == ASID_GUARD || state == ASID_GUARDOFF))
-                TMNoAction_Start(&n[NO_ACTION_SHIELD], 0, 0);
+            /* Act OoShield starts when shield goes up (GuardOn, or GuardReflect, a
+             * digital press's powershield; every shield enters through one of them),
+             * counting from the jump since there's no hit to time from. A hit starts
+             * it over where shieldstun's animation ends into Guard, or GuardOff if
+             * shield was released, and that update, whose IASA runs in the new
+             * state, is 1f. Yoshi's shield is his own state after GuardOn. */
+            int raised = (state == ASID_GUARDON || state == ASID_GUARDREFLECT) &&
+                !(last >= ASID_GUARDON && last <= ASID_GUARDREFLECT);
+            int stun_end = last == ASID_GUARDSETOFF && (state == ASID_GUARD || state == ASID_GUARDOFF);
+            if (data->kind != FTKIND_YOSHI && (raised || stun_end))
+                TMShield_Start(&entry->oos, stun_end ? TM_OOS_AFTER_STUN : TM_OOS_FROM_JUMP);
             if (jump_state(data, state) || state == ASID_PASS ||
                 (state == ASID_FALL && !n[NO_ACTION_JUMP].pending && own_fall(data)))
                 TMNoAction_Start(&n[NO_ACTION_JUMP], 0, 0);
@@ -235,12 +246,66 @@ static void attack_after(FighterData *data, OSDContextFighter *entry) {
     OSD_ApplyMessageStyle(msg);
 }
 
+/* Act OoShield's name for the action just taken in an IASA call, or 0 if it's not
+ * an attack it times (grabs, rolls, spotdodges, airdodges, item throws). Specials
+ * follow the native B checks: up/down past common 0x21C, then sideways past 0x218. */
+static const char oos_up_b[] = "Up-B";
+static const char *oos_label(FighterData *data) {
+    static const char *aerials[] = { "Nair", "Fair", "Bair", "Uair", "Dair" };
+    int state = ActionCues_CommonState(data->kind, data->state_id);
+    if (state >= ASID_ATTACKAIRN && state <= ASID_ATTACKAIRLW) return aerials[state - ASID_ATTACKAIRN];
+    if (state >= ASID_ATTACK11 && state <= ASID_ATTACKLW4) return attack_label(state, 0);
+    if (data->state_id < 341 || !(data->input.down & PAD_BUTTON_B)) return 0;
+    ftCommonData *common = *stc_ftcommon;
+    float x = data->input.lstick.X, y = data->input.lstick.Y;
+    if (y >= common->x21c) return oos_up_b;
+    if (y <= -common->x21c) return data->kind == FTKIND_FOX || data->kind == FTKIND_FALCO ? "Shine" : "Down-B";
+    return (x < 0 ? -x : x) >= common->x218 ? "Side-B" : "Neutral-B";
+}
+typedef char oos_aerial_layout[(ASID_ATTACKAIRLW - ASID_ATTACKAIRN == 4) ? 1 : -1];
+static void oos_before(FighterData *data, OSDContextFighter *entry) {
+    if (data->flags.ms) return;
+    if (data->flags.dead) { entry->oos.active = 0; return; }
+    int state = ActionCues_CommonState(data->kind, data->state_id);
+    if (TMShield_Before(&entry->oos, stc_match->time_frames, state,
+        data->flags.hitlag || data->flags.freeze) == TM_OOS_NONE)
+        no_action_display(data, &entry->no_action[NO_ACTION_SHIELD], NO_ACTION_SHIELD);
+}
+static void oos_after(FighterData *data, OSDContextFighter *entry) {
+    if (data->flags.ms) return;
+    TMShieldEpisode *oos = &entry->oos;
+    int from = oos->prepared_state;
+    const char *label = oos_label(data);
+    int result = TMShield_After(oos, stc_match->time_frames, ActionCues_CommonState(data->kind, data->state_id),
+        label != 0, data->flags.hitlag || data->flags.freeze || data->flags.dead);
+    if (result == TM_OOS_NONE) no_action_display(data, &entry->no_action[NO_ACTION_SHIELD], NO_ACTION_SHIELD);
+    if (result != TM_OOS_ACTION || !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_ActOoS))) return;
+    /* An action in the air leaves out the jumpsquat it measured, shown before
+     * the frame as "3js->": 1f is the first airborne update after jumping on
+     * the first frame in shield. Out of jumpsquat (Usmash, Up-B) 2f is best.
+     * Up-B can come out of any jumpsquat update, so in the air it keeps counting
+     * from the jump instead, still best at 2f: its frames never start over. */
+    int up_b = label == oos_up_b;
+    int airborne = (from >= ASID_JUMPF && from <= ASID_JUMPB) || (from >= ASID_FALL && from <= ASID_FALLB);
+    unsigned squat = airborne && !up_b ? oos->squat : 0;
+    int best = from == ASID_KNEEBEND || (up_b && oos->jump) ? 2 : 1;
+    GOBJ *message = Message_Display(OSD_MessageTag(no_action_osds[NO_ACTION_SHIELD].kind, OSD_ActOoS, 2, 2, 0) |
+        TM_OSD_BEST_FRAME(best) | TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT,
+        data->ply, MSGCOLOR_WHITE, "Act OoShield\n%s\n%df", label, oos->opportunity - squat);
+    MsgData *msg = message->userdata;
+    msg->timing_hitlag = TMOSDContext_Hitlag(&entry->context, OSD_ActOoS); /* The shield hit's. */
+    msg->timing_squat = squat;
+    OSD_FormatTiming(msg, 0, -MSGTEXT_YOFFSET);
+    OSD_ApplyMessageStyle(msg);
+}
+
 void OSD_ShineBeforeIASA(GOBJ *object) {
     if (!object || !object->userdata) return;
     FighterData *data = object->userdata;
     OSDContextFighter *entry = entry_for(data);
     if (!entry) return;
     attack_before(object, data, entry);
+    oos_before(data, entry);
     if (data->kind != FTKIND_FOX && data->kind != FTKIND_FALCO) return;
     TMShine_Before(&entry->shine, stc_match->time_frames, data->state_id,
         data->flags.freeze || data->flags.dead,
@@ -252,6 +317,7 @@ void OSD_ShineAfterIASA(GOBJ *object) {
     OSDContextFighter *entry = entry_for(data);
     if (!entry) return;
     attack_after(data, entry);
+    oos_after(data, entry);
     if (data->kind != FTKIND_FOX && data->kind != FTKIND_FALCO) return;
     TMShineEpisode *shine = &entry->shine;
     int result = TMShine_After(shine, stc_match->time_frames, data->state_id,

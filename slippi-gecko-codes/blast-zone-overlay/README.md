@@ -13,7 +13,7 @@ It only draws: it reads the stage's blast zones and never changes game state, so
 
 The camera rarely shows the blast zones during normal play. You'll see the line when the camera zooms out to follow someone far offstage.
 
-It hooks `8016E8C0`, so it can run alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`) and [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`).
+It hooks `8016E8C0`, so it can run alongside the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Side-B Double-Jump Height Indicators](../side-b-dj-height-indicators/README.md) (`8016E8E0` and `8016E8E8`) and [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`).
 
 ## How it works
 

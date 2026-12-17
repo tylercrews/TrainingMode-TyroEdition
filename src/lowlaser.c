@@ -1,5 +1,5 @@
 #include "events.h"
-#include "laser_lines.h"
+#include "hop_reach.h"
 #include "stage_points.h"
 #include "stage_swap.h"
 
@@ -212,16 +212,16 @@ static void PlaceFighters(void) {
 }
 
 static int IsBlaster(FighterData *ft) { return ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO; }
-/* Lowest Laser Lines: for Fox or Falco, one line over the main floor and each
- * platform at the lowest laser shot from it, as Target Practice's row draws
- * them (laser_lines.h), from the live lines every frame so Fountain's follow
- * its platforms. Drawn behind the fighters and items (LINES_GX_LINK), so they
+/* Lowest Laser Lines: for Fox or Falco, a line over each floor at the lowest
+ * laser shot from it, only as long as the floor (T12), as Target Practice's
+ * row draws them (hop_reach.h's HopLines_DrawLowest), from the live lines
+ * every frame so Fountain's follow its platforms. Drawn behind the fighters and items (LINES_GX_LINK), so they
  * never cover Puff or you, and behind the paused menu too. */
 static void LowLaser_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS || !options[OPT_LOW_LINE].val) return;
     GOBJ *human = Fighter_GetGObj(0);
     FighterData *hmn = human ? human->userdata : 0;
-    if (hmn && IsBlaster(hmn)) DrawLowestLaserLines(hmn, LOW_LINE_COLOR);
+    if (hmn && IsBlaster(hmn)) HopLines_DrawLowest(LowestLaser(BlasterOf(hmn)), LOW_LINE_COLOR);
 }
 
 void Event_Init(GOBJ *gobj) {

@@ -1238,6 +1238,18 @@ void TestGrabsYou(int kind, int jump_v, int hop_v, int air_jump_mult, int gravit
     f->attr.gravity = gravity / 10000.f;
     f->attr.terminal_velocity = terminal / 10000.f;
 }
+/* The attributes a hop's drift uses (HopReach), x 10000: the jump's horizontal
+ * speed and its cap, and the aerial drift's. */
+void TestGrabsYouDrift(int h_initial, int h_max, int stick_mult, int base, int max, int friction, int air_max) {
+    FighterData *f = &ft[HMN_FT];
+    f->attr.jump_h_initial_velocity = h_initial / 10000.f;
+    f->attr.jump_h_max_velocity = h_max / 10000.f;
+    f->attr.aerial_drift_stick_mult = stick_mult / 10000.f;
+    f->attr.aerial_drift_base = base / 10000.f;
+    f->attr.aerial_drift_max = max / 10000.f;
+    f->attr.aerial_friction = friction / 10000.f;
+    f->attr.horizontal_air_mobility_constant = air_max / 10000.f;
+}
 /* Kirby's or Jigglypuff's speeds for each jump in the air (x 10000), where the
  * game points multi_jump_desc. */
 static FtMultiJumpDesc multi_jumps;

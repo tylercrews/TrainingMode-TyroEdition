@@ -2,8 +2,9 @@
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
  * around each fighter, as far as its burst movement reaches on each. Teal is
- * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash
- * and blue a platform drop, each over a black outline so it shows on any stage.
+ * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash,
+ * lavender a wavedash in place and blue a platform drop, each over a black
+ * outline so it shows on any stage.
  * Each is the Global Overlays page's line color for it (TMLine), which
  * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
  * (ThreatColors). Each hop's line runs from its shortest landing (a fast
@@ -11,8 +12,10 @@
  * holding forward), with a short tick down where it starts and a taller one up
  * where it ends; a line that reaches back to the fighter has no start tick. Each
  * is mirrored behind the fighter: a burst the other way covers the same ground.
- * The longest is drawn first, so the shorter ones show on top, and the dash
- * over all of them.
+ * The longest is drawn first, so the shorter ones show on top, and the dash is
+ * drawn last, over every fighter's other lines and ticks (THREAT_LAYER_DASH).
+ * The wavedash sits a little below its floor (THREAT_WD_BELOW) and under the
+ * other lines, so the dash line doesn't cover it.
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
@@ -22,11 +25,12 @@
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
  * (gray) too, so a jump late in the dash still
- * lands inside them; the dash's own line stays where it started.
+ * lands inside them; the dash's own line reaches back from the fighter, and
+ * ahead only to where the dash ends.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
- * fighter stood on, and the floor lines it connects to, get the dash and the
- * hops landing back on it. Every other one gets the hops that land on it, at
+ * fighter stood on, and the floor lines it connects to, get the dash, the
+ * wavedash and the hops landing back on it. Every other one gets the hops that land on it, at
  * its height, and the floors below a platform the fighter stood on the drop
  * too. Each is drawn only on its own line, and not where a floor in between
  * catches the burst first (ThreatLines_Catches): a hop can't pass down through
@@ -37,9 +41,11 @@
  * Placement (ThreatLines_Track): on the ground they're where the fighter
  * stands, and nothing moves while it's in the air. After it lands they stay put
  * until it's actionable again: through a wavedash's slide and other landing
- * lag. A dash's own line is held where the dash started, both ways, its front
- * half eaten up to the fighter as it goes, while its other lines follow the
- * fighter. A run's lines follow the fighter. A jump or wavedash out of either
+ * lag. A dash's own line follows the fighter behind it (a dash back from where
+ * it is), and ahead runs from the fighter to where the dash started plus its
+ * length, so it shrinks as the fighter goes; a dash again the same way (a
+ * foxtrot) starts it over. Its other lines follow the fighter. A run's lines
+ * follow the fighter. A jump or wavedash out of either
  * keeps the following lines where it pressed jump. Knockback and teching hide
  * them until the fighter is on the ground again.
  *
@@ -54,7 +60,7 @@
  * first. */
 
 /* The lines. A run's or dash's short hop is THREAT_SH and a dash's full hop
- * THREAT_FH, and THREAT_WD is in a run or a dash. THREAT_DJ was a run's double
+ * THREAT_FH, and THREAT_WD is a wavedash standing, in a run or in a dash. THREAT_DJ was a run's double
  * jump, which isn't drawn (it's commented out in ThreatLines_PlanRun), but it
  * keeps its place and color in case it comes back. */
 enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_LINE_COUNT };
@@ -442,15 +448,18 @@ typedef struct ThreatAnchor {
     GOBJ *fighter;   /* Whose: another fighter in the slot starts over. */
     unsigned serial; /* The savestate restore serial it was placed under. */
     float x, y;      /* Where the bursts start: the fighter's feet when placed. */
-    float dash_x;    /* Where the dash line starts: where the dash started, or x. */
-    float eaten;     /* With dash: how far past dash_x it has gone, the dash line's front half that's gone. */
+    float dash_x;    /* Where the dash started, which its line ahead ends the dash's length past; or x. */
+    float eaten;     /* With dash: how far past dash_x the fighter is the way it dashes (less than 0 while it
+                      * slides back), where its line ahead starts. */
     float speed;     /* With run or dash: how fast it was going the way dir says (a dash's can be negative). */
     int line;        /* The floor line it stood on (coll_data.ground_index). */
     signed char dir; /* The way the run or dash goes, 1 right, -1 left; 0: whole lines. */
-    bool dashing;    /* Still on the ground in that dash, so a dash now is a new one only going the other way. */
-    bool dash;       /* A dash's lines: its own held at dash_x, the rest a run's (ThreatLines_PlanRun) ahead of x. */
+    bool dashing;    /* Still on the ground in that dash, so a dash now is the same one if it goes the same way. */
+    bool dash;       /* A dash's lines: its own ahead from dash_x, the rest a run's (ThreatLines_PlanRun) ahead of x. */
     bool run;        /* A run's lines (ThreatLines_PlanRun), ahead of x only. */
     bool live;       /* Placed. */
+    u8 frame;        /* With dashing: the Dash state's frame (state.frame), which a dash again the same way (a
+                      * foxtrot) starts over, so a lower one is a new dash. */
 } ThreatAnchor;
 
 static inline bool ThreatLines_Cast(int kind) { return kind >= 0 && kind <= FTKIND_ROY; }
@@ -489,15 +498,18 @@ static inline void ThreatLines_Place(ThreatAnchor *a, const FighterData *ft, int
     a->dashing = a->dash = a->run = false;
     a->live = true;
 }
-/* A dash's lines going dir: the dash line held where it started, the same
- * dash's start if it's still going that way (or a new one's here), and the rest
- * following the fighter at its ground speed the way it dashes. */
+/* A dash's lines going dir, from where the fighter is: the dash line's end
+ * ahead held where the dash started (dash_x: the same dash's start if it's
+ * still going that way, or a new one's here, a dash back or a dash again the
+ * same way, whose frames start over), and the rest following the fighter at its
+ * ground speed the way it dashes. ThreatLines_Track then sets eaten. */
 static inline void ThreatLines_Dash(ThreatAnchor *a, const FighterData *ft, int dir) {
-    bool same = a->live && a->dashing && a->dir == dir;
-    float start = same ? a->dash_x : ft->phys.pos.X, eaten = same ? a->eaten : 0;
+    u8 frame = ft->state.frame;
+    bool same = a->live && a->dashing && a->dir == dir && frame >= a->frame;
+    float start = same ? a->dash_x : ft->phys.pos.X;
     ThreatLines_Place(a, ft, dir);
     a->dash_x = start;
-    a->eaten = eaten;
+    a->frame = frame;
     a->dashing = a->dash = true;
     a->speed = dir * ft->phys.self_vel_ground.X;
 }
@@ -515,14 +527,16 @@ static inline void ThreatLines_Follow(ThreatAnchor *a, const FighterData *ft, in
  * - In the air nothing moves.
  * - Landing lag (ThreatLines_LandingLag) keeps them where they were until it's
  *   actionable: a wavedash slides across them.
- * - A dash (Dash) holds its dash line where it started, facing (dir) the way
- *   it goes, and eats its front half up to the fighter; its hops and wavedash
- *   follow the fighter (ThreatLines_Dash). A dash back is a new dash.
+ * - A dash (Dash) follows the fighter, facing (dir) the way it goes: its dash
+ *   line reaches back from it, and ahead from it (eaten) to where the dash ends;
+ *   its hops and wavedash go ahead of it (ThreatLines_Dash). A dash back, or a
+ *   dash again the same way, is a new dash.
  * - A run (Run, RunDirect, RunBrake and TurnRun) follows the fighter
  *   (ThreatLines_Follow) with its run lines.
  * - Jumpsquat (KneeBend) out of a dash or run keeps holding them, and so does
  *   the jump or wavedash out of it: where it pressed jump, which is where the
- *   following lines were measured from (and the dash line its start).
+ *   following lines were measured from. A dash's line ahead still starts at
+ *   the fighter through jumpsquat.
  * - Anything else on the ground is whole lines where it stands again.
  * - Knockback and teching (ThreatLines_Stunned) hide them, and so does the air
  *   after it, until the fighter's on the ground again.
@@ -550,8 +564,7 @@ static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned se
     } else {
         ThreatLines_Place(a, ft, 0);
     }
-    float gone = a->dir * (ft->phys.pos.X - a->dash_x);
-    if (a->dashing && gone > a->eaten) a->eaten = gone;
+    if (a->dashing) a->eaten = a->dir * (ft->phys.pos.X - a->dash_x);
     return a->live = true;
 }
 static inline void ThreatLines_Clear(ThreatAnchor *a) {
@@ -598,7 +611,8 @@ static inline void ThreatLines_PlanHop(const ThreatAnchor *a, const FighterData 
 /* A run's or a dash's lines on p's floors, at heights (ThreatLines_Plan), out
  * of it at the anchor's speed: the short hop on every floor, then a dash's full
  * hop on every floor, each from its farthest back landing to its farthest
- * forward, and the wavedash on the floor it's on, and a dash's own line there.
+ * forward, and the wavedash on the floor it's on (a dash's own line is
+ * ThreatLines_DashLine's).
  * A run's double jump on every floor is commented out: it wasn't needed in a
  * run. To bring it back, put the block back (it searches the double jump once
  * for each different height), and the tests' Mirror.plan_run with it. */
@@ -638,22 +652,18 @@ static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData 
             f->lo[THREAT_WD] = back;
             f->hi[THREAT_WD] = forward;
         }
-        if (a->dash) f->hi[THREAT_DASH] = c->dash;
     }
 }
-/* A placed fighter's lines on every floor, from the stage as it is now: the
- * flights to each floor line's height (its middle's), the dash and the hops
- * back on the floor it stood on (height 0), the hops on the rest, and the drop
- * on those below the platform it stood on. Each hop reaches from its shortest
- * landing, no less than 0, to its farthest. In a run or a dash,
- * ThreatLines_PlanRun's instead. */
-static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
-    const ThreatChar *c = &ThreatChars[ft->kind];
+/* p's floors for a placed fighter, from the stage as it is now, with no lines
+ * yet: every enabled floor line (the first THREAT_FLOORS), its chain, and its
+ * height above the anchor into heights (its middle's; 0 on the floor it stood
+ * on). Returns the chain of the floor line it stood on, -1 if the stage no
+ * longer has it, and that line in *stood. */
+static inline int ThreatLines_Floors(const ThreatAnchor *a, ThreatPlan *p, float *heights, const CollLineDesc **stood) {
     CollDataStage *stage = *stc_colldata;
     Vec2 l, r;
-    const CollLineDesc *stood = ThreatLines_Line(a->line, &l, &r);
-    int mine = stood ? ThreatLines_Chain(a->line) : -1;
-    float heights[THREAT_FLOORS], land[THREAT_FLIGHT_COUNT][THREAT_FLOORS], apex[THREAT_FLIGHT_COUNT];
+    *stood = ThreatLines_Line(a->line, &l, &r);
+    int mine = *stood ? ThreatLines_Chain(a->line) : -1;
     p->count = 0;
     for (int i = 0; stage && i < stage->line_num && p->count < THREAT_FLOORS; ++i) {
         if (!ThreatLines_Line(i, &l, &r)) continue;
@@ -668,6 +678,28 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
         for (int line = 0; line < THREAT_LINE_COUNT; ++line) f->lo[line] = f->hi[line] = 0;
     }
     for (int line = 0; line < THREAT_LINE_COUNT; ++line) p->ceiling[line] = 0;
+    return mine;
+}
+/* The dash line on p's floors of chain mine (ThreatLines_Floors), the floor
+ * the fighter stood on, standing or in a dash; a run has none. */
+static inline void ThreatLines_DashLine(const ThreatAnchor *a, const ThreatChar *c, ThreatPlan *p, int mine) {
+    if (a->run) return;
+    for (int i = 0; i < p->count; ++i)
+        if (p->floors[i].chain == mine) p->floors[i].hi[THREAT_DASH] = c->dash;
+}
+/* A placed fighter's lines on every floor (ThreatLines_Floors): the flights to
+ * each floor line's height, the dash, the hops back and a wavedash in place
+ * (from standing, with no momentum) on the floor it stood on (height 0), the
+ * hops on the rest, and the drop on those below the platform it stood on. Each
+ * hop reaches from its shortest landing, no less than 0, to its farthest, and
+ * the wavedash from the fighter. In a run or a dash, ThreatLines_PlanRun's
+ * instead, and a dash's own line. */
+static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
+    const ThreatChar *c = &ThreatChars[ft->kind];
+    const CollLineDesc *stood;
+    float heights[THREAT_FLOORS], land[THREAT_FLIGHT_COUNT][THREAT_FLOORS], apex[THREAT_FLIGHT_COUNT];
+    int mine = ThreatLines_Floors(a, p, heights, &stood);
+    ThreatLines_DashLine(a, c, p, mine);
     if (a->run || a->dash) {
         ThreatLines_PlanRun(a, ft, c, p, heights, mine);
         return;
@@ -676,9 +708,10 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
         apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
     p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
     p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
+    float wavedash = ThreatLines_Wavedash(ft, 0, 1); /* Back is the same, mirrored. */
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
-        if (f->chain == mine) f->hi[THREAT_DASH] = c->dash;
+        if (f->chain == mine && wavedash > 0) f->hi[THREAT_WD] = wavedash;
         for (int hop = 0; hop < 2; ++hop) {
             float far = land[hop ? THREAT_FH_FAR : THREAT_SH_FAR][i], near = land[hop ? THREAT_FH_NEAR : THREAT_SH_NEAR][i];
             if (far == THREAT_NONE) continue;
@@ -692,6 +725,14 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
             land[THREAT_DROP_FAR][i] > 0)
             f->hi[THREAT_DROP] = land[THREAT_DROP_FAR][i];
     }
+}
+/* Only a placed fighter's dash line, as ThreatLines_Plan plans it, for drawing
+ * it over every fighter's other lines once they're all drawn: the floors again,
+ * without the flights. */
+static inline void ThreatLines_PlanDash(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
+    const CollLineDesc *stood;
+    float heights[THREAT_FLOORS];
+    ThreatLines_DashLine(a, &ThreatChars[ft->kind], p, ThreatLines_Floors(a, p, heights, &stood));
 }
 /* Whether floor g catches line m before it reaches floor f: g isn't f's floor,
  * it's above f, and the line comes down from higher than g. A hop can't pass
@@ -707,6 +748,10 @@ static inline float ThreatLines_FloorY(const ThreatFloor *f, float x) {
 #define THREAT_OUTLINE_REACH 0.25f /* How far it reaches past each piece's ends: about 1.5 pixels on Battlefield. */
 #define THREAT_TICK 3.f       /* How far each line's far end rises above it. */
 #define THREAT_START_TICK 1.5f /* How far a line's start drops below it. */
+/* How far below its floor the wavedash's line is, ticks and all: about 4.5
+ * pixels on Battlefield, a line's width and its outline's, so it shows under
+ * the dash line (and the hops on the same floor) instead of on it. */
+#define THREAT_WD_BELOW 0.75f
 /* One piece of a line, (x0, y0) to (x1, y1), as two vertices to vertex (if
  * any). With outline it's ThreatOutline, and THREAT_OUTLINE_REACH longer at
  * each end along the piece, so the outline goes round the ends too. */
@@ -735,13 +780,14 @@ static inline int ThreatLines_Piece(void (*vertex)(float x, float y, GXColor col
  * around the floors that catch it first, left to right; side is the way it goes out (1 right),
  * so its far end is e going right and s going left. Without ticks, each piece's
  * ends; with them, a far end that's left whole rises THREAT_TICK, and with
- * start, a near end left whole drops THREAT_START_TICK. With outline, each
- * piece's outline (ThreatLines_Piece). */
+ * start, a near end left whole drops THREAT_START_TICK. The wavedash is all
+ * THREAT_WD_BELOW lower. With outline, each piece's outline
+ * (ThreatLines_Piece). */
 static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f, int m, float s, float e, int side,
                                       bool start, bool ticks, void (*vertex)(float x, float y, GXColor color),
                                       const GXColor *colors, bool outline) {
     GXColor color = colors[m];
-    float far = side > 0 ? e : s, near = side > 0 ? s : e;
+    float far = side > 0 ? e : s, near = side > 0 ? s : e, below = m == THREAT_WD ? THREAT_WD_BELOW : 0;
     int count = 0;
     if (s < f->x0) s = f->x0;
     if (e > f->x1) e = f->x1;
@@ -763,15 +809,15 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
             if (ThreatLines_Catches(p, g, f, m) && g->x0 > at && g->x0 < next) next = g->x0;
         }
         if (!ticks) {
-            count += ThreatLines_Piece(vertex, at, ThreatLines_FloorY(f, at), next, ThreatLines_FloorY(f, next), color,
-                                       outline);
+            count += ThreatLines_Piece(vertex, at, ThreatLines_FloorY(f, at) - below, next,
+                                       ThreatLines_FloorY(f, next) - below, color, outline);
         } else {
             if (far == at || far == next) {
-                float y = ThreatLines_FloorY(f, far);
+                float y = ThreatLines_FloorY(f, far) - below;
                 count += ThreatLines_Piece(vertex, far, y, far, y + THREAT_TICK, color, outline);
             }
             if (start && (near == at || near == next)) {
-                float y = ThreatLines_FloorY(f, near);
+                float y = ThreatLines_FloorY(f, near) - below;
                 count += ThreatLines_Piece(vertex, near, y, near, y - THREAT_START_TICK, color, outline);
             }
         }
@@ -779,40 +825,50 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
     }
     return count;
 }
-/* A planned fighter's lines as GX_LINES vertices to vertex(x, y, color), line
- * m in colors[m] (ThreatColors, or the line colors), and how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
- * With outline, their outline instead: the same pieces, black and a little
- * longer, to draw THREAT_OUTLINE_WIDTH wide before the lines, with as many
- * vertices.
- * Floor by floor, the lines from the farthest reaching, each side left then
- * right, then the dash's over them all, then all their ticks in the same order
- * so a tick shows over every line. A run's and a dash's lines are only ahead
- * (dir), each with its start tick, however far back it starts. The dash line
- * starts at dash_x, and a dash's front half (dir) at eaten, with no start tick
- * past the line's start. */
+/* What ThreatLines_Emit gives of a fighter's lines: every line's outline, to
+ * draw THREAT_OUTLINE_WIDTH wide under them; every line but the dash; or the
+ * dash line, which ThreatLines_Draw draws last, over every fighter's others. */
+enum ThreatLayer { THREAT_LAYER_OUTLINE, THREAT_LAYER_LINES, THREAT_LAYER_DASH };
+/* Where line m goes in the order a floor's lines are drawn: the wavedash
+ * first, under the rest, then the farthest reaching. */
+static inline float ThreatLines_Rank(const ThreatFloor *f, int m) { return m == THREAT_WD ? THREAT_NONE : f->hi[m]; }
+/* A planned fighter's lines of a layer (ThreatLayer) as GX_LINES vertices to
+ * vertex(x, y, color), line m in colors[m] (ThreatColors, or the line colors),
+ * and how many; with no vertex, only how many, for GXBegin (0: nothing to
+ * draw). The outline is the other two's pieces in the same order, black and a
+ * little longer, with as many vertices as both.
+ * Every line but the dash: floor by floor, the wavedash and then the rest from
+ * the farthest reaching (ThreatLines_Rank), each side left then right, then all
+ * their ticks in the same order, so a tick shows over every line. Then the
+ * dash's, and its ticks. A run's and a dash's lines are only ahead (dir), each
+ * with its start tick, however far back it starts. The dash line goes both
+ * ways from x, but a dash's ahead (dir) runs from eaten past dash_x, where the
+ * fighter is, to its end past dash_x, with no start tick. */
 static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color),
-                                   const GXColor *colors, bool outline) {
+                                   const GXColor *colors, int layer) {
     int count = 0;
-    for (int ticks = 0; ticks < 2; ++ticks)
-        for (int dash = 0; dash < 2; ++dash)
+    bool outline = layer == THREAT_LAYER_OUTLINE;
+    for (int dash = layer == THREAT_LAYER_DASH; dash < (layer == THREAT_LAYER_LINES ? 1 : 2); ++dash)
+        for (int ticks = 0; ticks < 2; ++ticks)
             for (int i = 0; i < p->count; ++i) {
                 const ThreatFloor *f = &p->floors[i];
-                u8 order[THREAT_LINE_COUNT];
+                u8 order[THREAT_LINE_COUNT]; /* This pass's lines on the floor, in order. */
+                int lines = 0;
                 for (int m = 0; m < THREAT_LINE_COUNT; ++m) {
-                    int j = m;
-                    for (; j > 0 && f->hi[order[j - 1]] < f->hi[m]; --j) order[j] = order[j - 1];
+                    if ((m == THREAT_DASH) != dash || !(f->hi[m] > f->lo[m])) continue;
+                    int j = lines++;
+                    for (; j > 0 && ThreatLines_Rank(f, order[j - 1]) < ThreatLines_Rank(f, m); --j) order[j] = order[j - 1];
                     order[j] = m;
                 }
-                for (int k = 0; k < THREAT_LINE_COUNT; ++k) {
+                for (int k = 0; k < lines; ++k) {
                     int m = order[k];
-                    if ((m == THREAT_DASH) != dash || !(f->hi[m] > f->lo[m])) continue;
                     for (int side = -1; side <= 1; side += 2) {
-                        float near = f->lo[m], x = dash ? a->dash_x : a->x;
+                        float near = f->lo[m], x = a->x;
                         bool start = near > 0;
                         if (dash) {
-                            if (a->dash && side == a->dir && a->eaten > near) {
+                            if (a->dash && side == a->dir) {
+                                x = a->dash_x;
                                 near = a->eaten;
-                                start = false;
                             }
                         } else if (a->run || a->dash) {
                             if (side != a->dir) continue;

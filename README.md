@@ -77,10 +77,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
-- act oo shield OSD seems to not be working, I want to see what frame I'm able to shine or aerial out of shield. also it says OoS which is ambiguous
-- I want to try a "cleaner" hop lines overlay that only shows the height for the drift distance from the platform level. so for example the top platform should only display the highest full hop lines to the left and right above the top platform where it is possible to drift with your jump. Additionally we can make the base of the stage more specific when there are lips and ramps so we can do more custom fitting lines for FoD, Pokemon, and the transformations.
-- dash lines for threat ranges should always be stacked so dashing is on top of wavedash length? but some people want to see wavedash length more not sure how to resolve this.
-- a color overlay that shows you when you successfully do a perfect boost grab
+- a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
@@ -115,6 +112,8 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
 - a teammates option for Threat Range Lines, for doubles: Threat Lines (You) and (Opps) can't tell your teammate from an opponent. Considered replacing You and Opponents with Allies and Opponents, but decided it would be a bad idea: it would save a single bit of memory, but would make it worse when you only want to see your own.
+- break Threat Range Lines apart into their pieces (dash, short hop, full hop, wavedash and drop) so people can include or leave out whichever ones they want, instead of all of them or none. It'd also settle the dash line covering the wavedash for people who care more about wavedash length: they could turn the dash off. Each piece needs a bit in the almost-full save, or an Off choice in its line color, though the short and full hop colors are shared with the Hop Peak Lines. The Gecko codes would need a code per combination, or the pieces as an option in their build script.
+- wavedash drift in the Threat Range Lines, to account for Luigi's and the Ice Climbers' drift especially: the lavender wavedash line only slides through the landing's 10 frames, to where you can act, but low-traction characters keep sliding well past that, and whatever they do next carries the slide with it. Maybe a fainter stretch past the wavedash's end for how far the slide goes on.
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
@@ -138,6 +137,26 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## Tyro branch changelog
 
 This section summarizes implemented Tyro-specific changes, newest version first. Keep one concise bullet per major feature within each version, updating that bullet for related adjustments. Changes to an earlier feature may receive a new bullet in a later version. Proposed changes stay in the relevant [OSD investigation](notes/OSD-GLOBAL-SETTINGS-INVESTIGATION.md) or [Training Lab menu investigation](notes/TRAINING-LAB-MENU-INVESTIGATION.md) until implemented.
+
+### T12 (V1.4.1T12) - *2026-12-15 - 2026-12-17*
+
+- **Globals and all events**
+    - **Jump and laser lines only go where you can reach**, for a cleaner overlay. [The doc](docs/JUMP-LINES.md#where-the-lines-go) lists every character's drift.
+        - **Hop Peak Lines** (Hop Peak Lines (You), Target Practice and Grabs-ercise) only show where each hop can peak: each floor's lines go only as far past its ends as you can drift by that hop's peak, so the top platform's full hop lines stop where you can actually drift instead of crossing the screen. They follow the floor's shape too, with their own fitted lines for Yoshi's Story's ramps, Fountain of Dreams' lips and each of Pokémon Stadium's transformations, and stop at walls and under overhangs. Each line starts and ends on a dash, so you can see exactly where it stops, and side platforms' lines that meet are drawn as one. The highest double jump's dots go only as far past the highest floor's ends as a full hop and then the double jump drift, so Kirby's and Jigglypuff's five make a V, wider with each jump. Off the legal stages (Grabs-ercise) they're as before.
+        - **Double Jump Height** (Target Practice and Grabs-ercise) only goes as far to each side as you can drift by that jump's peak, so it shows where your double jump can actually take you. Once you jump, the held line stays around where you jumped from. Each line starts and ends on a dot.
+        - **Lowest Laser Lines** (Target Practice and Low Laser Puff Practice) only span the floor they're for, following Yoshi's Story's ramps and Fountain of Dreams' lips, since that's where you shoot the lowest laser from. Powershield Training's CPU lines still go across, since they mark where the CPU's shots fly.
+        - The [Hop Peak Lines](slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) ([per character](slippi-gecko-codes/hop-peak-lines/README.md) too) and [Double Jump Height](slippi-gecko-codes/double-jump-height/README.md) Gecko codes do the same, but their hop lines are flat, without the ramps, lips or walls, a simpler version that keeps the codes small.
+    - **Threat Range Lines**, and their Gecko codes:
+        - The dash line draws on top of everything, every character's other lines and ticks included, so it always shows. The wavedash line sits just under its floor and under the other lines, so it isn't competing with the dash line for the same space.
+        - Standing still shows a lavender wavedash in place, both ways, since you can wavedash in place without dashing first.
+        - In a dash, the dash line's back half follows you instead of staying where the dash started, and its front half shrinks from you to where the dash ends, starting over with each foxtrot, so it doesn't lock onto the first dash and vanish all at once.
+    - **Act OoShield** shows the frame you input your attack out of shield and names it (`Nair`, `Usmash`, `Shine`, `Up-B` and so on), since it seemed broken and only timed leaving shield after a hit, not the shine or aerial I wanted to see. Its menu rows said **Act OoS Frame**, which was ambiguous.
+        - After a hit it counts from the end of shieldstun. With nothing hitting your shield it counts from the frame you jump, so how long you held shield doesn't go into the count. Grabs, rolls, spotdodges, wavedashes, landing, letting go of shield without acting and, after a hit, holding shield 20 frames show `--`.
+        - In the air it takes your jumpsquat out and shows it first, after any hitlag, so `4hl->3js->1f` is an aerial or shine on the first frame you could after jumpsquat. It keeps counting as you drift into the fall until you land, so a late aerial still registers.
+        - Up-smash and up-B come out of jumpsquat. Shield doesn't take B, so up-B out of shield is a jump, then B with the stick up during jumpsquat (a B on the jump's own frame is lost). Since up-B can come out on any frame of jumpsquat, it keeps counting from the jump into the air instead of taking jumpsquat out like an aerial, so its frames don't go 2f, 3f, then back to 1f.
+        - The best frame is cyan, the next green, then yellow, and red after: 2f for up-smash and up-B, and 1f for an aerial after jumpsquat or a powershield's attack straight out of shield.
+- **Program changes**
+    - Fox's and Falco's [Side-B Double-Jump Height Indicator Gecko codes](slippi-gecko-codes/side-b-dj-height-indicators/README.md) moved from `dj-height-indicator` to `side-b-dj-height-indicators`, with their files renamed to match (like `fox-side-b-dj-height-indicator.txt`), since I was trying to figure out what they were for for a while and the old name read like the Double Jump Height code. The codes are the same, still v1.
 
 ### T11 (V1.4.1T11) - *2026-11-23 - 2026-12-14*
 
@@ -360,7 +379,7 @@ For T9 I was working with Claude Opus 5.5 Extra High
 ### T8 (V1.4.1T8) - 2026-10-28
 
 - **Program changes**
-    - New [scripts/sweetspot_dj_platforms.py](scripts/sweetspot_dj_platforms.py) reads Fox's and Falco's double jump, side-B and ledge-grab numbers and the legal stages' ledges from a vanilla ISO, and prints where the Double-Jump Height Indicator draws on each legal stage. [scripts/build_dj_height_gecko.py](scripts/build_dj_height_gecko.py) rebuilds its Gecko codes.
+    - New [scripts/sweetspot_dj_platforms.py](scripts/sweetspot_dj_platforms.py) reads Fox's and Falco's double jump, side-B and ledge-grab numbers and the legal stages' ledges from a vanilla ISO, and prints where the Double-Jump Height Indicator draws on each legal stage. [scripts/build_side_b_dj_height_gecko.py](scripts/build_side_b_dj_height_gecko.py) rebuilds its Gecko codes.
     - New [scripts/build_blast_zone_gecko.py](scripts/build_blast_zone_gecko.py) rebuilds the Blast Zone Overlay Gecko code, and [tests/test_blast_zone_gecko.py](tests/test_blast_zone_gecko.py) runs it in an emulator.
 - **Globals and all events**
     - New **Don't Reset Timers** setting on the Global Overlays & Gameplay page, below Randall Overlay after a blank row (Off by default, saved). Normally, loading a savestate puts the match timer back to where it was when you saved, and events that reset to a savestate, like Edgeguard Training, restart their timer every attempt. With it On, the timer keeps counting through loads and resets, so you can see how long you've been practicing (and, say, switch sides after a few minutes). Off keeps the old behavior for timing something from a savestate. Everything else still rewinds: event logic and Lab recordings follow the savestate as before. It uses the spare bit 7 of `TYEX` byte 8, so the save format doesn't change.
@@ -374,7 +393,7 @@ For T9 I was working with Claude Opus 5.5 Extra High
             - **The X** is where a full side-B (the range guide's white **0** dot) just reaches the ledge. It draws on top of the white ledge line.
             - It works with the Line Guides on or off, and works out its numbers from your character's live data. It uses a spare bit of the save record, so the save format doesn't change.
         - New **Change Stage** menu: restart on any of the six tournament-legal stages without going back through the character and stage select, like Eggs-ercise, Low Laser and Training Lab. The current stage is greyed out. All of the event's settings are saved, so they carry over.
-        - New [Slippi Gecko codes](slippi-gecko-codes/dj-height-indicator/README.md), one for Fox and one for Falco, that draw the same line and X on the six legal stages in any match. They don't check who is playing, and both can be on at once. Their README lists where the marks land on each stage. They pass emulator tests but haven't been tested in Dolphin yet.
+        - New [Slippi Gecko codes](slippi-gecko-codes/side-b-dj-height-indicators/README.md), one for Fox and one for Falco, that draw the same line and X on the six legal stages in any match. They don't check who is playing, and both can be on at once. Their README lists where the marks land on each stage. They pass emulator tests but haven't been tested in Dolphin yet.
     - **Edgeguard Training**
         - New **Side** setting (saved), second in the menu under Recovery Options: **Random** (the default, as before), **Left** or **Right**. On Left or Right, every attempt starts at that ledge, and the CPU is always launched off that side. It takes effect on the next reset. It uses 2 spare bits of the save record (`TYEX` word 20 bits 24-25), so the save format doesn't change.
         - New **Change Stage** menu, under Change Characters: restart on any of the six tournament-legal stages without going back through the character and stage select. Your characters and saved settings carry over, including the CPU's recovery options.

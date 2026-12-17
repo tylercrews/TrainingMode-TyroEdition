@@ -43,6 +43,11 @@ void OSD_TimingText(MsgData *msg, char *line, int which) {
         sprintf(part, "%dtrn->", msg->timing_turn);
         out = append_text(out, part);
     }
+    if (which != 2 && msg->timing_squat) {
+        out = append_color(out, 0xFFFFFFFF);
+        sprintf(part, "%djs->", msg->timing_squat);
+        out = append_text(out, part);
+    }
     if (which != 1) {
     out = append_color(out, OSD_ResultColor(msg));
     if (msg->timing_failed == TM_OSD_FAIL_FRAME) sprintf(part, "FAIL %df", msg->timing_frame);
@@ -59,8 +64,8 @@ void OSD_TimingText(MsgData *msg, char *line, int which) {
 }
 void OSD_FormatTiming(MsgData *msg, int inline_layout, int y) {
     if (msg->timing_frame < 0) return;
-    if (!inline_layout && !msg->timing_hitlag && !msg->timing_turn && !msg->timing_encoded && !msg->timing_failed &&
-        !msg->timing_blank) return;
+    if (!inline_layout && !msg->timing_hitlag && !msg->timing_turn && !msg->timing_squat && !msg->timing_encoded &&
+        !msg->timing_failed && !msg->timing_blank) return;
     char line[128], body[112];
     OSD_TimingText(msg, body, 0);
     if (inline_layout) { sprintf(line, "Wavedash %s", body); msg->timing_subtext = 0; }

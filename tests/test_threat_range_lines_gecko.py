@@ -258,8 +258,9 @@ class Machine:
         assert self.cpu.reg_read(reg.UC_PPC_REG_PC) == STOP
 
     def draw(self, pass_number=2, outlines=False):
-        """Each fighter's lines as batches(), after checking the outline drawn just before
-        them; with outlines, both, outline first."""
+        """Each fighter's lines, its batch but the dash with its dash line's batch from after
+        every fighter's appended, after checking its outline (tests/test_threat_lines.py's
+        fighters()); with outlines, every batch's vertices as drawn."""
         saved = {n: 0x81000000 + n for n in range(14, 32)}
         saved_fpr = {n: float_double(n + 0.25) for n in range(14, 32)}
         for n, value in saved.items():
@@ -279,15 +280,14 @@ class Machine:
         for n, value in saved_fpr.items():
             assert self.cpu.reg_read(fpr(n)) == value, f'f{n} preserved'
         batches = self.batches()
-        for outline, lines in zip(batches[::2], batches[1::2]):
-            assert tl.outline_matches(outline, lines, rgba_of(tl.OUTLINE))
-        return batches if outlines else batches[1::2]
+        split = tl.fighters(batches, rgba_of(tl.OUTLINE))
+        return [vertices for _, vertices in batches] if outlines else [lines for _, lines in split]
 
     def batches(self):
-        """Each GXBegin's vertices, (x, y, color), after checking the batch's state."""
+        """Each GXBegin's line width and vertices, (x, y, color), after checking the batch's state."""
         begins = self.named('GXBegin')
-        assert [a[:2] for a in self.named('HSD_StateSetLineWidth')] == [(OUTLINE_WIDTH, 5), (WIDTH, 5)] * (len(begins) // 2)
-        assert len(begins) % 2 == 0, "each fighter's outline, then its lines"
+        widths = [a[:2] for a in self.named('HSD_StateSetLineWidth')]
+        assert len(widths) == len(begins) and all(w in ((OUTLINE_WIDTH, 5), (WIDTH, 5)) for w in widths)
         assert [a[:3] for a in self.named('HSD_StateSetZMode')] == [(0, 7, 0)] * len(begins), 'depth testing off'
         sizes = [size for size, _ in self.fifo]
         assert sizes == [4, 4, 4, 1, 1, 1, 1] * (len(sizes) // 7) and len(sizes) % 7 == 0
@@ -298,9 +298,9 @@ class Machine:
             assert z == 0.0
             vertices.append((x, y, (words[i + 3] << 24) | (words[i + 4] << 16) | (words[i + 5] << 8) | words[i + 6]))
         result = []
-        for shape, fmt, count, *_ in begins:
+        for (shape, fmt, count, *_), (width, _) in zip(begins, widths):
             assert (shape, fmt) == (GX_LINES, 0) and 0 < count and count % 2 == 0
-            result.append(vertices[:count])
+            result.append((width, vertices[:count]))
             vertices = vertices[count:]
         assert vertices == [], 'every vertex in a batch'
         return result
@@ -601,7 +601,7 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, FOX, -7.0, 0.0)
         self.assertDrawn(m.draw()[0], m, FOX, -7.0, 0.0)
 
-    def test_a_dash_holds_its_line_and_its_hops_follow_and_a_run_follows_with_its_lines(self):
+    def test_a_dash_s_line_ends_where_the_dash_does_and_its_hops_follow_and_a_run_follows_with_its_lines(self):
         m = started('all')
         m.fighter(0, FOX, -60.0, 0.0, state=DASH, speed=2.0)
         m.draw()
@@ -609,6 +609,10 @@ class DrawTests(unittest.TestCase):
         batch = m.draw()[0]
         self.assertDrawn(batch, m, FOX, -52.0, 0.0, held=1, eaten=8.0, speed=2.1, dash=-60.0)
         self.assertEqual({v[2] for v in batch}, {rgba(tl.DASH), rgba(tl.SH), rgba(tl.FH), rgba(tl.WD)})
+        m.fighter(0, FOX, -50.0, 0.0, state=DASH, frame=9.0, speed=2.2)
+        self.assertDrawn(m.draw()[0], m, FOX, -50.0, 0.0, held=1, eaten=10.0, speed=2.2, dash=-60.0)
+        m.fighter(0, FOX, -48.0, 0.0, state=DASH, frame=0.0, speed=2.0)  # Again the same way: a new dash.
+        self.assertDrawn(m.draw()[0], m, FOX, -48.0, 0.0, held=1, speed=2.0, dash=-48.0)
         m.fighter(0, FOX, -40.0, 0.0, state=DASH, facing=-1.0, speed=-1.8)  # Back: a new dash.
         self.assertDrawn(m.draw()[0], m, FOX, -40.0, 0.0, held=-1, speed=1.8, dash=-40.0)
         for x, speed in ((-30.0, 2.2), (-8.0, 2.2), (10.0, 1.5)):
@@ -688,12 +692,11 @@ class SameAsTrainingModeTests(unittest.TestCase):
                 cpu = port == 1
                 iso.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
                 gecko.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
-            iso.draws()  # Checks the overlay's outlines.
+            drawn = iso.draws()  # Checks the overlay's outlines.
             want = [[(vx, vy, int.from_bytes(bytes(c), 'big')) for vx, vy, _, c in vertices]
                     for *_, vertices in iso.batches()]
             self.assertEqual(gecko.draw(outlines=True), want, step)
-        want = want[1::2]
-        return len(want)
+        return len(drawn)  # How many fighters' lines the last step drew.
 
     def test_you_is_threat_lines_you(self):
         self.assertEqual(self.run_both('you', 1 << 19), 1)

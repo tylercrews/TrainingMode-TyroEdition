@@ -8,6 +8,7 @@
 #define TM_OSD_POINTER_FIRST (1u << 22)
 #define TM_OSD_DEFER_FORMAT (1u << 28) /* Caller completes timing context after creation. */
 #define TM_OSD_FAILED (1u << 29) /* The measured frame is a miss: its result reads FAIL Nf. */
+#define TM_OSD_BEST_FRAME(frame) ((((uint32_t)(frame) - 1) & 31) << 23) /* Its cyan frame; 1 when omitted. */
 /* MsgData.timing_failed: FAIL alone (Jump Out Of Shine, whose frame is when it timed out),
  * or FAIL and the frame a late input came on (Boost Grab). */
 enum { TM_OSD_FAIL = 1, TM_OSD_FAIL_FRAME = 2 };

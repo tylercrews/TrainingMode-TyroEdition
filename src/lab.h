@@ -1009,7 +1009,8 @@ static EventOption LabOptions_OSDs[] = {
         .kind = OPTKIND_STRING,
         .value_num = TM_COLOR_COUNT,
         .values = LabOSD_ColorNames,
-        .name = "Act OoS Frame",
+        .name = "Act OoShield",
+        .desc = {"The frame you input your attack out of shield.", "1f is your first frame after shieldstun, or your jump", "if nothing hit it. Aerials count after jumpsquat (3js->)."},
         .OnChange = Lab_ChangeOSDs,
     },
     {

@@ -3,10 +3,12 @@
     # While Ganondorf is in the match on a legal stage, draws a sky blue
     # line in short dashes at the top of Ganondorf at a short hop's
     # peak, and a gray one in long dashes at a full hop's, over the main
-    # floor and each platform, then a light red dotted one at the top of
+    # floor and each platform as far past its ends as Ganondorf drifts
+    # by the hop's peak, then a light red dotted one at the top of
     # Ganondorf at the highest double jump's peak, from a full hop's
-    # apex off the highest floor. Written by scripts/hop_peak_lines.py
-    # from the ISO; the drawing is shared in hop-peak-lines.inc.
+    # apex off the highest floor, as far past its ends as Ganondorf can
+    # drift by then. Written by scripts/hop_peak_lines.py from the ISO;
+    # the drawing is shared in hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 25
     .set HIGHESTS, 1
@@ -15,16 +17,19 @@
     .float 38.267656                # short hop: the top of the character at its peak
     .float 46.867908                # full hop
     .float 64.693874                # highest double jump: from the full hop's apex
+    .float 12.899999                # how far the short hop's lines go past each floor's ends: its drift by its peak
+    .float 16.019999                # the full hop's
+    .float 31.160000                # how far it goes past the highest floor's ends: a full hop's drift, then the double jump's
     .endm
 
-    # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0.
+    # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0, its ends.
     .macro stage_data
-    stage 2, 0x00, 0x01, 0x02, 0.002775             # Fountain of Dreams
-    stage 3, 0x23, 0x24, 0xFF, 0.000000             # Pokemon Stadium
-    stage 8, 0x01, 0x04, 0x05, 0.000000             # Yoshi's Story
-    stage 28, 0x00, 0x01, 0x02, 0.008800            # Dream Land
-    stage 31, 0x02, 0x03, 0x04, 0.000000            # Battlefield
-    stage 32, 0xFF, 0xFF, 0xFF, 0.000000            # Final Destination
+    stage 2, 0x00, 0x01, 0x02, 0.002775, -63.347551, 63.347551          # Fountain of Dreams
+    stage 3, 0x23, 0x24, 0xFF, 0.000000, -87.750000, 87.750000          # Pokemon Stadium
+    stage 8, 0x01, 0x04, 0x05, 0.000000, -55.999999, 55.999999          # Yoshi's Story
+    stage 28, 0x00, 0x01, 0x02, 0.008800, -77.271301, 77.271301         # Dream Land
+    stage 31, 0x02, 0x03, 0x04, 0.000000, -68.400001, 68.400001         # Battlefield
+    stage 32, 0xFF, 0xFF, 0xFF, 0.000000, -85.565697, 85.565697         # Final Destination
     .endm
 
     .macro original_instruction

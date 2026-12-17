@@ -20,7 +20,7 @@ static struct {
     COBJ *camera; /* The OSD camera, for its clip line. */
 } layout;
 static const char *category_names[TM_OSD_CATEGORIES] = {
-    "Wavedash", "L-Cancel", "Act OoS", "Dashback", "Fighter-specific Tech",
+    "Wavedash", "L-Cancel", "Act OoShield", "Dashback", "Fighter-specific Tech",
     "Powershield", "SDI Inputs", "Lockout Timers", "Item Throw Interrupts", "Boost Grab",
     "Act OoWait", "Act OoJump", "Jump Cancel", "Fastfall", "Frame Advantage",
     "Combo Counter", "Grab Breakout", "Ledgedash", "Act OoHitstun", TM_GLOBAL_ASMASH_RELEASE_NAME,

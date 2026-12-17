@@ -461,6 +461,7 @@ typedef struct MsgData
     int stick_angle; // Angle row has an octagonal stick diagram; currently Wavedash row 1.
     int timing_jump_frame; // Fastfall: jump frame the result took effect on; 0 = absent
     int timing_blank; // Act Oo attempt with no result in TM_NO_ACTION_FRAMES; the result reads "--"
+    int timing_squat; // Act OoShield aerials: jumpsquat already taken out of timing_frame; 0 = absent
 } MsgData;
 void OSD_DrawStickDiagram(Text *text, float x, float y, Vec2 direction);
 void Message_FreeObject(GOBJ *object);

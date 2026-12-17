@@ -295,11 +295,13 @@ class LowLaserStageTests(unittest.TestCase):
     def stage(self, filename, stage, normal):
         self.m.call('TestLaserStage', stage)
         lines = []
+        self.mirror_lines = []  # As tests/hop_reach.py's Hop takes them, by the probe's index.
         for index, ax, ay, bx, by, flags in self.floors[filename]:
             enabled = normal is None or index in normal
             self.line(ax, ay, bx, by, flags, enabled)
+            a, b = sorted(((round(ax * 1000) / 1000, round(ay * 1000) / 1000), (round(bx * 1000) / 1000, round(by * 1000) / 1000)))
+            self.mirror_lines.append((a[0], a[1], b[0], b[1], 1, bool(flags & 0x100)) if enabled else None)
             if enabled:
-                a, b = sorted(((round(ax * 1000) / 1000, round(ay * 1000) / 1000), (round(bx * 1000) / 1000, round(by * 1000) / 1000)))
                 lines.append((a[0], a[1], b[0], b[1], flags & 0x100))
         return lines
     def choose(self, row, value):
@@ -457,25 +459,29 @@ class LowLaserStageTests(unittest.TestCase):
             self.assertEqual(sizes, (4, 4, 4, 1, 1, 1, 1))
             vertices.append((*struct.unpack('>3f', struct.pack('>3I', *values[:3])), tuple(values[3:])))
         for a, b in zip(vertices[::2], vertices[1::2]):
-            self.assertEqual((a[1], a[2], a[3]), (b[1], b[2], b[3]))
-        return batches, [(a[0], b[0], a[1], a[3]) for a, b in zip(vertices[::2], vertices[1::2])]
+            self.assertEqual((a[2], a[3]), (b[2], b[3]))
+        return batches, [((a[0], a[1]), (b[0], b[1]), a[3]) for a, b in zip(vertices[::2], vertices[1::2])]
 
-    def assertLowLines(self, got, floors, kind):
-        """Target Practice's Lowest Laser Lines in Red: each floor's (peak_floors in
-        test_targets, the same layout and shade) at the fighter's lowest laser over it,
-        dash-dotted (LowDashDots)."""
+    def mirror(self, kind, top):
+        """Target Practice's Lowest Laser Lines in Red (T12, hop_reach.h's HopLines_DrawLowest,
+        mirrored by tests/hop_reach.py): over each floor, following it, at the fighter's lowest
+        laser, as long as the floor, dash-dotted and fitted to its ends: [((x, y), (x, y),
+        color)]."""
+        import hop_reach as hr
+        import peak_dashes as pd
         import test_targets as targets
-        from peak_dashes import dash_dots
         red = targets.LINE_NAMES.index('Red')
         low = {FOX: 5.1149, FALCO: 4.0994}[kind]
-        wanted = [(s, e, y + low, targets.line_color(red, shade))
-                  for left, right, y, shade in floors for s, e in dash_dots(left, right)]
+        found = hr.find(self.mirror_lines, [low], [0], top)
+        return [(a, b, targets.line_color(red, shade)) for a, b, shade, _ in hr.vertices(found, (pd.LOWEST,), pd.DOTS[0])]
+
+    def assertLowLines(self, got, wanted):
         self.assertEqual(len(got), len(wanted))
         for g, w in zip(got, wanted):
-            self.assertAlmostEqual(g[0], w[0], delta=.001)
-            self.assertAlmostEqual(g[1], w[1], delta=.001)
-            self.assertAlmostEqual(g[2], w[2], delta=.002)
-            self.assertEqual(g[3], w[3])
+            for i in range(2):
+                self.assertAlmostEqual(g[i][0], w[i][0], delta=.002)
+                self.assertAlmostEqual(g[i][1], w[i][1], delta=.002)
+            self.assertEqual(g[2], w[2])
 
     def test_lowest_laser_lines_sit_at_fox_and_falcos_lowest_laser_over_every_floor(self):
         import test_targets as targets
@@ -484,20 +490,26 @@ class LowLaserStageTests(unittest.TestCase):
         for kind, fighter in targets.fighters().items():
             c = fighter.constants()
             self.assertAlmostEqual(max(c['air'] - c['ecb_bottom'], 0), {FOX: 5.1149, FALCO: 4.0994}[kind], delta=.0001)
+        import hop_reach as hr
         self.capture()
         counts = {'GrNLa.dat': 1, 'GrPs.dat': 3}  # FD has no platforms; Stadium no top one.
         for filename, stage, normal in LEGAL:
             for kind in (FOX, FALCO):
                 with self.subTest(stage=filename, fighter=kind):
-                    lines = self.stage(filename, stage, normal)
+                    self.stage(filename, stage, normal)
                     self.m.call('TestLaserCharacter', kind)
                     self.choose(OPT_LOW_LINE, 1)
-                    floors = targets.peak_floors(lines)
-                    self.assertEqual(len(floors), counts.get(filename, 4))
+                    wanted = self.mirror(kind, hr.top_platform(self.mirror_lines))
+                    # A line for each floor, only as long as it (T12).
+                    self.assertEqual(len({c for _, _, c in wanted}), {'GrNLa.dat': 1, 'GrPs.dat': 2}.get(filename, 3))  # A shade a height.
                     batches, got = self.draw()
-                    from peak_dashes import low_vertices
-                    self.assertEqual(batches, [(GX_LINES, low_vertices(floors), 12, 1)])  # Over everything.
-                    self.assertLowLines(got, floors, kind)
+                    self.assertEqual(batches, [(GX_LINES, 2 * len(wanted), 12, 1)])  # Over everything.
+                    self.assertLowLines(got, wanted)
+                    # Not past the floors' ends (Yoshi's side platforms overhang the ground).
+                    xs = [x for a, b, _ in got for x in (a[0], b[0])]
+                    floors = [l for l in self.mirror_lines if l]
+                    self.assertAlmostEqual(min(xs), min(l[0] for l in floors), delta=.002)
+                    self.assertAlmostEqual(max(xs), max(l[2] for l in floors), delta=.002)
 
     def test_lowest_laser_lines_draw_only_when_on_for_fox_and_falco(self):
         self.capture()
@@ -529,15 +541,15 @@ class LowLaserStageTests(unittest.TestCase):
         self.line(-14, 43, 14, 43, 0x100)
         self.choose(OPT_LOW_LINE, 1)
         from itertools import groupby
-        # Each floor's line is its dashes and dots in a row, at one height.
-        heights = lambda: [round(y - 5.1149, 3) for y, _ in groupby(y for _, _, y, _ in self.draw()[1])]
-        self.assertEqual(heights(), [0, 11, 43, 35])
+        # Each floor's line is its dashes and dots in a row, at one height, floors in line order.
+        heights = lambda: [round(y - 5.1149, 3) for y, _ in groupby(a[1] for a, _, _ in self.draw()[1])]
+        self.assertEqual(heights(), [0, 11, 35, 43])
         self.m.call('TestLaserMoveLine', left, 5000, 1)
-        self.assertEqual(heights(), [0, 16, 43, 35])
+        self.assertEqual(heights(), [0, 16, 35, 43])
         self.m.call('TestLaserMoveLine', left, -15500, 1)  # Sunk: 0.5 above the main floor.
-        self.assertEqual(heights(), [0, 43, 35])
+        self.assertEqual(heights(), [0, 35, 43])
         self.m.call('TestLaserMoveLine', left, 10500, 0)  # Hidden.
-        self.assertEqual(heights(), [0, 43, 35])
+        self.assertEqual(heights(), [0, 35, 43])
 
     def test_other_characters_time_first_aerial_b_press_and_fox_keeps_laser_start(self):
         m = self.m

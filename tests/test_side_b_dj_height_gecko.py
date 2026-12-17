@@ -1,7 +1,7 @@
 """Execute the Fox and Falco Double-Jump Height Indicator Gecko codes in a
 PowerPC emulator.
 
-python tests/test_dj_height_gecko.py -v
+python tests/test_side_b_dj_height_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported). The
 native functions the codes call are stubbed and the GX FIFO writes are
 recorded, so this checks what the codes ask the GPU to draw, not the picture.
@@ -18,14 +18,14 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
 
-FOLDER = ROOT / "slippi-gecko-codes/dj-height-indicator"
+FOLDER = ROOT / "slippi-gecko-codes/side-b-dj-height-indicators"
 STOP, R13, FIFO = 0x80004000, 0x804DB6A0, 0xCC008000
 GX_LINES, TARGET = 0xA8, 2.5
 # Text file, hook, then the numbers scripts/sweetspot_dj_platforms.py prints
 # for the vanilla ISO: full side-B, platform half-width, depth, and color.
 CODES = {
-    'Fox': ("fox-dj-height-indicator.txt", 0x8016E8E0, (83.740, 10.573, 57.537, 0xFF8C00FF)),
-    'Falco': ("falco-dj-height-indicator.txt", 0x8016E8E8, (77.080, 12.340, 59.278, 0x30C8FFFF)),
+    'Fox': ("fox-side-b-dj-height-indicator.txt", 0x8016E8E0, (83.740, 10.573, 57.537, 0xFF8C00FF)),
+    'Falco': ("falco-side-b-dj-height-indicator.txt", 0x8016E8E8, (77.080, 12.340, 59.278, 0x30C8FFFF)),
 }
 ALLOCATIONS = {'Fox': 0x81700000, 'Falco': 0x81710000}
 GOBJS = {'Fox': 0x80E00000, 'Falco': 0x80E00100}
