@@ -249,6 +249,7 @@ static void attack_after(FighterData *data, OSDContextFighter *entry) {
 /* Act OoShield's name for the action just taken in an IASA call, or 0 if it's not
  * an attack it times (grabs, rolls, spotdodges, airdodges, item throws). Specials
  * follow the native B checks: up/down past common 0x21C, then sideways past 0x218. */
+static const char oos_up_b[] = "Up-B";
 static const char *oos_label(FighterData *data) {
     static const char *aerials[] = { "Nair", "Fair", "Bair", "Uair", "Dair" };
     int state = ActionCues_CommonState(data->kind, data->state_id);
@@ -257,7 +258,7 @@ static const char *oos_label(FighterData *data) {
     if (data->state_id < 341 || !(data->input.down & PAD_BUTTON_B)) return 0;
     ftCommonData *common = *stc_ftcommon;
     float x = data->input.lstick.X, y = data->input.lstick.Y;
-    if (y >= common->x21c) return "Up-B";
+    if (y >= common->x21c) return oos_up_b;
     if (y <= -common->x21c) return data->kind == FTKIND_FOX || data->kind == FTKIND_FALCO ? "Shine" : "Down-B";
     return (x < 0 ? -x : x) >= common->x218 ? "Side-B" : "Neutral-B";
 }
@@ -281,11 +282,15 @@ static void oos_after(FighterData *data, OSDContextFighter *entry) {
     if (result != TM_OOS_ACTION || !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_ActOoS))) return;
     /* An action in the air leaves out the jumpsquat it measured, shown before
      * the frame as "3js->": 1f is the first airborne update after jumping on
-     * the first frame in shield. Out of jumpsquat (Usmash, Up-B) 2f is best. */
+     * the first frame in shield. Out of jumpsquat (Usmash, Up-B) 2f is best.
+     * Up-B can come out of any jumpsquat update, so in the air it keeps counting
+     * from the jump instead, still best at 2f: its frames never start over. */
+    int up_b = label == oos_up_b;
     int airborne = (from >= ASID_JUMPF && from <= ASID_JUMPB) || (from >= ASID_FALL && from <= ASID_FALLB);
-    unsigned squat = airborne ? oos->squat : 0;
+    unsigned squat = airborne && !up_b ? oos->squat : 0;
+    int best = from == ASID_KNEEBEND || (up_b && oos->jump) ? 2 : 1;
     GOBJ *message = Message_Display(OSD_MessageTag(no_action_osds[NO_ACTION_SHIELD].kind, OSD_ActOoS, 2, 2, 0) |
-        TM_OSD_BEST_FRAME(from == ASID_KNEEBEND ? 2 : 1) | TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT,
+        TM_OSD_BEST_FRAME(best) | TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT,
         data->ply, MSGCOLOR_WHITE, "Act OoShield\n%s\n%df", label, oos->opportunity - squat);
     MsgData *msg = message->userdata;
     msg->timing_hitlag = TMOSDContext_Hitlag(&entry->context, OSD_ActOoS); /* The shield hit's. */

@@ -2958,6 +2958,16 @@ class ActOoShieldTests(unittest.TestCase):
         self.assertEqual(self.m.call("TestStyleEncoded"),0)  # No jumpsquat prefix out of jumpsquat.
         state=self.stun();self.frame(state,KNEEBEND);self.frame(KNEEBEND,self.FOX_UPB,stick=(0,100,1))
         self.assertEqual(self.result()[:3],("Up-B",2,2))
+        # Up-B in the air keeps counting from the jump, so 2f, 3f, 4f... never starts over,
+        # colored from its best 2f: cyan, then green, yellow and red.
+        colors={2:0x00FFFFFF,3:0x8DFF6EFF,4:0xFFF000FF,6:0xFFA2BAFF}
+        for frame,color in colors.items():
+            state=self.stun();self.frame(state,KNEEBEND)
+            for f in range(2,frame): self.frame(KNEEBEND if f<=3 else JUMPF)
+            self.frame(KNEEBEND if frame<=3 else JUMPF,self.FOX_UPB if frame<=3 else self.FOX_UPB+1,stick=(0,100,1))
+            self.assertEqual(self.result()[:3],("Up-B",frame,2))
+            self.assertEqual(self.m.call("TestStyleEncoded"),0)  # No "3js->".
+            self.assertEqual(self.m.call("TestStyleColor",2),color,frame)
         # Released during shieldstun: a powershield's GuardOff shines straight away.
         state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SHINE,stick=(0,-100,1))
         self.assertEqual(self.result()[:3],("Shine",1,1))
