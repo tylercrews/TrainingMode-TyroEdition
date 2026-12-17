@@ -2771,13 +2771,15 @@ GUARDON, GUARDOFF, GUARDREFLECT, JUMPB, ATTACKHI4, ATTACKAIRN, ATTACKAIRB, ESCAP
 OOS_PENDING, OOS_ACTION, OOS_NONE = 0, 1, 2
 
 class ShieldEpisodeTests(unittest.TestCase):
-    """Act OoShield counts unfrozen IASA calls from shield or shieldstun's end to the attack."""
+    """Act OoShield counts unfrozen IASA calls from shieldstun's end, or the jump, to the attack."""
+    AFTER_STUN, FROM_JUMP = 1, 2
+
     def setUp(self):
         self.m=Machine(); self.e=0x80405000
         self.start()
 
-    def start(self):
-        self.m.cpu.mem_write(self.e,bytes(28)); self.m.call("TMShield_Start",self.e)
+    def start(self,mode=AFTER_STUN):
+        self.m.cpu.mem_write(self.e,bytes(28)); self.m.call("TMShield_Start",self.e,mode)
 
     def before(self,frame,state,frozen=0):
         return self.m.call("TMShield_Before",self.e,frame,state,frozen)
@@ -2850,6 +2852,28 @@ class ShieldEpisodeTests(unittest.TestCase):
         self.start()  # Pushed off the edge, no jump: no jumpsquat.
         self.act(1,GUARD,GUARD);self.assertEqual(self.act(2,FALL,ATTACKAIRN,1),(0,OOS_ACTION))
         self.assertEqual(self.fields()[5:],(0,0))
+
+    def test_without_a_hit_holding_shield_is_not_counted(self):
+        self.start(self.FROM_JUMP)
+        for frame in range(1,61): self.assertEqual(self.act(frame,GUARD,GUARD),(0,0))  # No limit.
+        self.assertEqual(self.fields()[:2],(self.FROM_JUMP,1))
+        self.act(61,GUARD,KNEEBEND)  # The jump is 1f.
+        self.assertEqual(self.act(62,KNEEBEND,ATTACKHI4,1),(0,OOS_ACTION))
+        self.assertEqual(self.fields()[1],2)
+        self.start(self.FROM_JUMP)  # Released, then jumping out of GuardOff: still from the jump.
+        for frame in range(1,30): self.act(frame,GUARD,GUARD)
+        for frame in range(30,35): self.act(frame,GUARDOFF,GUARDOFF)
+        self.act(35,GUARDOFF,KNEEBEND);self.act(36,KNEEBEND,KNEEBEND);self.act(37,KNEEBEND,KNEEBEND)
+        self.assertEqual(self.act(38,JUMPF,ATTACKAIRN,1),(0,OOS_ACTION))
+        self.assertEqual((self.fields()[1],)+self.fields()[5:],(4,1,3))  # 3js->1f.
+        self.start(self.FROM_JUMP)  # Straight out of shield is 1f, and a grab is still "--".
+        for frame in range(1,40): self.act(frame,GUARDOFF,GUARDOFF)
+        self.assertEqual(self.act(40,GUARDOFF,360,1),(0,OOS_ACTION));self.assertEqual(self.fields()[1],1)
+        self.start(self.FROM_JUMP)
+        for frame in range(1,40): self.act(frame,GUARD,GUARD)
+        self.assertEqual(self.act(40,GUARD,CATCH),(0,OOS_NONE))
+        self.start(self.FROM_JUMP)  # Hitlag on the way is still not counted.
+        self.act(1,GUARD,GUARD,0,1);self.act(2,GUARD,KNEEBEND);self.assertEqual(self.fields()[5],1)
 
     def test_the_route_is_shield_without_shieldstun_jumpsquat_and_the_air(self):
         for state in (GUARDON,GUARD,GUARDOFF,GUARDREFLECT,KNEEBEND,JUMPF,JUMPB,FALL,FALL+1,FALL+2):
@@ -2945,33 +2969,44 @@ class ActOoShieldTests(unittest.TestCase):
         state=self.stun(end=GUARDOFF);self.frame(state,self.FOX_SHINE,stick=(0,-100,1))
         self.assertEqual(self.result()[0],"Down-B")
 
-    def test_shield_without_a_hit_counts_from_its_first_frame(self):
+    def test_shield_without_a_hit_counts_from_the_jump(self):
         m=self.m
-        # The press's IASA enters GuardOn; the next update is 1f, and jumping on it puts a bair at 4f.
+        # Jumping on the first update in shield puts a bair on the first airborne frame.
         m.call("TestWaitClear");self.frame(WAIT,GUARDON)
         self.frame(GUARDON,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
         self.frame(JUMPF,ATTACKAIRB)
-        self.assertEqual(self.result(),("Bair",1,1,3))
-        # A digital press powershields first; holding it into Guard keeps counting.
+        self.assertEqual(self.result(),("Bair",1,1,3));self.assertEqual(styled_ascii(m,2)[0],"3js->1f")
+        # How long shield is held doesn't change it, and never times out.
         m.call("TestWaitClear");self.frame(WAIT,GUARDREFLECT)
-        for state in (GUARDREFLECT,GUARDREFLECT,GUARDON,GUARD): self.frame(state)
+        for state in [GUARDREFLECT,GUARDREFLECT,GUARDON]+[GUARD]*60: self.frame(state)
+        self.assertEqual(m.call("TestWaitTag"),0)
         self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND);self.frame(KNEEBEND)
         self.frame(JUMPF,ATTACKAIRN+1)
-        self.assertEqual(self.result()[:3],("Fair",5,1))  # Four frames in shield before the jump.
+        self.assertEqual(self.result()[:3],("Fair",1,1))
+        # Up-smash and up-B come out of jumpsquat, at 2f at best.
+        for attack,stick,label in ((ATTACKHI4,(0,0,0),"Usmash"),(self.FOX_UPB,(0,100,1),"Up-B")):
+            m.call("TestWaitClear");self.frame(WAIT,GUARDON);self.frame(GUARDON)
+            for _ in range(25): self.frame(GUARD)
+            self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND,attack,stick=stick)
+            self.assertEqual(self.result()[:3],(label,2,2))
         # A hit starts it over when shieldstun ends, without a "--" for the shield before it.
         self.frame(WAIT,GUARDON);self.frame(GUARDON)
         for _ in range(4): self.frame(GUARD)
         self.stun();self.assertEqual(m.call("TestWaitTag"),0)
-        self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND,ATTACKHI4)
-        self.assertEqual(self.result()[:3],("Usmash",2,2))
-        # Holding shield 20 frames shows "--" once.
-        m.call("TestWaitClear");self.frame(WAIT,GUARDON);self.frame(GUARDON)
-        for _ in range(18): self.frame(GUARD)
+        self.frame(GUARD);self.frame(GUARD,KNEEBEND);self.frame(KNEEBEND,ATTACKHI4)
+        self.assertEqual(self.result()[:3],("Usmash",3,2))  # Shield held a frame after the stun.
+        # After a hit, holding shield 20 frames shows "--" once.
+        m.call("TestWaitClear");self.stun()
+        for _ in range(19): self.frame(GUARD)
         self.assertEqual(m.call("TestWaitTag"),0)
         self.frame(GUARD);self.assertEqual((m.call("TestStyleBlank"),styled_ascii(m,1)[0]),(1,"--"))
         m.call("TestWaitClear")
         for _ in range(30): self.frame(GUARD)
         self.assertEqual(m.call("TestWaitTag"),0)
+        # Releasing shield without acting is "--".
+        self.frame(WAIT,GUARDON);self.frame(GUARDON);self.frame(GUARD,GUARDOFF);self.frame(GUARDOFF)
+        self.assertEqual(m.call("TestWaitTag"),0)
+        self.frame(WAIT);self.assertEqual((m.call("TestStyleBlank"),styled_ascii(m,1)[0]),(1,"--"))
 
     def test_yoshi_is_not_timed(self):
         m=self.m;self.m.cpu.mem_write(m.call("TestCueData",0)+4,struct.pack(">I",14))

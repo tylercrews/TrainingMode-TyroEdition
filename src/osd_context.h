@@ -48,10 +48,14 @@ void TMAttack_Before(TMAttackEpisode *attack, uint32_t frame, int state, unsigne
     int actionable, int frozen);
 /* Return the 1-based actionable frame of the action just taken; 0 = none. */
 unsigned TMAttack_After(TMAttackEpisode *attack, uint32_t frame, int state, unsigned instance, int frozen);
-/* Act OoShield: unfrozen IASA calls from the first one in shield, or after
- * shieldstun once it's hit, through shield, its release, jumpsquat and the jump,
- * to the attack taken out of it. */
+/* Act OoShield: unfrozen IASA calls from the first one after shieldstun, or from
+ * the jump if the shield wasn't hit, through shield, its release, jumpsquat and the
+ * jump, to the attack taken out of it. */
 enum { TM_OOS_PENDING, TM_OOS_ACTION, TM_OOS_NONE };
+/* TMShieldEpisode.active: 0, or where frame 1 is. FROM_JUMP: every update in
+ * shield is frame 1, so the update whose IASA jumps (or attacks) is 1f and holding
+ * shield, however long, isn't counted. */
+enum { TM_OOS_AFTER_STUN = 1, TM_OOS_FROM_JUMP };
 typedef struct TMShieldEpisode {
     int active;
     unsigned opportunity;
@@ -63,14 +67,14 @@ typedef struct TMShieldEpisode {
 /* Shield (GuardOn, Guard, GuardOff, GuardReflect, not shieldstun), KneeBend, the
  * first jump and a fall: not yet the action. */
 int TMShield_Route(int state);
-void TMShield_Start(TMShieldEpisode *shield);
+void TMShield_Start(TMShieldEpisode *shield, int mode);
 /* TM_OOS_NONE: left the route outside an IASA call (hit, shield release ended in Wait).
  * A new shieldstun ends the attempt quietly, since its end starts the next one. */
 int TMShield_Before(TMShieldEpisode *shield, uint32_t frame, int state, int frozen);
 /* action: the new state is an attack this OSD names. TM_OOS_ACTION: its frame is
  * shield->opportunity, taken in prepared_state's IASA. TM_OOS_NONE: some other
- * action, or TM_NO_ACTION_FRAMES updates still in shield, shows "--". Once you
- * jump there's no limit: an aerial late in the fall still counts. */
+ * action, or TM_NO_ACTION_FRAMES updates still in shield after a hit, shows "--".
+ * Once you jump there's no limit: an aerial late in the fall still counts. */
 int TMShield_After(TMShieldEpisode *shield, uint32_t frame, int state, int action, int frozen);
 /* Act Oo OSDs other than Jump Out Of Shine, which reports FAIL: an attempt with
  * no result after this many unfrozen updates shows a blank "--" result, so a
