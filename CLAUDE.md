@@ -69,11 +69,14 @@ existing messages: a short lowercase summary of what changed, like "adding a spo
 standing cpu setting".
 
 After that summary line and a blank line, the message's third line holds the user's prompt that asked for the
-change, word for word: don't fix its typos, reword or wrap it. If follow-up prompts shaped the same commit, add
-each in order, separated by blank lines. Include only what the user typed: leave out IDE selections and system
-context, and put a long pasted log or file as a short note like `[pasted build log]`. Any attribution trailer goes
-after the prompt. Write the message to a file in the scratchpad and commit with `git commit -F <file>`, so the
-prompt's quotes, backticks and `$` reach git unchanged.
+change, word for word: don't fix its typos, reword or wrap it. A message the user sends while you're still working
+is part of that prompt, even though it arrives mid-turn inside a system reminder, and even when it takes something
+back ("wait no grab doesn't make sense"): put it after the prompt on its own line, following a blank line. If
+follow-up prompts shaped the same commit, add each in order the same way, with its own mid-turn messages after it.
+Include only what the user typed: leave out IDE selections, task notifications and other system context, and put a
+long pasted log or file as a short note like `[pasted build log]`. Any attribution trailer goes after the prompt.
+Write the message to a file in the scratchpad and commit with `git commit -F <file>`, so the prompt's quotes,
+backticks and `$` reach git unchanged.
 
 Commit to the worktree's branch, merge it into the T-branch (see Worktrees), then push the T-branch without asking:
 `git push origin T11` from the main checkout, with `-u` the first time if origin doesn't have it yet. Don't push the
