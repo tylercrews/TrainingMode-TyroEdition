@@ -76,7 +76,7 @@ So here's what I have turned on as an aspiring fox player:
 So hopefully that gives you a better idea of how I practice! 
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
-## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+## BUGS/FEATURES TO INVESTIGATE WORKING IN T13
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
@@ -157,6 +157,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - The best frame is cyan, the next green, then yellow, and red after: 2f for up-smash and up-B, and 1f for an aerial after jumpsquat or a powershield's attack straight out of shield.
 - **Program changes**
     - Fox's and Falco's [Side-B Double-Jump Height Indicator Gecko codes](slippi-gecko-codes/side-b-dj-height-indicators/README.md) moved from `dj-height-indicator` to `side-b-dj-height-indicators`, with their files renamed to match (like `fox-side-b-dj-height-indicator.txt`), since I was trying to figure out what they were for for a while and the old name read like the Double Jump Height code. The codes are the same, still v1.
+
+For T12 I used Claude Opus 5.5 on Extra High. In this one I started adding rules to add my prompts to the commit messages for posterity. 
 
 ### T11 (V1.4.1T11) - *2026-11-23 - 2026-12-14*
 
