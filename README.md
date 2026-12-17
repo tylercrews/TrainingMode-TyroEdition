@@ -77,7 +77,6 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
-- dash lines for threat ranges should always be stacked so dashing is on top of wavedash length? but some people want to see wavedash length more not sure how to resolve this.
 - a color overlay that shows you when you successfully do a perfect boost grab
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
@@ -113,6 +112,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
 - a teammates option for Threat Range Lines, for doubles: Threat Lines (You) and (Opps) can't tell your teammate from an opponent. Considered replacing You and Opponents with Allies and Opponents, but decided it would be a bad idea: it would save a single bit of memory, but would make it worse when you only want to see your own.
+- break Threat Range Lines apart into their pieces (dash, short hop, full hop, wavedash and drop) so people can include or leave out whichever ones they want, instead of all of them or none. It'd also settle the dash line covering the wavedash for people who care more about wavedash length: they could turn the dash off. Each piece needs a bit in the almost-full save, or an Off choice in its line color, though the short and full hop colors are shared with the Hop Peak Lines. The Gecko codes would need a code per combination, or the pieces as an option in their build script.
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
