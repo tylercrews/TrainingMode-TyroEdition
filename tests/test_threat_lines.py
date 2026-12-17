@@ -1,6 +1,6 @@
 """Threat Range Lines: each fighter's dash, hops and platform drop, on every floor they reach,
 in a run its short hop, double jump and wavedash, and in a dash its short hop, full hop and
-wavedash following it and its dash line held where the dash started.
+wavedash following it and its dash line reaching back from it and ahead to where the dash ends.
 
 python tests/test_threat_lines.py -v
 Builds tests/threat_lines_probe.c, which includes the production
@@ -298,11 +298,12 @@ class Mirror:
                         if (m == DASH) != dash_pass or not f["hi"][m] > f["lo"][m]:
                             continue
                         for side in (-1, 1):
-                            near, start = f["lo"][m], f["lo"][m] > 0
-                            x = anchor.get("dash_x", anchor["x"]) if dash_pass else anchor["x"]
+                            near, start, x = f["lo"][m], f["lo"][m] > 0, anchor["x"]
                             if dash_pass:
-                                if dash and side == held and eaten > near:
-                                    near, start = eaten, False
+                                # A dash's line ahead: from the fighter (eaten past where the dash
+                                # started) to the dash's end; behind, from the fighter.
+                                if dash and side == held:
+                                    x, near = anchor.get("dash_x", anchor["x"]), eaten
                             elif follow:
                                 if side != held:
                                     continue
@@ -331,7 +332,7 @@ def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=N
     """[(x, y, line)]: a fighter's lines from (x, y), stood on floor line line (the one under it by
     default), as Mirror draws them: whole, or with speed a run's lines going the way held says (1
     right, -1 left) that fast, or with dash (where it started) a dash's going the way held says at
-    speed (0 by default; negative going back), its dash line eaten that far."""
+    speed (0 by default; negative going back), its dash line ahead starting eaten past dash."""
     rows, common = iso_data()
     mirror = Mirror(stage, common["pass_vy"], common)
     if line is None:
@@ -1115,7 +1116,7 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, 18, 0, state=LANDINGFALLSPECIAL, frame=3, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 15, 0)
 
-    def test_a_dash_holds_its_line_where_it_started_and_its_hops_and_wavedash_follow(self):
+    def test_a_dash_s_line_follows_it_back_and_ends_ahead_where_the_dash_does_and_its_hops_and_wavedash_follow(self):
         m = self.m
         m.lines(FLAT)
         dash = single(header_table()[FOX][1][0])
@@ -1132,10 +1133,10 @@ class ThreatLineTests(unittest.TestCase):
                 self.assertDrawn(draw, FOX, x, 0, held=1, eaten=x, speed=v, dash=0)
                 self.assertEqual((m.anchor(0), m.held(0), m.dash(0), m.speed(0)),
                                  ((x, 0, 1), (x, 1, 0, 1), (1, 0), single(v)))
-                # The dash line: its back half whole from where the dash started, its front from
-                # Fox to its end, and gone once Fox is past it.
+                # The dash line: its back half whole behind Fox, a dash back from where Fox is,
+                # and its front from Fox to where the dash ends, gone once Fox is past it.
                 front = [((x, 0), (dash, 0))] if x < dash else []
-                self.assertEqual(sorted(segments(draw, DASH)), [((single(-dash), 0), (0, 0))] + front)
+                self.assertEqual(sorted(segments(draw, DASH)), [((single(x - dash), 0), (x, 0))] + front)
                 # The hops and the wavedash out of the dash now, ahead of Fox: each one piece from
                 # its back end to its front, with both ticks, wherever the dash has got to.
                 floors, ceiling = m.plan()
@@ -1204,7 +1205,7 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, -10, 0)
         self.assertEqual({y for piece in segments(m.draws()[0], WD) for _, y in piece}, {-BELOW})
 
-    def test_a_dash_left_draws_to_the_left_and_eats_its_left_half(self):
+    def test_a_dash_left_draws_to_the_left_and_eats_its_left_half_while_its_right_half_follows(self):
         m = self.m
         m.lines(FLAT)
         dash = single(header_table()[FOX][1][0])
@@ -1220,7 +1221,7 @@ class ThreatLineTests(unittest.TestCase):
             y = -BELOW if line == WD else 0
             self.assertEqual(segments(draw, line), [((single(4 - hi), y), (single(4 - lo), y))])
         self.assertEqual(sorted(segments(draw, DASH)), [((single(10 - dash), 0), (4, 0)),
-                                                        ((10, 0), (single(10 + dash), 0))])
+                                                        ((4, 0), (single(4 + dash), 0))])
 
     def test_a_dash_back_is_a_new_dash(self):
         m = self.m
@@ -1231,12 +1232,43 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1, speed=1.0, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 10, 0, held=-1, speed=-1.0, dash=10)
         self.assertEqual(m.speed(0), -1.0)  # Still sliding the old way.
+        # Sliding on past where it turned, its line ahead still starts at Fox, behind where the
+        # dash started.
+        m.fighter(0, FOX, 10.5, 0, state=DASH_STATE, facing=-1, speed=0.5, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 10.5, 0, held=-1, eaten=-0.5, speed=-0.5, dash=10)
+        self.assertEqual(m.held(0)[0], -0.5)
         m.fighter(0, FOX, 6, 0, state=DASH_STATE, facing=-1, speed=-2.0, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 6, 0, held=-1, eaten=4, speed=2.0, dash=10)
         m.fighter(0, FOX, 5, 0, state=TURN, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 5, 0)
         m.fighter(0, FOX, 5, 0, state=DASH_STATE, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 5, 0, held=1, dash=5)
+
+    def test_a_dash_again_the_same_way_is_a_new_dash(self):
+        """A foxtrot enters Dash again, its frames starting over: its line ahead is whole again
+        from where Fox is, not what's left of the first dash's, which is gone once Fox is past it."""
+        m = self.m
+        m.lines(FLAT)
+        dash = single(header_table()[FOX][1][0])
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE, cpu=True)
+        m.draws()
+        m.fighter(0, FOX, 18, 0, state=DASH_STATE, frame=9, speed=2.2, cpu=True)
+        draw = m.draws()[0]
+        self.assertDrawn(draw, FOX, 18, 0, held=1, eaten=18, speed=2.2, dash=0)
+        self.assertEqual(sorted(segments(draw, DASH)), [((single(18 - dash), 0), (18, 0)), ((18, 0), (dash, 0))])
+        self.assertEqual(m.draws()[0], draw)  # Drawn again on the same frame, or paused: the same dash.
+        m.fighter(0, FOX, 20, 0, state=DASH_STATE, frame=0, speed=2.0, cpu=True)
+        draw = m.draws()[0]
+        self.assertDrawn(draw, FOX, 20, 0, held=1, speed=2.0, dash=20)
+        self.assertEqual(sorted(segments(draw, DASH)),
+                         [((single(20 - dash), 0), (20, 0)), ((20, 0), (single(20 + dash), 0))])
+        self.assertEqual((m.held(0), m.dash(0)), ((0, 1, 0, 1), (1, 20)))
+        # And it goes on from there.
+        m.fighter(0, FOX, 26, 0, state=DASH_STATE, frame=3, speed=2.1, cpu=True)
+        draw = m.draws()[0]
+        self.assertDrawn(draw, FOX, 26, 0, held=1, eaten=6, speed=2.1, dash=20)
+        self.assertEqual(sorted(segments(draw, DASH)),
+                         [((single(26 - dash), 0), (26, 0)), ((26, 0), (single(20 + dash), 0))])
 
     def test_a_jump_out_of_a_dash_keeps_its_lines_where_it_pressed_jump(self):
         m = self.m

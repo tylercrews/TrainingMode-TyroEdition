@@ -25,7 +25,8 @@
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
  * (gray) too, so a jump late in the dash still
- * lands inside them; the dash's own line stays where it started.
+ * lands inside them; the dash's own line reaches back from the fighter, and
+ * ahead only to where the dash ends.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
  * fighter stood on, and the floor lines it connects to, get the dash, the
@@ -40,9 +41,11 @@
  * Placement (ThreatLines_Track): on the ground they're where the fighter
  * stands, and nothing moves while it's in the air. After it lands they stay put
  * until it's actionable again: through a wavedash's slide and other landing
- * lag. A dash's own line is held where the dash started, both ways, its front
- * half eaten up to the fighter as it goes, while its other lines follow the
- * fighter. A run's lines follow the fighter. A jump or wavedash out of either
+ * lag. A dash's own line follows the fighter behind it (a dash back from where
+ * it is), and ahead runs from the fighter to where the dash started plus its
+ * length, so it shrinks as the fighter goes; a dash again the same way (a
+ * foxtrot) starts it over. Its other lines follow the fighter. A run's lines
+ * follow the fighter. A jump or wavedash out of either
  * keeps the following lines where it pressed jump. Knockback and teching hide
  * them until the fighter is on the ground again.
  *
@@ -445,15 +448,18 @@ typedef struct ThreatAnchor {
     GOBJ *fighter;   /* Whose: another fighter in the slot starts over. */
     unsigned serial; /* The savestate restore serial it was placed under. */
     float x, y;      /* Where the bursts start: the fighter's feet when placed. */
-    float dash_x;    /* Where the dash line starts: where the dash started, or x. */
-    float eaten;     /* With dash: how far past dash_x it has gone, the dash line's front half that's gone. */
+    float dash_x;    /* Where the dash started, which its line ahead ends the dash's length past; or x. */
+    float eaten;     /* With dash: how far past dash_x the fighter is the way it dashes (less than 0 while it
+                      * slides back), where its line ahead starts. */
     float speed;     /* With run or dash: how fast it was going the way dir says (a dash's can be negative). */
     int line;        /* The floor line it stood on (coll_data.ground_index). */
     signed char dir; /* The way the run or dash goes, 1 right, -1 left; 0: whole lines. */
-    bool dashing;    /* Still on the ground in that dash, so a dash now is a new one only going the other way. */
-    bool dash;       /* A dash's lines: its own held at dash_x, the rest a run's (ThreatLines_PlanRun) ahead of x. */
+    bool dashing;    /* Still on the ground in that dash, so a dash now is the same one if it goes the same way. */
+    bool dash;       /* A dash's lines: its own ahead from dash_x, the rest a run's (ThreatLines_PlanRun) ahead of x. */
     bool run;        /* A run's lines (ThreatLines_PlanRun), ahead of x only. */
     bool live;       /* Placed. */
+    u8 frame;        /* With dashing: the Dash state's frame (state.frame), which a dash again the same way (a
+                      * foxtrot) starts over, so a lower one is a new dash. */
 } ThreatAnchor;
 
 static inline bool ThreatLines_Cast(int kind) { return kind >= 0 && kind <= FTKIND_ROY; }
@@ -492,15 +498,18 @@ static inline void ThreatLines_Place(ThreatAnchor *a, const FighterData *ft, int
     a->dashing = a->dash = a->run = false;
     a->live = true;
 }
-/* A dash's lines going dir: the dash line held where it started, the same
- * dash's start if it's still going that way (or a new one's here), and the rest
- * following the fighter at its ground speed the way it dashes. */
+/* A dash's lines going dir, from where the fighter is: the dash line's end
+ * ahead held where the dash started (dash_x: the same dash's start if it's
+ * still going that way, or a new one's here, a dash back or a dash again the
+ * same way, whose frames start over), and the rest following the fighter at its
+ * ground speed the way it dashes. ThreatLines_Track then sets eaten. */
 static inline void ThreatLines_Dash(ThreatAnchor *a, const FighterData *ft, int dir) {
-    bool same = a->live && a->dashing && a->dir == dir;
-    float start = same ? a->dash_x : ft->phys.pos.X, eaten = same ? a->eaten : 0;
+    u8 frame = ft->state.frame;
+    bool same = a->live && a->dashing && a->dir == dir && frame >= a->frame;
+    float start = same ? a->dash_x : ft->phys.pos.X;
     ThreatLines_Place(a, ft, dir);
     a->dash_x = start;
-    a->eaten = eaten;
+    a->frame = frame;
     a->dashing = a->dash = true;
     a->speed = dir * ft->phys.self_vel_ground.X;
 }
@@ -518,14 +527,16 @@ static inline void ThreatLines_Follow(ThreatAnchor *a, const FighterData *ft, in
  * - In the air nothing moves.
  * - Landing lag (ThreatLines_LandingLag) keeps them where they were until it's
  *   actionable: a wavedash slides across them.
- * - A dash (Dash) holds its dash line where it started, facing (dir) the way
- *   it goes, and eats its front half up to the fighter; its hops and wavedash
- *   follow the fighter (ThreatLines_Dash). A dash back is a new dash.
+ * - A dash (Dash) follows the fighter, facing (dir) the way it goes: its dash
+ *   line reaches back from it, and ahead from it (eaten) to where the dash ends;
+ *   its hops and wavedash go ahead of it (ThreatLines_Dash). A dash back, or a
+ *   dash again the same way, is a new dash.
  * - A run (Run, RunDirect, RunBrake and TurnRun) follows the fighter
  *   (ThreatLines_Follow) with its run lines.
  * - Jumpsquat (KneeBend) out of a dash or run keeps holding them, and so does
  *   the jump or wavedash out of it: where it pressed jump, which is where the
- *   following lines were measured from (and the dash line its start).
+ *   following lines were measured from. A dash's line ahead still starts at
+ *   the fighter through jumpsquat.
  * - Anything else on the ground is whole lines where it stands again.
  * - Knockback and teching (ThreatLines_Stunned) hide them, and so does the air
  *   after it, until the fighter's on the ground again.
@@ -553,8 +564,7 @@ static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned se
     } else {
         ThreatLines_Place(a, ft, 0);
     }
-    float gone = a->dir * (ft->phys.pos.X - a->dash_x);
-    if (a->dashing && gone > a->eaten) a->eaten = gone;
+    if (a->dashing) a->eaten = a->dir * (ft->phys.pos.X - a->dash_x);
     return a->live = true;
 }
 static inline void ThreatLines_Clear(ThreatAnchor *a) {
@@ -831,9 +841,9 @@ static inline float ThreatLines_Rank(const ThreatFloor *f, int m) { return m == 
  * the farthest reaching (ThreatLines_Rank), each side left then right, then all
  * their ticks in the same order, so a tick shows over every line. Then the
  * dash's, and its ticks. A run's and a dash's lines are only ahead (dir), each
- * with its start tick, however far back it starts. The dash line starts at
- * dash_x, and a dash's front half (dir) at eaten, with no start tick past the
- * line's start. */
+ * with its start tick, however far back it starts. The dash line goes both
+ * ways from x, but a dash's ahead (dir) runs from eaten past dash_x, where the
+ * fighter is, to its end past dash_x, with no start tick. */
 static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color),
                                    const GXColor *colors, int layer) {
     int count = 0;
@@ -853,12 +863,12 @@ static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, v
                 for (int k = 0; k < lines; ++k) {
                     int m = order[k];
                     for (int side = -1; side <= 1; side += 2) {
-                        float near = f->lo[m], x = dash ? a->dash_x : a->x;
+                        float near = f->lo[m], x = a->x;
                         bool start = near > 0;
                         if (dash) {
-                            if (a->dash && side == a->dir && a->eaten > near) {
+                            if (a->dash && side == a->dir) {
+                                x = a->dash_x;
                                 near = a->eaten;
-                                start = false;
                             }
                         } else if (a->run || a->dash) {
                             if (side != a->dir) continue;

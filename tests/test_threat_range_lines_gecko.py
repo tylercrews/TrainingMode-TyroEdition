@@ -601,7 +601,7 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, FOX, -7.0, 0.0)
         self.assertDrawn(m.draw()[0], m, FOX, -7.0, 0.0)
 
-    def test_a_dash_holds_its_line_and_its_hops_follow_and_a_run_follows_with_its_lines(self):
+    def test_a_dash_s_line_ends_where_the_dash_does_and_its_hops_follow_and_a_run_follows_with_its_lines(self):
         m = started('all')
         m.fighter(0, FOX, -60.0, 0.0, state=DASH, speed=2.0)
         m.draw()
@@ -609,6 +609,10 @@ class DrawTests(unittest.TestCase):
         batch = m.draw()[0]
         self.assertDrawn(batch, m, FOX, -52.0, 0.0, held=1, eaten=8.0, speed=2.1, dash=-60.0)
         self.assertEqual({v[2] for v in batch}, {rgba(tl.DASH), rgba(tl.SH), rgba(tl.FH), rgba(tl.WD)})
+        m.fighter(0, FOX, -50.0, 0.0, state=DASH, frame=9.0, speed=2.2)
+        self.assertDrawn(m.draw()[0], m, FOX, -50.0, 0.0, held=1, eaten=10.0, speed=2.2, dash=-60.0)
+        m.fighter(0, FOX, -48.0, 0.0, state=DASH, frame=0.0, speed=2.0)  # Again the same way: a new dash.
+        self.assertDrawn(m.draw()[0], m, FOX, -48.0, 0.0, held=1, speed=2.0, dash=-48.0)
         m.fighter(0, FOX, -40.0, 0.0, state=DASH, facing=-1.0, speed=-1.8)  # Back: a new dash.
         self.assertDrawn(m.draw()[0], m, FOX, -40.0, 0.0, held=-1, speed=1.8, dash=-40.0)
         for x, speed in ((-30.0, 2.2), (-8.0, 2.2), (10.0, 1.5)):
