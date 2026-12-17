@@ -21,7 +21,7 @@ src/sweetspot.c, in single-precision floats like the game:
 - Ledges: the event's line IDs, walked to the end of the floor like the game's
   Stage_GetLeft/RightOfLineCoordinates, scaled by grGroundParam.
 
-The Slippi Gecko codes (slippi-gecko-codes/dj-height-indicator) hardcode the
+The Slippi Gecko codes (slippi-gecko-codes/side-b-dj-height-indicators) hardcode the
 full side-B, width and depth this prints for each character.
 
 Usage: python -I scripts/sweetspot_dj_platforms.py [path/to/melee.iso]

@@ -1,9 +1,9 @@
 """Build the Fox and Falco Double-Jump Height Indicator Gecko codes.
 
-Assembles slippi-gecko-codes/dj-height-indicator with bin/hgecko (which needs
+Assembles slippi-gecko-codes/side-b-dj-height-indicators with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
 
-Usage: python -I scripts/build_dj_height_gecko.py
+Usage: python -I scripts/build_side_b_dj_height_gecko.py
 """
 from pathlib import Path
 import struct
@@ -14,13 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gecko_versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / 'slippi-gecko-codes/dj-height-indicator'
-GCT = ROOT / 'build/dj-height-indicator.gct'
+FOLDER = ROOT / 'slippi-gecko-codes/side-b-dj-height-indicators'
+GCT = ROOT / 'build/side-b-dj-height-indicators.gct'
 # Hook address: text file, Slippi code name, description lines.
 CODES = {
-    0x8016E8E0: ('fox-dj-height-indicator.txt', 'Fox Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)',
+    0x8016E8E0: ('fox-side-b-dj-height-indicator.txt', 'Fox Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)',
                  'Legal stages: orange line under each ledge and an X at ledge height.'),
-    0x8016E8E8: ('falco-dj-height-indicator.txt', 'Falco Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)',
+    0x8016E8E8: ('falco-side-b-dj-height-indicator.txt', 'Falco Sweetspot Side-B Double-Jump Height Indicator (Slippi NTSC 1.02)',
                  'Legal stages: sky blue line under each ledge and an X at ledge height.'),
 }
 NOTE = 'Double jump from the line, drift to the X, side-B at the peak. Visual only.'

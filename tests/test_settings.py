@@ -4562,7 +4562,7 @@ class SweetspotDoubleJumpDrawTests(unittest.TestCase):
     word, text = SweetspotCameraTests.word, SweetspotCameraTests.text
     GFX, LEDGE, TARGET = 0x80004100, 85.5657, 2.5
     # Full side-B, platform half-width, depth, color: the numbers
-    # scripts/sweetspot_dj_platforms.py prints, as in tests/test_dj_height_gecko.py.
+    # scripts/sweetspot_dj_platforms.py prints, as in tests/test_side_b_dj_height_gecko.py.
     SPACIES = {0: (83.740, 10.573, 57.537, (0xff, 0x8c, 0x00, 0xff)),
                1: (77.080, 12.340, 59.278, (0x30, 0xc8, 0xff, 0xff))}
 

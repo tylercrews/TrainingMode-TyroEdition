@@ -16,7 +16,7 @@ They only draw: they read the stage's ledges and never change game state, so the
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Paste all of [fox-dj-height-indicator.txt](fox-dj-height-indicator.txt) for Fox or [falco-dj-height-indicator.txt](falco-dj-height-indicator.txt) for Falco into the box, its `$` title line included, and click Add (paste both, one after the other, to add both). The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
+2. Paste all of [fox-side-b-dj-height-indicator.txt](fox-side-b-dj-height-indicator.txt) for Fox or [falco-side-b-dj-height-indicator.txt](falco-side-b-dj-height-indicator.txt) for Falco into the box, its `$` title line included, and click Add (paste both, one after the other, to add both). The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
 4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
@@ -44,21 +44,21 @@ Everything is inside the blast zones. The tightest is Yoshi's Story: its side bl
 - **Drawing:** the line and X under both ledges, as 12 line vertices, with depth testing off through `HSD_StateSetZMode` (the same way as the Randall Overlay), so nothing hides them.
 - **Numbers:** each character's full side-B, line width and depth are fixed vanilla values, printed by the script. The Tyro event works them out from the live character data instead.
 
-The sources are [Fox Double-Jump Height Indicator.asm](Fox%20Double-Jump%20Height%20Indicator.asm) and [Falco Double-Jump Height Indicator.asm](Falco%20Double-Jump%20Height%20Indicator.asm). Each holds only its character's numbers and hook, and includes the shared drawing code in [dj-height-indicator.inc](dj-height-indicator.inc). This folder sits outside `ASM/`, so the Tyro ISO build doesn't include it.
+The sources are [Fox Side-B Double-Jump Height Indicator.asm](Fox%20Side-B%20Double-Jump%20Height%20Indicator.asm) and [Falco Side-B Double-Jump Height Indicator.asm](Falco%20Side-B%20Double-Jump%20Height%20Indicator.asm). Each holds only its character's numbers and hook, and includes the shared drawing code in [side-b-dj-height-indicators.inc](side-b-dj-height-indicators.inc). This folder sits outside `ASM/`, so the Tyro ISO build doesn't include it.
 
 ## Rebuild the text codes
 
 With devkitPPC installed and `DEVKITPPC` set, from the repository root:
 
 ```sh
-python -I scripts/build_dj_height_gecko.py
+python -I scripts/build_side_b_dj_height_gecko.py
 ```
 
-It assembles both codes with `bin/hgecko` into `build/dj-height-indicator.gct`, then writes `fox-dj-height-indicator.txt` and `falco-dj-height-indicator.txt`.
+It assembles both codes with `bin/hgecko` into `build/side-b-dj-height-indicators.gct`, then writes `fox-side-b-dj-height-indicator.txt` and `falco-side-b-dj-height-indicator.txt`.
 
 ## Tests
 
-[tests/test_dj_height_gecko.py](../../tests/test_dj_height_gecko.py) runs both text codes in a PowerPC emulator, installed together the way the Gecko handler installs them. It checks that:
+[tests/test_side_b_dj_height_gecko.py](../../tests/test_side_b_dj_height_gecko.py) runs both text codes in a PowerPC emulator, installed together the way the Gecko handler installs them. It checks that:
 
 - Each hook creates its own GObj and restores every register, and Falco's still sets the flags its replaced compare sets.
 - Each legal stage draws the right line and X under both ledges.
@@ -68,7 +68,7 @@ It assembles both codes with `bin/hgecko` into `build/dj-height-indicator.gct`, 
 The game functions are stubbed and the GX writes are recorded, so it checks what the codes ask to draw, not the picture.
 
 ```sh
-python tests/test_dj_height_gecko.py -v
+python tests/test_side_b_dj_height_gecko.py -v
 ```
 
 ## Known limits

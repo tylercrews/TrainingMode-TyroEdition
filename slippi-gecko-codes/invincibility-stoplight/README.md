@@ -13,7 +13,7 @@ It's the same red and yellow for every fighter, a little more opaque than the [I
 
 It only changes how fighters are drawn, never game state, so it can't cause a desync. Your opponent doesn't need it.
 
-It hooks `80080E1C`, so it can run alongside the [Invincibility Overlay](../invincibility-overlay/README.md) (`80080E18`), [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`), the [Randall Overlay](../randall-overlay/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) and the [Up-B Overlays](../up-b-overlay/README.md). The order is the same as in Training Mode: Actionable Yellow-Green's yellow and green show over the stoplight, and the stoplight shows over the Invincibility Overlay.
+It hooks `80080E1C`, so it can run alongside the [Invincibility Overlay](../invincibility-overlay/README.md) (`80080E18`), [Actionable Yellow-Green](../actionable/README.md) (`800805C8` and `8006D9EC`), the [Randall Overlay](../randall-overlay/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Side-B Double-Jump Height Indicators](../side-b-dj-height-indicators/README.md) and the [Up-B Overlays](../up-b-overlay/README.md). The order is the same as in Training Mode: Actionable Yellow-Green's yellow and green show over the stoplight, and the stoplight shows over the Invincibility Overlay.
 
 ## What it covers
 
