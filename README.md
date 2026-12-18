@@ -78,6 +78,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
 - slalom infinite mode? slalom crouch on the target spot mode?
+- slalom specific OSD to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward)
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - techchasing overlay - when opponent gets knocked down it shows danger warning where their getup attack can be, draws a line to the distance of their techrolls. This is the most cheatery overlay I think I've come up with so far and I'm really excited. Should be an incredible learning tool for practicing techchasing against humans
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
