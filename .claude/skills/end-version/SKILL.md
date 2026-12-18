@@ -12,8 +12,8 @@ Between versions it keeps the last version's patch, so this is the only time it 
 
 ## Before starting
 
-- The version being ended is `TM_VERSION` in `version.h`. Don't change `version.h` (CLAUDE.md): the user bumps
-  it for the next version after this.
+- The version being ended is `TM_VERSION` in `version.h`. Don't change `version.h` (CLAUDE.md): the
+  `start-version` skill bumps it for the next version once the user asks, after this T-branch merges to main.
 - Every change in the version should already be committed and merged into the T-branch, because a change that
   isn't won't be in the patch. If the main checkout has uncommitted changes, ask the user whether they belong in
   this version before going on. Never stash, reset or commit them yourself.
