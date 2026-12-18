@@ -77,6 +77,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T13
+- trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - techchasing overlay - when opponent gets knocked down it shows danger warning where their getup attack can be, draws a line to the distance of their techrolls. This is the most cheatery overlay I think I've come up with so far and I'm really excited. Should be an incredible learning tool for practicing techchasing against humans
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
