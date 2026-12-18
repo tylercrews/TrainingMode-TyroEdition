@@ -79,6 +79,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T13
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
+- Techchase training when you hold shield or down on the joystick the event won't reset and I'm practicing holding down so it's annoying me
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
