@@ -146,6 +146,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
 ### T13 (V1.4.1T13) - *2026-12-17*
 
+For T13 I'm using Claude Opus 5.5 on Extra High.
+
 ### T12 (V1.4.1T12) - *2026-12-15 - 2026-12-17*
 
 - **Globals and all events**
