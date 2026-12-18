@@ -77,6 +77,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T13
+- Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
