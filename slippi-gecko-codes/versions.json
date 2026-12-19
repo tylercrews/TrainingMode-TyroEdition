@@ -44,6 +44,7 @@
   "randall-timer-minimap/randall-timer-minimap.txt": {"version": 1, "sha256": "2e6ab779df5bc96c"},
   "side-b-dj-height-indicators/falco-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "7c7a5ada56c2d209"},
   "side-b-dj-height-indicators/fox-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "5cbf6c62072ce9f0"},
+  "techchase-distances/techchase-distances.txt": {"version": 1, "sha256": "dbbdb21b27d9afed"},
   "threat-range-lines/threat-range-lines-all-dash.txt": {"version": 1, "sha256": "e523562258597264"},
   "threat-range-lines/threat-range-lines-all-drop.txt": {"version": 1, "sha256": "faae612427801e0a"},
   "threat-range-lines/threat-range-lines-all-full-hop.txt": {"version": 1, "sha256": "d648d5ace4fe6618"},

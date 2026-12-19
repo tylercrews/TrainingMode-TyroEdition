@@ -1,6 +1,6 @@
 # Techchase Distances
 
-**Techchase Distances** is a global setting on the Global Overlays & Gameplay page, in the left column under Threat Lines (You). Instead of On and Off, you pick the color it's drawn in, or Off (the default). Techchase Training has the same setting as a row under CPU Invincibility Overlay: changing either changes both, and it's saved.
+**Techchase Distances** is a global setting on the Global Overlays & Gameplay page, in the left column under the Threat Lines rows. Instead of On and Off, you pick the color it's drawn in, or Off (the default). Techchase Training has the same setting as a row under CPU Invincibility Overlay: changing either changes both, and it's saved.
 
 When a fighter lands knocked down, it shows where that fighter can end up:
 
@@ -10,6 +10,8 @@ When a fighter lands knocked down, it shows where that fighter can end up:
   - After a missed tech, they're the getup rolls left and right, and the getup stand or attack in place, from where it lies. They follow it while it's down (a hit or a jab reset can push it), then stay where it got up from.
 - **After a missed tech, its getup attack's hitboxes**, drawn like the hitbox trails: every frame each hitbox is out, joined into capsules, around where it lies. The first hit is bright and the later ones faint, so the bright side is the side that hits first, and when the first hit covers both sides, both are bright. Hitbox Trails See-Thru draws them as translucent as the trails.
 - **A ^ (face up) or v (face down)** above the getup attack. Which way a character lies decides which side its getup attack hits first, so this is for learning to read it from the character.
+
+A [Slippi Gecko code](../slippi-gecko-codes/techchase-distances/README.md) draws the same in orange in any match, netplay and replays included.
 
 It's drawn for every fighter, humans and CPUs (Nana too), since you can techchase a human, from the landing until the option ends, the fighter's hit out of it or it leaves the ground. It's all behind the fighters and items, so it never covers a character: the line and ticks over the stage, and the hitboxes hidden behind the stage like the hitbox trails. A tech that started before the overlay saw it (turning it on mid-roll, a savestate loaded mid-roll) isn't drawn. A fighter that's invisible (Techchase Training's Tech Invisibility) shows nothing, so the overlay doesn't give away its option.
 
