@@ -5,9 +5,10 @@
 /* Global Hop Peak Lines (You) and Up-B Overlay (You): Target Practice's and
  * Grabs-ercise's Hop Peak Lines (jump_lines.h) and Edgeguard's Player Up-B
  * Overlay (upb_guides.h), for every human player's fighter, in any match on
- * the six legal stages. "You" is Threat Lines (You)'s rule: each port the game
- * says is human (Fighter_GetSlotType 0), so in a VS match with two humans both
- * get theirs, as each human gets their own OSDs. Each port's active fighter
+ * the six legal stages. "You" is each port the game says is human
+ * (Fighter_GetSlotType 0), so in a VS match with two humans both get theirs,
+ * as each human gets their own OSDs (Threat Lines (You)'s rule until T13, when
+ * it became only the lowest human, so teammates' and opponents' lines split). Each port's active fighter
  * (Fighter_GetGObj follows Zelda and Sheik as they transform; never Nana).
  *
  * They're lines and marks off the character, so they draw behind the fighters

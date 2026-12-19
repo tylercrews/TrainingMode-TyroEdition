@@ -69,12 +69,13 @@
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical rows, under the two trail rows: */
 #define TM_GLOBAL_TRAIL_BEHIND_ROW 40 /* See-Thru, then Behind. */
-#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's but human players', */
+#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: your opponents', */
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
-#define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
+#define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only yours. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
-/* Editor-only logical rows 43..48, one per TMLine: the line colors, the
- * Global Overlays & Gameplay page's legend in its bottom-right corner. */
+/* Editor-only logical rows 43..48, one per TMLine: the line colors, the left
+ * column of the Line Colors & Threat Lines page (T13; the Global Overlays &
+ * Gameplay page's legend before). */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
 /* Editor-only logical row 49, past the line colors: Full Charge B Moves,
  * under Infinite Shields in character gameplay. */
@@ -91,6 +92,19 @@
  * a color, TM_SETTING_TECHCHASE_DISTANCES) under the Threat Lines. */
 #define TM_GLOBAL_TECHCHASE_DISTANCES_ROW 52
 #define TM_GLOBAL_TECHCHASE_DISTANCES_NAME "Techchase Distances"
+/* Editor-only logical row 53 (T13): Threat Lines (Teammates), between (You)
+ * and (Opps). */
+#define TM_GLOBAL_THREAT_LINES_TEAM_ROW 53
+#define TM_GLOBAL_THREAT_LINES_TEAM_NAME "Threat Lines (Teammates)"
+/* Editor-only logical rows 54..58 (T13): each Threat Range Line's On/Off, the
+ * Line Colors & Threat Lines page's right column, beside its line color. */
+#define TM_GLOBAL_THREAT_DASH_ROW 54
+#define TM_GLOBAL_THREAT_SHORT_HOP_ROW 55
+#define TM_GLOBAL_THREAT_FULL_HOP_ROW 56
+#define TM_GLOBAL_THREAT_WAVEDASH_ROW 57
+#define TM_GLOBAL_THREAT_DROP_ROW 58
+#define TM_GLOBAL_THREAT_LINE_NAMES "Threat Dash", "Threat Short Hop", "Threat Full Hop", "Threat Wavedash", \
+    "Threat Drop-Through"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -152,11 +166,13 @@ enum TMSettingsFlag {
      * Hitbox Trails See-Thru replaced. They read 0 and take no writes. */
     TM_FLAG_RETIRED_TRANSLUCENT_VERY_FAST,
     TM_FLAG_RETIRED_TRANSLUCENT_INSTANT,
-    /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): each
-     * fighter's dash and burst jump distances as colored lines at its feet. */
+    /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): Threat
+     * Lines (Opps), each opponent's dash and burst jump distances as colored
+     * lines at its feet (every fighter's but human players' until T13). */
     TM_FLAG_THREAT_LINES,
-    /* Global flags word bit 1 (T11, no version bump): the same lines for human
-     * players only. TM_FLAG_THREAT_LINES covers them when both are On. */
+    /* Global flags word bit 1 (T11, no version bump): Threat Lines (You), the
+     * same lines for you, the human player on the lowest port (every human
+     * player's until T13). TM_FLAG_THREAT_LINES_TEAM is your teammates'. */
     TM_FLAG_THREAT_LINES_YOU,
     /* Global flags word bit 2 (T11, no version bump): Escape ICs Grab's Escape
      * DI row, the arrow showing which way to DI a throw. An event's On/Off, not
@@ -179,12 +195,25 @@ enum TMSettingsFlag {
      * every human player's fighter in any match (src/player_overlays_game.c). */
     TM_FLAG_HOP_LINES_YOU,
     TM_FLAG_UPB_OVERLAY_YOU,
+    /* Second global word byte 2 (T13, no version bump): Threat Lines
+     * (Teammates), the Threat Range Lines of your teammates in a teams match
+     * (bit 5, Off as 0), and each of the lines' On/Off, the Line Colors &
+     * Threat Lines page's rows (bits 0-4, each stored as Off, so 0 reads On). */
+    TM_FLAG_THREAT_LINES_TEAM,
+    TM_FLAG_THREAT_DASH,
+    TM_FLAG_THREAT_SHORT_HOP,
+    TM_FLAG_THREAT_FULL_HOP,
+    TM_FLAG_THREAT_WAVEDASH,
+    TM_FLAG_THREAT_DROP,
 };
+/* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
+ * read On (1) by default. */
+#define TM_THREAT_LINE_FLAG(index) ((index) >= TM_FLAG_THREAT_DASH && (index) <= TM_FLAG_THREAT_DROP)
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index))
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -683,8 +712,9 @@ static inline int TMSettings_OSDCategorySlot(unsigned id) {
  * to a fixed index before another category is appended. */
 #define TM_OSD_GRID_SLOTS (TM_OSD_CATEGORIES + 1)
 #define TM_OSD_GRID_POSITIONS 30 /* Six rows of five on one page. */
-#define TM_EDITOR_PAGES 3
-#define TM_EDITOR_GRID_PAGE 2 /* Fixed Grid OSD Positions: page 0's OSD rows, editing positions. */
+#define TM_EDITOR_PAGES 4
+#define TM_EDITOR_LINES_PAGE 2 /* Line Colors & Threat Lines (T13). */
+#define TM_EDITOR_GRID_PAGE 3 /* Fixed Grid OSD Positions: page 0's OSD rows, editing positions. */
 #define TM_EDITOR_ROWS 29
 #define TM_GRID_JC_SHINE_ROW 32 /* Editor-only logical rows on the positions page. */
 #define TM_GRID_RESET_ROW 33

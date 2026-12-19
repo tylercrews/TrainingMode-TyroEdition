@@ -69,6 +69,13 @@ LINE_COLOR = 60
 # Techchase Distances (TM_SETTING_TECHCHASE_DISTANCES, T13), index 0: Off or a color (TM_COLOR),
 # stored as itself in the second global word's byte 1 bits 4-7, above Powershield Bubble.
 TECHCHASE_DISTANCES, TECHCHASE_DISTANCES_COUNT = 61, 16
+# Threat Range Lines (T13): Threat Lines (Teammates) (TM_FLAG_THREAT_LINES_TEAM) and each line's
+# On/Off (TM_FLAG_THREAT_DASH.._DROP: Dash, Short Hop, Full Hop, Wavedash, Drop), the second
+# global word's byte 2: the lines bits 0-4, stored as Off so the word's zeros draw every line,
+# and Teammates bit 5, stored as itself.
+THREAT_LINES_TEAM, THREAT_DASH, THREAT_DROP = 26, 27, 31
+THREAT_LINE_FLAGS = tuple(range(THREAT_DASH, THREAT_DROP + 1))
+THREAT_LINES_TEAM_ROW, THREAT_LINE_ROWS = 53, (54, 55, 56, 57, 58)  # Their logical editor rows.
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -3835,6 +3842,61 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, TECHCHASE_DISTANCES, 0), 0)
+
+    def test_threat_range_lines_teammates_and_each_line_take_the_second_global_words_byte_2(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        everything = (THREAT_LINES_TEAM, *THREAT_LINE_FLAGS)
+        get = lambda: [m.call('Settings_Get', 11, flag) for flag in everything]
+        self.assertEqual(get(), [0, 1, 1, 1, 1, 1])  # No record: Teammates Off, every line On.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 7)  # Byte 1's.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[2], get()), (0, [0, 1, 1, 1, 1, 1]))  # The word's zeros read as the defaults.
+        for i, flag in enumerate(THREAT_LINE_FLAGS):
+            with self.subTest(flag=flag):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', 11, flag, 0)
+                self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, flag)), (1, 0))
+                self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 1 << i)  # Set when it's Off.
+                self.assertEqual(get(), [0] + [int(other != flag) for other in THREAT_LINE_FLAGS])
+                m.call('Settings_Set', 16, THREAT_LINE_ROWS[i], 1)  # Its logical editor row turns it back On.
+                self.assertEqual((m.call('Settings_Get', 11, flag), m.cpu.mem_read(word + 2, 1)[0]), (1, 0))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, THREAT_LINES_TEAM, 1)
+        self.assertEqual((m.call('TestDirty'), get()), (1, [1, 1, 1, 1, 1, 1]))
+        self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 0x20)
+        self.assertEqual(m.call('Settings_Get', 16, THREAT_LINES_TEAM_ROW), 1)
+        for flag in THREAT_LINE_FLAGS: m.call('Settings_Set', 11, flag, 0)
+        self.assertEqual((m.cpu.mem_read(word + 2, 1)[0], get()), (0x3F, [1, 0, 0, 0, 0, 0]))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, THREAT_DASH, 0)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, THREAT_DASH, value)
+            m.call('Settings_Set', 11, THREAT_LINES_TEAM, value)
+        self.assertEqual((m.call('TestDirty'), get()), (0, [1, 0, 0, 0, 0, 0]))
+        # Nothing else moves: the word's other bytes, the global flags, the record, slot 17 or the
+        # core record, and the global flags' Threat Lines (Opps) and (You) stay Off.
+        after = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((after[:2], after[3]), (before[:2], before[3]))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        self.assertEqual((m.call('Settings_Get', 11, THREAT_LINES), m.call('Settings_Get', 11, THREAT_LINES_YOU)), (0, 0))
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 0), 7)
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 2, b'\xC0')
+        self.assertEqual(get(), [0, 1, 1, 1, 1, 1])
+        m.call('Settings_Set', 11, THREAT_DROP, 0)
+        self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 0xD0)
+        # A version 28 record doesn't own the word: the defaults until it migrates, which zeroes it.
+        m.cpu.mem_write(word + 2, b'\x3F')
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual([m.call('TMExtension_Read', EXT, 11, flag) for flag in everything], [0, 1, 1, 1, 1, 1])
 
     def test_target_sizes_take_the_global_flags_byte_3_bits_3_to_6(self):
         m = self.m

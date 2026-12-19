@@ -7,8 +7,14 @@ static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
     TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
-    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1] = {
+    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1 &&
+    TM_GLOBAL_THREAT_LINES_TEAM_ROW == TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1) ? 1 : -1];
+/* The Threat Range Lines' On/Off rows, one per line, in TM_FLAG_THREAT_DASH's order. */
+typedef char editor_threat_line_rows[(TM_GLOBAL_THREAT_DASH_ROW == TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1 &&
+    TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW == TM_FLAG_THREAT_DROP - TM_FLAG_THREAT_DASH) ? 1 : -1];
+static const char *threat_line_names[] = { TM_GLOBAL_THREAT_LINE_NAMES };
+typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -37,6 +43,7 @@ static const char *row_names[TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1] = {
     [TM_GLOBAL_RANDALL_TIMER_ROW] = TM_GLOBAL_RANDALL_TIMER_NAME,
     [TM_GLOBAL_THREAT_LINES_ROW] = TM_GLOBAL_THREAT_LINES_NAME,
     [TM_GLOBAL_THREAT_LINES_YOU_ROW] = TM_GLOBAL_THREAT_LINES_YOU_NAME,
+    [TM_GLOBAL_THREAT_LINES_TEAM_ROW] = TM_GLOBAL_THREAT_LINES_TEAM_NAME,
     [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
     [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
     [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
@@ -44,7 +51,8 @@ static const char *row_names[TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1] = {
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
 static const char *page_titles[TM_EDITOR_PAGES] = {
-    "Global OSDs (1/3)", "Global Overlays & Gameplay (2/3)", "Fixed Grid OSD Positions (3/3)",
+    "Global OSDs (1/4)", "Global Overlays & Gameplay (2/4)", "Line Colors & Threat Lines (3/4)",
+    "Fixed Grid OSD Positions (4/4)",
 };
 static const char *color_names[] = { TM_OSD_COLOR_NAMES };
 static const char *display_names[] = { TM_OSD_DISPLAY_NAMES };
@@ -80,6 +88,7 @@ static int row_distances(unsigned row) { return row_id(row) == TM_GLOBAL_TECHCHA
 static const char *row_name(unsigned row) {
     unsigned id = row_id(row);
     if (row_line(row) >= 0) return line_names[row_line(row)];
+    if (id >= TM_GLOBAL_THREAT_DASH_ROW && id <= TM_GLOBAL_THREAT_DROP_ROW) return threat_line_names[id - TM_GLOBAL_THREAT_DASH_ROW];
     return id < countof(row_names) ? row_names[id] : 0;
 }
 static int grid_page(void) { return editor_page() == TM_EDITOR_GRID_PAGE; }
@@ -162,14 +171,14 @@ static int flag_for(unsigned id) {
 }
 
 /* A line color row: its line's name in its color, the legend for the lines
- * drawn in it. */
+ * drawn in it, at the usual size in the left column (T13; 0.9 times it in the
+ * narrower right column before). */
 static void refresh_line(void *data, unsigned row) {
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     unsigned color = TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, row_line(row));
     Text_SetText(text, subtext, "%s: %s", row_name(row), color_names[color < TM_COLOR_COUNT ? color : TM_COLOR_WHITE]);
-    /* The right column's narrower, as for the debug menu's row. */
-    Text_SetScale(text, subtext, 0.7f, 0.9f);
+    Text_SetScale(text, subtext, 0.78f, 1.0f);
     uint32_t rgba = OSD_PaletteColor(color);
     GXColor c = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &c);

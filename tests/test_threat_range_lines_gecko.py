@@ -1,4 +1,5 @@
-"""Execute the Threat Range Lines Gecko codes, You, Opponents and All, in a PowerPC emulator.
+"""Execute the Threat Range Lines Gecko codes, You, Teammates, Opponents and All, each with every
+line and with each line on its own, in a PowerPC emulator.
 
 python scripts/build_threat_range_lines_gecko.py
 python tests/test_threat_range_lines_gecko.py -v
@@ -7,8 +8,8 @@ native functions the codes call are stubbed, the fighters (with their
 attributes from melee.iso), the stage's collision and PlCo's common data are
 laid out in memory as the game keeps them, and the GX FIFO writes are recorded,
 so this checks what the codes ask the GPU to draw, not the picture. The lines
-are src/threat_lines.h's, which Training Mode draws its Threat Lines (You) and
-(Opps) with: each draw is checked against tests/test_threat_lines.py's
+are src/threat_lines.h's, which Training Mode draws its Threat Lines (You),
+(Teammates) and (Opps) with: each draw is checked against tests/test_threat_lines.py's
 Mirror, and with devkitPPC each code is also run side by side with
 tests/threat_lines_probe.c (the production stage overlay) and has to draw the
 same vertices. The drawing tests need melee.iso at the repo root, and with it
@@ -31,15 +32,35 @@ from unicorn import ppc_const as reg
 import test_threat_lines as tl
 
 FOLDER = ROOT / "slippi-gecko-codes/threat-range-lines"
-CODES = {'you': 'threat-range-lines-you', 'opponents': 'threat-range-lines-opponents',
-         'all': 'threat-range-lines-all'}
-NAMES = {'you': 'You', 'opponents': 'Opponents', 'all': 'All'}
+# Each code: whose ('you', 'teammates', 'opponents', 'all'), alone with every line or with one of
+# them ('you-dash'), and its stem and its name's parenthesized part.
+WHO = {'you': 'You', 'teammates': 'Teammates', 'opponents': 'Opponents', 'all': 'All'}
+LINE_CODES = {'dash': ('Dash', tl.DASH), 'short-hop': ('Short Hop', tl.SH), 'full-hop': ('Full Hop', tl.FH),
+              'wavedash': ('Wavedash', tl.WD), 'drop': ('Drop', tl.DROP)}
+CODES, NAMES = {}, {}
+for _who, _name in WHO.items():
+    CODES[_who], NAMES[_who] = f'threat-range-lines-{_who}', _name
+    for _line, (_line_name, _) in LINE_CODES.items():
+        CODES[f'{_who}-{_line}'] = f'threat-range-lines-{_who}-{_line}'
+        NAMES[f'{_who}-{_line}'] = f'{_name}, {_line_name}'
+
+
+def lines_of(which):
+    """The lines a code draws: every one, or its one."""
+    for line, (_, threat_line) in LINE_CODES.items():
+        if which.endswith('-' + line):
+            return {threat_line}
+    return set(tl.ALL_LINES)
+
+
 ISO = ROOT / "melee.iso"
 HOOK, CALLER = 0x802F390C, 0x8016E8BC  # InitHUD's first instruction; StartMelee's call to it.
 MARKER = HOOK + 12                     # Inside the stubbed native InitHUD.
 STOP, R13, FIFO = 0x80004000, 0x804DB6A0, 0xCC008000
 SCENE, ONLINE_PTR, ONLINE = 0x80479D30, R13 - 0x49E4, 0x80B10000
 LINES_GOBJ, CAMERA = 0x80E00000, 0x80D00000
+# The native player blocks (each one's team at 0x47) and the match's teams flag (MatchInfo + 0x24D0).
+PLAYERS, PLAYER_SIZE, PLAYER_TEAM, TEAMS_FLAG = 0x80453080, 0xE90, 0x47, 0x8046DB70
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80A00000
 GX_LINES, WIDTH, OUTLINE_WIDTH = 0xA8, 18, 36
 # FighterData (MexTK's fighter.h): kind, state, position, air state, and the dead flag's word and bit.
@@ -48,7 +69,7 @@ FT_KIND, FT_STATE, FT_X, FT_Y, FT_AIR, FT_DEAD, DEAD_BIT, FT_SIZE = 0x4, 0x10, 0
 # common attributes (walk_initial_velocity first) and coll_data.ground_index.
 FT_FACING, FT_FRAME, FT_VAR1, FT_LANDING_LAG, FT_ATTR, FT_GROUND = 0x2C, 0x894, 0x2340, 0x1F4, 0x110, 0x83C
 FT_SPEED = 0xEC  # phys.self_vel_ground.X: a run's lines go from its ground speed.
-FOX, FALCON, PEACH, POPO, NANA, GANONDORF, ROY = 1, 2, 9, 10, 11, 25, 26
+FOX, FALCON, PEACH, POPO, NANA, MARTH, GANONDORF, ROY = 1, 2, 9, 10, 11, 18, 25, 26
 WAIT, JUMPF, FALL, REBIRTHWAIT, DAMAGEHI1, PASSIVE = 14, 25, 29, 13, 75, 199
 DASH, RUN, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL = 20, 21, 23, 24, 42, 43
 # The stage's collision, through the game's pointers (MexTK's collision.h): stc_colldata
@@ -133,7 +154,7 @@ class Machine:
         struct.pack_into(">I", body, len(body) - 4, 0x48000000 | ((HOOK + 4 - end) & 0x3FFFFFC))
         self.cpu.mem_write(allocation, bytes(body))
         self.cpu.mem_write(HOOK, struct.pack(">I", 0x48000000 | ((allocation - HOOK) & 0x3FFFFFC)))
-        self.allocation, self.size = allocation, len(body)
+        self.allocation, self.size, self.which = allocation, len(body), which
         self.created, self.players, self.slot_types = LINES_GOBJ, {}, {}
         self.calls, self.fifo, self.native_ran, self.gx = [], [], None, None
         self.offline()
@@ -162,6 +183,12 @@ class Machine:
         self.w(SCENE, 0x08000002)  # Slippi's online match: major 8, minor 2.
         self.w(ONLINE_PTR, ONLINE if buffer else 0)
         self.cpu.mem_write(ONLINE, bytes([local]))
+
+    def teams(self, *teams):
+        """A teams match with each port on its team (teams[ply]), or with none a free-for-all."""
+        self.cpu.mem_write(TEAMS_FLAG, bytes([int(bool(teams))]))
+        for ply, team in enumerate(teams):
+            self.cpu.mem_write(PLAYERS + ply * PLAYER_SIZE + PLAYER_TEAM, bytes([team]))
 
     def lines(self, stage):
         """The stage's lines, as tests/test_threat_lines.py's STAGE has them: each its own two
@@ -209,6 +236,7 @@ class Machine:
 
     def remove(self, port):
         self.players.pop(port, None)
+        self.slot_types.pop(port, None)
 
     def native(self, cpu, address, size, _):
         args = tuple(cpu.reg_read(gpr(n)) for n in range(3, 11))
@@ -233,8 +261,8 @@ class Machine:
             assert args[0] < 6, 'port in range'
             cpu.reg_write(gpr(3), self.players.get(args[0], 0) if args[1] == 0 else 0)
         elif name == 'PlayerBlock_LoadSlotType':
-            assert args[0] in self.players, 'only asked about a port with a fighter'
-            cpu.reg_write(gpr(3), self.slot_types[args[0]])
+            assert args[0] < 6, 'port in range'
+            cpu.reg_write(gpr(3), self.slot_types[args[0]] if args[0] in self.players else 3)  # 3: none.
         elif name == 'GrColl_CheckIfLineEnabled':
             line = args[0]
             assert line < len(self.stage), 'only lines the stage has'
@@ -280,7 +308,7 @@ class Machine:
         for n, value in saved_fpr.items():
             assert self.cpu.reg_read(fpr(n)) == value, f'f{n} preserved'
         batches = self.batches()
-        split = tl.fighters(batches, rgba_of(tl.OUTLINE))
+        split = tl.fighters(batches, rgba_of(tl.OUTLINE), dash_only=lines_of(self.which) == {tl.DASH})
         return [vertices for _, vertices in batches] if outlines else [lines for _, lines in split]
 
     def batches(self):
@@ -379,15 +407,16 @@ class HookTests(unittest.TestCase):
                 self.assertEqual((FOLDER / f"{stem}.gct").read_bytes(),
                                  bytes.fromhex("00D0C0DE 00D0C0DE") + body + bytes.fromhex("F0000000 00000000"))
                 self.assertRegex(text.splitlines()[0],
-                                 rf'^\$Threat Range Lines \({NAMES[which]}\) v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
+                                 rf'^\$Threat Range Lines \({re.escape(NAMES[which])}\) v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
                 self.assertIn('*Enable only one Threat Range Lines code.', text.splitlines())
 
 
 @unittest.skipUnless(ISO.exists(), "needs melee.iso at the repo root for the fighters' attributes")
 class DrawTests(unittest.TestCase):
     def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
-        """batch is a fighter's lines as tests/test_threat_lines.py's expected() has them."""
-        want = tl.expected(m.stage, kind, x, y, line, held, eaten, speed, dash)
+        """batch is a fighter's lines as tests/test_threat_lines.py's expected() has them, of the
+        lines m's code draws."""
+        want = tl.expected(m.stage, kind, x, y, line, held, eaten, speed, dash, lines_of(m.which))
         self.assertEqual(len(batch), len(want))
         for got, (wx, wy, line_kind) in zip(batch, want):
             self.assertEqual(got[2], rgba(line_kind))
@@ -502,13 +531,12 @@ class DrawTests(unittest.TestCase):
         m = started('you')
         m.fighter(0, FOX, -20.0, 0.0, cpu=True)
         self.assertEqual(m.draw(), [])
-        # Offline, every human's, in port order.
+        # Offline, the human player's on the lowest port, not another human's.
         m.fighter(3, FALCON, 20.0, 0.0)
         m.fighter(1, PEACH, 0.0, 0.0)
-        batches = m.draw()
-        self.assertEqual(len(batches), 2)
-        self.assertDrawn(batches[0], m, PEACH, 0.0, 0.0)
-        self.assertDrawn(batches[1], m, FALCON, 20.0, 0.0)
+        (batch,) = m.draw()
+        self.assertDrawn(batch, m, PEACH, 0.0, 0.0)
+        self.assertEqual([a[0] for a in m.named('PlayerBlock_LoadSlotType')], [0, 1])  # Up to the first human.
         # Online, only the local player's, whoever else is human.
         m.online(local=3)
         (batch,) = m.draw()
@@ -519,16 +547,19 @@ class DrawTests(unittest.TestCase):
         self.assertDrawn(batch, m, FOX, -20.0, 0.0)
         # Without Slippi's buffer, the slot types decide.
         m.online(local=3, buffer=False)
-        self.assertEqual(len(m.draw()), 2)
+        (batch,) = m.draw()
+        self.assertDrawn(batch, m, PEACH, 0.0, 0.0)
 
     def test_opponents_draws_every_fighter_but_yours(self):
         m = started('opponents')
         m.fighter(0, FOX, -20.0, 0.0, cpu=True)
         m.fighter(3, FALCON, 20.0, 0.0)
         m.fighter(1, PEACH, 0.0, 0.0)
-        # Offline, every CPU's.
-        (batch,) = m.draw()
-        self.assertDrawn(batch, m, FOX, -20.0, 0.0)
+        # Offline, everyone's but the lowest human's: another human's too.
+        batches = m.draw()
+        self.assertEqual(len(batches), 2)
+        self.assertDrawn(batches[0], m, FOX, -20.0, 0.0)
+        self.assertDrawn(batches[1], m, FALCON, 20.0, 0.0)
         # Online, everyone's but the local player's, human or not.
         m.online(local=3)
         batches = m.draw()
@@ -536,6 +567,41 @@ class DrawTests(unittest.TestCase):
         self.assertDrawn(batches[0], m, FOX, -20.0, 0.0)
         self.assertDrawn(batches[1], m, PEACH, 0.0, 0.0)
         self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
+        # Nobody human offline: they're all opponents.
+        m.offline()
+        m.fighter(3, FALCON, 20.0, 0.0, cpu=True)
+        m.fighter(1, PEACH, 0.0, 0.0, cpu=True)
+        self.assertEqual(len(m.draw()), 3)
+
+    def test_teammates_are_everyone_else_on_your_team_in_a_teams_match(self):
+        # You (port 1, a human) and a CPU on team 2, against a CPU and a human on team 0.
+        want = {'you': [(FOX, -20.0)], 'teammates': [(FALCON, 40.0)], 'opponents': [(PEACH, 20.0), (MARTH, -40.0)],
+                'all': [(PEACH, 20.0), (FOX, -20.0), (FALCON, 40.0), (MARTH, -40.0)]}
+        for which, fighters in want.items():
+            with self.subTest(code=which):
+                m = started(which)
+                m.fighter(0, PEACH, 20.0, 0.0, cpu=True)
+                m.fighter(1, FOX, -20.0, 0.0)
+                m.fighter(2, FALCON, 40.0, 0.0, cpu=True)
+                m.fighter(3, MARTH, -40.0, 0.0)
+                m.teams(0, 2, 2, 0)
+                batches = m.draw()
+                self.assertEqual(len(batches), len(fighters))
+                for batch, (kind, x) in zip(batches, fighters):
+                    self.assertDrawn(batch, m, kind, x, 0.0)
+                # Outside a teams match there are no teammates, whatever the team bytes say.
+                m.teams()
+                drawn = len(m.draw())
+                self.assertEqual(drawn, {'you': 1, 'teammates': 0, 'opponents': 3, 'all': 4}[which])
+        # Online, the local player's team decides: a human teammate is a teammate.
+        m = started('teammates')
+        m.fighter(0, PEACH, 20.0, 0.0)
+        m.fighter(1, FOX, -20.0, 0.0)
+        m.fighter(2, FALCON, 40.0, 0.0)
+        m.teams(1, 0, 1)
+        m.online(local=2)
+        (batch,) = m.draw()
+        self.assertDrawn(batch, m, PEACH, 20.0, 0.0)
 
     def test_all_draws_every_fighter_online_too(self):
         m = started('all')
@@ -550,6 +616,24 @@ class DrawTests(unittest.TestCase):
                 self.assertDrawn(batches[0], m, FOX, -20.0, 0.0)
                 self.assertDrawn(batches[1], m, FALCON, 20.0, 0.0)
                 self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
+
+    def test_each_line_s_code_draws_only_its_line(self):
+        for which in CODES:
+            if which in WHO:
+                continue
+            with self.subTest(code=which):
+                m = started(which)
+                # On the platforms, so the drop shows too.
+                m.fighter(0, FOX, 30.0, f32(27.2))
+                m.fighter(1, PEACH, -40.0, f32(27.2), cpu=True)
+                m.teams(1, 1)
+                batches = m.draw()
+                fox, peach = (FOX, 30.0, f32(27.2)), (PEACH, -40.0, f32(27.2))
+                drawn = {'you': [fox], 'teammates': [peach], 'opponents': [], 'all': [fox, peach]}[which.split('-')[0]]
+                self.assertEqual(len(batches), len(drawn))
+                for batch, (kind, x, y) in zip(batches, drawn):
+                    self.assertDrawn(batch, m, kind, x, y)
+                    self.assertEqual({v[2] for v in batch}, {rgba(line) for line in lines_of(which)})
 
     def test_a_port_that_stops_showing_forgets_its_lines(self):
         m = started('you')
@@ -572,10 +656,13 @@ class DrawTests(unittest.TestCase):
         self.assertEqual(m.draw(), [])
 
     def test_other_render_passes_and_no_fighters_draw_nothing(self):
-        for which in CODES:
+        for which in WHO:
             with self.subTest(code=which):
                 m = started(which)
-                m.fighter(0, FOX, 0.0, 0.0, cpu=which == 'opponents')
+                m.fighter(0, FOX, 0.0, 0.0, cpu=which in ('teammates', 'opponents'))
+                if which == 'teammates':  # You, in the air, on Fox's team.
+                    m.fighter(1, PEACH, 0.0, 80.0, air=True, state=JUMPF)
+                    m.teams(0, 0)
                 for pass_number in (0, 1):
                     self.assertEqual(m.draw(pass_number), [])
                     self.assertEqual(m.calls, [])
@@ -646,10 +733,15 @@ class SameAsTrainingModeTests(unittest.TestCase):
         if cls.tl is None:
             raise unittest.SkipTest("needs devkitPPC for tests/threat_lines_probe.c")
 
-    def run_both(self, which, flags):
+    def run_both(self, which, who, teams=()):
+        """who: the Threat Lines rows On in Training Mode (tl.Machine.whose); teams: a teams match
+        with each port on its team, or with none a free-for-all."""
         iso = self.tl.Machine()
-        iso.fn("TestSet", 0, flags)
+        iso.whose(*who)
+        iso.shown(lines_of(which))
+        iso.teams(*teams)
         gecko = started(which)
+        gecko.teams(*teams)
         # Fox (human) and a CPU Peach: a jump over a platform, a landing on it and its lag, a drop
         # and a fall to the floor, knockback, then a dash, a run and its brake, a wavedash out of a
         # dash and its slide, and a run, a wavedash out of it and its slide.
@@ -687,6 +779,7 @@ class SameAsTrainingModeTests(unittest.TestCase):
              (1, PEACH, -12.0, 0.0, False, LANDINGFALLSPECIAL, {'speed': 2.6})),
             ((0, FOX, -6.0, 0.0, False, WAIT, left), (1, PEACH, 4.0, 0.0, False, WAIT)),
         ]
+        most = 0
         for step in steps:
             for port, kind, x, y, air, state, *more in step:
                 cpu = port == 1
@@ -696,16 +789,29 @@ class SameAsTrainingModeTests(unittest.TestCase):
             want = [[(vx, vy, int.from_bytes(bytes(c), 'big')) for vx, vy, _, c in vertices]
                     for *_, vertices in iso.batches()]
             self.assertEqual(gecko.draw(outlines=True), want, step)
-        return len(drawn)  # How many fighters' lines the last step drew.
+            most = max(most, len(drawn))
+        return most  # The most fighters' lines a step drew.
 
     def test_you_is_threat_lines_you(self):
-        self.assertEqual(self.run_both('you', 1 << 19), 1)
+        self.assertEqual(self.run_both('you', ['you']), 1)
 
-    def test_opponents_is_threat_lines_opponents(self):
-        self.assertEqual(self.run_both('opponents', 1 << 18), 1)
+    def test_teammates_is_threat_lines_teammates(self):
+        self.assertEqual(self.run_both('teammates', ['teammates'], teams=(1, 1)), 1)
+        self.assertEqual(self.run_both('teammates', ['teammates'], teams=(1, 0)), 0)
 
-    def test_all_is_both_threat_lines_on(self):
-        self.assertEqual(self.run_both('all', 1 << 18 | 1 << 19), 2)
+    def test_opponents_is_threat_lines_opps(self):
+        self.assertEqual(self.run_both('opponents', ['opps']), 1)
+        self.assertEqual(self.run_both('opponents', ['opps'], teams=(1, 1)), 0)
+
+    def test_all_is_every_threat_lines_row_on(self):
+        self.assertEqual(self.run_both('all', ['you', 'teammates', 'opps']), 2)
+
+    def test_each_line_s_code_is_only_its_line_s_row_on(self):
+        for line in LINE_CODES:
+            for who, rows, teams in (('you', ['you'], ()), ('teammates', ['teammates'], (0, 0)),
+                                     ('opponents', ['opps'], ()), ('all', ['you', 'teammates', 'opps'], ())):
+                with self.subTest(line=line, who=who):
+                    self.assertEqual(self.run_both(f'{who}-{line}', rows, teams), 2 if who == 'all' else 1)
 
 
 SLIPPI_INI = Path(os.environ.get('APPDATA', '')) / 'Slippi Launcher/netplay/Sys/GameSettings/GALE01r2.ini'

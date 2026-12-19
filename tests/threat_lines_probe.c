@@ -10,7 +10,10 @@
 float cos(float x) { return 1; }
 float sin(float x) { return 0; }
 
-static unsigned test_flags; /* TM_SETTING_FLAG bits that read On. */
+static unsigned test_flags; /* TM_SETTING_FLAG bits that read On, but the lines' rows: */
+static unsigned test_lines_off; /* a bit per TM_THREAT_LINE_FLAG from the dash's, set when it's Off. */
+static u8 test_teams, test_team[6]; /* Match_CheckIfTeams, and each port's Fighter_GetTeam. */
+static int test_team_requests; /* Calls to either. */
 static u8 test_line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's, the defaults unless set. */
 static unsigned test_serial;
 static float test_bottom;
@@ -51,7 +54,16 @@ static uint32_t test_bits(float value) {
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? test_line_colors[index] : 0;
+    if (field == TM_SETTING_FLAG && TM_THREAT_LINE_FLAG(index)) return !(test_lines_off >> (index - TM_FLAG_THREAT_DASH) & 1);
     return field == TM_SETTING_FLAG && index < 32 && (test_flags >> index & 1);
+}
+int Match_CheckIfTeams() {
+    ++test_team_requests;
+    return test_teams;
+}
+int Fighter_GetTeam(int ply) {
+    ++test_team_requests;
+    return ply >= 0 && ply < 6 ? test_team[ply] : 0;
 }
 static unsigned TestRestoreSerial(void) { return test_serial; }
 float Stage_GetBlastzoneBottom() { return test_bottom; }
@@ -101,6 +113,8 @@ static void TestClear(void *at, unsigned size) {
 }
 int TestInit(void) {
     test_flags = 1u << TM_FLAG_THREAT_LINES;
+    test_lines_off = test_teams = 0;
+    TestClear(test_team, sizeof(test_team));
     for (int line = 0; line < TM_LINE_COUNT; ++line) test_line_colors[line] = TM_LineDefault(line);
     test_serial = 0;
     test_bottom = -140;
@@ -111,10 +125,10 @@ int TestInit(void) {
     TestClear(test_data, sizeof(test_data));
     TestClear(test_present, sizeof(test_present));
     TestClear(test_which, sizeof(test_which));
-    TestClear(test_slot_type, sizeof(test_slot_type));
+    for (int ply = 0; ply < TEST_PORTS; ++ply) test_slot_type[ply] = 3; /* Not present, as the game says for an empty port. */
     for (int ply = 0; ply < TEST_PORTS; ++ply)
         for (int i = 0; i < 2; ++i) test_fighters[ply][i].userdata = &test_data[ply][i];
-    test_sub_requests = test_slot_requests = test_enabled_requests = 0;
+    test_sub_requests = test_slot_requests = test_enabled_requests = test_team_requests = 0;
     TestClear(&test_stage, sizeof(test_stage));
     TestClear(test_lines, sizeof(test_lines));
     TestClear(test_descs, sizeof(test_descs));
@@ -143,8 +157,11 @@ void TestSet(int what, int value) {
     case 1: test_serial = value; break;
     case 2: test_bottom = value; break;
     case 3: test_stage.line_num = value, test_stage.vert_num = value * 2; break;
-    case 4: test_sub_requests = test_slot_requests = test_enabled_requests = 0; break;
+    case 4: test_sub_requests = test_slot_requests = test_enabled_requests = test_team_requests = 0; break;
     case 5: test_line_colors[value >> 8] = value & 255; break; /* A line (TMLine) and its color. */
+    case 6: test_lines_off = value; break; /* The lines' rows that are Off (TM_THREAT_LINE_FLAG). */
+    case 7: test_teams = value; break; /* A teams match. */
+    case 8: test_team[value >> 8] = value & 255; break; /* A port and its team. */
     }
 }
 /* Line i from (x0, y0) to (x1, y1), with vertices 2i and 2i + 1. Bit 0 of
@@ -182,7 +199,8 @@ void TestCommon(int what, uint32_t value) {
 }
 /* A port's fighter. Bit 0 of how: present; bit 1: the other fighter in its
  * slot; bit 2: in the air; bit 3: dead; bit 4: a CPU (slot type 1, or else 0,
- * a human). (Eight arguments at most: the rest would go on the stack.) */
+ * a human; 3 when it isn't present). (Eight arguments at most: the rest would
+ * go on the stack.) */
 void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) {
     int which = how >> 1 & 1;
     test_present[ply] = how & 1;
@@ -194,7 +212,7 @@ void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) 
     ft->phys.air_state = how >> 2 & 1;
     ft->state_id = state;
     ft->flags.dead = how >> 3 & 1;
-    test_slot_type[ply] = how >> 4 & 1;
+    test_slot_type[ply] = how & 1 ? how >> 4 & 1 : 3;
 }
 /* The rest of a port's current fighter: the way it faces, its state's frame,
  * state_var1 (Landing's and LandingFallSpecial's allow_interrupt), its normal
@@ -227,6 +245,7 @@ int TestBegin(int i, int what) { return test_begin[i][what]; }
 int TestEnabledRequests(void) { return test_enabled_requests; }
 int TestSubRequests(void) { return test_sub_requests; }
 int TestSlotRequests(void) { return test_slot_requests; }
+int TestTeamRequests(void) { return test_team_requests; }
 uint32_t TestAnchor(int ply, int what) {
     ThreatAnchor *a = &threat_anchors[ply];
     switch (what) {
@@ -245,10 +264,11 @@ uint32_t TestAnchor(int ply, int what) {
     return 0;
 }
 /* Plans a port's fighter's lines again, where they are, into threat_plan, for
- * TestPlan: the draw leaves the last dash line's plan there (ThreatLines_PlanDash). */
+ * TestPlan, with the lines whose rows are On: the draw leaves the last dash
+ * line's plan there (ThreatLines_PlanDash). */
 void TestReplan(int ply) {
     ThreatAnchor *a = &threat_anchors[ply];
-    if (a->live && a->fighter) ThreatLines_Plan(a, a->fighter->userdata, &threat_plan);
+    if (a->live && a->fighter) ThreatLines_Plan(a, a->fighter->userdata, &threat_plan, ThreatLines_Shown());
     else threat_plan.count = 0;
 }
 /* threat_plan (TestReplan's): 0, how many
@@ -348,6 +368,9 @@ int TestInfo(int what) {
     case 30: return (int)((u8 *)&test_data[0][0].attr - (u8 *)&test_data[0][0]);
     case 31: return (int)((u8 *)&test_data[0][0].phys.self_vel_ground.X - (u8 *)&test_data[0][0]);
     case 32: return THREAT_OUTLINE_WIDTH;
+    case 33: return TM_FLAG_THREAT_LINES_TEAM;
+    case 34: return TM_FLAG_THREAT_DASH;
+    case 35: return TM_FLAG_THREAT_DROP;
     }
     return -1;
 }
