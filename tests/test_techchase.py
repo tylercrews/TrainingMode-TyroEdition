@@ -793,6 +793,23 @@ class TechchaseTests(unittest.TestCase):
         self.assertEqual(frames(1, 3 * second + second // 2), 6)  # A long frame counts in full,
         self.assertEqual(frames(30, second // 60), 7)  # and its leftover half second carries.
 
+    def test_techchase_distances_row_is_the_global_setting(self):
+        m = self.m
+        text = lambda address: bytes(m.cpu.mem_read(address, 32)).split(b"\0", 1)[0].decode()
+        row = lambda what, i=0: m.call("TestTCDistancesRow", what, i)
+        self.assertEqual(row(0), row(1) + 1)  # Under CPU Invincibility Overlay.
+        self.assertEqual((text(row(3)), row(5)), ("Techchase Distances", 1))
+        palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
+                   "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
+        self.assertEqual([text(row(4, i)) for i in range(row(2))], palette)
+        before = [m.call("TestTCPreference", i) for i in range(12)]
+        for value in list(range(1, 16)) + [0]:
+            self.assertEqual(m.call("TestTCSetDistances", value), value)
+            self.assertEqual((m.call("TestTCLastWriteField"), m.call("TestTCLastWriteIndex")), (row(6), 0))
+        self.assertEqual([m.call("TestTCPreference", i) for i in range(12)], before)  # Not the event's own.
+        source = (ROOT / "src/techchase.c").read_text(encoding="utf-8")
+        self.assertIn("Options_Main[OPT_DISTANCES].val = TM_GetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0);", source)
+
     def test_cpu_palette_and_off_preserve_native_colors(self):
         self.assertEqual(self.m.call("TestTCMenuCPUColorCount"), 8)
         for value in range(8):

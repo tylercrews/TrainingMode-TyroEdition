@@ -87,6 +87,10 @@
 #define TM_GLOBAL_HOP_LINES_YOU_NAME "Hop Peak Lines (You)"
 #define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 51
 #define TM_GLOBAL_UPB_OVERLAY_YOU_NAME "Up-B Overlay (You)"
+/* Editor-only logical row 52 (T13): Techchase Distances, a color row (Off or
+ * a color, TM_SETTING_TECHCHASE_DISTANCES) under the Threat Lines. */
+#define TM_GLOBAL_TECHCHASE_DISTANCES_ROW 52
+#define TM_GLOBAL_TECHCHASE_DISTANCES_NAME "Techchase Distances"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -235,6 +239,7 @@ enum TMSettingsField {
     TM_SETTING_EVENT_COLOR_SLOT, /* Internal: the same choice by color slot (Events_ColorSlot), 4 bits each below the TYEX record (v27). Use EVENT_COLOR. */
     TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
     TM_SETTING_LINE_COLOR, /* Index: TMLine. A line color (T11), shared by Threat Range Lines, Hop Peak Lines and Double Jump Height; see TMLine. */
+    TM_SETTING_TECHCHASE_DISTANCES, /* Index 0 only: Techchase Distances (T13), 0 Off or the TM_COLOR it's drawn in, the second global word's byte 1 bits 4-7; Techchase Training's row is the same setting. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and

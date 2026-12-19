@@ -81,7 +81,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
-- techchasing overlay - when opponent gets knocked down it shows danger warning where their getup attack can be, draws a line to the distance of their techrolls. This is the most cheatery overlay I think I've come up with so far and I'm really excited. Should be an incredible learning tool for practicing techchasing against humans
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
 - Techchase training when you hold shield or down on the joystick the event won't reset and I'm practicing holding down so it's annoying me
@@ -148,6 +147,16 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 This section summarizes implemented Tyro-specific changes, newest version first. Keep one concise bullet per major feature within each version, updating that bullet for related adjustments. Changes to an earlier feature may receive a new bullet in a later version. Proposed changes stay in the relevant [OSD investigation](notes/OSD-GLOBAL-SETTINGS-INVESTIGATION.md) or [Training Lab menu investigation](notes/TRAINING-LAB-MENU-INVESTIGATION.md) until implemented.
 
 ### T13 (V1.4.1T13) - *2026-12-17*
+
+- **Globals and all events**
+    - **Techchase Distances** (saved), on the Global Overlays & Gameplay page under Threat Lines (You): pick its color, or Off. When a fighter gets knocked down it draws a translucent line along the floor from where its left roll would stop to where its right one would, with ticks up and down at each option's spot, so you can learn where to run for each one. It's for any fighter, humans too, so it works for techchasing real players. [The doc](docs/TECHCHASE-DISTANCES.md) lists every character's distances and getup attacks.
+        - After a tech, the ticks are tech left, in place and right, from where it landed. After a missed tech, they're the getup rolls and the getup in place, from where it lies.
+        - A missed tech also shows where the getup attack hits, drawn like the hitbox trails: the first hit bright and the later ones faint, with a ^ above it when the character is lying face up and a v face down. Which way a character lies decides which side its getup attack hits first, so this teaches you to read that from the character.
+        - It draws behind the characters, never over them, follows slopes, and stops at ledges like the rolls do. An invisible fighter (Techchase Training's Tech Invisibility) shows nothing, so it doesn't give away the option.
+    - **Global Overlays & Gameplay**: Techchase Distances made the left column too long, so Infinite Shields and Full Charge B Moves moved to the right column, under the stage overlays, with Don't Reset Timers.
+- **Event changes**
+    - **Techchase Training**
+        - **Techchase Distances** row under CPU Invincibility Overlay, the same saved setting as the global one.
 
 For T13 I'm using Claude Opus 5.5 on Extra High.
 

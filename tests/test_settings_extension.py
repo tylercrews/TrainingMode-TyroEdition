@@ -66,6 +66,9 @@ HOP_LINES_YOU_ROW, UPB_OVERLAY_YOU_ROW = 50, 51  # Their logical editor rows.
 # nibble, byte 2 low nibble and byte 2 high nibble, each its distance from its default; the hops'
 # are Target Practice's colors.
 LINE_COLOR = 60
+# Techchase Distances (TM_SETTING_TECHCHASE_DISTANCES, T13), index 0: Off or a color (TM_COLOR),
+# stored as itself in the second global word's byte 1 bits 4-7, above Powershield Bubble.
+TECHCHASE_DISTANCES, TECHCHASE_DISTANCES_COUNT = 61, 16
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -3789,6 +3792,49 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_BUBBLE), PS_BUBBLE_DEFAULT)
+
+    def test_techchase_distances_takes_the_second_global_words_byte_1_bits_4_to_7(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 0), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        m.call('Settings_Set', 31, PS_BUBBLE, 5)  # Its neighbor in the byte, and byte 0's.
+        m.call('Settings_Set', 31, PS_CPU_LINES, 9)
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        bubble = m.cpu.mem_read(word + 1, 1)[0]
+        self.assertEqual(bubble >> 4, 0)
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 0), 0)  # The word's zeros read as Off.
+        for value in list(range(1, TECHCHASE_DISTANCES_COUNT)) + [0]:  # Off and every color, stored as itself.
+            m.call('TestClearDirty')
+            m.call('Settings_Set', TECHCHASE_DISTANCES, 0, value)
+            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', TECHCHASE_DISTANCES, 0)), (1, value))
+            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), bytes((9, bubble | value << 4, 0, 0)))
+            self.assertEqual((m.call('Settings_Get', 31, PS_BUBBLE), m.call('Settings_Get', 31, PS_CPU_LINES)), (5, 9))
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 11)
+        m.call('TestClearDirty')
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 11)  # No change, no save.
+        for value in (TECHCHASE_DISTANCES_COUNT, 0xFFFFFFFF):  # Out of range is ignored,
+            m.call('Settings_Set', TECHCHASE_DISTANCES, 0, value)
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 1, 3)  # and so is any index but 0.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', TECHCHASE_DISTANCES, 0)), (0, 11))
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 1), 0)
+        m.call('Settings_Set', 31, PS_BUBBLE, 1)  # Powershield Bubble keeps it, and it keeps Bubble.
+        self.assertEqual((m.call('Settings_Get', TECHCHASE_DISTANCES, 0), m.call('Settings_Get', 31, PS_BUBBLE)), (11, 1))
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # The word's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word, b'\xFF\x0F\xFF\xFF')
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 0), 0)
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 5)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), b'\xFF\x5F\xFF\xFF')
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, TECHCHASE_DISTANCES, 0), 0)
 
     def test_target_sizes_take_the_global_flags_byte_3_bits_3_to_6(self):
         m = self.m

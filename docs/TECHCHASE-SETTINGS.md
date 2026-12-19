@@ -32,6 +32,12 @@ Starting Location, CPU Drop Height, Player Distance, Player Side, CPU Followup
 Action and CPU Invincibility Overlay are also saved. Camera coordinates,
 manually moved fighters and individual percentages remain session-only.
 
+Techchase Distances (T13), under CPU Invincibility Overlay, is the global
+setting of the same name (`TM_SETTING_TECHCHASE_DISTANCES`), not one of the
+event's own: Off or one of the 15 colors, saved in the second global word, and
+changing it here changes it on the Global Overlays & Gameplay page too. What it
+draws is in [TECHCHASE-DISTANCES.md](TECHCHASE-DISTANCES.md).
+
 Starting Location offers Center Stage, Left Plat, Right Plat and Top Plat.
 The legal-stage platform resolver supports Yoshi's Story, Fountain of Dreams,
 Final Destination, Pokemon Stadium, Battlefield and Dream Land. It reads

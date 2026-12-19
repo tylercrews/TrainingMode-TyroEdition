@@ -499,6 +499,11 @@ void StageOverlay_SceneChange(void);
  * each match start, behind the fighters. */
 void PlayerOverlays_MatchStart(void);
 void PlayerOverlays_SceneChange(void);
+/* Global Techchase Distances, TM_SETTING_TECHCHASE_DISTANCES
+ * (techchase_distances_game.c): a GX callback made at each match start,
+ * behind the fighters. */
+void TechchaseDistances_MatchStart(void);
+void TechchaseDistances_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);

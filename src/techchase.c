@@ -28,6 +28,7 @@ static void ChangeReset(GOBJ *menu_gobj, int value);
 static void ChangeInvisibility(GOBJ *menu_gobj, int value);
 static void ChangeFollowup(GOBJ *menu_gobj, int value);
 static void ChangeCPUColor(GOBJ *menu_gobj, int value);
+static void ChangeDistances(GOBJ *menu_gobj, int value);
 static void ChangeTechInPlaceChance (GOBJ *menu_gobj, int _new_val);
 static void ChangeTechAwayChance    (GOBJ *menu_gobj, int _new_val);
 static void ChangeTechTowardChance  (GOBJ *menu_gobj, int _new_val);
@@ -111,11 +112,12 @@ static const char *Options_LocationDisplay[TC_LOCATION_COUNT];
 static const char *Options_Followup[] = {"None", "Spotdodge", "Roll Away", "Roll In", "Shine", "Random"};
 static const char *Options_FollowupDisplay[TC_FOLLOWUP_COUNT];
 static const char *Options_CPUColor[] = {TM_CPU_INVINCIBILITY_NAMES};
+static const char *Options_Distances[] = {TM_OSD_COLOR_NAMES}; /* Off, then the colors (TM_COLOR_*). */
 typedef char TCMenuMatchesSave[(countof(Options_Preset) == TC_PRESET_COUNT &&
     TC_PRESET_COUNT == TM_TECHCHASE_PRESET_COUNT && countof(Options_Distance) == TC_DISTANCE_COUNT &&
     TC_DISTANCE_COUNT == TM_TECHCHASE_DISTANCE_COUNT && countof(Options_Side) == TC_SIDE_COUNT &&
     TC_SIDE_COUNT == TM_TECHCHASE_SIDE_COUNT && countof(Options_Followup) == TC_FOLLOWUP_COUNT &&
-    TC_FOLLOWUP_COUNT == TM_TECHCHASE_FOLLOWUP_COUNT) ? 1 : -1];
+    TC_FOLLOWUP_COUNT == TM_TECHCHASE_FOLLOWUP_COUNT && countof(Options_Distances) == TM_COLOR_COUNT) ? 1 : -1];
 
 enum {
     OPT_CHANCE_MENU,
@@ -129,6 +131,7 @@ enum {
     OPT_SIDE,
     OPT_FOLLOWUP,
     OPT_CPU_COLOR,
+    OPT_DISTANCES,
     OPT_SPEED,
     OPT_MOVE_CPU,
     OPT_MOVE_HMN,
@@ -231,6 +234,17 @@ static EventOption Options_Main[] = {
         .value_num = TM_CPU_INVINCIBILITY_COUNT,
         .val = TM_CPU_INVINCIBILITY_DEFAULT,
         .OnChange = ChangeCPUColor,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .name = "Techchase Distances",
+        .desc = {"Lines where each tech and getup option ends.",
+                 "A missed tech also shows its getup attack,",
+                 "first hit bright: ^ face up, v face down.",
+                 "The global setting: Off, or its color."},
+        .values = Options_Distances,
+        .value_num = TM_COLOR_COUNT,
+        .OnChange = ChangeDistances,
     },
     {
         .kind = OPTKIND_STRING,
@@ -1228,6 +1242,7 @@ void Event_Init(GOBJ *gobj) {
     LoadFollowup();
     Options_Main[OPT_CPU_COLOR].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CPU_COLOR);
     event_vars->set_cpu_invincibility_overlay(&Options_Main[OPT_CPU_COLOR].val);
+    Options_Main[OPT_DISTANCES].val = TM_GetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0);
     Options_Main[OPT_CAM].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CAMERA);
     PracticeClock_Start(&practice_clock, Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19), 0, 0);
     ApplyStartingLocation();
@@ -1252,6 +1267,8 @@ static void ChangeTimingOSD(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TE
 static void ChangeReset(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_RESET, value); }
 static void ChangeInvisibility(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_INVISIBILITY, value); }
 static void ChangeCPUColor(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CPU_COLOR, value); }
+/* The global setting: the overlay itself is eventMenu's (techchase_distances_game.c). */
+static void ChangeDistances(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0, value); }
 static void ChangeHeight(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_HEIGHT, value);
     automatic_position = true;

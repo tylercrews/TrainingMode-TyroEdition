@@ -15,15 +15,17 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * Page 1, Global Overlays & Gameplay: the left column has the character
  * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
  * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
- * Threat Range Lines' two rows, every fighter's and only yours, then Hop Peak
- * Lines (You) and Up-B Overlay (You)), then character gameplay (Infinite
- * Shields, Full Charge B Moves) in the column's last two rows, with no gap
- * left to separate them. The right column has the stage
- * overlays (Blast Zones, Randall, Randall Timer Minimap under Randall
- * Overlay), the match clock (Don't Reset Timers), the development builds'
- * Disable Dev Debug Menu (a gap in release builds), and in the bottom-right
- * corner the line colors' legend (TMLine: Double Jump, Full Hop, Short Hop,
- * Dash, Wavedash and Drop-Through Lines), separated by blank rows.
+ * Threat Range Lines' two rows, every fighter's and only yours, Techchase
+ * Distances (T13) under them, then Hop Peak Lines (You) and Up-B Overlay
+ * (You)). The right column has the stage overlays (Blast Zones, Randall,
+ * Randall Timer Minimap under Randall Overlay), then after a blank row the
+ * gameplay section (Infinite Shields, Full Charge B Moves, Don't Reset Timers
+ * and the development builds' Disable Dev Debug Menu, a gap in release
+ * builds), and in the bottom-right corner the line colors' legend (TMLine:
+ * Double Jump, Full Hop, Short Hop, Dash, Wavedash and Drop-Through Lines).
+ * Techchase Distances outgrew the left column (T13), so the gameplay rows
+ * moved right, under the stage overlays, and in development builds no row is
+ * left for a blank one above the legend.
  * Page 2, Fixed Grid OSD Positions: page 0's OSD rows in the same places; JC
  * Shine and Reset All take the overrides' corner. Its rows edit positions, so
  * their native Booleans mirror each OSD's On/Off and saving them is a no-op. */
@@ -31,10 +33,10 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
     { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
-      TM_GLOBAL_THREAT_LINES_ROW,TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_HOP_LINES_YOU_ROW,
-      TM_GLOBAL_UPB_OVERLAY_YOU_ROW,23,TM_GLOBAL_FULL_CHARGE_ROW,
-      TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,TM_GLOBAL_DONT_RESET_TIMERS_ROW,255,
-      TM_EDITOR_DEBUG_CONSOLE_OFF,255,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,
+      TM_GLOBAL_THREAT_LINES_ROW,TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_TECHCHASE_DISTANCES_ROW,
+      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,255,
+      TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
+      TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP, },

@@ -631,7 +631,10 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * (T11, no version bump) is byte 1's bits 0..3, Off or a line color the same
  * way, stored as its distance from its default, Gray (TM_PS_BUBBLE_DEFAULT),
  * mod 16, so the word's zeros and a record that doesn't own the word read as
- * Gray (ps_row_default). The other 22 bits are free. */
+ * Gray (ps_row_default). Techchase Distances (T13, no version bump) is byte
+ * 1's bits 4..7, Off or a color stored as itself (TM_COLOR_OFF, the default,
+ * is 0; 1 to 15 White to Lavender), so the word's zeros and a record that
+ * doesn't own the word read as Off. The other 18 bits are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define PS_CPU_LINES_MASK 15u
 #define PS_CPU_VULN_SHIFT 4
@@ -650,6 +653,12 @@ static unsigned ps_row_shift(unsigned index) { return index==TM_PS_CPU_VULN?PS_C
 static unsigned ps_row_mask(unsigned index) { return index==TM_PS_CPU_VULN?PS_CPU_VULN_MASK:PS_CPU_LINES_MASK; }
 /* What a row's zeros read as: each is stored as its distance from this, mod its count. */
 static unsigned ps_row_default(unsigned index) { return index==TM_PS_BUBBLE?TM_PS_BUBBLE_DEFAULT:0; }
+#define TC_DISTANCES_BYTE 1
+#define TC_DISTANCES_SHIFT 4
+/* Every color fits the nibble, above Powershield Bubble's in the same byte. */
+typedef char TMExtension_TechchaseDistances[(TM_COLOR_COUNT==16 && TC_DISTANCES_BYTE==PS_BUBBLE_BYTE &&
+    (PS_CPU_LINES_MASK&(15u<<TC_DISTANCES_SHIFT))==0 && TC_DISTANCES_SHIFT+4==8) ? 1 : -1];
+static int global_tc_distances(unsigned field,unsigned index) { return field==TM_SETTING_TECHCHASE_DISTANCES && index==0; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
@@ -1174,6 +1183,8 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         if(!supported(r)) return initial;
         return (((globals2((uint8_t *)r)[ps_row_byte(index)]>>ps_row_shift(index))&ps_row_mask(index))+initial)%count;
     }
+    if(global_tc_distances(field,index))
+        return supported(r)?globals2((uint8_t *)r)[TC_DISTANCES_BYTE]>>TC_DISTANCES_SHIFT:TM_COLOR_OFF;
     if(global_bit(field,index))
         return owns_globals(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
     if(global_precision(field,index))
@@ -1355,13 +1366,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int precision=global_precision(field,index);
     int size=global_target_size(field,index);
     int ps_row=global_ps_row(field,index);
+    int tc_distances=global_tc_distances(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !size && !ps_row && !line && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !size && !ps_row && !tc_distances && !line && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1372,6 +1384,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t camera_before=camera?globals(r)[EG_CAMERA_TOP_BYTE]:0;
     uint8_t size_before=size?globals(r)[TARGETS_SIZE_BYTE]:0;
     uint8_t ps_row_before=ps_row?globals2(r)[ps_row_byte(index)]:0;
+    uint8_t tc_distances_before=tc_distances?globals2(r)[TC_DISTANCES_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1399,6 +1412,10 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals2(r)[ps_row_byte(index)];
         *byte=(*byte&~(ps_row_mask(index)<<ps_row_shift(index)))|stored<<ps_row_shift(index);
     }
+    else if(tc_distances) {
+        uint8_t *byte=&globals2(r)[TC_DISTANCES_BYTE];
+        *byte=(*byte&~(15u<<TC_DISTANCES_SHIFT))|value<<TC_DISTANCES_SHIFT;
+    }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1415,6 +1432,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;
     if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;
     if(ps_row && globals2(r)[ps_row_byte(index)]!=ps_row_before) return 1;
+    if(tc_distances && globals2(r)[TC_DISTANCES_BYTE]!=tc_distances_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

@@ -6,8 +6,9 @@ static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 /* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
-    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
+    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
+    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -38,6 +39,7 @@ static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
     [TM_GLOBAL_THREAT_LINES_YOU_ROW] = TM_GLOBAL_THREAT_LINES_YOU_NAME,
     [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
     [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
+    [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
@@ -73,6 +75,8 @@ static int row_line(unsigned row) {
     return id >= TM_GLOBAL_LINE_COLOR_ROW && id < TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT ?
         (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
 }
+/* Techchase Distances' row: Off or a color, like an OSD's, but its own setting. */
+static int row_distances(unsigned row) { return row_id(row) == TM_GLOBAL_TECHCHASE_DISTANCES_ROW; }
 static const char *row_name(unsigned row) {
     unsigned id = row_id(row);
     if (row_line(row) >= 0) return line_names[row_line(row)];
@@ -133,9 +137,9 @@ static void hide_gaps(void *data) {
     for (unsigned row = 0; row < TM_EDITOR_ROWS; ++row) {
         JOBJ *joint = row_joint(data, row), *box = 0;
         if (!row_name(row)) { if (joint) hide_tree(joint); continue; }
-        /* Reset All is an action, and a line color row a color, not an On/Off
-         * row: hide only its checkbox. */
-        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0)) {
+        /* Reset All is an action, and a line color row and Techchase Distances
+         * a color, not an On/Off row: hide only its checkbox. */
+        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_distances(row))) {
             JOBJ_GetChild(joint, &box, 2, -1);
             if (box) hide_tree(box);
         }
@@ -174,8 +178,8 @@ static void refresh_row(void *data, unsigned row) {
     if (row_line(row) >= 0) { refresh_line(data, row); return; }
     unsigned id = row_id(row);
     int flag = grid_page() ? -1 : flag_for(id);
-    unsigned value = Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG,
-                                  flag < 0 ? shown_id(id) : (unsigned)flag);
+    unsigned value = row_distances(row) ? Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0) :
+        Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG, flag < 0 ? shown_id(id) : (unsigned)flag);
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     const char *choice = flag < 0 ? color_names[value < TM_COLOR_COUNT ? value : 0] : (value ? "On" : "Off");
@@ -292,6 +296,15 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
     if (grid_page()) return grid_input(data, buttons, row);
     if (!(buttons & (MENU_A | MENU_B))) return 0;
     if (row >= TM_EDITOR_ROWS || !row_name(row)) return 1;
+    if (row_distances(row)) {
+        /* Off and the colors, like an OSD's, without toggling the hidden box. */
+        unsigned value = Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0);
+        value = (value + ((buttons & MENU_A) ? 1 : TM_COLOR_COUNT - 1)) % TM_COLOR_COUNT;
+        Settings_Set(TM_SETTING_TECHCHASE_DISTANCES, 0, value);
+        refresh_row(data, row);
+        RSS_SELECTED = ((uint8_t *)data)[row + 2];
+        return 1;
+    }
     int line = row_line(row);
     if (line >= 0) {
         /* A line color steps through the colors, with no Off, and never

@@ -8,9 +8,14 @@ static EventVars test_vars;
 static unsigned saved_preferences[TM_TECHCHASE_PREF_COUNT];
 static unsigned writes;
 static unsigned last_field, last_index;
-static unsigned TestTCGet(unsigned field, unsigned index) { return saved_preferences[index]; }
+static unsigned saved_distances; /* TM_SETTING_TECHCHASE_DISTANCES, the global setting. */
+static unsigned TestTCGet(unsigned field, unsigned index) {
+    return field == TM_SETTING_TECHCHASE_DISTANCES ? saved_distances : saved_preferences[index];
+}
 static void TestTCSet(unsigned field, unsigned index, unsigned value) {
-    last_field = field; last_index = index; saved_preferences[index] = value; ++writes;
+    last_field = field; last_index = index; ++writes;
+    if (field == TM_SETTING_TECHCHASE_DISTANCES) saved_distances = value;
+    else saved_preferences[index] = value;
 }
 static const TMSettingsAPI test_api = {TestTCGet, TestTCSet, 0};
 static CollDataStage test_stage;
@@ -180,6 +185,28 @@ int TestTCNativeColorsUnchanged(void) {
     return 1;
 }
 int TestTCMenuCPUColorCount(void) { return Options_Main[OPT_CPU_COLOR].value_num; }
+/* Techchase Distances' row: 0 its index, 1 CPU Invincibility Overlay's, 2 its
+ * value count, 3 its name, 4 its value i's name, 5 its kind, 6 the field it
+ * saves. */
+unsigned TestTCDistancesRow(int what, int i) {
+    switch (what) {
+    case 0: return OPT_DISTANCES;
+    case 1: return OPT_CPU_COLOR;
+    case 2: return Options_Main[OPT_DISTANCES].value_num;
+    case 3: return (unsigned)Options_Main[OPT_DISTANCES].name;
+    case 4: return (unsigned)Options_Main[OPT_DISTANCES].values[i];
+    case 5: return Options_Main[OPT_DISTANCES].kind == OPTKIND_STRING;
+    case 6: return TM_SETTING_TECHCHASE_DISTANCES;
+    }
+    return 0;
+}
+unsigned TestTCPreference(int i) { return saved_preferences[i]; }
+/* Change the row to value as the menu does: the saved global setting, after. */
+int TestTCSetDistances(int value) {
+    Options_Main[OPT_DISTANCES].val = value;
+    Options_Main[OPT_DISTANCES].OnChange((GOBJ *)1, value);
+    return saved_distances;
+}
 unsigned TestTCChancesTitle(void) { return (unsigned)Menu_Chances.name; }
 int TestTCSetCPUColor(int value) {
     Options_Main[OPT_CPU_COLOR].val = value;
