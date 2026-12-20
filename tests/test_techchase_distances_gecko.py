@@ -23,7 +23,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "build/test-deps"))
 sys.path.insert(0, str(ROOT / "tests"))
-from unicorn import Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn import Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
 from unicorn import ppc_const as reg
 import test_techchase_distances as tdt
 
@@ -37,9 +37,17 @@ MATCH_FRAME = 0x8046B6A0 + 0x24        # stc_match->time_frames.
 GOBJ, CAMERA, HEAP = 0x80E00000, 0x80D00000, 0x81200000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80900000
 # FighterData (MexTK's fighter.h): kind, state, facing, position, air state, coll_data.ground_index,
-# the flags word with dead (0x40) and invisible (0x8000), and TM.state_frame, a halfword.
+# the flags word with dead (0x40) and invisible (0x8000), and state.frame, the animation's frame, a float
+# (TM.state_frame is past the end of vanilla's FighterData, VANILLA_FIGHTER bytes). For the
+# knockback slide: phys.kb_vel, the ground speed it's kept as (0xF0) and the ground friction.
 FT_KIND, FT_STATE, FT_FACING, FT_X, FT_AIR, FT_GROUND = 0x4, 0x10, 0x2C, 0xB0, 0xE0, 0x83C
-FT_FLAGS, DEAD, INVISIBLE, FT_FRAME, FT_SIZE = 0x221C, 0x40, 0x8000, 0x23F8, 0x2600
+FT_KB, FT_GROUND_KB, FT_FRICTION = 0x8C, 0xF0, 0x128
+# ftCommonData (stc_ftcommon): the ground friction's multiplier (0x200) and the knockback decay
+# (0x204), as Training Mode's probe sets them; and the floor's friction multiplier.
+COMMON_PTR, COMMON = R13 - 0x514C, 0x80B30000
+FLOOR_FRICTION = 1.0
+FT_FLAGS, DEAD, INVISIBLE, FT_FRAME, FT_SIZE = 0x221C, 0x40, 0x8000, 0x894, 0x2600
+VANILLA_FIGHTER, FIGHTER_SLOTS = 0x23EC, 24
 # The stage's collision, through the game's pointers (MexTK's collision.h), as
 # tests/test_threat_range_lines_gecko.py lays it out.
 COLLDATA_PTR, COLLLINE_PTR, COLLVERT_PTR = R13 - 0x51EC, R13 - 0x51E4, R13 - 0x51E8
@@ -61,15 +69,16 @@ NATIVES = {
     0x80361A74: 'HSD_StateSetLineWidth', 0x8036199C: 'HSD_SetupRenderMode',
     0x80361BB8: 'HSD_StateSetZMode', 0x8033C414: 'GXSetVtxAttrFmt', 0x8033BF00: 'GXSetVtxDesc',
     0x80361AD8: 'HSD_StateSetCullMode', 0x8033D0DC: 'GXBegin',
+    0x80084A40: 'Stage_GetGroundFrictionMultiplier',
 }
 HSD_FREE = 0x8037F1B0
 # The map's names for the natives no other code here calls.
 MAP_NAMES = {HOOK: 'Items_InitItemSpawnThinkStruct', 0x80008FC8: 'CollisionBubbles_DisplayBubble',
-             0x80054ED8: 'Line_CheckIfEnabled'}
+             0x80054ED8: 'Line_CheckIfEnabled', 0x80084A40: 'Stage_GetGroundFrictionMultiplier'}
 # A stand-in for the native from its second instruction: a frame and a marker.
 NATIVE_REST = bytes.fromhex("90010004 9421FFF0 60000000 80010014 38210010 7C0803A6 4E800020")
 # Characters, the stage's floor flag and its lines (x0, y0, x1, y1, how, line_prev, line_next).
-MARIO, FOX, FALCON, POPO, NANA, MEWTWO, MARTH, ROY = 0, 1, 2, 10, 11, 16, 18, 26
+MARIO, FOX, FALCON, POPO, NANA, PIKACHU, MEWTWO, MARTH, FALCO, ROY = 0, 1, 2, 10, 11, 12, 16, 18, 22, 26
 FLOOR = 1
 FLAT = tdt.FLAT
 # A floor and a ramp up from it to a ledge, and a platform past it.
@@ -124,10 +133,14 @@ class Machine:
         self.w(COLLDATA_PTR, COLLDATA)
         self.w(COLLLINE_PTR, LINES)
         self.w(COLLVERT_PTR, VERTS)
+        self.w(COMMON_PTR, COMMON)
+        self.w(COMMON + 0x200, 1.0, "f")
+        self.w(COMMON + 0x204, 0.051, "f")
         self.lines(FLAT)
         for address in (MARKER, *NATIVES):  # Only where the stubs are: a hook on every instruction is slow.
             self.cpu.hook_add(UC_HOOK_CODE, self.native, begin=address, end=address)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
+        self.cpu.hook_add(UC_HOOK_MEM_READ, self.read, begin=FIGHTER, end=FIGHTER + FIGHTER_SLOTS * FT_SIZE - 1)
 
     def w(self, address, value, kind="I"):
         self.cpu.mem_write(address, struct.pack(">" + kind, value))
@@ -150,7 +163,7 @@ class Machine:
             self.enabled.append(not how & 8)
 
     def fighter(self, kind, x, y, state, frame=0, facing=1, ground=0, ply=0, ms=0, air=False, dead=False,
-                invisible=False, present=True, which=0):
+                invisible=False, present=True, kb=(0, 0), ground_kb=0, friction=0, which=0):
         """tests/test_techchase_distances.py's Machine.fighter; which=1 puts another fighter in
         the slot."""
         slot = (ply * 2 + ms) * 2 + which
@@ -167,7 +180,10 @@ class Machine:
         self.w(data + FT_AIR, int(air))
         self.w(data + FT_GROUND, ground, "i")
         self.w(data + FT_FLAGS, (DEAD if dead else 0) | (INVISIBLE if invisible else 0))
-        self.w(data + FT_FRAME, frame, "H")
+        self.w(data + FT_FRAME, frame, "f")
+        self.cpu.mem_write(data + FT_KB, struct.pack(">2f", *kb))
+        self.w(data + FT_GROUND_KB, ground_kb, "f")
+        self.w(data + FT_FRICTION, friction, "f")
         self.fighters[(ply, ms)] = gobj
 
     def native(self, cpu, address, size, _):
@@ -209,9 +225,16 @@ class Machine:
             cpu.reg_write(gpr(3), int(0 <= args[0] < len(self.enabled) and self.enabled[args[0]]))
         elif name == 'sqrtf':
             cpu.reg_write(fpr(1), double_bits(f32(math.sqrt(f1))))
+        elif name == 'Stage_GetGroundFrictionMultiplier':
+            assert args[0] in [self.r(gobj + 0x2C) for gobj in self.fighters.values()], 'a fighter'
+            cpu.reg_write(fpr(1), double_bits(FLOOR_FRICTION))
         elif name == 'COBJ_GetCurrent':
             cpu.reg_write(gpr(3), CAMERA)
         cpu.reg_write(reg.UC_PPC_REG_PC, cpu.reg_read(reg.UC_PPC_REG_LR))
+
+    def read(self, cpu, access, address, size, value, _):
+        """Only m-ex's FighterData goes past VANILLA_FIGHTER bytes: Slippi's has nothing there."""
+        assert (address - FIGHTER) % FT_SIZE + size <= VANILLA_FIGHTER, f'read past vanilla FighterData: {address:#x}'
 
     def write(self, cpu, access, address, size, value, _):
         self.fifo.append((size, value & (0xFFFFFFFF if size == 4 else 0xFF)))
@@ -499,6 +522,31 @@ class SameAsTrainingModeTests(unittest.TestCase):
                 draws = self.play(frames)
                 self.assertTrue(all(batches and spheres for batches, spheres in draws))
 
+    def test_the_knockback_slide_from_replays(self):
+        """tests/test_techchase_distances.py's replay bounces and tech, frame by frame: drawn
+        where the slide stopped, as Training Mode draws them."""
+        for kind, face, rest, bounce in tdt.BOUNCES:
+            with self.subTest(kind=kind):
+                frames = [[dict(kind=kind, x=x, y=0, state=down(BOUND, face), frame=f, air=bool(air), kb=(kb, 0),
+                                ground_kb=0 if air else kb, friction=tdt.friction(kind))] for f, x, kb, air in bounce]
+                frames += [[dict(kind=kind, x=rest, y=0, state=down(DOWN_WAIT, face), frame=f,
+                                 friction=tdt.friction(kind))] for f in range(2)]
+                draws = self.play(frames)
+                self.assertIn(round(rest, 1), {round(v[0], 1) for v in draws[0][0][0][4]})
+        kind, x, kb, rest = tdt.TECH_SLIDE
+        self.play([[dict(kind=kind, x=x + kb * f, y=0, state=tech(IN_PLACE), frame=f, kb=(kb, -0.5 if f == 0 else 0),
+                         ground_kb=0 if f == 0 else kb, friction=tdt.friction(kind))] for f in range(4)])
+
+    def test_a_roll_out_of_the_bounce_and_off_a_platform(self):
+        lying = [[dict(kind=PIKACHU, x=0, y=0, state=down(BOUND), frame=f)] for f in range(2)]
+        self.play(lying + [[dict(kind=PIKACHU, x=f, y=0, state=down(FORWARD, 1), frame=f)] for f in range(3)])
+        self.play(lying + [[dict(kind=PIKACHU, x=0, y=0, state=down(DOWN_WAIT), frame=0)]] +
+                  [[dict(kind=PIKACHU, x=-f, y=0, state=down(BACK), frame=f)] for f in range(3)])
+        self.play(lying + [[dict(kind=PIKACHU, x=f, y=0, state=down(FORWARD), frame=f)] for f in range(3)])
+        platform = [(-20, 30, 20, 30, FLOOR, -1, -1)]
+        self.play([[dict(kind=FOX, x=10, y=30, state=down(BOUND, 1), frame=f, kb=(1.5, 0), ground_kb=1.5,
+                         friction=tdt.friction(FOX))] for f in range(3)], stage=platform)
+
     def test_on_slopes_and_at_ledges(self):
         for x, ground in ((-50, 0), (-5, 0), (20, 1), (29, 1), (45, 2), (68, 2)):
             for which in (TECH_F, TECH_B):
@@ -600,6 +648,27 @@ class RollbackTests(unittest.TestCase):
                     want = self.training(roll)
                     self.assertSameDraw(m.draw(), want)
                     self.assertTrue(want[0])
+
+    def test_a_slide_rolled_back(self):
+        """A prediction that it slid farther, rolled back: placed from the slide it really had."""
+        f = tdt.friction(FOX)
+        first = [[dict(kind=FOX, x=0, y=10, state=wait(), air=True)]]
+        predicted = [[dict(kind=FOX, x=2 * i, y=0, state=down(BOUND), frame=i, kb=(2, 0), ground_kb=2, friction=f)]
+                     for i in range(3)]
+        real = [[dict(kind=FOX, x=0.5 * i, y=0, state=down(BOUND), frame=i, kb=(0.5, 0), ground_kb=0.5, friction=f)]
+                for i in range(3)]
+        for restored in (False, True):
+            with self.subTest(restored=restored):
+                m = started()
+                self.feed(m, first, 400)
+                bank = m.bank()
+                self.feed(m, predicted, 401)
+                if restored:
+                    m.restore(bank)
+                self.feed(m, real, 401)
+                want = self.training(first + real)
+                self.assertSameDraw(m.draw(), want)
+                self.assertTrue(want[0])
 
     def test_a_getup_that_came_sooner_than_predicted(self):
         lying = [[dict(kind=MARIO, x=0, y=0, state=down(DOWN_WAIT, 1), frame=f)] for f in range(6)]

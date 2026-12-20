@@ -4,7 +4,8 @@
  * its left roll stops to where its right one does, ticks across it at each
  * option's spot, and after a missed tech its getup attack's hitboxes, the
  * first hit bright and the later ones faint, under a ^ (face up) or v (face
- * down). All of it behind the fighters and items. src/techchase_distances.h,
+ * down), all from where the landing's knockback slide stops. All of it behind
+ * the fighters and items. src/techchase_distances.h,
  * which Training Mode draws it with, has the table and the tracking.
  *
  * Training Mode tracks each fighter as it draws. Here a process does it once
@@ -16,9 +17,12 @@
  * whether or not Slippi's savestate restores the match heap they're on.
  * No Training Mode exports; it only reads game state and draws. */
 #include "../../MexTK/mex.h"
+/* Vanilla's FighterData: no Training Mode state frame (TCD_StateFrame). */
+#define TCD_VANILLA
 /* techchase_distances.h's natives, by address. */
 #define GrColl_CheckIfLineEnabled ((int (*)(int))0x80054ED8) /* Line_CheckIfEnabled */
 #define sqrtf ((float (*)(float))0x8000D5BC)
+#define Stage_GetGroundFrictionMultiplier ((float (*)(FighterData *))0x80084A40)
 #include "../../src/techchase_distances.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)

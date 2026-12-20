@@ -32,13 +32,78 @@ FIFO = 0xCC008000
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, DOWNBOUNDU, PASSIVE, WAIT, NANA_KIND, GX_LINES,
  LINE_WIDTH, LINE_ALPHA, CURRENT, HISTORY, SEE_THRU_CURRENT, SEE_THRU_HISTORY, TICK, MARK_GAP, MARK_WIDTH,
  MARK_HEIGHT, COLOR_COUNT, DAMAGEFALL, ROY) = range(23)
-MARIO, FOX, FALCON, POPO, NANA, MEWTWO = 0, 1, 2, 10, 11, 16
+MARIO, FOX, FALCON, POPO, NANA, PIKACHU, MEWTWO, FALCO = 0, 1, 2, 10, 11, 12, 16, 22
 RED, BLUE = 2, 4
 FLOOR = 1
 FLAT = [(-200, 0, 200, 0, FLOOR, -1, -1)]
 # The Down states from DownBoundU (the face down ones are 8 later), and the techs from Passive.
 BOUND, DOWN_WAIT, DAMAGE, STAND, ATTACK, FORWARD, BACK, SPOT = range(8)
 IN_PLACE, TECH_F, TECH_B = range(3)
+# Knockback slides from Slippi replays, as the game ran them: a missed tech's bounce frame by frame
+# (its state frame, x, knockback x and y, and whether the game called it airborne), and where the
+# slide stopped, on a flat floor. Falco lands face up (airborne on frames 3 to 21), Fox face down
+# (2 to 21).
+BOUNCES = [
+    (FALCO, 0, 27.9334, [
+        (0, -19.0456, 2.40233302, 0), (1, -16.7232, 2.3223331, 0), (2, -14.4809, 2.24233317, 0),
+        (3, -12.2896, 2.19133329, 1), (4, -10.1492, 2.14033318, 1), (5, -8.0599, 2.08933306, 1),
+        (6, -6.0216, 2.03833294, 1), (7, -4.0342, 1.98733294, 1), (8, -2.0979, 1.93633294, 1),
+        (9, -0.2126, 1.88533294, 1), (10, 1.6218, 1.83433294, 1), (11, 3.4051, 1.78333294, 1),
+        (12, 5.1374, 1.73233294, 1), (13, 6.8188, 1.68133295, 1), (14, 8.4491, 1.63033295, 1),
+        (15, 10.0284, 1.57933295, 1), (16, 11.5568, 1.52833295, 1), (17, 13.0341, 1.47733295, 1),
+        (18, 14.4604, 1.42633295, 1), (19, 15.8358, 1.37533295, 1), (20, 17.1601, 1.32433295, 1),
+        (21, 18.4334, 1.27333295, 1), (22, 19.6268, 1.19333279, 0), (23, 20.7401, 1.11333275, 0),
+        (24, 21.7734, 1.03333271, 0), (25, 22.7268, 0.953332782, 0)]),
+    (FOX, 1, -83.0918, [
+        (0, -63.88, -1.47207093, 0), (1, -65.2721, -1.39207089, 0), (2, -66.6131, -1.34107089, 1),
+        (3, -67.9032, -1.29007089, 1), (4, -69.1423, -1.23907089, 1), (5, -70.3303, -1.18807089, 1),
+        (6, -71.4674, -1.13707089, 1), (7, -72.5535, -1.0860709, 1), (8, -73.5886, -1.0350709, 1),
+        (9, -74.5726, -0.984070897, 1), (10, -75.5057, -0.933070898, 1), (11, -76.3878, -0.882070899, 1),
+        (12, -77.2188, -0.8310709, 1), (13, -77.9989, -0.780070901, 1), (14, -78.728, -0.729070902, 1),
+        (15, -79.406, -0.678070903, 1), (16, -80.0331, -0.627070904, 1), (17, -80.6092, -0.576070905, 1),
+        (18, -81.1343, -0.525070906, 1), (19, -81.6083, -0.474070907, 1), (20, -82.0314, -0.423070908, 1),
+        (21, -82.4035, -0.372070909, 1), (22, -82.6955, -0.292070895, 0), (23, -82.9076, -0.212070912, 0),
+        (24, -83.0397, -0.132070914, 0), (25, -83.0918, -0.0520709269, 0)]),
+]
+# Fox teching in place with knockback still on (a replay's): where it landed, the knockback, and
+# where it slid to.
+TECH_SLIDE = (FOX, -53.4276, -2.05579543, -78.8225)
+
+
+COMMON = None
+FRICTION = {}
+
+
+def common():
+    """PlCo.dat's ftCommonData 0x200 (the ground friction's multiplier) and 0x204 (the knockback
+    decay), from melee.iso."""
+    global COMMON
+    if COMMON is None:
+        with open(ISO, "rb") as iso:
+            body, roots = tcd.f.archive(tcd.f.read_file(iso, "PlCo.dat"))
+        at = tcd.f.u32(body, roots["ftLoadCommonData"])
+        COMMON = (tcd.f.f32(body, at + 0x200), tcd.f.f32(body, at + 0x204))
+    return COMMON
+
+
+def friction(kind):
+    """A character's ground friction, from melee.iso."""
+    if kind not in FRICTION:
+        with open(ISO, "rb") as iso:
+            co = tcd.f.archive(tcd.f.read_file(iso, "PlCo.dat"))
+            FRICTION[kind] = tcd.tr.Fighter(iso, tcd.jt.CAST[kind], kind, co).a["ground_friction"]
+    return FRICTION[kind]
+
+
+def ground_slide(speed, friction_now):
+    """How far a ground speed slides before friction stops it, as the game slows it: friction off
+    each frame, moving at what's left."""
+    total = 0.0
+    while True:
+        speed = f32(bits(speed - friction_now))  # In single precision, as the game's.
+        if speed <= 0:
+            return total
+        total += speed
 
 
 def build():
@@ -140,10 +205,13 @@ class Machine(NativeMachine):
         self.fn("TestSet", 3, len(stage))
 
     def fighter(self, kind, x, y, state, frame=0, facing=1, ground=0, ply=0, ms=0, air=False, dead=False,
-                invisible=False, present=True):
+                invisible=False, present=True, kb=(0, 0), ground_kb=0, friction=0):
+        """kb is the knockback, ground_kb the ground speed it's kept as on the ground (0 just
+        landed, or in the air) and friction the character's ground friction."""
         self.fn("TestFighter", ply, ms, kind, bits(x), bits(y), state,
                 int(present) | int(air) << 1 | int(dead) << 2 | int(invisible) << 3)
         self.fn("TestFighterMore", ply, ms, bits(facing), frame, ground)
+        self.fn("TestFighterSlide", ply, ms, bits(kb[0]), bits(kb[1]), bits(ground_kb), bits(friction))
 
     def down(self, sub, face=0):
         return self.info(DOWNBOUNDU) + face * 8 + sub
@@ -155,6 +223,10 @@ class Machine(NativeMachine):
         """(x, y, live, down, face, facing, line)."""
         a = [self.fn("TestAnchor", ply, ms, what) for what in range(7)]
         return f32(a[0]), f32(a[1]), a[2], a[3], a[4], signed(a[5]), signed(a[6])
+
+    def rolls(self, ply=0, ms=0):
+        """Whose getup rolls the anchor draws: 0 face up's, 1 face down's."""
+        return self.fn("TestAnchor", ply, ms, 7)
 
     def draw(self, render_pass=None):
         """([(vertex count, shape, size, no_depth, [(x, y, z, rgba)])], [(radius, (x0, y0, z0),
@@ -302,7 +374,7 @@ class TechchaseDistancesTests(unittest.TestCase):
         for face in (0, 1):
             m.fighter(FOX, 10, 0, m.down(BOUND, face), facing=-1)
             batches, spheres = m.draw()
-            forward, back = rows()[FOX]["getup"][face]
+            forward, back = rows()[FOX]["getup"][1]  # A roll out of the bounce is the face-down one.
             (count, shape, size, no_depth, vertices), = batches
             segments = pairs(vertices)
             self.assert_segments(segments[:5], self.lines((10 - forward, 10 + back), 10))
@@ -438,6 +510,98 @@ class TechchaseDistancesTests(unittest.TestCase):
             m.fighter(FOX, 40, 0, m.down(sub), frame=5, air=True)
             self.assertEqual(m.draw(), ([], []))
             self.assertFalse(m.anchor()[2])
+
+    def test_a_roll_out_of_the_bounce_is_the_face_down_roll(self):
+        """ftCo_Down_CheckInput takes the face-up rolls only from DownWaitU, so a roll held
+        through a face-up bounce is the face-down one; once it lies there they're face up's."""
+        m = self.m
+        up, down = rows()[PIKACHU]["getup"]
+        self.assertGreater(up[0] - down[0], 5)
+        m.fighter(PIKACHU, 0, 0, m.down(BOUND))
+        batches, spheres = m.draw()
+        self.assert_segments(pairs(batches[0][4])[:5], self.lines((-down[1], down[0]), 0))
+        self.assertEqual(len(spheres), len(capsules(PIKACHU, 0, 0, 0, 1)))  # Its getup attack's face up's.
+        self.assertEqual((m.anchor()[4], m.rolls()), (0, 1))
+        m.fighter(PIKACHU, 1, 0, m.down(FORWARD, 1))  # Rolling out of it: DownFowardD.
+        self.assert_segments(pairs(m.draw()[0][0][4])[:5], self.lines((-down[1], down[0]), 0))
+        # Lying there, then rolling from it: the face-up rolls.
+        m.fighter(PIKACHU, 0, 0, m.down(BOUND))
+        m.draw()
+        m.fighter(PIKACHU, 0, 0, m.down(DOWN_WAIT))
+        self.assert_segments(pairs(m.draw()[0][0][4])[:5], self.lines((-up[1], up[0]), 0))
+        m.fighter(PIKACHU, -1, 0, m.down(BACK))
+        self.assert_segments(pairs(m.draw()[0][0][4])[:5], self.lines((-up[1], up[0]), 0))
+        self.assertEqual(m.rolls(), 0)
+        # Pushed on the frame the bounce ends, it goes through DownWaitU into the face-up roll at
+        # once: drawn as the roll it's doing.
+        m.fighter(PIKACHU, 0, 0, m.down(BOUND))
+        m.draw()
+        m.fighter(PIKACHU, 1, 0, m.down(FORWARD))
+        self.assert_segments(pairs(m.draw()[0][0][4])[:5], self.lines((-up[1], up[0]), 0))
+        # Face down, they're all face down's.
+        for sub in (BOUND, DOWN_WAIT, BACK):
+            m.fighter(PIKACHU, 0, 0, m.down(sub, 1))
+            m.draw()
+            self.assertEqual(m.rolls(), 1)
+
+    def test_the_lines_go_where_the_knockback_slide_stops(self):
+        """Replays' missed techs: from every frame of the bounce (airborne or not), the anchor is
+        where the slide really stopped. A tech's slide carries on through it too."""
+        m = self.m
+        x200, decay = common()
+        m.fn("TestSet", 5, bits(x200))
+        m.fn("TestSet", 6, bits(decay))
+        for kind, face, rest, frames in BOUNCES:
+            for frame, x, kb, air in frames:
+                m.fighter(kind, x, 0, m.down(BOUND, face), frame=frame, air=bool(air), kb=(kb, 0),
+                          ground_kb=0 if air else kb, friction=friction(kind))
+                batches, spheres = m.draw()
+                self.assertAlmostEqual(m.anchor()[0], rest, delta=0.01, msg=(kind, frame))
+                # The getup in place is there, and the getup attack around it.
+                self.assertIn(round(rest, 1), {round(v[0], 1) for v in batches[0][4]})
+                want = capsules(kind, face, m.anchor()[0], 0, 1)
+                self.assertAlmostEqual(spheres[0][1][0], sorted(want, key=lambda c: not c[0])[0][2][0], places=3)
+        kind, x, kb, rest = TECH_SLIDE
+        forward, back = rows()[kind]["tech"]
+        m.fighter(kind, x, 0, m.tech(IN_PLACE), kb=(kb, -0.5), friction=friction(kind))  # Just landed: kb's x.
+        m.draw()
+        self.assertAlmostEqual(m.anchor()[0], rest, delta=0.01)
+        for frame in (1, 10):  # Kept there as it slides.
+            m.fighter(kind, x - 2 * frame, 0, m.tech(IN_PLACE), frame=frame, kb=(kb / 2, 0), ground_kb=kb / 2,
+                      friction=friction(kind))
+            self.assert_segments(pairs(m.draw()[0][0][4]), self.lines((rest - back, rest + forward), rest))
+
+    def test_the_slide_stops_at_the_floors_end_and_takes_the_floors_friction(self):
+        m = self.m
+        f = friction(FOX)
+        m.fighter(FOX, 0, 0, m.down(DOWN_WAIT), kb=(1.5, 0), ground_kb=1.5, friction=f)
+        m.draw()
+        self.assertAlmostEqual(m.anchor()[0], ground_slide(1.5, f), delta=0.01)
+        m.fighter(FOX, 0, 0, m.down(DOWN_WAIT), kb=(-1.5, 0), ground_kb=-1.5, friction=f)  # Going left.
+        m.draw()
+        self.assertAlmostEqual(m.anchor()[0], -ground_slide(1.5, f), delta=0.01)
+        m.fn("TestSet", 4, bits(0.5))  # A slippery floor, or ftCommonData's multiplier: half the friction.
+        m.draw()
+        self.assertAlmostEqual(m.anchor()[0], -ground_slide(1.5, f * 0.5), delta=0.02)
+        m.fn("TestSet", 4, bits(1))
+        m.fn("TestSet", 5, bits(0.5))
+        m.draw()
+        self.assertAlmostEqual(m.anchor()[0], -ground_slide(1.5, f * 0.5), delta=0.02)
+        m.fn("TestSet", 5, bits(1))
+        # A platform: it slides off its end, so it's drawn from the end, its rolls stopping there.
+        m.lines([(-20, 30, 20, 30, FLOOR, -1, -1)])
+        m.fighter(FOX, 10, 30, m.down(DOWN_WAIT), kb=(1.5, 0), ground_kb=1.5, friction=f)
+        segments = pairs(m.draw()[0][0][4])[:4]  # Then the face mark.
+        back = rows()[FOX]["getup"][0][1]
+        self.assertEqual(m.anchor()[:3], (20, 30, 1))
+        t = m.number(TICK)
+        # No walk right from the end, so there's only the left one and the ticks.
+        self.assert_segments(segments, [((20, 30), (20 - back, 30)), ((20 - back, 30 - t), (20 - back, 30 + t)),
+                                        ((20, 30 - t), (20, 30 + t)), ((20, 30 - t), (20, 30 + t))])
+        # No slide: where it lies.
+        m.fighter(FOX, 4, 30, m.down(DOWN_WAIT), friction=f)
+        m.draw()
+        self.assertEqual(m.anchor()[:2], (4, 30))
 
     def test_every_port_and_nana_get_theirs(self):
         m = self.m
