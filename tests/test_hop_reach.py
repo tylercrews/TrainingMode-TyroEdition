@@ -43,7 +43,7 @@ MARIO, FOX, FALCON, DK, PEACH, POPO, YOSHI, JIGGLYPUFF, MARTH, FALCO, GAW, GANON
 SH_COLOR, FH_COLOR = 13, 12  # Sky Blue and Gray, the rows' defaults.
 # The OSD palette's White..Lavender, the line colors (laser_lines.h's LineColors).
 LINE_COLORS = [0xFFFFFF, 0xFF4646, 0x8DFF6E, 0x4691FF, 0xFFF000, 0x00FFFF, 0xFF50FF, 0xFF9628, 0xFF8CC8,
-               0xA064FF, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
+               0x000000, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
 PATTERNS = ((3.0, 5.0), (6.0, 12.0))  # PeakShortHop's and PeakFullHop's (dash, every).
 WALL = LEFT  # A wall's kind, for the stages by hand: upright, so never solid either way.
 # Battlefield by hand: the main floor in two halves, its walls and its underside, the side

@@ -53,7 +53,7 @@ LINE_OF = {DASH: LINE_DASH, SH: LINE_SHORT_HOP, FH: LINE_FULL_HOP, DROP: LINE_DR
            WD: LINE_WAVEDASH}
 # The OSD palette's White..Lavender, the line colors' values (osd_style.c).
 LINE_COLORS = [0xFFFFFF, 0xFF4646, 0x8DFF6E, 0x4691FF, 0xFFF000, 0x00FFFF, 0xFF50FF, 0xFF9628, 0xFF8CC8,
-               0xA064FF, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
+               0x000000, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
 OUTLINE = (0, 0, 0, 230)  # ThreatOutline: black at THREAT_LINE_ALPHA.
 REACH = 0.25  # THREAT_OUTLINE_REACH: how far the outline goes past each piece's ends.
 BELOW = 0.75  # THREAT_WD_BELOW: how far below its floor the wavedash's line is.

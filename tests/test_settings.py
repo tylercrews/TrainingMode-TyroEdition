@@ -62,6 +62,10 @@ def open_editor(m, page=0):
         for button in [MENU_L] if page == len(EDITOR) - 1 else [MENU_R] * page:
             m.call("TestEditorInput", button, 0)
             m.call("TestEditorReload")
+BLACK, EDITOR_BLACK_TEXT = 10, 0x606060FF  # TM_COLOR_BLACK, and the dark gray its rows show in.
+def editor_color(m, color):
+    """A color row's text color: its palette color, but Black in dark gray."""
+    return EDITOR_BLACK_TEXT if color == BLACK else m.call("OSD_PaletteColor", color)
 
 
 def gpr(n):
@@ -3969,12 +3973,12 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(m.read(14, 20), 7)
         self.assertEqual(m.call("TestEditorChoiceChar", row, 0), ord("M"))
         # Orange..Lavender follow Magenta; the core keeps their nearest original color.
-        for color, initial, fallback in zip(range(8, 16), "OPPTLGSL", (5, 7, 7, 6, 3, 1, 4, 7)):
+        for color, initial, fallback in zip(range(8, 16), "OPBTLGSL", (5, 7, 7, 6, 3, 1, 4, 7)):
             self.assertEqual(m.call("TestEditorInput", MENU_A, row), 1)
             self.assertEqual(m.call("Settings_Get", 14, 20), color)
             self.assertEqual(m.read(14, 20), fallback)
             self.assertEqual(m.call("TestEditorChoiceChar", row, 0), ord(initial))
-            self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", color))
+            self.assertEqual(m.call("TestEditorColor", row), editor_color(m, color))
         self.assertEqual(m.call("TestEditorInput", MENU_A, row), 1)
         self.assertEqual(m.read(14, 20), 0)
         self.assertEqual(m.call("Settings_Get", 14, 20), 0)
@@ -4092,7 +4096,7 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         word = extension - 32 - 4 - 4  # Score slot 18, below the global flags.
         palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
-                   "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
+                   "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
         m = self.m
         self.assertEqual(m.call("Settings_Get", TECHCHASE_DISTANCES, 0), 0)  # Off by default.
         row = editor_row(52)[1]
@@ -4112,7 +4116,7 @@ class OSDEditorTests(unittest.TestCase):
         for value in list(range(1, 16)) + [0]:
             m.call("TestEditorInput", MENU_A, row)
             self.assertEqual((m.call("Settings_Get", TECHCHASE_DISTANCES, 0), self.choice(m, row)), (value, palette[value]))
-            self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", value) if value else 0xB4B4B4FF)
+            self.assertEqual(m.call("TestEditorColor", row), editor_color(m, value) if value else 0xB4B4B4FF)
             self.assertEqual(m.cpu.mem_read(word + 1, 1)[0], value << 4)
         m.call("TestEditorInput", MENU_B, row)
         self.assertEqual((m.call("Settings_Get", TECHCHASE_DISTANCES, 0), self.choice(m, row)), (15, "Lavender"))
@@ -4152,7 +4156,7 @@ class OSDEditorTests(unittest.TestCase):
                 self.assertEqual(self.label(m, row, len(name) + 1), name + "\0")
                 self.assertEqual(self.choice(m, row), color)
                 palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
-                           "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
+                           "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
                 self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", palette.index(color)))
                 # The left column's usual size (0.9 times it in the narrower right column before T13).
                 self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])

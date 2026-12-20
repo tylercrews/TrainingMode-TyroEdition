@@ -47,10 +47,10 @@ static inline float LowestLaser(const Blaster *blaster) {
 #define SUNK_PLATFORM 1.f
 
 /* The line colors: the OSD palette's (osd_style.c) White to Lavender,
- * TM_COLOR_WHITE + the index, and each one's RGB. */
+ * TM_COLOR_WHITE + the index, and each one's RGB. Black was Purple until T13. */
 static const u8 LineColors[TM_TARGETS_COLOR_COUNT][3] = {
     {255, 255, 255}, {255, 70, 70}, {141, 255, 110}, {70, 145, 255}, {255, 240, 0}, {0, 255, 255},
-    {255, 80, 255}, {255, 150, 40}, {255, 140, 200}, {160, 100, 255}, {0, 180, 160}, {200, 255, 50},
+    {255, 80, 255}, {255, 150, 40}, {255, 140, 200}, {0, 0, 0}, {0, 180, 160}, {200, 255, 50},
     {160, 160, 160}, {120, 200, 255}, {200, 160, 255},
 };
 
