@@ -77,14 +77,12 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
-- techchase event needs character+stage selector in the settings, and we need to move the new overlay setting up closer to the top so people can see it
 - try to fit black in as a color for the color selectors
 - slalom infinite mode? slalom crouch on the target spot mode?
 - slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
-- Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
 - Techchase training when you hold shield or down on the joystick the event won't reset and I'm practicing holding down so it's annoying me
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
@@ -165,7 +163,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - New **[Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md)** Slippi Gecko code (the "armada shine countdown"), for learning when you can hit a Fox out of his up-B: the charge's fire only hits in the middle, with frames at the start and the end where he's on fire but has no hitbox. Any Fox in any match is green while you can hit him (frames 1-20 and 34-43) and magenta while his fire would hit you back (21-33), and a fuse over his head burns through the three windows, each as long as it lasts, so you can see the next one coming. It's a fuse instead of a countdown because a number that changes every frame is too fast to read, and it's green and magenta, with the fire's part of the fuse twice as thick, so colorblind players can tell the windows apart. An invincible Fox isn't green, since he can't be hit. Not tested in Dolphin yet.
 - **Event changes**
     - **Techchase Training**
-        - **Techchase Distances** row under CPU Invincibility Overlay, the same saved setting as the global one.
+        - **Change Characters/Stage** at the top of the menu, one row instead of the Change Characters and Change Stage rows other events have, to save menu space. Its submenu picks your character and the CPU's (Left/Right, X/Y for the costume color) and one of the six legal stages, and A restarts once with all of them. Your tech chance edits, Game Speed and the practice clock carry over; moved fighters and the custom camera reset.
+        - **Techchase Distances** row, third in the menu under Tech Chances so people can see it, the same saved setting as the global one.
 
 For T13 I'm using Claude Opus 5.5 on Extra High.
 

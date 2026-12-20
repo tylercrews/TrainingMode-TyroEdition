@@ -424,14 +424,14 @@ void EventMenu_MenuThink(GOBJ *gobj, EventMenu *curr_menu) {
     // get menu variables
     s32 cursor = curr_menu->cursor;
     s32 scroll = curr_menu->scroll;
-    EventOption *curr_option = &curr_menu->options[cursor + scroll];
+    EventOption *curr_option = EventMenu_GetOption(curr_menu, cursor + scroll);
 
     if (inputs & (HSD_BUTTON_DOWN | HSD_BUTTON_DPAD_DOWN)) {
         // loop to find next option
         int cursor_next = 0; // how much to move the cursor by
         for (int i = 1; (cursor + scroll + i) < curr_menu->option_num; i++) {
             // option exists, check if it's enabled
-            if (curr_menu->options[cursor + scroll + i].disable == 0) {
+            if (EventMenu_GetOption(curr_menu, cursor + scroll + i)->disable == 0) {
                 cursor_next = i;
                 break;
             }
@@ -463,7 +463,7 @@ void EventMenu_MenuThink(GOBJ *gobj, EventMenu *curr_menu) {
         int cursor_next = 0; // how much to move the cursor by
         for (int i = 1; (cursor + scroll - i) >= 0; i++) {
             // option exists, check if it's enabled
-            if (curr_menu->options[cursor + scroll - i].disable == 0) {
+            if (EventMenu_GetOption(curr_menu, cursor + scroll - i)->disable == 0) {
                 cursor_next = i;
                 break;
             }
@@ -712,7 +712,7 @@ void EventMenu_UpdateText(GOBJ *gobj)
     EventMenu *menu = menu_data->curr_menu;
     s32 cursor = menu->cursor;
     s32 scroll = menu->scroll;
-    EventOption *curr_option = &menu->options[cursor + scroll];
+    EventOption *curr_option = EventMenu_GetOption(menu, cursor + scroll);
     Text *text;
 
     // Update Title
@@ -731,7 +731,7 @@ void EventMenu_UpdateText(GOBJ *gobj)
 
     for (int i = 0; i < min(menu->option_num, MENU_MAXOPTION); i++)
     {
-        EventOption *option = &menu->options[scroll + i];
+        EventOption *option = EventMenu_GetOption(menu, scroll + i);
 
         // Update option name
         Text_SetText(menu_data->text_name, i, option->name);

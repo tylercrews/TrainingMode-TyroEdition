@@ -2,6 +2,7 @@
 #include "events.h"
 #include "techchase_logic.h"
 #include "practice_clock.h"
+#include "match_swap.h"
 
 static EventMenu Menu_Main;
 static EventMenu Menu_Chances;
@@ -119,8 +120,11 @@ typedef char TCMenuMatchesSave[(countof(Options_Preset) == TC_PRESET_COUNT &&
     TC_SIDE_COUNT == TM_TECHCHASE_SIDE_COUNT && countof(Options_Followup) == TC_FOLLOWUP_COUNT &&
     TC_FOLLOWUP_COUNT == TM_TECHCHASE_FOLLOWUP_COUNT && countof(Options_Distances) == TM_COLOR_COUNT) ? 1 : -1];
 
+/* Menu order only: every saved row has its own field. */
 enum {
+    OPT_SWAP,
     OPT_CHANCE_MENU,
+    OPT_DISTANCES,
     OPT_REACTION_OSD,
     OPT_TIMING_OSD,
     OPT_RESET,
@@ -131,7 +135,6 @@ enum {
     OPT_SIDE,
     OPT_FOLLOWUP,
     OPT_CPU_COLOR,
-    OPT_DISTANCES,
     OPT_SPEED,
     OPT_MOVE_CPU,
     OPT_MOVE_HMN,
@@ -145,9 +148,28 @@ enum {
 static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_MENU,
+        .menu = &MatchSwap_Menu,
+        .name = "Change Characters/Stage",
+        .desc = {"Pick your character, the CPU's and a legal",
+                 "stage, then restart with them. Settings stay;",
+                 "moved fighters and the custom camera reset."},
+    },
+    {
+        .kind = OPTKIND_MENU,
         .menu = &Menu_Chances,
         .name = "Tech Chances",
         .desc = {"Adjust tech and getup option chances."},
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .name = "Techchase Distances",
+        .desc = {"Lines where each tech and getup option ends.",
+                 "A missed tech also shows its getup attack,",
+                 "first hit bright: ^ face up, v face down.",
+                 "The global setting: Off, or its color."},
+        .values = Options_Distances,
+        .value_num = TM_COLOR_COUNT,
+        .OnChange = ChangeDistances,
     },
     {
         .kind = OPTKIND_TOGGLE,
@@ -237,17 +259,6 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
-        .name = "Techchase Distances",
-        .desc = {"Lines where each tech and getup option ends.",
-                 "A missed tech also shows its getup attack,",
-                 "first hit bright: ^ face up, v face down.",
-                 "The global setting: Off, or its color."},
-        .values = Options_Distances,
-        .value_num = TM_COLOR_COUNT,
-        .OnChange = ChangeDistances,
-    },
-    {
-        .kind = OPTKIND_STRING,
         .value_num = countof(Options_GameSpeedText),
         .name = "Game Speed",
         .desc = {"Change how fast the game engine runs."},
@@ -271,6 +282,8 @@ static EventOption Options_Main[] = {
         .OnSelect = Exit,
     },
 };
+
+typedef char TCMenuRows[countof(Options_Main) == OPT_COUNT ? 1 : -1];
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
@@ -1222,6 +1235,43 @@ static void Event_PostThink(GOBJ *menu) {
 
 }
 
+/* Change Characters/Stage (match_swap.h) restarts the match, which reloads
+ * this .dat, so what isn't saved rides through in the event carry: the tech
+ * percentages, Game Speed and the practice clock. Moved fighters and the
+ * custom camera belong to the old match. */
+#define TECHCHASE_CARRY_TAG 0x54436331 /* "TCc1" */
+typedef struct TechchaseCarry {
+    s16 chances[OPTCHANCE_COUNT - OPTCHANCE_TECHINPLACE];
+    s16 speed;
+    u8 preset_set_getups;
+    unsigned clock_seconds, clock_ticks;
+} TechchaseCarry;
+
+static void MatchSwap_BeforeRestart(void) {
+    // It points into this .dat, as Exit knows.
+    event_vars->set_cpu_invincibility_overlay(0);
+    TechchaseCarry *carry = event_vars->carry_store(TECHCHASE_CARRY_TAG, sizeof(TechchaseCarry));
+    if (!carry) return;
+    for (int i = OPTCHANCE_TECHINPLACE; i < OPTCHANCE_COUNT; ++i)
+        carry->chances[i - OPTCHANCE_TECHINPLACE] = Options_Chances[i].val;
+    carry->speed = Options_Main[OPT_SPEED].val;
+    carry->preset_set_getups = preset_set_getups;
+    carry->clock_seconds = practice_clock.seconds;
+    carry->clock_ticks = practice_clock.ticks;
+}
+
+/* After InitializeChances, so the carried percentages replace the saved
+ * preset's. The preset row itself is saved. */
+static const TechchaseCarry *TakeCarry(void) {
+    const TechchaseCarry *carry = event_vars->carry_take(TECHCHASE_CARRY_TAG, sizeof(TechchaseCarry));
+    if (!carry) return 0;
+    for (int i = OPTCHANCE_TECHINPLACE; i < OPTCHANCE_COUNT; ++i)
+        Options_Chances[i].val = carry->chances[i - OPTCHANCE_TECHINPLACE];
+    Options_Main[OPT_SPEED].val = carry->speed;
+    preset_set_getups = carry->preset_set_getups;
+    return carry;
+}
+
 void Event_Init(GOBJ *gobj) {
     GObj_AddProc(gobj, Event_PostThink, 20);
     
@@ -1231,6 +1281,8 @@ void Event_Init(GOBJ *gobj) {
     null_pad_index = (hmn_pad_index + 1) % 4;
     automatic_position = true;
     InitializeChances(TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_PRESET));
+    const TechchaseCarry *carry = TakeCarry();
+    MatchSwap_Init();
     Options_Main[OPT_REACTION_OSD].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_REACTION_OSD);
     Options_Main[OPT_TIMING_OSD].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_TIMING_OSD);
     Options_Main[OPT_RESET].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_RESET);
@@ -1244,7 +1296,8 @@ void Event_Init(GOBJ *gobj) {
     event_vars->set_cpu_invincibility_overlay(&Options_Main[OPT_CPU_COLOR].val);
     Options_Main[OPT_DISTANCES].val = TM_GetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0);
     Options_Main[OPT_CAM].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CAMERA);
-    PracticeClock_Start(&practice_clock, Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19), 0, 0);
+    PracticeClock_Start(&practice_clock, Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19),
+        carry ? carry->clock_seconds : 0, carry ? carry->clock_ticks : 0);
     ApplyStartingLocation();
     ChangeCam(0, Options_Main[OPT_CAM].val);
     for (unsigned i = 0; i < countof(Options_Main); ++i) Options_Main[i].val_prev = Options_Main[i].val;

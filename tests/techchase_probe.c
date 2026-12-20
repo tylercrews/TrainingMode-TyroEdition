@@ -48,6 +48,48 @@ __attribute__((noinline)) int TestTCNativeSpotdodgeEnter(GOBJ *cpu) {
     ((FighterData *)cpu->userdata)->state_id = ASID_ESCAPE;
     return 1;
 }
+/* Change Characters/Stage (match_swap.h): what's playing, the restart
+ * requests, the carry and the overlay pointer, as eventMenu keeps them. */
+static int live_kind[2], live_costume[2], sounds;
+static int fighter_restarts, fighter_args[4], stage_restarts, stage_arg;
+static const s16 *overlay = (const s16 *)1;
+static u32 carry_tag, carry_size;
+static u8 carry_data[TM_EVENT_CARRY_SIZE];
+static const TechchaseCarry *taken;
+int sprintf(char *out, const char *format, ...) {
+    va_list args; va_start(args, format);
+    char *start = out;
+    for (; *format; ++format) {
+        if (format[0] == '%' && format[1] == 's') {
+            for (const char *s = va_arg(args, const char *); *s; ++s) *out++ = *s;
+            ++format;
+        } else *out++ = *format;
+    }
+    *out = 0;
+    va_end(args);
+    return out - start;
+}
+int SFX_PlayCommon(int sfx) { sounds = sounds * 10 + sfx; return 0; }
+int Fighter_GetExternalID(int ply) { return live_kind[ply]; }
+int Fighter_GetCostumeID(int ply) { return live_costume[ply]; }
+static int TestTCRestartFighters(int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume) {
+    ++fighter_restarts;
+    fighter_args[0] = hmn_kind; fighter_args[1] = hmn_costume;
+    fighter_args[2] = cpu_kind; fighter_args[3] = cpu_costume;
+    return 1;
+}
+static void TestTCRestartStage(int stage) { ++stage_restarts; stage_arg = stage; }
+static void *TestTCStore(u32 tag, u32 size) {
+    if (size > sizeof(carry_data)) return 0;
+    carry_tag = tag; carry_size = size;
+    return carry_data;
+}
+static const void *TestTCTake(u32 tag, u32 size) {
+    if (!tag || tag != carry_tag || size != carry_size) return 0;
+    carry_tag = 0;
+    return carry_data;
+}
+static void TestTCOverlay(const s16 *pointer) { overlay = pointer; }
 int TestTCInit(void) {
     *event_vars_ptr_loc = &test_vars;
     test_vars.settings = &test_api;
@@ -56,6 +98,11 @@ int TestTCInit(void) {
     test_hmn.userdata = &test_hmn_data;
     test_cpu_data.figatree_curr = &test_animation;
     test_animation.frame_num = 24;
+    test_vars.restart_on_fighters = TestTCRestartFighters;
+    test_vars.restart_on_stage = TestTCRestartStage;
+    test_vars.carry_store = TestTCStore;
+    test_vars.carry_take = TestTCTake;
+    test_vars.set_cpu_invincibility_overlay = TestTCOverlay;
     return 1;
 }
 int TestTCPresetCount(void) { return Options_Chances[OPTCHANCE_PRESET].value_num; }
@@ -370,4 +417,84 @@ int TestTCClockStart(int tick, int bus_clock) {
 int TestTCClockFrame(int now, int paused) {
     PracticeClock_Advance(&practice_clock, now, paused);
     return practice_clock.seconds;
+}
+
+/* Change Characters/Stage. */
+int TestTCSwapInit(int stage, int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume) {
+    test_stage_id = stage;
+    live_kind[0] = hmn_kind; live_costume[0] = hmn_costume;
+    live_kind[1] = cpu_kind; live_costume[1] = cpu_costume;
+    fighter_restarts = stage_restarts = sounds = 0;
+    overlay = (const s16 *)1;
+    MatchSwap_Init();
+    return MatchSwap_StageOption.val | MatchSwap_StageOption.value_num << 8;
+}
+static EventOption *TestTCSwapOption(int row) { return EventMenu_GetOption(&MatchSwap_Menu, row); }
+unsigned TestTCSwapInfo(int key) {
+    switch (key) {
+    case 0: return Options_Main[OPT_SWAP].kind == OPTKIND_MENU && Options_Main[OPT_SWAP].menu == &MatchSwap_Menu;
+    case 1: return (unsigned)Options_Main[OPT_SWAP].name;
+    case 2: return MatchSwap_Menu.option_num;
+    case 3: return (unsigned)MatchSwap_Menu.name;
+    case 4: return MatchSwap_Menu.cursor;
+    case 5: return fighter_restarts;
+    case 6: return stage_restarts;
+    case 7: return stage_arg;
+    case 8: case 9: case 10: case 11: return fighter_args[key - 8];
+    case 12: return sounds;
+    case 13: return (unsigned)overlay;
+    case 14: return OPT_CHANCE_MENU;
+    case 15: return OPT_DISTANCES;
+    case 16: return Options_Main[OPT_CHANCE_MENU].menu == &Menu_Chances;
+    case 17: return MatchSwap_Menu.row_hooks == &MatchSwap_RowHooks;
+    case 18: return OPT_COUNT;
+    }
+    return 0xFFFFFFFF;
+}
+unsigned TestTCSwapText(int row, int what) {
+    EventOption *option = TestTCSwapOption(row);
+    switch (what) {
+    case 0: return (unsigned)option->name;
+    case 1: return (unsigned)option->values[option->val];
+    case 2: case 3: case 4: case 5: return (unsigned)option->desc[what - 2];
+    }
+    EventMenuRowStyle style = {0};
+    int styled = MatchSwap_RowHooks.style(option, &style);
+    return what == 6 ? (unsigned)style.hint : styled;
+}
+int TestTCSwapValue(int row) { return TestTCSwapOption(row)->val; }
+int TestTCSwapDisabled(int row) { return TestTCSwapOption(row)->disable; }
+// Left/Right, as EventMenu_ChangeOptionVal does it.
+int TestTCSwapChange(int row, int value) {
+    EventOption *option = TestTCSwapOption(row);
+    option->val_prev = option->val;
+    option->val = value;
+    if (option->OnChange) option->OnChange((GOBJ *)1, value);
+    return option->val;
+}
+int TestTCSwapPress(int row, int buttons) { return MatchSwap_RowHooks.input((GOBJ *)1, TestTCSwapOption(row), buttons); }
+int TestTCSwapPick(int slot, int costume) { return costume ? FighterSwap_Pick[slot].costume : FighterSwap_Pick[slot].kind; }
+/* The carry: the restart stores it, and the next Event_Init takes it after
+ * loading the saved preset's chances. */
+int TestTCCarryStore(int speed, int seconds, int ticks) {
+    Options_Main[OPT_SPEED].val = speed;
+    practice_clock.seconds = seconds;
+    practice_clock.ticks = ticks;
+    MatchSwap_BeforeRestart();
+    return carry_tag == TECHCHASE_CARRY_TAG && carry_size == sizeof(TechchaseCarry);
+}
+int TestTCCarryTake(void) {
+    Options_Main[OPT_SPEED].val = 0;
+    InitializeChances(saved_preferences[TM_TECHCHASE_PRESET]);
+    taken = TakeCarry();
+    return taken != 0;
+}
+int TestTCCarryInfo(int key) {
+    switch (key) {
+    case 0: return Options_Main[OPT_SPEED].val;
+    case 1: return taken ? taken->clock_seconds : -1;
+    case 2: return taken ? taken->clock_ticks : -1;
+    case 3: return preset_set_getups;
+    }
+    return -999;
 }

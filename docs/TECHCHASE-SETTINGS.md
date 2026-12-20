@@ -1,5 +1,37 @@
 # Techchase settings
 
+The menu starts with Change Characters/Stage, Tech Chances and Techchase
+Distances, then the OSDs, Reset, Tech Invisibility, the positioning rows, CPU
+Followup Action, CPU Invincibility Overlay, Game Speed, the move rows and the
+camera.
+
+## Change Characters/Stage
+
+Change Characters/Stage (T13) is one row for what other events split into
+Change Characters and Change Stage, to save menu space. Its submenu
+([src/match_swap.h](../src/match_swap.h)) has three rows, each starting on
+what's playing:
+
+| Row | Left/Right | X/Y |
+| --- | --- | --- |
+| Player Character | the 26 characters, in the Tyro tier list, default costume | costume color |
+| CPU Character | the same | costume color |
+| Stage | Final Destination, Battlefield, Dream Land, Yoshi's Story, Fountain of Dreams, Pokemon Stadium | |
+
+A on any of the three restarts the match once with every pick that differs
+from what's playing, skipping the character and stage select; with nothing
+changed it only buzzes. The two characters never share a costume. A match on
+a stage off that list adds a seventh Stage choice, Current Stage, which keeps
+it. Each row's description says what's selected and what's playing now.
+
+The restart reloads the event, so what isn't saved rides through in the event
+carry (`TechchaseCarry`): the tech and getup percentages (the saved preset
+comes back on its own), Game Speed and the practice clock. Moved fighters and
+the custom camera's coordinates belong to the old match and reset. The saved
+rows reload as on any start.
+
+## Tech Chances
+
 The first row of Tech Chances selects a preset. Both the parent option and
 submenu title use this name. Only the preset choice is saved;
 editing any individual percentage remains available for the current session.
@@ -30,13 +62,19 @@ The 4-bit saved field already held 16 values, so there's no version bump.
 Reaction Frame OSD, Timing OSD, Reset, Tech Invisibility, Camera mode,
 Starting Location, CPU Drop Height, Player Distance, Player Side, CPU Followup
 Action and CPU Invincibility Overlay are also saved. Camera coordinates,
-manually moved fighters and individual percentages remain session-only.
+manually moved fighters and individual percentages remain session-only
+(Change Characters/Stage keeps the percentages).
 
-Techchase Distances (T13), under CPU Invincibility Overlay, is the global
+## Techchase Distances
+
+Techchase Distances (T13), third in the menu under Tech Chances so people see
+it (it was under CPU Invincibility Overlay at first), is the global
 setting of the same name (`TM_SETTING_TECHCHASE_DISTANCES`), not one of the
 event's own: Off or one of the 15 colors, saved in the second global word, and
 changing it here changes it on the Global Overlays & Gameplay page too. What it
 draws is in [TECHCHASE-DISTANCES.md](TECHCHASE-DISTANCES.md).
+
+## Positioning
 
 Starting Location offers Center Stage, Left Plat, Right Plat and Top Plat.
 The legal-stage platform resolver supports Yoshi's Story, Fountain of Dreams,
@@ -155,8 +193,8 @@ bus clock), not frames, so Game Speed's slow motion still counts every second
 (`src/practice_clock.h`, shared with Ledgegrab Speedrun). It stops, and hides,
 while the pause menu is open. The match timer couldn't do this: every reset
 loads a savestate, which rewinds the match clock unless Don't Reset Timers is
-on. Resets, setting changes and moving the fighters leave the clock running;
-leaving the event starts it over next time.
+on. Resets, setting changes, moving the fighters and Change Characters/Stage
+leave the clock running; leaving the event starts it over next time.
 
 CPU Invincibility Overlay selects Off, Red, Blue, Yellow, Green, Cyan, Magenta
 or Lavender (default). It uses the shared natural-protection detector, including

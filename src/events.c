@@ -1284,7 +1284,10 @@ static PreloadChar restart_fighters[2] = {{-1, 0}, {-1, 0}};
  * the rest of that event, including later restarts. */
 static int restart_exact_cpu;
 static struct { u32 tag, size; u8 data[TM_EVENT_CARRY_SIZE]; } event_carry;
+/* A second request before the match ends (match_swap.h asks for new fighters
+ * and a new stage at once) only adds its choice to the restart under way. */
 static void Events_Restart(void) {
+    if (restart_pending) return;
     restart_pending = 1;
     Memcard_SaveIfChanged();
     stc_match->end_kind = MATCHENDKIND_RETRY;

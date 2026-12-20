@@ -18,6 +18,10 @@ FOLLOWUP_INDEX = 7  # TM_TECHCHASE_FOLLOWUP, Spotdodge Punish's old index
 NONE, SPOTDODGE, ROLL_AWAY, ROLL_IN, SHINE, RANDOM = range(6)
 FOX, MARTH, FALCO = 1, 18, 22  # internal fighter kinds
 BUTTON_B, BUTTON_X, TRIGGER_R, PAD_LR = 0x200, 0x400, 0x20, 0x80000000
+# Change Characters/Stage: external CKIND_* and GRKINDEXT_* IDs, the stages in menu order.
+CKIND_FOX, CKIND_MARTH, CKIND_FALCO = 2, 9, 20
+STAGE_IZUMI, STAGE_PSTAD, STAGE_STORY, STAGE_SHRINE, STAGE_OLDPU, STAGE_BATTLE, STAGE_FD = 2, 3, 8, 14, 28, 31, 32
+LEGAL_STAGES = (STAGE_FD, STAGE_BATTLE, STAGE_OLDPU, STAGE_STORY, STAGE_IZUMI, STAGE_PSTAD)
 SHINE_START, SHINE_LOOP = 360, 361  # Fox's and Falco's grounded reflector
 # TestTCASID's order.
 (WAIT, TECH, GUARDON, GUARDREFLECT, ESCAPEF, ESCAPEB, KNEEBEND, JUMPF, ESCAPEAIR,
@@ -797,7 +801,7 @@ class TechchaseTests(unittest.TestCase):
         m = self.m
         text = lambda address: bytes(m.cpu.mem_read(address, 32)).split(b"\0", 1)[0].decode()
         row = lambda what, i=0: m.call("TestTCDistancesRow", what, i)
-        self.assertEqual(row(0), row(1) + 1)  # Under CPU Invincibility Overlay.
+        self.assertEqual(row(0), 2)  # Third, under Tech Chances, so people see it.
         self.assertEqual((text(row(3)), row(5)), ("Techchase Distances", 1))
         palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
                    "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
@@ -809,6 +813,114 @@ class TechchaseTests(unittest.TestCase):
         self.assertEqual([m.call("TestTCPreference", i) for i in range(12)], before)  # Not the event's own.
         source = (ROOT / "src/techchase.c").read_text(encoding="utf-8")
         self.assertIn("Options_Main[OPT_DISTANCES].val = TM_GetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0);", source)
+
+    def swap_text(self, row, what):
+        address = self.m.call("TestTCSwapText", row, what)
+        return bytes(self.m.cpu.mem_read(address, 96)).split(b"\0", 1)[0].decode()
+
+    def swap(self, key): return self.m.call("TestTCSwapInfo", key)
+
+    def test_change_characters_stage_tops_the_menu(self):
+        m = self.m
+        text = lambda address: bytes(m.cpu.mem_read(address, 32)).split(b"\0", 1)[0].decode()
+        self.assertEqual(self.swap(0), 1)
+        self.assertEqual(text(self.swap(1)), "Change Characters/Stage")
+        self.assertEqual((self.swap(14), self.swap(16), self.swap(15)), (1, 1, 2))  # Tech Chances, Distances
+        self.assertEqual((text(self.swap(3)), self.swap(2), self.swap(17)), ("Change Characters/Stage", 3, 1))
+        m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0)
+        self.assertEqual([self.swap_text(row, 0) for row in range(3)], ["Player Character", "CPU Character", "Stage"])
+        self.assertEqual([self.swap_text(row, 1) for row in range(3)], ["Fox", "Marth", "Final Destination"])
+
+    def test_change_characters_stage_starts_on_whats_playing(self):
+        m = self.m
+        names = ["Final Destination", "Battlefield", "Dream Land", "Yoshi's Story", "Fountain of Dreams",
+                 "Pokemon Stadium"]
+        for index, stage in enumerate(LEGAL_STAGES):
+            self.assertEqual(m.call("TestTCSwapInit", stage, CKIND_FOX, 0, CKIND_MARTH, 0), index | 6 << 8)
+            self.assertEqual([self.swap_text(2, line) for line in (1, 2, 3)],
+                             [names[index], "Selected: %s." % names[index], "Playing now: %s." % names[index]])
+            self.assertEqual(self.swap(4), 0)
+        # Nothing picked yet: A only buzzes.
+        for row in range(3):
+            self.assertEqual(m.call("TestTCSwapPress", row, BUTTON_A), 1)
+        self.assertEqual((self.swap(5), self.swap(6), self.swap(12)), (0, 0, 444))
+        self.assertEqual(self.swap_text(2, 6), "Left/Right: Stage")
+        self.assertEqual(self.swap_text(0, 6), "Left/Right: Character   X/Y: Color")
+        self.assertEqual(self.swap(13), 1)  # The invincibility overlay is left alone.
+
+    def test_change_characters_stage_restarts_once_with_every_pick(self):
+        m = self.m
+        m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0)
+        self.assertEqual(m.call("TestTCSwapChange", 2, 1), 1)  # Battlefield
+        self.assertEqual([self.swap_text(2, line) for line in (2, 3)],
+                         ["Selected: Battlefield.", "Playing now: Final Destination."])
+        # The other rows' hints say A restarts now too.
+        for row, hint in ((0, "Left/Right: Character   X/Y: Color   A: Restart"),
+                          (2, "Left/Right: Stage   A: Restart")):
+            self.assertEqual(self.swap_text(row, 6), hint)
+        self.assertEqual(m.call("TestTCSwapPress", 1, BUTTON_A), 1)
+        self.assertEqual([self.swap(k) for k in (5, 6, 7, 12, 13)], [0, 1, STAGE_BATTLE, 1, 0])
+        # A character and a stage: one request for each, which events.c joins into one restart.
+        m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0)
+        m.call("TestTCSwapChange", 0, 3)  # Falco
+        m.call("TestTCSwapChange", 2, 4)  # Fountain of Dreams
+        self.assertEqual(m.call("TestTCSwapPress", 2, BUTTON_A), 1)
+        self.assertEqual([self.swap(k) for k in range(5, 12)], [1, 1, STAGE_IZUMI, CKIND_FALCO, 0, -1, 0])
+        # A character alone keeps the stage, and X picks its costume first.
+        m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0)
+        m.call("TestTCSwapChange", 1, 0)  # Fox, the player's own default, so the CPU's moves on
+        self.assertEqual((m.call("TestTCSwapPick", 1, 0), m.call("TestTCSwapPick", 1, 1)), (CKIND_FOX, 1))
+        self.assertEqual(m.call("TestTCSwapPress", 1, BUTTON_X), 1)
+        self.assertEqual(m.call("TestTCSwapPick", 1, 1), 2)
+        self.assertEqual(m.call("TestTCSwapPress", 2, BUTTON_X), 0)  # The stage row has no costumes.
+        self.assertEqual(m.call("TestTCSwapPress", 0, BUTTON_A), 1)
+        self.assertEqual([self.swap(k) for k in range(5, 12)], [1, 0, STAGE_IZUMI, -1, 0, CKIND_FOX, 2])
+        # Back on the stage that's playing, nothing changes.
+        m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0)
+        m.call("TestTCSwapChange", 2, 3)
+        m.call("TestTCSwapChange", 2, 0)
+        m.call("TestTCSwapPress", 2, BUTTON_A)
+        self.assertEqual((self.swap(5), self.swap(6), self.swap(12)), (0, 0, 4))
+
+    def test_change_characters_stage_off_the_legal_list(self):
+        m = self.m
+        # Hyrule Temple: Current Stage is a seventh choice that keeps it.
+        self.assertEqual(m.call("TestTCSwapInit", STAGE_SHRINE, CKIND_FOX, 0, CKIND_MARTH, 0), 6 | 7 << 8)
+        self.assertEqual([self.swap_text(2, line) for line in (1, 2, 3)],
+                         ["Current Stage", "Selected: Current Stage.", "Playing now: a stage off this list."])
+        m.call("TestTCSwapPress", 2, BUTTON_A)
+        self.assertEqual((self.swap(6), self.swap(12)), (0, 4))
+        m.call("TestTCSwapChange", 2, 0)
+        m.call("TestTCSwapPress", 2, BUTTON_A)
+        self.assertEqual((self.swap(6), self.swap(7)), (1, STAGE_FD))
+        # A legal stage drops it again.
+        self.assertEqual(m.call("TestTCSwapInit", STAGE_FD, CKIND_FOX, 0, CKIND_MARTH, 0) >> 8, 6)
+        # A fighter the selectors don't list greys out its row, and the cursor starts past it.
+        m.call("TestTCSwapInit", STAGE_FD, 26, 0, CKIND_MARTH, 0)
+        self.assertEqual((m.call("TestTCSwapDisabled", 0), self.swap(4)), (1, 1))
+
+    def test_change_characters_stage_carries_unsaved_settings(self):
+        m = self.m
+        m.call("TestTCSetPreset", 1)  # Even, saved
+        m.call("TestTCSetChance", 0, 70)
+        m.call("TestTCSetChance", 6, 40)  # a getup
+        chances = [m.call("TestTCChance", i) for i in range(9)]
+        self.assertNotEqual(chances[:4], [25, 25, 25, 25])
+        self.assertEqual(m.call("TestTCCarryStore", 3, 125, 4321), 1)
+        self.assertEqual(self.swap(13), 0)  # The overlay pointer is into the old .dat.
+        self.assertEqual(m.call("TestTCCarryTake"), 1)
+        self.assertEqual([m.call("TestTCChance", i) for i in range(9)], chances)
+        self.assertEqual([m.call("TestTCCarryInfo", k) for k in range(3)], [3, 125, 4321])
+        self.assertEqual(m.call("TestTCPreset"), 1)
+        # Taken once: an ordinary start loads the saved preset's chances.
+        self.assertEqual(m.call("TestTCCarryTake"), 0)
+        self.assertEqual([m.call("TestTCChance", i) for i in range(4)], [25, 25, 25, 25])
+        self.assertEqual(m.call("TestTCCarryInfo", 0), 0)
+        # Getup Attack Only's getups ride along with it.
+        m.call("TestTCSetPreset", 6)
+        m.call("TestTCCarryStore", 0, 0, 0)
+        m.call("TestTCCarryTake")
+        self.assertEqual((self.getups(), m.call("TestTCCarryInfo", 3)), ((0, 0, 0, 100), 1))
 
     def test_cpu_palette_and_off_preserve_native_colors(self):
         self.assertEqual(self.m.call("TestTCMenuCPUColorCount"), 8)

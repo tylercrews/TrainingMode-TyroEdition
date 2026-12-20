@@ -321,7 +321,9 @@ typedef struct EventVars
     const void *(*carry_take)(u32 tag, u32 size);
     /* Restart with other fighters (external CKIND_* and costume; a kind of -1
      * keeps that one), skipping the CSS/SSS. Only for fighters the event takes
-     * from the CSS; returns 0 when refused. Carry works as for a stage change. */
+     * from the CSS; returns 0 when refused. Carry works as for a stage change.
+     * Calling this and restart_on_stage in the same frame restarts once, with
+     * both changes. */
     int (*restart_on_fighters)(int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume);
     /* What Actionable Yellow>Green reads (ActionCues_Remaining): updates until
      * the fighter can act, 0 if it can now, 1 or 2 in the yellow window, 3 if
