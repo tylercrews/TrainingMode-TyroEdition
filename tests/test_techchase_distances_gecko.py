@@ -45,6 +45,10 @@ FT_FLAGS, DEAD, INVISIBLE, FT_FRAME, FT_SIZE = 0x221C, 0x40, 0x8000, 0x23F8, 0x2
 COLLDATA_PTR, COLLLINE_PTR, COLLVERT_PTR = R13 - 0x51EC, R13 - 0x51E4, R13 - 0x51E8
 COLLDATA, DESCS, LINES, VERTS = 0x80B20000, 0x80B21000, 0x80B22000, 0x80B23000
 GX_LINES, ORANGE = 0xA8, 8  # TM_COLOR_ORANGE, for Training Mode's run.
+# The code's line: Orange (255, 150, 40) at alpha 200, premultiplied, a little more opaque than
+# Training Mode's 170.
+LINE_ALPHA = 200
+LINE = (255 * LINE_ALPHA // 255, 150 * LINE_ALPHA // 255, 40 * LINE_ALPHA // 255, LINE_ALPHA)
 # Each frame's tracking (TCDFrame: its frame, set, and 12 TCDAnchors of 36 bytes) 16 times, and
 # the last frame tracked.
 BANK_SIZE = 8 + 16 * (8 + 12 * 36)
@@ -287,8 +291,8 @@ def started(allocation=0x81700000):
 
 
 class Training:
-    """Training Mode's Techchase Distances, set to Orange, as tests/test_techchase_distances.py
-    runs it, and its constants (TestInfo)."""
+    """Training Mode's Techchase Distances, set to Orange with Hitbox Trails See-Thru on, as
+    tests/test_techchase_distances.py runs it, and its constants (TestInfo)."""
     machine = None
 
     @classmethod
@@ -304,6 +308,7 @@ class Training:
         m = cls.probe()
         m.fn("TestInit")
         m.fn("TestSet", 0, ORANGE)
+        m.fn("TestSet", 1, 1)  # See-Thru.
         m.lines(FLAT)
         return m
 
@@ -395,9 +400,11 @@ class HookTests(unittest.TestCase):
         def define(text, name):
             return int(re.search(rf'#define {name} (0x[0-9A-Fa-f]+|\d+)u?\b', text)[1], 0)
         self.assertEqual(define(source, 'LINE_WIDTH'), define(game, 'TCD_LINE_WIDTH'))
-        self.assertEqual(define(source, 'LINE_ALPHA'), define(game, 'TCD_LINE_ALPHA'))
-        self.assertEqual(define(source, 'BRIGHT_ALPHA'), define(trails, 'TM_TRAIL_CURRENT_ALPHA'))
-        self.assertEqual(define(source, 'FAINT_ALPHA'), define(trails, 'TM_TRAIL_HISTORY_ALPHA'))
+        self.assertEqual(define(source, 'LINE_ALPHA'), LINE_ALPHA)
+        self.assertGreater(LINE_ALPHA, define(game, 'TCD_LINE_ALPHA'))  # A little more opaque.
+        # The getup attack as Training Mode draws it with See-Thru on.
+        self.assertEqual(define(source, 'BRIGHT_ALPHA'), define(trails, 'TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA'))
+        self.assertEqual(define(source, 'FAINT_ALPHA'), define(trails, 'TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA'))
         names = re.findall(r'"([^"]+)"', re.search(r'#define TM_OSD_COLOR_NAMES(.*?)\n(?!\s)',
                                                    (ROOT / 'src/osd_style.h').read_text(), re.S)[1])
         self.assertEqual(names.index('Orange'), ORANGE)
@@ -408,8 +415,9 @@ class HookTests(unittest.TestCase):
 
 
 class SameAsTrainingModeTests(unittest.TestCase):
-    """Each frame's fighters, through Training Mode's overlay (drawing each frame) and the code
-    (tracking each frame, then drawing): the same draw."""
+    """Each frame's fighters, through Training Mode's overlay (drawing each frame, with See-Thru
+    on) and the code (tracking each frame, then drawing): the same draw, but the code's line is
+    LINE, a little more opaque."""
 
     def assertSameDraw(self, gecko, training, label=''):
         (batches, spheres), (want_batches, want_spheres) = gecko, training
@@ -420,7 +428,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
             for (x, y, z, color), (wx, wy, wz, wcolor) in zip(vertices, wvertices):
                 self.assertAlmostEqual(x, wx, delta=1e-3, msg=label)
                 self.assertAlmostEqual(y, wy, delta=1e-3, msg=label)
-                self.assertEqual((z, color), (wz, wcolor), label)
+                self.assertEqual((z, color), (wz, LINE), label)
+                self.assertEqual(wcolor[3], 170, label)  # Training Mode's own.
         self.assertEqual(len(spheres), len(want_spheres), label)
         for (r, a, b, diffuse, ambient), (wr, wa, wb, wdiffuse, wambient) in zip(spheres, want_spheres):
             self.assertAlmostEqual(r, wr, delta=1e-4, msg=label)
@@ -454,8 +463,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
                                              facing=facing)] for f in range(6)])
                     (batch,), spheres = draws[-1]
                     self.assertEqual(spheres, [])
-                    # Drawn where it landed, in orange at 170, premultiplied.
-                    self.assertEqual({v[3] for v in batch[4]}, {(170, 100, 26, 170)})
+                    # Drawn where it landed, in orange at 200, premultiplied.
+                    self.assertEqual({v[3] for v in batch[4]}, {(200, 117, 31, 200)})
                     self.assertIn(10, {round(v[0], 3) for v in batch[4]})
 
     def test_every_characters_missed_tech_face_up_and_down(self):
@@ -468,7 +477,7 @@ class SameAsTrainingModeTests(unittest.TestCase):
                         [[dict(kind=kind, x=-20, y=0, state=down(ATTACK, face), frame=f, facing=facing)] for f in range(2)])
                     (batch,), spheres = draws[-1]
                     self.assertTrue(spheres)  # Its getup attack.
-                    self.assertTrue({s[3] & 255 for s in spheres} <= {216, 84})
+                    self.assertTrue({s[3] & 255 for s in spheres} <= {96, 32})
 
     def test_getup_rolls_lying_hit_and_jab_reset(self):
         frames = [[dict(kind=MARTH, x=5, y=0, state=down(BOUND, 1), frame=0, facing=-1)],

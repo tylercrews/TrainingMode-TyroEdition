@@ -43,13 +43,16 @@
 #define Begin ((void (*)(int, int, int))0x8033D0DC)
 
 #define PORTS 6
-/* Training Mode's (techchase_distances_game.c): 3 pixels wide, in sixths, at
- * alpha 170, and the getup attack at the hitbox trails' alphas, the current
- * frame's for the first hit and the history's for the later ones. */
+/* Training Mode's width (techchase_distances_game.c): 3 pixels, in sixths.
+ * The line is a little more opaque than its 170, and the getup attack is at
+ * the See-Thru hitbox trails' alphas, the current frame's for the first hit
+ * and the history's for the later ones, as Training Mode draws it with
+ * Hitbox Trails See-Thru on: at the plain trails' (216 and 84) it all felt
+ * a lot different from Training Mode's. */
 #define LINE_WIDTH 18
-#define LINE_ALPHA 170
-#define BRIGHT_ALPHA 216 /* TM_TRAIL_CURRENT_ALPHA */
-#define FAINT_ALPHA 84   /* TM_TRAIL_HISTORY_ALPHA */
+#define LINE_ALPHA 200
+#define BRIGHT_ALPHA 96 /* TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA */
+#define FAINT_ALPHA 32  /* TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA */
 /* Training Mode's palette Orange (OSD_PaletteColor's TM_COLOR_ORANGE), and
  * the line in it at LINE_ALPHA, premultiplied. */
 #define COLOR 0xFF9628FFu
