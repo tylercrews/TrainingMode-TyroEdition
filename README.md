@@ -78,8 +78,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
 - techchase event needs character+stage selector in the settings, and we need to move the new overlay setting up closer to the top so people can see it
-- "armada shine countdown" overlay.
-goes like 2.(decimal points run down), 1.#, 0.# and then a green exclamation point over the fox while they're vulnerable 
 - try to fit black in as a color for the color selectors
 - slalom infinite mode? slalom crouch on the target spot mode?
 - slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
@@ -162,6 +160,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Threat Lines (You)** is only you now: the human player on the lowest port (online, the local player), so another human's lines are (Opps)', not yours.
         - The [Gecko codes](slippi-gecko-codes/threat-range-lines/README.md) follow the same rules, with a new Teammates code, and a code for each line on its own for each of You, Teammates, Opponents and All: 24 codes, of which only one can be enabled at a time.
     - **Global Overlays & Gameplay**: Techchase Distances and Threat Lines (Teammates) made the left column too long, so Infinite Shields and Full Charge B Moves moved to the right column, under the stage overlays, with Don't Reset Timers.
+    - New **[Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md)** Slippi Gecko code (the "armada shine countdown"), for learning when you can hit a Fox out of his up-B: the charge's fire only hits in the middle, with frames at the start and the end where he's on fire but has no hitbox. Any Fox in any match is green while you can hit him (frames 1-20 and 34-43) and magenta while his fire would hit you back (21-33), and a fuse over his head burns through the three windows, each as long as it lasts, so you can see the next one coming. It's a fuse instead of a countdown because a number that changes every frame is too fast to read, and it's green and magenta, with the fire's part of the fuse twice as thick, so colorblind players can tell the windows apart. An invincible Fox isn't green, since he can't be hit. Not tested in Dolphin yet.
 - **Event changes**
     - **Techchase Training**
         - **Techchase Distances** row under CPU Invincibility Overlay, the same saved setting as the global one.
