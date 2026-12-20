@@ -506,6 +506,10 @@ void PlayerOverlays_SceneChange(void);
  * behind the fighters. */
 void TechchaseDistances_MatchStart(void);
 void TechchaseDistances_SceneChange(void);
+/* Global Knockback Trajectory, TM_FLAG_KB_TRAJECTORY (kb_trajectory_game.c):
+ * a GX callback made at each match start, behind the fighters. */
+void KnockbackTrajectory_MatchStart(void);
+void KnockbackTrajectory_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);

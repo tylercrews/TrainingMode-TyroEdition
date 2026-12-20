@@ -105,6 +105,10 @@
 #define TM_GLOBAL_THREAT_DROP_ROW 58
 #define TM_GLOBAL_THREAT_LINE_NAMES "Threat Dash", "Threat Short Hop", "Threat Full Hop", "Threat Wavedash", \
     "Threat Drop-Through"
+/* Editor-only logical row 59 (T13): Knockback Trajectory, under Techchase
+ * Distances. */
+#define TM_GLOBAL_KB_TRAJECTORY_ROW 59
+#define TM_GLOBAL_KB_TRAJECTORY_NAME "Knockback Trajectory"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -210,6 +214,11 @@ enum TMSettingsFlag {
      * Practice, poles with no time limit. An event's On/Off, Off as 0, here
      * because Slalom has no other saved setting and the record no bit left. */
     TM_FLAG_SLALOM_FREE_PRACTICE,
+    /* Second global word byte 2 bit 6 (T13, no version bump): Knockback
+     * Trajectory, every launched fighter's knockback as a line, magenta while
+     * it can't act, then red, with an X where a tumble lands
+     * (src/kb_trajectory_game.c). Off as 0. */
+    TM_FLAG_KB_TRAJECTORY,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -219,7 +228,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
     (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
-    (index) == TM_FLAG_SLALOM_FREE_PRACTICE)
+    (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

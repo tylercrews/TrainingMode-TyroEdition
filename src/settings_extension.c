@@ -637,24 +637,30 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * doesn't own the word read as Off. Byte 2 (T13, no version bump) is the
  * Threat Range Lines': bits 0..4 each line's On/Off (TM_THREAT_LINE_FLAG,
  * the dash first), each stored as Off, so the zeros read On, and bit 5 Threat
- * Lines (Teammates), Off as 0 (THREAT_TEAM_BIT). Byte 3's bit 0 (T13, no
- * version bump) is Slalom's Free Practice, Off as 0 (SLALOM_FREE_PRACTICE_BIT),
- * the first of Slalom's byte. The other 11 bits are free. */
+ * Lines (Teammates), Off as 0 (THREAT_TEAM_BIT); its bit 6 (T13, no version
+ * bump) is Knockback Trajectory, Off as 0 (KB_TRAJECTORY_BIT). Byte 3's bit 0
+ * (T13, no version bump) is Slalom's Free Practice, Off as 0
+ * (SLALOM_FREE_PRACTICE_BIT), the first of Slalom's byte. The other 10 bits
+ * are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
+#define KB_TRAJECTORY_BIT 0x40u
 #define SLALOM_BYTE 3
 #define SLALOM_FREE_PRACTICE_BIT 0x01u
-/* Five lines in bits 0..4, under Teammates' bit, past byte 0 and 1's rows. */
+/* Five lines in bits 0..4, under Teammates' bit and Knockback Trajectory's,
+ * past byte 0 and 1's rows. */
 typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4 && THREAT_BYTE==2 &&
-    THREAT_BYTE<TM_GLOBALS2_SIZE && !(THREAT_TEAM_BIT&0x1Fu) && SLALOM_BYTE!=THREAT_BYTE &&
-    SLALOM_BYTE<TM_GLOBALS2_SIZE) ? 1 : -1];
+    THREAT_BYTE<TM_GLOBALS2_SIZE && !(THREAT_TEAM_BIT&0x1Fu) && !(KB_TRAJECTORY_BIT&(0x1Fu|THREAT_TEAM_BIT)) &&
+    SLALOM_BYTE!=THREAT_BYTE && SLALOM_BYTE<TM_GLOBALS2_SIZE) ? 1 : -1];
 /* A flag kept in the second word, its bit in its byte (global2_byte), or 0
- * for any other setting: a Threat Range Lines flag in byte 2, where a line's
- * bit is set when it's Off, and Slalom's Free Practice in byte 3. */
+ * for any other setting: a Threat Range Lines flag and Knockback Trajectory
+ * in byte 2, where a line's bit is set when it's Off, and Slalom's Free
+ * Practice in byte 3. */
 static unsigned global2_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
     if(index==TM_FLAG_THREAT_LINES_TEAM) return THREAT_TEAM_BIT;
+    if(index==TM_FLAG_KB_TRAJECTORY) return KB_TRAJECTORY_BIT;
     if(index==TM_FLAG_SLALOM_FREE_PRACTICE) return SLALOM_FREE_PRACTICE_BIT;
     return TM_THREAT_LINE_FLAG(index)?1u<<(index-TM_FLAG_THREAT_DASH):0;
 }

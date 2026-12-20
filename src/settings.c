@@ -16,14 +16,16 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
  * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * Threat Range Lines' three rows, yours, your teammates' and your opponents'
- * (T13: Teammates came between them), Techchase Distances (T13) under them,
- * then Hop Peak Lines (You) and Up-B Overlay (You)), which fill it. The right
- * column has the stage overlays (Blast Zones, Randall, Randall Timer Minimap
- * under Randall Overlay), then after a blank row the gameplay section
- * (Infinite Shields, Full Charge B Moves, Don't Reset Timers and the
- * development builds' Disable Dev Debug Menu, a gap in release builds).
- * Techchase Distances outgrew the left column (T13), so the gameplay rows
- * moved right, under the stage overlays.
+ * (T13: Teammates came between them), then Techchase Distances and Knockback
+ * Trajectory (T13), everyone's landings). The right column has your own
+ * overlays (Hop Peak Lines (You) and Up-B Overlay (You)), then after a blank
+ * row the stage overlays (Blast Zones, Randall, Randall Timer Minimap under
+ * Randall Overlay), then after another the gameplay section (Infinite
+ * Shields, Full Charge B Moves, Don't Reset Timers and the development builds'
+ * Disable Dev Debug Menu, a gap in release builds). Techchase Distances
+ * outgrew the left column (T13), so the gameplay rows moved right, under the
+ * stage overlays, and Knockback Trajectory (T13) moved your own overlays to
+ * the right column's top.
  * Page 2, Line Colors & Threat Lines (T13): the line colors (TMLine: Double
  * Jump, Full Hop, Short Hop, Dash, Wavedash and Drop-Through Lines) down the
  * left column, the Global Overlays page's legend until then, and beside each
@@ -38,9 +40,10 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
     { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
       TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_THREAT_LINES_TEAM_ROW,TM_GLOBAL_THREAT_LINES_ROW,
-      TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,
+      TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,255,
+      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
-      TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255,255,255,255,255, },
+      TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255,255, },
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
@@ -91,6 +94,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_THREAT_FULL_HOP_ROW: return TM_FLAG_THREAT_FULL_HOP;
     case TM_GLOBAL_THREAT_WAVEDASH_ROW: return TM_FLAG_THREAT_WAVEDASH;
     case TM_GLOBAL_THREAT_DROP_ROW: return TM_FLAG_THREAT_DROP;
+    case TM_GLOBAL_KB_TRAJECTORY_ROW: return TM_FLAG_KB_TRAJECTORY;
     default: return -1;
     }
 }

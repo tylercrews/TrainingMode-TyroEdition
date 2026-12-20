@@ -14,7 +14,9 @@ typedef char editor_threat_line_rows[(TM_GLOBAL_THREAT_DASH_ROW == TM_GLOBAL_THR
     TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW == TM_FLAG_THREAT_DROP - TM_FLAG_THREAT_DASH) ? 1 : -1];
 static const char *threat_line_names[] = { TM_GLOBAL_THREAT_LINE_NAMES };
 typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1] = {
+/* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
+typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_KB_TRAJECTORY_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -47,6 +49,7 @@ static const char *row_names[TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1] = {
     [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
     [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
     [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
+    [TM_GLOBAL_KB_TRAJECTORY_ROW] = TM_GLOBAL_KB_TRAJECTORY_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
