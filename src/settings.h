@@ -321,8 +321,9 @@ enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EV
 #define TM_EVENT_COLOR_COUNT TM_COLOR_COUNT
 #define TM_EVENT_COLOR_DEFAULT 0
 /* Favorites (T13): holding Z on the Event Select Screen, up favorites the
- * highlighted event, or unfavorites it, and the screen puts * before its name
- * on every page it's on. One bit per color slot, from bit
+ * highlighted event, or unfavorites it, and the screen shows the red dot the
+ * game marks a cleared event with on its row, on every page it's on (Favorite
+ * Events Show the Cleared Dot.asm). One bit per color slot, from bit
  * TM_EVENT_FAVORITE_FIRST_BIT of the name colors' 32 bytes, just above the
  * last slot's color, with 1 a favorite; then TM_EVENT_FAVORITES_SHOWN's bit,
  * the last of the 256. Every record that owns the colors zeroed them all, and

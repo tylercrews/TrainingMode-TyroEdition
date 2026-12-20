@@ -393,9 +393,9 @@ class NameHookTests(unittest.TestCase):
     def stub(self, uc, address, size, name):
         if name == 'create':
             uc.reg_write(gpr(3), self.TEXT)
-        elif name == 'subtext':  # Its format and the name it's given: the name is the format, or a favorite's "* %s".
-            fmt, arg = self.a.text(uc.reg_read(gpr(4))), self.a.text(uc.reg_read(gpr(5)))
-            self.written.append(fmt.replace('%s', arg) if '%s' in fmt else fmt)
+        elif name == 'subtext':  # What it writes: the name is its format.
+            fmt = self.a.text(uc.reg_read(gpr(4)))
+            self.written.append(fmt.replace('%s', self.a.text(uc.reg_read(gpr(5)))) if '%s' in fmt else fmt)
             uc.reg_write(gpr(3), 0)
         elif name == 'color':
             rgb = bytes(uc.mem_read(uc.reg_read(gpr(5)), 3))
@@ -436,23 +436,58 @@ class NameHookTests(unittest.TestCase):
         a.set(EVENT_COLOR, lcancel, 1)  # White is a color of its own.
         self.assertEqual(self.draw(lcancel), 0xFFFFFF)
 
-    def test_a_favorite_s_name_starts_with_a_star(self):
+    def test_a_favorite_s_name_is_drawn_as_it_always_was(self):
+        # Its mark is the row's red dot (ClearedDotTests), not its name: the
+        # name is the format, as before T13.
         a = self.a
         names = [a.name(d) for d in a.events(0)]
-        self.draw(1)
-        self.assertEqual([w.strip() for w in self.written], [names[1]])
         a.set(EVENT_FAVORITE, 1, 1)
-        self.assertEqual(self.draw(1), CYAN >> 8)  # Still Slalom's color,
-        self.assertEqual([w.strip() for w in self.written], ['* ' + names[1]])  # with its star,
-        self.draw(2)
-        self.assertEqual([w.strip() for w in self.written], [names[2]])  # and only Slalom's.
-        a.set(PAGE, 0, ALL_EVENTS)  # On All Events too: it's the event's.
-        self.draw([a.name(d) for d in a.events(ALL_EVENTS)].index('Slalom'))
-        self.assertEqual([w.strip() for w in self.written], ['* Slalom'])
-        a.set(PAGE, 0, 0)
-        a.set(EVENT_FAVORITE, 1, 0)
-        self.draw(1)
-        self.assertEqual([w.strip() for w in self.written], [names[1]])
+        self.assertEqual(self.draw(1), CYAN >> 8)  # Slalom's color,
+        self.assertEqual([w.strip() for w in self.written], [names[1]])  # and its name alone.
+
+
+class ClearedDotTests(unittest.TestCase):
+    """Favorite Events Show the Cleared Dot.asm, at 8024d288: each row's red
+    dot, which the game shows for a cleared event, shows for a favorite (T13).
+    The row's routine (8024d15c) creates the dot's model when r3 isn't 0."""
+
+    def setUp(self):
+        self.a = AllEventsMachine()
+        self.a.m.install_hook(0x8024D288, 0x80620000)
+
+    def dot(self, event):
+        """r3 after the check for the page shown's event, and that only r3 changed."""
+        cpu = self.a.m.cpu
+        keep = [n for n in range(4, 32) if n != 13]
+        for n in keep:
+            cpu.reg_write(gpr(n), 100 + n)
+        cpu.reg_write(gpr(27), event)
+        cpu.reg_write(gpr(3), event)  # mr r3, r27, as the native code does first.
+        cpu.emu_start(0x8024D288, 0x8024D28C, count=1000000)
+        self.assertEqual(cpu.reg_read(reg.UC_PPC_REG_PC), 0x8024D28C)
+        self.assertEqual([cpu.reg_read(gpr(n)) for n in keep if n != 27], [100 + n for n in keep if n != 27])
+        self.assertEqual(cpu.reg_read(gpr(27)), event)
+        return cpu.reg_read(gpr(3))
+
+    def test_only_favorites_show_it_on_every_page_they_re_on(self):
+        a = self.a
+        self.assertEqual([self.dot(i) for i in range(8)], [0] * 8)  # Played or not, as before.
+        a.set(EVENT_FAVORITE, 1, 1)  # Slalom
+        self.assertEqual([self.dot(i) for i in range(8)], [0, 1, 0, 0, 0, 0, 0, 0])
+        a.set(PAGE, 0, ALL_EVENTS)
+        slalom = [a.name(d) for d in a.events(ALL_EVENTS)].index('Slalom')
+        self.assertEqual([i for i in range(len(a.events(ALL_EVENTS))) if self.dot(i)], [slalom])
+        a.set(PAGE, 0, FAVORITES)
+        self.assertEqual(self.dot(0), 1)
+        a.set(EVENT_FAVORITE, 0, 0)  # Unfavorited there: still listed, but no dot.
+        self.assertEqual((a.events(FAVORITES) != [], self.dot(0)), (True, 0))
+        self.assertEqual(self.dot(30), 0)  # Past the page's last event: none.
+
+    def test_the_row_creates_the_dot_when_the_check_says_so(self):
+        # The native row routine branches past the dot's model when r3 is 0.
+        a = self.a
+        self.assertEqual(a.word(0x8024D28C), 0x2C030000)  # cmpwi r3, 0
+        self.assertEqual(a.word(0x8024D290), 0x4182013C)  # beq 8024d3cc, past the dot
 
 
 class RecolorTests(unittest.TestCase):
@@ -872,8 +907,8 @@ class ColorTipTests(unittest.TestCase):
     record each subtext."""
     TEXT = 0x80608000
     PLUS, EQUALS = 0x20FB, 0x20FE  # The font's own + and =.
-    # And its *, which the symbols table adds for a favorite's name (T13): without
-    # it, the converter read * and the byte after it as one code and drew neither.
+    # And its *, which the symbols table adds (T13): without it, the converter
+    # read * and the byte after it as one code and drew neither.
     STAR = 0x2106
 
     def setUp(self):
@@ -930,7 +965,7 @@ class ColorTipTests(unittest.TestCase):
         m = self.a.m
         m.install_hook(0x803A684C, 0x80630000)  # The symbols the converter adds, + and = among them.
         source, output = 0x80603000, 0x80603200
-        for text in ('Z', '=', 'Edit', 'Event', '+', '*'):  # And a favorite's *
+        for text in ('Z', '=', 'Edit', 'Event', '+', '*'):
             m.cpu.mem_write(source, text.encode() + b'\0')
             size = m.call(0x803A67EC, output, source, count=200000)
             encoded, glyphs, i = bytes(m.cpu.mem_read(output, size)), [], 0

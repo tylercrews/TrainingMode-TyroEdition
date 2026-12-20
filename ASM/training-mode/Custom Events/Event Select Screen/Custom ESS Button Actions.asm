@@ -557,8 +557,9 @@ FavoriteEvent:
     SettingsReadIndexed SettingsField_EventFavorite, 24, 3
     xori r3, r3, 1
     SettingsToggle 24, 3, SettingsField_EventFavorite
-    # Redraw the row, which takes or loses the * before its name, and the
-    # description box, which says what up does now.
+    # Redraw the row, which shows or hides its red dot (Favorite Events Show
+    # the Cleared Dot.asm), and the description box, which says what up does
+    # now.
     mr r3, r26
     mr r4, r24
     branchl r12, 0x8024d15c

@@ -46,27 +46,12 @@ CustomEvent:
     SettingsRead SettingsField_Page, 3
     mr r4, r27
     rtocbl r12, TM_GetEventName
-    mr r25, r3                  # its name
 
-    # A favorite (T13, Z + up) has * before its name, on every page it's on:
-    # the font has no star. The name is the format otherwise, as it always was.
-    SettingsReadIndexed SettingsField_EventFavorite, 27, 3
-    mr r4, r25
-    mr r5, r25
-    cmpwi r3, 0
-    beq AddName
-    bl FavoriteName
-    .string "* %s"
-    .align 2
-FavoriteName:
-    mflr r4
-
-AddName:
     # Add subtext
+    mr r4, r3
     mr r3, text
     lfs f1, -0x3870(rtoc)
     lfs f2, -0x3870(rtoc)
-    crclr 6                     # No float in its varargs.
     branchl r12, Text_InitializeSubtext
 
     # The name's color (Events_NameColor): the one saved for this event with
