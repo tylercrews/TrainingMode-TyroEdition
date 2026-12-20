@@ -77,6 +77,10 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
+- techchase event needs character+stage selector in the settings, and we need to move the new overlay setting up closer to the top so people can see it
+- "armada shine countdown" overlay.
+goes like 2.(decimal points run down), 1.#, 0.# and then a green exclamation point over the fox while they're vulnerable 
+- try to fit black in as a color for the color selectors
 - slalom infinite mode? slalom crouch on the target spot mode?
 - slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
