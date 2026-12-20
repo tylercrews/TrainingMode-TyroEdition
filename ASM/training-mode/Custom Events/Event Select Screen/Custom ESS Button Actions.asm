@@ -139,7 +139,8 @@ CheckToSwitchPage:
     # pad's low words are its raw buttons (held at 0x4, so Z), and the high
     # word of the menu's repeat (0x20) has the menu's own left and right, the
     # D-pad's or the stick's, as Inputs_GetPlayerRapidInputs returns them for
-    # the page switch. Holding either keeps stepping.
+    # the page switch. Holding either keeps stepping. Up favorites the event or
+    # unfavorites it (FavoriteEvent), once a press.
     load r3, 0x80479cf0         # combined pad
     lwz r23, 0x4(r3)            # held
     rlwinm r23, r23, 28, 31, 31 # Z
@@ -155,7 +156,15 @@ ColorHint_Z:
     xor r22, r22, r23
     cmpwi r23, 0
     beq CheckToSwitchPage_Turn
+    # PAD_ANY_UP (0x10 of the high word): newly pressed (0x8) favorites, and
+    # held (the repeat, which is the native screen's own up) it does nothing,
+    # so the cursor stays on the event.
+    lwz r4, 0x8(r3)             # newly pressed menu directions
+    andi. r0, r4, 0x10          # up
+    bne FavoriteEvent
     lwz r4, 0x20(r3)            # repeated menu directions
+    andi. r0, r4, 0x10          # up
+    bne SkipNativeInput
     li r25, -1
     andi. r0, r4, 0x40          # left
     bne RecolorEvent
@@ -350,7 +359,8 @@ EndHelpSubText:
 
 SwitchPage:
     # r5 is -1 for left, 1 for right. Pages wrap: left of Minigames is the
-    # last page, All Events (Alphabetized), so it plays as the first.
+    # last page, All Events (Alphabetized), or Favorites while there's one
+    # (TM_GetPageNum), so it plays as the first.
     mr r25, r5
     rtocbl r12, TM_GetPageNum
     mr r26, r3                  # last page
@@ -534,6 +544,35 @@ RecolorEvent:
     li r3, 2
     branchl r12, SFX_MenuCommonSound
     b exit
+
+FavoriteEvent:
+    # Z + up: the highlighted event is a favorite, or not, by its color slot,
+    # so it's the same on every page it's on. Favorites keeps its list until
+    # it's left, so an event unfavorited there stays until then.
+    lwz r3, -0x4A40(r13)
+    lwz r3, 0x2C(r3)
+    lbz r26, 0(r3)              # row
+    lwz r24, 4(r3)              # scroll
+    add r24, r24, r26           # the event on the page shown
+    SettingsReadIndexed SettingsField_EventFavorite, 24, 3
+    xori r3, r3, 1
+    SettingsToggle 24, 3, SettingsField_EventFavorite
+    # Redraw the row, which takes or loses the * before its name, and the
+    # description box, which says what up does now.
+    mr r3, r26
+    mr r4, r24
+    branchl r12, 0x8024d15c
+    lwz r3, -0x4A40(r13)
+    mr r4, r24
+    branchl r12, 0x8024d7e0
+    li r3, 2
+    branchl r12, SFX_MenuCommonSound
+
+SkipNativeInput:
+    # The native screen doesn't see this frame's buttons: the end of its
+    # input routine, as each of its own inputs ends.
+    restore
+    branch r12, 0x8024e198
 
 #######################################
 

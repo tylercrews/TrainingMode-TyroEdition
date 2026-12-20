@@ -1003,6 +1003,7 @@
 .set SettingsField_EventHome, 55
 .set SettingsField_EventColor, 57
 .set SettingsField_EventNameColor, 59
+.set SettingsField_EventFavorite, 62
 
 # Preserve the native hook's entire register context, including volatile FPRs,
 # r0, CR, CTR and XER. Leave ABI linkage/argument space below the saves.

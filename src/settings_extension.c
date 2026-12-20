@@ -602,6 +602,10 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
     uint8_t *byte=&event_colors(r)[slot/2];
     *byte=(*byte&~(15u<<shift))|(value<<shift);
 }
+/* Favorites (T13): a color slot's bit above the last slot's color, low bit
+ * first, and the Favorites page's at TM_EVENT_FAVORITES_SHOWN, after them. */
+static uint8_t *favorite_byte(uint8_t *r,unsigned index) { return &event_colors(r)[(TM_EVENT_FAVORITE_FIRST_BIT+index)/8]; }
+static unsigned favorite_bit(unsigned index) { return 1u<<((TM_EVENT_FAVORITE_FIRST_BIT+index)%8); }
 /* The global flags word is the 4 bytes before the colors (TM_GLOBALS_OFFSET).
  * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
  * bit 1, Escape ICs Grab's Escape DI bit 2, the powershield events' Strict
@@ -1207,6 +1211,8 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * second global word. */
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
+    if(field==TM_SETTING_EVENT_FAVORITE_SLOT)
+        return owns_colors(r) && index<=TM_EVENT_FAVORITES_SHOWN && (*favorite_byte((uint8_t *)r,index)&favorite_bit(index))?1:0;
     if(global_ps_row(field,index)) {
         unsigned count=ps_row_mask(index)+1, initial=ps_row_default(index);
         if(!supported(r)) return initial;
@@ -1405,12 +1411,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
+    int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !line && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
+    uint8_t favorite_before=favorite?*favorite_byte(r,index):0;
     uint8_t globals_before=threat?globals(r)[0]:0;
     uint8_t precision_before=precision?globals(r)[ESCAPE_IC_PRECISION_BYTE]:0;
     /* Half Zoomed Out's top bit is outside the record. */
@@ -1465,8 +1473,10 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(grid) set_grid_cell(r,index,value);
     else if(costume) r[COSTUME_OFFSET+index]=(r[COSTUME_OFFSET+index]&~COSTUME_MASK)|value;
     else if(name) set_event_color(r,index,value);
+    else if(favorite) *favorite_byte(r,index)=(*favorite_byte(r,index)&~favorite_bit(index))|(value?favorite_bit(index):0);
     else set_preference(r,field,index,value);
     if(name && event_colors(r)[index/2]!=name_before) return 1;
+    if(favorite && *favorite_byte(r,index)!=favorite_before) return 1;
     if(threat && globals(r)[0]!=globals_before) return 1;
     if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
     if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;

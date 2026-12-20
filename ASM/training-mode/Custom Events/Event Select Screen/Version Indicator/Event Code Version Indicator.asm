@@ -99,13 +99,13 @@
     lfs f2, RScale(textproperties)
     branchl r12, Text_UpdateSubtextSize
 
-###############################
-## Z + D-pad = Event / Color ##
-###############################
+##############################
+## Z + D-pad = Edit / Event ##
+##############################
 
-    # Above R = Help, how to color an event's name (Custom ESS Button
-    # Actions.asm): Z, a D-pad and =, level with Event over Color. Each
-    # ColorTip entry is a subtext.
+    # Above R = Help, how to edit an event, its name's color and whether it's
+    # a favorite (Custom ESS Button Actions.asm): Z, a D-pad and =, level with
+    # Edit over Event. Each ColorTip entry is a subtext.
     bl ColorTip
     mflr r21
 ColorTip_Next:
@@ -328,13 +328,13 @@ RText:
 
 ColorTip:
     blrl
-    # Centered over R = Help, at 0.65 of a line: the D-pad, =, then Event
-    # and Color are 32, 32 and 53 to the right of Z, and the two lines are 26
-    # apart, centered on the row.
+    # Centered over R = Help, at 0.65 of a line: the D-pad, =, then Edit
+    # and Event are 32, 32 and 53 to the right of Z, and the two lines are 26
+    # apart, centered on the row. Event over Color until favorites came (T13).
     ColorTipText 239, -276, 0.65, "Z"
     ColorTipText 303, -277, 0.65, "="
-    ColorTipText 356, -289, 0.65, "Event"
-    ColorTipText 356, -263, 0.65, "Color"
+    ColorTipText 356, -289, 0.65, "Edit"
+    ColorTipText 356, -263, 0.65, "Event"
     # The font has no D-pad, so its + drawn nine times, 1.8 apart in a 3x3
     # grid around (271, -275), fills out into a thick cross.
     ColorTipText 269.2, -276.8, 0.75, "+"

@@ -34,7 +34,11 @@ HEADER = b'TYEX\x1D\x54\xA5\x5A'
 # Event name colors (T11, version 27): a nibble per color slot, low nibble
 # first, in the 32 bytes below the record, score slots 20..27. 0 is Default.
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
-COLORS, COLOR_SLOTS = 32, 64
+# 51 name colors (64 until T13), whose 32 bytes hold each slot's favorite past
+# their nibbles, from bit FAVORITE_BIT, and whether Favorites is the page shown.
+COLORS, COLOR_SLOTS = 32, 51
+EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT.
+FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
 # slot 19. Threat Lines (Opps) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
 # Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1,
@@ -4344,13 +4348,14 @@ class EventColorTests(unittest.TestCase):
             m.call('TestClearDirty')
             m.call('Settings_Set', EVENT_COLOR_SLOT, slot, value)
             self.assertEqual(m.call('TestDirty'), int(value != 0), slot)  # Only a change saves.
-        self.assertEqual(self.colors(), bytes(chosen[i * 2] | chosen[i * 2 + 1] << 4 for i in range(COLORS)))
+        nibbles = chosen + [0] * (COLORS * 2 - COLOR_SLOTS)  # Past the last slot: the favorites, all clear.
+        self.assertEqual(self.colors(), bytes(nibbles[i * 2] | nibbles[i * 2 + 1] << 4 for i in range(COLORS)))
         self.assertEqual(self.slots(), chosen)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # The record itself never changes,
         self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS2 + GLOBALS))  # nor the global words or slot 17.
         before = self.colors()
         m.call('TestClearDirty')
-        for slot, value in ((0, 16), (COLOR_SLOTS, 1), (0xFFFFFFFF, 1)):
+        for slot, value in ((0, 16), (COLOR_SLOTS, 1), (63, 1), (0xFFFFFFFF, 1)):
             m.call('Settings_Set', EVENT_COLOR_SLOT, slot, value)  # Not a choice, or not a slot: ignored.
         self.assertEqual((self.colors(), m.call('TestDirty')), (before, 0))
         self.assertEqual(m.call('Settings_Get', EVENT_COLOR_SLOT, COLOR_SLOTS), 0)
@@ -4376,6 +4381,61 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', EVENT_COLOR, 16, 5)  # No slot: ignored.
         self.assertEqual(m.call('Settings_Get', EVENT_COLOR, 16), 0)
         self.assertEqual(self.slots(), [7 if slot == 19 else 0 for slot in range(COLOR_SLOTS)])
+
+    def test_each_favorite_is_its_own_bit_past_the_colors(self):
+        """Favorites (T13): a bit per color slot, from bit 204, the nibbles the
+        13 slots past the last name color had, then whether it's the page shown."""
+        m = self.m
+        for slot in range(COLOR_SLOTS):
+            m.call('Settings_Set', EVENT_COLOR_SLOT, slot, 15)
+        colors = int.from_bytes(self.colors(), 'little')
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        for index in range(FAVORITES_SHOWN + 1):
+            with self.subTest(index=index):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', EVENT_FAVORITE_SLOT, index, 1)
+                self.assertEqual(m.call('TestDirty'), 1)
+                m.call('TestClearDirty')
+                m.call('Settings_Set', EVENT_FAVORITE_SLOT, index, 1)  # No change, no save.
+                self.assertEqual(m.call('TestDirty'), 0)
+                self.assertEqual(int.from_bytes(self.colors(), 'little'), colors | 1 << FAVORITE_BIT + index)
+                self.assertEqual([m.call('Settings_Get', EVENT_FAVORITE_SLOT, i) for i in range(FAVORITES_SHOWN + 1)],
+                                 [int(i == index) for i in range(FAVORITES_SHOWN + 1)])
+                m.call('Settings_Set', EVENT_FAVORITE_SLOT, index, 0)
+                self.assertEqual(int.from_bytes(self.colors(), 'little'), colors)
+        self.assertEqual(self.slots(), [15] * COLOR_SLOTS)  # The colors, untouched,
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # and the record,
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS2 + GLOBALS))  # and the global words.
+        m.call('TestClearDirty')
+        for index, value in ((0, 2), (FAVORITES_SHOWN + 1, 1), (0xFFFFFFFF, 1)):
+            m.call('Settings_Set', EVENT_FAVORITE_SLOT, index, value)  # Not a choice, or past the bits: ignored.
+        self.assertEqual((int.from_bytes(self.colors(), 'little'), m.call('TestDirty')), (colors, 0))
+        self.assertEqual(m.call('Settings_Get', EVENT_FAVORITE_SLOT, FAVORITES_SHOWN + 1), 0)
+
+    def test_a_first_favorite_makes_the_record_and_the_event_shown_finds_its_slot(self):
+        m = self.m
+        m.call('Settings_Set', EVENT_PAGE, 0, 1)
+        m.call('Settings_Set', EVENT_FAVORITE, 3, 1)  # The test image's slot 19.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
+        bit = FAVORITE_BIT + 19
+        self.assertEqual(self.colors(), bytes(bit // 8) + bytes((1 << bit % 8,)) + bytes(COLORS - bit // 8 - 1))
+        self.assertEqual((m.call('Settings_Get', EVENT_FAVORITE, 3), m.call('Settings_Get', EVENT_FAVORITE, 4)), (1, 0))
+        for field, counts, defaults in FIELDS:
+            self.assertEqual(tuple(m.call('Settings_Get', field, i) for i in range(len(counts))), defaults)
+        m.call('Settings_Set', EVENT_PAGE, 0, 3)
+        m.call('Settings_Set', EVENT_FAVORITE, 3, 1)  # Slot 51 would be past the last: no slot, ignored.
+        self.assertEqual((m.call('Settings_Get', EVENT_FAVORITE, 3), m.call('Settings_Get', EVENT_FAVORITE_SLOT, 51)), (0, 0))
+        m.call('Settings_Set', EVENT_FAVORITE, 2, 2)  # Not a choice.
+        self.assertEqual(m.call('Settings_Get', EVENT_FAVORITE, 2), 0)
+        # Favorites, with nothing it lists (the test image lists none), is no page:
+        # neither turned to nor, if its bit is set, shown over the page under it.
+        m.call('Settings_Set', EVENT_PAGE, 0, 5)
+        self.assertEqual(m.call('Settings_Get', EVENT_PAGE, 0), 3)
+        m.call('Settings_Set', EVENT_FAVORITE_SLOT, FAVORITES_SHOWN, 1)
+        self.assertEqual(m.call('Settings_Get', EVENT_PAGE, 0), 3)
+        m.call('Settings_Set', EVENT_PAGE, 0, 0)  # Turning to another page clears it.
+        self.assertEqual((m.call('Settings_Get', EVENT_PAGE, 0), m.call('Settings_Get', EVENT_FAVORITE_SLOT, FAVORITES_SHOWN)), (0, 0))
+        self.assertEqual(m.call('Settings_Get', EVENT_FAVORITE_SLOT, 19), 1)
 
     def saved_everywhere(self, m):
         """A record with something other than its default in each word."""
@@ -4410,6 +4470,8 @@ class EventColorTests(unittest.TestCase):
         # and no name color or global setting, since it doesn't own them.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         self.assertEqual([m.call('TMExtension_Read', EXT, EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+        self.assertEqual([m.call('TMExtension_Read', EXT, EVENT_FAVORITE_SLOT, s) for s in range(FAVORITES_SHOWN + 1)],
+                         [0] * (FAVORITES_SHOWN + 1))  # Nor any favorite (T13), in the same bytes.
         self.assertEqual(tuple(m.call('TMExtension_Read', EXT, *key) for key in GLOBAL_TARGET_SIZES), TARGETS_SIZE_DEFAULTS)
         m.call('TestClearDirty')
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,

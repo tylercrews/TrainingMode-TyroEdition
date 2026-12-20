@@ -1,4 +1,5 @@
-"""All Events (Alphabetized): the fifth Event Select page, shown left of Minigames.
+"""All Events (Alphabetized): the fifth Event Select page, shown left of Minigames,
+and Favorites (T13), the sixth, left of Minigames while it lists an event.
 
 python tests/test_all_events.py -v
 
@@ -16,6 +17,7 @@ from unicorn import ppc_const as reg
 
 ALL_EVENTS = 4  # TM_EVENT_PAGE_ALL
 NAME = 'All Events (Alphabetized)'
+FAVORITES = 5  # TM_EVENT_PAGE_FAVORITES
 PAGE, SELECTION = 2, 26  # TM_SETTING_EVENT_PAGE, TM_SETTING_EVENT_SELECTION
 LEFT, RIGHT = 0x40, 0x80  # Inputs_GetPlayerRapidInputs' left and right
 # PAD_SUBSTICK_*: the C-stick, in the raw buttons the menu repeats (the repeat's low word).
@@ -35,6 +37,8 @@ STUBS = {
 }
 # Event name colors (T11): TM_SETTING_EVENT_COLOR, _COLOR_SLOT and _NAME_COLOR.
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
+# Favorites (T13): TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT, and _EVENT_HOME.
+EVENT_FAVORITE, EVENT_FAVORITE_SLOT, EVENT_HOME = 62, 63, 55
 # Each event's color slot (Events_ColorSlot) is fixed, whatever happens to the
 # pages: the categorized pages' order when the colors were added. A new event
 # takes the next slot.
@@ -49,14 +53,19 @@ COLOR_SLOT_NAMES = [
     'Escape Samus Up-B', 'Escape ICs Grab (Beta)', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op (Beta)',
     'Powershield Powershielded Laser',
 ]
-COLOR_SLOTS = 64
+COLOR_SLOTS = 51  # The most events there can be, since the favorites took the rest (T13).
+# The colors' 32 bytes, slot N's nibble at bit N * 4, little-endian, then each
+# slot's favorite at bit FAVORITE_BIT + N, and the Favorites page's after them.
+CARD = 0x8045A6C0
+COLORS_AREA, FAVORITE_BIT, FAVORITES_SHOWN = CARD + 0x1AC0, 204, 51
 # OSD_PaletteColor: a saved color's RGBA, 1 White to 15 Lavender.
 PALETTE = (None, 0xFFFFFFFF, 0xFF4646FF, 0x8DFF6EFF, 0x4691FFFF, 0xFFF000FF, 0x00FFFFFF, 0xFF50FFFF,
            0xFF9628FF, 0xFF8CC8FF, 0x000000FF, 0x00B4A0FF, 0xC8FF32FF, 0xA0A0A0FF, 0x78C8FFFF, 0xC8A0FFFF)
 # Default: the screen's own colors, by EventDesc's flag byte (0x14) and .dat (0x8).
 EDITED, MUTED = 0x20, 0x10
 GRAY, CYAN, MUTED_CYAN = 0xB4B4B4FF, 0x00FFFFFF, 0x00B4B4FF
-COMBINED_PAD = 0x80479CF0  # Held at 0x0, the menu's repeat at 0x20, 64 bits each; raw buttons in the low words.
+COMBINED_PAD = 0x80479CF0  # Held at 0x0, newly pressed at 0x8, the menu's repeat at 0x20, 64 bits each; raw buttons in the low words.
+ANY_UP, ANY_DOWN = 0x10, 0x20  # PAD_ANY_UP and _DOWN: the D-pad's or the stick's, in the high words.
 Z, DPAD_LEFT, DPAD_RIGHT = 0x10, 0x1, 0x2
 
 
@@ -204,7 +213,7 @@ class PageSwitchTests(unittest.TestCase):
         return self.a.word(CURSOR + 4)
 
     def assertShows(self, screen, page, selection, cursor):
-        names = ('Minigames', 'General Tech', 'Character-specific Tech', 'Doubles', NAME)
+        names = ('Minigames', 'General Tech', 'Character-specific Tech', 'Doubles', NAME, 'Favorites')
         self.assertEqual((screen['page'], screen['name'], screen['selection'], screen['cursor'],
                           screen['described'], screen['scored']),
                          (page, names[page], selection, cursor, selection, selection))
@@ -375,7 +384,7 @@ class NameHookTests(unittest.TestCase):
     def setUp(self):
         a = self.a = AllEventsMachine()
         a.m.install_hook(0x8024D470, 0x80620000)
-        self.colored = []
+        self.colored, self.written = [], []
         stubs = {0x803A6754: 'create', 0x803A6B98: 'subtext', 0x803A74F0: 'color'}
         for address, name in stubs.items():
             a.m.cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
@@ -384,6 +393,10 @@ class NameHookTests(unittest.TestCase):
     def stub(self, uc, address, size, name):
         if name == 'create':
             uc.reg_write(gpr(3), self.TEXT)
+        elif name == 'subtext':  # Its format and the name it's given: the name is the format, or a favorite's "* %s".
+            fmt, arg = self.a.text(uc.reg_read(gpr(4))), self.a.text(uc.reg_read(gpr(5)))
+            self.written.append(fmt.replace('%s', arg) if '%s' in fmt else fmt)
+            uc.reg_write(gpr(3), 0)
         elif name == 'color':
             rgb = bytes(uc.mem_read(uc.reg_read(gpr(5)), 3))
             self.colored.append((uc.reg_read(gpr(3)), uc.reg_read(gpr(4)), int.from_bytes(rgb, 'big')))
@@ -394,7 +407,7 @@ class NameHookTests(unittest.TestCase):
         cpu.reg_write(gpr(27), event)
         cpu.reg_write(gpr(23), ESS + 0x800)   # Where the screen keeps the row's text.
         cpu.reg_write(gpr(31), ESS + 0x900)   # The screen's layout floats.
-        self.colored = []
+        self.colored, self.written = [], []
         self.a.m.call(0x8024D470, stop=0x8024D4C8, count=2000000)
         self.assertEqual(self.a.word(ESS + 0x800), self.TEXT)
         self.assertLessEqual(len(self.colored), 1)
@@ -422,6 +435,24 @@ class NameHookTests(unittest.TestCase):
         self.assertEqual(self.draw(lcancel), None)
         a.set(EVENT_COLOR, lcancel, 1)  # White is a color of its own.
         self.assertEqual(self.draw(lcancel), 0xFFFFFF)
+
+    def test_a_favorite_s_name_starts_with_a_star(self):
+        a = self.a
+        names = [a.name(d) for d in a.events(0)]
+        self.draw(1)
+        self.assertEqual([w.strip() for w in self.written], [names[1]])
+        a.set(EVENT_FAVORITE, 1, 1)
+        self.assertEqual(self.draw(1), CYAN >> 8)  # Still Slalom's color,
+        self.assertEqual([w.strip() for w in self.written], ['* ' + names[1]])  # with its star,
+        self.draw(2)
+        self.assertEqual([w.strip() for w in self.written], [names[2]])  # and only Slalom's.
+        a.set(PAGE, 0, ALL_EVENTS)  # On All Events too: it's the event's.
+        self.draw([a.name(d) for d in a.events(ALL_EVENTS)].index('Slalom'))
+        self.assertEqual([w.strip() for w in self.written], ['* Slalom'])
+        a.set(PAGE, 0, 0)
+        a.set(EVENT_FAVORITE, 1, 0)
+        self.draw(1)
+        self.assertEqual([w.strip() for w in self.written], [names[1]])
 
 
 class RecolorTests(unittest.TestCase):
@@ -511,6 +542,202 @@ class RecolorTests(unittest.TestCase):
         self.assertEqual(len([call for call in screen if call[0] == 'description']), 1)
         self.assertEqual(self.a.get(PAGE), ALL_EVENTS)
         self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+
+
+SKIPPED = 0x8024E198  # The end of the native screen's input routine: it doesn't see the frame.
+
+
+class FavoriteToggleTests(unittest.TestCase):
+    """Custom ESS Button Actions.asm: holding Z, pressing up favorites the
+    highlighted event or unfavorites it, by its color slot (T13). Held, up
+    does nothing, so the native screen doesn't move the cursor."""
+    setUp = PageSwitchTests.setUp
+    stub = PageSwitchTests.stub
+
+    def frame(self, held=0, pressed=0, repeated=0, row=0, scroll=0):
+        """One frame holding the raw buttons held, with the menu's directions
+        newly pressed and repeated (the high words, ANY_UP and ANY_DOWN): where
+        it went on to, and what was drawn and played."""
+        cpu = self.a.m.cpu
+        cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
+        cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
+        cpu.mem_write(COMBINED_PAD + 0x8, struct.pack('>II', pressed, 0))
+        cpu.mem_write(COMBINED_PAD + 0x20, struct.pack('>II', repeated, 0))
+        self.pressed, self.raw, self.calls = repeated, 0, []
+        cpu.reg_write(reg.UC_PPC_REG_LR, NATIVE_INPUT)
+        stop = cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), None, SKIPPED, SKIPPED)
+        cpu.emu_start(0x8024D92C, NATIVE_INPUT, count=5000000)
+        cpu.hook_del(stop)
+        pc = cpu.reg_read(reg.UC_PPC_REG_PC)
+        self.assertIn(pc, (NATIVE_INPUT, SKIPPED))
+        return pc, [(name, r3) if name == 'sfx' else (name, r3, r4) for name, r3, r4, _ in self.calls if name != 'input']
+
+    def favorite(self, event):
+        return self.a.get(EVENT_FAVORITE, event)
+
+    def saved(self, slot):
+        """Slot's favorite bit, in the save: past the colors' nibbles."""
+        bit = FAVORITE_BIT + slot
+        return self.a.m.cpu.mem_read(COLORS_AREA + bit // 8, 1)[0] >> bit % 8 & 1
+
+    def test_z_and_up_favorite_the_highlighted_event_and_unfavorite_it(self):
+        toggled = (SKIPPED, [('row', 2, 2), ('description', ESS, 2), ('sfx', 2)])
+        slot = COLOR_SLOT_NAMES.index('Shined Blind')
+        for value in (1, 0, 1):
+            self.assertEqual(self.frame(Z, ANY_UP, ANY_UP, row=2), toggled)
+            self.assertEqual((self.favorite(2), self.saved(slot)), (value, value))
+        self.assertEqual([self.favorite(i) for i in range(8)], [0, 0, 1, 0, 0, 0, 0, 0])
+        self.assertEqual([self.a.get(EVENT_FAVORITE_SLOT, s) for s in range(COLOR_SLOTS)],
+                         [int(s == slot) for s in range(COLOR_SLOTS)])
+        # The color beside it, and the colors' own nibbles, are left as they were.
+        self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+        self.assertEqual(self.a.get(PAGE), 0)
+
+    def test_held_up_does_nothing_and_keeps_the_cursor(self):
+        self.assertEqual(self.frame(Z, ANY_UP, ANY_UP, row=4)[0], SKIPPED)
+        for _ in range(3):  # Held: only the repeat.
+            self.assertEqual(self.frame(Z, 0, ANY_UP, row=4), (SKIPPED, []))
+        self.assertEqual((self.favorite(4), self.a.m.cpu.mem_read(CURSOR, 1)[0]), (1, 4))
+
+    def test_without_z_up_and_down_move_the_cursor_and_with_it_down_still_does(self):
+        for held, pressed in ((0, ANY_UP), (0, ANY_DOWN), (Z, ANY_DOWN)):
+            with self.subTest(held=held, pressed=pressed):
+                self.frame(held, row=3)  # Z pressed or let go redraws the description; this is about what follows.
+                self.assertEqual(self.frame(held, pressed, pressed, row=3), (NATIVE_INPUT, []))
+        self.assertEqual([self.favorite(i) for i in range(8)], [0] * 8)
+
+    def test_on_a_scrolled_page_it_s_the_highlighted_event_s(self):
+        a = self.a
+        a.set(PAGE, 0, ALL_EVENTS)
+        self.assertEqual(self.frame(Z, ANY_UP, ANY_UP, row=3, scroll=10),
+                         (SKIPPED, [('row', 3, 13), ('description', ESS, 13), ('sfx', 2)]))
+        descriptor = a.events(ALL_EVENTS)[13]
+        page, event = a.home(descriptor)
+        a.set(PAGE, 0, page)
+        self.assertEqual(self.favorite(event), 1)
+        self.assertEqual(self.saved(COLOR_SLOT_NAMES.index(a.name(descriptor))), 1)
+
+
+class FavoritesPageTests(unittest.TestCase):
+    """The Favorites page (T13): left of Minigames while it lists an event, the
+    events favorited in All Events' order, each the same event as on its own page."""
+    setUp = PageSwitchTests.setUp
+    stub = PageSwitchTests.stub
+    press = PageSwitchTests.press
+    row = PageSwitchTests.row
+    scroll = PageSwitchTests.scroll
+    assertShows = PageSwitchTests.assertShows
+    FAVORED = ('Waveshine SDI', 'Slalom', 'Amsah-Tech Training', 'Ledgedash Training', 'Grab Punish Practice')
+
+    def favor(self, *names, value=1):
+        for name in names:
+            self.a.set(EVENT_FAVORITE_SLOT, COLOR_SLOT_NAMES.index(name), value)
+
+    def listed(self):
+        return [self.a.name(d) for d in self.a.events(FAVORITES)]
+
+    def test_it_is_there_only_while_there_s_a_favorite(self):
+        a = self.a
+        self.assertEqual(a.m.call(a.f[9]), ALL_EVENTS)  # GetPageNum: All Events is the last page.
+        self.assertShows(self.press(LEFT), ALL_EVENTS, 0, (0, 0))
+        self.assertShows(self.press(RIGHT), 0, 0, (0, 0))
+        self.favor('Slalom')
+        self.assertEqual(a.m.call(a.f[9]), FAVORITES)
+        self.assertEqual(a.text(a.m.call(a.f[4], FAVORITES)), 'Favorites')
+        for button, page in ((LEFT, FAVORITES), (LEFT, ALL_EVENTS), (LEFT, 3), (RIGHT, ALL_EVENTS),
+                             (RIGHT, FAVORITES), (RIGHT, 0), (RIGHT, 1), (LEFT, 0), (LEFT, FAVORITES)):
+            self.assertShows(self.press(button), page, 0, (0, 0))
+        self.press(RIGHT)
+        self.favor('Slalom', value=0)
+        self.assertEqual(a.m.call(a.f[9]), ALL_EVENTS)
+        self.assertShows(self.press(LEFT), ALL_EVENTS, 0, (0, 0))
+        a.set(PAGE, 0, FAVORITES)  # And with none there's no page to turn to.
+        self.assertEqual(a.get(PAGE), ALL_EVENTS)
+
+    def test_it_lists_the_favorites_in_all_events_order(self):
+        a = self.a
+        self.favor(*self.FAVORED)
+        self.assertShows(self.press(LEFT), FAVORITES, 0, (0, 0))
+        order = [a.name(d) for d in a.events(ALL_EVENTS)]
+        self.assertEqual(self.listed(), sorted(self.FAVORED, key=order.index))
+        self.assertEqual(a.m.call(a.f[5], FAVORITES), len(self.FAVORED) - 1)  # GetPageEventNum
+        for index, descriptor in enumerate(a.events(FAVORITES)):
+            self.assertEqual(a.m.call(a.f[1], FAVORITES, index), descriptor)  # GetEventDesc
+            self.assertIn(descriptor, a.events(ALL_EVENTS))  # The same descriptors, not copies.
+
+    def test_an_event_unfavorited_there_stays_until_the_page_is_left(self):
+        a = self.a
+        self.favor('Slalom', 'Waveshine SDI')
+        self.press(LEFT)
+        before = self.listed()
+        for event in range(2):  # Unfavorite both: the list, and the page, stay.
+            a.set(EVENT_FAVORITE, event, 0)
+        self.assertEqual(self.listed(), before)
+        self.assertEqual([a.get(EVENT_FAVORITE, i) for i in range(2)], [0, 0])
+        self.assertEqual(a.m.call(a.f[9]), FAVORITES)
+        a.set(EVENT_FAVORITE, 1, 1)  # Waveshine SDI again.
+        self.assertShows(self.press(LEFT), ALL_EVENTS, 0, (0, 0))
+        self.assertShows(self.press(RIGHT), FAVORITES, 0, (0, 0))
+        self.assertEqual(self.listed(), ['Waveshine SDI'])
+        a.set(EVENT_FAVORITE, 0, 0)
+        self.assertShows(self.press(RIGHT), 0, 0, (0, 0))
+        self.assertEqual(a.m.call(a.f[9]), ALL_EVENTS)  # Gone once it's left.
+
+    def test_turning_to_it_keeps_the_other_lists_cursors(self):
+        a = self.a
+        self.favor(*self.FAVORED)
+        self.assertShows(self.press(LEFT, row=5), FAVORITES, 0, (0, 0))  # From Minigames' sixth.
+        self.assertShows(self.press(RIGHT, row=3), 0, 5, (5, 0))  # Back to it,
+        self.assertShows(self.press(LEFT), FAVORITES, 3, (3, 0))  # and Favorites kept its fourth.
+        self.assertShows(self.press(LEFT, row=4), ALL_EVENTS, 0, (0, 0))
+        self.assertShows(self.press(RIGHT, row=8, scroll=24), FAVORITES, 4, (4, 0))
+        self.assertShows(self.press(LEFT, row=1), ALL_EVENTS, 32, (1, 31))
+        # The page it's turned to from shows if it loses its favorites before
+        # the save is loaded again (Reset Records in an older build).
+        self.press(RIGHT, row=1, scroll=31)
+        self.favor(*self.FAVORED, value=0)
+        fresh = AllEventsMachine()
+        fresh.m.cpu.mem_write(0x8045A6C0, bytes(a.m.cpu.mem_read(0x8045A6C0, 0x2000)))
+        self.assertEqual((fresh.get(PAGE), fresh.get(SELECTION)), (ALL_EVENTS, 32))
+        self.assertEqual(fresh.m.call(fresh.f[9]), ALL_EVENTS)
+
+    def test_it_is_still_shown_when_the_save_is_loaded_again(self):
+        a = self.a
+        self.favor('Slalom', 'Eggs-ercise')
+        self.assertShows(self.press(LEFT), FAVORITES, 0, (0, 0))
+        fresh = AllEventsMachine()
+        fresh.m.cpu.mem_write(0x8045A6C0, bytes(a.m.cpu.mem_read(0x8045A6C0, 0x2000)))
+        self.assertEqual((fresh.get(PAGE), fresh.get(SELECTION)), (FAVORITES, 0))  # Its cursor isn't saved.
+        self.assertEqual([fresh.name(d) for d in fresh.events(FAVORITES)], ['Eggs-ercise', 'Slalom'])
+        saved = int.from_bytes(a.m.cpu.mem_read(COLORS_AREA, 32), 'little')
+        self.assertEqual(saved >> FAVORITE_BIT, 1 << COLOR_SLOT_NAMES.index('Eggs-ercise') |
+                         1 << COLOR_SLOT_NAMES.index('Slalom') | 1 << FAVORITES_SHOWN)
+        self.assertEqual(saved & (1 << FAVORITE_BIT) - 1, 0)  # The colors' nibbles, untouched.
+
+    def test_its_events_keep_their_own_pages_scores_colors_and_played_flags(self):
+        a = self.a
+        self.favor(*self.FAVORED)
+        a.set(PAGE, 0, FAVORITES)
+        a.m.install_hook(0x8015CEB4, 0x80640000)  # Events_SetEventAsPlayed
+        flags = 0x8045A6C0 + 0x1A68
+        for index, descriptor in enumerate(a.events(FAVORITES)):
+            page, event = a.home(descriptor)
+            with self.subTest(event=a.name(descriptor)):
+                for function in (10, 11, 12, 13, 14, 15, 22):
+                    self.assertEqual(a.m.call(a.f[function], FAVORITES, index), a.m.call(a.f[function], page, event))
+                self.assertEqual(a.get(EVENT_HOME, index), event)
+                a.set(EVENT_COLOR, index, index + 3)
+                self.assertEqual(a.get(EVENT_COLOR_SLOT, COLOR_SLOT_NAMES.index(a.name(descriptor))), index + 3)
+                self.assertEqual(a.get(EVENT_FAVORITE, index), 1)
+                shared = a.m.call(a.f[43], index)  # Settings_EventScoreSlot
+                a.m.cpu.mem_write(flags, bytes(8))
+                a.m.call(0x8015CEB4, index)
+                self.assertEqual(int.from_bytes(a.m.cpu.mem_read(flags, 8), 'big'), 1 << event)
+                self.press(RIGHT)  # Minigames
+                a.set(PAGE, 0, page)
+                self.assertEqual(shared, a.m.call(a.f[43], event))
+                self.assertEqual(a.get(EVENT_COLOR, event), index + 3)
+                a.set(PAGE, 0, FAVORITES)
 
 
 REDRAWN = 0x8024DAA0  # The end of the X jump's native redraw, which C-stick pages use too.
@@ -639,11 +866,15 @@ class CameraTiltTests(unittest.TestCase):
 
 
 class ColorTipTests(unittest.TestCase):
-    """Event Code Version Indicator.asm, at 8024e568: above R = Help, the name
-    colors' tip, Z + D-pad = Event Color, with Event over Color. Its drawing is
-    stubbed, and the stubs record each subtext."""
+    """Event Code Version Indicator.asm, at 8024e568: above R = Help, the tip
+    for the name colors and favorites, Z + D-pad = Edit Event, with Edit over
+    Event (Event over Color until T13). Its drawing is stubbed, and the stubs
+    record each subtext."""
     TEXT = 0x80608000
     PLUS, EQUALS = 0x20FB, 0x20FE  # The font's own + and =.
+    # And its *, which the symbols table adds for a favorite's name (T13): without
+    # it, the converter read * and the byte after it as one code and drew neither.
+    STAR = 0x2106
 
     def setUp(self):
         a = self.a = AllEventsMachine()
@@ -674,7 +905,7 @@ class ColorTipTests(unittest.TestCase):
         drawn = self.draw()
         start = [s[0] for s in drawn].index('R = Help') + 1
         words = [('Z', 239, -276, (0.65, 0.65)), ('=', 303, -277, (0.65, 0.65)),
-                 ('Event', 356, -289, (0.65, 0.65)), ('Color', 356, -263, (0.65, 0.65))]
+                 ('Edit', 356, -289, (0.65, 0.65)), ('Event', 356, -263, (0.65, 0.65))]
         d_pad = [('+', round(271 + x, 3), round(-275 + y, 3), (0.75, 0.75))
                  for y in (-1.8, 0, 1.8) for x in (-1.8, 0, 1.8)]
         self.assertEqual(drawn[start:start + 13], words + d_pad)
@@ -682,24 +913,24 @@ class ColorTipTests(unittest.TestCase):
         self.assertEqual(drawn[start + 13][3], (0.6, 0.6))
         self.assertEqual([s[0] for s in drawn[start + 14:]], ['<', '>'])
 
-    def test_z_the_d_pad_and_equals_are_level_with_the_middle_of_event_and_color(self):
+    def test_z_the_d_pad_and_equals_are_level_with_the_middle_of_edit_and_event(self):
         subtexts = self.draw()
         middle = lambda s: s[2] - 16 * s[3][1]  # Y is a line's bottom; a line is 32 high.
         middles = {}
         for s in subtexts:
-            if s[0] in ('Z', '+', '=', 'Event', 'Color'):
+            if s[0] in ('Z', '+', '=', 'Edit', 'Event'):
                 middles.setdefault(s[0], []).append(middle(s))
         middles = {name: sum(ys) / len(ys) for name, ys in middles.items()}  # The D-pad's: its nine +s'.
-        between = (middles['Event'] + middles['Color']) / 2
+        between = (middles['Edit'] + middles['Event']) / 2
         for name in ('Z', '+', '='):
             self.assertLessEqual(abs(middles[name] - between), 1, name)
-        self.assertEqual(*[s[1] for s in subtexts if s[0] in ('Event', 'Color')])
+        self.assertEqual(*[s[1] for s in subtexts if s[0] in ('Edit', 'Event')])
 
     def test_every_letter_is_in_the_font(self):
         m = self.a.m
         m.install_hook(0x803A684C, 0x80630000)  # The symbols the converter adds, + and = among them.
         source, output = 0x80603000, 0x80603200
-        for text in ('Z', '=', 'Event', 'Color', '+'):
+        for text in ('Z', '=', 'Edit', 'Event', '+', '*'):  # And a favorite's *
             m.cpu.mem_write(source, text.encode() + b'\0')
             size = m.call(0x803A67EC, output, source, count=200000)
             encoded, glyphs, i = bytes(m.cpu.mem_read(output, size)), [], 0
@@ -710,15 +941,17 @@ class ColorTipTests(unittest.TestCase):
                 else:
                     i += 5 if encoded[i] == 0x0A else 1
             self.assertEqual(len(glyphs), len(text), text)
-            if text in '+=':
-                self.assertEqual(glyphs, [self.PLUS if text == '+' else self.EQUALS])
+            if text in '+=*':
+                self.assertEqual(glyphs, [{'+': self.PLUS, '=': self.EQUALS, '*': self.STAR}[text]])
 
 
 class DescriptionHookTests(unittest.TestCase):
     """Display Custom Event Descriptions.asm, at 8024d80c: holding Z, the
-    description box names the highlighted event's name color (GetEventDescription)."""
+    description box names the highlighted event's name color, and says what up
+    does to it, favorite it or unfavorite it (GetEventDescription)."""
     TEXT, ALLOCATION, BUFFER = 0x80608000, 0x80608100, 0x80608200
-    HOW = '\nPress left or right to change it.'
+    HOW = '\nPress left or right to change it.\nPress up to favorite it.'
+    UNFAVORITE = '\nPress left or right to change it.\nPress up to unfavorite it.'
     NAMES = ('Default', 'White', 'Red', 'Green', 'Blue', 'Yellow', 'Cyan', 'Magenta', 'Orange', 'Pink',
              'Black', 'Teal', 'Lime', 'Gray', 'Sky Blue', 'Lavender')
 
@@ -777,6 +1010,14 @@ class DescriptionHookTests(unittest.TestCase):
             hint = a.text(a.m.call(a.f[3], 0, 2, 1))  # GetEventDescription(page, event, show_color)
             self.assertEqual(hint, f'Name color: {name}' + self.HOW)
         self.assertEqual(a.text(a.m.call(a.f[3], 0, 2, 0)), self.description(0, 2))
+
+    def test_a_favorite_s_says_up_unfavorites_it(self):
+        a = self.a
+        a.set(EVENT_FAVORITE, 2, 1)
+        self.assertEqual(self.describe(Z, 2), 'Name color: Default' + self.UNFAVORITE)
+        self.assertEqual(self.describe(Z, 3), 'Name color: Default' + self.HOW)
+        a.set(EVENT_FAVORITE, 2, 0)
+        self.assertEqual(self.describe(Z, 2), 'Name color: Default' + self.HOW)
 
 
 class OpenTests(unittest.TestCase):

@@ -1100,8 +1100,8 @@ static EventPage Doubles_Page = {
     .events = Doubles_Events,
 };
 
-// Page 5, shown left of Minigames: every event again, by the name the screen
-// shows. Each is the same event as on its own page, with its own score and
+// Page 5, shown left of Minigames (left of Favorites, when there's one): every
+// event again, by the name the screen shows. Each is the same event as on its own page, with its own score and
 // settings. tests/test_all_events.py checks the order and that none is missing.
 static EventDesc *AllEvents_Events[] = {
     &AmsahTech,
@@ -1151,14 +1151,25 @@ static EventPage AllEvents_Page = {
     .events = AllEvents_Events,
 };
 
+// Page 6 (T13), shown left of Minigames while it lists an event: the events
+// favorited (Z + up), in All Events' order, as Events_FavoritesListed lists
+// them when the page is turned to. Each is the same event as on its own page.
+static EventDesc *Favorites_Events[countof(AllEvents_Events)];
+static EventPage Favorites_Page = {
+    .name = "Favorites",
+    .eventNum = 0,
+    .events = Favorites_Events,
+};
+
 EventPage *EventPages[] = {
     &Minigames_Page,
     &General_Page,
     &CharacterSpecific_Page,
     &Doubles_Page,
     &AllEvents_Page, // TM_EVENT_PAGE_ALL
+    &Favorites_Page, // TM_EVENT_PAGE_FAVORITES
 };
-typedef char event_pages_fit_the_save[(countof(EventPages) == TM_EVENT_PAGE_ALL + 1) ? 1 : -1];
+typedef char event_pages_fit_the_save[(countof(EventPages) == TM_EVENT_PAGE_FAVORITES + 1) ? 1 : -1];
 /* Every event once, and a cursor's six bits reach the last. */
 typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(Minigames_Events) +
     countof(General_Events) + countof(CharacterSpecific_Events) + countof(Doubles_Events) &&
@@ -1171,12 +1182,12 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
     countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
-/* Moves an All Events entry to where it sits on its own page. The caller has
- * checked page and event. */
+/* Moves an All Events or Favorites entry to where it sits on its own page. The
+ * caller has checked page and event. */
 static void Events_Home(unsigned *page, unsigned *event) {
-    if (*page != TM_EVENT_PAGE_ALL) return;
+    if (*page < TM_EVENT_PAGES) return;
     EventDesc *desc = EventPages[*page]->events[*event];
-    for (unsigned p = 0; p < TM_EVENT_PAGE_ALL; ++p)
+    for (unsigned p = 0; p < TM_EVENT_PAGES; ++p)
         for (unsigned e = 0; e < (unsigned)EventPages[p]->eventNum; ++e)
             if (EventPages[p]->events[e] == desc) { *page = p; *event = e; return; }
 }
@@ -1186,9 +1197,9 @@ unsigned Events_HomeEvent(unsigned page, unsigned event) {
 }
 unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return UINT32_MAX;
-    /* All Events shares each event's own page's score. */
+    /* All Events and Favorites share each event's own page's score. */
     Events_Home(&page, &event);
-    if (page == TM_EVENT_PAGE_ALL) return UINT32_MAX;
+    if (page >= TM_EVENT_PAGES) return UINT32_MAX;
     /* Only the events that save a high score keep a slot, each the one it
      * always had (T11). Eggs-ercise (0), Slalom (1) and Under Fire (4) save
      * theirs in C, and Shined Blind (2) in the legacy event code. Reaction
@@ -1226,8 +1237,33 @@ static EventDesc *const EventColor_Slots[] = {
     &GrabPunish, &Passing, &CoopPassing,
     &PowershieldRally,
 };
+/* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
+ * most events there can be. */
 typedef char event_colors_have_slots[(countof(EventColor_Slots) >= countof(AllEvents_Events) &&
     countof(EventColor_Slots) <= TM_EVENT_COLOR_SLOTS) ? 1 : -1];
+/* Favorites (T13): whether an event is favorited, by its color slot. */
+static int Events_IsFavorite(EventDesc *desc) {
+    for (unsigned slot = 0; slot < countof(EventColor_Slots); ++slot)
+        if (EventColor_Slots[slot] == desc) return Settings_Get(TM_SETTING_EVENT_FAVORITE_SLOT, slot);
+    return 0;
+}
+/* Whether any event is favorited now: the page switch's Favorites page. */
+static int Events_AnyFavorite(void) {
+    for (unsigned slot = 0; slot < countof(EventColor_Slots); ++slot)
+        if (EventColor_Slots[slot] && Settings_Get(TM_SETTING_EVENT_FAVORITE_SLOT, slot)) return 1;
+    return 0;
+}
+static int favorites_listed;
+unsigned Events_FavoritesListed(int relist) {
+    if (relist || !favorites_listed) {
+        unsigned count = 0;
+        for (unsigned i = 0; i < countof(AllEvents_Events); ++i)
+            if (Events_IsFavorite(AllEvents_Events[i])) Favorites_Events[count++] = AllEvents_Events[i];
+        Favorites_Page.eventNum = count;
+        favorites_listed = 1;
+    }
+    return Favorites_Page.eventNum;
+}
 int Events_ColorSlot(unsigned page, unsigned event) {
     if (page >= countof(EventPages) || event >= (unsigned)EventPages[page]->eventNum) return -1;
     EventDesc *desc = EventPages[page]->events[event];
@@ -1255,12 +1291,14 @@ u32 Events_NameColor(unsigned page, unsigned event) {
  * use, and how to change it. NULL for an event with no color slot. */
 static char *Events_ColorHint(unsigned page, unsigned event) {
     static const char *const names[TM_EVENT_COLOR_COUNT] = { TM_OSD_COLOR_NAMES };
-    static char hint[80];
+    static char hint[96];
     int slot = Events_ColorSlot(page, event);
     if (slot < 0) return 0;
     unsigned color = Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
-    sprintf(hint, "Name color: %s\nPress left or right to change it.",
-            color == TM_EVENT_COLOR_DEFAULT || color >= TM_EVENT_COLOR_COUNT ? "Default" : names[color]);
+    /* And up favorites it, or unfavorites it (T13). */
+    sprintf(hint, "Name color: %s\nPress left or right to change it.\nPress up to %s it.",
+            color == TM_EVENT_COLOR_DEFAULT || color >= TM_EVENT_COLOR_COUNT ? "Default" : names[color],
+            Settings_Get(TM_SETTING_EVENT_FAVORITE_SLOT, slot) ? "unfavorite" : "favorite");
     return hint;
 }
 
@@ -3831,7 +3869,11 @@ char *GetTMCompile(void)
 }
 int GetPageNum(void)
 {
-    return countof(EventPages) - 1;
+    /* Favorites, the last page, is there only while it lists an event: while
+     * it's shown, or once there's a favorite for it to list (T13). */
+    if (Settings_Get(TM_SETTING_EVENT_PAGE, 0) == TM_EVENT_PAGE_FAVORITES || Events_AnyFavorite())
+        return TM_EVENT_PAGE_FAVORITES;
+    return TM_EVENT_PAGE_ALL;
 }
 u8 GetCSSType(int page, int event)
 {

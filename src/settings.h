@@ -284,6 +284,8 @@ enum TMSettingsField {
     TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
     TM_SETTING_LINE_COLOR, /* Index: TMLine. A line color (T11), shared by Threat Range Lines, Hop Peak Lines and Double Jump Height; see TMLine. */
     TM_SETTING_TECHCHASE_DISTANCES, /* Index 0 only: Techchase Distances (T13), 0 Off or the TM_COLOR it's drawn in, the second global word's byte 1 bits 4-7; Techchase Training's row is the same setting. */
+    TM_SETTING_EVENT_FAVORITE, /* Index: an event on the page shown. 1 if it's a favorite (T13), saved by its color slot; see TM_EVENT_FAVORITE_FIRST_BIT. */
+    TM_SETTING_EVENT_FAVORITE_SLOT, /* Internal: the same by color slot, one bit each above the name colors, and at TM_EVENT_FAVORITES_SHOWN whether Favorites is the page shown. Use EVENT_FAVORITE and EVENT_PAGE. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -291,9 +293,19 @@ enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUN
  * Events (Alphabetized) (T10) is page 4, after them; pages wrap, so it's the
  * one left of Minigames. It's saved in TYEX (TMEventListPreference), and byte
  * 5 keeps the categorized page and its cursor underneath, so each list keeps
- * its own place. */
+ * its own place. Favorites (T13) is page 5, after All Events, so it's the one
+ * left of Minigames, and it's there only while it lists an event: the events
+ * favorited when it was turned to, in All Events' order. One bit above the
+ * name colors says it's shown (TM_EVENT_FAVORITES_SHOWN), over All Events'
+ * bit and byte 5, which stay as they were; its cursor isn't saved. */
 #define TM_EVENT_PAGES 4
 #define TM_EVENT_PAGE_ALL TM_EVENT_PAGES
+#define TM_EVENT_PAGE_FAVORITES (TM_EVENT_PAGE_ALL + 1)
+/* How many events the Favorites page lists, from the save if it hasn't been
+ * listed yet. relist lists them again, for a turn to the page; a turn back
+ * keeps the list, so an event unfavorited there stays on it until then
+ * (events.c). */
+unsigned Events_FavoritesListed(int relist);
 /* TM_SETTING_EVENT_LIST's rows: 1 while All Events is the page shown, and its cursor. */
 enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EVENT_LIST_PREF_COUNT };
 /* Event name colors (T11): Z + D-pad left/right on the Event Select Screen
@@ -301,11 +313,22 @@ enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EV
  * Events. 0 is Default (the screen's own colors, Events_NameColor), and 1..15
  * the OSD palette's color of that number, TM_COLOR_WHITE to TM_COLOR_LAVENDER,
  * so every 4-bit value is a choice. Each event saves its choice by a
- * fixed color slot (Events_ColorSlot), never by its place on a page. 64 slots,
- * as many events as All Events' 6-bit cursor reaches. */
-#define TM_EVENT_COLOR_SLOTS 64
+ * fixed color slot (Events_ColorSlot), never by its place on a page. 51 slots
+ * since T13, the most events there can be: the 32 bytes held 64, as many as
+ * All Events' 6-bit cursor reaches, until the favorites took the top 13
+ * slots' nibbles. */
+#define TM_EVENT_COLOR_SLOTS 51
 #define TM_EVENT_COLOR_COUNT TM_COLOR_COUNT
 #define TM_EVENT_COLOR_DEFAULT 0
+/* Favorites (T13): holding Z on the Event Select Screen, up favorites the
+ * highlighted event, or unfavorites it, and the screen puts * before its name
+ * on every page it's on. One bit per color slot, from bit
+ * TM_EVENT_FAVORITE_FIRST_BIT of the name colors' 32 bytes, just above the
+ * last slot's color, with 1 a favorite; then TM_EVENT_FAVORITES_SHOWN's bit,
+ * the last of the 256. Every record that owns the colors zeroed them all, and
+ * no slot past the 40th was ever an event's, so they need no version bump. */
+#define TM_EVENT_FAVORITE_FIRST_BIT (TM_EVENT_COLOR_SLOTS * 4)
+#define TM_EVENT_FAVORITES_SHOWN TM_EVENT_COLOR_SLOTS
 int Events_ColorSlot(unsigned page, unsigned event); /* -1 for an event with no slot. */
 uint32_t Events_NameColor(unsigned page, unsigned event);
 

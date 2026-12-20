@@ -6,6 +6,11 @@ static u8 door_zelda[4];
 void Settings_Set(unsigned field, unsigned index, uint32_t value) {
     if (field == TM_SETTING_DOOR_ZELDA && index < 4) door_zelda[index] = value;
 }
+/* Every other setting its default: GetPageNum asks for the page shown and
+ * the favorites (T13), so there's no Favorites page. */
+uint32_t Settings_Get(unsigned field, unsigned index) {
+    return field == TM_SETTING_DOOR_ZELDA && index < 4 ? door_zelda[index] : 0;
+}
 int Settings_DoorCharacter(int door, int kind) {
     return kind == CKIND_ZELDA && !door_zelda[door] ? CKIND_SHEIK : kind;
 }
