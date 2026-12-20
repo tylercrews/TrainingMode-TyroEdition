@@ -325,7 +325,7 @@ static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
  * Off: Target Practice's Lowest Laser Lines lists them all, and the hop color
  * rows, Target Practice's and Grabs-ercise's, from White (LineColorText + 1). */
 static const char *LineColorText[TM_TARGETS_LOW_LINE_COUNT] = {
-    "Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink", "Purple", "Teal", "Lime",
+    "Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink", "Black", "Teal", "Lime",
     "Gray", "Sky Blue", "Lavender"
 };
 // A hop's color: its row's, Sky Blue (78C8FF) and Gray (A0A0A0) unless picked otherwise.

@@ -3611,7 +3611,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', LINE_COLOR, LINE_DASH, 0)  # White: 5 past Teal, wrapping.
         m.call('Settings_Set', LINE_COLOR, LINE_WAVEDASH, 6)  # Magenta: 7 past Lavender, wrapping.
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x52\x07\x00')
-        m.call('Settings_Set', LINE_COLOR, LINE_DROP, 9)  # Purple: 6 past Blue.
+        m.call('Settings_Set', LINE_COLOR, LINE_DROP, 9)  # Black: 6 past Blue.
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x52\x67\x00')
         mine = (LINE_DOUBLE_JUMP, LINE_DASH, LINE_WAVEDASH, LINE_DROP)
         self.assertEqual([m.call('Settings_Get', LINE_COLOR, line) for line in mine], [3, 0, 6, 9])
@@ -3655,7 +3655,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION)), (1, 2))
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x00\x00\x02')
         m.call('Settings_Set', 11, ESCAPE_IC_DI, 1)  # Its neighbors in the word are their own.
-        m.call('Settings_Set', LINE_COLOR, LINE_DROP, 9)  # Purple: 6 past Blue.
+        m.call('Settings_Set', LINE_COLOR, LINE_DROP, 9)  # Black: 6 past Blue.
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x04\x00\x60\x02')
         for value in range(ESCAPE_IC_PRECISIONS):
             m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, value)

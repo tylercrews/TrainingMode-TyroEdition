@@ -800,7 +800,7 @@ class TechchaseTests(unittest.TestCase):
         self.assertEqual(row(0), row(1) + 1)  # Under CPU Invincibility Overlay.
         self.assertEqual((text(row(3)), row(5)), ("Techchase Distances", 1))
         palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
-                   "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
+                   "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
         self.assertEqual([text(row(4, i)) for i in range(row(2))], palette)
         before = [m.call("TestTCPreference", i) for i in range(12)]
         for value in list(range(1, 16)) + [0]:

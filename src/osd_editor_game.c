@@ -170,6 +170,13 @@ static int flag_for(unsigned id) {
     return TMSettings_NativeFlag(id);
 }
 
+/* A row's text in its color, but Black (T13) in dark gray: black text
+ * wouldn't show on the menu's dark panels. */
+#define EDITOR_BLACK_TEXT 0x606060FFu
+static uint32_t row_color(unsigned color) {
+    return color == TM_COLOR_BLACK ? EDITOR_BLACK_TEXT : OSD_PaletteColor(color);
+}
+
 /* A line color row: its line's name in its color, the legend for the lines
  * drawn in it, at the usual size in the left column (T13; 0.9 times it in the
  * narrower right column before). */
@@ -179,7 +186,7 @@ static void refresh_line(void *data, unsigned row) {
     unsigned color = TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, row_line(row));
     Text_SetText(text, subtext, "%s: %s", row_name(row), color_names[color < TM_COLOR_COUNT ? color : TM_COLOR_WHITE]);
     Text_SetScale(text, subtext, 0.78f, 1.0f);
-    uint32_t rgba = OSD_PaletteColor(color);
+    uint32_t rgba = row_color(color);
     GXColor c = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &c);
 }
@@ -192,7 +199,7 @@ static void refresh_row(void *data, unsigned row) {
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     const char *choice = flag < 0 ? color_names[value < TM_COLOR_COUNT ? value : 0] : (value ? "On" : "Off");
-    uint32_t rgba = value ? (flag < 0 ? OSD_PaletteColor(value) : 0x8DFF6EFF) : 0xB4B4B4FF;
+    uint32_t rgba = value ? (flag < 0 ? row_color(value) : 0x8DFF6EFF) : 0xB4B4B4FF;
     if (grid_page()) {
         /* Positions page: the row keeps its OSD's color (grey when Off) and shows its cell. */
         if (id == TM_GRID_RESET_ROW) { choice = reset_armed ? "Press A Again" : "Press A"; rgba = 0xFFFFFFFF; }
