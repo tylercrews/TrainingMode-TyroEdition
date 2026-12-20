@@ -18,6 +18,11 @@ game's own movement (the Melee decomp's names):
   fighter's feet, facing right. Each run of frames with a box out is one hit: the first is
   drawn bright and the later ones faint, so the side the first one reaches is the side that
   hits first (Mewtwo's is one long hit, both sides at once).
+- A missed tech's bounce (DownBoundU, DownBoundD) has a script event (0x64) that the game calls
+  airborne from (1) and back on the ground at (0). The knockback slide slows by the common
+  knockback decay on those frames instead of by the ground friction (fighter.c), so the
+  overlay's slide (TCD_Slide) takes them from here: the first frame airborne and the first
+  back on the ground.
 
 Distances are in Melee units, each a size (the overlay mirrors them by the facing).
 
@@ -36,7 +41,7 @@ import boost_grab_reach as bg  # noqa: E402
 jt = tr.jt
 r = tr.r
 NAMES, POPO, NANA = jt.NAMES, jt.POPO, jt.NANA
-HITBOX, REMOVE, TERMINATE_ALL = 11, 15, 16  # Script opcodes 0x2C, 0x3C and 0x40.
+HITBOX, REMOVE, TERMINATE_ALL, AIRBORNE = 11, 15, 16, 25  # Script opcodes 0x2C, 0x3C, 0x40 and 0x64.
 UNIT = 64  # The spheres' fixed point, TCD_UNIT: 1/64 of a Melee unit.
 TCD_FAINT = 8  # A sphere's flag past its hitbox id: a later hit's.
 HEADER = Path(__file__).resolve().parents[1] / 'src/techchase_distances_data.h'
@@ -78,6 +83,20 @@ def spheres(ft, move):
     return out
 
 
+def airborne(ft, move):
+    """(first, end): the script frames a move calls the fighter airborne, from first to before
+    end, or (0, 0)."""
+    first = end = None
+    for frame, op, w in bg.script_events(ft, move):
+        if op == AIRBORNE:
+            if w[0] & 1:
+                first = frame
+            elif first is not None:
+                end = frame
+    assert (first is None) == (end is None) and (end is None or first < end), move
+    return (first, end) if first is not None else (0, 0)
+
+
 def hits(samples):
     """The runs of script frames with a box out: [(first, last)]."""
     out = []
@@ -115,6 +134,7 @@ def measure(iso):
             'tech': (distance(ft, 'PassiveStandF'), distance(ft, 'PassiveStandB')),
             'getup': tuple((distance(ft, 'DownFoward' + face), distance(ft, 'DownBack' + face)) for face in FACES),
             'attack': tuple(spheres(ft, 'DownAttack' + face) for face in FACES),
+            'bound_air': tuple(airborne(ft, 'DownBound' + face) for face in FACES),
         }
     out[NANA] = out[POPO]
     return out
@@ -150,7 +170,8 @@ def header(rows):
         tech = ', '.join(tr.c_float(v) for v in row['tech'])
         getup = ', '.join('{' + ', '.join(tr.c_float(v) for v in pair) + '}' for pair in row['getup'])
         spans = ', '.join(f'{{{start}, {n}}}' for start, n in starts[POPO if kind == NANA else kind])
-        lines.append(f'    {{{{{tech}}}, {{{getup}}}, {{{spans}}}}}, // {NAMES[kind]}')
+        air = ', '.join(f'{{{a}, {b}}}' for a, b in row['bound_air'])
+        lines.append(f'    {{{{{tech}}}, {{{getup}}}, {{{spans}}}, {{{air}}}}}, // {NAMES[kind]}')
     lines += ['};', '', '#endif', '']
     return '\n'.join(lines)
 

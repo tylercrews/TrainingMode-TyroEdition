@@ -1,6 +1,7 @@
 /* Techchase Distances from the production src/techchase_distances_game.c. The
  * fighters, the stage's floor lines (through the game's own collision
- * pointers), the settings and the savestate restore serial are fixtures;
+ * pointers), the common data and the floor's friction (for the knockback
+ * slide), the settings and the savestate restore serial are fixtures;
  * tests/test_techchase_distances.py drives it. GFX_Start and
  * Develop_DrawSphere are recorded here, and the test reads the vertices from
  * the GX FIFO writes. Floats cross as their bits. */
@@ -28,6 +29,8 @@ static CollLine test_lines[TEST_LINES];
 static CollLineDesc test_descs[TEST_LINES];
 static CollVert test_verts[TEST_LINES * 2];
 static u8 test_enabled[TEST_LINES];
+static ftCommonData test_common;
+static float test_floor_friction;
 
 /* Every GFX_Start (vertices, shape, size, no_depth) and Develop_DrawSphere
  * (radius, both ends, the diffuse and ambient colors). */
@@ -74,6 +77,7 @@ GOBJ *Fighter_GetSubcharGObj(int ply, int ms) {
     return &test_fighters[ply][ms];
 }
 int GrColl_CheckIfLineEnabled(int line) { return line >= 0 && line < TEST_LINES && test_enabled[line]; }
+float Stage_GetGroundFrictionMultiplier(FighterData *fighter_data) { return test_floor_friction; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { ++test_creates; return &test_fighters[0][0]; }
 void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link, int gx_pri) {
     test_links += cb == (void *)TechchaseDistances_GX;
@@ -105,6 +109,11 @@ int TestInit(void) {
     *stc_colldata = &test_stage;
     *stc_collline = test_lines;
     *stc_collvert = test_verts;
+    TestClear(&test_common, sizeof(test_common));
+    test_common.x200 = 1.f;
+    test_common.kb_frameDecay = 0.051f;
+    *stc_ftcommon = &test_common;
+    test_floor_friction = 1.f;
     test_links = test_link = test_creates = 0;
     TechchaseDistances_SceneChange();
     TechchaseDistances_MatchStart();
@@ -116,6 +125,9 @@ void TestSet(int what, int value) {
     case 1: test_see_thru = value; break;
     case 2: test_serial = value; break;
     case 3: test_stage.line_num = value, test_stage.vert_num = value * 2; break;
+    case 4: test_floor_friction = test_float(value); break;
+    case 5: test_common.x200 = test_float(value); break;
+    case 6: test_common.kb_frameDecay = test_float(value); break;
     }
 }
 /* Line i from (x0, y0) to (x1, y1), with vertices 2i and 2i + 1. Bit 0 of
@@ -156,6 +168,15 @@ void TestFighterMore(int ply, int ms, uint32_t facing, int frame, int ground) {
     ft->TM.state_frame = frame;
     ft->coll_data.ground_index = ground;
 }
+/* Its knockback slide: the knockback (phys.kb_vel), the ground speed it's
+ * kept as on the ground (phys's 0xF0) and its ground friction. */
+void TestFighterSlide(int ply, int ms, uint32_t kb_x, uint32_t kb_y, uint32_t ground, uint32_t friction) {
+    FighterData *ft = &test_data[ply][ms];
+    ft->phys.kb_vel.X = test_float(kb_x);
+    ft->phys.kb_vel.Y = test_float(kb_y);
+    ft->phys.self_vel_ground.Y = test_float(ground);
+    ft->attr.ground_friction = test_float(friction);
+}
 void TestGX(int pass) {
     test_begins = test_spheres = 0;
     TechchaseDistances_GX(0, pass);
@@ -176,6 +197,7 @@ uint32_t TestAnchor(int ply, int ms, int what) {
     case 4: return a->face;
     case 5: return a->facing;
     case 6: return a->line;
+    case 7: return a->rolls;
     }
     return 0;
 }
