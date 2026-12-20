@@ -206,6 +206,10 @@ enum TMSettingsFlag {
     TM_FLAG_THREAT_FULL_HOP,
     TM_FLAG_THREAT_WAVEDASH,
     TM_FLAG_THREAT_DROP,
+    /* Second global word byte 3 bit 0 (T13, no version bump): Slalom's Free
+     * Practice, poles with no time limit. An event's On/Off, Off as 0, here
+     * because Slalom has no other saved setting and the record no bit left. */
+    TM_FLAG_SLALOM_FREE_PRACTICE,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -214,7 +218,8 @@ enum TMSettingsFlag {
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index))
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
+    (index) == TM_FLAG_SLALOM_FREE_PRACTICE)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

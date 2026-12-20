@@ -349,8 +349,8 @@ class EventColorTests(unittest.TestCase):
             self.assertEqual(self.name_colors(page), [self.default(d) for d in self.a.events(page)])
         colors = dict(zip((self.a.name(d) for d in self.listed), self.name_colors(ALL_EVENTS)))
         self.assertEqual([colors[name] for name in ('Attack on Shield', 'Reversal Training', 'Under Fire - Ledgestall Training',
-                                                    'Eggs-ercise', 'Combo Training', 'Slalom')],
-                         [MUTED_CYAN, MUTED_CYAN, CYAN, CYAN, GRAY, 0])
+                                                    'Eggs-ercise', 'Slalom', 'Combo Training', 'L-Cancel Training')],
+                         [MUTED_CYAN, MUTED_CYAN, CYAN, CYAN, CYAN, GRAY, 0])
 
     def test_a_saved_color_replaces_them_on_both_pages(self):
         a = self.a
@@ -414,14 +414,14 @@ class NameHookTests(unittest.TestCase):
             self.assertEqual([self.draw(i) for i in range(len(a.events(page)))], expected)
         self.assertIn(None, expected)  # Some names keep the native white,
         self.assertIn(GRAY >> 8, expected)  # and some are the screen's gray.
-        slalom = [a.name(d) for d in listed].index('Slalom')  # Natively white.
+        lcancel = [a.name(d) for d in listed].index('L-Cancel Training')  # Natively white.
         a.set(EVENT_COLOR, 0, 2)  # Red,
-        a.set(EVENT_COLOR, slalom, 15)  # and Lavender.
-        self.assertEqual((self.draw(0), self.draw(slalom)), (PALETTE[2] >> 8, PALETTE[15] >> 8))
-        a.set(EVENT_COLOR, slalom, 0)  # Back to Default: the native white again.
-        self.assertEqual(self.draw(slalom), None)
-        a.set(EVENT_COLOR, slalom, 1)  # White is a color of its own.
-        self.assertEqual(self.draw(slalom), 0xFFFFFF)
+        a.set(EVENT_COLOR, lcancel, 15)  # and Lavender.
+        self.assertEqual((self.draw(0), self.draw(lcancel)), (PALETTE[2] >> 8, PALETTE[15] >> 8))
+        a.set(EVENT_COLOR, lcancel, 0)  # Back to Default: the native white again.
+        self.assertEqual(self.draw(lcancel), None)
+        a.set(EVENT_COLOR, lcancel, 1)  # White is a color of its own.
+        self.assertEqual(self.draw(lcancel), 0xFFFFFF)
 
 
 class RecolorTests(unittest.TestCase):

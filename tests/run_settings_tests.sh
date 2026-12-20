@@ -69,6 +69,7 @@ python tests/test_techchase_distances.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v
+python tests/test_slalom.py -v
 python tests/test_edgeguard.py -v
 python tests/test_grabpunish.py -v
 python tests/test_passing.py -v

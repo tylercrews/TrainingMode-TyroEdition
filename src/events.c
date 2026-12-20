@@ -934,6 +934,7 @@ static EventMatchData Slalom_MatchData = {
 };
 
 EventDesc Slalom = {
+    .tyro_edited = true,
     .eventName = "Slalom\n",
     .eventDescription = "Dash-dance around poles\nas quickly as you can!",
     .eventFile = "slalom",

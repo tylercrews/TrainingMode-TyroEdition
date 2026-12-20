@@ -78,7 +78,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
 - try to fit black in as a color for the color selectors
-- slalom infinite mode? slalom crouch on the target spot mode?
+- slalom crouch on the target spot mode?
 - slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
@@ -165,6 +165,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Techchase Training**
         - **Change Characters/Stage** at the top of the menu, one row instead of the Change Characters and Change Stage rows other events have, to save menu space. Its submenu picks your character and the CPU's (Left/Right, X/Y for the costume color) and one of the six legal stages, and A restarts once with all of them. Your tech chance edits, Game Speed and the practice clock carry over; moved fighters and the custom camera reset.
         - **Techchase Distances** row, third in the menu under Tech Chances so people can see it, the same saved setting as the global one.
+    - **Slalom**
+        - **Free Practice** (saved), the same as Eggs-ercise's: Enable Free Practice in the menu restarts with no time limit, the clock counting up and no high score saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen now.
 
 For T13 I'm using Claude Opus 5.5 on Extra High.
 

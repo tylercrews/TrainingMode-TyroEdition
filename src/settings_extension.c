@@ -637,20 +637,28 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * doesn't own the word read as Off. Byte 2 (T13, no version bump) is the
  * Threat Range Lines': bits 0..4 each line's On/Off (TM_THREAT_LINE_FLAG,
  * the dash first), each stored as Off, so the zeros read On, and bit 5 Threat
- * Lines (Teammates), Off as 0 (THREAT_TEAM_BIT). The other 12 bits are free. */
+ * Lines (Teammates), Off as 0 (THREAT_TEAM_BIT). Byte 3's bit 0 (T13, no
+ * version bump) is Slalom's Free Practice, Off as 0 (SLALOM_FREE_PRACTICE_BIT),
+ * the first of Slalom's byte. The other 11 bits are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
+#define SLALOM_BYTE 3
+#define SLALOM_FREE_PRACTICE_BIT 0x01u
 /* Five lines in bits 0..4, under Teammates' bit, past byte 0 and 1's rows. */
 typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4 && THREAT_BYTE==2 &&
-    THREAT_BYTE<TM_GLOBALS2_SIZE && !(THREAT_TEAM_BIT&0x1Fu)) ? 1 : -1];
-/* A Threat Range Lines flag kept in the second word's byte 2, its bit there,
- * or 0 for any other setting. A line's bit is set when it's Off. */
+    THREAT_BYTE<TM_GLOBALS2_SIZE && !(THREAT_TEAM_BIT&0x1Fu) && SLALOM_BYTE!=THREAT_BYTE &&
+    SLALOM_BYTE<TM_GLOBALS2_SIZE) ? 1 : -1];
+/* A flag kept in the second word, its bit in its byte (global2_byte), or 0
+ * for any other setting: a Threat Range Lines flag in byte 2, where a line's
+ * bit is set when it's Off, and Slalom's Free Practice in byte 3. */
 static unsigned global2_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
     if(index==TM_FLAG_THREAT_LINES_TEAM) return THREAT_TEAM_BIT;
+    if(index==TM_FLAG_SLALOM_FREE_PRACTICE) return SLALOM_FREE_PRACTICE_BIT;
     return TM_THREAT_LINE_FLAG(index)?1u<<(index-TM_FLAG_THREAT_DASH):0;
 }
+static unsigned global2_byte(unsigned index) { return index==TM_FLAG_SLALOM_FREE_PRACTICE?SLALOM_BYTE:THREAT_BYTE; }
 #define PS_CPU_LINES_MASK 15u
 #define PS_CPU_VULN_SHIFT 4
 #define PS_CPU_VULN_MASK 3u
@@ -1202,7 +1210,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return supported(r)?globals2((uint8_t *)r)[TC_DISTANCES_BYTE]>>TC_DISTANCES_SHIFT:TM_COLOR_OFF;
     if(global2_bit(field,index)) {
         unsigned off=TM_THREAT_LINE_FLAG(index); /* A line's bit says it's Off, so it reads On by default. */
-        return (supported(r) && (globals2((uint8_t *)r)[THREAT_BYTE]&global2_bit(field,index))?1:0)^off;
+        return (supported(r) && (globals2((uint8_t *)r)[global2_byte(index)]&global2_bit(field,index))?1:0)^off;
     }
     if(global_bit(field,index))
         return owns_globals(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
@@ -1405,7 +1413,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t size_before=size?globals(r)[TARGETS_SIZE_BYTE]:0;
     uint8_t ps_row_before=ps_row?globals2(r)[ps_row_byte(index)]:0;
     uint8_t tc_distances_before=tc_distances?globals2(r)[TC_DISTANCES_BYTE]:0;
-    uint8_t threat2_before=threat2?globals2(r)[THREAT_BYTE]:0;
+    uint8_t threat2_before=threat2?globals2(r)[global2_byte(index)]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1438,7 +1446,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         *byte=(*byte&~(15u<<TC_DISTANCES_SHIFT))|value<<TC_DISTANCES_SHIFT;
     }
     else if(threat2) {
-        uint8_t *byte=&globals2(r)[THREAT_BYTE];
+        uint8_t *byte=&globals2(r)[global2_byte(index)];
         /* A line's bit is set when it's Off. */
         *byte=(*byte&~threat2)|((value!=0)!=(TM_THREAT_LINE_FLAG(index)!=0)?threat2:0);
     }
@@ -1459,7 +1467,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;
     if(ps_row && globals2(r)[ps_row_byte(index)]!=ps_row_before) return 1;
     if(tc_distances && globals2(r)[TC_DISTANCES_BYTE]!=tc_distances_before) return 1;
-    if(threat2 && globals2(r)[THREAT_BYTE]!=threat2_before) return 1;
+    if(threat2 && globals2(r)[global2_byte(index)]!=threat2_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

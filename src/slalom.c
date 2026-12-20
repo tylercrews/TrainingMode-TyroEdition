@@ -9,6 +9,10 @@
 
 static Text *hud_score_text, *hud_best_text;
 int high_score, pole_counter;
+static int reset_clock;
+
+static GXColor text_gold = {255, 211, 0, 255};
+static GXColor text_white = {255, 255, 255, 255};
 
 static GOBJ *active_pole_gobj;
 static GOBJ *next_pole_gobj;
@@ -18,12 +22,17 @@ static void Pole_Think(GOBJ *pole_gobj);
 static GOBJ *Pole_Spawn(void);
 static void Pole_QueueNext(void);
 
+static void StartFreePractice(GOBJ *menu);
+static void Slalom_ResetSettings(GOBJ *menu);
+
 static void Exit(GOBJ *menu) {
+    Memcard_SaveIfChanged();
     stc_match->state = 3;
     Match_EndVS();
 }
 
 static void Retry(GOBJ *menu) {
+    Memcard_SaveIfChanged();
     stc_match->end_kind = MATCHENDKIND_RETRY;
     stc_match->state = 3;
     Match_EndVS();
@@ -53,6 +62,8 @@ static struct WavedashAssets {
 
 enum options_main {
     OPT_RETRY,
+    OPT_FREEPRACTICE,
+    OPT_DEFAULTS,
     OPT_EXIT,
 
     OPT_COUNT
@@ -64,6 +75,18 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Retry",
         .desc = { "Retry this event. Or, press Z while paused." },
         .OnSelect = Retry
+    },
+    {
+        .kind = OPTKIND_FUNC,
+        .name = "Enable Free Practice",
+        .desc = { "Start Free Practice mode: no time limit, the",
+                  "clock counts up and no high score is saved." },
+        .OnSelect = StartFreePractice
+    },
+    {
+        .kind = OPTKIND_FUNC, .name = "Reset Event Settings",
+        .desc = {"Restore defaults and restart in timed mode.", "Global Settings and other events are unchanged."},
+        .OnSelect = Slalom_ResetSettings,
     },
     {
         .kind = OPTKIND_FUNC,
@@ -79,6 +102,29 @@ static EventMenu Menu_Main = {
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };
+
+/* Free Practice is saved, so a retry or the next visit keeps it. Reset Event
+ * Settings turns it off. */
+static void EnterFreePractice(void) {
+    reset_clock = 1;
+    Options_Main[OPT_FREEPRACTICE].disable = 1;
+    stc_match->match.timer = MATCH_TIMER_COUNTUP;
+}
+
+static void StartFreePractice(GOBJ *menu) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_FREE_PRACTICE, 1);
+    /* Switching mid-run restarts so the HUD clock drops its final 5-4-3-2-1
+     * display. Event_Init enters Free Practice from the saved setting. */
+    Retry(menu);
+}
+
+static void Slalom_ResetSettings(GOBJ *menu) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_FREE_PRACTICE, 0);
+    /* Restart to bring back the 60 second run. Scores are unchanged. */
+    Retry(menu);
+}
+
+static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COUNTUP; }
 
 // Pole functions
 
@@ -307,10 +353,24 @@ void Event_Init(GOBJ *gobj) {
     
     high_score = Events_GetSavedScore(stc_memcard->EventBackup.event);
 
+    /* A retry may reuse the event module, so start from the saved mode, not
+     * from what the last run left. */
+    reset_clock = 0;
+    Options_Main[OPT_FREEPRACTICE].disable = 0;
+    if (TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_FREE_PRACTICE)) EnterFreePractice();
+
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
 
 void Event_Think(GOBJ *event) {
+    /* The match starts with the run's 60 second countdown loaded. Zero it
+     * here, after match setup, so Free Practice counts up from 0:00. */
+    if (reset_clock) {
+        stc_match->time_seconds = 0;
+        stc_match->time_ms = 0;
+        reset_clock = 0;
+    }
+
     if (event_vars->game_timer == 1) {
         GOBJ *hmn = Fighter_GetGObj(0);
         FighterData *hmn_data = hmn->userdata;
@@ -327,13 +387,16 @@ void Event_Think(GOBJ *event) {
     if (!active_pole_gobj)
         Pole_QueueNext();
 
-    // Update egg count, hide when paused
+    // Update pole count, hide when paused
     if (Pause_CheckStatus(1) != 2) {
         Text_SetText(hud_score_text, 0, "%d", pole_counter);
 
-        if (high_score > 0) {
+        if (FreePractice()) {
+            Text_SetText(hud_best_text, 0, "Free Practice");
+            Text_SetColor(hud_best_text, 0, &text_gold);
+        }
+        else if (high_score > 0) {
             Text_SetText(hud_best_text, 0, "Best: %d", high_score);
-            GXColor text_white = {255, 255, 255, 255};
             Text_SetColor(hud_best_text, 0, &text_white);
         }
         else {
@@ -346,7 +409,7 @@ void Event_Think(GOBJ *event) {
     }
 
     // After 1 minute and not in free practice
-    if (stc_match->time_frames == 3600) {
+    if (stc_match->time_frames == 3600 && !FreePractice()) {
         int event_id = stc_memcard->EventBackup.event;
         Events_SetEventAsPlayed(event_id);
         Match_SetEndGraphic(MATCHENDKIND_VSGAME);
