@@ -73,6 +73,8 @@ So here's what I have turned on as an aspiring fox player:
     - I like a little gap on row 2 in the middle so that event-specific OSDs can go there.
     - I like the wavedash underneath because I can check it easier when I'm scooting around.
 
+My save file, with all of these settings, is in the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, updated at the end of each version. To start from my settings, close Dolphin, back up your own `01-TMTE-SuperSmashBros0110290334.gci` from Dolphin's `GC/USA/Card A` folder, and put mine there with that name in its place.
+
 So hopefully that gives you a better idea of how I practice! 
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
@@ -170,6 +172,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Techchase Distances** row, third in the menu under Tech Chances so people can see it, the same saved setting as the global one.
     - **Slalom**
         - **Free Practice** (saved), the same as Eggs-ercise's: Enable Free Practice in the menu restarts with no time limit, the clock counting up and no high score saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen now.
+- **Program changes**
+    - At the end of each version, the [end-version](.claude/skills/end-version/SKILL.md) skill copies my save file into the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, replacing the last version's, so the repo has the settings I play with ([how to use it](#my-settings)). [scripts/copy-personal-save.sh](scripts/copy-personal-save.sh) does the copy and reads the save's path from `personal_save_file.txt` (gitignored) in the repo root, and checks it's a Tyro save so a path to another game's save can't slip in.
 
 For T13 I'm using Claude Opus 5.5 on Extra High.
 

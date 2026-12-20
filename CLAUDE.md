@@ -87,7 +87,9 @@ If the push is rejected because origin has commits the T-branch doesn't, never f
 
 At the end of each version, before its T-branch merges to main, run a release build and commit the new patch in
 `Install/`, so a download of the repo can patch a vanilla ISO without building (the README's Install section). The
-`end-version` skill does this and compacts the changelog. Release builds made for tests don't touch `Install/`.
+`end-version` skill does this, compacts the changelog and commits a dated copy of the user's save file to the repo
+root (`scripts/copy-personal-save.sh`, which reads the save's path from the gitignored `personal_save_file.txt`).
+Release builds made for tests don't touch `Install/`.
 
 ## Tests
 
