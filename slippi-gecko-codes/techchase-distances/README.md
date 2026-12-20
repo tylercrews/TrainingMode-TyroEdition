@@ -11,7 +11,7 @@ In orange, for every fighter (yours and your opponents', CPUs and Nana included,
 - **A line along the floor**, translucent, from where its left roll would stop to where its right one would. It follows the floor's slopes, and stops where the floor ends at a ledge or a platform's edge, as the rolls do.
 - **Ticks across the line**, up and down, at both ends and where it lies or landed, its in-place option.
   - After a tech, the ticks are tech left, tech in place and tech right, from where it landed. They stay there through the roll.
-  - After a missed tech, they're the getup rolls left and right, and the getup stand or attack in place, from where it lies. They follow it while it's down (a hit or a jab reset can push it), then stay where it got up from.
+  - After a missed tech, they're the getup rolls left and right, and the getup stand or attack in place, from where it lies. They follow it while it's down (a hit or a jab reset can push it), the bounce included (the game calls it airborne, but the character stays on the floor), then stay where it got up from.
 - **After a missed tech, its getup attack's hitboxes**, drawn like the see-through [Hitbox Trails](../hitbox-trails/README.md): every frame each hitbox is out, joined into capsules, around where it lies. The first hit is brighter and the later ones fainter, so the brighter side is the side that hits first, and when the first hit covers both sides, both are bright. They're as see-through as Training Mode draws them with Hitbox Trails See-Thru on, so the stage and the line show through.
 - **A ^ (face up) or v (face down)** above the getup attack. Which way a character lies decides which side its getup attack hits first, so this is for learning to read it from the character.
 
@@ -62,4 +62,5 @@ It writes `techchase-distances.txt` and `.gct`. Compiler scratch files stay unde
 
 - **Orange only.** Gecko codes can't read Training Mode's settings, so there's no color option: rebuild it with another `COLOR` for one.
 - **Everyone's, yours too.** As in Training Mode, every fighter gets its lines, so in doubles your own and your teammate's show as well as your opponents'.
+- **A roll straight out of a face-up bounce.** The game makes it the face-down roll, which is a different length for some characters (Pikachu, Pichu, Marth and Roy most), but the lines show the face-up rolls while it lies face up ([why](../../docs/TECHCHASE-DISTANCES.md#a-missed-techs-bounce)).
 - **The getup attack's standard pose.** Its hitboxes are the animation's, from where the fighter lies and the way it faces. The real ones are in the same places, since a getup attack doesn't move.

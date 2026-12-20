@@ -489,6 +489,16 @@ class SameAsTrainingModeTests(unittest.TestCase):
         draws = self.play(frames)
         self.assertEqual(draws[-1], ([], []))  # Gone once the option ends.
 
+    def test_a_missed_techs_bounce_flagged_airborne(self):
+        # As Slippi replays record it: DownBound airborne from frame 4 to 21, sliding along the floor.
+        for face in (0, 1):
+            with self.subTest(face=face):
+                frames = [[dict(kind=FOX, x=10 + f, y=0, state=down(BOUND, face), frame=f, air=4 <= f <= 21)]
+                          for f in range(26)]
+                frames += [[dict(kind=FOX, x=36, y=0, state=down(STAND, face), frame=f)] for f in range(3)]
+                draws = self.play(frames)
+                self.assertTrue(all(batches and spheres for batches, spheres in draws))
+
     def test_on_slopes_and_at_ledges(self):
         for x, ground in ((-50, 0), (-5, 0), (20, 1), (29, 1), (45, 2), (68, 2)):
             for which in (TECH_F, TECH_B):

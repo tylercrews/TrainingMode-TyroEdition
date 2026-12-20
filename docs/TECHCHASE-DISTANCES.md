@@ -13,7 +13,7 @@ When a fighter lands knocked down, it shows where that fighter can end up:
 
 A [Slippi Gecko code](../slippi-gecko-codes/techchase-distances/README.md) draws the same in orange in any match, netplay and replays included.
 
-It's drawn for every fighter, humans and CPUs (Nana too), since you can techchase a human, from the landing until the option ends, the fighter's hit out of it or it leaves the ground. It's all behind the fighters and items, so it never covers a character: the line and ticks over the stage, and the hitboxes hidden behind the stage like the hitbox trails. A tech that started before the overlay saw it (turning it on mid-roll, a savestate loaded mid-roll) isn't drawn. A fighter that's invisible (Techchase Training's Tech Invisibility) shows nothing, so the overlay doesn't give away its option.
+It's drawn for every fighter, humans and CPUs (Nana too), since you can techchase a human, from the landing until the option ends, the fighter's hit out of it or it leaves the ground. A missed tech's bounce doesn't count as leaving it: the game calls most of it airborne, but only the model bounces, and the fighter stays on the floor, so the overlay stays up through it instead of flickering off (see [the bounce](#a-missed-techs-bounce)). It's all behind the fighters and items, so it never covers a character: the line and ticks over the stage, and the hitboxes hidden behind the stage like the hitbox trails. A tech that started before the overlay saw it (turning it on mid-roll, a savestate loaded mid-roll) isn't drawn. A fighter that's invisible (Techchase Training's Tech Invisibility) shows nothing, so the overlay doesn't give away its option.
 
 ## The rolls and getup attacks
 
@@ -48,9 +48,21 @@ From `melee.iso` by `scripts/techchase_distances.py` (`--markdown` prints this t
 | Ganondorf | 47.6 / 43.2 | 37.8 / 37.8 | 37.8 / 37.8 | both, then both (frames 20-21, 29-30) | back, then front (frames 21-22, 27-28) |
 | Roy | 43.3 / 43.2 | 35.4 / 29.2 | 32.8 / 32.5 | back, then front (frames 21-24, 31-32) | front, then back (frames 23-24, 28-29) |
 
+## A missed tech's bounce
+
+A missed tech lands in DownBound (26 frames), the bounce, before the fighter lies in DownWait. Slippi replays show the game flagging most of it airborne (`phys.air_state` 1 from its frame 1 to 4, by character and face, until frame 21), but its collision is the ground's on every frame (`ftCo_DownBound_Coll`), so the fighter stays on the floor and slides along it with its landing momentum. It only leaves the floor by sliding off a ledge (Fall) or into a wall (DownReflect).
+
+**Nothing can be done during it, airborne or not.** DownBound's interrupt (`ftCo_DownBound_IASA`) is empty, so the airborne flag gives no air options (no jump, aerial, air dodge or drift: its physics is ground friction). What's pressed during it still counts once it ends:
+
+- **A or B, any time from the landing, is the getup attack** on the frame the bounce ends (`ftCo_80098400`). The landing clears the press counters, and the buffer (PlCo's `0x24C`, 60 frames) is longer than the bounce.
+- **The stick (or C-stick) held left or right when it ends rolls straight out of it** (`ftCo_Down_CheckInput`). Otherwise it lies in DownWait, which reads the getup inputs every frame.
+- **It can be hit**: DownDamage or a jab reset. DownDamage's airborne frames are a real knock off the floor, so the overlay drops it until it lands again.
+
+A roll straight out of a face-up bounce is the face-down roll: `ftCo_Down_CheckInput` picks the face-up roll (DownFowardU, DownBackU) only from DownWaitU, and from DownBoundU it's DownFowardD or DownBackD. The replays agree: 110 of 122 rolls straight out of a face-up bounce were face-down ones. The getup attack and stand do follow the face. For most characters the two rolls are the same length, but not for Bowser, Link, Pikachu, Yoshi, Jigglypuff, Marth, Young Link, Pichu and Roy. The overlay shows the face-up rolls while the fighter lies face up.
+
 ## How it works
 
 - `src/techchase_distances_game.c` draws it from a GObj on `LINES_GX_LINK`, pass `LINES_GX_PASS` (laser_lines.h), made at each match start, so the match camera draws the fighters and items over it. The line and ticks are one `GX_LINES` batch, 3 pixels wide, with no depth test, at alpha 170. The spheres are `Develop_DrawSphere`, which depth tests and writes no depth below alpha 255, at the hitbox trails' alphas (216 the first hit, 84 the later ones; 96 and 32 with See-Thru).
-- `src/techchase_distances.h` follows each fighter (`TCD_Track`). It's placed where the fighter lies on every frame of DownBound, DownWait, DownDamage and DownSpot, and kept through the getup that follows (DownStand, DownAttack, DownFoward, DownBack). A tech (Passive, PassiveStandF, PassiveStandB) is placed on its first frame (`TM.state_frame` 0), where it landed before the roll moves it. The roll's physics runs the frame after it lands, since the tech starts in the landing frame's collision.
+- `src/techchase_distances.h` follows each fighter (`TCD_Track`). It's placed where the fighter lies on every frame of DownBound, DownWait, DownDamage and DownSpot (DownBound's airborne flag is ignored, since it stays on the floor), and kept through the getup that follows (DownStand, DownAttack, DownFoward, DownBack). A tech (Passive, PassiveStandF, PassiveStandB) is placed on its first frame (`TM.state_frame` 0), where it landed before the roll moves it. The roll's physics runs the frame after it lands, since the tech starts in the landing frame's collision.
 - The walk (`TCD_Walk`) goes the roll's length along the floor line the fighter's on and the floor lines it connects to (`line_next`/`line_prev`, a floor line that starts where this one ends), as far along each slope as the game moves it, and stops at the floor's end, as `EnvironmentCollision_StopAtLedge` (the rolls' collision) stops it.
 - `src/techchase_distances_data.h` is generated: run `python -I scripts/techchase_distances.py` after a change to how it measures. `tests/test_techchase_distances.py` checks the header and this table against the script, and the drawing against the table.

@@ -416,6 +416,29 @@ class TechchaseDistancesTests(unittest.TestCase):
         m.fn("TestSet", 0, m.info(COLOR_COUNT))  # Not a color.
         self.assertEqual(m.draw(), ([], []))
 
+    def test_a_missed_techs_bounce_is_drawn_though_the_game_flags_it_airborne(self):
+        """DownBound's bounce is flagged airborne from frame 1 to 4 until frame 21 (Slippi replays),
+        but the fighter stays on the floor, sliding along it: the lines follow it all the way."""
+        m = self.m
+        forward, back = rows()[FOX]["getup"][0]
+        for frame, x, air in ((0, 10, False), (3, 12, False), (4, 14, True), (21, 30, True), (22, 31, False)):
+            m.fighter(FOX, x, 0, m.down(BOUND), frame=frame, air=air)
+            batches, spheres = m.draw()
+            self.assert_segments(pairs(batches[0][4])[:5], self.lines((x - back, x + forward), x))
+            self.assertEqual(len(spheres), len(capsules(FOX, 0, x, 0, 1)))
+            self.assertEqual(m.anchor()[:4], (x, 0, 1, 1))
+        # Face down too, and the getup after it is still drawn from where it lay.
+        m.fighter(FOX, 40, 0, m.down(BOUND, 1), frame=10, air=True)
+        self.assertEqual(len(m.draw()[0]), 1)
+        m.fighter(FOX, 41, 0, m.down(ATTACK, 1))
+        m.draw()
+        self.assertEqual(m.anchor()[:5], (40, 0, 1, 1, 1))
+        # Knocked off the floor while down (DownDamage), or anything else in the air: nothing.
+        for sub in (DAMAGE, DOWN_WAIT):
+            m.fighter(FOX, 40, 0, m.down(sub), frame=5, air=True)
+            self.assertEqual(m.draw(), ([], []))
+            self.assertFalse(m.anchor()[2])
+
     def test_every_port_and_nana_get_theirs(self):
         m = self.m
         m.fighter(POPO, -30, 0, m.down(DOWN_WAIT), ply=3)

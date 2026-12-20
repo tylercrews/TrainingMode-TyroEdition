@@ -41,6 +41,8 @@ static inline bool TCD_Lying(int state) {
     int sub = (state - ASID_DOWNBOUNDU) % TCD_DOWN_STATES;
     return sub == TCD_BOUND || sub == TCD_WAIT || sub == TCD_DAMAGE || sub == TCD_SPOT;
 }
+/* Landed (the missed tech's bounce). */
+static inline bool TCD_Bound(int state) { return state == ASID_DOWNBOUNDU || state == ASID_DOWNBOUNDD; }
 /* Getting up: the stand, the attack or a roll. */
 static inline bool TCD_Getup(int state) { return state >= ASID_DOWNBOUNDU && state <= ASID_DOWNSPOTD && !TCD_Lying(state); }
 static inline int TCD_Face(int state) { return state >= ASID_DOWNBOUNDD; }
@@ -77,9 +79,12 @@ static inline void TCD_Place(TCDAnchor *a, const FighterData *ft, bool down) {
  * its first frame (TM.state_frame 0), where it landed, before the roll moves
  * it, and stays there through it; a tech first seen later (turned on mid-roll,
  * a savestate) isn't drawn. Anything else forgets it, so it's gone once the
- * option ends, the fighter's hit out of it or it leaves the ground. It only
- * reads the fighter as it is, so running it twice in a frame, or while paused,
- * changes nothing. */
+ * option ends, the fighter's hit out of it or it leaves the ground. The bounce
+ * after a missed tech doesn't count as leaving it: the game flags most of
+ * DownBound airborne (from its frame 1 to 4 until frame 21), but only the model
+ * bounces, and the fighter stays on the floor, sliding along it, so it's still
+ * followed. It only reads the fighter as it is, so running it twice in a
+ * frame, or while paused, changes nothing. */
 static inline bool TCD_Track(TCDAnchor *a, GOBJ *fighter, unsigned serial) {
     FighterData *ft = fighter->userdata;
     if (a->fighter != fighter || a->serial != serial) a->live = false;
@@ -88,7 +93,7 @@ static inline bool TCD_Track(TCDAnchor *a, GOBJ *fighter, unsigned serial) {
     int state = ft->state_id, frame = ft->TM.state_frame, last = a->state, last_frame = a->frame;
     a->state = state;
     a->frame = frame;
-    if (!TCD_Cast(ft->kind) || ft->flags.dead || ft->phys.air_state) return a->live = false;
+    if (!TCD_Cast(ft->kind) || ft->flags.dead || (ft->phys.air_state && !TCD_Bound(state))) return a->live = false;
     if (TCD_Lying(state)) {
         TCD_Place(a, ft, true);
         return true;
