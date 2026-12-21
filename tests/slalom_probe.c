@@ -5,26 +5,40 @@ static EventVars vars;
 static GOBJ event, fighter, menu;
 static FighterData ft;
 static ftCommonData common;
-/* The pole count, the best label, then Crouch Frames and Dashback Frames. */
+/* The pole count, the best label, then Crouch Frames and Dashback. */
 static Text texts[4];
 static GXColor *label_color;
 static const char *label_format;
 static int text_count, free_practice, flag_writes, saves, retries, ended, stored = -1, played = -1, best;
-static int osds, osd_writes, paused, osd_frames[2];
+/* The OSDs' two saved flags, and each OSD row's last text: its format and first number. */
+static int rcdt, crouch_dashback, osd_writes, paused, osd_values[2][3];
+static const char *osd_formats[2][3];
 static u32 osd_colors[2];
 static unsigned serial;
+/* TM's timing observer, as the event sets it. */
+static void (*observer_timing)(FighterData *, int, int);
+static void (*observer_clear)(void);
+static int observer_sets;
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
 static u32 Read(unsigned field, unsigned index) {
     if (field != TM_SETTING_FLAG) return 0;
-    return index == TM_FLAG_SLALOM_FREE_PRACTICE ? free_practice : index == TM_FLAG_SLALOM_RCDT_OSDS ? osds : 0;
+    return index == TM_FLAG_SLALOM_FREE_PRACTICE ? free_practice : index == TM_FLAG_SLALOM_RCDT_OSDS ? rcdt :
+        index == TM_FLAG_SLALOM_CROUCH_DASHBACK ? crouch_dashback : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_FREE_PRACTICE) { free_practice = value; ++flag_writes; }
-    if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_RCDT_OSDS) { osds = value; ++osd_writes; }
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_RCDT_OSDS) { rcdt = value; ++osd_writes; }
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_CROUCH_DASHBACK) { crouch_dashback = value; ++osd_writes; }
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static unsigned Serial(void) { return serial; }
+static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void (*timing)(FighterData *, int, int),
+                        void (*clear)(void)) {
+    observer_timing = timing;
+    observer_clear = clear;
+    ++observer_sets;
+}
 GOBJ *Fighter_GetGObj(int player) { return player ? 0 : &fighter; }
 void *Archive_GetPublicAddress(HSD_Archive *archive, char *symbol) { return 0; }
 int Events_GetSavedScore(int event) { return best; }
@@ -46,9 +60,13 @@ void Text_SetColor(Text *text, int row, GXColor *color) {
 }
 void Text_SetText(Text *text, int row, const char *fmt, ...) {
     if (text == &texts[1]) label_format = fmt;
-    if (text >= &texts[2] && row == 1) {
+    if (text >= &texts[2] && row <= 2) {
         va_list args; va_start(args, fmt);
-        osd_frames[text - &texts[2]] = fmt[0] == '-' ? -1 : va_arg(args, int);
+        int osd = text - &texts[2], number = 0;
+        for (const char *c = fmt; *c; ++c)
+            if (c[0] == '%' && c[1] == 'd') number = va_arg(args, int);
+        osd_formats[osd][row] = fmt;
+        osd_values[osd][row] = number;
         va_end(args);
     }
 }
@@ -58,14 +76,16 @@ void TestSlalomInit(int saved, int high_score) {
     *event_vars_ptr_loc = &vars;
     vars.settings = &api;
     vars.get_restore_serial = Serial;
+    vars.set_powershield_observer = SetObserver;
     *stc_ftcommon = &common;
     vars.game_timer = 2;
     fighter.userdata = &ft;
     ft.coll_data.ground_index = -1; /* No ground under the player: no poles to place. */
     free_practice = saved & 1;
-    osds = saved >> 1 & 1;
+    rcdt = saved >> 1 & 1;
+    crouch_dashback = saved >> 2 & 1;
     best = high_score;
-    flag_writes = osd_writes = saves = retries = ended = paused = 0;
+    flag_writes = osd_writes = saves = retries = ended = paused = observer_sets = 0;
     stored = played = -1;
     label_color = 0;
     label_format = 0;
@@ -87,6 +107,18 @@ void TestSlalomPoles(int poles) { pole_counter = poles; }
 FighterData *TestSlalomFighter(void) { return &ft; }
 void TestSlalomPause(int on) { paused = on; }
 void TestSlalomRestore(void) { ++serial; }
+/* TM's timing observer at one of its phases, for the player. */
+void TestSlalomTiming(int phase, int next) { if (observer_timing) observer_timing(&ft, phase, next); }
+/* A savestate restore clears the observer's episode (ActionCues_Clear). */
+void TestSlalomClear(void) { if (observer_clear) observer_clear(); }
+unsigned TestSlalomValue(int value) { return (unsigned)osds_values[value]; }
+/* Another fighter in SquatWait, which the OSDs mustn't follow. */
+static FighterData other;
+FighterData *TestSlalomOther(void) { return &other; }
+void TestSlalomOtherTiming(int phase, int next) {
+    other.state_id = ASID_SQUATWAIT;
+    if (observer_timing) observer_timing(&other, phase, next);
+}
 void TestSlalomSelect(int row) { Options_Main[row].OnSelect(&menu); }
 int TestSlalomRow(int name) {
     switch (name) {
@@ -117,13 +149,13 @@ int TestSlalomInfo(int key) {
     case 13: return label_color == &text_white;
     case 14: return Options_Main[OPT_FREEPRACTICE].kind == OPTKIND_FUNC;
     case 15: return Options_Main[OPT_DEFAULTS].kind == OPTKIND_FUNC;
-    case 16: return osds;
+    case 16: return rcdt ? 1 : crouch_dashback ? 2 : 0;
     case 17: return osd_writes;
-    case 18: return Options_Main[OPT_OSDS].kind == OPTKIND_TOGGLE;
+    case 18: return Options_Main[OPT_OSDS].kind == OPTKIND_STRING;
     case 19: return Options_Main[OPT_OSDS].val;
     case 20: return Options_Main[OPT_OSDS].val_prev;
-    case 21: return osd_frames[0];
-    case 22: return osd_frames[1];
+    case 21: return (int)osd_formats[0][1];
+    case 22: return (int)osd_formats[1][1];
     case 23: return osd_colors[0];
     case 24: return osd_colors[1];
     case 25: return texts[2].hidden;
@@ -132,6 +164,15 @@ int TestSlalomInfo(int key) {
     case 28: return (int)texts[3].trans.X;
     case 29: return (int)texts[2].trans.Y;
     case 30: return (int)(texts[2].scale.X * 100 + .5f);
+    case 31: return osd_values[0][1];
+    case 32: return osd_values[1][1];
+    case 33: return (int)osd_formats[1][2];
+    case 34: return (int)osd_formats[1][0];
+    case 35: return rcdt;
+    case 36: return crouch_dashback;
+    case 37: return Options_Main[OPT_OSDS].value_num;
+    case 38: return observer_timing != 0;
+    case 39: return observer_sets;
     }
     return -1;
 }
