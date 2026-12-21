@@ -150,14 +150,20 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
  * Anim callback and before its IASA (IncFrameCounts.asm), and the states left
  * and their counts are kept in state_prev and state_prev_frames.
  *
- * Squat, the crouch's startup, can't dash: only SquatWait's IASA checks for a
- * dash (ftCo_Dash_CheckInput). Squat's animation, 8 frames for every
- * character, moves to SquatWait in the Anim callback when it ends, so the
- * earliest dash is in SquatWait's first count: Squat's 7 and 1, 8 frames. A
- * dash out of a crouch is a smash dash, whose IASA can't dash back while its
- * frame is at most PlCo's 0x44 (4.0), so the earliest dashback is at the
- * dash's 5th count. A dash back out of the crouch is a smash turn, not a dash,
- * so it shows neither. */
+ * Down out of a run stops it in RunBrake first (Run's IASA brakes once the
+ * stick's x is under PlCo's 0x58, 0.625; it has no crouch check of its own),
+ * and RunBrake's IASA crouches when the stick is under 0x90, -0.6875, so a
+ * crouch out of a run starts there, at the earliest 1 frame. A dash has no
+ * crouch check at all: down does nothing until it ends into Wait or a run.
+ * Squat, the crouch's startup, can't dash either: only SquatWait's IASA checks
+ * for one (ftCo_Dash_CheckInput), and RunBrake's only jumps, turns or crouches.
+ * Squat's animation, 8 frames for every character, moves to SquatWait in the
+ * Anim callback when it ends, so the earliest dash is in SquatWait's first
+ * count: Squat's 7 and 1, 8 frames, and 9 with RunBrake's 1. A dash out of a
+ * crouch is a smash dash, whose IASA can't dash back while its frame is at
+ * most PlCo's 0x44 (4.0), so the earliest dashback is at the dash's 5th count.
+ * A dash back out of the crouch is a smash turn, not a dash, so it shows
+ * neither. */
 #define RCDT_OFFSET_X 85 /* Each OSD's center, either side of the screen's. */
 enum { RCDT_CROUCH, RCDT_DASHBACK, RCDT_COUNT };
 static Text *rcdt_text[RCDT_COUNT];
@@ -172,22 +178,44 @@ static struct {
  * has): the earliest cyan, then green and yellow, and red for later. */
 static GXColor rcdt_colors[] = {{0, 255, 255, 255}, {141, 255, 110, 255}, {255, 240, 0, 255}, {255, 162, 186, 255}};
 
-/* The crouch just left, from the newest state back to its Squat: its frames,
- * and the earliest it could have dashed, SquatWait's first count. */
+/* The crouch just left, from the newest state back to the RunBrake that
+ * started it out of a run, if one did: its frames, and the earliest it could
+ * have dashed, SquatWait's first count after Squat and RunBrake's first. */
 static int CrouchFrames(FighterData *ft, int *best) {
-    int total = 0, startup = 0;
-    for (int i = 0; i < (int)countof(ft->TM.state_prev); ++i) {
-        int state = ft->TM.state_prev[i];
-        if (state != ASID_SQUAT && state != ASID_SQUATWAIT) break;
+    int n = countof(ft->TM.state_prev), i = 0, total = 0;
+    *best = 1;
+    while (i < n && ft->TM.state_prev[i] == ASID_SQUATWAIT) total += ft->TM.state_prev_frames[i++];
+    if (i < n && ft->TM.state_prev[i] == ASID_SQUAT) {
         total += ft->TM.state_prev_frames[i];
-        if (state == ASID_SQUAT) {
-            startup = ft->TM.state_prev_frames[i];
-            break;
+        *best += ft->TM.state_prev_frames[i++];
+        if (i < n && ft->TM.state_prev[i] == ASID_RUNBRAKE) {
+            total += ft->TM.state_prev_frames[i];
+            *best += 1;
         }
     }
-    *best = startup + 1;
     return total;
 }
+
+#if TM_DEBUG
+/* Logs the states a dash came out of, newest first, with their counts, so a
+ * crouch-dash that shows nothing can be checked in the console. */
+static void LogDash(FighterData *ft) {
+    static const struct { int state; const char *name; } names[] = {
+        {ASID_WAIT, "Wait"},   {ASID_TURN, "Turn"},           {ASID_TURNRUN, "TurnRun"},
+        {ASID_DASH, "Dash"},   {ASID_RUN, "Run"},             {ASID_RUNBRAKE, "RunBrake"},
+        {ASID_SQUAT, "Squat"}, {ASID_SQUATWAIT, "SquatWait"}, {ASID_SQUATRV, "SquatRv"},
+    };
+    char line[128], *at = line;
+    at += sprintf(at, "Slalom: Dash");
+    for (int i = 0; i < 4; ++i) {
+        int state = ft->TM.state_prev[i], n = 0;
+        while (n < (int)countof(names) && names[n].state != state) ++n;
+        if (n < (int)countof(names)) at += sprintf(at, " < %s %d", names[n].name, ft->TM.state_prev_frames[i]);
+        else at += sprintf(at, " < state %d %d", state, ft->TM.state_prev_frames[i]);
+    }
+    TMLOG("%s\n", line);
+}
+#endif
 
 static void RCDT_Track(FighterData *ft) {
     int state = ft->state_id, frame = ft->TM.state_frame;
@@ -203,6 +231,9 @@ static void RCDT_Track(FighterData *ft) {
         return;
     }
     if (!entered) return;
+#if TM_DEBUG
+    if (state == ASID_DASH && ft->TM.state_prev[0] != ASID_TURN) LogDash(ft);
+#endif
     if (state == ASID_DASH && ft->TM.state_prev[0] == ASID_SQUATWAIT) {
         rcdt.result[RCDT_CROUCH] = CrouchFrames(ft, &rcdt.best[RCDT_CROUCH]);
         rcdt.result[RCDT_DASHBACK] = -1;
