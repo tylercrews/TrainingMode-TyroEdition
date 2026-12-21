@@ -219,9 +219,9 @@ int TestInfo(int what) {
     case 10: return TCD_LINE_WIDTH;
     case 11: return TCD_LINE_ALPHA;
     case 12: return TM_TRAIL_CURRENT_ALPHA;
-    case 13: return TM_TRAIL_HISTORY_ALPHA;
+    case 13: return TCD_FAINT_ALPHA;
     case 14: return TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA;
-    case 15: return TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA;
+    case 15: return TCD_SEE_THRU_FAINT_ALPHA;
     case 16: return test_bits(TCD_TICK);
     case 17: return test_bits(TCD_MARK_GAP);
     case 18: return test_bits(TCD_MARK_WIDTH);
@@ -229,6 +229,8 @@ int TestInfo(int what) {
     case 20: return TM_COLOR_COUNT;
     case 21: return ASID_DAMAGEFALL;
     case 22: return FTKIND_ROY;
+    case 23: return TM_TRAIL_HISTORY_ALPHA;
+    case 24: return TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA;
     }
     return -1;
 }

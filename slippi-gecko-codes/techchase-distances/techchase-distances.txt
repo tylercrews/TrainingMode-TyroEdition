@@ -1,4 +1,4 @@
-$Techchase Distances v4 (Slippi NTSC 1.02) [Tyro]
+$Techchase Distances v5 (Slippi NTSC 1.02) [Tyro]
 *Orange lines behind a knocked-down fighter to where its tech
 *or getup rolls end, ticked at each option. A missed tech also
 *shows its getup attack, first hit bright: ^ face up, v down.
@@ -536,7 +536,7 @@ FFC0F890 FFE00090
 3D40FF96 92A10064
 7D334B78 93010070
 3D208036 93210074
-614A2820 93810080
+614A2830 93810080
 612995F0 93C10088
 7FC802A6 90010094
 3F008003 92410058
@@ -867,7 +867,7 @@ FC0C0000 41800008
 89040000 7C892378
 7C6A1B78 99030000
 4082FFBC 4E800020
-C8751FC8 42300000
+EB8A24EB 42300000
 42300000 421A0000
 421A0000 421A0000
 421A0000 00000010
