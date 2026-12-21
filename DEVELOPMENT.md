@@ -36,12 +36,21 @@ Alternatively, if you have [Direnv](https://nixos.wiki/wiki/Direnv) installed, y
 The build script takes an optional additional mode argument called the mode - `build.sh iso [mode]`.
 This allows building an optimized release, or fine-grained recompilation.
 Examples:
-- `build.sh iso`: debug build from scratch. **You probably want to use this**.
+- `build.sh iso`: debug build from scratch. **You probably want to use this**. Its event modules are unoptimized, but `eventMenu.dat` and the CSS modules are optimized like a release ([Memory at the CSS](#memory-at-the-css)).
 - `build.sh iso release`: release build from scratch, starting from a fresh copy of the ISO.
 - `build.sh iso build/codes.gct`: only rebuild asm.
 - `build.sh iso build/edgeguard.dat`: only rebuild edgeguard event. You can use any dat file here.
 
 `Install/` holds the patchers and the patch from the last finished version's release build, so a download of the repo can patch a vanilla ISO without building. A release build doesn't change it, since tests need release builds too. `scripts/update-install-patch.sh iso`, run right after a release build, checks that the build's patch turns the ISO into the one just built, then copies it and its `release-config` files into `Install/`. That happens once per version, at its end (the `end-version` skill).
+
+### Memory at the CSS
+
+`codes.gct` and `eventMenu.dat` are loaded at boot inside `HSD_OSInit` ([Load .gct on Boot.s](ASM/training-mode/Misc/Load%20.gct%20on%20Boot.s), [Load eventMenu.dat.asm](ASM/training-mode/Misc/Load%20eventMenu.dat.asm)), below where HSD creates its heap, and stay for the whole session. Each scene's main heap, the one `HSD_MemAlloc` and `calloc` use, gets whatever the arena has left after lbHeap's fixed preload heaps, so every byte those two files grow comes out of every scene's heap. A CSS is the tightest: an event's CSS module (`labCSS.dat`, `grabpunishCSS.dat` or `coopCSS.dat`, loaded by [OnCSSLoad.asm](ASM/training-mode/Hooks/OnCSSLoad.asm)) loads into that heap along with whatever it allocates, and the Lab's allocates the most, for its import menu's file list, headers and snapshot.
+
+In T13 the unoptimized debug `eventMenu.dat` grew 47 KB, to 520 KB (Techchase Distances and Knockback Trajectory are 39 KB of it), and the Lab's CSS ran out: `assertion "adr" failed in memory.c on line 52` is `HSD_MemAlloc` getting NULL, there from `OnCSSLoad`'s callocs. Release builds were never affected, since they're optimized. So debug builds compile `eventMenu.dat` and every `*CSS.dat` with `-O2` as well, keeping `TM_DEBUG` and its logs, which took the two from 570 KB to 392 KB. `mex_build` picks them by output name, so a new CSS module's name must end in `CSS.dat`. Event modules like `lab.dat` load with a match and stay unoptimized.
+
+- [tests/test_css_heap.py](tests/test_css_heap.py) checks those flags, and builds the debug `eventMenu.dat` and `labCSS.dat` to check that together they stay under the 522,612 bytes they took at T13's start.
+- A debug build's Lab CSS writes `Lab CSS heap: N KB free` to Dolphin's log (OSReport) once its own allocations are in. The CSS still allocates after that: the import menu reads recordings into buffers of its own.
 
 ## Tyro Version and Save Identity
 

@@ -74,6 +74,10 @@ mex_build() {
 
     if [ "${release}" = true ]; then
         local opt="-O2"
+    elif [[ "${out}" == "build/eventMenu.dat" || "${out}" == build/*CSS.dat ]]; then
+        # These stay in memory through a CSS, whose heap gets what they leave, so
+        # they're optimized in debug builds too (DEVELOPMENT.md, "Memory at the CSS").
+        local opt="-DTM_DEBUG -O2"
     else
         local opt="-DTM_DEBUG"
     fi

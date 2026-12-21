@@ -63,6 +63,12 @@ void OnCSSLoad(HSD_Archive *archive)
 
     Cam_Button_Create();
     Hazards_Button_Create();
+
+#if TM_DEBUG
+    // What the CSS's heap has left once the Lab's allocations are in. It ran out in T13
+    // (DEVELOPMENT.md, "Memory at the CSS").
+    OSReport("Lab CSS heap: %d KB free\n", OSCheckHeap(HSD_GetHeapID()) / 1024);
+#endif
 }
 
 void Read_Recordings()
