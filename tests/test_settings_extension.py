@@ -86,6 +86,9 @@ SLALOM_FREE_PRACTICE = 32
 # Knockback Trajectory (TM_FLAG_KB_TRAJECTORY, T13), a global On/Off: the second global word's
 # byte 2 bit 6, above Threat Lines (Team), Off as 0.
 KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
+# Recovery Punish Timing (Beta) (TM_FLAG_RECOVERY_PUNISH, T13), a global On/Off: the second global
+# word's byte 2 bit 7, above Knockback Trajectory, Off as 0. It fills byte 2.
+RECOVERY_PUNISH, RECOVERY_PUNISH_ROW = 37, 60
 # Slalom's OSDs row (T13), Off or one of two sets, as two flags the event writes together:
 # Run-Crouch-Dash-Turnaround (TM_FLAG_SLALOM_RCDT_OSDS), the second global word's byte 3 bit 1, beside
 # Free Practice, and Crouch Dashback (TM_FLAG_SLALOM_CROUCH_DASHBACK), bit 2. Off as 0.
@@ -4089,6 +4092,58 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, KB_TRAJECTORY), 0)
+
+    def test_recovery_punish_timing_takes_the_second_global_words_byte_2_bit_7(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        punish = lambda: m.call('Settings_Get', 11, RECOVERY_PUNISH)
+        self.assertEqual(punish(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        m.call('Settings_Set', 11, THREAT_LINES_TEAM, 1)  # Its neighbors in byte 2,
+        m.call('Settings_Set', 11, THREAT_DROP, 0)
+        m.call('Settings_Set', 11, KB_TRAJECTORY, 1)
+        m.call('Settings_Set', 11, SLALOM_FREE_PRACTICE, 1)  # byte 3's
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 7)  # and byte 1's.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[2], punish()), (0x70, 0))  # The word's zeros read Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)
+        self.assertEqual((m.call('TestDirty'), punish()), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before[:2] + b'\xF0' + before[3:])
+        self.assertEqual(m.call('Settings_Get', 16, RECOVERY_PUNISH_ROW), 1)  # Its logical editor row.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, RECOVERY_PUNISH, value)
+        self.assertEqual((m.call('TestDirty'), punish()), (0, 1))
+        # Its neighbors keep their values, and it keeps its own when they change.
+        self.assertEqual([m.call('Settings_Get', 11, flag) for flag in (THREAT_LINES_TEAM, THREAT_DROP,
+                                                                         KB_TRAJECTORY, SLALOM_FREE_PRACTICE)],
+                         [1, 0, 1, 1])
+        self.assertEqual(m.call('Settings_Get', TECHCHASE_DISTANCES, 0), 7)
+        m.call('Settings_Set', 11, KB_TRAJECTORY, 0)
+        m.call('Settings_Set', 11, THREAT_DROP, 1)
+        self.assertEqual(punish(), 1)
+        m.call('Settings_Set', 11, KB_TRAJECTORY, 1)
+        m.call('Settings_Set', 11, THREAT_DROP, 0)
+        m.call('Settings_Set', 16, RECOVERY_PUNISH_ROW, 0)  # The editor row turns it Off.
+        self.assertEqual((punish(), bytes(m.cpu.mem_read(word, GLOBALS2))), (0, before))
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 2, b'\x7F')
+        self.assertEqual(punish(), 0)
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)
+        self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, RECOVERY_PUNISH), 0)
 
     def test_threat_range_lines_teammates_and_each_line_take_the_second_global_words_byte_2(self):
         m = self.m

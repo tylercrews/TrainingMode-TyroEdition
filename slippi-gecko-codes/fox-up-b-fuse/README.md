@@ -4,6 +4,8 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
+In Training Mode it's the global **Recovery Punish Timing (Beta)** setting, which Edgeguard Training has a row for too ([docs/RECOVERY-PUNISH-TIMING.md](../../docs/RECOVERY-PUNISH-TIMING.md)). Both draw from the same code, [src/recovery_punish.h](../../src/recovery_punish.h).
+
 ## What it shows
 
 While a Fox charges his up-B, on the ground or in the air, for its 43 frames:
@@ -49,7 +51,7 @@ With devkitPPC installed, from the repository root:
 python scripts/build_fox_up_b_fuse_gecko.py
 ```
 
-It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `build/fox-up-b-fuse-gecko`. The windows, the fuse's size and its colors are at the top of [overlay.c](overlay.c).
+It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `build/fox-up-b-fuse-gecko`. The windows, the fuse's size and its colors are in [src/recovery_punish.h](../../src/recovery_punish.h), which [overlay.c](overlay.c) includes, so a change there changes Training Mode's Recovery Punish Timing too.
 
 ## Tests
 
@@ -63,4 +65,4 @@ It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `bui
 ## Known limits
 
 - **Untested in Dolphin and on Slippi.** It passes the emulator tests, but hasn't been run in the real game yet.
-- **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [overlay.c](overlay.c).
+- **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../../src/recovery_punish.h).

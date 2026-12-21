@@ -748,6 +748,42 @@ class UpBOverlayTests(unittest.TestCase):
         self.m.call('TestOverlayRows', 1, 1)
         self.assertEqual(self.drawn(), [])
 
+    def test_recovery_punish_timing_row_loads_and_sets_the_global_flag(self):
+        """Recovery Punish Timing (Beta) is the global setting: the row loads it and its changes
+        write it, and nothing of Edgeguard's own."""
+        m = self.m
+        flag = m.call('TestRecoveryPunishFlag')
+        self.assertEqual(flag, 37)
+        # A toggle under CPU Up-B Overlay, with the other overlays.
+        self.assertEqual([m.call('TestRecoveryPunishInfo', what) for what in (0, 1, 3)], [1, 1, 1])
+        name = m.call('TestRecoveryPunishInfo', 2)
+        self.assertEqual(bytes(m.cpu.mem_read(name, 30)).split(b'\0')[0], b'Recovery Punish Timing (Beta)')
+        m.call('TestLoadSettings')
+        self.assertEqual([m.call('TestRecoveryPunishRow', key) for key in (0, 1)], [0, 0])
+        m.call('TestFlag', flag, 1)
+        m.call('TestLoadSettings')
+        self.assertEqual([m.call('TestRecoveryPunishRow', key) for key in (0, 1)], [1, 1])
+        own = range(m.call('TestRecoveryPunishInfo', 4))
+        preferences = [m.call('TestReadPreference', i) for i in own]
+        writes = m.call('TestFlagWrites')
+        m.call('TestChangeRecoveryPunish', 0)
+        self.assertEqual(m.call('TestFlagWrites'), writes + 1)
+        m.call('TestLoadSettings')
+        self.assertEqual(m.call('TestRecoveryPunishRow', 0), 0)
+        m.call('TestChangeRecoveryPunish', 1)
+        m.call('TestLoadSettings')
+        self.assertEqual(m.call('TestRecoveryPunishRow', 0), 1)
+        self.assertEqual([m.call('TestReadPreference', i) for i in own], preferences)
+
+    def test_recovery_punish_timing_is_greyed_out_with_no_fox(self):
+        for player, cpu in ((self.FOX, self.FALCON), (self.MARIO, self.FOX), (self.FOX, self.FOX),
+                            (self.SHEIK, self.FALCON), (self.POPO, self.YOSHI)):
+            with self.subTest(player=player, cpu=cpu):
+                self.fighter(self.PLAYER, player)
+                self.fighter(self.CPU, cpu)
+                self.m.call('TestOverlayDisable')
+                self.assertEqual(self.m.call('TestRecoveryPunishRow', 2), int(self.FOX not in (player, cpu)))
+
     def test_the_standing_ecbs_are_the_gecko_codes(self):
         for slug, _, kind, *_, ecb in numbers.CHARACTERS:
             self.assertEqual(self.m.call('TestStandingFront', kind), round(ecb * 100), slug)

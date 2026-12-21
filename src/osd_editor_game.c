@@ -16,7 +16,9 @@ static const char *threat_line_names[] = { TM_GLOBAL_THREAT_LINE_NAMES };
 typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW + 1) ? 1 : -1];
 /* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
 typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_KB_TRAJECTORY_ROW + 1] = {
+/* Recovery Punish Timing (Beta) (T13) came after Knockback Trajectory. */
+typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_RECOVERY_PUNISH_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -50,6 +52,7 @@ static const char *row_names[TM_GLOBAL_KB_TRAJECTORY_ROW + 1] = {
     [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
     [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
     [TM_GLOBAL_KB_TRAJECTORY_ROW] = TM_GLOBAL_KB_TRAJECTORY_NAME,
+    [TM_GLOBAL_RECOVERY_PUNISH_ROW] = TM_GLOBAL_RECOVERY_PUNISH_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
@@ -212,8 +215,12 @@ static void refresh_row(void *data, unsigned row) {
     /* Fit long names plus the palette value into the existing two-column layout.
      * The debug menu's row sits in the narrower right column, so it is 0.9 times
      * the usual size both ways; even so, "Disable Dev Debug Menu L/R+Z: On" ran
-     * past the box, which is why the name drops "L/R+Z". */
+     * past the box, which is why the name drops "L/R+Z". Recovery Punish
+     * Timing (Beta) keeps its whole name, the longest row's, in the left
+     * column, narrower still: about as wide as "Hitbox Trails Very Fast: Off"
+     * (T11's "Threat Lines (Opponents): Off" ran past its row at the usual size). */
     if (id == TM_GLOBAL_DEBUG_CONSOLE_OFF_ROW) Text_SetScale(text, subtext, 0.7f, 0.9f);
+    else if (id == TM_GLOBAL_RECOVERY_PUNISH_ROW) Text_SetScale(text, subtext, 0.62f, 0.9f);
     else Text_SetScale(text, subtext, 0.78f, 1.0f);
     GXColor color = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &color);

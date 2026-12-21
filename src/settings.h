@@ -109,6 +109,10 @@
  * Distances. */
 #define TM_GLOBAL_KB_TRAJECTORY_ROW 59
 #define TM_GLOBAL_KB_TRAJECTORY_NAME "Knockback Trajectory"
+/* Editor-only logical row 60 (T13): Recovery Punish Timing (Beta), under
+ * Knockback Trajectory, the left column's last row. */
+#define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
+#define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing (Beta)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -232,6 +236,11 @@ enum TMSettingsFlag {
      * every Squat even with that setting off (ActionCues_SetSquatCue). Off
      * as 0. */
     TM_FLAG_SLALOM_SQUAT_CUE,
+    /* Second global word byte 2 bit 7 (T13, no version bump): Recovery Punish
+     * Timing (Beta), when a recovery can be hit without hitting back: every
+     * Fox charging his up-B green or magenta, with a fuse over him through
+     * the charge's windows (src/recovery_punish.h). Off as 0. */
+    TM_FLAG_RECOVERY_PUNISH,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -242,7 +251,8 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
     (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
     (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
-    (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE)
+    (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
+    (index) == TM_FLAG_RECOVERY_PUNISH)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

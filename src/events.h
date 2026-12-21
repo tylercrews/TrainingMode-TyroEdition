@@ -514,6 +514,11 @@ void TechchaseDistances_SceneChange(void);
  * a GX callback made at each match start, behind the fighters. */
 void KnockbackTrajectory_MatchStart(void);
 void KnockbackTrajectory_SceneChange(void);
+/* Global Recovery Punish Timing (Beta), TM_FLAG_RECOVERY_PUNISH
+ * (recovery_punish_game.c): the fuse's GX callback, made at each match start,
+ * behind the fighters. Cue_Draw tints Fox. */
+void RecoveryPunish_MatchStart(void);
+void RecoveryPunish_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
 void ActionCues_SetSquatCue(const s16 *option);
 void UnderFire_InitMenu(void);

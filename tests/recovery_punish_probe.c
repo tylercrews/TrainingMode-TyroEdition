@@ -1,0 +1,108 @@
+/* Recovery Punish Timing's fuse from the production src/recovery_punish_game.c.
+ * The fighters and the setting are fixtures; tests/test_recovery_punish.py
+ * drives it, stubbing the camera's flag (0x80031060) in place. GFX_Start is
+ * recorded here, and the test reads the vertices from the GX FIFO writes.
+ * Floats cross as their bits. */
+#include "../src/recovery_punish_game.c"
+
+static unsigned test_on;
+static EventVars test_event_vars;
+
+/* Each port's fighter and its partner (Nana's slot). */
+static GOBJ test_fighters[PORTS][2];
+static FighterData test_data[PORTS][2];
+static u8 test_present[PORTS][2];
+
+/* Every GFX_Start (vertices, shape, size, no_depth). */
+#define TEST_BEGINS 16
+static int test_begins, test_begin[TEST_BEGINS][4];
+static int test_links, test_link, test_creates;
+
+static float test_float(uint32_t bits) {
+    union { uint32_t u; float f; } v = {bits};
+    return v.f;
+}
+
+uint32_t Settings_Get(unsigned field, unsigned index) {
+    return field == TM_SETTING_FLAG && index == TM_FLAG_RECOVERY_PUNISH && test_on;
+}
+static void TestGFXStart(u16 count, GFX_Params params) {
+    if (test_begins >= TEST_BEGINS) return;
+    int *begin = test_begin[test_begins++];
+    begin[0] = count;
+    begin[1] = params.shape;
+    begin[2] = params.size;
+    begin[3] = params.no_depth;
+}
+GOBJ *Fighter_GetSubcharGObj(int ply, int ms) {
+    if (ply < 0 || ply >= PORTS || ms < 0 || ms > 1 || !test_present[ply][ms]) return 0;
+    return &test_fighters[ply][ms];
+}
+static GOBJ test_drawer;
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { ++test_creates; return &test_drawer; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link, int gx_pri) {
+    test_links += cb == (void *)RecoveryPunish_GX;
+    test_link = gx_link;
+}
+
+static void TestClear(void *at, unsigned size) {
+    for (unsigned i = 0; i < size; ++i) ((volatile unsigned char *)at)[i] = 0;
+}
+int TestInit(void) {
+    test_on = 1;
+    TestClear(&test_event_vars, sizeof(test_event_vars));
+    test_event_vars.GFX_Start = TestGFXStart;
+    event_vars = &test_event_vars;
+    TestClear(test_fighters, sizeof(test_fighters));
+    TestClear(test_data, sizeof(test_data));
+    TestClear(test_present, sizeof(test_present));
+    for (int ply = 0; ply < PORTS; ++ply)
+        for (int ms = 0; ms < 2; ++ms) test_fighters[ply][ms].userdata = &test_data[ply][ms];
+    test_links = test_link = test_creates = 0;
+    RecoveryPunish_SceneChange();
+    RecoveryPunish_MatchStart();
+    return 1;
+}
+void TestOn(int on) { test_on = on; }
+void TestMatchStart(void) { RecoveryPunish_MatchStart(); }
+void TestSceneChange(void) { RecoveryPunish_SceneChange(); }
+/* slot: the port times 2, plus 1 for its partner. how: 1 present, 2 dead,
+ * 4 asleep, 8 invisible. Eight arguments, PowerPC's argument registers. */
+void TestFighter(int slot, int kind, int state, int how, uint32_t frame, uint32_t x, uint32_t y, uint32_t z) {
+    int ply = slot / 2, ms = slot % 2;
+    FighterData *ft = &test_data[ply][ms];
+    test_present[ply][ms] = how & 1;
+    ft->kind = kind;
+    ft->state_id = state;
+    ft->flags.dead = !!(how & 2);
+    ft->flags.sleep = !!(how & 4);
+    ft->flags.invisible = !!(how & 8);
+    ft->state.frame = test_float(frame);
+    ft->phys.pos = (Vec3){test_float(x), test_float(y), test_float(z)};
+}
+void TestGX(int pass) {
+    test_begins = 0;
+    RecoveryPunish_GX(&test_drawer, pass);
+}
+int TestBegins(void) { return test_begins; }
+int TestBegin(int i, int what) { return test_begin[i][what]; }
+enum { INFO_LINKS, INFO_LINK, INFO_CREATES, INFO_LINES_GX_LINK, INFO_LINES_GX_PASS, INFO_GX_QUADS, INFO_FLAG,
+       INFO_MAX_VERTICES, INFO_OFF_KIND, INFO_OFF_STATE, INFO_OFF_FRAME, INFO_OFF_POS };
+int TestInfo(int what) {
+    FighterData *ft = &test_data[0][0];
+    switch (what) {
+    case INFO_LINKS: return test_links;
+    case INFO_LINK: return test_link;
+    case INFO_CREATES: return test_creates;
+    case INFO_LINES_GX_LINK: return LINES_GX_LINK;
+    case INFO_LINES_GX_PASS: return LINES_GX_PASS;
+    case INFO_GX_QUADS: return GX_QUADS;
+    case INFO_FLAG: return TM_FLAG_RECOVERY_PUNISH;
+    case INFO_MAX_VERTICES: return FUSE_MAX_VERTICES;
+    case INFO_OFF_KIND: return (u8 *)&ft->kind - (u8 *)ft;
+    case INFO_OFF_STATE: return (u8 *)&ft->state_id - (u8 *)ft;
+    case INFO_OFF_FRAME: return (u8 *)&ft->state.frame - (u8 *)ft;
+    case INFO_OFF_POS: return (u8 *)&ft->phys.pos - (u8 *)ft;
+    }
+    return -1;
+}

@@ -3,6 +3,7 @@
 #include "action_cues.h"
 #include "asmash_osd.h"
 #include "full_charge.h"
+#include "recovery_punish.h"
 #include <stddef.h>
 
 typedef char cue_script_layout[(sizeof(TMCueScript) == 0x24 &&
@@ -198,7 +199,8 @@ static CueFighter *get_fighter(GOBJ *gobj) {
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY) ||
-        Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING);
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING) ||
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH);
     if (gobj->gx_cb && gobj->gx_cb != Cue_Draw) {
         entry->draw = gobj->gx_cb;
         if (wrap) gobj->gx_cb = Cue_Draw;
@@ -452,7 +454,17 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     int ending = live && !data->flags.dead && ActionCues_IsProtected(gobj) &&
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING) ? ActionCues_ProtectionLeft(gobj) : 0;
     if (ending < 1 || ending > TM_CUE_ENDING_FRAMES) ending = 0;
-    if (!cue && !protected && !local && !tangible && !timing_local && !ending) { entry->draw(gobj, pass); return; }
+    /* Recovery Punish Timing (Beta, recovery_punish.h): a Fox charging his
+     * up-B, green while he can be hit and magenta while his fire would hit
+     * back. Protected, he can't be hit, so no green: the protection's colors
+     * show instead, as with the Gecko code. */
+    int fuse = live && !data->flags.dead && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH) ?
+        FoxFuse_Frame(data) : -1;
+    int fire = fuse >= 0 && FoxFuse_Fire(fuse);
+    if (fuse >= 0 && !fire && ActionCues_IsProtected(gobj)) fuse = -1;
+    if (!cue && !protected && !local && !tangible && !timing_local && !ending && fuse < 0) {
+        entry->draw(gobj, pass); return;
+    }
     /* Render-time composition: native/event colanim state survives byte-for-byte.
      * Timing explicitly replaces missed-cancel red, including Lab's own overlay. */
     ColorOverlay saved[3];
@@ -475,6 +487,9 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
         static const GXColor stoplight[] = {TM_CUE_ENDING_YELLOW_COLOR, TM_CUE_ENDING_RED_COLOR};
         color = stoplight[ending > TM_CUE_ENDING_YELLOW_FRAMES];
     }
+    /* Over the protection tint and the Stoplight, as the Gecko code's wrapper
+     * is inside theirs; an event's own tints below still win. */
+    if (fuse >= 0) color = fire ? fuse_fire_tint : fuse_safe_tint;
     /* Dropped invincibility must remain visible even over timing/local tints. */
     if (tangible) {
         color = colors[TM_CUE_RED];

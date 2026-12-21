@@ -2858,6 +2858,7 @@ void OnSceneChange(void)
     PlayerOverlays_SceneChange();
     TechchaseDistances_SceneChange();
     KnockbackTrajectory_SceneChange();
+    RecoveryPunish_SceneChange();
     ActionCues_SceneChange();
     // Hook exists at 801a4c94
     TM_CreateWatermark();
@@ -2881,6 +2882,7 @@ void OnStartMelee(void)
     PlayerOverlays_MatchStart();
     TechchaseDistances_MatchStart();
     KnockbackTrajectory_MatchStart();
+    RecoveryPunish_MatchStart();
     ActionCues_MatchStart();
     Message_Init();
     Tip_Init();
