@@ -60,7 +60,11 @@ static int remaining(GOBJ *obj) {
      * Both IASA callbacks are empty, so they act once their animation ends into
      * Wait. A grab that catches moves on to CatchPull, which isn't cued. */
     int grab = state == ASID_CATCH || state == ASID_CATCHDASH;
-    if ((!landing && !attack && !thrown && !ledge && !release && !grab) || state == ASID_ATTACK100START ||
+    /* Squat, the crouch's startup, ends into SquatWait at its animation end.
+     * Only SquatWait can dash or smash turn, so a crouch dashback starts when
+     * it goes green. */
+    int squat = state == ASID_SQUAT;
+    if ((!landing && !attack && !thrown && !ledge && !release && !grab && !squat) || state == ASID_ATTACK100START ||
         state == ASID_ATTACK100LOOP || ft->action_flags.loop_anim || !(ft->state.rate > 0)) return -1;
     float end = ((float (*)(GOBJ *))0x8006F484)(obj);
     if (!(end > 0)) return -1;

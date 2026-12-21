@@ -5174,6 +5174,15 @@ class ActionCueTests(unittest.TestCase):
         self.assertEqual(self.show(49, 230, 49, 50), 0)
         self.assertEqual(self.show(50, 29, 0), 0)  # Falling at its end is no new recovery.
 
+    def test_a_crouch_cues_its_squats_end_then_greens_in_squatwait(self):
+        # Squat's 8 frames: its entry runs the first, so it shows 1 to 7, then ends into
+        # SquatWait, the first state a crouch can dash or smash turn out of.
+        shown = [self.show(i, 39, i, 8) for i in range(1, 8)]
+        shown += [self.show(8 + i, 40, i) for i in range(3)]
+        self.assertEqual(shown, [0, 0, 0, 0, 0, self.YELLOW, self.YELLOW, self.GREEN, self.GREEN, 0])
+        self.m.call("TestCueState", 0, 41, 3, 10, 100)  # SquatRv, standing back up, isn't cued.
+        self.assertEqual(self.m.call("ActionCues_Remaining", self.m.call("TestCueObject", 0)), 0xFFFFFFFF)
+
     def test_missed_grabs_cue_their_end_then_green_in_wait(self):
         # Standing and running grabs (a boost grab is a running grab) have no interrupt, so
         # an IASA bit left over from a dash attack doesn't turn them green early.

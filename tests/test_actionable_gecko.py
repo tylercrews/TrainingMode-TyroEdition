@@ -274,6 +274,20 @@ class GeckoTests(unittest.TestCase):
             shown.append(m.draw())
         self.assertEqual(shown, [0, YELLOW, YELLOW, GREEN, GREEN, 0, 0, 0])
 
+    def test_a_crouch_cues_its_squats_end_then_greens_in_squatwait(self):
+        # Squat's 8 frames: its entry runs the first, so it shows 1 to 7, then ends into
+        # SquatWait, the first state a crouch can dash or smash turn out of.
+        m = Machine()
+        m.boundary = 8
+        shown = []
+        for tick, frame in enumerate(range(1, 8), 1):
+            m.tick(tick, 39, frame)
+            shown.append(m.draw())
+        for tick in range(8, 11):
+            m.tick(tick, 40, tick - 8)
+            shown.append(m.draw())
+        self.assertEqual(shown, [0, 0, 0, 0, 0, YELLOW, YELLOW, GREEN, GREEN, 0])
+
     def test_missed_grabs_cue_their_end_then_green_in_wait(self):
         # Standing and running grabs (a boost grab is a running grab) have empty IASA
         # callbacks, so neither a script's IASA nor a dash attack's leftover IASA bit
