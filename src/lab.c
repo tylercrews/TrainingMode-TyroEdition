@@ -12,7 +12,7 @@ typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
  * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), Hitbox
  * Trails Behind, Full Charge B Moves, Hop Peak Lines (You), Up-B Overlay
- * (You) and Threat Lines (Teammates) (T13). */
+ * (You) and Threat Lines (Team) (T13). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&

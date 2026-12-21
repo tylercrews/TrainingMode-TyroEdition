@@ -18,7 +18,7 @@ Each of those also has a code for each line on its own, if you only want one: `-
 | Opponents | [opponents](threat-range-lines-opponents.txt) | [opponents-dash](threat-range-lines-opponents-dash.txt) | [opponents-short-hop](threat-range-lines-opponents-short-hop.txt) | [opponents-full-hop](threat-range-lines-opponents-full-hop.txt) | [opponents-wavedash](threat-range-lines-opponents-wavedash.txt) | [opponents-drop](threat-range-lines-opponents-drop.txt) |
 | All | [all](threat-range-lines-all.txt) | [all-dash](threat-range-lines-all-dash.txt) | [all-short-hop](threat-range-lines-all-short-hop.txt) | [all-full-hop](threat-range-lines-all-full-hop.txt) | [all-wavedash](threat-range-lines-all-wavedash.txt) | [all-drop](threat-range-lines-all-drop.txt) |
 
-They're Training Mode's **Threat Lines (You)**, **(Teammates)** and **(Opps)** global settings (All is all three On), and its Line Colors & Threat Lines page's line On/Offs, built from the same [src/threat_lines.h](../../src/threat_lines.h), so they draw the same lines. [docs/THREAT-RANGE-LINES.md](../../docs/THREAT-RANGE-LINES.md) has how the ranges are worked out and every character's.
+They're Training Mode's **Threat Lines (You)**, **(Team)** and **(Opps)** global settings (All is all three On), and its Line Colors & Threat Lines page's line On/Offs, built from the same [src/threat_lines.h](../../src/threat_lines.h), so they draw the same lines. [docs/THREAT-RANGE-LINES.md](../../docs/THREAT-RANGE-LINES.md) has how the ranges are worked out and every character's.
 
 They only read the game and draw, so they can't cause a desync. Your opponent doesn't need them.
 

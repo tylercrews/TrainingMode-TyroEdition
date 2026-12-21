@@ -641,7 +641,7 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * doesn't own the word read as Off. Byte 2 (T13, no version bump) is the
  * Threat Range Lines': bits 0..4 each line's On/Off (TM_THREAT_LINE_FLAG,
  * the dash first), each stored as Off, so the zeros read On, and bit 5 Threat
- * Lines (Teammates), Off as 0 (THREAT_TEAM_BIT); its bit 6 (T13, no version
+ * Lines (Team), Off as 0 (THREAT_TEAM_BIT); its bit 6 (T13, no version
  * bump) is Knockback Trajectory, Off as 0 (KB_TRAJECTORY_BIT). Byte 3's bit 0
  * (T13, no version bump) is Slalom's Free Practice, Off as 0
  * (SLALOM_FREE_PRACTICE_BIT), the first of Slalom's byte, and its bit 1 (T13,
@@ -654,7 +654,7 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define SLALOM_BYTE 3
 #define SLALOM_FREE_PRACTICE_BIT 0x01u
 #define SLALOM_RCDT_OSDS_BIT 0x02u
-/* Five lines in bits 0..4, under Teammates' bit and Knockback Trajectory's,
+/* Five lines in bits 0..4, under Team's bit and Knockback Trajectory's,
  * past byte 0 and 1's rows. */
 typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4 && THREAT_BYTE==2 &&
     THREAT_BYTE<TM_GLOBALS2_SIZE && !(THREAT_TEAM_BIT&0x1Fu) && !(KB_TRAJECTORY_BIT&(0x1Fu|THREAT_TEAM_BIT)) &&

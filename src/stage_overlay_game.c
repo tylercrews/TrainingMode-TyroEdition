@@ -427,7 +427,7 @@ static unsigned ThreatLines_Shown(void) {
         if (Settings_Get(TM_SETTING_FLAG, flags[i][1])) lines |= THREAT_LINE_BIT(flags[i][0]);
     return lines;
 }
-/* Whose lines are On (ThreatWho): Threat Lines (You), (Teammates) and (Opps). */
+/* Whose lines are On (ThreatWho): Threat Lines (You), (Team) and (Opps). */
 static unsigned ThreatLines_Whose(void) {
     return (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU) ? 1u << THREAT_YOU : 0) |
         (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_TEAM) ? 1u << THREAT_TEAMMATE : 0) |

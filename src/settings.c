@@ -16,7 +16,7 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
  * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * Threat Range Lines' three rows, yours, your teammates' and your opponents'
- * (T13: Teammates came between them), then Techchase Distances and Knockback
+ * (T13: Team came between them), then Techchase Distances and Knockback
  * Trajectory (T13), everyone's landings). The right column has your own
  * overlays (Hop Peak Lines (You) and Up-B Overlay (You)), then after a blank
  * row the stage overlays (Blast Zones, Randall, Randall Timer Minimap under

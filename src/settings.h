@@ -92,10 +92,10 @@
  * a color, TM_SETTING_TECHCHASE_DISTANCES) under the Threat Lines. */
 #define TM_GLOBAL_TECHCHASE_DISTANCES_ROW 52
 #define TM_GLOBAL_TECHCHASE_DISTANCES_NAME "Techchase Distances"
-/* Editor-only logical row 53 (T13): Threat Lines (Teammates), between (You)
+/* Editor-only logical row 53 (T13): Threat Lines (Team), between (You)
  * and (Opps). */
 #define TM_GLOBAL_THREAT_LINES_TEAM_ROW 53
-#define TM_GLOBAL_THREAT_LINES_TEAM_NAME "Threat Lines (Teammates)"
+#define TM_GLOBAL_THREAT_LINES_TEAM_NAME "Threat Lines (Team)"
 /* Editor-only logical rows 54..58 (T13): each Threat Range Line's On/Off, the
  * Line Colors & Threat Lines page's right column, beside its line color. */
 #define TM_GLOBAL_THREAT_DASH_ROW 54
@@ -201,7 +201,7 @@ enum TMSettingsFlag {
     TM_FLAG_HOP_LINES_YOU,
     TM_FLAG_UPB_OVERLAY_YOU,
     /* Second global word byte 2 (T13, no version bump): Threat Lines
-     * (Teammates), the Threat Range Lines of your teammates in a teams match
+     * (Team), the Threat Range Lines of your teammates in a teams match
      * (bit 5, Off as 0), and each of the lines' On/Off, the Line Colors &
      * Threat Lines page's rows (bits 0-4, each stored as Off, so 0 reads On). */
     TM_FLAG_THREAT_LINES_TEAM,

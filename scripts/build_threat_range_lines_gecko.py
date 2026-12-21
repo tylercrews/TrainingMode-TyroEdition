@@ -7,7 +7,7 @@ each line on its own, from the same source.
 Run: python scripts/build_threat_range_lines_gecko.py
 No ISO, external Python packages or Training Mode DAT build is required.
 The distances and the lines' placement come from src/threat_lines.h, which
-Training Mode's Threat Lines (You), (Teammates) and (Opps) draw with.
+Training Mode's Threat Lines (You), (Team) and (Opps) draw with.
 """
 from pathlib import Path
 import sys

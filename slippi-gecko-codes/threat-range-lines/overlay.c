@@ -1,5 +1,5 @@
 /* Standalone Slippi NTSC 1.02 Threat Range Lines: Training Mode's Threat Lines
- * (You), with -DTEAMMATES its Threat Lines (Teammates), with -DOPPONENTS its
+ * (You), with -DTEAMMATES its Threat Lines (Team), with -DOPPONENTS its
  * Threat Lines (Opps), or with -DALL all three. You are the local player
  * online, and offline the human player on the lowest port; a teammate is
  * anyone else on your team in a teams match, and an opponent anyone else.

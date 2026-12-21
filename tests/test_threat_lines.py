@@ -379,7 +379,7 @@ class Machine(NativeMachine):
         self.lines(STAGE)
 
     def everyone(self):
-        """The flags for everyone's lines: Threat Lines (Opps), (You) and (Teammates)."""
+        """The flags for everyone's lines: Threat Lines (Opps), (You) and (Team)."""
         return 1 << self.info(FLAG) | 1 << self.info(FLAG_YOU) | 1 << self.info(FLAG_TEAM)
 
     def whose(self, *who):
@@ -599,7 +599,7 @@ class ThreatLineTests(unittest.TestCase):
         m = self.m
         self.assertEqual((m.info(COUNT), m.info(WIDTH), m.info(ALPHA), m.info(ROY)), (LINES, 18, 230, 26))
         self.assertEqual((m.info(FLAG), m.info(FLAG_YOU), m.info(FLOORS)), (18, 19, 32))
-        # Threat Lines (Teammates), then the lines' rows: Dash, Short Hop, Full Hop, Wavedash, Drop.
+        # Threat Lines (Team), then the lines' rows: Dash, Short Hop, Full Hop, Wavedash, Drop.
         self.assertEqual((m.info(FLAG_TEAM), m.info(LINE_FLAG), m.info(LINE_FLAG_LAST)), (26, 27, 31))
         states = (TURN, TURNRUN, DASH_STATE, RUN, RUNDIRECT, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL,
                   LANDINGAIRN, LANDINGAIRLW, GAW)

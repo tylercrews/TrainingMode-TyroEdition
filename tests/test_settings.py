@@ -23,7 +23,7 @@ EDITOR = [
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
     # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes,
     # Invincibility Overlay (25) and Stoplight (36), Threat Lines (You) (42),
-    # (Teammates) (53) and (Opps) (41), Techchase Distances (52) and Knockback
+    # (Team) (53) and (Opps) (41), Techchase Distances (52) and Knockback
     # Trajectory (59). The right column, after the column break, has your own
     # overlays, Hop Peak Lines (You) (50) and Up-B Overlay (You) (51), then after a
     # gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
@@ -3732,7 +3732,7 @@ class OSDEditorTests(unittest.TestCase):
         for row in (14, 17, 21, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 1)
         for row in (12, 13, 15, 16, 18, 19, 20, 22, 23, 24, 25): self.assertEqual(m.call("TestEditorHidden", row), 0)
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
-                           (9, "Threat Lines (You)"), (10, "Threat Lines (Teammates)"), (11, "Threat Lines (Opps)"),
+                           (9, "Threat Lines (You)"), (10, "Threat Lines (Team)"), (11, "Threat Lines (Opps)"),
                            (12, "Techchase Distances"), (13, "Knockback Trajectory"), (15, "Hop Peak Lines (You)"),
                            (16, "Up-B Overlay (You)"), (18, "Blast Zone Overlay"), (19, "Randall Overlay"),
                            (20, "Randall Timer Minimap"), (22, "Infinite Shields"), (23, "Full Charge B Moves"),
@@ -3807,7 +3807,7 @@ class OSDEditorTests(unittest.TestCase):
         # TM_FLAG_UPB_OVERLAY_YOU: bits 6 and 7, the rows under Invincibility Stoplight.
         rows = ((41, 18, 0x01, "Threat Lines (Opps)"), (42, 19, 0x02, "Threat Lines (You)"),
                 (50, 24, 0x40, "Hop Peak Lines (You)"), (51, 25, 0x80, "Up-B Overlay (You)"))
-        # Threat Lines (You), then (Teammates) (53, the second global word's: its own test) and
+        # Threat Lines (You), then (Team) (53, the second global word's: its own test) and
         # (Opps), then Techchase Distances (52) and Knockback Trajectory (59, its own test); Hop Peak
         # Lines (You) and Up-B Overlay (You) top the right column.
         self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + i) for i in (3, 1)] + [(1, 15), (1, 16)])
@@ -4255,7 +4255,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, TRAJECTORY), self.choice(m, row)), (1, "On"))
         self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 0x40)
         self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
-        # Teammates' bit and the lines' (set when Off, so On) stay as they were.
+        # Team's bit and the lines' (set when Off, so On) stay as they were.
         self.assertEqual([m.call("Settings_Get", 11, each) for each in (26, 27, 28, 29, 30, 31, 32)], [0, 1, 1, 1, 1, 1, 0])
         self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # Nothing in the record,
         self.assertEqual(m.record(), core)  # or the core record.
@@ -4277,7 +4277,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(editor_row(41), (1, editor_row(53)[1] + 1))
         open_editor(m, 1)
         row = editor_row(53)[1]
-        label = "Threat Lines (Teammates)"
+        label = "Threat Lines (Team)"
         self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
         self.assertEqual(self.choice(m, row), "Off")
         self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])

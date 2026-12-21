@@ -1219,7 +1219,7 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
         .desc = {"Threat Range Lines for you: the human player on the lowest",
                  "port. Teal dash, sky blue short hop, gray full hop, lavender",
-                 "wavedash, blue drop. (Teammates) and (Opps) add theirs."},
+                 "wavedash, blue drop. (Team) and (Opps) add theirs."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {

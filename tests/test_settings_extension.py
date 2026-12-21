@@ -73,10 +73,10 @@ LINE_COLOR = 60
 # Techchase Distances (TM_SETTING_TECHCHASE_DISTANCES, T13), index 0: Off or a color (TM_COLOR),
 # stored as itself in the second global word's byte 1 bits 4-7, above Powershield Bubble.
 TECHCHASE_DISTANCES, TECHCHASE_DISTANCES_COUNT = 61, 16
-# Threat Range Lines (T13): Threat Lines (Teammates) (TM_FLAG_THREAT_LINES_TEAM) and each line's
+# Threat Range Lines (T13): Threat Lines (Team) (TM_FLAG_THREAT_LINES_TEAM) and each line's
 # On/Off (TM_FLAG_THREAT_DASH.._DROP: Dash, Short Hop, Full Hop, Wavedash, Drop), the second
 # global word's byte 2: the lines bits 0-4, stored as Off so the word's zeros draw every line,
-# and Teammates bit 5, stored as itself.
+# and Team bit 5, stored as itself.
 THREAT_LINES_TEAM, THREAT_DASH, THREAT_DROP = 26, 27, 31
 THREAT_LINE_FLAGS = tuple(range(THREAT_DASH, THREAT_DROP + 1))
 THREAT_LINES_TEAM_ROW, THREAT_LINE_ROWS = 53, (54, 55, 56, 57, 58)  # Their logical editor rows.
@@ -84,7 +84,7 @@ THREAT_LINES_TEAM_ROW, THREAT_LINE_ROWS = 53, (54, 55, 56, 57, 58)  # Their logi
 # word's byte 3 bit 0, Off as 0.
 SLALOM_FREE_PRACTICE = 32
 # Knockback Trajectory (TM_FLAG_KB_TRAJECTORY, T13), a global On/Off: the second global word's
-# byte 2 bit 6, above Threat Lines (Teammates), Off as 0.
+# byte 2 bit 6, above Threat Lines (Team), Off as 0.
 KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
 # Slalom's Run-Crouch-Dash-Turn OSDs (TM_FLAG_SLALOM_RCDT_OSDS, T13), an event's On/Off: the second
 # global word's byte 3 bit 1, beside Free Practice, Off as 0.
@@ -4002,7 +4002,7 @@ class ExtensionTests(unittest.TestCase):
         EventColorTests.card_ready(m)
         everything = (THREAT_LINES_TEAM, *THREAT_LINE_FLAGS)
         get = lambda: [m.call('Settings_Get', 11, flag) for flag in everything]
-        self.assertEqual(get(), [0, 1, 1, 1, 1, 1])  # No record: Teammates Off, every line On.
+        self.assertEqual(get(), [0, 1, 1, 1, 1, 1])  # No record: Team Off, every line On.
         m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
         m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 7)  # Byte 1's.
         word = EXT - BELOW
