@@ -403,8 +403,14 @@ enum TMTechchasePreference {
     TM_TECHCHASE_RESET, TM_TECHCHASE_INVISIBILITY, TM_TECHCHASE_CAMERA,
     TM_TECHCHASE_LOCATION, TM_TECHCHASE_FOLLOWUP, TM_TECHCHASE_CPU_COLOR,
     TM_TECHCHASE_HEIGHT, TM_TECHCHASE_DISTANCE, TM_TECHCHASE_SIDE,
+    TM_TECHCHASE_FACE,
     TM_TECHCHASE_PREF_COUNT,
 };
+/* Missed Tech Lands (T13): Face Up, Face Down, Random (the default). Not in
+ * the record: the second global word's byte 0 bits 6-7, stored as its
+ * distance from Random. */
+#define TM_TECHCHASE_FACE_COUNT 3
+#define TM_TECHCHASE_FACE_DEFAULT 2
 #define TM_TECHCHASE_PRESET_COUNT 10 /* Getup Attack Only (T10) is 9; 4 bits hold up to 16. */
 #define TM_TECHCHASE_DISTANCE_COUNT 5 /* Right Next To, Close, Medium, Past Tech Roll, Random (T10). */
 #define TM_TECHCHASE_SIDE_COUNT 3 /* Left, Right, Random (T10). */

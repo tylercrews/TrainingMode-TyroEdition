@@ -498,3 +498,141 @@ int TestTCCarryInfo(int key) {
     }
     return -999;
 }
+
+/* Missed Tech Lands. A landing runs the local DOL's own code: the hip test,
+ * Collision_DamageFall, its landing callback, DownBound's entry and DownBoundU/D's,
+ * which picks the face. Around them, the air collision lands the CPU when
+ * test_lands is set, both tech checks say whether it teched (test_teched), and
+ * the state change records the state the game picked. */
+static FighterBone test_bones[128];
+static JOBJ test_hip, test_decoy;
+static int test_lands, test_teched, landed_state, air_collisions;
+static unsigned message_kind, message_queue, messages;
+static const char *message_text;
+__attribute__((noinline)) void TestTCNativeAirCollision(GOBJ *gobj, void (*land)(GOBJ *)) {
+    ++air_collisions;
+    if (test_lands) land(gobj);
+}
+__attribute__((noinline)) int TestTCNativeTech(GOBJ *gobj) { return test_teched; }
+__attribute__((noinline)) void TestTCNativeChangeState(GOBJ *gobj, int state) {
+    landed_state = state;
+    ((FighterData *)gobj->userdata)->state_id = state;
+}
+static GOBJ *TestTCMessage(int kind, int queue, int color, char *format, ...) {
+    va_list args; va_start(args, format);
+    message_kind = kind; message_queue = queue; ++messages;
+    message_text = va_arg(args, const char *); /* The format's one %s: the choice's name. */
+    va_end(args);
+    return 0;
+}
+/* A CPU of `kind` falling in DamageFall. Its hip bone is joint `hip` (PlCo.dat's
+ * parts table, which the test loads), its up axis's world y `up_y` thousandths;
+ * every other joint points the other way, and so does the column only Sandbag's
+ * test reads, so the wrong bone or column changes the answer. `flip` is the
+ * character's flip bit. */
+int TestTCLandSetup(int kind, int hip, int up_y, int flip) {
+    FighterData *d = &test_cpu_data;
+    float up = up_y / 1000.f;
+    test_hip.flags = test_decoy.flags = 0; /* Their matrices are up to date. */
+    test_hip.rotMtx[1][1] = up; test_hip.rotMtx[1][2] = -up;
+    test_decoy.rotMtx[1][1] = test_decoy.rotMtx[1][2] = -up;
+    for (unsigned i = 0; i < countof(test_bones); ++i) test_bones[i].joint = &test_decoy;
+    test_bones[hip].joint = &test_hip;
+    d->bones = test_bones;
+    d->kind = kind;
+    d->flags.x2226_1 = 0;
+    d->flags.x2226_2 = flip;
+    d->phys.air_state = 1;
+    d->state_id = ASID_DAMAGEFALL;
+    d->cb.Coll = TC_DAMAGEFALL_COLL;
+    landed_state = -1;
+    air_collisions = 0;
+    return 1;
+}
+/* A frame's collision for an attempt landing `face`, as the event runs it:
+ * returns the state the game picked, or -1 if it didn't land. */
+int TestTCLand(int face, int lands, int teched) {
+    attempt_face = face; test_lands = lands; test_teched = teched;
+    HookLanding(&test_cpu_data);
+    test_cpu_data.cb.Coll(&test_cpu);
+    return landed_state;
+}
+// The same frame with the game's own collision, as before Missed Tech Lands.
+int TestTCLandNative(void) {
+    test_lands = 1; test_teched = 0;
+    TC_DAMAGEFALL_COLL(&test_cpu);
+    return landed_state;
+}
+unsigned TestTCLandInfo(int key) {
+    switch (key) {
+    case 0: return test_cpu_data.flags.x2226_2;
+    case 1: return test_cpu_data.cb.Coll == LandFacing;
+    case 2: return air_collisions;
+    case 3: return ((u8 *)&test_cpu_data)[0x2226];
+    case 4: return (unsigned)TC_DAMAGEFALL_COLL;
+    case 5: return (unsigned)LandFacing;
+    }
+    return 0xFFFFFFFF;
+}
+// HookLanding from `state`, with collision `coll`: whether it swapped it.
+int TestTCHookLanding(int state, unsigned coll) {
+    test_cpu_data.state_id = state;
+    test_cpu_data.cb.Coll = (void *)coll;
+    HookLanding(&test_cpu_data);
+    return test_cpu_data.cb.Coll == LandFacing;
+}
+/* The Missed Tech Lands row: 0 its index, 1 Player Side's, 2 its value count,
+ * 3 its name, 4 its value i's name, 5 its value, 6 its val_prev, 7 this
+ * attempt's face, 8 CPU Followup Action's index. */
+unsigned TestTCFaceRow(int what, int i) {
+    switch (what) {
+    case 0: return OPT_FACE;
+    case 1: return OPT_SIDE;
+    case 2: return Options_Main[OPT_FACE].value_num;
+    case 3: return (unsigned)Options_Main[OPT_FACE].name;
+    case 4: return (unsigned)Options_Main[OPT_FACE].values[i];
+    case 5: return Options_Main[OPT_FACE].val;
+    case 6: return Options_Main[OPT_FACE].val_prev;
+    case 7: return attempt_face;
+    case 8: return OPT_FOLLOWUP;
+    }
+    return 0xFFFFFFFF;
+}
+// A step or pick on the menu row, as EventMenu_ChangeOptionVal does it.
+int TestTCChangeFace(int value) {
+    EventOption *row = &Options_Main[OPT_FACE];
+    row->val_prev = row->val;
+    row->val = value;
+    row->OnChange((GOBJ *)1, value);
+    return saved_preferences[TM_TECHCHASE_FACE];
+}
+int TestTCSetFace(int value) { Options_Main[OPT_FACE].val = value; return value; }
+// Event_Init's load of the saved choice.
+int TestTCLoadFace(int saved) {
+    saved_preferences[TM_TECHCHASE_FACE] = saved;
+    Options_Main[OPT_FACE].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_FACE);
+    return Options_Main[OPT_FACE].val;
+}
+// The next HSD_Randi is coin % max; returns the attempt's face.
+int TestTCRollFace(int coin) {
+    test_coin = coin; randi_calls = 0; randi_max = 0;
+    RollFace();
+    return attempt_face;
+}
+/* D-Pad down's message: 0 how many, 1 its kind, 2 its queue, 3 the choice's
+ * name it shows. */
+unsigned TestTCMessageInfo(int key) {
+    switch (key) {
+    case 0: return messages;
+    case 1: return message_kind;
+    case 2: return message_queue;
+    case 3: return (unsigned)message_text;
+    }
+    return 0xFFFFFFFF;
+}
+int TestTCFaceInit(int hmn_ply) {
+    test_vars.Message_Display = TestTCMessage;
+    test_hmn_data.ply = hmn_ply;
+    messages = 0;
+    return 1;
+}

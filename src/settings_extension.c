@@ -13,8 +13,13 @@ typedef struct ExtensionPreference { uint8_t shift, width; uint16_t count, initi
  * preference_offset. CPU Followup Action (T10) grew out of Spotdodge
  * Punish's one bit, word 9 bit 14, which stays its low bit, so a saved Off or
  * On still reads as None or Spotdodge. Its high bits are word 80's spare bits
- * 4..5 (see TECH_FOLLOWUP_HIGH_SHIFT). */
-static const ExtensionPreference tech_preferences[TM_TECHCHASE_PREF_COUNT] = {
+ * 4..5 (see TECH_FOLLOWUP_HIGH_SHIFT). Missed Tech Lands (T13) isn't in the
+ * record: it's the second global word's (global_tc_face), so the table stops
+ * before it. */
+#define TECHCHASE_RECORD_ROWS TM_TECHCHASE_FACE
+typedef char TMExtension_TechchaseRecordRows[(TM_TECHCHASE_FACE==TM_TECHCHASE_SIDE+1 &&
+    TM_TECHCHASE_PREF_COUNT==TM_TECHCHASE_FACE+1) ? 1 : -1];
+static const ExtensionPreference tech_preferences[TECHCHASE_RECORD_ROWS] = {
     {0,4,TM_TECHCHASE_PRESET_COUNT,0}, {4,1,2,0}, {5,1,2,1}, {6,2,3,0},
     {8,2,3,0}, {10,2,3,0}, {12,2,4,0}, {14,1,TM_TECHCHASE_FOLLOWUP_COUNT,0}, {16,3,8,7},
     {19,2,4,0}, {21,2,TM_TECHCHASE_DISTANCE_COUNT,0}, {19,2,TM_TECHCHASE_SIDE_COUNT,0},
@@ -635,8 +640,10 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * (T11, no version bump) is byte 1's bits 0..3, Off or a line color the same
  * way, stored as its distance from its default, Gray (TM_PS_BUBBLE_DEFAULT),
  * mod 16, so the word's zeros and a record that doesn't own the word read as
- * Gray (ps_row_default). Techchase Distances (T13, no version bump) is byte
- * 1's bits 4..7, Off or a color stored as itself (TM_COLOR_OFF, the default,
+ * Gray (ps_row_default). Techchase's Missed Tech Lands (T13, no version
+ * bump) is byte 0's bits 6..7, which fills byte 0: Face Up, Face Down or
+ * Random, stored as its distance from Random, the default (TC_FACE_SHIFT).
+ * Techchase Distances (T13, no version bump) is byte 1's bits 4..7, Off or a color stored as itself (TM_COLOR_OFF, the default,
  * is 0; 1 to 15 White to Lavender), so the word's zeros and a record that
  * doesn't own the word read as Off. Byte 2 (T13, no version bump) is the
  * Threat Range Lines': bits 0..4 each line's On/Off (TM_THREAT_LINE_FLAG,
@@ -651,7 +658,7 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * (SLALOM_RCDT_OSDS_BIT), and its bit 2 (T13, no version bump) the same
  * row's Crouch Dashback, Off as 0 (SLALOM_CROUCH_DASHBACK_BIT), and its bit 3
  * (T13, no version bump) SquatWait Yellow>Green, Off as 0
- * (SLALOM_SQUAT_CUE_BIT). The other 6 bits are free. */
+ * (SLALOM_SQUAT_CUE_BIT). Byte 3's bits 4..7 are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -713,6 +720,17 @@ static unsigned ps_row_default(unsigned index) { return index==TM_PS_BUBBLE?TM_P
 typedef char TMExtension_TechchaseDistances[(TM_COLOR_COUNT==16 && TC_DISTANCES_BYTE==PS_BUBBLE_BYTE &&
     (PS_CPU_LINES_MASK&(15u<<TC_DISTANCES_SHIFT))==0 && TC_DISTANCES_SHIFT+4==8) ? 1 : -1];
 static int global_tc_distances(unsigned field,unsigned index) { return field==TM_SETTING_TECHCHASE_DISTANCES && index==0; }
+/* Techchase's Missed Tech Lands (T13), byte 0's bits 6..7 above CPU
+ * Vulnerability's, stored as its distance from Random, the default, mod 3: the
+ * word's zeros and a record that doesn't own it read Random. A stored 3 isn't
+ * a choice, and reads as Random. */
+#define TC_FACE_BYTE 0
+#define TC_FACE_SHIFT 6
+#define TC_FACE_MASK 3u
+typedef char TMExtension_TechchaseFace[(TM_TECHCHASE_FACE_COUNT<=TC_FACE_MASK+1 &&
+    TM_TECHCHASE_FACE_DEFAULT<TM_TECHCHASE_FACE_COUNT && TC_FACE_SHIFT+2==8 &&
+    ((PS_CPU_LINES_MASK|(PS_CPU_VULN_MASK<<PS_CPU_VULN_SHIFT))&(TC_FACE_MASK<<TC_FACE_SHIFT))==0) ? 1 : -1];
+static int global_tc_face(unsigned field,unsigned index) { return field==TM_SETTING_TECHCHASE && index==TM_TECHCHASE_FACE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
@@ -879,7 +897,7 @@ static unsigned migrate_ledge_action(unsigned action) {
     return action < sizeof(choices) ? choices[action] : 0;
 }
 static unsigned preference_count(unsigned field) {
-    return field==TM_SETTING_TECHCHASE ? TM_TECHCHASE_PREF_COUNT :
+    return field==TM_SETTING_TECHCHASE ? TECHCHASE_RECORD_ROWS :
         field==TM_SETTING_LEDGECHASE ? TM_LEDGECHASE_PREF_COUNT :
         field==TM_SETTING_UNDERFIRE ? TM_UNDERFIRE_PREF_COUNT :
         field==TM_SETTING_LOW_LASER ? TM_LOW_LASER_PREF_COUNT :
@@ -903,7 +921,7 @@ static unsigned preference_count(unsigned field) {
         field==TM_SETTING_COOP_PASSING ? TM_COOP_PREF_COUNT : 0;
 }
 static const ExtensionPreference *preference(unsigned field,unsigned index) {
-    if(field==TM_SETTING_TECHCHASE && index<TM_TECHCHASE_PREF_COUNT) return &tech_preferences[index];
+    if(field==TM_SETTING_TECHCHASE && index<TECHCHASE_RECORD_ROWS) return &tech_preferences[index];
     if(field==TM_SETTING_LEDGECHASE && index<TM_LEDGECHASE_PREF_COUNT) return &ledge_preferences[index];
     if(field==TM_SETTING_UNDERFIRE && index<TM_UNDERFIRE_PREF_COUNT) return &under_fire_preferences[index];
     if(field==TM_SETTING_LOW_LASER && index<TM_LOW_LASER_PREF_COUNT) return &low_laser_preferences[index];
@@ -1061,7 +1079,7 @@ void TMExtension_Init(uint8_t *r) {
     init_shield_preferences(r);
     r[0]='T'; r[1]='Y'; r[2]='E'; r[3]='X';
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
-    for(unsigned i=0;i<TM_TECHCHASE_PREF_COUNT;++i)
+    for(unsigned i=0;i<TECHCHASE_RECORD_ROWS;++i)
         set_preference(r,TM_SETTING_TECHCHASE,i,tech_preferences[i].initial);
     for(unsigned i=0;i<TM_LEDGECHASE_PREF_COUNT;++i)
         set_preference(r,TM_SETTING_LEDGECHASE,i,ledge_preferences[i].initial);
@@ -1241,6 +1259,10 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     }
     if(global_tc_distances(field,index))
         return supported(r)?globals2((uint8_t *)r)[TC_DISTANCES_BYTE]>>TC_DISTANCES_SHIFT:TM_COLOR_OFF;
+    if(global_tc_face(field,index)) {
+        unsigned stored=supported(r)?(globals2((uint8_t *)r)[TC_FACE_BYTE]>>TC_FACE_SHIFT)&TC_FACE_MASK:0;
+        return stored<TM_TECHCHASE_FACE_COUNT?(stored+TM_TECHCHASE_FACE_DEFAULT)%TM_TECHCHASE_FACE_COUNT:TM_TECHCHASE_FACE_DEFAULT;
+    }
     if(global2_bit(field,index)) {
         unsigned off=TM_THREAT_LINE_FLAG(index); /* A line's bit says it's Off, so it reads On by default. */
         return (supported(r) && (globals2((uint8_t *)r)[global2_byte(index)]&global2_bit(field,index))?1:0)^off;
@@ -1427,6 +1449,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int size=global_target_size(field,index);
     int ps_row=global_ps_row(field,index);
     int tc_distances=global_tc_distances(field,index);
+    int tc_face=global_tc_face(field,index);
     unsigned threat2=global2_bit(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
@@ -1434,8 +1457,8 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1448,6 +1471,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t size_before=size?globals(r)[TARGETS_SIZE_BYTE]:0;
     uint8_t ps_row_before=ps_row?globals2(r)[ps_row_byte(index)]:0;
     uint8_t tc_distances_before=tc_distances?globals2(r)[TC_DISTANCES_BYTE]:0;
+    uint8_t tc_face_before=tc_face?globals2(r)[TC_FACE_BYTE]:0;
     uint8_t threat2_before=threat2?globals2(r)[global2_byte(index)]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r)) TMExtension_Prepare(r);
@@ -1480,6 +1504,11 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals2(r)[TC_DISTANCES_BYTE];
         *byte=(*byte&~(15u<<TC_DISTANCES_SHIFT))|value<<TC_DISTANCES_SHIFT;
     }
+    else if(tc_face) {
+        unsigned stored=(value+TM_TECHCHASE_FACE_COUNT-TM_TECHCHASE_FACE_DEFAULT)%TM_TECHCHASE_FACE_COUNT;
+        uint8_t *byte=&globals2(r)[TC_FACE_BYTE];
+        *byte=(*byte&~(TC_FACE_MASK<<TC_FACE_SHIFT))|stored<<TC_FACE_SHIFT;
+    }
     else if(threat2) {
         uint8_t *byte=&globals2(r)[global2_byte(index)];
         /* A line's bit is set when it's Off. */
@@ -1504,6 +1533,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;
     if(ps_row && globals2(r)[ps_row_byte(index)]!=ps_row_before) return 1;
     if(tc_distances && globals2(r)[TC_DISTANCES_BYTE]!=tc_distances_before) return 1;
+    if(tc_face && globals2(r)[TC_FACE_BYTE]!=tc_face_before) return 1;
     if(threat2 && globals2(r)[global2_byte(index)]!=threat2_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;

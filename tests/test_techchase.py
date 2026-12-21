@@ -49,6 +49,27 @@ NATIVE = {
     0x80099A58: 0x44,   # Interrupt_EscapeAir_Airdodge
 }
 GUARDON_IASA, SHINE_LOOP_IASA, AIRDODGE_CHECK = 0x80092758, 0x800E8B14, 0x80099A58
+# Missed Tech Lands: a landing's native code (sizes from GTME01.map). The air
+# collision, the two tech checks and the state change go to the probe;
+# everything else they call (effects, sounds, the camera, grounding) is a stub.
+LANDING = {
+    0x80097570: 0xC0,   # zz_0097570_: the hip test (the decomp's ftCo_80097570)
+    0x8007500C: 0x1C,   # Fighter_BonePersonalToCommon: which joint a part is
+    0x8009095C: 0x28,   # Collision_DamageFall
+    0x80090984: 0x4C,   # its landing callback: tech roll, tech in place, else DownBound
+    0x80097D40: 0x48,   # DownBound's entry: Sandbag's or everyone else's
+    0x8009794C: 0x1A8,  # DownBoundU/D's: the hip and the flip bit pick which
+}
+LANDING_ENTRIES = {
+    0x8008370C: "TestTCNativeAirCollision", 0x80098928: "TestTCNativeTech",
+    0x8009872C: "TestTCNativeTech", 0x800693AC: "TestTCNativeChangeState",
+}
+DOWNBOUNDU, DOWNBOUNDD = 183, 191
+FACE_UP, FACE_DOWN, FACE_RANDOM = range(3)  # Missed Tech Lands, in menu order
+FACE_INDEX = 12  # TM_TECHCHASE_FACE
+HIP_PART, PARTS = 4, 0x80480000  # FtPart_HipN, and where the tests keep the parts tables
+KIND_NAMES = ("Mario Fox Falcon DK Kirby Bowser Link Sheik Ness Peach Popo Nana Pikachu Samus Yoshi "
+              "Jigglypuff Mewtwo Luigi Marth Zelda YoungLink DrMario Falco Pichu GameAndWatch Ganondorf Roy").split()
 ENTRIES = {
     0x80099894: "TestTCEnterSpotdodge", 0x800923B4: "TestTCEnterGuardOn",
     0x800939B4: "TestTCEnterGuardReflect", 0x80093850: "TestTCEnterGuardReflect",
@@ -179,23 +200,16 @@ class Machine:
                          begin=0x80099794, end=0x80099794)
         return calls
 
-    def native_followups(self, kind):
-        """Run NATIVE's interrupt checks from the local DOL for a CPU of this
-        kind, with the game's r2 constants, r13 and PlCo.dat's common data.
-        Wait's IASA is the one Techchase calls; a test sets each other state's
-        IASA itself, as the state's entry would."""
-        dol = (ROOT / "build/Start.dol").read_bytes()
-        def native(address, size):
-            for i in range(18):
-                offset, base, length = [struct.unpack_from(">I", dol, at + i * 4)[0] for at in (0, 0x48, 0x90)]
-                if base <= address and address + size <= base + length:
-                    return dol[offset + address - base:offset + address - base + size]
-            raise AssertionError("Native routine missing from DOL")
-        def jump(address, target):
-            self.cpu.mem_write(address, struct.pack(">4I", 0x3D800000 | target >> 16,
-                0x618C0000 | target & 0xFFFF, 0x7D8903A6, 0x4E800420))
-        for address, size in NATIVE.items():
-            code = native(address, size)
+    def jump(self, address, target):
+        self.cpu.mem_write(address, struct.pack(">4I", 0x3D800000 | target >> 16,
+            0x618C0000 | target & 0xFFFF, 0x7D8903A6, 0x4E800420))
+
+    def load_natives(self, natives, entries):
+        """Load the routines in natives from the local DOL, with the game's r2
+        constants and r13. A call out of one goes to the probe function entries
+        names, to another of them, or else to a stub that returns 0."""
+        for address, size in natives.items():
+            code = dol_code(address, size)
             for i in range(0, size, 4):
                 word = struct.unpack_from(">I", code, i)[0]
                 op, base, displacement = word >> 26, word >> 16 & 31, word & 0xFFFF
@@ -204,23 +218,44 @@ class Machine:
                     if displacement & 0x02000000:
                         displacement -= 0x04000000
                     target = address + i + displacement
-                    if target in ENTRIES:
-                        jump(target, self.symbols[ENTRIES[target]])
-                    elif target not in NATIVE:
+                    if target in entries:
+                        self.jump(target, self.symbols[entries[target]])
+                    elif target not in natives:
                         self.cpu.mem_write(target, bytes.fromhex("386000004e800020"))
                 elif op in (32, 48, 50) and base == 2:  # lwz/lfs/lfd from r2's constants
                     constant = R2 + displacement - (0x10000 if displacement & 0x8000 else 0)
-                    self.cpu.mem_write(constant, native(constant, 8 if op == 50 else 4))
-        for address, size in NATIVE.items():
-            self.cpu.mem_write(address, native(address, size))
-        for table, entry in SPECIAL_TABLES.items():
-            self.cpu.mem_write(table + 4 * kind, struct.pack(">I", self.symbols[entry]))
-        jump(self.symbols["TestTCNativeWaitIASA"], 0x8008A4D4)
+                    self.cpu.mem_write(constant, dol_code(constant, 8 if op == 50 else 4))
+        for address, size in natives.items():
+            self.cpu.mem_write(address, dol_code(address, size))
         self.cpu.reg_write(reg.UC_PPC_REG_2, R2)
         self.cpu.reg_write(reg.UC_PPC_REG_13, R13)
+
+    def native_followups(self, kind):
+        """Run NATIVE's interrupt checks from the local DOL for a CPU of this
+        kind, with the game's r2 constants, r13 and PlCo.dat's common data.
+        Wait's IASA is the one Techchase calls; a test sets each other state's
+        IASA itself, as the state's entry would."""
+        self.load_natives(NATIVE, ENTRIES)
+        for table, entry in SPECIAL_TABLES.items():
+            self.cpu.mem_write(table + 4 * kind, struct.pack(">I", self.symbols[entry]))
+        self.jump(self.symbols["TestTCNativeWaitIASA"], 0x8008A4D4)
         self.cpu.mem_write(COMMON, plco_common())
         self.cpu.mem_write(R13 - 0x514C, struct.pack(">I", COMMON))  # stc_ftcommon
         self.call("TestTCSetCPUKind", kind)
+
+    def native_landing(self):
+        """Run a landing's native code (LANDING) from the local DOL, with
+        PlCo.dat's parts tables, which say which joint is each character's
+        hip. Returns each kind's hip joint."""
+        self.load_natives(LANDING, LANDING_ENTRIES)
+        tables, hips = PARTS, []
+        self.cpu.mem_write(R13 - 0x515C, struct.pack(">I", tables))  # ftPartsTable
+        for kind, joints in enumerate(plco_part_joints()):
+            entry = tables + 0x100 + kind * 0x50
+            self.cpu.mem_write(tables + 4 * kind, struct.pack(">I", entry))
+            self.cpu.mem_write(entry, struct.pack(">II", 0, entry + 8) + joints)
+            hips.append(joints[HIP_PART])
+        return hips
 
     def tick(self, state, iasa=0, airborne=0):
         """A frame: the input proc, then the event's followup step."""
@@ -235,6 +270,23 @@ class Machine:
 
     def text(self, address):
         return bytes(self.cpu.mem_read(address, 24)).split(b"\0", 1)[0].decode()
+
+
+def dol_code(address, size):
+    """size bytes at address in the local DOL."""
+    dol = DOL()
+    for i in range(18):
+        offset, base, length = [struct.unpack_from(">I", dol, at + i * 4)[0] for at in (0, 0x48, 0x90)]
+        if base <= address and address + size <= base + length:
+            return dol[offset + address - base:offset + address - base + size]
+    raise AssertionError("Native routine missing from DOL")
+
+
+_dol = []
+def DOL():
+    if not _dol:
+        _dol.append((ROOT / "build/Start.dol").read_bytes())
+    return _dol[0]
 
 
 def iso_file(filename):
@@ -269,6 +321,19 @@ def plco_common():
     dat = iso_file("PlCo.dat")
     common = 32 + struct.unpack_from(">I", dat, dat_roots(dat)["ftLoadCommonData"])[0]
     return dat[common:common + 0x400]
+
+
+def plco_part_joints():
+    """Each fighter kind's part-to-joint table from the base ISO's PlCo.dat
+    (ftLoadCommonData's parts tables, +0x10): which joint each FtPart is."""
+    dat = iso_file("PlCo.dat")
+    tables = 32 + struct.unpack_from(">I", dat, dat_roots(dat)["ftLoadCommonData"] + 0x10)[0]
+    result = []
+    for kind in range(33):
+        entry = 32 + struct.unpack_from(">I", dat, tables + 4 * kind)[0]
+        joints = 32 + struct.unpack_from(">I", dat, entry + 4)[0]
+        result.append(dat[joints:joints + 0x40])
+    return result
 
 
 def native_floors(filename):
@@ -535,7 +600,7 @@ class TechchaseTests(unittest.TestCase):
         m.call('TestTCSetSide', 0)
         m.call('TestTCAutomatic', 0)  # Manually moved fighters.
         writes = m.call('TestTCWriteCount')
-        for buttons in (0, DPAD_UP, DPAD_DOWN, BUTTON_A, DPAD_UP | DPAD_DOWN):  # Other buttons do nothing.
+        for buttons in (0, DPAD_UP, BUTTON_A):  # Other buttons do nothing (D-Pad down is Missed Tech Lands').
             self.assertEqual(m.call('TestTCDPad', buttons), 0)
         self.assertEqual(len(resets), 0)
         # D-Pad left on Left only restarts, as it always has, keeping the fighters.
@@ -554,6 +619,100 @@ class TechchaseTests(unittest.TestCase):
         self.assertEqual(m.call('TestTCDPad', DPAD_LEFT), 0)
         self.assertEqual(m.call('TestTCSideRow'), 0)
         self.assertEqual(m.call('TestTCDPad', DPAD_LEFT | DPAD_RIGHT), 0)  # Both at once: left wins.
+
+    def test_missed_tech_lands_row_saves_each_choice_and_restarts(self):
+        m = self.m
+        resets = m.hook_reset(self)
+        row = lambda what, i=0: m.call('TestTCFaceRow', what, i) & 0xFFFFFFFF
+        # Under Player Side, above CPU Followup Action.
+        self.assertEqual((row(0), row(8)), (row(1) + 1, row(1) + 2))
+        self.assertEqual(m.text(row(3)), "Missed Tech Lands")
+        self.assertEqual([m.text(row(4, i)) for i in range(row(2))], ["Face Up", "Face Down", "Random"])
+        self.assertEqual(row(5), FACE_RANDOM)  # The default.
+        for face in (FACE_UP, FACE_DOWN, FACE_RANDOM, FACE_UP):
+            self.assertEqual(m.call('TestTCChangeFace', face), face)  # Saved as its menu value,
+            self.assertEqual((m.call('TestTCLastWriteField'), m.call('TestTCLastWriteIndex')),
+                             (SETTING_TECHCHASE, FACE_INDEX))
+        self.assertEqual(len(resets), 4)  # and each change restarts.
+        for saved in (FACE_UP, FACE_DOWN, FACE_RANDOM):  # Event_Init loads it.
+            self.assertEqual(m.call('TestTCLoadFace', saved), saved)
+
+    def test_dpad_down_cycles_missed_tech_lands_saves_restarts_and_says_which(self):
+        m = self.m
+        resets = m.hook_reset(self)
+        m.call('TestTCFaceInit', 1)  # HMN is port 2.
+        m.call('TestTCSetSide', 1)
+        m.call('TestTCSetFace', FACE_UP)
+        row = lambda what: m.call('TestTCFaceRow', what, 0)
+        for count, (face, name) in enumerate(((FACE_DOWN, "Face Down"), (FACE_RANDOM, "Random"),
+                                             (FACE_UP, "Face Up"), (FACE_DOWN, "Face Down")), 1):
+            self.assertEqual(m.call('TestTCDPad', DPAD_DOWN), 1)  # The side stays.
+            self.assertEqual((row(5), row(6)), (face, face))
+            self.assertEqual((m.call('TestTCPlacementSaved', FACE_INDEX), m.call('TestTCLastWriteIndex')),
+                             (face, FACE_INDEX))
+            self.assertEqual(len(resets), count)
+            info = [m.call('TestTCMessageInfo', i) for i in range(4)]
+            self.assertEqual(info[:3], [count, 17, 1])  # Its own message, in HMN's queue.
+            self.assertEqual(m.text(info[3] & 0xFFFFFFFF), name)
+        self.assertEqual(m.call('TestTCSideRow') & 0xFF, 1)
+        # With left or right, that side's chosen instead.
+        self.assertEqual(m.call('TestTCDPad', DPAD_LEFT | DPAD_DOWN), 0)
+        self.assertEqual((row(5), m.call('TestTCMessageInfo', 0)), (FACE_DOWN, 4))
+        self.assertEqual(m.call('TestTCDPad', DPAD_UP), 0)
+        self.assertEqual((row(5), len(resets)), (FACE_DOWN, 5))
+
+    def test_random_face_picks_again_each_attempt(self):
+        m = self.m
+        m.call('TestTCSetFace', FACE_RANDOM)
+        self.assertEqual(m.call('TestTCRollFace', 0), FACE_UP)
+        self.assertEqual(m.call('TestTCRandiMax'), 2)
+        self.assertEqual(m.call('TestTCRollFace', 1), FACE_DOWN)
+        for face in (FACE_UP, FACE_DOWN):  # A fixed choice rolls nothing.
+            m.call('TestTCSetFace', face)
+            for coin in (0, 1):
+                self.assertEqual(m.call('TestTCRollFace', coin), face)
+                self.assertEqual(m.call('TestTCRandiMax'), 0)
+
+    def test_native_landing_lays_the_chosen_face_for_every_character_and_hip(self):
+        """The game's own landing (Collision_DamageFall through DownBoundU/D's
+        entry) picks the face from where the hip points on the landing frame,
+        which is all the drop height changes. Every character's hip bone, from
+        PlCo.dat, pointing anywhere from straight up to straight down, with its
+        flip bit on or off (Bowser and Yoshi have it on): the chosen face every
+        time, and the bit put back."""
+        m = self.m
+        hips = m.native_landing()
+        self.assertEqual(hips[16], 5)  # Mewtwo's and Game & Watch's hip isn't joint 4.
+        self.assertEqual(hips[24], 5)
+        for kind, name in enumerate(KIND_NAMES):
+            for flip in (0, 1):
+                for up in (1000, 250, 1, -1, -250, -1000):
+                    with self.subTest(name, flip=flip, up=up):
+                        # As the game does it: up is face up, unless the bit flips it.
+                        m.call('TestTCLandSetup', kind, hips[kind], up, flip)
+                        self.assertEqual(m.call('TestTCLandInfo', 3) & 0x40, 0x40 * flip)  # x2226_b1.
+                        natural = DOWNBOUNDU if (up > 0) != bool(flip) else DOWNBOUNDD
+                        self.assertEqual(m.call('TestTCLandNative'), natural)
+                        for face, state in ((FACE_UP, DOWNBOUNDU), (FACE_DOWN, DOWNBOUNDD)):
+                            m.call('TestTCLandSetup', kind, hips[kind], up, flip)
+                            self.assertEqual(m.call('TestTCLand', face, 1, 0), state)
+                            self.assertEqual(m.call('TestTCLandInfo', 0), flip)
+                            self.assertEqual(m.call('TestTCLandInfo', 1), 1)
+
+    def test_landing_hook_leaves_teches_and_other_states_alone(self):
+        m = self.m
+        hips = m.native_landing()
+        for teched, lands in ((0, 0), (1, 1)):  # Still falling, or teched: no DownBound.
+            m.call('TestTCLandSetup', FOX, hips[FOX], -1000, 0)
+            self.assertEqual(m.call('TestTCLand', FACE_UP, lands, teched), -1)
+            self.assertEqual((m.call('TestTCLandInfo', 0), m.call('TestTCLandInfo', 2)), (0, 1))
+        native, hook = (m.call('TestTCLandInfo', i) & 0xFFFFFFFF for i in (4, 5))
+        damage_fall, wait = m.call('TestTCASID', DAMAGEFALL), m.call('TestTCASID', WAIT)
+        self.assertEqual(native, 0x8009095C)
+        self.assertEqual(m.call('TestTCHookLanding', damage_fall, native), 1)
+        self.assertEqual(m.call('TestTCHookLanding', damage_fall, hook), 1)  # Already its, and kept.
+        self.assertEqual(m.call('TestTCHookLanding', wait, native), 0)  # Only DamageFall's,
+        self.assertEqual(m.call('TestTCHookLanding', damage_fall, 0x80001234), 0)  # and only the game's.
 
     def test_spotdodge_first_wait_frame_and_reset_only_after_completion(self):
         self.m.call("TestTCDodgeReset")

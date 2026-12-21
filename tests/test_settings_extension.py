@@ -73,6 +73,10 @@ LINE_COLOR = 60
 # Techchase Distances (TM_SETTING_TECHCHASE_DISTANCES, T13), index 0: Off or a color (TM_COLOR),
 # stored as itself in the second global word's byte 1 bits 4-7, above Powershield Bubble.
 TECHCHASE_DISTANCES, TECHCHASE_DISTANCES_COUNT = 61, 16
+# Techchase's Missed Tech Lands (TM_TECHCHASE_FACE, T13): Face Up, Face Down or Random, the
+# default, in the second global word's byte 0 bits 6-7, above CPU Vulnerability, stored as its
+# distance from Random mod 3. It isn't in the record, so COUNTS stops before it.
+TECH_FACE, TECH_FACE_COUNT, TECH_FACE_DEFAULT = 12, 3, 2
 # Threat Range Lines (T13): Threat Lines (Team) (TM_FLAG_THREAT_LINES_TEAM) and each line's
 # On/Off (TM_FLAG_THREAT_DASH.._DROP: Dash, Short Hop, Full Hop, Wavedash, Drop), the second
 # global word's byte 2: the lines bits 0-4, stored as Off so the word's zeros draw every line,
@@ -3862,6 +3866,66 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, TECHCHASE_DISTANCES, 0), 0)
 
+    def test_techchase_missed_tech_lands_takes_the_second_global_words_byte_0_bits_6_and_7(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        face = lambda: m.call('Settings_Get', 27, TECH_FACE)
+        self.assertEqual(face(), TECH_FACE_DEFAULT)  # No record: Random.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        m.call('Settings_Set', 31, PS_CPU_LINES, 9)  # Its neighbors in byte 0,
+        m.call('Settings_Set', 31, PS_CPU_VULN, 2)
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 7)  # byte 1's,
+        m.call('Settings_Set', 27, TECH_SIDE, 2)  # and Techchase's rows in the record.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[0], face()), (0x29, TECH_FACE_DEFAULT))  # The word's zeros read Random.
+        # Stored as its distance from Random: Face Up 1, Face Down 2, Random 0.
+        stored = lambda value: (value + TECH_FACE_COUNT - TECH_FACE_DEFAULT) % TECH_FACE_COUNT
+        self.assertEqual([stored(v) for v in range(TECH_FACE_COUNT)], [1, 2, 0])
+        for value in (0, 1, 2, 0):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', 27, TECH_FACE, value)
+            self.assertEqual((m.call('TestDirty'), face()), (1, value))
+            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), bytes((0x29 | stored(value) << 6,)) + before[1:])
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 27, TECH_FACE, 0)  # No change, no save.
+        for value in (TECH_FACE_COUNT, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 27, TECH_FACE, value)
+        self.assertEqual((m.call('TestDirty'), face()), (0, 0))
+        # Its neighbors keep their values, and it keeps its own when they change.
+        self.assertEqual([m.call('Settings_Get', 31, PS_CPU_LINES), m.call('Settings_Get', 31, PS_CPU_VULN),
+                          m.call('Settings_Get', TECHCHASE_DISTANCES, 0), m.call('Settings_Get', 27, TECH_SIDE)],
+                         [9, 2, 7, 2])
+        m.call('Settings_Set', 31, PS_CPU_LINES, 15)
+        m.call('Settings_Set', 31, PS_CPU_VULN, 3)
+        m.call('Settings_Set', 27, TECH_SIDE, 1)
+        self.assertEqual((face(), bytes(m.cpu.mem_read(word, 1))), (0, b'\x7F'))
+        m.call('Settings_Set', 31, PS_CPU_LINES, 9)
+        m.call('Settings_Set', 31, PS_CPU_VULN, 2)
+        m.call('Settings_Set', 27, TECH_SIDE, 2)
+        m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before)
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # A stored 3 isn't a choice: it reads as Random, and a write replaces it.
+        m.cpu.mem_write(word, b'\xC0')
+        self.assertEqual(face(), TECH_FACE_DEFAULT)
+        m.call('Settings_Set', 27, TECH_FACE, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(word, 1)), b'\x80')
+        # The word's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word, b'\x3F\xFF\xFF\xFF')
+        self.assertEqual(face(), TECH_FACE_DEFAULT)
+        m.call('Settings_Set', 27, TECH_FACE, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), b'\xBF\xFF\xFF\xFF')
+        # A version 28 record doesn't own the word: Random until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 27, TECH_FACE), TECH_FACE_DEFAULT)
+
     def test_slalom_free_practice_takes_the_second_global_words_byte_3_bit_0(self):
         m = self.m
         EventColorTests.card_ready(m)
@@ -4643,6 +4707,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 31, PS_CPU_LINES, 0)
         m.call('Settings_Set', 31, PS_CPU_VULN, 0)
         m.call('Settings_Set', 31, PS_BUBBLE, PS_BUBBLE_DEFAULT)
+        m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
         m.call('Settings_Set', 11, 12, 1)  # Invincibility Stoplight, word 80.
