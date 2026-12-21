@@ -112,6 +112,14 @@ class NativeMachine:
         needle = struct.pack(">I", 0xC2000000 | (address & 0x01FFFFFF))
         offset = data.find(needle)
         if offset < 0:
+            # hgecko writes a one-instruction insert as a 04 code, which
+            # replaces the instruction in place. Codes start every 8 bytes.
+            write = data.find(struct.pack(">I", 0x04000000 | (address & 0x01FFFFFF)))
+            while write >= 0 and write % 8:
+                write = data.find(struct.pack(">I", 0x04000000 | (address & 0x01FFFFFF)), write + 1)
+            if write >= 0:
+                self.cpu.mem_write(address, data[write + 4:write + 8])
+                return
             raise AssertionError(f"Native audit hook missing at {address:08X}")
         lines = struct.unpack_from(">I", data, offset + 4)[0]
         body = bytearray(data[offset + 8:offset + 8 + lines * 8])

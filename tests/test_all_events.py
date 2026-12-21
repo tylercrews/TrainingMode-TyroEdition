@@ -310,9 +310,104 @@ class PlayedFlagTests(unittest.TestCase):
                     cpu.reg_write(reg.UC_PPC_REG_CR, 0x08765432)
                     cpu.emu_start(0x8024D644, 0x8024D648, count=1000000)
                     self.assertEqual(cpu.reg_read(reg.UC_PPC_REG_PC), 0x8024D648)
-                    self.assertEqual((cpu.reg_read(gpr(27)), cpu.reg_read(gpr(3))), (home, score_type))
+                    self.assertEqual(cpu.reg_read(gpr(3)), score_type)
                     self.assertEqual([cpu.reg_read(gpr(n)) for n in keep], [100 + n for n in keep])
                     self.assertEqual(cpu.reg_read(reg.UC_PPC_REG_CR), cr0 << 28 | 0x08765432 & 0x0FFFFFFF)
+                    # Both played checks look r27 up in the game's event order
+                    # (EventMatch_GetInternalEventID) first: that gives home.
+                    self.assertEqual(a.m.call(0x801BEBC0, cpu.reg_read(gpr(27))), home)
+
+
+class HighScoreBoxTests(unittest.TestCase):
+    """The select screen's high score box (8024d5b0), run natively with its
+    hooks, its text stubbed. It looks the event up in the game's event order
+    (EventMatch_GetInternalEventID, 801bebc0) before it reads the score, its
+    type and the played bit, and that order swaps 1 and 17, 14 and 36, 22 and
+    26, and 34 and 47. Until T13 Slalom showed no score, and on Favorites the
+    2nd event's score type was read from a null entry, which crashed."""
+    TEXT = ESS + 0x600
+    STUBS = {0x803A6754: 'create', 0x803A6B98: 'subtext', 0x803A5CC4: 'remove', 0x8022EA78: 'time'}
+    # The events favorited when the crash was found, the 2nd of them on Favorites.
+    FAVORITED = ('Eggs-ercise', 'Grab Punish Practice', 'Grabs-ercise', 'Ledgedash Training',
+                 'Low Laser Puff Practice', 'Powershield Training', 'Slalom', 'Techchase Training', 'Training Lab')
+
+    def setUp(self):
+        a = self.a = AllEventsMachine()
+        cpu = a.m.cpu
+        for address, allocation in ((0x801BEB8C, 0x80640000), (0x8024D624, 0x80641000),
+                                    (0x8024D644, 0x80642000), (0x8015CF60, 0x80643000)):
+            a.m.install_hook(address, allocation)
+        cpu.mem_write(ESS + 0x2C, struct.pack('>I', CURSOR))
+        for address, name in self.STUBS.items():
+            cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
+            cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
+        self.calls, self.asked = [], []
+        cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: self.asked.append((uc.reg_read(gpr(3)), uc.reg_read(gpr(4)))),
+                     None, a.f[22], a.f[22])  # GetScoreType
+        r13 = cpu.reg_read(gpr(13))
+        self.SCORE, self.NONE = r13 - 26208, r13 - 26204  # The box's text: the score, or none.
+        for slot, score in {0: 11, 1: 101, 2: 22, 4: 44, 10: 110, 13: 113, 15: 115}.items():
+            cpu.mem_write(CARD + 0x1A70 + slot * 4, struct.pack('>I', score))
+
+    def stub(self, uc, address, size, name):
+        if name == 'create':
+            uc.reg_write(gpr(3), self.TEXT)
+        self.calls.append((name, uc.reg_read(gpr(4)), uc.reg_read(gpr(5))))
+
+    def played(self, *bits):
+        self.a.m.cpu.mem_write(CARD + 0x1A68, sum(1 << bit for bit in bits).to_bytes(8, 'big'))
+
+    def favorite(self, *names):
+        for name in names:
+            self.a.set(EVENT_FAVORITE_SLOT, COLOR_SLOT_NAMES.index(name), 1)
+
+    def box(self, event):
+        """The score the box shows for the page shown's event, or None for none,
+        and the event GetScoreType was asked for."""
+        a = self.a
+        a.m.cpu.mem_write(CURSOR + 0x74, bytes(4))  # No text to remove yet.
+        self.calls, self.asked = [], []
+        a.m.call(0x8024D5B0, ESS, event, count=3000000)
+        shown = [(r4, r5) for name, r4, r5 in self.calls if name == 'subtext']
+        self.assertEqual(([name for name, _, _ in self.calls if name == 'time'], len(shown)), ([], 1))
+        self.assertIn(shown[0][0], (self.SCORE, self.NONE))
+        self.assertEqual(self.asked, [(a.get(PAGE), event)])
+        return shown[0][1] if shown[0][0] == self.SCORE else None
+
+    def test_slalom_shows_its_score_once_it_s_played(self):
+        self.played(1)  # Slalom's bit, played from Minigames, and every page's 2nd event's.
+        self.assertEqual([self.box(i) for i in range(8)], [None, 101] + [None] * 6)
+        self.played()
+        self.assertEqual(self.box(1), None)
+
+    def test_each_event_shows_its_own_score_on_every_page(self):
+        a = self.a
+        self.played(*range(64))
+        self.favorite(*self.FAVORITED)
+        for page in (0, 1, 2, 3, ALL_EVENTS, FAVORITES):
+            a.set(PAGE, 0, page)
+            for event in range(len(a.events(page))):
+                slot = a.m.call(a.f[43], event)  # Settings_EventScoreSlot, by its own page.
+                with self.subTest(page=page, event=event):
+                    self.assertEqual(self.box(event), a.word(slot) if slot else 0)
+        self.assertEqual([a.name(d) for d in a.events(FAVORITES)], list(self.FAVORITED))
+
+    def test_the_score_type_is_asked_for_the_event_shown_and_none_past_a_page_s_end(self):
+        a = self.a
+        self.favorite('Eggs-ercise', 'Slalom')
+        for page in (0, 1, 2, 3, ALL_EVENTS, FAVORITES):
+            a.set(PAGE, 0, page)
+            for event in range(len(a.events(page))):
+                with self.subTest(page=page, event=event):
+                    # As every caller on the screen does: the event's place in the game's order.
+                    self.asked = []
+                    self.assertEqual(a.m.call(0x801BEB8C, a.m.call(0x801BEBC0, event)), 0)  # KOs
+                    self.assertEqual(self.asked, [(page, event)])
+        # Favorites' array is as long as All Events', and null past its events.
+        for event in (2, 17, 39, 51, 0xFFFFFFFF):
+            self.assertEqual(a.m.call(a.f[22], FAVORITES, event), 0)  # GetScoreType: KOs, no score.
+        self.assertEqual(a.m.call(a.f[22], FAVORITES + 1, 0), 0)
+        self.assertEqual(a.m.call(0x801BEB8C, 51), 0)  # None found in the order: past every page.
 
 
 class EventColorTests(unittest.TestCase):

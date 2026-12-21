@@ -3895,8 +3895,13 @@ s16 GetStage(int page, int event)
     EventDesc *desc = GetEventDesc(page, event);
     return desc->stage;
 }
+/* The Event Select Screen's high score box (Custom Event Highscore Types.asm).
+ * Past a page's end is KOs, the type with no score: Favorites lists its events
+ * in an array as long as All Events, and the rest of it is null (T13). */
 u8 GetScoreType(int page, int event)
 {
+    if ((unsigned)page >= countof(EventPages) || (unsigned)event >= (unsigned)EventPages[page]->eventNum)
+        return SCORETYPE_KO;
     EventDesc *desc = GetEventDesc(page, event);
     return desc->scoreType;
 }
