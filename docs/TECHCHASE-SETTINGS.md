@@ -65,6 +65,11 @@ Action and CPU Invincibility Overlay are also saved. Camera coordinates,
 manually moved fighters and individual percentages remain session-only
 (Change Characters/Stage keeps the percentages).
 
+The Fast (30 frames) and Slow (60) resets come when their delay runs out,
+whatever HMN is holding. Until T13 they waited for every stick, trigger and
+button to be released (upstream #325), so holding down or shield after a
+punish stalled the event.
+
 ## Techchase Distances
 
 Techchase Distances (T13), third in the menu under Tech Chances so people see

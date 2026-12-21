@@ -85,7 +85,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
-- Techchase training when you hold shield or down on the joystick the event won't reset and I'm practicing holding down so it's annoying me
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
@@ -171,6 +170,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Techchase Training**
         - **Change Characters/Stage** at the top of the menu, one row instead of the Change Characters and Change Stage rows other events have, to save menu space. Its submenu picks your character and the CPU's (Left/Right, X/Y for the costume color) and one of the six legal stages, and A restarts once with all of them. Your tech chance edits, Game Speed and the practice clock carry over; moved fighters and the custom camera reset.
         - **Techchase Distances** row, third in the menu under Tech Chances so people can see it, the same saved setting as the global one.
+        - **Resets don't wait for you to let go**: the event resets on time whatever you're holding, since holding down or shield after a punish kept it from resetting until you released everything.
     - **Slalom**
         - **Free Practice** (saved), the same as Eggs-ercise's: Enable Free Practice in the menu restarts with no time limit, the clock counting up and no high score saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen now.
 - **Program changes**
