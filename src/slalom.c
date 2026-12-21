@@ -24,10 +24,12 @@ static void Pole_QueueNext(void);
 
 static void StartFreePractice(GOBJ *menu);
 static void ChangeOSDs(GOBJ *menu, int value);
+static void ChangeSquatCue(GOBJ *menu, int value);
 static void Slalom_ResetSettings(GOBJ *menu);
 
 static void Exit(GOBJ *menu) {
     event_vars->set_powershield_observer(0, 0, 0);
+    event_vars->set_squat_cue(0);
     Memcard_SaveIfChanged();
     stc_match->state = 3;
     Match_EndVS();
@@ -35,6 +37,7 @@ static void Exit(GOBJ *menu) {
 
 static void Retry(GOBJ *menu) {
     event_vars->set_powershield_observer(0, 0, 0);
+    event_vars->set_squat_cue(0);
     Memcard_SaveIfChanged();
     stc_match->end_kind = MATCHENDKIND_RETRY;
     stc_match->state = 3;
@@ -72,6 +75,7 @@ enum options_main {
     OPT_RETRY,
     OPT_FREEPRACTICE,
     OPT_OSDS,
+    OPT_SQUATCUE,
     OPT_DEFAULTS,
     OPT_EXIT,
 
@@ -102,6 +106,15 @@ static EventOption Options_Main[OPT_COUNT] = {
                   "Crouch Dashback: frames of crouch before a",
                   "dash back, and why one failed. Saved." },
         .OnChange = ChangeOSDs,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "SquatWait Yellow>Green",
+        .desc = { "Flash yellow as your crouch's startup ends,",
+                  "then green as SquatWait starts, the first",
+                  "frame you can dash back out of a crouch.",
+                  "Defaults Off. This setting is saved." },
+        .OnChange = ChangeSquatCue,
     },
     {
         .kind = OPTKIND_FUNC, .name = "Reset Event Settings",
@@ -152,9 +165,17 @@ static void ChangeOSDs(GOBJ *menu, int value) {
     Crouch_Reset(); /* The other set's results don't carry over. */
 }
 
+/* SquatWait Yellow>Green: TM's cue reads the row itself (Event_Init lends it
+ * with set_squat_cue), so a change shows at once, paused too. */
+static void ChangeSquatCue(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_SQUAT_CUE, value);
+}
+
 static void Slalom_ResetSettings(GOBJ *menu) {
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_FREE_PRACTICE, 0);
     ChangeOSDs(menu, OSDS_OFF);
+    Options_Main[OPT_SQUATCUE].val = 0;
+    ChangeSquatCue(menu, 0);
     /* Restart to bring back the 60 second run. Scores are unchanged. */
     Retry(menu);
 }
@@ -605,6 +626,9 @@ void Event_Init(GOBJ *gobj) {
     Crouch_Reset();
     Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev = SavedOSDs();
     event_vars->set_powershield_observer(0, Crouch_Timing, Crouch_Clear);
+    Options_Main[OPT_SQUATCUE].val = Options_Main[OPT_SQUATCUE].val_prev =
+        !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_SQUAT_CUE);
+    event_vars->set_squat_cue(&Options_Main[OPT_SQUATCUE].val);
     
     high_score = Events_GetSavedScore(stc_memcard->EventBackup.event);
 

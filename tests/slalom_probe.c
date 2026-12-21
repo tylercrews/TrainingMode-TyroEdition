@@ -12,6 +12,9 @@ static const char *label_format;
 static int text_count, free_practice, flag_writes, saves, retries, ended, stored = -1, played = -1, best;
 /* The OSDs' two saved flags, and each OSD row's last text: its format and first number. */
 static int rcdt, crouch_dashback, osd_writes, paused, osd_values[2][3];
+/* SquatWait Yellow>Green's saved flag, its writes, and the option lent to TM's cue. */
+static int squat_cue, squat_cue_writes, squat_cue_sets;
+static const s16 *squat_cue_option;
 static const char *osd_formats[2][3];
 static u32 osd_colors[2];
 static unsigned serial;
@@ -24,12 +27,13 @@ void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s =
 static u32 Read(unsigned field, unsigned index) {
     if (field != TM_SETTING_FLAG) return 0;
     return index == TM_FLAG_SLALOM_FREE_PRACTICE ? free_practice : index == TM_FLAG_SLALOM_RCDT_OSDS ? rcdt :
-        index == TM_FLAG_SLALOM_CROUCH_DASHBACK ? crouch_dashback : 0;
+        index == TM_FLAG_SLALOM_CROUCH_DASHBACK ? crouch_dashback : index == TM_FLAG_SLALOM_SQUAT_CUE ? squat_cue : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_FREE_PRACTICE) { free_practice = value; ++flag_writes; }
     if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_RCDT_OSDS) { rcdt = value; ++osd_writes; }
     if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_CROUCH_DASHBACK) { crouch_dashback = value; ++osd_writes; }
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_SLALOM_SQUAT_CUE) { squat_cue = value; ++squat_cue_writes; }
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static unsigned Serial(void) { return serial; }
@@ -39,6 +43,7 @@ static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void
     observer_clear = clear;
     ++observer_sets;
 }
+static void SetSquatCue(const s16 *option) { squat_cue_option = option; ++squat_cue_sets; }
 GOBJ *Fighter_GetGObj(int player) { return player ? 0 : &fighter; }
 void *Archive_GetPublicAddress(HSD_Archive *archive, char *symbol) { return 0; }
 int Events_GetSavedScore(int event) { return best; }
@@ -77,6 +82,7 @@ void TestSlalomInit(int saved, int high_score) {
     vars.settings = &api;
     vars.get_restore_serial = Serial;
     vars.set_powershield_observer = SetObserver;
+    vars.set_squat_cue = SetSquatCue;
     *stc_ftcommon = &common;
     vars.game_timer = 2;
     fighter.userdata = &ft;
@@ -84,6 +90,8 @@ void TestSlalomInit(int saved, int high_score) {
     free_practice = saved & 1;
     rcdt = saved >> 1 & 1;
     crouch_dashback = saved >> 2 & 1;
+    squat_cue = saved >> 3 & 1;
+    squat_cue_writes = squat_cue_sets = 0;
     best = high_score;
     flag_writes = osd_writes = saves = retries = ended = paused = observer_sets = 0;
     stored = played = -1;
@@ -125,9 +133,10 @@ int TestSlalomRow(int name) {
     case 0: return OPT_RETRY;
     case 1: return OPT_FREEPRACTICE;
     case 2: return OPT_OSDS;
-    case 3: return OPT_DEFAULTS;
-    case 4: return OPT_EXIT;
-    case 5: return OPT_COUNT;
+    case 3: return OPT_SQUATCUE;
+    case 4: return OPT_DEFAULTS;
+    case 5: return OPT_EXIT;
+    case 6: return OPT_COUNT;
     }
     return -1;
 }
@@ -173,6 +182,14 @@ int TestSlalomInfo(int key) {
     case 37: return Options_Main[OPT_OSDS].value_num;
     case 38: return observer_timing != 0;
     case 39: return observer_sets;
+    case 40: return squat_cue;
+    case 41: return squat_cue_writes;
+    case 42: return squat_cue_sets;
+    /* What TM's cue reads: 1 the row's value, 0 nothing (the global setting's). */
+    case 43: return squat_cue_option == &Options_Main[OPT_SQUATCUE].val ? 1 : squat_cue_option ? 2 : 0;
+    case 44: return Options_Main[OPT_SQUATCUE].val;
+    case 45: return Options_Main[OPT_SQUATCUE].val_prev;
+    case 46: return Options_Main[OPT_SQUATCUE].kind == OPTKIND_TOGGLE;
     }
     return -1;
 }

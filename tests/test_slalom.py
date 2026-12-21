@@ -16,8 +16,12 @@ FLAG, FLAG_WRITES, TIMER, SECONDS, MS, ROW_DISABLED, RETRIES, RETRY_END, SAVES, 
     OSDS_VAL_PREV, CROUCH_FORMAT, DASHBACK_FORMAT, CROUCH_COLOR, DASHBACK_COLOR, CROUCH_HIDDEN, DASHBACK_HIDDEN, \
     CROUCH_X, DASHBACK_X, OSD_Y, OSD_SCALE, CROUCH_NUMBER, DASHBACK_NUMBER, WHY_FORMAT, DASHBACK_LABEL, \
     RCDT_FLAG, CROUCH_DASHBACK_FLAG, OSDS_VALUES, OBSERVING, OBSERVER_SETS = range(40)
-ROWS = ('Retry', 'Enable Free Practice', 'OSDs', 'Reset Event Settings', 'Exit')
-RETRY, FREE_PRACTICE, OSDS_ROW, RESET, EXIT = range(5)
+# SquatWait Yellow>Green: its saved flag, the flag's writes, set_squat_cue's calls, what TM's cue
+# reads (1 the row, 0 nothing), the row's val and val_prev, and whether it's a toggle.
+SQUAT_CUE_FLAG, SQUAT_CUE_WRITES, SQUAT_CUE_SETS, SQUAT_CUE_LENT, SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV, \
+    SQUAT_CUE_IS_TOGGLE = range(40, 47)
+ROWS = ('Retry', 'Enable Free Practice', 'OSDs', 'SquatWait Yellow>Green', 'Reset Event Settings', 'Exit')
+RETRY, FREE_PRACTICE, OSDS_ROW, SQUAT_CUE_ROW, RESET, EXIT = range(6)
 OSDS_OFF, OSDS_RCDT, OSDS_DASHBACK = range(3)  # The OSDs row's values.
 # The OSDs' result colors, osd_style.c's OSD_TimingColorFor: the earliest, then each frame later.
 CYAN, GREEN, YELLOW, RED = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF
@@ -196,12 +200,12 @@ class SlalomFreePracticeTests(unittest.TestCase):
     def label(self): return self.string(self.m.call('TestSlalomLabel'))
     def restart(self):
         """What a retry does: the event starts again from the saved settings."""
-        flag, rcdt, crouch_dashback = self.info(FLAG, RCDT_FLAG, CROUCH_DASHBACK_FLAG)
-        self.m.call('TestSlalomInit', flag | rcdt << 1 | crouch_dashback << 2, 0)
+        flag, rcdt, crouch_dashback, squat_cue = self.info(FLAG, RCDT_FLAG, CROUCH_DASHBACK_FLAG, SQUAT_CUE_FLAG)
+        self.m.call('TestSlalomInit', flag | rcdt << 1 | crouch_dashback << 2 | squat_cue << 3, 0)
 
-    def test_menu_rows_are_retry_free_practice_osds_reset_and_exit(self):
+    def test_menu_rows_are_retry_free_practice_osds_squatwait_cue_reset_and_exit(self):
         self.start()
-        self.assertEqual(self.row(5), len(ROWS))
+        self.assertEqual(self.row(6), len(ROWS))
         self.assertEqual([self.string(self.m.call('TestSlalomName', self.row(i))) for i in range(len(ROWS))],
                          list(ROWS))
         self.assertEqual(self.info(FREE_PRACTICE_IS_ACTION, RESET_IS_ACTION), (1, 1))
@@ -676,6 +680,47 @@ class OSDSettingTests(unittest.TestCase):
                 self.assertEqual(self.info(OBSERVING, OBSERVER_SETS), (1, 1))
                 self.m.call('TestSlalomSelect', self.m.call('TestSlalomRow', row))
                 self.assertEqual(self.info(OBSERVING, OBSERVER_SETS), (0, 2))
+
+
+class SquatCueSettingTests(unittest.TestCase):
+    """SquatWait Yellow>Green: a saved toggle whose value TM's Actionable Yellow>Green reads."""
+    @classmethod
+    def setUpClass(cls): build()
+
+    def start(self, saved):
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'slalom-probe.elf', 'TestSlalomLoaded')
+        self.m.call('TestSlalomInit', saved, 0)
+
+    def info(self, *keys): return tuple(self.m.call('TestSlalomInfo', key) for key in keys)
+    def row(self, name): return self.m.call('TestSlalomRow', name)
+
+    def test_it_defaults_off_loads_the_saved_flag_and_lends_tm_the_row(self):
+        self.start(0)
+        self.assertEqual(self.info(SQUAT_CUE_IS_TOGGLE, SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV), (1, 0, 0))
+        self.assertEqual(self.info(SQUAT_CUE_LENT, SQUAT_CUE_SETS), (1, 1))  # Off is lent too.
+        self.start(8)
+        self.assertEqual(self.info(SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV, SQUAT_CUE_LENT), (1, 1, 1))
+        self.assertEqual(self.info(RCDT_FLAG, CROUCH_DASHBACK_FLAG, OSDS_VAL), (0, 0, OSDS_OFF))
+
+    def test_a_change_saves_the_flag_alone(self):
+        self.start(0)
+        for value in (1, 0):
+            self.m.call('TestSlalomChange', self.row(SQUAT_CUE_ROW), value)
+            self.assertEqual(self.info(SQUAT_CUE_FLAG, SQUAT_CUE_VAL, SQUAT_CUE_LENT), (value, value, 1))
+        self.assertEqual(self.info(SQUAT_CUE_WRITES, OSD_WRITES, FLAG_WRITES), (2, 0, 0))
+
+    def test_reset_event_settings_turns_it_off(self):
+        self.start(1 | 8)  # Free Practice too.
+        self.m.call('TestSlalomSelect', self.row(RESET))
+        self.assertEqual(self.info(SQUAT_CUE_FLAG, SQUAT_CUE_VAL, FLAG, RETRIES), (0, 0, 0, 1))
+
+    def test_exit_and_retry_give_the_cue_back_to_the_global_setting(self):
+        for name in (EXIT, RETRY):
+            with self.subTest(row=name):
+                self.start(8)
+                self.m.call('TestSlalomSelect', self.row(name))
+                self.assertEqual(self.info(SQUAT_CUE_LENT, SQUAT_CUE_SETS, SQUAT_CUE_FLAG), (0, 2, 1))
 
 
 class NativeTimingTests(unittest.TestCase):

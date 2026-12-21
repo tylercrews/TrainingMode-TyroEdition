@@ -90,6 +90,8 @@ KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
 # Run-Crouch-Dash-Turnaround (TM_FLAG_SLALOM_RCDT_OSDS), the second global word's byte 3 bit 1, beside
 # Free Practice, and Crouch Dashback (TM_FLAG_SLALOM_CROUCH_DASHBACK), bit 2. Off as 0.
 SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK = 34, 35
+# Slalom's SquatWait Yellow>Green (TM_FLAG_SLALOM_SQUAT_CUE), the same byte's bit 3. Off as 0.
+SLALOM_SQUAT_CUE = 36
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -3992,6 +3994,51 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, SLALOM_CROUCH_DASHBACK), 0)
+
+    def test_slalom_squatwait_cue_takes_the_second_global_words_byte_3_bit_3(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        get = lambda index: m.call('Settings_Get', 11, index)
+        cue = lambda: get(SLALOM_SQUAT_CUE)
+        self.assertEqual(cue(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[3], cue()), (0, 0))  # The word's zeros read Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, SLALOM_SQUAT_CUE, 1)
+        self.assertEqual((m.call('TestDirty'), cue(), get(SLALOM_CROUCH_DASHBACK), get(SLALOM_RCDT_OSDS),
+                          get(SLALOM_FREE_PRACTICE)), (1, 1, 0, 0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before[:3] + b'\x08')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, SLALOM_SQUAT_CUE, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, SLALOM_SQUAT_CUE, value)
+        self.assertEqual((m.call('TestDirty'), cue()), (0, 1))
+        # Slalom's other three, in the same byte, keep each other's values.
+        for index in (SLALOM_FREE_PRACTICE, SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK):
+            m.call('Settings_Set', 11, index, 1)
+        self.assertEqual((cue(), m.cpu.mem_read(word + 3, 1)[0]), (1, 0x0F))
+        m.call('Settings_Set', 11, SLALOM_SQUAT_CUE, 0)
+        self.assertEqual((cue(), get(SLALOM_CROUCH_DASHBACK), m.cpu.mem_read(word + 3, 1)[0]), (0, 1, 7))
+        for index in (SLALOM_FREE_PRACTICE, SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK):
+            m.call('Settings_Set', 11, index, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before)
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 3, b'\xF7')
+        self.assertEqual(cue(), 0)
+        m.call('Settings_Set', 11, SLALOM_SQUAT_CUE, 1)
+        self.assertEqual(m.cpu.mem_read(word + 3, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, SLALOM_SQUAT_CUE), 0)
 
     def test_knockback_trajectory_takes_the_second_global_words_byte_2_bit_6(self):
         m = self.m

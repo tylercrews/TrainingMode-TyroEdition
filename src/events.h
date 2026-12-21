@@ -330,6 +330,10 @@ typedef struct EventVars
      * further, and -1 for a state it doesn't cue. Events pass it to TMCue_Update
      * (action_cues.c, compiled into the event) for the same yellow and green. */
     int (*cue_remaining)(GOBJ *fighter);
+    /* Borrow an event's Boolean that shows Actionable Yellow>Green's cue for
+     * the crouch alone (yellow as Squat ends, green into SquatWait) with that
+     * setting off. NULL, and every scene change, leave it to the setting. */
+    void (*set_squat_cue)(const s16 *option);
 } EventVars;
 #define TM_EVENT_CARRY_SIZE 2048
 #define event_vars_ptr_loc ((EventVars**)0x803d7054)
@@ -511,6 +515,7 @@ void TechchaseDistances_SceneChange(void);
 void KnockbackTrajectory_MatchStart(void);
 void KnockbackTrajectory_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
+void ActionCues_SetSquatCue(const s16 *option);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);
 int UnderFire_Control(GOBJ *fighter, int reset, int effect_id);

@@ -5183,6 +5183,34 @@ class ActionCueTests(unittest.TestCase):
         self.m.call("TestCueState", 0, 41, 3, 10, 100)  # SquatRv, standing back up, isn't cued.
         self.assertEqual(self.m.call("ActionCues_Remaining", self.m.call("TestCueObject", 0)), 0xFFFFFFFF)
 
+    def test_an_events_squat_cue_shows_the_crouchs_alone_with_the_setting_off(self):
+        # Slalom's SquatWait Yellow>Green (ActionCues_SetSquatCue), the row's value lent.
+        m = self.m
+        m.call("Settings_Set", 11, 4, 0)
+        option = 0x80407000
+        m.cpu.mem_write(option, struct.pack(">h", 1))
+        m.call("ActionCues_SetSquatCue", option)
+        crouch = lambda tick: [self.show(tick + i, 39, i, 8) for i in range(1, 8)] + \
+            [self.show(tick + 8 + i, 40, i) for i in range(3)]
+        cued = [0, 0, 0, 0, 0, self.YELLOW, self.YELLOW, self.GREEN, self.GREEN, 0]
+        self.assertEqual(crouch(0), cued)  # As the global cue shows it.
+        # A landing, which the global cue shows, isn't.
+        self.assertEqual([self.show(20 + i, 42, 1 + i, 4) for i in range(4)] + [self.show(24, 14, 0)], [0] * 5)
+        # The row Off, or nothing lent, leaves it to the setting, which is off.
+        m.cpu.mem_write(option, struct.pack(">h", 0))
+        self.assertEqual(crouch(40), [0] * 10)
+        m.cpu.mem_write(option, struct.pack(">h", 1))
+        self.assertEqual(crouch(60), cued)  # A paused change shows at once.
+        m.call("ActionCues_SetSquatCue", 0)
+        self.assertEqual(crouch(80), [0] * 10)
+        # With the setting on the row changes nothing, and a scene change takes it back.
+        m.call("ActionCues_SetSquatCue", option)
+        m.call("Settings_Set", 11, 4, 1)
+        self.assertEqual(crouch(100), cued)
+        m.call("Settings_Set", 11, 4, 0)
+        m.call("TestCueInit")
+        self.assertEqual(crouch(0), [0] * 10)
+
     def test_missed_grabs_cue_their_end_then_green_in_wait(self):
         # Standing and running grabs (a boost grab is a running grab) have no interrupt, so
         # an IASA bit left over from a dash attack doesn't turn them green early.

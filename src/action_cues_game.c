@@ -32,7 +32,10 @@ static int seen_frame, live;
 static const s16 *tangibility_option;
 static const s16 *cpu_invincibility_option;
 static const s16 *infinite_shields_option;
+/* An event's SquatWait Yellow>Green (Slalom's), set_squat_cue. */
+static const s16 *squat_cue_option;
 void ActionCues_SetInfiniteShields(const s16 *option) { infinite_shields_option = option; }
+static int squat_cue(void) { return squat_cue_option && *squat_cue_option; }
 static int tangibility_enabled(void) { return tangibility_option && *tangibility_option; }
 static int cpu_fighter(FighterData *data) {
     Playerblock *player = Fighter_GetPlayerblock((u8)data->ply);
@@ -190,7 +193,7 @@ static CueFighter *get_fighter(GOBJ *gobj) {
     }
     /* Retain the wrapper even for local Off, so a paused palette edit is
      * visible immediately without waiting for the next simulation update. */
-    int wrap = entry->local_active || entry->timing_active || tangibility_enabled() ||
+    int wrap = entry->local_active || entry->timing_active || tangibility_enabled() || squat_cue() ||
         (cpu_invincibility_option && cpu_fighter(data)) || Settings_Get(TM_SETTING_FLAG, TM_FLAG_LAST_BLOCKED_FRAME) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND) ||
@@ -225,6 +228,14 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled) {
             if (!ft || !ft->userdata) continue;
             CueFighter *entry = get_fighter(ft);
             if (entry) entry->tangible_red = 0;
+        }
+}
+void ActionCues_SetSquatCue(const s16 *option) {
+    squat_cue_option = option;
+    for (int ply = 0; ply < 6; ++ply)
+        for (int sub = 0; sub < 2; ++sub) {
+            GOBJ *ft = Fighter_GetSubcharGObj(ply, sub);
+            if (ft && ft->userdata) get_fighter(ft); /* Wrap the draw before the next update. */
         }
 }
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette) {
@@ -325,6 +336,15 @@ int ActionCues_Remaining(GOBJ *gobj) {
     return remaining;
 }
 
+/* An event's Squat cue alone: Squat's count, and 0 for the states that can
+ * act, so SquatWait's first frames go green the way they do with the global
+ * cue. Every other state is -1, not cued. */
+static int squat_remaining(GOBJ *gobj) {
+    FighterData *data = gobj->userdata;
+    int remaining = ActionCues_Remaining(gobj);
+    return ActionCues_CommonState(data->kind, data->state_id) == ASID_SQUAT || remaining == 0 ? remaining : -1;
+}
+
 /* Called at the actual aerial landing entry, before the trigger timer can age.
  * Autocancels bypass this entry; G&W's uncancellable custom landing states are
  * not counted as missed cancels. Native rate scaling remains authoritative. */
@@ -363,6 +383,7 @@ static void Cue_Think(GOBJ *gobj) {
     if (seen_frame && frame < last_frame) ActionCues_Clear();
     seen_frame = 1; last_frame = frame;
     int timing = Settings_Get(TM_SETTING_FLAG, TM_FLAG_LAST_BLOCKED_FRAME);
+    int squat = !timing && squat_cue(); /* The global cue already covers Squat. */
     int missed = Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL);
     int turn = Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND);
     for (int ply = 0; ply < 6; ++ply)
@@ -398,7 +419,7 @@ static void Cue_Think(GOBJ *gobj) {
                       (missed && entry->missed_entry > 0 ? 1 : 0);
             if (!missed && !turn) entry->cue.red = 0;
             entry->color = TMCue_Update(&entry->cue, data->state_id, data->state.frame, data->atk_instance,
-                timing ? ActionCues_Remaining(ft) : -1, frozen, timing, red);
+                timing ? ActionCues_Remaining(ft) : squat ? squat_remaining(ft) : -1, frozen, timing || squat, red);
         }
     BindTimingShields(0); /* Include shield/flash effects spawned earlier this update. */
 }
@@ -410,7 +431,7 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     if (!entry || !entry->draw) return;
     unsigned cue = live && !data->flags.dead ? entry->color : TM_CUE_NONE;
     if ((cue == TM_CUE_YELLOW || cue == TM_CUE_GREEN) &&
-        !Settings_Get(TM_SETTING_FLAG, TM_FLAG_LAST_BLOCKED_FRAME)) cue = TM_CUE_NONE;
+        !Settings_Get(TM_SETTING_FLAG, TM_FLAG_LAST_BLOCKED_FRAME) && !squat_cue()) cue = TM_CUE_NONE;
     unsigned red_enabled = (Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL) ? 1 : 0) |
         (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND) ? 2 : 0);
     if (cue == TM_CUE_RED && !(red_enabled & entry->cue.red_source)) cue = TM_CUE_NONE;
@@ -484,6 +505,7 @@ void ActionCues_SceneChange(void) {
     BindTimingShields(1);
     live = 0; manager = 0;
     infinite_shields_option = 0;
+    squat_cue_option = 0;
     tangibility_option = 0;
     cpu_invincibility_option = 0; /* Event modules may unload after this callback. */
     ActionCues_Clear(); /* Native scene cleanup owns fighters and the service GOBJ. */
@@ -491,6 +513,7 @@ void ActionCues_SceneChange(void) {
 void ActionCues_MatchStart(void) {
     if (manager) return;
     infinite_shields_option = 0;
+    squat_cue_option = 0;
     tangibility_option = 0;
     cpu_invincibility_option = 0;
     memset(fighters, 0, sizeof(fighters)); ActionCues_Clear(); live = 1;

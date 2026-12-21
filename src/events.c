@@ -1398,6 +1398,7 @@ EventVars stc_event_vars = {
     .carry_take = Events_CarryTake,
     .restart_on_fighters = Events_RestartOnFighters,
     .cue_remaining = ActionCues_Remaining,
+    .set_squat_cue = ActionCues_SetSquatCue,
 };
 
 static GOBJ *stc_msgmgr;

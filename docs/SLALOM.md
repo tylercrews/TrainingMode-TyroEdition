@@ -7,7 +7,8 @@ The pause menu contains:
 - **Retry:** restart the event. Z while paused does the same.
 - **Enable Free Practice:** restart with no time limit, the clock counting up and no high score saved. Saved; retries keep it until Reset Event Settings.
 - **OSDs:** **Off** (the default), **Run-Crouch-Dash-Turnaround** or **Crouch Dashback**, saved. Each shows [two OSDs](#osds) in the middle of the screen, for two ways of turning a run around. Only one set shows at a time.
-- **Reset Event Settings:** turn Free Practice and the OSDs Off and restart in a timed run. Scores and global settings are unchanged.
+- **SquatWait Yellow>Green:** Off (the default) or On, saved. You flash yellow on the last 2 frames of the crouch's startup (Squat) and green on SquatWait's first 2, the first frame a crouch can dash or smash turn out of. It's the global Actionable Yellow>Green's cue for the crouch alone, shown with that setting off; with it on, this row changes nothing, since the global cue covers the crouch too.
+- **Reset Event Settings:** turn Free Practice, the OSDs and SquatWait Yellow>Green Off and restart in a timed run. Scores and global settings are unchanged.
 - **Exit:** return to the Event Select Screen.
 
 ## OSDs
@@ -88,9 +89,10 @@ The OSDs follow the player through Training Mode's timing observer (`TM_EventTim
 - where procInput resets the stick's timer;
 - the instructions around Training Mode's count hook (`0x8006AB78`) and the observer's hooks before the IASA (`0x8006B7F4`) and on a state change.
 
-`tests/test_settings_extension.py` checks the two saved bits.
+`SquatCueSettingTests` checks SquatWait Yellow>Green's row: it loads the saved bit, lends its value to Training Mode's cue and gives it back on Exit and Retry. `tests/test_settings.py` checks that cue with the row lent: Squat and SquatWait's frames show as the global setting shows them, with nothing else cued. `tests/test_settings_extension.py` checks the three saved bits.
 
 What still needs Dolphin:
 
 - how it looks: the OSDs row's long value, squeezed to fit, and the reason line's spacing at 0.45 scale;
+- SquatWait Yellow>Green's flash on every crouch, with Actionable Yellow>Green off and on, and that it's gone in other events;
 - Early, Success and each Fail reason on a controller, with and without UCF.
