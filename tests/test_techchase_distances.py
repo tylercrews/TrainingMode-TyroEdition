@@ -437,10 +437,38 @@ class TechchaseDistancesTests(unittest.TestCase):
         m.fighter(MARIO, 30, 0, m.down(FORWARD, 1), frame=20, facing=-1)
         batches, spheres = m.draw()
         forward, back = rows()[MARIO]["getup"][1]
-        self.assert_segments(pairs(batches[0][4])[:5], self.lines((14 - forward, 14 + back), 14))
-        self.assertEqual(len(spheres), len(capsules(MARIO, 1, 14, 0, -1)))
+        # Rolling, so no getup attack or mark: just the line and ticks.
+        self.assert_segments(pairs(batches[0][4]), self.lines((14 - forward, 14 + back), 14))
+        self.assertEqual(spheres, [])
         m.fighter(MARIO, 52, 0, m.info(WAIT), facing=-1)
         self.assertEqual(m.draw(), ([], []))
+
+    def test_getting_up_some_other_way_drops_the_getup_attack(self):
+        """Once it stands or rolls, the getup attack's spheres and the ^ or v above them go, since
+        they'd only be in the way; the line and ticks stay. The getup attack keeps them all."""
+        m = self.m
+        forward, back = rows()[MARIO]["getup"][0]
+        lying = len(capsules(MARIO, 0, 10, 0, 1))
+        for sub in (STAND, FORWARD, BACK, ATTACK):
+            with self.subTest(sub=sub):
+                m.fighter(MARIO, 10, 0, m.down(DOWN_WAIT))
+                batches, spheres = m.draw()
+                self.assertEqual((len(pairs(batches[0][4])), len(spheres)), (7, lying))  # The mark too.
+                for frame in (0, 5):
+                    m.fighter(MARIO, 10, 0, m.down(sub), frame=frame)
+                    batches, spheres = m.draw()
+                    segments = pairs(batches[0][4])
+                    self.assert_segments(segments[:5], self.lines((10 - back, 10 + forward), 10))
+                    want = (7, lying) if sub == ATTACK else (5, 0)
+                    self.assertEqual((len(segments), len(spheres)), want)
+                m.fighter(MARIO, 10, 0, m.info(WAIT))
+                self.assertEqual(m.draw(), ([], []))
+        # A jab reset's stand, face down, too.
+        m.fighter(MARIO, 10, 0, m.down(SPOT, 1))
+        self.assertTrue(m.draw()[1])
+        m.fighter(MARIO, 10, 0, m.down(STAND, 1))
+        batches, spheres = m.draw()
+        self.assertEqual((len(pairs(batches[0][4])), spheres), (5, []))
 
     def test_a_getup_without_the_knockdown_before_it_isnt_drawn(self):
         m = self.m

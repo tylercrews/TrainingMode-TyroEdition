@@ -8,7 +8,8 @@
  * stand or attack, with its getup attack's hit spheres around it, the first
  * hit bright and the later ones faint, so they show which side hits first, and
  * a ^ (face up) or v (face down) above them, since which way it lies decides
- * that. It's all from where the landing's knockback slide stops (TCD_Slide),
+ * that, until it gets up some other way (the stand or a roll). It's all from
+ * where the landing's knockback slide stops (TCD_Slide),
  * since the slide carries on through a tech and a getup.
  * techchase_distances_game.c draws it; the table comes from
  * scripts/techchase_distances.py. */
@@ -256,10 +257,16 @@ static inline void TCD_Reach(const TCDAnchor *a, float *left, float *right) {
     *right = a->facing > 0 ? rolls[0] : rolls[1];
     *left = a->facing > 0 ? rolls[1] : rolls[0];
 }
+/* Getting up some other way than the getup attack: the stand or a roll. */
+static inline bool TCD_Not_Attack(int state) {
+    return TCD_Getup(state) && (state - ASID_DOWNBOUNDU) % TCD_DOWN_STATES != TCD_ATTACK;
+}
 /* The getup attack's spheres for a missed tech: where they start in
- * TCD_Spheres and how many, or 0. */
+ * TCD_Spheres and how many, or 0. Once it's getting up some other way (the
+ * anchor's state, the one it's drawn in), they're gone, and the ^ or v above
+ * them with them: they'd only be in the way. */
 static inline int TCD_Spheres_Of(const TCDAnchor *a, const TCDSphere **first) {
-    if (!a->down) return 0;
+    if (!a->down || TCD_Not_Attack(a->state)) return 0;
     const u16 *span = TCD_Chars[a->kind].spheres[a->face];
     *first = &TCD_Spheres[span[0]];
     return span[1];

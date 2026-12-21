@@ -510,6 +510,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
         frames += [[dict(kind=MARTH, x=9 - 2 * f, y=0, state=down(BACK, 1), frame=f, facing=-1)] for f in range(4)]
         frames += [[dict(kind=MARTH, x=1, y=0, state=wait(), frame=0, facing=-1)]]
         draws = self.play(frames)
+        self.assertTrue(all(spheres for _, spheres in draws[:4]))
+        self.assertTrue(all(batches and not spheres for batches, spheres in draws[4:8]))  # Rolling: no getup attack.
         self.assertEqual(draws[-1], ([], []))  # Gone once the option ends.
 
     def test_a_missed_techs_bounce_flagged_airborne(self):
@@ -520,7 +522,9 @@ class SameAsTrainingModeTests(unittest.TestCase):
                           for f in range(26)]
                 frames += [[dict(kind=FOX, x=36, y=0, state=down(STAND, face), frame=f)] for f in range(3)]
                 draws = self.play(frames)
-                self.assertTrue(all(batches and spheres for batches, spheres in draws))
+                self.assertTrue(all(batches and spheres for batches, spheres in draws[:26]))
+                # Standing up drops the getup attack, and keeps the line.
+                self.assertTrue(all(batches and not spheres for batches, spheres in draws[26:]))
 
     def test_the_knockback_slide_from_replays(self):
         """tests/test_techchase_distances.py's replay bounces and tech, frame by frame: drawn
