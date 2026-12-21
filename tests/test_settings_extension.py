@@ -86,9 +86,10 @@ SLALOM_FREE_PRACTICE = 32
 # Knockback Trajectory (TM_FLAG_KB_TRAJECTORY, T13), a global On/Off: the second global word's
 # byte 2 bit 6, above Threat Lines (Teammates), Off as 0.
 KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
-# Slalom's Run-Crouch-Dash-Turn OSDs (TM_FLAG_SLALOM_RCDT_OSDS, T13), an event's On/Off: the second
-# global word's byte 3 bit 1, beside Free Practice, Off as 0.
-SLALOM_RCDT_OSDS = 34
+# Slalom's OSDs row (T13), Off or one of two sets, as two flags the event writes together:
+# Run-Crouch-Dash-Turnaround (TM_FLAG_SLALOM_RCDT_OSDS), the second global word's byte 3 bit 1, beside
+# Free Practice, and Crouch Dashback (TM_FLAG_SLALOM_CROUCH_DASHBACK), bit 2. Off as 0.
+SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK = 34, 35
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -3946,6 +3947,51 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, SLALOM_RCDT_OSDS), 0)
+
+    def test_slalom_crouch_dashback_osds_take_the_second_global_words_byte_3_bit_2(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        get = lambda index: m.call('Settings_Get', 11, index)
+        dashback = lambda: get(SLALOM_CROUCH_DASHBACK)
+        self.assertEqual(dashback(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[3], dashback()), (0, 0))  # The word's zeros read Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, SLALOM_CROUCH_DASHBACK, 1)
+        self.assertEqual((m.call('TestDirty'), dashback(), get(SLALOM_RCDT_OSDS), get(SLALOM_FREE_PRACTICE)),
+                         (1, 1, 0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before[:3] + b'\x04')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, SLALOM_CROUCH_DASHBACK, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, SLALOM_CROUCH_DASHBACK, value)
+        self.assertEqual((m.call('TestDirty'), dashback()), (0, 1))
+        # Free Practice and the other set, in the same byte, keep each other's values.
+        m.call('Settings_Set', 11, SLALOM_FREE_PRACTICE, 1)
+        m.call('Settings_Set', 11, SLALOM_RCDT_OSDS, 1)
+        self.assertEqual((dashback(), get(SLALOM_RCDT_OSDS), get(SLALOM_FREE_PRACTICE), m.cpu.mem_read(word + 3, 1)[0]),
+                         (1, 1, 1, 7))
+        m.call('Settings_Set', 11, SLALOM_CROUCH_DASHBACK, 0)
+        self.assertEqual((dashback(), get(SLALOM_RCDT_OSDS), m.cpu.mem_read(word + 3, 1)[0]), (0, 1, 3))
+        for index in (SLALOM_RCDT_OSDS, SLALOM_FREE_PRACTICE): m.call('Settings_Set', 11, index, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before)
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 3, b'\xFB')
+        self.assertEqual(dashback(), 0)
+        m.call('Settings_Set', 11, SLALOM_CROUCH_DASHBACK, 1)
+        self.assertEqual(m.cpu.mem_read(word + 3, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, SLALOM_CROUCH_DASHBACK), 0)
 
     def test_knockback_trajectory_takes_the_second_global_words_byte_2_bit_6(self):
         m = self.m
