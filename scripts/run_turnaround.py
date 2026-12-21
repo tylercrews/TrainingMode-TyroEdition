@@ -1,5 +1,6 @@
 """Compare the ways to turn a full-speed run around and go the other way: turning the run
-(TurnRun), a crouch dashback, a run-crouch-dash-turnaround and a wavedash back. The tables in
+(TurnRun), a crouch dashback, a crouch that walks out and dashes back, a run-crouch-dash-turnaround
+and a wavedash back. The tables in
 notes/frame-curiosities/RUN-TURNAROUND.md come from this (Fox, the default).
 
 Everything is walked frame by frame in single precision from the ISO's attributes, scripts and
@@ -23,7 +24,14 @@ walks a grab:
 - A smash input back out of SquatWait or Wait is a smash turn (ftCo_Turn_Enter_Smash): it turns
   on its next frame (ftCo_Turn_Anim_Inner) and dashes that frame with the stick still back
   (ftCo_Turn_IASA). A smash input forward out of SquatWait dashes (ftCo_Dash_Enter(gobj, 1)), and
-  that dash can't dash back while its frame is at most PlCo 0x44 (ftCo_Dash_IASA).
+  that dash can't dash back while its frame is at most PlCo 0x44 (ftCo_Dash_IASA). Its entry runs
+  its first frame (ftAnim_8006EBA4), so its frame is its count + 1, and its 4th count is the first
+  that can: the turn comes 4 frames after the dash.
+- SquatWait stands up (SquatRv) once the stick's y is over PlCo 0x94 (-0.625), if it isn't a smash
+  input. SquatRv can't dash or turn, but walks (ftCo_Walk_CheckInput: the stick toward the facing
+  at PlCo 0x24 or more), and Walk smash turns like SquatWait. Walk's physics
+  (ftWalkCommon_800E0060) is Run's, with walk_accel_mul, walk_accel_base, walk_max_vel, PlCo
+  0x30's taper and plain ground_friction.
 - ftCo_Dash_Enter sets ground acceleration 2 to dash_initial_velocity toward the new facing,
   less the speed, so it dashes at dash_initial_velocity, unless the fighter is sliding the other
   way, when it adds the whole of it: a dash back out of a forward slide starts at the slide less
@@ -70,7 +78,8 @@ def read_common(iso):
     body, roots = f.archive(f.read_file(iso, 'PlCo.dat'))
     c = f.u32(body, roots['ftLoadCommonData'])
     return dict(tr.read_common(iso), smash=f.f32(body, c + 0x3C), no_dashback=f.f32(body, c + 0x44),
-                brake_x=f.f32(body, c + 0x58), taper=f.f32(body, c + 0x5C))
+                brake_x=f.f32(body, c + 0x58), taper=f.f32(body, c + 0x5C), walk_stick=f.f32(body, c + 0x24),
+                walk_taper=f.f32(body, c + 0x30), stand_y=f.f32(body, c + 0x94))
 
 
 def cmd_var_frame(ft, move, var):
@@ -145,6 +154,17 @@ class Model:
             if 0 < frac < 1:
                 accel = r(accel * r(r(1 - frac) * self.c['taper']))
         return tr.dash_run_accel(gr, accel, target, self.turn_friction(), self.a['ground_max_h'])
+
+    def walk(self, gr, stick):
+        """ftWalkCommon_800E0060: Run's, with the walk's attributes and plain ground friction."""
+        a = self.a
+        accel = r(r(stick * a['walk_accel_mul']) + (a['walk_accel_base'] if stick > 0 else -a['walk_accel_base']))
+        target = r(stick * a['walk_max_vel'])
+        if target:
+            frac = r(gr / target)
+            if 0 < frac < 1:
+                accel = r(accel * r(r(1 - frac) * self.c['walk_taper']))
+        return tr.dash_run_accel(gr, accel, target, a['ground_friction'], a['ground_max_h'])
 
     def turnrun_accel(self, gr, stick, accel_mul):
         """ftCo_TurnRun_Phys."""
@@ -225,13 +245,27 @@ def crouch_dashback(m):
     return w.out
 
 
+def crouch_walk_dashback(m):
+    """Down, the stick to the middle on SquatWait's first frame (it stands up), forward on the next
+    (SquatRv walks), then back (Walk smash turns)."""
+    w = Walk(m)
+    w.crouch()
+    w.enter('SquatRv')
+    w.step(m.friction(w.gr))
+    w.enter('Walk')
+    w.step(m.walk(w.gr, 1.0))
+    w.smash_turn()
+    w.dash_on(BACK)
+    return w.out
+
+
 def rcdt(m, hold_forward=False):
     """Down, forward on SquatWait's first frame, then back on the dash's first frame that can."""
     w = Walk(m)
     w.crouch()
     w.enter('Dash')
     w.step(0.0, m.dash_enter(w.gr, w.facing))
-    for _ in range(int(m.c['no_dashback'])):
+    for _ in range(int(m.c['no_dashback']) - 1):
         w.step(m.dash(w.gr, 1.0 if hold_forward else 0.0))
     w.smash_turn()
     w.dash_on(BACK)
@@ -283,10 +317,12 @@ def wavedash_back(m):
 # (name, walk, its inputs, in the cast table)
 TECHNIQUES = [
     ('Crouch dashback', crouch_dashback, lambda m: f'down 1, back {m.squat + 1}', True),
+    ('Crouch, walk out, dashback', crouch_walk_dashback,
+     lambda m: f'down 1, neutral {m.squat + 1}, forward {m.squat + 2}, back {m.squat + 3}', True),
     ('Run-crouch-dash-turnaround', rcdt,
-     lambda m: f'down 1, forward {m.squat + 1}, back {m.squat + 2 + int(m.c["no_dashback"])}', True),
+     lambda m: f'down 1, forward {m.squat + 1}, back {m.squat + 1 + int(m.c["no_dashback"])}', True),
     ('Run-crouch-dash-turnaround, forward held', lambda m: rcdt(m, True),
-     lambda m: f'down 1, forward {m.squat + 1}, back {m.squat + 2 + int(m.c["no_dashback"])}', False),
+     lambda m: f'down 1, forward {m.squat + 1}, back {m.squat + 1 + int(m.c["no_dashback"])}', False),
     ('Turn the run (TurnRun), back held', turnrun, lambda m: 'back 1', True),
     ('Turn the run, let go until it turns', lambda m: turnrun(m, True), lambda m: 'back 1, neutral 2, back once turned',
      False),
@@ -352,7 +388,8 @@ def main():
               f'(x{c["friction_mul"]} braking, turning and dashing, x{c["above_walk"]} above walking speed '
               f'otherwise), dash {a["dash_initial_velocity"]} + {r(a["dash_accel_mul"] + a["dash_accel_base"])} a '
               f'frame, Squat {model.squat} frames, dash runs on frame {model.run_frame}, TurnRun {model.turnrun} '
-              f'frames pausing at {model.turnrun_pause}, jumpsquat {model.jump}, air dodge {c["dodge_speed"]} '
+              f'frames pausing at {model.turnrun_pause}, walk {a["walk_accel_mul"]} + {a["walk_accel_base"]} a frame '
+              f'from stick {c["walk_stick"]}, jumpsquat {model.jump}, air dodge {c["dodge_speed"]} '
               f'x{c["dodge_decay"]}, landing {c["dodge_landing"]}')
         print()
         for line in table(model):

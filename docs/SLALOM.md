@@ -31,11 +31,11 @@ Each frame count is cyan at the earliest frame the game allows, then green one f
 | --- | --- | --- | --- | --- |
 | Crouch Frames, out of a run | 8f | 9f | 10f | 11f or more |
 | Crouch Frames, out of standing | 7f | 8f | 9f | 10f or more |
-| Dashback Frames | 5f | 6f | 7f | 8f or more |
+| Dashback Frames | 4f | 5f | 6f | 7f or more |
 
 Only the set that's on follows you: a dash back out of the crouch shows nothing on Run-Crouch-Dash-Turnaround, and a dash forward shows nothing on Crouch Dashback. Dashes that don't come out of a crouch show nothing either. That includes a dash where you pressed down: [a dash can't crouch](#down-in-a-dash) until it ends.
 
-Which is faster for turning around? The crouch dashback, by 5 frames, and it carries less of the run's speed forward. See [Turning a run around](../notes/frame-curiosities/RUN-TURNAROUND.md), which also compares turning the run and a wavedash back.
+Which is faster for turning around? The crouch dashback, by 4 frames, and it carries less of the run's speed forward. Walking out of the crouch before the dash back is in between, 2 frames behind the crouch dashback. See [Turning a run around](../notes/frame-curiosities/RUN-TURNAROUND.md), which also compares turning the run and a wavedash back.
 
 ### Why 8 frames of crouch out of a run
 
@@ -68,9 +68,9 @@ For Stood Up First and Not a Smash, Crouch Frames shows the frame you stood up o
 
 A dash can't crouch. Dash's IASA (`0x800CA230`) checks grabs, smashes, rolls, shield, taunts, jumps, dashes and turns, and running on, but not a crouch, so holding down in a dash does nothing until the dash's animation ends in Wait (18 to 31 frames, by character). Wait crouches on that frame if down is still held, and the crouch counts from there, cyan at 7. A forward smash before then dashes again out of the dash, or out of Wait, with no crouch, so it shows nothing.
 
-### Why 5 frames of dash before the dashback
+### Why 4 frames of dash before the dashback
 
-A dash out of a crouch is a smash dash (`ftCo_Dash_Enter(gobj, 1)`). While a smash dash's animation frame is at most PlCo `0x44` (4.0), its IASA ([`ftCo_Dash_IASA`](https://github.com/doldecomp/melee/blob/master/src/melee/ft/kinds/ftCommon/ftCo_Dash.c), `0x800CA230`) only checks side-B, item throws, a grab, a forward smash out of the dash, and rolls up to frame 3 (PlCo `0x48`). It doesn't check for a dashback. After that, a back smash input smash turns (Turn), and the held stick dashes the other way on the next frame. The dash's frame at its IASA equals its count, so the earliest dashback is at the dash's 5th count: 5 frames of dash. The event reads PlCo `0x44` from the game, so the cyan frame follows it.
+A dash out of a crouch is a smash dash (`ftCo_Dash_Enter(gobj, 1)`). While a smash dash's animation frame is at most PlCo `0x44` (4.0), its IASA ([`ftCo_Dash_IASA`](https://github.com/doldecomp/melee/blob/master/src/melee/ft/kinds/ftCommon/ftCo_Dash.c), `0x800CA230`) only checks side-B, item throws, a grab, a forward smash out of the dash, and rolls up to frame 3 (PlCo `0x48`). It doesn't check for a dashback. After that, a back smash input smash turns (Turn), and the held stick dashes the other way on the next frame. The dash's entry runs its animation's first frame (`ftAnim_8006EBA4`), as Squat's does, so at its IASA the dash's frame is its count + 1, and the earliest dashback is at the dash's 4th count: 4f. The event reads PlCo `0x44` from the game, so the cyan frame follows it.
 
 A dash out of a dashback isn't a smash dash (`ftCo_Dash_Enter(gobj, 0)`), so it can dash back again right away. That's why dash dancing has no such wait. Only the first dash out of the crouch does.
 

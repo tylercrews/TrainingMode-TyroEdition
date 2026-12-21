@@ -197,7 +197,8 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
  * count is the crouch's 7th frame, its 8th out of a run: the earliest dash or
  * turn. A smash input before then is dropped. A dash out of a crouch is a
  * smash dash, whose IASA can't dash back while its frame is at most PlCo's
- * 0x44 (4.0), so its earliest dashback is at its 5th count. */
+ * 0x44 (4.0). Its entry runs its first frame, as Squat's does, so its frame
+ * is its count + 1 and its earliest dashback is at its 4th count. */
 #define CROUCH_OFFSET_X 85 /* Each OSD's center, either side of the screen's. */
 enum { CROUCH_OSD, DASHBACK_OSD, CROUCH_OSD_COUNT };
 /* What an OSD shows: nothing yet, frames against the earliest, frames in
@@ -304,7 +305,7 @@ static void Crouch_Timing(FighterData *ft, int phase, int next) {
     if (phase != 2) return;
     if (crouch.dash) { /* Leaving the dash out of the crouch: a dash back is a dashback. */
         crouch.dash = 0;
-        if (next == ASID_TURN) Crouch_Set(DASHBACK_OSD, SHOW_TIMED, count, (int)(*stc_ftcommon)->x44 + 1);
+        if (next == ASID_TURN) Crouch_Set(DASHBACK_OSD, SHOW_TIMED, count, (int)(*stc_ftcommon)->x44);
         return;
     }
     if (crouch.turned) { /* Leaving the smash turn: its dash is the dashback. */

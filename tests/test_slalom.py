@@ -57,7 +57,7 @@ class NativeFighter:
     and it keeps 6, as Dolphin logged (SquatWait 1 < Squat 6 < RunBrake 1). Here an animation
     starts at 0 and ends a frame sooner, the same. Sticks are absolute: x right of the stage."""
     SQUAT_LENGTH = 8  # Every character's Squat animation.
-    NO_DASHBACK = 4.0  # PlCo 0x44: a smash dash at or before this frame can't dash back.
+    NO_DASHBACK = 4.0  # PlCo 0x44: a smash dash at or before this frame (anim + 1 here) can't dash back.
     REDASH = 20.0  # PlCo 0x4C: after this, a forward smash dashes again.
     DASH_LENGTH = 31  # The longest dash animation; the shortest is 18.
     RUNBRAKE_LENGTH = 30  # Every character's max_run_brake_frames, if its animation lasts.
@@ -125,9 +125,10 @@ class NativeFighter:
             if self.smash_input(): self.enter(DASH, 1) if forward > 0 else self.enter(TURN, 1)
             elif self.y > -STAND_Y: self.enter(SQUATRV)
         elif s == DASH:
-            if self.smash and self.anim <= self.NO_DASHBACK: return  # Grabs, smashes and rolls only.
+            # The game's dash frame is anim + 1: ftCo_Dash_Enter runs its first frame.
+            if self.smash and self.anim + 1 <= self.NO_DASHBACK: return  # Grabs, smashes and rolls only.
             if self.smash_input() and forward < 0: self.enter(TURN, 1)
-            elif self.smash_input() and self.anim > self.REDASH: self.enter(DASH, 1)
+            elif self.smash_input() and self.anim + 1 > self.REDASH: self.enter(DASH, 1)
             elif self.anim >= self.RUN_FROM_DASH and forward >= BRAKE: self.enter(RUN)
         elif s == TURN and self.smash and self.count == 1 and forward >= SMASH:
             self.enter(DASH)  # The smash turn's dash, the stick still back (ftCo_Turn_IASA).
@@ -349,15 +350,27 @@ class CrouchOSDTests(unittest.TestCase):
 
     # Run-Crouch-Dash-Turnaround
 
-    def test_mashing_gets_the_earliest_crouch_dash_and_dashback_7_and_5_frames_cyan(self):
+    def test_mashing_gets_the_earliest_crouch_dash_and_dashback_7_and_4_frames_cyan(self):
         # From standing: forward from Squat's last frame (its smash carries a frame), back from
-        # the dash's 4th (the same).
+        # the dash's 3rd count (the same).
         def mash(f):
-            if f.state == DASH and f.smash: return BACK(f) if f.anim >= 4 else FORWARD(f)
+            if f.state == DASH and f.smash: return BACK(f) if f.anim >= 3 else FORWARD(f)
             if f.state == TURN: return STILL_BACK(f)
             return self.crouch(FORWARD, 6)(f)
         self.until(mash, TURN)
-        self.assertEqual(self.results(), ('7f', CYAN, '5f', CYAN))
+        self.assertEqual(self.results(), ('7f', CYAN, '4f', CYAN))
+
+    def test_a_dashback_the_dash_cant_take_yet_waits_for_its_4th_count(self):
+        # Back on the dash's 2nd count is dropped; held there, it's no smash by the 4th.
+        seen = set()
+        def policy(f):
+            seen.add(f.state)
+            if f.state == DASH and f.smash: return BACK(f) if f.anim >= 2 else FORWARD(f)
+            return self.crouch(FORWARD, 6)(f)
+        for _ in range(45): self.frame(policy)
+        self.assertIn(DASH, seen)
+        self.assertNotIn(TURN, seen)
+        self.assertEqual(self.shown(1), ('-', WHITE_RGBA))
 
     def test_out_of_a_run_it_counts_from_the_brake_8_frames_at_the_earliest(self):
         self.start_running()
@@ -410,10 +423,10 @@ class CrouchOSDTests(unittest.TestCase):
 
     def test_the_dashback_clears_when_the_next_crouch_dash_starts_and_shows_after_its_turn(self):
         def policy(f):
-            if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 7 else BACK(f)
+            if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 6 else BACK(f)
             return self.crouch(FORWARD, 8)(f)
         self.until(policy, TURN)
-        self.assertEqual(self.results(), ('8f', GREEN, '7f', YELLOW))
+        self.assertEqual(self.results(), ('8f', GREEN, '6f', YELLOW))
         self.until(lambda f: NEUTRAL, WAIT)
         self.until(policy, DASH)
         self.assertEqual(self.results(), ('8f', GREEN, '-', WHITE_RGBA))  # Only the new crouch so far.
@@ -459,10 +472,10 @@ class CrouchOSDTests(unittest.TestCase):
         self.m.cpu.mem_write(self.m.symbols['common'] + 0x44, struct.pack('>f', 6.0))
         self.fighter.NO_DASHBACK = 6.0
         def policy(f):
-            if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 8 else BACK(f)
+            if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 7 else BACK(f)
             return self.crouch(FORWARD, 7)(f)
         self.until(policy, TURN)
-        self.assertEqual(self.shown(1), ('8f', GREEN))
+        self.assertEqual(self.shown(1), ('7f', GREEN))
 
     # Crouch Dashback
 
