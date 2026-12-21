@@ -23,6 +23,7 @@ static GOBJ *Pole_Spawn(void);
 static void Pole_QueueNext(void);
 
 static void StartFreePractice(GOBJ *menu);
+static void ChangeOSDs(GOBJ *menu, int value);
 static void Slalom_ResetSettings(GOBJ *menu);
 
 static void Exit(GOBJ *menu) {
@@ -63,6 +64,7 @@ static struct WavedashAssets {
 enum options_main {
     OPT_RETRY,
     OPT_FREEPRACTICE,
+    OPT_OSDS,
     OPT_DEFAULTS,
     OPT_EXIT,
 
@@ -82,6 +84,15 @@ static EventOption Options_Main[OPT_COUNT] = {
         .desc = { "Start Free Practice mode: no time limit, the",
                   "clock counts up and no high score is saved." },
         .OnSelect = StartFreePractice
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Run-Crouch-Dash-Turn OSDs",
+        .desc = { "Crouch Frames counts your crouch until you",
+                  "dash forward, and Dashback Frames that dash",
+                  "until you dash back. Cyan is the earliest:",
+                  "8f and 5f. Defaults Off. This setting is saved." },
+        .OnChange = ChangeOSDs,
     },
     {
         .kind = OPTKIND_FUNC, .name = "Reset Event Settings",
@@ -118,13 +129,109 @@ static void StartFreePractice(GOBJ *menu) {
     Retry(menu);
 }
 
+static void ChangeOSDs(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_RCDT_OSDS, value); }
+
 static void Slalom_ResetSettings(GOBJ *menu) {
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_FREE_PRACTICE, 0);
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_RCDT_OSDS, 0);
     /* Restart to bring back the 60 second run. Scores are unchanged. */
     Retry(menu);
 }
 
 static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COUNTUP; }
+
+/* Run-Crouch-Dash-Turn OSDs (T13): Crouch Frames, how long a crouch lasted
+ * before you dashed forward out of it, and Dashback Frames, how long that dash
+ * lasted before you dashed back. Running on out of the dash shows nothing.
+ *
+ * Both come from TM's state history (FighterData.TM), so they don't depend on
+ * when this think runs among the fighter's procs: a state's count starts at 0
+ * when it's entered and goes up once a frame in the animation pass, after its
+ * Anim callback and before its IASA (IncFrameCounts.asm), and the states left
+ * and their counts are kept in state_prev and state_prev_frames.
+ *
+ * Squat, the crouch's startup, can't dash: only SquatWait's IASA checks for a
+ * dash (ftCo_Dash_CheckInput). Squat's animation, 8 frames for every
+ * character, moves to SquatWait in the Anim callback when it ends, so the
+ * earliest dash is in SquatWait's first count: Squat's 7 and 1, 8 frames. A
+ * dash out of a crouch is a smash dash, whose IASA can't dash back while its
+ * frame is at most PlCo's 0x44 (4.0), so the earliest dashback is at the
+ * dash's 5th count. A dash back out of the crouch is a smash turn, not a dash,
+ * so it shows neither. */
+#define RCDT_OFFSET_X 85 /* Each OSD's center, either side of the screen's. */
+enum { RCDT_CROUCH, RCDT_DASHBACK, RCDT_COUNT };
+static Text *rcdt_text[RCDT_COUNT];
+static struct {
+    int state, frame; /* The state the think last saw, and its count. */
+    int dash;         /* In the dash out of a crouch, until it ends. */
+    int result[RCDT_COUNT], best[RCDT_COUNT]; /* Frames, or -1 for none yet. */
+    unsigned restore_serial;
+} rcdt;
+
+/* osd_style.c's timing colors (OSD_TimingColorFor, which only eventMenu.dat
+ * has): the earliest cyan, then green and yellow, and red for later. */
+static GXColor rcdt_colors[] = {{0, 255, 255, 255}, {141, 255, 110, 255}, {255, 240, 0, 255}, {255, 162, 186, 255}};
+
+/* The crouch just left, from the newest state back to its Squat: its frames,
+ * and the earliest it could have dashed, SquatWait's first count. */
+static int CrouchFrames(FighterData *ft, int *best) {
+    int total = 0, startup = 0;
+    for (int i = 0; i < (int)countof(ft->TM.state_prev); ++i) {
+        int state = ft->TM.state_prev[i];
+        if (state != ASID_SQUAT && state != ASID_SQUATWAIT) break;
+        total += ft->TM.state_prev_frames[i];
+        if (state == ASID_SQUAT) {
+            startup = ft->TM.state_prev_frames[i];
+            break;
+        }
+    }
+    *best = startup + 1;
+    return total;
+}
+
+static void RCDT_Track(FighterData *ft) {
+    int state = ft->state_id, frame = ft->TM.state_frame;
+    /* A new state, or the same one entered again (a dash's count starts over). */
+    int entered = state != rcdt.state || frame < rcdt.frame;
+    rcdt.state = state;
+    rcdt.frame = frame;
+    /* A restored state isn't a transition. */
+    unsigned serial = event_vars->get_restore_serial();
+    if (serial != rcdt.restore_serial) {
+        rcdt.restore_serial = serial;
+        rcdt.dash = 0;
+        return;
+    }
+    if (!entered) return;
+    if (state == ASID_DASH && ft->TM.state_prev[0] == ASID_SQUATWAIT) {
+        rcdt.result[RCDT_CROUCH] = CrouchFrames(ft, &rcdt.best[RCDT_CROUCH]);
+        rcdt.result[RCDT_DASHBACK] = -1;
+        rcdt.dash = 1;
+        return;
+    }
+    if (!rcdt.dash) return;
+    rcdt.dash = 0;
+    /* A dashback is the smash turn out of the dash, which the think sees in
+     * Turn or, if it has already dashed, just before. Anything else ends the
+     * dash with no result. */
+    int i = state == ASID_TURN ? 0 : ft->TM.state_prev[0] == ASID_TURN ? 1 : -1;
+    if (i >= 0 && ft->TM.state_prev[i] == ASID_DASH) {
+        rcdt.result[RCDT_DASHBACK] = ft->TM.state_prev_frames[i];
+        rcdt.best[RCDT_DASHBACK] = (int)(*stc_ftcommon)->x44 + 1;
+    }
+}
+
+static void RCDT_Show(int hidden) {
+    for (int i = 0; i < RCDT_COUNT; ++i) {
+        Text *text = rcdt_text[i];
+        if (!text) continue;
+        text->hidden = hidden || !Options_Main[OPT_OSDS].val;
+        int frames = rcdt.result[i], late = frames - rcdt.best[i];
+        if (frames < 0) Text_SetText(text, 1, "-");
+        else Text_SetText(text, 1, "%df", frames);
+        Text_SetColor(text, 1, frames < 0 ? &text_white : &rcdt_colors[late >= 0 && late < 3 ? late : 3]);
+    }
+}
 
 // Pole functions
 
@@ -350,6 +457,28 @@ void Event_Init(GOBJ *gobj) {
     // dummy text
     Text_AddSubtext(hud_score_text, 0, 0, "-");
     Text_AddSubtext(hud_best_text, 0, 0, "-");
+
+    /* The Run-Crouch-Dash-Turn OSDs: Low Laser's middle spots, at its size
+     * and height, a little farther apart for their longer names. */
+    for (int i = 0; i < RCDT_COUNT; ++i) {
+        Text *text = rcdt_text[i] = Text_CreateText(2, canvas);
+        if (!text) continue;
+        text->kerning = text->align = 1;
+        text->trans = (Vec3){320 + (i ? RCDT_OFFSET_X : -RCDT_OFFSET_X), 100, 0};
+        text->viewport_scale.X = text->viewport_scale.Y = 1;
+        text->scale.X = text->scale.Y = .45f;
+        text->hidden = 1;
+        Text_AddSubtext(text, 0, 0, i == RCDT_CROUCH ? "Crouch Frames" : "Dashback Frames");
+        Text_AddSubtext(text, 0, 22, "-");
+        Text_SetColor(text, 0, &text_white);
+        Text_SetColor(text, 1, &text_white);
+    }
+    rcdt.state = -1;
+    rcdt.frame = rcdt.dash = 0;
+    rcdt.result[RCDT_CROUCH] = rcdt.result[RCDT_DASHBACK] = -1;
+    rcdt.restore_serial = event_vars->get_restore_serial();
+    Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev =
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_SLALOM_RCDT_OSDS);
     
     high_score = Events_GetSavedScore(stc_memcard->EventBackup.event);
 
@@ -387,8 +516,12 @@ void Event_Think(GOBJ *event) {
     if (!active_pole_gobj)
         Pole_QueueNext();
 
+    int paused = Pause_CheckStatus(1) == 2;
+    if (!paused) RCDT_Track(Fighter_GetGObj(0)->userdata);
+    RCDT_Show(paused);
+
     // Update pole count, hide when paused
-    if (Pause_CheckStatus(1) != 2) {
+    if (!paused) {
         Text_SetText(hud_score_text, 0, "%d", pole_counter);
 
         if (FreePractice()) {

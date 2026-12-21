@@ -81,7 +81,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
 - try to fit black in as a color for the color selectors
 - slalom crouch on the target spot mode?
-- slalom specific "Running Turnaround OSDs" to tell you how many frames you're spending in crouch before dashing out of it (when you're trying to transition from full run into dashdance/turning around by crouch dashforward dashbackward). A second OSD tells you after a crouch how long you spent in the forward dash before going back into the back dash. but doesn't display a failure or anything if you just crouch dash forward (and only go forward)
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
@@ -173,6 +172,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Resets don't wait for you to let go**: the event resets on time whatever you're holding, since holding down or shield after a punish kept it from resetting until you released everything.
     - **Slalom**
         - **Free Practice** (saved), the same as Eggs-ercise's: Enable Free Practice in the menu restarts with no time limit, the clock counting up and no high score saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen now.
+        - **Run-Crouch-Dash-Turn OSDs** (saved, Off by default), for turning a full run around by crouching, dashing forward out of the crouch and dashing back. Two OSDs in the middle of the screen, where Low Laser Puff Practice has its own: **Crouch Frames**, how long you crouched before you dashed forward out of it, and **Dashback Frames**, how long that dash lasted before you dashed back. If you run on or only dash forward, Dashback Frames shows nothing, not a fail. Each is cyan on the earliest frame the game allows, then green, yellow and red. That's 8 frames of crouch, not 1: the crouch's startup is 8 frames for every character and can't dash. It's 5 frames of dash, since a dash out of a crouch can't dash back any sooner ([why](docs/SLALOM.md#run-crouch-dash-turn-osds)).
 - **Program changes**
     - At the end of each version, the [end-version](.claude/skills/end-version/SKILL.md) skill copies my save file into the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, replacing the last version's, so the repo has the settings I play with ([how to use it](#my-settings)). [scripts/copy-personal-save.sh](scripts/copy-personal-save.sh) does the copy and reads the save's path from `personal_save_file.txt` (gitignored) in the repo root, and checks it's a Tyro save so a path to another game's save can't slip in.
 
