@@ -14,14 +14,18 @@
  * The line and ticks have no depth test, so the stage never hides them; the
  * spheres are drawn like the hitbox trails (Develop_DrawSphere, which depth
  * tests and writes no depth below alpha 255), so the stage hides what's
- * behind it, at the trails' alphas: the first hit's at the current frame's,
- * the later ones' at the history's, both translucent with Hitbox Trails
- * See-Thru. A fighter that's invisible (Techchase Training's Tech
+ * behind it: the first hit at the trails' current frame's alpha, the later
+ * ones a little more opaque than their history's (TCD_FAINT_ALPHA), both
+ * translucent with Hitbox Trails See-Thru. A fighter that's invisible (Techchase Training's Tech
  * Invisibility) shows nothing, so the overlay doesn't give away its option. */
 
 #define PORTS 6
 #define TCD_LINE_WIDTH 18 /* 3 pixels, in sixths. */
-#define TCD_LINE_ALPHA 170
+#define TCD_LINE_ALPHA 235 /* Almost solid. */
+/* The later hits: the trails' history alphas (84, and 32 See-Thru) were a
+ * little too faint to read. */
+#define TCD_FAINT_ALPHA 100
+#define TCD_SEE_THRU_FAINT_ALPHA 48
 static TCDAnchor anchors[PORTS][2]; /* By port: its fighter, then Nana. */
 static GOBJ *drawer;
 
@@ -48,7 +52,7 @@ static void TCD_DrawSpheres(const TCDAnchor *a, u32 rgba) {
     bool see_thru = Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT);
     for (int pass = 0; pass < 2; ++pass) {
         bool faint = pass == 0;
-        u8 alpha = faint ? (see_thru ? TM_TRAIL_TRANSLUCENT_HISTORY_ALPHA : TM_TRAIL_HISTORY_ALPHA)
+        u8 alpha = faint ? (see_thru ? TCD_SEE_THRU_FAINT_ALPHA : TCD_FAINT_ALPHA)
                          : (see_thru ? TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA : TM_TRAIL_CURRENT_ALPHA);
         GXColor diffuse = {rgba >> 24, rgba >> 16, rgba >> 8, alpha};
         for (int i = 0; i < count; ++i) {

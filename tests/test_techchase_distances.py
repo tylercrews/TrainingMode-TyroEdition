@@ -30,8 +30,8 @@ ISO = ROOT / "melee.iso"
 DOC = ROOT / "docs/TECHCHASE-DISTANCES.md"
 FIFO = 0xCC008000
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, DOWNBOUNDU, PASSIVE, WAIT, NANA_KIND, GX_LINES,
- LINE_WIDTH, LINE_ALPHA, CURRENT, HISTORY, SEE_THRU_CURRENT, SEE_THRU_HISTORY, TICK, MARK_GAP, MARK_WIDTH,
- MARK_HEIGHT, COLOR_COUNT, DAMAGEFALL, ROY) = range(23)
+ LINE_WIDTH, LINE_ALPHA, CURRENT, FAINT, SEE_THRU_CURRENT, SEE_THRU_FAINT, TICK, MARK_GAP, MARK_WIDTH,
+ MARK_HEIGHT, COLOR_COUNT, DAMAGEFALL, ROY, TRAIL_HISTORY, SEE_THRU_TRAIL_HISTORY) = range(25)
 MARIO, FOX, FALCON, POPO, NANA, PIKACHU, MEWTWO, FALCO = 0, 1, 2, 10, 11, 12, 16, 22
 RED, BLUE = 2, 4
 FLOOR = 1
@@ -393,7 +393,7 @@ class TechchaseDistancesTests(unittest.TestCase):
                 for g, w in zip(got[1][:2] + got[2][:2], a + b):
                     self.assertAlmostEqual(g, w, places=3)
                 self.assertEqual((got[1][2], got[2][2]), (0, 0))
-                alpha = m.info(HISTORY) if faint else m.info(CURRENT)
+                alpha = m.info(FAINT) if faint else m.info(CURRENT)
                 self.assertEqual(got[3], m.rgb(RED) | alpha)
                 self.assertEqual(got[4], 0)
             self.assertTrue(any(c[0] for c in want) and any(not c[0] for c in want))
@@ -403,7 +403,19 @@ class TechchaseDistancesTests(unittest.TestCase):
         m.fn("TestSet", 1, 1)
         m.fighter(MARIO, 0, 0, m.down(DOWN_WAIT))
         alphas = {s[3] & 0xFF for s in m.draw()[1]}
-        self.assertEqual(alphas, {m.info(SEE_THRU_CURRENT), m.info(SEE_THRU_HISTORY)})
+        self.assertEqual(alphas, {m.info(SEE_THRU_CURRENT), m.info(SEE_THRU_FAINT)})
+
+    def test_its_alphas(self):
+        """The line almost solid, and the later hits a little more opaque than the trails'
+        history, which was a little too faint to read; the first hit is the trails' own."""
+        m = self.m
+        self.assertGreaterEqual(m.info(LINE_ALPHA), 230)
+        self.assertLess(m.info(LINE_ALPHA), 255)
+        for faint, history in ((FAINT, TRAIL_HISTORY), (SEE_THRU_FAINT, SEE_THRU_TRAIL_HISTORY)):
+            self.assertGreater(m.info(faint), m.info(history))
+            self.assertLessEqual(m.info(faint), m.info(history) + 20)  # Just a little.
+        self.assertLess(m.info(FAINT), m.info(CURRENT))
+        self.assertLess(m.info(SEE_THRU_FAINT), m.info(SEE_THRU_CURRENT))
 
     def test_mewtwos_one_long_hit_is_all_bright(self):
         m = self.m
