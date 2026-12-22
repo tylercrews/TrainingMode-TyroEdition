@@ -3,7 +3,9 @@
 /* DJ Sweetspot (You) (T13): under every ledge, a dotted line where a double
  * jump's rings show when it grabs the ledge at its peak, as low as your
  * character can be and still grab it, out and in under the stage as far as the
- * jump can drift to the ledge from. One for each human player's character
+ * jump can drift to the ledge from. And at each ledge a short one, the mark:
+ * where that jump's Double Jump Height line is, so lining the two up lines the
+ * jump up (DJSweetspot_Mark). One of each for each human player's character
  * (src/player_overlays_game.c draws them), in the Double Jump Lines color
  * lightened, as the Hop Peak Lines' highest double jump. Ledgedash Training's
  * and Under Fire's rows turn on the same setting. See docs/DJ-SWEETSPOT.md.
@@ -383,10 +385,16 @@ static inline float DJSweetspot_Inside(const DJLedge *ledge, const DJSweetspotBa
     return in > 0 ? in : 0;
 }
 
+/* How high your feet are as you jump from the line: the ledge line's bottom less
+ * the grab box's top over your feet less the jump's rise. */
+static inline float DJSweetspot_Feet(const FighterData *ft, const DJSweetspotJump *j, const DJLedge *ledge) {
+    const CollData *coll = &ft->coll_data;
+    float top = coll->cliffgrab_y_offset + coll->cliffgrab_height * 0.5f;
+    return ledge->bottom - top - j->rise;
+}
 /* The line under one ledge for jump `jump` in the air. Its height is the
- * jump's rings': the ledge line's bottom less the grab box's top over your feet
- * less the jump's rise, where your feet are as you jump, plus how far up the
- * rings are. It goes out from the ledge as far as you can start and still reach
+ * jump's rings': where your feet are as you jump (DJSweetspot_Feet), plus how
+ * far up the rings are. It goes out from the ledge as far as you can start and still reach
  * it, the jump's drift plus cliffgrab_width, and in under the stage as far as
  * you can start and drift out to it (DJSweetspot_Inside), each less how far over
  * the rings are, in the jump's dots. The box is the fighter's own, live. False
@@ -394,26 +402,45 @@ static inline float DJSweetspot_Inside(const DJLedge *ledge, const DJSweetspotBa
 static inline bool DJSweetspot_Span(const FighterData *ft, int jump, const DJLedge *ledge, JumpSpan *span) {
     DJSweetspotJump j;
     if (!DJSweetspot_Jump(ft->kind, jump, &j)) return false;
-    const CollData *coll = &ft->coll_data;
-    float top = coll->cliffgrab_y_offset + coll->cliffgrab_height * 0.5f;
-    float feet = ledge->bottom - top - j.rise;
-    float out = j.drift + coll->cliffgrab_width - j.ring_out;
+    float feet = DJSweetspot_Feet(ft, &j, ledge);
+    float out = j.drift + ft->coll_data.cliffgrab_width - j.ring_out;
     float in = DJSweetspot_Inside(ledge, DJSweetspot_Back(ft->kind, jump), feet) - j.ring_back;
     if (in < 0) in = 0;
     *span = (JumpSpan){ledge->x - (ledge->out < 0 ? out : in), out + in, feet + j.ring, jump};
     return true;
 }
-/* A fighter's line under each ledge, for its next jump in the air
- * (JumpLines_NextJump: Kirby's and Jigglypuff's the one they're on, so their
- * line moves down and its dots thin out as they jump), dotted in line color
+/* The mark at one ledge, for the fighter's next jump in the air: where its
+ * Double Jump Height line (JumpLines_DoubleJumpLine) is when its feet are where
+ * the line under the ledge has you jump from. That line's the top of your
+ * character at the jump's peak, or Fox's and Falco's laser there or Samus's
+ * super missile, so with the two level the jump grabs the ledge at its peak.
+ * From the ledge out as far as the grab box reaches (cliffgrab_width), so where
+ * your line meets the mark is also about where the jump can drift to the ledge
+ * from. False for a kind outside the cast. */
+static inline bool DJSweetspot_Mark(const FighterData *ft, const DJLedge *ledge, JumpSpan *span) {
+    DJSweetspotJump j;
+    int jump = JumpLines_NextJump(ft);
+    if (!DJSweetspot_Jump(ft->kind, jump, &j)) return false;
+    JumpLines lines; /* JumpLines_DoubleJump reads only this of it. */
+    lines.dj_rise = j.rise;
+    float width = ft->coll_data.cliffgrab_width;
+    float y = DJSweetspot_Feet(ft, &j, ledge) + JumpLines_DoubleJump(&lines, ft);
+    *span = (JumpSpan){ledge->out < 0 ? ledge->x - width : ledge->x, width, y, jump};
+    return true;
+}
+/* A fighter's line under each ledge and then the mark at it, for its next jump
+ * in the air (JumpLines_NextJump: Kirby's and Jigglypuff's the one they're on,
+ * so theirs move and their dots thin out as they jump), dotted in line color
  * `color` lightened (JumpLines_DrawSpans, SHADE_LIGHT), as the Hop Peak Lines'
  * highest double jump. */
 static inline void DJSweetspot_Draw(const FighterData *ft, const DJLedge *ledges, int count, int color) {
     JumpSpan spans[JUMP_LINES_MULTI];
     int jump = JumpLines_NextJump(ft), lines = 0;
-    for (int i = 0; i < count; ++i) {
-        if (DJSweetspot_Span(ft, jump, &ledges[i], &spans[lines])) ++lines;
-        if (lines == JUMP_LINES_MULTI || (i == count - 1 && lines)) {
+    for (int i = 0; i < count * 2; ++i) {
+        const DJLedge *ledge = &ledges[i / 2];
+        if (i % 2 ? DJSweetspot_Mark(ft, ledge, &spans[lines]) : DJSweetspot_Span(ft, jump, ledge, &spans[lines]))
+            ++lines;
+        if (lines == JUMP_LINES_MULTI || (i == count * 2 - 1 && lines)) {
             JumpLines_DrawSpans(spans, lines, color, SHADE_LIGHT);
             lines = 0;
         }

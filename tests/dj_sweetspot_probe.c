@@ -172,6 +172,28 @@ uint32_t TestSpan(int i, int what) {
     }
     return 0;
 }
+/* DJSweetspot_Mark for ledge i of the last TestLedges, as TestSpan. */
+uint32_t TestMark(int i, int what) {
+    JumpSpan span = {0, 0, 0, -1};
+    bool ok = DJSweetspot_Mark(&test_ft, &test_ledges[i], &span);
+    switch (what) {
+    case 0: return ok;
+    case 1: return test_bits(span.left);
+    case 2: return test_bits(span.total);
+    case 3: return test_bits(span.y);
+    case 4: return span.jump;
+    }
+    return 0;
+}
+/* Double Jump Height's live line (bits) with the fighter's feet at y, its
+ * double jump's rise from its attributes as JumpLines_Measure has it. */
+uint32_t TestDoubleJumpLine(uint32_t y) {
+    JumpLines lines;
+    JumpLines_Reset(&lines);
+    lines.dj_rise = DoubleJumpRise(&test_ft);
+    test_ft.phys.pos.Y = test_float(y);
+    return test_bits(JumpLines_DoubleJumpLine(&lines, &test_ft));
+}
 /* DJSweetspot_Draw for the last TestLedges' ledges, in line color `color`;
  * returns how many GFX_Start calls. */
 int TestDraw(int color) {

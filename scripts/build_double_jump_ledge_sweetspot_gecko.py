@@ -22,7 +22,9 @@ def build():
         "*A light red dotted line under each ledge, for your character:",
         "*double jump so the rings at your feet land on it, and you grab",
         "*the ledge at the jump's peak, without sticking your head up.",
-        "*It goes as far as you can drift to the ledge from. Online, just yours."],
+        "*It goes as far as you can drift to the ledge from. The short line at",
+        "*the ledge is where your Double Jump Height line should be as you",
+        "*jump. Online, just yours."],
         "double-jump-ledge-sweetspot", None)
 
 

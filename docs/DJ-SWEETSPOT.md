@@ -1,6 +1,6 @@
 # DJ Sweetspot (You)
 
-**DJ Sweetspot (You)** (T13, Off / On, saved) draws a dotted line under every ledge: where the rings that pop up at your feet when you double jump show if you grab the ledge right at the jump's peak, as low as they can be and still get you there, so your character doesn't stick its head up over the ledge. Each line goes out from the ledge, and in under the stage, only as far as your double jump can drift to the ledge from. Every human player's character gets their own.
+**DJ Sweetspot (You)** (T13, Off / On, saved) draws a dotted line under every ledge: where the rings that pop up at your feet when you double jump show if you grab the ledge right at the jump's peak, as low as they can be and still get you there, so your character doesn't stick its head up over the ledge. Each line goes out from the ledge, and in under the stage, only as far as your double jump can drift to the ledge from. A short dotted line at the ledge, the [mark](#the-mark-at-the-ledge), shows how high that double jump goes, for lining up your Double Jump Height line. Every human player's character gets their own.
 
 It's one setting with three rows, which all turn it on and off:
 
@@ -25,6 +25,17 @@ A [Slippi Gecko code](../slippi-gecko-codes/double-jump-ledge-sweetspot/README.m
 - It's dotted like the Hop Peak Lines' highest double jump, in the Double Jump Lines color (Line Colors & Threat Lines page, red unless you pick another) lightened. It's drawn behind the characters.
 
 Two players on one character share a line, as they share Hop Peak Lines (You). Zelda's and Sheik's swap as they transform.
+
+## The mark at the ledge
+
+The short dotted line going out from each ledge is where your [Double Jump Height](JUMP-LINES.md) line is when you're at the right height to jump. That line follows you while you're in the air, so bring it level with the mark and double jump, and you grab the ledge at the jump's peak. Over the mark, you rise higher than you had to; under it, you miss.
+
+- **What it's the height of:** what Double Jump Height shows, the top of your character at the jump's peak, or for Fox and Falco a laser shot there and for Samus a super missile. So without that line on, it's still where the top of your character should get to (but not for those three).
+- **How long:** as far out from the ledge as your ledge-grab box reaches, 9 to 15. Your line goes as far as you can drift by the peak, so if it touches the mark you're also close enough to drift to the ledge.
+- **Where:** it's a little under the ledge for most: 7.95 for Fox, 8.18 for Falco, 6.02 for Marth, 7.68 for Sheik and 8.65 for Captain Falcon. It's about level with it for Donkey Kong, Kirby and Jigglypuff, and over it for Bowser (2.79), Pichu (4.82) and Yoshi (5.26).
+- It's in the same dots and color as the line under the ledge, and moves with Kirby's and Jigglypuff's next jump too.
+
+Double Jump Height is in Target Practice and Grabs-ercise, and in any match as a [Slippi Gecko code](../slippi-gecko-codes/double-jump-height/README.md).
 
 ## Each character's
 
@@ -87,12 +98,12 @@ That's both ledges of every legal stage and of Brinstar (Under Fire's stage), ea
 
 ## Code
 
-- `src/dj_sweetspot.h`: the jumps' table (`DJSweetspot_Jumps`, `DJSweetspot_MultiJumps`), each jump's path out from under the stage (`DJSweetspot_Backs`, `DJSweetspot_MultiBacks`) and how far in it can start (`DJSweetspot_Inside`), the ledge search (`DJSweetspot_Ledges`), the line under each (`DJSweetspot_Span`) and the drawing (`DJSweetspot_Draw`, with `jump_lines.h`'s `JumpLines_DrawSpans`).
+- `src/dj_sweetspot.h`: the jumps' table (`DJSweetspot_Jumps`, `DJSweetspot_MultiJumps`), each jump's path out from under the stage (`DJSweetspot_Backs`, `DJSweetspot_MultiBacks`) and how far in it can start (`DJSweetspot_Inside`), the ledge search (`DJSweetspot_Ledges`), the line under each (`DJSweetspot_Span`), the mark at it (`DJSweetspot_Mark`) and the drawing (`DJSweetspot_Draw`, with `jump_lines.h`'s `JumpLines_DrawSpans`).
 - `scripts/dj_sweetspot.py` measures the tables from the ISO, moving each jump as `scripts/jump_reach.py` does.
 - `src/player_overlays_game.c` draws it for each human player, beside Hop Peak Lines (You) and Up-B Overlay (You), behind the fighters (`LINES_GX_LINK`'s `LINES_GX_PASS`).
 - `slippi-gecko-codes/double-jump-ledge-sweetspot/overlay.c` draws it in the Gecko code, from the same header.
 - `TM_FLAG_DJ_SWEETSPOT` saves it in the global flags word's byte 3 bit 7 ([the save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf)).
-- Tests: `tests/test_dj_sweetspot.py` (the tables against the ISO, the ledges of every legal stage, each Stadium form and Brinstar, how far in under each of them every character can start against a frame-by-frame check, the lines and their dots), `tests/test_player_overlays.py` (whose lines draw and when), `tests/test_settings.py` and `tests/test_settings_extension.py` (the row and the bit), `tests/test_event_trails.py` (Ledgedash's row), `tests/test_under_fire.py` (Under Fire's) and `tests/test_double_jump_ledge_sweetspot_gecko.py` (the Gecko code draws the same).
+- Tests: `tests/test_dj_sweetspot.py` (the tables against the ISO, the ledges of every legal stage, each Stadium form and Brinstar, how far in under each of them every character can start against a frame-by-frame check, the lines, the marks against Double Jump Height's own line, and their dots), `tests/test_player_overlays.py` (whose lines draw and when), `tests/test_settings.py` and `tests/test_settings_extension.py` (the row and the bit), `tests/test_event_trails.py` (Ledgedash's row), `tests/test_under_fire.py` (Under Fire's) and `tests/test_double_jump_ledge_sweetspot_gecko.py` (the Gecko code draws the same).
 
 ## Checking it in Dolphin
 
@@ -101,5 +112,6 @@ That's both ledges of every legal stage and of Brinstar (Under Fire's stage), ea
 - Start at its inner end, under the stage and facing it, holding out: he should clear the stage and just get to the ledge. Try it on Final Destination, Battlefield, Dream Land and Fountain of Dreams.
 - Captain Falcon's or Ganondorf's rings, which are the latest and the furthest over the start, and Peach's, which are under it.
 - Kirby and Jigglypuff: the line should move up after each jump in the air.
+- The mark, with a Double Jump Height line to match to it: as Marth, jump as the two are level and he should grab at the peak.
 - Under Fire on Brinstar, and Ledgedash on several stages, Pokémon Stadium's forms (Rock's rock's top) and a stage that isn't legal.
 - The frame rate with it on for several players.

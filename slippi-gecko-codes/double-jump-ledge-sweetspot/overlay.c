@@ -3,7 +3,8 @@
  * (online, the local player's; offline, every human's), a light red dotted
  * line where its double jump's rings show when it grabs the ledge at the jump's
  * peak, as low as they can be, out and in under the stage as far as the jump
- * can drift to the ledge from. All of it behind the fighters and items.
+ * can drift to the ledge from, and a short one at the ledge where that jump's
+ * Double Jump Height line is, to line the two up. All of it behind the fighters and items.
  * src/dj_sweetspot.h, which Training Mode draws it with, has the rule, the
  * jumps' tables and the ledge search.
  *
@@ -83,20 +84,21 @@ static int dots(const JumpSpan *l, unsigned rgba, void (*out)(float x, float y, 
     return PeakFitted(l->left, l->left + l->total, l->y, &PeakDots[l->jump], gaps, space, rgba, out);
 }
 
-/* The fighter's line under each ledge, for its next jump in the air, in one
- * batch, in the Double Jump Lines' default color lightened: DJSweetspot_Draw,
+/* The fighter's line under each ledge and the mark at it, for its next jump in
+ * the air, in one batch, in the Double Jump Lines' default color lightened: DJSweetspot_Draw,
  * without Training Mode's GFX_Start. */
 static void lines(const FighterData *ft, const DJLedge *ledges, int count) {
-    JumpSpan spans[DJ_SWEETSPOT_LEDGES];
+    JumpSpan spans[DJ_SWEETSPOT_LEDGES * 2];
     GXColor c = ShadedColor(TM_LINE_DOUBLE_JUMP_DEFAULT, SHADE_LIGHT);
     unsigned rgba = (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a;
     int jump = JumpLines_NextJump(ft), vertices = 0;
-    for (int i = 0; i < count; ++i) {
-        DJSweetspot_Span(ft, jump, &ledges[i], &spans[i]); /* Never false: the kind's in the cast. */
-        vertices += dots(&spans[i], 0, 0);
+    for (int i = 0; i < count; ++i) { /* Never false: the kind's in the cast. */
+        DJSweetspot_Span(ft, jump, &ledges[i], &spans[i * 2]);
+        DJSweetspot_Mark(ft, &ledges[i], &spans[i * 2 + 1]);
     }
+    for (int i = 0; i < count * 2; ++i) vertices += dots(&spans[i], 0, 0);
     begin(vertices);
-    for (int i = 0; i < count; ++i) dots(&spans[i], rgba, vertex);
+    for (int i = 0; i < count * 2; ++i) dots(&spans[i], rgba, vertex);
 }
 
 /* player_overlays_game.c's DrawDJSweetspots: each of your fighters, once per

@@ -264,8 +264,8 @@ static EventOption LdshOptions_Main[] = {
     {
         .kind = OPTKIND_TOGGLE, .name = "Double Jump Sweetspot", .OnChange = Ledgedash_ChangeDJSweetspot,
         .desc = {"A dotted line under each ledge: the lowest your",
-                 "double jump's rings can be and still get you there,",
-                 "as far to each side as the jump can drift from.",
+                 "double jump's rings can be and still get you there.",
+                 "The short one at the ledge is how high that jump goes.",
                  "Shares the Global Overlays & Gameplay setting."},
     },
     {

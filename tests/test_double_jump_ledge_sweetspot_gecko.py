@@ -355,10 +355,17 @@ class SameAsTrainingModeTests(unittest.TestCase):
         (batch,) = self.gecko.draw()
         self.assertEqual({v[3] for v in batch}, {LIGHT_RED})
         for x, _, bottom, out in ledges:
-            side = [v for v in batch if v[0] * out > 0]
+            ours = [v for v in batch if v[0] * out > 0]
+            side = [v for v in ours if v[1] < bottom - 20]
             self.assertAlmostEqual(max(v[0] * out for v in side), x * out + 26.81, delta=.01)
             self.assertEqual(len({v[1] for v in side}), 1)
             self.assertAlmostEqual(side[0][1], bottom - 53.52, delta=.01)
+            # And the mark: 7.95 under the ledge, from it out as far as his box reaches, 11.
+            mark = [v for v in ours if v not in side]
+            self.assertEqual(len({v[1] for v in mark}), 1)
+            self.assertAlmostEqual(mark[0][1], bottom - 7.95, delta=.01)
+            self.assertAlmostEqual(min(v[0] * out for v in mark), x * out, delta=.01)
+            self.assertAlmostEqual(max(v[0] * out for v in mark), x * out + 11, delta=.01)
 
     def test_kirbys_and_jigglypuffs_line_is_their_next_jumps(self):
         self.stage(flat())

@@ -3,7 +3,7 @@
   "airdodge-ledge-lines/airdodge-ledge-lines.txt": {"version": 1, "sha256": "1fd89b7a74a4c25f"},
   "blast-zone-overlay/blast-zone-overlay.txt": {"version": 1, "sha256": "f7bf05ac4f18ad96"},
   "double-jump-height/double-jump-height.txt": {"version": 6, "sha256": "89c9104f36d57fdf"},
-  "double-jump-ledge-sweetspot/double-jump-ledge-sweetspot.txt": {"version": 1, "sha256": "c21c53eda60d45a0"},
+  "double-jump-ledge-sweetspot/double-jump-ledge-sweetspot.txt": {"version": 2, "sha256": "9e9f59e834e3b313"},
   "fox-up-b-fuse/fox-up-b-fuse.txt": {"version": 1, "sha256": "79cc36466f1004bd"},
   "hitbox-trails/hitbox-trails-instant-behind-translucent.txt": {"version": 1, "sha256": "f9d0dfb62a64a920"},
   "hitbox-trails/hitbox-trails-instant-behind.txt": {"version": 1, "sha256": "c9d632dbe3875fbb"},

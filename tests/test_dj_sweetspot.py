@@ -285,6 +285,12 @@ class Machine(NativeMachine):
             return None
         return (*(from_bits(self.fn("TestSpan", i, what)) for what in (1, 2, 3)), signed(self.fn("TestSpan", i, 4)))
 
+    def mark(self, i):
+        """DJSweetspot_Mark for ledge i, as span."""
+        if not self.fn("TestMark", i, 0):
+            return None
+        return (*(from_bits(self.fn("TestMark", i, what)) for what in (1, 2, 3)), signed(self.fn("TestMark", i, 4)))
+
     def draw(self, color=RED):
         """DJSweetspot_Draw: its GFX_Start calls as (count, shape, size, no depth), and its vertices,
         each (x, y, z, color)."""
@@ -655,6 +661,58 @@ class SpanTests(Case):
         self.assertIsNone(self.m.span(0))
 
 
+class MarkTests(Case):
+    """The short line at the ledge: where your Double Jump Height line is as you jump."""
+    def test_fox_and_marth_on_final_destination_by_hand(self):
+        """Marth's top at his double jump's peak is 41.67 over where he jumped, and his feet are his
+        rise of 25.188 and his box's top of 22.5 under the ledge, so 6.018 under it. Fox's line is
+        his laser, 9.5471 over his feet at the peak, whose box tops out 17.5 over them: 7.953 under."""
+        self.m.stage(stage('GrNLa.dat'), GRKINDEXT_FD)
+        ledges = self.m.ledges()
+        for kind, under, width in ((MARTH, 6.018, 12), (FOX, 7.953, 11)):
+            self.m.fighter(kind)
+            for i, (x, _, bottom, out) in enumerate(ledges):
+                left, total, y, jump = self.m.mark(i)
+                self.assertAlmostEqual(y, bottom - under, delta=.001)
+                self.assertAlmostEqual(left, x if out > 0 else x - width, delta=.001)
+                self.assertEqual((total, jump), (width, 0))
+
+    def test_it_is_double_jump_height_s_line_from_the_sweetspot_for_every_kind(self):
+        self.m.stage(box(-50, -20, 50, -3))
+        ledges = self.m.ledges()
+        for kind in CAST:
+            for jump in range(5 if kind in MULTI else 1):
+                with self.subTest(kind=kind, jump=jump):
+                    self.m.attrs(kind)
+                    self.m.fighter(kind, jump + 1)
+                    grab = measured()[2][kind]
+                    for i, ledge in enumerate(ledges):
+                        y = feet(ledge, self.m.jump(kind, jump), grab)
+                        got = self.m.mark(i)
+                        self.assertAlmostEqual(got[2], from_bits(self.m.fn("TestDoubleJumpLine", bits(y))), delta=.001)
+                        self.assertEqual(got[3], jump)
+
+    def test_your_line_reaches_the_mark_from_anywhere_on_the_line_out(self):
+        """Double Jump Height's line goes as far as the jump drifts by its peak, so from the far end
+        of the line under the ledge it still gets within a frame or two's drift of the mark."""
+        self.m.stage(box(-50, -200, 50, 0))
+        self.m.ledges()
+        reach, _ = jump_reach()
+        for kind in CAST:
+            with self.subTest(kind=kind):
+                self.m.fighter(kind)
+                left, total, _, _ = self.m.span(1)
+                start = left + total - self.m.jump(kind)[3]  # From the rings back to where it jumped.
+                mark = self.m.mark(1)
+                self.assertLess(start - reach[kind] - (mark[0] + mark[1]), 2.5)
+
+    def test_no_mark_past_the_cast(self):
+        self.m.stage(box(-50, -20, 50, 0))
+        self.m.ledges()
+        self.m.fighter(ROY + 1)
+        self.assertIsNone(self.m.mark(0))
+
+
 class InsideTests(Case):
     """How far in under the stage a jump can start and still drift out to the ledge."""
     def test_nothing_under_the_ledge_is_the_whole_drift(self):
@@ -738,7 +796,8 @@ class InsideTests(Case):
 
 class DrawTests(Case):
     def spans(self):
-        return [self.m.span(i) for i in range(len(self.m.ledges_found))]
+        """Each ledge's line, then the mark at it."""
+        return [s for i in range(len(self.m.ledges_found)) for s in (self.m.span(i), self.m.mark(i))]
 
     def setup(self, lines, kind=FOX, used=0, stage_id=GRKINDEXT_BATTLE):
         self.m.stage(lines, stage_id)
@@ -769,8 +828,8 @@ class DrawTests(Case):
                 self.assertVertices(vertices, dots(self.spans(), RED))
 
     def test_five_lines_a_batch(self):
-        """Six floors, twelve ledges: batches of 5, 5 and 2."""
-        self.setup([l for i in range(6) for l in box(i * 100, -20, i * 100 + 50, 0)])
+        """Three floors, six ledges, a line and a mark at each: batches of 5, 5 and 2."""
+        self.setup([l for i in range(3) for l in box(i * 100, -20, i * 100 + 50, 0)])
         starts, vertices = self.m.draw()
         spans = self.spans()
         batches = [dots(spans[at:at + 5], RED) for at in (0, 5, 10)]
