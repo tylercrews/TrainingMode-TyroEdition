@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] Peach's up-B: magenta again as the parasol opens, and the fuse ends on the first frame down puts it away.
 
 ## Reading the frames
 
@@ -89,15 +90,15 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 | [x] | Link, on the ground | 356 | 8-41 | none | 80 |
 | [x] | Young Link, on the ground | 356 | 8-44 | none | 80 |
 | [x] | Captain Falcon and Ganondorf | 353, 354 | 13-33, a grab | none | 65 |
-| [ ] | Peach, rising | 361, 363 | 6-29 | 3 | 41, then 9 |
+| [x] | Peach | 361, 363, then 369 | 6-29, then 50-55 | 3 | 56 |
 
-- **Peach:** the timer keeps going after the rise until she's able to put the parasol down, and stops there, without the float. Find the frame that starts in the parasol code. The parasol is an item, so check whether it has a hitbox of its own.
+- **Peach:** the timer keeps going after the rise until she's able to put the parasol down, and stops there, without the float. Her rise goes straight into opening the parasol (369), which hits on its frames 10-15, and she can put it down on the frame after it (`ftCo_ItemParasolFallSpecial_IASA`). The parasol item has no hitbox of its own, and 362 and 364 are never used.
 - **Falcon and Ganondorf:** touching them is getting grabbed, so the grab counts as magenta.
 
 ## 3. Up-Bs in several parts
 
 - [x] **Sheik**: startup (358) 36 frames, invulnerable from 18. Vanished (359) 20 frames, invulnerable the whole time **(code)**. Reappearing (360) 40 frames, nothing. The explosion where she vanished is an item (`it_802B1C60`) with a hitbox for its first 14 frames, taken as 36-49 of the move.
-- [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first 2 frames.
+- [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first frame: its script says 2, but it starts a frame in.
 - [x] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
 - [ ] **Ness PK Thunder 2** (361, 365): hits up to 36, invulnerable up to 9, 70 frames. While he steers the thunder (362, 363) he's green with no set end, so tint without a fuse.
 - [ ] **Pikachu**: startup (356) 14 frames. Each zip (357) hits for its 5 frames. The ending (358) has nothing.

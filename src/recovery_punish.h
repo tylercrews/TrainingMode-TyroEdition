@@ -52,6 +52,7 @@ enum {
     MOVE_ROY_UPB, MOVE_SAMUS_UPB, MOVE_SAMUS_UPB_AIR, MOVE_GAW_UPB,
     MOVE_BOWSER_UPB, MOVE_BOWSER_UPB_AIR, MOVE_DK_UPB, MOVE_DK_UPB_AIR,
     MOVE_LINK_UPB, MOVE_YOUNGLINK_UPB, MOVE_LINKS_UPB_AIR, MOVE_FALCON_UPB,
+    MOVE_PEACH_PARASOL,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -70,11 +71,11 @@ static const RecoveryMove recovery_moves[] = {
      * gone is invulnerable. Zelda's and Mewtwo's ends are shorter on the ground.
      * Sheik leaves an explosion where she vanished, an item whose hitbox is out
      * for its first 14 frames. */
-    [MOVE_SHEIK_VANISH] = {96, {{18, 36, RECOVERY_INVULNERABLE}, {36, 50, RECOVERY_HIT}, {50, 56, RECOVERY_INVULNERABLE}}},
-    [MOVE_ZELDA_FARORE] = {76, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 56, RECOVERY_HIT}}},
-    [MOVE_ZELDA_FARORE_AIR] = {116, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 56, RECOVERY_HIT}}},
-    [MOVE_MEWTWO_TELEPORT] = {48, {{8, 18, RECOVERY_INVULNERABLE}}},
-    [MOVE_MEWTWO_TELEPORT_AIR] = {34, {{8, 18, RECOVERY_INVULNERABLE}}},
+    [MOVE_SHEIK_VANISH] = {95, {{18, 36, RECOVERY_INVULNERABLE}, {36, 50, RECOVERY_HIT}, {50, 56, RECOVERY_INVULNERABLE}}},
+    [MOVE_ZELDA_FARORE] = {75, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 55, RECOVERY_HIT}}},
+    [MOVE_ZELDA_FARORE_AIR] = {115, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 55, RECOVERY_HIT}}},
+    [MOVE_MEWTWO_TELEPORT] = {47, {{8, 18, RECOVERY_INVULNERABLE}}},
+    [MOVE_MEWTWO_TELEPORT_AIR] = {33, {{8, 18, RECOVERY_INVULNERABLE}}},
     /* Up-Bs that are one state. An invulnerable frame that hits too is a hit.
      * They're the same on the ground and in the air, but for the _AIR ones. */
     [MOVE_MARIO_UPB] = {38, {{3, 25, RECOVERY_HIT}}},
@@ -95,12 +96,19 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_LINKS_UPB_AIR] = {80, {{8, 38, RECOVERY_HIT}, {46, 51, RECOVERY_HIT}}},
     /* Ganondorf's too. The grab counts as a hit: touch him and you're caught. */
     [MOVE_FALCON_UPB] = {65, {{13, 34, RECOVERY_HIT}}},
+    /* The rise, then the parasol opening, which hits too. She can put it down
+     * on frame 56, so it ends there, without the float. */
+    [MOVE_PEACH_PARASOL] = {56, {{3, 4, RECOVERY_INVULNERABLE}, {6, 30, RECOVERY_HIT}, {50, 56, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
  * state's animation frame counts from there. A script event at frame F is in
  * effect from animation frame F. In a move's first state that's the move's
  * frame too, since the state runs its first animation frame as it starts.
+ *
+ * A later state starts where the one before it ended, or a frame sooner if its
+ * code advances the animation on entering it (ftAnim_8006EBA4), since then its
+ * frame 0 is never drawn.
  *
  * Some states hold their animation still and end when their code has counted
  * down instead. For those, timer is what they count from and var is which of
@@ -143,23 +151,23 @@ static const RecoveryState recovery_states[] = {
     /* SpecialHiStart_0, SpecialHiStart_1 (gone) and SpecialHi, then in the air. */
     {355, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 0},
     {356, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 36, 20, 0},
-    {357, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 56},
+    {357, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 55},
     {358, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 0},
     {359, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 36, 20, 0},
-    {360, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 56},
+    {360, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 55},
     {349, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 0},
     {350, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 34, 20, 0},
-    {351, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 54},
+    {351, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 53},
     {352, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 0},
     {353, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 34, 20, 0},
-    {354, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 54},
+    {354, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 53},
     /* SpecialHiStart, SpecialHiLost (gone) and SpecialHi, then in the air. */
     {353, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 0},
     {354, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 8, 10, 0},
-    {355, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 18},
+    {355, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 17},
     {356, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 0},
     {357, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 8, 10, 0},
-    {358, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 18},
+    {358, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 17},
     /* Up-Bs that are one state: SpecialHi, then SpecialAirHi. */
     {347, FTKIND_MARIO, MOVE_MARIO_UPB, 0},
     {348, FTKIND_MARIO, MOVE_MARIO_UPB, 0},
@@ -187,6 +195,10 @@ static const RecoveryState recovery_states[] = {
     {354, FTKIND_FALCON, MOVE_FALCON_UPB, 0},
     {353, FTKIND_GANONDORF, MOVE_FALCON_UPB, 0},
     {354, FTKIND_GANONDORF, MOVE_FALCON_UPB, 0},
+    /* SpecialHiStart, SpecialAirHiStart and her own ItemParasolOpen. */
+    {361, FTKIND_PEACH, MOVE_PEACH_PARASOL, 0},
+    {363, FTKIND_PEACH, MOVE_PEACH_PARASOL, 0},
+    {369, FTKIND_PEACH, MOVE_PEACH_PARASOL, 40},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

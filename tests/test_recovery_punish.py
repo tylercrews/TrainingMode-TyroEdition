@@ -381,6 +381,11 @@ class TableTest(unittest.TestCase):
     # Fox's and Falco's travel counts down from a float. Their side-Bs make the illusion (it_8029CEB4)
     # when the script sets flag 2, and it counts its life down from that same frame.
     TRAVEL = {FTKIND_FOX: 0x68, FTKIND_FALCO: 0x68}
+    # Later states whose code advances the animation on entering (ftAnim_8006EBA4): the first frame
+    # drawn is 1, so they start a frame before the state before them ends. The teleports' endings and
+    # Peach's parasol opening (ftCo_800CEFE0).
+    ADVANCED = {(state, kind) for kind, states in ((SHEIK, (357, 360)), (ZELDA, (351, 354)), (MEWTWO, (355, 358)),
+                                                   (model.KINDS["FTKIND_PEACH"], (369,))) for state in states}
     # A state its code ends when the script sets a flag: (which, value).
     FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2)}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
@@ -432,11 +437,12 @@ class TableTest(unittest.TestCase):
                                 hits |= {start + n for n in fighters[kind].item_hits(self.ITEMS[kind])}
                             end = start + count
                             continue
-                        self.assertEqual(start, end)
+                        first = int((state, kind) in self.ADVANCED)
+                        self.assertEqual(start, end - first)
                         action = fighters[kind].states[state]
                         script = fighters[kind].windows(action)
-                        hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key]}
-                        invulnerable |= {start + n for n in script["inv"]}
+                        hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key] if n >= first}
+                        invulnerable |= {start + n for n in script["inv"] if n >= first}
                         for at, flag, value in script["flags"]:
                             if kind in self.ILLUSIONS and (flag, value) == (2, 1):
                                 item = self.ILLUSIONS[kind]
