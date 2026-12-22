@@ -4,6 +4,22 @@ The working list for turning Fox's up-B fuse into a timer for every recovery mov
 
 **Colors:** green is safe to hit, magenta is an active hitbox, cyan is can't be hit (invincible, intangible or Yoshi's armor). When a move hits and is invulnerable at once, it's magenta, since that's when to stay away.
 
+## Working through it
+
+One piece at a time, in order, for a session that keeps going on its own:
+
+1. Take the first unticked item. A piece is one item, or a few rows of a table that work the same way. Section 0 comes first, since every move needs it.
+2. Build it in Training Mode and the Gecko code together, with tests, in its own worktree (CLAUDE.md).
+3. Once every test suite passes: build, copy to Dolphin, tick it here, update the docs and changelog, commit, merge into the T-branch and push. Finish and push one piece before starting the next, so stopping partway loses at most one.
+4. Add what needs a look in game to [To check in Dolphin](#to-check-in-dolphin).
+5. If a piece needs the user's decision, use the choice under [To decide](#to-decide), or write the question there and go on to the next piece. If tests fail and the cause isn't clear, don't merge it: write down what happened under the item and go on.
+6. If the copy to Dolphin says the ISO is busy, a game is running. Leave it and go on, since the next build copies too.
+7. Stop when everything but section 6 (Maybe) is ticked or waiting on the user.
+
+## To check in Dolphin
+
+- [ ] Fox dropping from the ledge into an up-B right away: cyan until the ledge invincibility runs out, then green.
+
 ## Reading the frames
 
 The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py melee.iso [Pl??]` prints them from every state's script. Three things to know:
@@ -67,7 +83,7 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [ ] **Kirby**: startup (389) 23 frames, the rise (390) hits on its first 2 frames and 24-33, then the drop (391). Its landing wave is an item **(code)**.
 - [ ] **Ice Climbers, with Nana**: separate timers for each.
     - **Nana**: invulnerable for the 13 frames of her windup (364), then invulnerable and hitting for the 43 frames she's thrown (365), then nothing (366).
-    - **Popo**: no hitbox and nothing invulnerable in his scripts (352-356), so green throughout. Watch this one in Dolphin, since it's the surprising one.
+    - **Popo**: no hitbox and nothing invulnerable in his scripts (352-356), so his timer is green the whole time (decided).
 - [ ] **Ice Climbers, Popo alone** (352, 353): nothing, so green.
 
 ## 4. Side-Bs
@@ -86,7 +102,7 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 ## 5. Everyone, and Yoshi
 
 - [ ] **Air dodge** (the common EscapeAir state): cyan 4-29, then green to the end. Exceptions: Peach and Zelda only 4-19, and Bowser 3-29. The animation is 50 frames, 49 for some characters and 40 for Mewtwo.
-- [ ] **Yoshi's double jump** (JumpAerialF, 70 frames): armor for as long as he's in the jump **(code)**. The game takes it away as soon as the state changes, so an aerial, an air dodge or landing ends the timer by itself. It's knockback armor (120 units), not invincibility: he still takes damage, and a strong enough hit goes through.
+- [ ] **Yoshi's double jump** (JumpAerialF, 70 frames): armor for as long as he's in the jump **(code)**. The game takes it away as soon as the state changes, so an aerial, an air dodge or landing ends the timer by itself. It's knockback armor (120 units), not invincibility: he still takes damage, and a strong enough hit goes through. It's shown in cyan anyway, the same as invincibility, instead of another color (decided).
 
 ## 6. Maybe
 
