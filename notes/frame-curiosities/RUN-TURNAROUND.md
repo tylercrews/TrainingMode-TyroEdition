@@ -27,7 +27,7 @@ RunBrake can't dash either. It turns the run, crouches (Squat) with the stick do
 
 The first state that can dash or smash turn is SquatWait, the held crouch, once Squat's 8 frames end. Every
 character's Squat is 8 frames, so a crouch out of a run can act on frame 9: 1 frame of RunBrake, 7 of Squat, then
-SquatWait. That's the 8f that Slalom's Crouch Frames OSD shows as its earliest. Dolphin logged it as `SquatWait 1 <
+SquatWait. That's the `8cw -> 1f` that Slalom's Crouch Frames OSD shows as its earliest. Dolphin logged it as `SquatWait 1 <
 Squat 6 < RunBrake 1`: Squat's entry runs its animation's first frame, so it only counts 6 times.
 
 ## Why the crouch dashback beats run-crouch-dash-turnaround

@@ -16,27 +16,33 @@ The pause menu contains:
 Both sets are for turning a full run around by crouching out of it. They sit in the middle of the screen, where Low Laser Puff Practice has its OSDs, a little farther apart for their longer names, and they're hidden while paused. Changing the row clears what they show.
 
 - **Run-Crouch-Dash-Turnaround:** crouch out of the run, dash forward out of the crouch, then dash back.
-  - **Crouch Frames:** every frame from the run's brake until you move again, whether you dash or walk. If you let the crouch go and stand first, those frames count too. It shows when you start moving, with what you went into on the line above it: **To Dash**, **To Walk**, or **To Dashback** if you dashed back without moving forward first.
+  - **Crouch Frames:** how long you waited to move again once crouchwait came, whether you dash or walk ([how it reads](#crouch-frames)). If you let the crouch go and stand first, those frames count too. It shows when you start moving, with what you went into on the line above it: **To Dash**, **To Walk**, or **To Dashback** if you dashed back without moving forward first.
   - **Dashback Frames:** every frame from the end of the crouch until you start to dash back, whatever you did in between. On the line above it is the state you dashed back from: **From Dash**, **From Walk**, **From Standing**, **From Slow Turn** (a turn that wasn't a smash, then dashed), or **From Crouch** (straight back out of the crouch, 0f).
   - Frames spent standing up are after the crouch and before you move, so they count in both.
   - Both clear to `-` when a crouch ends, or when a brake ends without one, so an old count never stays up looking like a new one. Running on before you dash back leaves Dashback Frames at `-`. That isn't a fail.
 - **Crouch Dashback:** crouch out of the run, then dash straight back out of the crouch.
-  - **Crouch Frames:** how long you crouched before the dash back. It shows when the turn starts.
+  - **Crouch Frames:** how long you waited to dash back once crouchwait came. It shows when the turn starts.
   - **Dashback:** **Success** in green when the dash back comes out, or **Fail** in red with the reason under it (see [below](#why-a-crouch-dashback-fails)).
 
-Out of a run, Crouch Frames counts from RunBrake, the run's stop that down puts you in before the crouch, so the frames your stick takes to get down count too. From standing it counts from the crouch.
+### Crouch Frames
 
-A dash input the crouch can't take yet shows on Crouch Frames as **Early** and the crouch frame you pressed it on, in red, like `Early 3f`: a dash forward for Run-Crouch-Dash-Turnaround, under the count, and a dash back for Crouch Dashback, in the count's place. The game drops it, and Early shows once the crouch ends, unless you dashed out of it after all. Then the dash shows instead.
+Both sets' Crouch Frames read the same way:
+
+- **`8cw -> 1f`** when you waited for crouchwait (SquatWait), the first state that can dash or turn. **8cw** is the frame crouchwait started on, and **1f** is the frame you acted on, counting only the frames you could act: 1f is the first. The color goes by that second number alone.
+- **`Early Release 5f`**, always red, when you let go of the crouch before crouchwait came, with the frame you let go on. It takes the count's place.
+
+Out of a run, the cw number counts from RunBrake, the run's stop that down puts you in before the crouch, so it's 8 at the earliest. The frames your stick takes to get down push it later (`10cw -> 1f`). From standing it counts from the crouch, and it's always 7.
+
+Letting go means the stick left the crouch (above -0.625, PlCo `0x94`, where SquatWait stands up) during Squat, or a dash input during RunBrake or Squat, which the game drops. It's only an Early Release if you weren't crouching when crouchwait came, so you stood up. Getting back down in time isn't one, and neither is a dash or turn that came out on crouchwait's first frame anyway. In Run-Crouch-Dash-Turnaround it shows as soon as the crouch ends and stays when you move, with To Dash, To Walk or To Dashback above it. In Crouch Dashback it needs the stick heading back, since just standing up isn't a try.
 
 Each frame count is cyan at the earliest frame the game allows, then green one frame later, yellow two frames later, and red after that. These are the same colors as the global OSDs' timing results.
 
 | OSD | Earliest (cyan) | Green | Yellow | Red |
 | --- | --- | --- | --- | --- |
-| Crouch Frames, out of a run | 8f | 9f | 10f | 11f or more |
-| Crouch Frames, out of standing | 7f | 8f | 9f | 10f or more |
+| Crouch Frames | 1f | 2f | 3f | 4f or more |
 | Dashback Frames | 4f or less | 5f | 6f | 7f or more |
 
-Dashback Frames is colored against the dash forward's earliest dashback, whatever you did, so the routes compare: walking out can dash back at 2f, 1 to stand up and 1 of walk. Crouch Frames is colored against the earliest dash, so walking out is green at best, 9f out of a run, for the frame it takes to stand up.
+Dashback Frames is colored against the dash forward's earliest dashback, whatever you did, so the routes compare: walking out can dash back at 2f, 1 to stand up and 1 of walk. Crouch Frames is colored against the earliest dash, so walking out is green at best, `8cw -> 2f` out of a run, for the frame it takes to stand up.
 
 Only the set that's on follows you: a dash forward shows nothing on Crouch Dashback. Dashes that don't come out of a crouch show nothing either. That includes a dash where you pressed down: [a dash can't crouch](#down-in-a-dash) until it ends.
 
@@ -56,9 +62,9 @@ Only SquatWait can dash or turn:
 - SquatWait's IASA ([`ftCo_SquatWait_IASA`](https://github.com/doldecomp/melee/blob/master/src/melee/ft/kinds/ftCommon/ftCo_SquatWait.c)) calls `ftCo_Dash_CheckInput`. It's a smash input: the stick at 0.8 or more (PlCo `0x3C`) on the frame it crossed 0.25 (`0x08`) or the next (`0x40`, 2). Forward dashes. Back is a smash turn, which turns on its next frame and dashes then if the stick is still back that far ([`ftCo_Turn_IASA`](https://github.com/doldecomp/melee/blob/master/src/melee/ft/kinds/ftCommon/ftCo_Turn.c)).
 - Squat's animation is **8 frames for every character** (common action 30 in each `Pl*AJ.dat`). Its entry runs the animation's first frame (`ftAnim_8006EBA4`), and it moves to SquatWait in its Anim callback when the animation ends, which the game runs before the IASA in the same frame. So Squat counts 6 frames, and SquatWait can dash on its first.
 
-The counts come from Training Mode's state counters (`FighterData.TM`). A state's count starts at 0 on the frame it's entered and goes up once a frame, after the Anim callback and before the IASA. The earliest dash out of a run gives RunBrake 1, Squat 6 and SquatWait 1: 8. A Dolphin log of the dashes in Slalom showed exactly that, `Dash < SquatWait 1 < Squat 6 < RunBrake 1 < Run 26`. A crouch out of standing has no RunBrake, so it's cyan at 7. A crouch that starts in SquatWait without a Squat (a landing, say) is cyan at 1.
+The counts come from Training Mode's state counters (`FighterData.TM`). A state's count starts at 0 on the frame it's entered and goes up once a frame, after the Anim callback and before the IASA. The earliest dash out of a run gives RunBrake 1, Squat 6 and SquatWait 1: 8. A Dolphin log of the dashes in Slalom showed exactly that, `Dash < SquatWait 1 < Squat 6 < RunBrake 1 < Run 26`. That's `8cw -> 1f`. A crouch out of standing has no RunBrake, so it's `7cw`. A crouch that starts in SquatWait without a Squat (a landing, say) is `1cw`.
 
-A smash input during RunBrake or Squat isn't kept for later. Dash_CheckInput only takes one on the frame the stick crosses 0.25 or the next, so a flick on Squat's last frame still dashes on SquatWait's first, but an earlier one is gone. In that Dolphin log, fast tries that showed nothing on the old OSDs had dropped their dash this way: they stood up (SquatRv) and walked, and only dashed later. That's what Early shows now.
+A smash input during RunBrake or Squat isn't kept for later. Dash_CheckInput only takes one on the frame the stick crosses 0.25 or the next, so a flick on Squat's last frame still dashes on SquatWait's first, but an earlier one is gone. In that Dolphin log, fast tries that showed nothing on the old OSDs had dropped their dash this way: they stood up (SquatRv) and walked, and only dashed later. That's what Early Release shows now.
 
 ### Walking out of the crouch
 
@@ -70,16 +76,16 @@ A slow turn is the same state as a smash turn (Turn), and it dashes on the frame
 
 ### Why a crouch dashback fails
 
-- **Too Early:** you pressed back during RunBrake or Squat, which dropped it. Pressed back during RunBrake, it turns the run instead (TurnRun).
+- **Too Early:** you pressed back, or let go of the crouch on the way back, before crouchwait. The game drops it. Pressed back during RunBrake, it turns the run instead (TurnRun).
 - **Stood Up First:** the stick left the crouch's zone before it reached 0.8 back. SquatWait stands up (SquatRv) as soon as the stick's y is above -0.625 (PlCo `0x94`), and a stick rolled through the middle on its way back gets there first.
 - **Not a Smash:** the stick got 0.8 back, but 2 or more frames after it crossed 0.25, so it wasn't a smash input. A stick that far back is out of the crouch's zone too, so you stood up.
 - **Let Go of Back:** the smash turn came out, but the stick wasn't still 0.8 back on its next frame, so it didn't dash.
 
-For Stood Up First and Not a Smash, Crouch Frames shows the frame you stood up on in white. Too Early shows Early, and Let Go of Back shows the turn's frame in its usual color, since the turn came out. Standing up with the stick not heading back (less than 0.25 back), or doing anything else out of the crouch, shows nothing. UCF's crouch fix only changes where SquatWait stands up, so the reasons follow what happened either way.
+For Stood Up First and Not a Smash, Crouch Frames shows the frame you stood up on in white (`8cw -> 3f`). Too Early shows Early Release, and Let Go of Back shows the turn's frame in its usual color, since the turn came out. Standing up with the stick not heading back (less than 0.25 back), or doing anything else out of the crouch, shows nothing. UCF's crouch fix only changes where SquatWait stands up, so the reasons follow what happened either way.
 
 ### Down in a dash
 
-A dash can't crouch. Dash's IASA (`0x800CA230`) checks grabs, smashes, rolls, shield, taunts, jumps, dashes and turns, and running on, but not a crouch, so holding down in a dash does nothing until the dash's animation ends in Wait (18 to 31 frames, by character). Wait crouches on that frame if down is still held, and the crouch counts from there, cyan at 7. A forward smash before then dashes again out of the dash, or out of Wait, with no crouch, so it shows nothing.
+A dash can't crouch. Dash's IASA (`0x800CA230`) checks grabs, smashes, rolls, shield, taunts, jumps, dashes and turns, and running on, but not a crouch, so holding down in a dash does nothing until the dash's animation ends in Wait (18 to 31 frames, by character). Wait crouches on that frame if down is still held, and the crouch counts from there, `7cw`. A forward smash before then dashes again out of the dash, or out of Wait, with no crouch, so it shows nothing.
 
 ### Why 4 frames of dash before the dashback
 
@@ -89,11 +95,11 @@ A dash out of a dashback isn't a smash dash (`ftCo_Dash_Enter(gobj, 0)`), so it 
 
 ### How the OSDs follow you
 
-The OSDs follow the player through Training Mode's timing observer (`TM_EventTiming`, the one Powershield Training and Powershield Rally use), so they don't depend on when the event's think runs. The game calls it right before the IASA, once the stick has been read, which is where a dropped dash input shows as Early, and on each state change, with the state being left and its count. The event lets go of it on Exit and Retry, and a savestate restore drops a crouch in progress. A crouch the restore cut into shows nothing.
+The OSDs follow the player through Training Mode's timing observer (`TM_EventTiming`, the one Powershield Training and Powershield Rally use), so they don't depend on when the event's think runs. The game calls it right before the IASA, once the stick has been read, which is where letting go early is seen, and on each state change, with the state being left and its count. The event lets go of it on Exit and Retry, and a savestate restore drops a crouch in progress. A crouch the restore cut into shows nothing.
 
 ## Tests
 
-`tests/test_slalom.py` runs `src/slalom.c` through `tests/slalom_probe.c`. `NativeFighter` steps a fighter in the game's order, with its stick read and its smash window counted the way procInput does, and calls the timing observer where the game does. The OSD tests drive both sets with it: the earliest crouch and dashback, later frames' colors, walking and standing out of the crouch, slow turns with and without UCF's dashback, Early, each failure reason, and what shows nothing. `NativeTimingTests` checks the model against the game:
+`tests/test_slalom.py` runs `src/slalom.c` through `tests/slalom_probe.c`. `NativeFighter` steps a fighter in the game's order, with its stick read and its smash window counted the way procInput does, and calls the timing observer where the game does. The OSD tests drive both sets with it: the earliest crouch and dashback, later frames' colors, walking and standing out of the crouch, slow turns with and without UCF's dashback, Early Release and what isn't one, each failure reason, and what shows nothing. `NativeTimingTests` checks the model against the game:
 
 - every character's Squat length, from `melee.iso`;
 - PlCo's stick thresholds and dash windows;
@@ -107,4 +113,4 @@ What still needs Dolphin:
 
 - how it looks: the OSDs row's long value, squeezed to fit, and the reason line's spacing at 0.45 scale;
 - SquatWait Yellow>Green's flash on every crouch, with Actionable Yellow>Green off and on, and that it's gone in other events;
-- Early, the To and From lines, Success and each Fail reason on a controller, with and without UCF.
+- the cw and Early Release lines, the To and From lines, Success and each Fail reason on a controller, with and without UCF.

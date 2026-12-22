@@ -101,10 +101,10 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "OSDs",
         .value_num = OSDS_COUNT,
         .values = osds_values,
-        .desc = { "Run-Crouch-Dash-Turnaround: frames from the",
-                  "brake until you move, then to a dash back.",
-                  "Crouch Dashback: frames of crouch before a",
-                  "dash back, and why one failed. Saved." },
+        .desc = { "Run-Crouch-Dash-Turnaround: frames to a dash",
+                  "back. Crouch Dashback: why one failed.",
+                  "8cw -> 1f: crouchwait came on frame 8, and",
+                  "you acted on its 1st. Saved." },
         .OnChange = ChangeOSDs,
     },
     {
@@ -184,20 +184,21 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
 
 /* Slalom's OSDs (T13), Off or one of two sets, in Low Laser's middle spots.
  *
- * Run-Crouch-Dash-Turnaround: Crouch Frames, from the run's brake (or the
- * crouch, out of standing) until you moved again, by a dash or a walk, and
- * Dashback Frames, from the end of the crouch until you started to dash back,
- * whatever you did in between. Each has what you did over its count: To what
- * ended Crouch Frames, and From the state you dashed back out of.
+ * Crouch Frames, in both, reads 8cw -> 1f: SquatWait (crouchwait) started on
+ * the 8th frame from the run's brake (or the crouch, out of standing), and you
+ * acted on the 1st frame you could. Only the second number is timed, since
+ * nothing before SquatWait can act. Letting go of the crouch before SquatWait
+ * came reads Early Release and the frame you let go on instead, always red.
+ *
+ * Run-Crouch-Dash-Turnaround: Crouch Frames, until you moved again, by a dash
+ * or a walk, and Dashback Frames, from the end of the crouch until you started
+ * to dash back, whatever you did in between. Each has what you did over its
+ * count: To what ended Crouch Frames, and From the state you dashed back out of.
  * Standing up first counts in both. Each crouch replaces the last one's
  * results, so an old count never stays up. Running on ends it.
  *
- * Crouch Dashback: Crouch Frames, how long a crouch lasted before you dashed
- * back out of it, and Dashback, Success or Fail and why.
- *
- * A dash input the crouch drops shows on Crouch Frames as Early, at the frame
- * of the crouch it came on: under the count for Run-Crouch-Dash-Turnaround,
- * in its place for Crouch Dashback.
+ * Crouch Dashback: Crouch Frames, until you dashed back out of the crouch, and
+ * Dashback, Success or Fail and why.
  *
  * Both follow the player through TM's timing observer (TM_EventTiming, set
  * with set_powershield_observer), which the game calls at fixed points of the
@@ -236,7 +237,7 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
 #define CROUCH_OFFSET_X 85 /* Each OSD's center, either side of the screen's. */
 enum { CROUCH_OSD, DASHBACK_OSD, CROUCH_OSD_COUNT };
 /* What an OSD shows: nothing yet, frames against the earliest, frames in
- * white, Early and the frame of the dropped input, or Success or Fail. */
+ * white, Early Release and its frame, or Success or Fail. */
 enum { SHOW_NONE, SHOW_TIMED, SHOW_PLAIN, SHOW_EARLY, SHOW_SUCCESS, SHOW_FAIL };
 /* Why a crouch dashback failed, under Fail. */
 enum { WHY_NONE, WHY_EARLY, WHY_STOOD_UP, WHY_NOT_SMASH, WHY_LET_GO };
@@ -245,22 +246,21 @@ static Text *crouch_text[CROUCH_OSD_COUNT];
 static struct {
     /* The crouch in progress, from its RunBrake out of a run or its Squat. */
     int in;     /* In one. */
-    int before; /* Its frames in the states already left. */
-    int brake;  /* A RunBrake started it. */
-    int best;   /* Its earliest dash or turn, SquatWait's first frame. */
-    int early;  /* The frame of the first dash input it dropped, or 0. */
+    int before; /* Its frames in the states already left: in SquatWait, all before it. */
+    int early;  /* The frame you let go of it on before SquatWait, or 0 if you're holding it. */
+    int flicked; /* With a dash input since, which it dropped. */
     int turned; /* Crouch Dashback: in the smash turn out of it, before its dash. */
     /* Run-Crouch-Dash-Turnaround: following you out of it, to a dash back. */
     int out;       /* Following. */
-    int ended;     /* The crouch's frames. */
+    int ended;     /* The crouch's frames in SquatWait. */
     int since;     /* The frames since, in the states already left. */
-    int moved;     /* Crouch Frames is shown: you've moved. */
+    int moved;     /* You've moved, which ends Crouch Frames. */
     float facing;  /* The way you crouched. */
     int turn_at, turn_from; /* The last Turn's `since` and the state before it. */
     /* What the OSDs show. */
-    int dropped; /* Run-Crouch-Dash-Turnaround: Early's frame under Crouch Frames, or 0. */
-    int to;      /* What ended Crouch Frames: a dash or a walk, or ASID_TURN for a dash back. */
-    int from;    /* And the state you dashed back from. */
+    int wait; /* The frame SquatWait started on, Crouch Frames' cw. */
+    int to;   /* What ended Crouch Frames: a dash or a walk, ASID_TURN for a dash back, or 0. */
+    int from; /* And the state you dashed back from. */
     int show[CROUCH_OSD_COUNT], frames[CROUCH_OSD_COUNT], best_frames[CROUCH_OSD_COUNT], why;
 } crouch;
 
@@ -279,6 +279,12 @@ static void Crouch_Set(int osd, int show, int frames, int best) {
     crouch.best_frames[osd] = best;
 }
 
+/* You acted on SquatWait's frame `frames`, its 1st the earliest. */
+static void Crouch_Acted(int show, int frames) {
+    Crouch_Set(CROUCH_OSD, show, frames, 1);
+    crouch.wait = crouch.before + 1;
+}
+
 static void Crouch_Fail(int why) {
     Crouch_Set(DASHBACK_OSD, SHOW_FAIL, 0, 0);
     crouch.why = why;
@@ -295,11 +301,14 @@ static int DashInput(FighterData *ft, int back) {
     return (int)(u8)ft->input.timer_lstick_tilt_x < common->dash_min_stick_tilt;
 }
 
+/* The stick is out of the crouch, where SquatWait would stand up. */
+static int LetGo(FighterData *ft) { return ft->input.lstick.Y > -(*stc_ftcommon)->x94; }
+
 static int IsWalk(int state) { return state >= ASID_WALKSLOW && state <= ASID_WALKFAST; }
 
 /* Crouch Frames' middle line. */
 static const char *ToText(int state) {
-    return state == ASID_TURN ? "To Dashback" : state == ASID_DASH ? "To Dash" : "To Walk";
+    return !state ? "" : state == ASID_TURN ? "To Dashback" : state == ASID_DASH ? "To Dash" : "To Walk";
 }
 
 /* Dashback Frames' middle line. SquatRv can't dash or turn. */
@@ -311,12 +320,13 @@ static const char *FromText(int state) {
     return "From Standing";
 }
 
-/* You moved, `since` frames after the crouch: that ends Crouch Frames. */
+/* You moved, `since` frames after the crouch: that ends Crouch Frames, unless
+ * it's showing this crouch's Early Release. */
 static void Out_Moved(int since, int to) {
     if (crouch.moved) return;
     crouch.moved = 1;
     crouch.to = to;
-    Crouch_Set(CROUCH_OSD, SHOW_TIMED, crouch.ended + since, crouch.best);
+    if (crouch.show[CROUCH_OSD] != SHOW_EARLY) Crouch_Acted(SHOW_TIMED, crouch.ended + since);
 }
 
 /* You started to dash back out of `from`, `since` frames after the crouch.
@@ -329,18 +339,15 @@ static void Out_Dashback(int since, int from) {
 }
 
 /* Run-Crouch-Dash-Turnaround's crouch ended in `next`. */
-static void Out_Start(FighterData *ft, int state, int next, int frame) {
-    Crouch_Set(CROUCH_OSD, SHOW_NONE, 0, 0); /* Until you move. */
+static void Out_Start(FighterData *ft, int state, int next, int count, int early) {
+    Crouch_Set(CROUCH_OSD, early ? SHOW_EARLY : SHOW_NONE, early, 0); /* The count waits until you move. */
     Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
-    crouch.dropped = crouch.early;
+    crouch.to = 0;
     if (state != ASID_SQUATWAIT) return;
-    crouch.ended = frame;
+    crouch.ended = count;
     crouch.since = crouch.moved = 0;
     crouch.facing = ft->facing_direction;
-    if (next == ASID_DASH) {
-        crouch.dropped = 0; /* You dashed out of it after all. */
-        Out_Moved(0, next);
-    }
+    if (next == ASID_DASH) Out_Moved(0, next);
     if (next == ASID_TURN) Out_Dashback(0, state); /* Straight back: a smash turn. */
     else crouch.out = next == ASID_DASH || next == ASID_SQUATRV;
 }
@@ -369,38 +376,47 @@ static void Out_Left(FighterData *ft, int state, int next, int count) {
     crouch.since = since;
 }
 
-/* The crouch ended in `next`: a dash or turn out of SquatWait, or not. */
-static void Crouch_Left(FighterData *ft, int mode, int state, int next, int frame) {
+/* The frame you let go of the crouch too early on, or 0. Not if you were holding
+ * it in SquatWait after all, or your dash or turn came out on its first frame.
+ * Without a dash input it's only one if it stood you up, not a jump or attack. */
+static int EarlyRelease(int state, int next, int count) {
+    if (state == ASID_SQUATWAIT && (count > 1 || next == ASID_DASH || next == ASID_TURN)) return 0;
+    return crouch.flicked || (state == ASID_SQUATWAIT && next == ASID_SQUATRV) ? crouch.early : 0;
+}
+
+/* The crouch ended in `next`, `count` frames into `state`: a dash or turn out of
+ * SquatWait, or not. */
+static void Crouch_Left(FighterData *ft, int mode, int state, int next, int count) {
+    int early = EarlyRelease(state, next, count);
     if (mode == OSDS_RCDT) {
-        Out_Start(ft, state, next, frame);
+        Out_Start(ft, state, next, count, early);
         return;
     }
     if (state == ASID_SQUATWAIT && next == ASID_DASH) return; /* A dash forward isn't a dashback. */
     if (state == ASID_SQUATWAIT && next == ASID_TURN) {
-        Crouch_Set(CROUCH_OSD, SHOW_TIMED, frame, crouch.best);
+        Crouch_Acted(SHOW_TIMED, count);
         Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
         crouch.turned = 1;
         return;
     }
-    if (crouch.early) {
-        Crouch_Set(CROUCH_OSD, SHOW_EARLY, crouch.early, 0);
+    float back = -StickForward(ft);
+    ftCommonData *common = *stc_ftcommon;
+    int heading = back >= common->x8; /* If not, you're just standing up. */
+    if (early && (crouch.flicked || heading)) {
+        Crouch_Set(CROUCH_OSD, SHOW_EARLY, early, 0);
         Crouch_Fail(WHY_EARLY);
         return;
     }
     /* Standing up out of SquatWait while the stick heads back: all the way
      * back it wasn't a smash, or it hadn't got there when the crouch ended. */
-    if (state != ASID_SQUATWAIT || next != ASID_SQUATRV) return;
-    float back = -StickForward(ft);
-    ftCommonData *common = *stc_ftcommon;
-    if (back < common->x8) return; /* Not heading back: just standing up. */
-    Crouch_Set(CROUCH_OSD, SHOW_PLAIN, frame, 0);
+    if (state != ASID_SQUATWAIT || next != ASID_SQUATRV || !heading) return;
+    Crouch_Acted(SHOW_PLAIN, count);
     Crouch_Fail(back >= common->dash_min_stick ? WHY_NOT_SMASH : WHY_STOOD_UP);
 }
 
 static void Crouch_Start(void) {
     crouch.in = 1;
-    crouch.before = crouch.brake = crouch.early = 0;
-    crouch.best = 1;
+    crouch.before = crouch.early = crouch.flicked = 0;
 }
 
 /* TM's timing observer: phase 0 before the IASA, phase 2 on a state change. */
@@ -410,9 +426,15 @@ static void Crouch_Timing(FighterData *ft, int phase, int next) {
     if (!mode || !player || ft != player->userdata) return;
     int state = ft->state_id, count = ft->TM.state_frame, frame = crouch.before + count;
     if (phase == 0) {
-        if (crouch.in && !crouch.early && (state == ASID_RUNBRAKE || state == ASID_SQUAT) &&
-            DashInput(ft, mode == OSDS_DASHBACK))
-            crouch.early = frame;
+        if (!crouch.in || (state != ASID_RUNBRAKE && state != ASID_SQUAT)) return;
+        if (state == ASID_SQUAT && !LetGo(ft)) { /* Holding it, maybe again. */
+            crouch.early = crouch.flicked = 0;
+            return;
+        }
+        /* RunBrake isn't a crouch yet, so only a dash input lets go of it. */
+        int flick = DashInput(ft, mode == OSDS_DASHBACK);
+        if (flick) crouch.flicked = 1;
+        if ((flick || state == ASID_SQUAT) && !crouch.early) crouch.early = frame;
         return;
     }
     if (phase != 2) return;
@@ -426,16 +448,15 @@ static void Crouch_Timing(FighterData *ft, int phase, int next) {
     if (crouch.in && (state == ASID_RUNBRAKE || state == ASID_SQUAT || state == ASID_SQUATWAIT)) {
         if (state == ASID_RUNBRAKE && next == ASID_SQUAT) {
             crouch.before = frame;
-            crouch.brake = 1;
+            crouch.early = crouch.flicked = 0; /* Down now. */
             return;
         }
         if (state == ASID_SQUAT && next == ASID_SQUATWAIT) {
             crouch.before = frame;
-            crouch.best = crouch.brake + count + 1;
             return;
         }
         crouch.in = 0;
-        Crouch_Left(ft, mode, state, next, frame);
+        Crouch_Left(ft, mode, state, next, count);
         return;
     }
     /* A crouch starts at its RunBrake (only Run's IASA brakes), its Squat or a
@@ -445,8 +466,8 @@ static void Crouch_Timing(FighterData *ft, int phase, int next) {
 }
 
 /* Run-Crouch-Dash-Turnaround puts the state on the middle line and the count on
- * the third, with Early under Crouch Frames' on a fourth. Crouch Dashback has the
- * count or result on the middle line and why it failed on the third. */
+ * the third. Crouch Dashback has the count or result on the middle line and why
+ * it failed on the third. */
 static void Crouch_Show(int hidden) {
     int mode = Options_Main[OPT_OSDS].val;
     int value = mode == OSDS_RCDT ? 2 : 1, note = 3 - value;
@@ -460,20 +481,20 @@ static void Crouch_Show(int hidden) {
         if (show == SHOW_TIMED) color = &crouch_colors[late < 0 ? 0 : late < 3 ? late : 3];
         else if (show == SHOW_EARLY || show == SHOW_FAIL) color = &crouch_colors[3];
         else if (show == SHOW_SUCCESS) color = &crouch_colors[1];
-        if (show == SHOW_TIMED || show == SHOW_PLAIN) Text_SetText(text, value, "%df", frames);
-        else if (show == SHOW_EARLY) Text_SetText(text, value, "Early %df", frames);
+        if (show == SHOW_TIMED || show == SHOW_PLAIN) {
+            if (i == CROUCH_OSD) Text_SetText(text, value, "%dcw -> %df", crouch.wait, frames);
+            else Text_SetText(text, value, "%df", frames);
+        }
+        else if (show == SHOW_EARLY) Text_SetText(text, value, "Early Release %df", frames);
         else if (show == SHOW_SUCCESS) Text_SetText(text, value, "Success");
         else if (show == SHOW_FAIL) Text_SetText(text, value, "Fail");
         else Text_SetText(text, value, "-");
         Text_SetColor(text, value, color);
         const char *line = "";
         if (show == SHOW_FAIL) line = why_text[crouch.why];
-        else if (show == SHOW_TIMED && mode == OSDS_RCDT) line = i == CROUCH_OSD ? ToText(crouch.to) : FromText(crouch.from);
+        else if (mode == OSDS_RCDT && (show == SHOW_TIMED || show == SHOW_EARLY)) line = i == CROUCH_OSD ? ToText(crouch.to) : FromText(crouch.from);
         Text_SetText(text, note, line);
         Text_SetColor(text, note, &text_white);
-        if (i != CROUCH_OSD) continue;
-        if (crouch.dropped) Text_SetText(text, 3, "Early %df", crouch.dropped);
-        else Text_SetText(text, 3, "");
     }
 }
 
@@ -705,7 +726,7 @@ void Event_Init(GOBJ *gobj) {
 
     /* The OSDs: Low Laser's middle spots, at its size and height, a little
      * farther apart for their longer names. Crouch_Show picks what goes on
-     * the two lines under the name; Crouch Frames has a fourth for Early. */
+     * the two lines under the name. */
     for (int i = 0; i < CROUCH_OSD_COUNT; ++i) {
         Text *text = crouch_text[i] = Text_CreateText(2, canvas);
         if (!text) continue;
@@ -718,9 +739,6 @@ void Event_Init(GOBJ *gobj) {
         Text_AddSubtext(text, 0, 22, "");
         Text_AddSubtext(text, 0, 44, "");
         Text_SetColor(text, 0, &text_white);
-        if (i != CROUCH_OSD) continue;
-        Text_AddSubtext(text, 0, 66, "");
-        Text_SetColor(text, 3, &crouch_colors[3]);
     }
     Crouch_Reset();
     Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev = SavedOSDs();

@@ -14,13 +14,12 @@ ONE_MINUTE = 3600  # Frames in a timed run.
 FLAG, FLAG_WRITES, TIMER, SECONDS, MS, ROW_DISABLED, RETRIES, RETRY_END, SAVES, ENDED, STORED, PLAYED, \
     GOLD, WHITE, FREE_PRACTICE_IS_ACTION, RESET_IS_ACTION, OSDS, OSD_WRITES, OSDS_IS_STRING, OSDS_VAL, \
     OSDS_VAL_PREV, CROUCH_FORMAT, DASHBACK_FORMAT, CROUCH_COLOR, DASHBACK_COLOR, CROUCH_HIDDEN, DASHBACK_HIDDEN, \
-    CROUCH_X, DASHBACK_X, OSD_Y, OSD_SCALE, CROUCH_NUMBER, DASHBACK_NUMBER, WHY_FORMAT, DASHBACK_LABEL, \
+    CROUCH_X, DASHBACK_X, OSD_Y, OSD_SCALE, _, _, WHY_FORMAT, DASHBACK_LABEL, \
     RCDT_FLAG, CROUCH_DASHBACK_FLAG, OSDS_VALUES, OBSERVING, OBSERVER_SETS = range(40)
 # SquatWait Yellow>Green: its saved flag, the flag's writes, set_squat_cue's calls, what TM's cue
 # reads (1 the row, 0 nothing), the row's val and val_prev, and whether it's a toggle.
 SQUAT_CUE_FLAG, SQUAT_CUE_WRITES, SQUAT_CUE_SETS, SQUAT_CUE_LENT, SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV, \
     SQUAT_CUE_IS_TOGGLE = range(40, 47)
-DROPPED_FORMAT, DROPPED_NUMBER, DROPPED_COLOR = range(47, 50)  # Crouch Frames' fourth line.
 TO_FORMAT, TO_COLOR, FROM_COLOR = range(50, 53)  # The states' lines (the Dashback one's text is WHY_FORMAT).
 ROWS = ('Retry', 'Enable Free Practice', 'OSDs', 'SquatWait Yellow>Green', 'Reset Event Settings', 'Exit')
 RETRY, FREE_PRACTICE, OSDS_ROW, SQUAT_CUE_ROW, RESET, EXIT = range(6)
@@ -29,9 +28,9 @@ OSDS_OFF, OSDS_RCDT, OSDS_DASHBACK = range(3)  # The OSDs row's values.
 CYAN, GREEN, YELLOW, RED = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF
 WHITE_RGBA = 0xFFFFFFFF
 WAIT, WALK, WALKFAST, TURN, TURNRUN, DASH, RUN, RUNBRAKE, SQUAT, SQUATWAIT, SQUATRV = 14, 15, 17, 18, 19, 20, 21, 23, 39, 40, 41  # ASID_*
-# FighterData: facing_direction, state_id, the stick's x as procInput read it and the frames since
+# FighterData: facing_direction, state_id, the stick as procInput read it and the frames since
 # it crossed 0.25 (timer_lstick_tilt_x), and TM's state_frame.
-FACING, STATE_ID, STICK_X, STICK_TIMER, TM_FRAME = 0x2C, 0x10, 0x620, 0x670, 0x23F8
+FACING, STATE_ID, STICK_X, STICK_Y, STICK_TIMER, TM_FRAME = 0x2C, 0x10, 0x620, 0x624, 0x670, 0x23F8
 # PlCo (ftCommonData): where the x timer starts (0x08), a smash's reach and window (0x3C, 0x40),
 # the turn back out of a run or its brake (0x38), the brake's |x| (0x58), the crouch's y (0x90)
 # the stand's (0x94), a walk's x (0x24) and a slow turn's (0x34).
@@ -319,7 +318,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.m.call('TestSlalomInit', {OSDS_RCDT: 2, OSDS_DASHBACK: 4}.get(osds, 0), 0)
         self.ft = self.m.call('TestSlalomFighter')
         common = self.m.symbols['common']
-        for at, value in ((0x08, TILT), (0x3C, SMASH), (0x44, NativeFighter.NO_DASHBACK)):
+        for at, value in ((0x08, TILT), (0x3C, SMASH), (0x44, NativeFighter.NO_DASHBACK), (0x94, STAND_Y)):
             self.m.cpu.mem_write(common + at, struct.pack('>f', value))
         self.m.cpu.mem_write(common + 0x40, struct.pack('>i', WINDOW))
         self.fighter = NativeFighter(self.observe)
@@ -331,7 +330,7 @@ class CrouchOSDTests(unittest.TestCase):
         mem = self.m.cpu
         mem.mem_write(self.ft + FACING, struct.pack('>f', f.facing))
         mem.mem_write(self.ft + STATE_ID, struct.pack('>I', f.state))
-        mem.mem_write(self.ft + STICK_X, struct.pack('>f', f.x))
+        mem.mem_write(self.ft + STICK_X, struct.pack('>2f', f.x, f.y))
         mem.mem_write(self.ft + STICK_TIMER, bytes([f.timer]))
         mem.mem_write(self.ft + TM_FRAME, struct.pack('>h', f.count))
         self.m.call('TestSlalomTiming', phase, next)
@@ -363,18 +362,13 @@ class CrouchOSDTests(unittest.TestCase):
 
     def shown(self, osd):
         """What an OSD's value line shows, and its color."""
-        keys = ((CROUCH_FORMAT, CROUCH_NUMBER, CROUCH_COLOR), (DASHBACK_FORMAT, DASHBACK_NUMBER, DASHBACK_COLOR))[osd]
-        fmt, number, color = self.info(*keys)
-        return self.string(fmt).replace('%d', str(number)), color & 0xFFFFFFFF
+        line, color = self.info(*((CROUCH_FORMAT, CROUCH_COLOR), (DASHBACK_FORMAT, DASHBACK_COLOR))[osd])
+        return self.string(line), color & 0xFFFFFFFF
 
     def results(self): return self.shown(0) + self.shown(1)
-    def dropped(self):
-        """Crouch Frames' fourth line: the dash input the crouch dropped."""
-        fmt, number = self.info(DROPPED_FORMAT, DROPPED_NUMBER)
-        return self.string(fmt).replace('%d', str(number))
     def to(self): return self.string(self.info(TO_FORMAT)[0])
     def lines(self, osd):
-        return [self.string(self.m.call('TestSlalomLine', osd, row)) for row in range(4 if osd == 0 else 3)]
+        return [self.string(self.m.call('TestSlalomLine', osd, row)) for row in range(3)]
     def why(self): return self.string(self.info(WHY_FORMAT)[0])
     def label(self): return self.string(self.info(DASHBACK_LABEL)[0])
 
@@ -398,8 +392,8 @@ class CrouchOSDTests(unittest.TestCase):
             if f.state == TURN: return STILL_BACK(f)
             return self.crouch(FORWARD, 6)(f)
         self.until(mash, TURN)
-        self.assertEqual(self.results(), ('7f', CYAN, '4f', CYAN))
-        self.assertEqual((self.to(), self.why(), self.dropped()), ('To Dash', 'From Dash', ''))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, '4f', CYAN))
+        self.assertEqual((self.to(), self.why()), ('To Dash', 'From Dash'))
 
     def test_a_dashback_the_dash_cant_take_yet_waits_for_its_4th_count(self):
         # Back on the dash's 2nd count is dropped; held there, it's no smash by the 4th.
@@ -417,7 +411,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.start_running()
         self.until(self.crouch(FORWARD, 7), DASH)
         self.assertEqual(self.fighter.prev[:4], [(SQUATWAIT, 1), (SQUAT, 6), (RUNBRAKE, 1), (RUN, 11)])
-        self.assertEqual(self.shown(0), ('8f', CYAN))
+        self.assertEqual(self.shown(0), ('8cw -> 1f', CYAN))
 
     def test_each_frame_later_is_green_then_yellow_then_red(self):
         colors = (CYAN, GREEN, YELLOW, RED, RED)
@@ -425,10 +419,11 @@ class CrouchOSDTests(unittest.TestCase):
             with self.subTest(late=late):
                 self.setUp()
                 self.until(self.crouch(FORWARD, 7 + late), DASH)
-                self.assertEqual(self.shown(0), (f'{7 + late}f', colors[late]))
+                self.assertEqual(self.shown(0), (f'7cw -> {1 + late}f', colors[late]))
 
-    def test_a_slow_brake_counts_too(self):
-        # The stick takes frames to get down: RunBrake, not yet a crouch, until it does.
+    def test_a_slow_brake_makes_crouchwait_later(self):
+        # The stick takes frames to get down: RunBrake, not yet a crouch, until it does. Only the
+        # frames you could act on are timed, so it moves the cw number and not the color.
         for late in range(4):
             with self.subTest(late=late):
                 self.setUp()
@@ -437,7 +432,7 @@ class CrouchOSDTests(unittest.TestCase):
                     FORWARD(f) if f.state == SQUATWAIT else DOWN
                 self.until(slow, DASH)
                 self.assertEqual(self.fighter.prev[2], (RUNBRAKE, late + 1))
-                self.assertEqual(self.shown(0), (f'{8 + late}f', (CYAN, GREEN, YELLOW, RED)[late]))
+                self.assertEqual(self.shown(0), (f'{8 + late}cw -> 1f', CYAN))
 
     def test_a_dash_flicked_during_the_crouch_down_is_early(self):
         # Squat drops it, the stick held forward is no smash by SquatWait, and you stand up.
@@ -445,36 +440,82 @@ class CrouchOSDTests(unittest.TestCase):
             with self.subTest(frame=frame):
                 self.setUp()
                 self.until(self.crouch(FORWARD, frame), SQUATRV)
-                self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))  # Until you move.
-                self.assertEqual(self.dropped(), f'Early {frame}f')
+                self.assertEqual(self.results(), (f'Early Release {frame}f', RED, '-', WHITE_RGBA))
+                self.assertEqual(self.to(), '')
                 self.frame(FORWARD)
-                self.assertEqual((self.fighter.state, self.shown(0)), (WALK, ('8f', GREEN)))
-                self.assertEqual((self.dropped(), self.info(DROPPED_COLOR)[0] & 0xFFFFFFFF), (f'Early {frame}f', RED))
+                self.assertEqual((self.fighter.state, self.to()), (WALK, 'To Walk'))
+                self.assertEqual(self.shown(0), (f'Early Release {frame}f', RED))
 
     def test_early_out_of_a_run_counts_the_brake(self):
         self.start_running()
         self.until(self.crouch(FORWARD, 4), SQUATRV)
-        self.assertEqual(self.dropped(), 'Early 4f')
+        self.assertEqual(self.shown(0), ('Early Release 4f', RED))
+
+    def test_letting_go_of_down_during_the_crouch_down_is_early_too(self):
+        # No dash input: the stick just went back to the middle before SquatWait, which stands up.
+        for frame in range(1, 7):
+            with self.subTest(frame=frame):
+                self.setUp()
+                self.until(self.crouch(lambda f: NEUTRAL, frame), SQUATRV)
+                self.assertEqual(self.fighter.prev[0], (SQUATWAIT, 1))
+                self.assertEqual(self.shown(0), (f'Early Release {frame}f', RED))
+                self.play(FORWARD, 2)  # Walks, then dashes: it stays Early Release.
+                self.assertEqual((self.shown(0), self.to()), ((f'Early Release {frame}f', RED), 'To Walk'))
+        self.play(FORWARD, 3)
+        self.frame(BACK)
+        self.assertEqual((self.shown(0)[0], self.why()), ('Early Release 6f', 'From Dash'))  # Dashback Frames still counts.
+        self.until(lambda f: NEUTRAL, WAIT)
+        self.until(self.crouch(FORWARD, 7), DASH)  # The next crouch replaces it.
+        self.assertEqual((self.shown(0), self.to()), (('7cw -> 1f', CYAN), 'To Dash'))
+
+    def test_letting_go_on_crouchwaits_first_frame_isnt_early(self):
+        self.until(self.crouch(lambda f: NEUTRAL, 7), SQUATRV)
+        self.assertEqual(self.shown(0), ('-', WHITE_RGBA))
+        self.frame(FORWARD)
+        self.assertEqual(self.shown(0), ('7cw -> 2f', GREEN))
+
+    def test_only_crouching_when_crouchwait_comes_counts_as_waiting(self):
+        def held(let_go, then, state, stick=lambda f: NEUTRAL):
+            self.setUp()
+            self.until(lambda f: stick(f) if f.crouch_frame() in let_go else then(f) if f.state == SQUATWAIT else DOWN, state)
+        # Let go and back down in time, or a dash pressed right on crouchwait's first frame.
+        for stick in (lambda f: NEUTRAL, FORWARD):
+            held((2, 3), lambda f: NEUTRAL, SQUATRV, stick)
+            self.frame(FORWARD)
+            self.assertEqual(self.shown(0), ('7cw -> 2f', GREEN))
+        held((3, 4, 5, 6), FORWARD, DASH)
+        self.assertEqual(self.shown(0), ('7cw -> 1f', CYAN))
+        # Let go twice: the time that stood you up.
+        held((2, 5, 6), lambda f: NEUTRAL, SQUATRV)
+        self.assertEqual(self.shown(0), ('Early Release 5f', RED))
+
+    def test_a_flick_while_braking_then_a_held_crouch_isnt_early(self):
+        self.start_running()
+        self.until(lambda f: (0.0, -0.5), RUNBRAKE)
+        self.frame(FORWARD)
+        self.assertEqual(self.fighter.state, RUNBRAKE)
+        self.until(lambda f: FORWARD(f) if f.state == SQUATWAIT else DOWN, DASH)
+        self.assertEqual(self.shown(0), ('9cw -> 1f', CYAN))
 
     def test_a_flick_on_the_crouch_downs_last_frame_isnt_early(self):
         # Its smash window carries it into SquatWait's first frame, which dashes.
         self.until(self.crouch(FORWARD, 6), DASH)
-        self.assertEqual(self.shown(0), ('7f', CYAN))
+        self.assertEqual(self.shown(0), ('7cw -> 1f', CYAN))
 
     def test_dashing_after_an_early_flick_shows_the_dash(self):
         policy = lambda f: FORWARD(f) if f.state in (SQUAT, SQUATWAIT) and f.count == 2 else DOWN
         self.until(policy, DASH)
-        self.assertEqual((self.shown(0), self.dropped()), (('8f', GREEN), ''))
+        self.assertEqual(self.shown(0), ('7cw -> 2f', GREEN))
 
     def test_the_dashback_clears_when_the_next_crouch_dash_starts_and_shows_after_its_turn(self):
         def policy(f):
             if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 6 else BACK(f)
             return self.crouch(FORWARD, 8)(f)
         self.until(policy, TURN)
-        self.assertEqual(self.results(), ('8f', GREEN, '6f', YELLOW))
+        self.assertEqual(self.results(), ('7cw -> 2f', GREEN, '6f', YELLOW))
         self.until(lambda f: NEUTRAL, WAIT)
         self.until(policy, DASH)
-        self.assertEqual(self.results(), ('8f', GREEN, '-', WHITE_RGBA))  # Only the new crouch so far.
+        self.assertEqual(self.results(), ('7cw -> 2f', GREEN, '-', WHITE_RGBA))  # Only the new crouch so far.
 
     def test_running_on_or_dashing_forward_again_shows_no_dashback(self):
         for then in (RUN, DASH):
@@ -486,7 +527,7 @@ class CrouchOSDTests(unittest.TestCase):
                     self.play(lambda f: NEUTRAL, 21)
                     self.until(FORWARD, DASH)
                 self.assertEqual(self.fighter.prev[0][0], DASH)
-                self.assertEqual(self.results(), ('7f', CYAN, '-', WHITE_RGBA))
+                self.assertEqual(self.results(), ('7cw -> 1f', CYAN, '-', WHITE_RGBA))
 
     def test_a_dash_not_out_of_a_crouch_shows_nothing(self):
         self.until(FORWARD, DASH)
@@ -496,7 +537,7 @@ class CrouchOSDTests(unittest.TestCase):
     def test_a_dash_straight_back_out_of_the_crouch_is_0f_from_crouch(self):
         self.until(lambda f: STILL_BACK(f) if f.state == TURN else self.crouch(BACK, 7)(f), DASH)
         self.assertEqual([state for state, _ in self.fighter.prev[:2]], [TURN, SQUATWAIT])
-        self.assertEqual(self.results(), ('7f', CYAN, '0f', CYAN))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, '0f', CYAN))
         self.assertEqual((self.to(), self.why()), ('To Dashback', 'From Crouch'))
 
     def stand_up(self):
@@ -515,11 +556,11 @@ class CrouchOSDTests(unittest.TestCase):
                 half = lambda f: (0.5 * f.facing, 0.0)
                 self.frame(half)
                 self.assertEqual(self.fighter.state, WALK)
-                self.assertEqual(self.results(), ('9f', GREEN, '-', WHITE_RGBA))
+                self.assertEqual(self.results(), ('8cw -> 2f', GREEN, '-', WHITE_RGBA))
                 self.play(half, walk - 1)
                 self.frame(BACK)
                 self.assertEqual(self.fighter.state, TURN)
-                self.assertEqual(self.results(), ('9f', GREEN, dashback, color))
+                self.assertEqual(self.results(), ('8cw -> 2f', GREEN, dashback, color))
                 self.assertEqual((self.to(), self.why()), ('To Walk', 'From Walk'))
                 self.until(STILL_BACK, DASH)
                 self.assertEqual(self.shown(1), (dashback, color))
@@ -529,7 +570,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.stand_up()
         self.play(FORWARD, 2)
         self.assertEqual((self.fighter.state, self.fighter.prev[:2]), (DASH, [(WALK, 1), (SQUATRV, 1)]))
-        self.assertEqual(self.shown(0), ('9f', GREEN))
+        self.assertEqual(self.shown(0), ('8cw -> 2f', GREEN))
         self.play(FORWARD, 3)
         self.frame(BACK)
         self.assertEqual(self.fighter.state, TURN)
@@ -540,14 +581,14 @@ class CrouchOSDTests(unittest.TestCase):
         self.stand_up()
         self.play(lambda f: NEUTRAL, 3)
         self.frame(FORWARD)
-        self.assertEqual((self.fighter.state, self.shown(0)), (WALK, ('12f', RED)))
+        self.assertEqual((self.fighter.state, self.shown(0)), (WALK, ('8cw -> 5f', RED)))
 
     def test_standing_all_the_way_up_then_dashing_forward_and_back(self):
         self.stand_up()
         self.until(lambda f: NEUTRAL, WAIT)
         up = self.fighter.prev[0][1] + 1  # Wait starts in the animation pass, so it counts that frame.
         self.frame(FORWARD)
-        self.assertEqual((self.fighter.state, self.shown(0)), (DASH, (f'{8 + up + 1}f', RED)))
+        self.assertEqual((self.fighter.state, self.shown(0)), (DASH, (f'8cw -> {up + 2}f', RED)))
         self.play(lambda f: NEUTRAL, 4)
         self.frame(BACK)
         self.assertEqual((self.shown(1), self.why()), ((f'{up + 1 + 5}f', RED), 'From Dash'))
@@ -559,7 +600,7 @@ class CrouchOSDTests(unittest.TestCase):
         up = self.fighter.prev[0][1] + 1  # Wait starts in the animation pass, so it counts that frame.
         self.frame(BACK)
         self.assertEqual(self.fighter.state, TURN)
-        self.assertEqual(self.results(), (f'{8 + up + 1}f', RED, f'{up + 1}f', RED))
+        self.assertEqual(self.results(), (f'8cw -> {up + 2}f', RED, f'{up + 1}f', RED))
         self.assertEqual((self.to(), self.why()), ('To Dashback', 'From Standing'))
 
     def slow_turn(self):
@@ -601,21 +642,21 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: STILL_BACK(f) if f.state == TURN else BACK(f), DASH)
         self.play(FORWARD, 4)
         self.until(BACK, TURN)
-        self.assertEqual((self.results(), self.why()), (('9f', GREEN, '2f', CYAN), 'From Walk'))
+        self.assertEqual((self.results(), self.why()), (('8cw -> 2f', GREEN, '2f', CYAN), 'From Walk'))
 
     def test_the_next_crouch_never_leaves_an_old_count_up(self):
         def cyan():
             self.setUp()
             self.start_running()
             self.until(self.crouch(FORWARD, 7), DASH)
-            self.assertEqual(self.shown(0), ('8f', CYAN))
+            self.assertEqual(self.shown(0), ('8cw -> 1f', CYAN))
             self.until(FORWARD, RUN)
             self.play(FORWARD, 5)
         cyan()  # Standing up and walking.
         self.until(lambda f: NEUTRAL if f.state == SQUATWAIT else DOWN, SQUATRV)
         self.assertEqual(self.shown(0), ('-', WHITE_RGBA))
         self.frame(FORWARD)
-        self.assertEqual(self.shown(0), ('9f', GREEN))
+        self.assertEqual(self.shown(0), ('8cw -> 2f', GREEN))
         cyan()  # A brake that turned the run.
         self.until(lambda f: (0.3, -0.5), RUNBRAKE)
         self.until(BACK, TURNRUN)
@@ -627,7 +668,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: DOWN, SQUAT)
         self.assertEqual(self.fighter.prev[:2], [(WAIT, 1), (DASH, NativeFighter.DASH_LENGTH - 2)])
         self.until(self.crouch(FORWARD, 7), DASH)
-        self.assertEqual(self.shown(0), ('7f', CYAN))
+        self.assertEqual(self.shown(0), ('7cw -> 1f', CYAN))
 
     def test_a_brake_that_ends_standing_is_not_a_crouch(self):
         self.start_running()
@@ -650,24 +691,24 @@ class CrouchOSDTests(unittest.TestCase):
     def test_a_crouch_dashback_at_the_earliest_is_7f_cyan_and_success(self):
         self.dashback()
         self.until(self.crouch(BACK, 7), TURN)
-        self.assertEqual(self.results(), ('7f', CYAN, '-', WHITE_RGBA))  # Waiting for the turn's dash.
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, '-', WHITE_RGBA))  # Waiting for the turn's dash.
         self.until(STILL_BACK, DASH)
         self.assertEqual(self.fighter.prev[0], (TURN, 1))
-        self.assertEqual(self.results(), ('7f', CYAN, 'Success', GREEN))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, 'Success', GREEN))
         self.assertEqual((self.why(), self.label()), ('', 'Dashback'))
 
     def test_a_back_flick_on_the_crouch_downs_last_frame_carries(self):
         self.dashback()
         self.until(self.crouch(BACK, 6), TURN)
         self.until(STILL_BACK, DASH)
-        self.assertEqual(self.results(), ('7f', CYAN, 'Success', GREEN))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, 'Success', GREEN))
 
     def test_out_of_a_run_the_earliest_is_8f(self):
         self.dashback()
         self.start_running()
         self.until(self.crouch(BACK, 8), TURN)
         self.until(STILL_BACK, DASH)
-        self.assertEqual(self.results(), ('8f', CYAN, 'Success', GREEN))
+        self.assertEqual(self.results(), ('8cw -> 1f', CYAN, 'Success', GREEN))
 
     def test_later_dashbacks_are_green_then_yellow_then_red(self):
         colors = (CYAN, GREEN, YELLOW, RED, RED)
@@ -676,29 +717,36 @@ class CrouchOSDTests(unittest.TestCase):
                 self.dashback()
                 self.until(self.crouch(BACK, 7 + late), TURN)
                 self.until(STILL_BACK, DASH)
-                self.assertEqual(self.results(), (f'{7 + late}f', colors[late], 'Success', GREEN))
+                self.assertEqual(self.results(), (f'7cw -> {1 + late}f', colors[late], 'Success', GREEN))
 
     def test_a_back_flick_during_the_crouch_down_fails_too_early(self):
         for frame in (1, 4):
             with self.subTest(frame=frame):
                 self.dashback()
                 self.until(self.crouch(BACK, frame), SQUATRV)
-                self.assertEqual(self.results(), (f'Early {frame}f', RED, 'Fail', RED))
+                self.assertEqual(self.results(), (f'Early Release {frame}f', RED, 'Fail', RED))
                 self.assertEqual(self.why(), 'Too Early')
+
+    def test_letting_go_early_on_the_way_back_fails_too_early_but_just_standing_up_shows_nothing(self):
+        for stick, shown, why in ((lambda f: (-0.6 * f.facing, 0.0), ('Early Release 4f', RED, 'Fail', RED), 'Too Early'),
+                                  (lambda f: NEUTRAL, ('-', WHITE_RGBA, '-', WHITE_RGBA), '')):
+            self.dashback()
+            self.until(self.crouch(stick, 4), SQUATRV)
+            self.assertEqual((self.results(), self.why()), (shown, why))
 
     def test_a_back_input_while_braking_turns_the_run_and_fails_too_early(self):
         self.dashback()
         self.start_running()
         policy = lambda f: (0.3, -0.5) if f.state == RUN or f.state == RUNBRAKE and f.count < 2 else BACK(f)
         self.until(policy, TURNRUN)
-        self.assertEqual(self.results(), ('Early 2f', RED, 'Fail', RED))
+        self.assertEqual(self.results(), ('Early Release 2f', RED, 'Fail', RED))
         self.assertEqual(self.why(), 'Too Early')
 
     def test_rolling_the_stick_through_the_middle_stands_up_first(self):
         # Out of the crouch's zone before it reached a smash's 0.8: SquatRv.
         self.dashback()
         self.until(self.crouch(lambda f: (-0.6 * f.facing, -0.55), 9), SQUATRV)
-        self.assertEqual(self.results(), ('9f', WHITE_RGBA, 'Fail', RED))
+        self.assertEqual(self.results(), ('7cw -> 3f', WHITE_RGBA, 'Fail', RED))
         self.assertEqual(self.why(), 'Stood Up First')
 
     def test_back_too_slowly_is_not_a_smash(self):
@@ -707,14 +755,14 @@ class CrouchOSDTests(unittest.TestCase):
         path = {8: (-0.5, -0.8), 9: (-0.7, -0.7), 10: (-1.0, 0.0)}
         self.until(lambda f: path.get(f.crouch_frame(), DOWN) if f.state == SQUATWAIT else DOWN, SQUATRV)
         self.assertEqual(self.fighter.timer, 2)
-        self.assertEqual(self.results(), ('10f', WHITE_RGBA, 'Fail', RED))
+        self.assertEqual(self.results(), ('7cw -> 4f', WHITE_RGBA, 'Fail', RED))
         self.assertEqual(self.why(), 'Not a Smash')
 
     def test_letting_go_of_back_after_the_turn_doesnt_dash(self):
         self.dashback()
         self.until(self.crouch(BACK, 7), TURN)
         self.until(lambda f: NEUTRAL, WAIT)
-        self.assertEqual(self.results(), ('7f', CYAN, 'Fail', RED))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, 'Fail', RED))
         self.assertEqual(self.why(), 'Let Go of Back')
 
     def test_just_standing_up_or_dashing_forward_shows_nothing(self):
@@ -730,7 +778,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: NEUTRAL, WAIT)
         self.until(self.crouch(BACK, 7), TURN)
         self.until(STILL_BACK, DASH)
-        self.assertEqual(self.results(), ('7f', CYAN, 'Success', GREEN))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, 'Success', GREEN))
         self.assertEqual(self.why(), '')
 
     # Both
@@ -739,7 +787,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(self.crouch(FORWARD, 7), DASH)
         self.m.call('TestSlalomClear')
         self.until(lambda f: BACK(f) if f.anim >= 4 else NEUTRAL, TURN)
-        self.assertEqual(self.results(), ('7f', CYAN, '-', WHITE_RGBA))
+        self.assertEqual(self.results(), ('7cw -> 1f', CYAN, '-', WHITE_RGBA))
 
     def test_a_crouch_a_restore_cut_into_isnt_counted(self):
         for state, frame in ((RUNBRAKE, 1), (SQUAT, 3), (SQUATWAIT, 9)):
@@ -753,7 +801,7 @@ class CrouchOSDTests(unittest.TestCase):
                 self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
                 self.until(lambda f: NEUTRAL, WAIT)  # The next one is.
                 self.until(self.crouch(FORWARD, 7), DASH)
-                self.assertEqual(self.shown(0), ('7f', CYAN))
+                self.assertEqual(self.shown(0), ('7cw -> 1f', CYAN))
 
     def test_only_the_player_is_followed(self):
         self.m.call('TestSlalomTiming', 2, SQUAT)  # The player, standing: a crouch starts.
@@ -763,7 +811,7 @@ class CrouchOSDTests(unittest.TestCase):
 
     def test_switching_sets_clears_the_results_and_renames_the_right_osd(self):
         self.until(self.crouch(FORWARD, 7), DASH)
-        self.assertEqual((self.shown(0), self.label()), (('7f', CYAN), 'Dashback Frames'))
+        self.assertEqual((self.shown(0), self.label()), (('7cw -> 1f', CYAN), 'Dashback Frames'))
         self.m.call('TestSlalomChange', self.m.call('TestSlalomRow', OSDS_ROW), OSDS_DASHBACK)
         self.m.call('TestSlalomThink', 1, 60)
         self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
@@ -783,22 +831,22 @@ class CrouchOSDTests(unittest.TestCase):
 
     def test_the_state_is_on_the_middle_line_and_the_count_on_the_third(self):
         self.play(lambda f: NEUTRAL, 1)
-        self.assertEqual((self.lines(0), self.lines(1)), (['Crouch Frames', '', '-', ''], ['Dashback Frames', '', '-']))
+        self.assertEqual((self.lines(0), self.lines(1)), (['Crouch Frames', '', '-'], ['Dashback Frames', '', '-']))
         self.until(self.crouch(FORWARD, 7), DASH)
         self.play(FORWARD, 3)
         self.until(BACK, TURN)
-        self.assertEqual(self.lines(0), ['Crouch Frames', 'To Dash', '%df', ''])
-        self.assertEqual(self.lines(1), ['Dashback Frames', 'From Dash', '%df'])
+        self.assertEqual(self.lines(0), ['Crouch Frames', 'To Dash', '7cw -> 1f'])
+        self.assertEqual(self.lines(1), ['Dashback Frames', 'From Dash', '4f'])
         self.assertEqual(self.info(TO_COLOR, FROM_COLOR), self.info(TO_COLOR, TO_COLOR))
         self.assertEqual(self.info(TO_COLOR)[0] & 0xFFFFFFFF, WHITE_RGBA)
 
     def test_crouch_dashback_keeps_its_result_on_the_middle_line(self):
-        self.until(self.crouch(FORWARD, 4), SQUATRV)  # Early on the other set's fourth line.
-        self.assertEqual(self.lines(0)[3], 'Early %df')
+        self.until(self.crouch(FORWARD, 4), SQUATRV)
+        self.assertEqual(self.lines(0), ['Crouch Frames', '', 'Early Release 4f'])
         self.m.call('TestSlalomChange', self.m.call('TestSlalomRow', OSDS_ROW), OSDS_DASHBACK)
         self.until(lambda f: NEUTRAL, WAIT)
         self.until(self.crouch(BACK, 3), SQUATRV)
-        self.assertEqual(self.lines(0), ['Crouch Frames', 'Early %df', '', ''])
+        self.assertEqual(self.lines(0), ['Crouch Frames', 'Early Release 3f', ''])
         self.assertEqual(self.lines(1), ['Dashback', 'Fail', 'Too Early'])
 
     def test_the_osds_sit_in_low_lasers_middle_spots_a_little_farther_apart(self):
