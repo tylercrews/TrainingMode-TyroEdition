@@ -80,29 +80,65 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 - [ ] **Belay from lower**: Nana pulls Popo up about 140, and he never tries from lower than 66 under. No new row.
 - [ ] **The Cyclone and Dr. Tornado right to the ledge**, for Luigi (31 to 45 out) and Dr. Mario (17 to 31 out), with no up-B after. How low they can start depends on the mashing. No new rows.
 
-## 6. New CPUs
+## 6. Pikachu, with a full set of Quick Attacks
+
+The new CPU that matters most: lots of ways to snap to the ledge from different angles, above all going up over it and using the second zip to snap back down. The game allows it from most of where he'd be. Flown with the game's own code, from a standstill, trying every pair of angles 5 degrees apart:
+
+- [ ] **Pikachu himself**: Double Jump, Skull Bash (uncharged, from 59 to 70 out and 39 over) and Quick Attack, with a row for each of these ways to the ledge. He picks one at random from the ones that work from where he is.
+
+    | Quick Attack | What he does | Where it works from |
+    | --- | --- | --- |
+    | **Over the Ledge** | Zips up past the ledge, then down or in to it | 5 to 100 out at 20 to 30 under, up to 70 out at 50 under, and 45 to 105 out level with the ledge |
+    | **Under the Ledge** | Zips to just under or beside it, then snaps from there | 5 to 85 out at 55 under, up to 65 out at 65 under. Higher than that, 30 to 50 under, up to 95 out |
+    | **One Zip** | Zips up beside it and falls to it, or zips level or down into it | up to 70 under right by it (5 to 15 out), 50 out at 55 under, 75 out from level |
+    | **Two Zips, Then Fall** | The second zip misses on purpose and he falls to it | nearly everywhere: up to 120 out from level, 60 out at 100 under |
+    | **To Stage** | Zips past the ledge and lands | not worked out yet |
+
+- [ ] **Vary Over the Ledge's angle.** From 30 under and 30 out he has 9 first angles that work, from 65 degrees up to 105 (a little back out), and each takes 1 to 4 second angles, from straight down to 40 degrees down. A softer stick zips shorter (39.5 instead of 49.5), which adds more.
+
+    | From | First zip, then the second |
+    | --- | --- |
+    | 20 under, 10 out | straight up, then 80 to 90 down |
+    | 30 under, 30 out | 75 up, then 65 to 80 down |
+    | 40 under, 50 out | 65 up, then 35 to 60 down |
+    | 20 under, 60 out | 45 up, then 60 to 75 down |
+    | level, 70 out | 15 up, then 60 to 80 down |
+
+- [ ] **Aim the second zip from where he really is**, so a first zip that's a little off still makes it. He has 8 frames between them.
+- [ ] **Pichu**, after him, with the same rows. His zips are 26 to 35 long, and his second only has to be 5 degrees off the first. He gets about as far, since he keeps moving between them.
+
+The game's rules for it, which the CPU has to follow:
+
+- The first zip goes on frame 14, the second on frame 27. Over the Ledge grabs on frames 28 to 31, or 27 at the earliest with a softer stick.
+- The second zip has to be more than 38 degrees off the first, and the stick is only read on one frame.
+- He only grabs while moving down, so a zip going up never does.
+- He only grabs a ledge he faces, and a zip turns him to face the way it goes. So he can't go over the stage and zip back out to the ledge. Straight up or down doesn't turn him.
+- Holding down (0.66 or more) refuses the ledge, so he has to let go of down right after the second zip starts.
+
+The stage is a straight wall in these numbers, so each stage's own shape still needs checking.
+
+## 7. New CPUs
 
 Their moves are all measured now. The first three can use a CPU that's already here, and share its saved options.
 
 - [ ] **Ganondorf**, from Captain Falcon: his up-B rises 41.9, and his Falcon Kick drops less.
-- [ ] **Roy**, from Marth: his up-B rises 43.8, but only 31.4 turned in.
+- [ ] **Roy**, from Marth: his up-B rises 43.8, but only 26.0 turned in.
 - [ ] **Mario**, from Dr. Mario: the same tornado, and an up-B that rises 30.3.
 - [ ] **Mr. Game & Watch**: an up-B that rises 75.6. The simplest new one, and already asked for.
-- [ ] **Pikachu**, then Pichu. What stopped him in T6 was not knowing where he sweetspots from. Now there's a ring for it, and he only grabs a ledge he faces.
 - [ ] **Zelda and Mewtwo**, from Sheik's Vanish. Neither one's hits like hers does, and Zelda's goes twice as far.
 - [ ] **Donkey Kong**, already asked for: 64 to 107 out, held toward the stage.
 - [ ] **Link and Young Link**: the grapple, then the up-B.
 - [ ] Bowser, Kirby and Ness last. Ness has to steer his thunder into himself.
 
-## 7. Already on the README's list, and fits here
+## 8. Already on the README's list, and fits here
 
 - [ ] **A shine's distance**: a Knockback Distance where the CPU is sent off from the edge as if Fox just shined it, with the hitstun showing. The setting has 2 free values, so it needs no new memory. Knockback Trajectory already draws the path.
 - [ ] **Luigi's attempts reset a little early.** Not looked into yet.
 
 ## To decide
 
-- **Memory for the new rows.** Sections 1 to 4 and 7 need none. Sections 5 and 6 need a saved bit for each new row, and only 3 are free. 11 unused score slots are free too, and one would give 32 more bits. Until it's decided: claim one when section 5 starts.
-- **Which new CPUs matter most.** Until it's decided: section 6's order, easiest first.
+- **Memory for the new rows.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and only 3 are free. 11 unused score slots are free too, and one would give 32 more bits. Until it's decided: claim one when section 5 starts.
+- **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
 
@@ -115,4 +151,5 @@ Measured December 22, 2026, on T14's code:
 - **How often they make it** is [tests/recovery_sim.py](../tests/recovery_sim.py) on Battlefield, 80 attempts a spot. Luigi's is 400 attempts over every spot, on Battlefield and Final Destination, with his side-B's path swapped for `move_sim.py`'s.
 - **How far and how high moves go** is `python scripts/recovery_spots.py`, and `Sim.fly` in [scripts/move_sim.py](../scripts/move_sim.py) from a standstill. Mashing is 10 presses a second.
 - **Air dodges** are [scripts/airdodge_ledge_lines.py](../scripts/airdodge_ledge_lines.py)'s physics at an angle, holding toward the stage once the dodge slows down.
+- **Pikachu's zips** are `Sim.fly` too, with every first and second angle put together and checked against the ledge-grab box ([how the game decides a grab](UPB-SWEETSPOT-RESEARCH.md#how-the-game-decides-a-ledge-grab)).
 - **What the CPUs count on** is the `#define`s above each `Think_` function in [src/recovery.c](../src/recovery.c). Their heights are from the grab point, 5 to 8 under the ledge, so add that to compare.

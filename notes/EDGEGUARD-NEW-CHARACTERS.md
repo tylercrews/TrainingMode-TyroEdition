@@ -142,7 +142,7 @@ Quick Attack is more mechanical than it looks (`ftpikachuspecialhi.c`, `PlPk.dat
 
 - **First zip:** its direction is the stick at the end of the start-up. Its speed is 4.0 × stick magnitude + 5.9 for 5 frames: about 50 units at full tilt, less with a softer stick. Below 0.5 it goes straight up at full speed.
 - **Second zip:** happens on frame 9 of the end animation if the stick angle differs from the first by more than the 0xA8 attribute (stored as 38, presumably degrees). It's 0.9 times as fast.
-- **Ledge:** both zips can grab it.
+- **Ledge:** the start-up, both zips and the ending can grab it, but only moving down and only a ledge he faces. Every way to it is worked out in [the edgeguard checklist](EDGEGUARD-RECOVERY-TODO.md#6-pikachu-with-a-full-set-of-quick-attacks) (T14).
 
 An AI would aim the first zip like Fox's Firefox and use the second to correct. The hard part is the **sweetspot**: real Pikachus zip into the ledge from below, and the exact angles need testing. It also needs saved toggles, and the new save word is full. A Pikachu menu needs another 4-byte word (20 bytes left).
 
