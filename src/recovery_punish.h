@@ -28,6 +28,8 @@
  * Mode does. The Gecko code doesn't, since online that would show where your
  * opponent is going, which the game hides.
  *
+ * It calls GrColl_RaycastMultiple, which the Gecko code defines by address.
+ *
  * To draw the fuse, define FUSE_BEGIN(count) before including this: it starts
  * a batch of count GX_QUADS vertices with no depth test, in world space. */
 
@@ -68,6 +70,7 @@ enum {
     MOVE_SKULL_BASH_CHARGE, MOVE_SKULL_BASH, MOVE_PIKACHU_SKULL_BASH_LANDING, MOVE_PICHU_SKULL_BASH_LANDING,
     MOVE_PEACH_BOMBER, MOVE_PEACH_BOMBER_HIT, MOVE_PEACH_BOMBER_LANDING,
     MOVE_YOSHI_EGG_ROLL, MOVE_YOSHI_EGG_ROLL_END,
+    MOVE_AIR_DODGE, MOVE_AIR_DODGE_49, MOVE_AIR_DODGE_SHORT, MOVE_AIR_DODGE_BOWSER, MOVE_AIR_DODGE_MEWTWO,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -182,6 +185,13 @@ static const RecoveryMove recovery_moves[] = {
      * frames, up to 360, and only the roll and its bounces have a hitbox. */
     [MOVE_YOSHI_EGG_ROLL] = {0, {{0, 1, RECOVERY_HIT}}},
     [MOVE_YOSHI_EGG_ROLL_END] = {40, {{0}}},
+    /* Everyone's air dodge, up to falling helpless. Only with no floor under
+     * them: see AirDodge_OverFloor. */
+    [MOVE_AIR_DODGE] = {50, {{4, 30, RECOVERY_INVULNERABLE}}},
+    [MOVE_AIR_DODGE_49] = {49, {{4, 30, RECOVERY_INVULNERABLE}}},
+    [MOVE_AIR_DODGE_SHORT] = {50, {{4, 20, RECOVERY_INVULNERABLE}}},
+    [MOVE_AIR_DODGE_BOWSER] = {50, {{3, 30, RECOVERY_INVULNERABLE}}},
+    [MOVE_AIR_DODGE_MEWTWO] = {40, {{4, 30, RECOVERY_INVULNERABLE}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -199,6 +209,7 @@ static const RecoveryMove recovery_moves[] = {
  * first frame and 1 on its last.
  *
  * tests/test_recovery_punish.py checks every row against the disc's scripts. */
+#define FTKIND_ANY 0xFF /* A row for every kind without one of its own before it. */
 typedef struct RecoveryState { u16 state; u8 kind, move, start, timer, var; } RecoveryState;
 static const RecoveryState recovery_states[] = {
     {353, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHold */
@@ -430,6 +441,19 @@ static const RecoveryState recovery_states[] = {
     {362, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
     {359, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
     {363, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
+    /* EscapeAir (AIR_DODGE_STATE), a state everyone has. The first row that
+     * fits counts, so everyone else's is last. */
+    {236, FTKIND_MARIO, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_NESS, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_POPO, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_NANA, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_LUIGI, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_DRMARIO, MOVE_AIR_DODGE_49, 0},
+    {236, FTKIND_PEACH, MOVE_AIR_DODGE_SHORT, 0},
+    {236, FTKIND_ZELDA, MOVE_AIR_DODGE_SHORT, 0},
+    {236, FTKIND_BOWSER, MOVE_AIR_DODGE_BOWSER, 0},
+    {236, FTKIND_MEWTWO, MOVE_AIR_DODGE_MEWTWO, 0},
+    {236, FTKIND_ANY, MOVE_AIR_DODGE, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
@@ -481,6 +505,17 @@ static const GXColor fuse_invulnerable_color = {0, 230, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
 static const GXColor fuse_spark = {255, 250, 200, 255};
 
+/* Every wavedash and waveland is an air dodge, so one only counts as a recovery
+ * with no floor under the character: the game's own line check (mpCheckMultiple)
+ * straight down from the bottom of its ECB, which is what lands. Its feet can
+ * already be under the floor just before that. Platforms and Randall count. */
+#define AIR_DODGE_STATE 236
+#define AIR_DODGE_DROP 500.f
+static inline int AirDodge_OverFloor(FighterData *ft) {
+    float x = ft->phys.pos.X, y = ft->phys.pos.Y + ft->coll_data.ecbCurr_bot.Y + 1;
+    return GrColl_RaycastMultiple(x, y, x, y - AIR_DODGE_DROP, 0, 0, 0, 0, LINECHECK_FLOOR, -1, -1);
+}
+
 /* The recovery a fighter is in and the move's frame, or no move. A dead,
  * sleeping or invisible one (Techchase Training's Tech Invisibility) shows
  * nothing, but see RECOVERY_SHOW_VANISHED. */
@@ -490,7 +525,7 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
     if (ft->flags.dead || ft->flags.sleep) return none;
     for (unsigned i = 0; i < countof(recovery_states); ++i) {
         const RecoveryState *row = &recovery_states[i];
-        if (row->state != ft->state_id || row->kind != ft->kind) continue;
+        if (row->state != ft->state_id || (row->kind != ft->kind && row->kind != FTKIND_ANY)) continue;
         const RecoveryMove *move = &recovery_moves[row->move];
         float frame = ft->state.frame;
         if (row->timer) {
@@ -503,6 +538,7 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
 #else
         if (ft->flags.invisible) return none;
 #endif
+        if (row->state == AIR_DODGE_STATE && AirDodge_OverFloor(ft)) return none;
         if (!move->frames) return (RecoveryNow){move, !ft->hitbox[0].active};
         frame += row->start;
         return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};

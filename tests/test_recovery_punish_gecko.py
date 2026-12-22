@@ -12,12 +12,35 @@ import unittest
 
 import recovery_model as model
 import test_fox_up_b_fuse_gecko as fox
-from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, Machine, WAIT, expected_fuse, expected_invincibility
-from test_invincibility_gecko import BLUE
+from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, WAIT, expected_fuse, expected_invincibility
+from test_invincibility_gecko import BLUE, gpr, reg
 
 FOLDER = CODES / "recovery-punish-timing"
 GCT, TEXT = FOLDER / "recovery-punish-timing.gct", FOLDER / "recovery-punish-timing.txt"
 AT = (10, 20, 0)
+CHECK_LINES, ECB_BOTTOM = 0x80051EC8, 0x780  # mpCheckMultiple, and the height of the ECB's bottom.
+
+
+class Machine(fox.Machine):
+    """With a floor for the air dodge's line check: (x0, x1, y), or none."""
+    floor = None
+
+    def native(self, cpu, address, size, _):
+        if address != CHECK_LINES:
+            return super().native(cpu, address, size, _)
+        x, y, to_x, to_y = (struct.unpack(">d", struct.pack(">Q", cpu.reg_read(getattr(reg, f"UC_PPC_REG_FPR{n}"))))[0]
+                            for n in range(1, 5))
+        ints = [cpu.reg_read(gpr(n)) for n in range(3, 10)]
+        assert x == to_x and ints == [0, 0, 0, 0, 1, 0xFFFFFFFF, 0xFFFFFFFF], (x, to_x, ints)
+        self.calls.append(("mpCheckMultiple", (x, y, to_y)))
+        for n in (0, *range(4, 13)):  # As a real call may.
+            cpu.reg_write(gpr(n), 0xDEAD0000 | n)
+        for n in range(14):
+            cpu.reg_write(getattr(reg, f"UC_PPC_REG_FPR{n}"), 0x7FF8DEAD00000000 | n)
+        cpu.reg_write(reg.UC_PPC_REG_CR0, 0)
+        x0, x1, height = self.floor or (0, 0, 0)
+        cpu.reg_write(gpr(3), int(bool(self.floor) and x0 <= x <= x1 and to_y <= height <= y))
+        cpu.reg_write(reg.UC_PPC_REG_PC, cpu.reg_read(reg.UC_PPC_REG_LR))
 
 
 class ThisCode:
@@ -98,6 +121,26 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
     def test_every_state_in_the_table_4(self): self.every_frame_of(model.STATES[3::6])
     def test_every_state_in_the_table_5(self): self.every_frame_of(model.STATES[4::6])
     def test_every_state_in_the_table_6(self): self.every_frame_of(model.STATES[5::6])
+
+    def test_an_air_dodge_only_shows_with_no_floor_under_it(self):
+        m, falcon = Machine(), model.KINDS["FTKIND_FALCON"]
+        x, y, _ = AT
+        for floor, bottom, shows in (((-85, 85, 0), 0, False), ((-85, 85, y), 0, False), ((-85, x - 1, 0), 0, True),
+                                     ((-85, 85, y + 5), 0, True), ((-85, 85, y + 5), 6, False), (None, 0, True)):
+            with self.subTest(floor=floor, bottom=bottom):
+                m.floor = floor
+                m.w(FT + ECB_BOTTOM, bottom, "f")
+                for frame, tint in ((2, model.GREEN), (4, model.CYAN), (29, model.CYAN), (30, model.GREEN)):
+                    m.fox(state=model.AIR_DODGE, kind=falcon, frame=frame)
+                    self.assertEqual(m.draw(), tint if shows else 0)
+                    self.assertEqual(m.named("mpCheckMultiple"), [(x, y + bottom + 1, y + bottom - 499)])
+                    if shows:
+                        self.assertBatch(m.batches()[0], model.expected_move(*AT, *model.MOVES["MOVE_AIR_DODGE"], frame))
+                    else:
+                        self.assertEqual(m.fifo, [])
+        m.fox(frame=25)
+        m.draw()
+        self.assertEqual(m.named("mpCheckMultiple"), [])  # Only the air dodge looks.
 
     def test_a_vanished_character_shows_nothing(self):
         """Online, a fuse on a vanished Sheik would show where she's going."""

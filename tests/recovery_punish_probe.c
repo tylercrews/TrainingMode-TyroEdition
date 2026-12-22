@@ -45,6 +45,25 @@ void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link, int gx_pri) {
     test_link = gx_link;
 }
 
+/* A floor from x0 to x1 at y, if there is one, and the line checks made. */
+static float test_floor_x0, test_floor_x1, test_floor_y;
+static int test_floor, test_casts;
+void TestFloor(int on, uint32_t x0, uint32_t x1, uint32_t y) {
+    test_floor = on, test_casts = 0;
+    test_floor_x0 = test_float(x0), test_floor_x1 = test_float(x1), test_floor_y = test_float(y);
+}
+int TestCasts(void) { return test_casts; }
+int GrColl_RaycastMultiple(float from_x, float from_y, float to_x, float to_y, Vec3 *coll_pos, int *line_index,
+                           int *line_kind, Vec3 *normal, int checks, int joint_skip, int joint_only) {
+    ++test_casts;
+    if (from_x != to_x || checks != LINECHECK_FLOOR || joint_skip != -1 || joint_only != -1) return -1000;
+    return test_floor && from_x >= test_floor_x0 && from_x <= test_floor_x1 && from_y >= test_floor_y && to_y <= test_floor_y;
+}
+/* The ECB's bottom, from the fighter's position. */
+void TestECB(int slot, uint32_t bottom) {
+    test_data[slot / 2][slot % 2].coll_data.ecbCurr_bot.Y = test_float(bottom);
+}
+
 static void TestClear(void *at, unsigned size) {
     for (unsigned i = 0; i < size; ++i) ((volatile unsigned char *)at)[i] = 0;
 }
@@ -115,7 +134,8 @@ int TestBegins(void) { return test_begins; }
 int TestBegin(int i, int what) { return test_begin[i][what]; }
 enum { INFO_LINKS, INFO_LINK, INFO_CREATES, INFO_LINES_GX_LINK, INFO_LINES_GX_PASS, INFO_GX_QUADS, INFO_FLAG,
        INFO_MAX_VERTICES, INFO_OFF_KIND, INFO_OFF_STATE, INFO_OFF_FRAME, INFO_OFF_POS,
-       INFO_INV_MAX_VERTICES, INFO_OFF_LEDGE, INFO_OFF_RESPAWN, INFO_OFF_RATE, INFO_OFF_VARS };
+       INFO_INV_MAX_VERTICES, INFO_OFF_LEDGE, INFO_OFF_RESPAWN, INFO_OFF_RATE, INFO_OFF_VARS,
+       INFO_OFF_ECB, INFO_AIR_DODGE };
 int TestInfo(int what) {
     FighterData *ft = &test_data[0][0];
     switch (what) {
@@ -135,6 +155,8 @@ int TestInfo(int what) {
     case INFO_OFF_LEDGE: return (u8 *)&ft->hurt.intang_frames.ledge - (u8 *)ft;
     case INFO_OFF_RESPAWN: return (u8 *)&ft->hurt.intang_frames.respawn - (u8 *)ft;
     case INFO_OFF_VARS: return (u8 *)&ft->state_var - (u8 *)ft;
+    case INFO_OFF_ECB: return (u8 *)&ft->coll_data.ecbCurr_bot.Y - (u8 *)ft;
+    case INFO_AIR_DODGE: return ASID_ESCAPEAIR;
     case INFO_OFF_RATE: return (u8 *)&ft->state.rate - (u8 *)ft;
     }
     return -1;

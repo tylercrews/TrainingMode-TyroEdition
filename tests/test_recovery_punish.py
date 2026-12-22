@@ -28,7 +28,7 @@ ELF = ROOT / "build/recovery-punish-test.elf"
 FIFO, CAMERA_FLAG = 0xCC008000, 0x80031060
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, GX_QUADS, FLAG, MAX_VERTICES, OFF_KIND, OFF_STATE,
  OFF_FRAME, OFF_POS, INV_MAX_VERTICES, OFF_LEDGE, OFF_RESPAWN, OFF_RATE,
- OFF_VARS) = range(17)
+ OFF_VARS, OFF_ECB, AIR_DODGE) = range(19)
 PRESENT, DEAD, ASLEEP, INVISIBLE = 1, 2, 4, 8
 AT = (10.0, 20.0, 0.0)
 
@@ -185,6 +185,36 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1 if frames else 0, (name, state, frame))
                 if frames:
                     self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+
+    def test_an_air_dodge_only_shows_with_no_floor_under_it(self):
+        m, falcon, most = self.m, model.KINDS["FTKIND_FALCON"], self.m.info(MAX_VERTICES)
+        self.assertEqual((m.info(AIR_DODGE), m.info(OFF_ECB)), (model.AIR_DODGE, 0x780))
+        x, y, _ = AT
+        floor = lambda *at: m.fn("TestFloor", 1, *(bits(v) for v in at))
+        # The floor's ends and height, how far up the ECB's bottom is, and whether it shows.
+        for x0, x1, height, bottom, shows in (
+                (-85.0, 85.0, 0.0, 0.0, False), (-85.0, 85.0, y, 0.0, False),  # Over the stage, and a wavedash.
+                (-85.0, x - 0.5, 0.0, 0.0, True), (x + 0.5, 85.0, 0.0, 0.0, True),  # Past either edge.
+                (-85.0, 85.0, y + 30, 0.0, True), (-85.0, 85.0, y + 5, 0.0, True),  # Under it.
+                (-85.0, 85.0, y + 5, 6.0, False),  # Its feet are under it, but what lands isn't.
+                (-85.0, 85.0, y - 300, 0.0, False)):
+            with self.subTest(x0=x0, x1=x1, height=height, bottom=bottom):
+                floor(x0, x1, height)
+                m.fn("TestECB", 0, bits(bottom))
+                m.fighter(kind=falcon, state=model.AIR_DODGE, frame=12.0)
+                batches = m.draw()
+                self.assertEqual((len(batches), m.fn("TestCasts")), (int(shows), 1))
+                if shows:
+                    self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES["MOVE_AIR_DODGE"], 12), most)
+        # The invincibility fuse doesn't mind the floor.
+        m.timers(ledge=9)
+        self.assertInvincibility(m.draw()[0], 9, 30)
+        m.timers()
+        # No other recovery looks for one.
+        floor(-85.0, 85.0, 0.0)
+        m.fighter(frame=25.0)
+        self.assertFuse(m.draw()[0], 25)
+        self.assertEqual(m.fn("TestCasts"), 0)
 
     def test_a_character_vanished_in_its_move_keeps_its_fuses(self):
         m = self.m
@@ -494,11 +524,20 @@ class TableTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts"))
         import recovery_windows as disc
         with open(ROOT / "melee.iso", "rb") as iso:
-            word, fighters = disc.read_dol(iso), {}
+            word, discs = disc.read_dol(iso), {}
             for _, kind, _, _ in model.STATES:
-                if kind not in fighters:
-                    fighters[kind] = disc.Fighter(iso, word, kind)
+                if kind not in discs:
+                    discs[kind] = disc.Fighter(iso, word, kind)
+                    discs[kind].states[model.AIR_DODGE] = disc.Fighter.common(word, model.AIR_DODGE)
+        popo, nana = model.KINDS["FTKIND_POPO"], model.KINDS["FTKIND_NANA"]
+        self.assertEqual({kind for state, kind, *_ in model.STATES if state == model.AIR_DODGE}, set(model.PLAYABLE))
         for name, (frames, windows) in model.MOVES.items():
+            # Nana's file has none of the actions everyone has: she uses Popo's.
+            fighters = {**discs, nana: discs[popo]} if name.startswith("MOVE_AIR_DODGE") else discs
+            if name.startswith("MOVE_AIR_DODGE"):
+                self.assertEqual(discs[nana].length(discs[nana].states[model.AIR_DODGE]), 0)
+                self.assertEqual({discs[k].actions[discs[k].states[s]][0] for s, k, move, _ in model.STATES
+                                  if move == name and k != nana}, {"EscapeAir"})
             starts = sorted({start for state, kind, move, start in model.STATES
                              if move == name and (state, kind) not in self.JOINS})
             for state, kind, move, start in model.STATES:

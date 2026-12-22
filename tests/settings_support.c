@@ -805,3 +805,11 @@ int TestLayoutCell(TMOSDMap *map, int key, unsigned mode, unsigned member) {
     TMOSDCell cell = TMOSD_Cell(map, key, mode);
     return member == 0 ? cell.page : member == 1 ? cell.cell : member == 2 ? cell.x * 100 : cell.y * 100;
 }
+
+/* Recovery Punish Timing's line check for an air dodge (mpCheckMultiple): whether there's a floor. */
+static int test_floor_below;
+void TestCueFloor(int on) { test_floor_below = on; }
+int GrColl_RaycastMultiple(float from_x, float from_y, float to_x, float to_y, Vec3 *coll_pos, int *line_index,
+                           int *line_kind, Vec3 *normal, int checks, int joint_skip, int joint_only) {
+    return test_floor_below && checks == LINECHECK_FLOOR;
+}

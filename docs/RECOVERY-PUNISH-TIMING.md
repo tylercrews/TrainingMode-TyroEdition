@@ -68,6 +68,10 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Yoshi's side-B | while he rolls or bounces | | no set end, so no fuse |
 | Yoshi's side-B, ending | | | 40 |
 | Peach's up-B | 6-29, 50-55 as the parasol opens | 3 | 56, when she can put it down |
+| Air dodge, off the stage | | 4-29 | 50, or 49 for Mario, Dr. Mario, Luigi, Ness and the Ice Climbers |
+| Peach's and Zelda's air dodge | | 4-19 | 50 |
+| Bowser's air dodge | | 3-29 | 50 |
+| Mewtwo's air dodge | | 4-29 | 40 |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
 - **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
@@ -87,6 +91,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Yoshi's side-B** is green from the startup until the egg lands, magenta while it rolls or bounces, and green for a moment when it turns around. There's no fuse until the ending, since he can stop it with B whenever he likes. The ending can be hit for 40 frames, on the ground or in the air.
 - **Peach's side-B** is magenta for the first 10 frames of the flight, when touching you sets off the explosion. After that she only explodes on a wall, which can still hit you if you're right there. The explosion has its own fuse, since it starts whenever she touches something, and only hits for 2 frames. The startup is 10 frames shorter on the ground, so the fuse starts with those already burned and the rest is the same.
 - **Peach's up-B fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
+- **Air dodges** only show while there's no floor under the character, at any distance, since every wavedash and waveland is an air dodge and would flash. Platforms and Randall count as floor. An air dodge from off the stage loses its fuse once it's over the stage, and the fuse ends when they fall helpless.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
@@ -125,7 +130,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout and the drifting and spinning side-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs and air dodges (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.

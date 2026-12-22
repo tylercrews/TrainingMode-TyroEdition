@@ -37,7 +37,15 @@ MOVES = {name: (int(frames), [(int(a), int(b), WHAT[w]) for a, b, w in re.findal
                                               between("recovery_moves[] = {", "\n};"), re.S)}
 ROWS = re.findall(r"\{(\d+), (FTKIND_\w+), (MOVE_\w+), (\d+)(?:, (\d+), (\d+))?\}", between("recovery_states[] = {", "\n};"))
 # [(state, fighter kind, move name, the move's frame it starts on)]
-STATES = [(int(state), KINDS[kind], move, int(start)) for state, kind, move, start, *_ in ROWS]
+PLAYABLE = range(KINDS["FTKIND_ROY"] + 1)  # Nana included.
+STATES = [(int(state), KINDS[kind], move, int(start)) for state, kind, move, start, *_ in ROWS if kind != "FTKIND_ANY"]
+# A row for anyone (FTKIND_ANY) is everyone's without a row of their own before it.
+for state, kind, move, start, *_ in ROWS:
+    if kind == "FTKIND_ANY":
+        own = {k for s, k, *_ in STATES if s == int(state)}
+        STATES += [(int(state), k, move, int(start)) for k in PLAYABLE if k not in own]
+assert all(kind != "FTKIND_ANY" for i, (state, kind, *_) in enumerate(ROWS) if any(row[0] == state for row in ROWS[i + 1:]))
+AIR_DODGE = int(re.search(r"#define AIR_DODGE_STATE (\d+)", HEADER)[1])
 # {(state, fighter kind): (what its code counts down from, which of the move's variables)}
 TIMERS = {(int(state), KINDS[kind]): (int(timer), int(var)) for state, kind, _, _, timer, var in ROWS if timer}
 assert between("recovery_states[] = {", "\n};").count("MOVE_") == len(ROWS)

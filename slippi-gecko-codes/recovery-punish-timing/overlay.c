@@ -21,6 +21,9 @@
 #define SetVtxDesc ((void (*)(int, int))0x8033BF00)
 #define SetCullMode ((void (*)(int))0x80361AD8)
 #define Begin ((void (*)(int, int, int))0x8033D0DC)
+/* recovery_punish.h's native, mpCheckMultiple. */
+#define GrColl_RaycastMultiple \
+    ((int (*)(float, float, float, float, Vec3 *, int *, int *, Vec3 *, int, int, int))0x80051EC8)
 /* The effective hurt status, from both script and game code. */
 #define HurtStatus ((int (*)(GOBJ *))0x8007B868)
 

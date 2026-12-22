@@ -41,6 +41,7 @@ CAST = [('Mr', 'Mario'), ('Fx', 'Fox'), ('Ca', 'Captain Falcon'), ('Dk', 'Donkey
         ('Fe', 'Roy')]
 STATE_TABLES = 0x803C12E0   # A table of special states per character, 0x20 bytes each, from state 341.
 FIRST_SPECIAL = 341
+COMMON_TABLE = 0x803C2800   # The states before those, which everyone has, the same size each.
 # Words per command from 10 up (ftAction_803C0870).
 WORDS = [5, 5, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 7, 4, 1, 1, 1, 1,
          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 2, 1, 4]
@@ -180,6 +181,12 @@ class Fighter:
             if not -1 <= action < len(self.actions):
                 break
             self.states[FIRST_SPECIAL + i] = action
+
+    @staticmethod
+    def common(word, state):
+        """The action of a state everyone has."""
+        assert state < FIRST_SPECIAL
+        return word(COMMON_TABLE + 0x20 * state)
 
     def length(self, action):
         """The action's animation length in frames, 0 for one with no animation of its own."""
