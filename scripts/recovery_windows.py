@@ -50,7 +50,7 @@ COMMON = ['JumpAerialF', 'JumpAerialB', 'EscapeAir']
 # Specials other than up-Bs and side-Bs that recover: Rollout, the down-Bs that rise or travel.
 EXTRA = {'Pr': ['SpecialN'], 'Mr': ['SpecialLw', 'SpecialAirLw'], 'Dr': ['SpecialLw', 'SpecialAirLw'],
          'Lg': ['SpecialLw', 'SpecialAirLw'], 'Ca': ['SpecialLw', 'SpecialAirLw'],
-         'Gn': ['SpecialLw', 'SpecialAirLw']}
+         'Gn': ['SpecialLw', 'SpecialAirLw'], 'Ss': ['AirCatch'], 'Lk': ['AirCatch'], 'Cl': ['AirCatch']}
 
 
 def read_dol(iso):

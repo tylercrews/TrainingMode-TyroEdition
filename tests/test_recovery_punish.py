@@ -216,6 +216,43 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         self.assertFuse(m.draw()[0], 25)
         self.assertEqual(m.fn("TestCasts"), 0)
 
+    def test_a_grapple_only_shows_with_no_floor_under_it_until_it_latches(self):
+        m, most = self.m, self.m.info(MAX_VERTICES)
+        for state, kind, name in ((360, "LINK", "LINKS"), (360, "YOUNGLINK", "LINKS"), (357, "SAMUS", "SAMUS")):
+            kind = model.KINDS["FTKIND_" + kind]
+            for x0, shows in ((-85.0, False), (AT[0] + 0.5, True)):
+                m.fn("TestFloor", 1, *(bits(v) for v in (x0, 85.0, 0.0)))
+                m.fighter(kind=kind, state=state, frame=12.0)
+                batches = m.draw()
+                self.assertEqual((len(batches), m.fn("TestCasts")), (int(shows), 1))
+                if shows:
+                    self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES[f"MOVE_{name}_GRAPPLE"], 12), most)
+                m.fighter(kind=kind, state=state + 1, frame=12.0)
+                m.fn("TestChain", 0, (model.CHAINS[state + 1, kind] - 0x222C) // 4, model.HANGING, bits(100.0))
+                self.assertEqual((len(m.draw()), m.fn("TestCasts")), (1, 1))  # Latched, it's on a wall.
+
+    def test_a_latched_grapple_has_a_fuse_only_while_it_hangs(self):
+        m, most = self.m, self.m.info(MAX_VERTICES)
+        frames, windows = model.MOVES[model.HANG]
+        self.assertEqual((frames, windows, model.unit(frames)), (180, [], 0.4 / 3))
+        for (state, kind), chain in model.CHAINS.items():
+            word = (chain - 0x222C) // 4
+            m.fighter(kind=kind, state=state, frame=24.0)  # The animation stops long before the hang does.
+            for left in range(180, -1, -1):  # 180 on its first frame, then 0 on its last.
+                m.fn("TestChain", 0, word, model.HANGING, bits(float(left)))
+                m.timers(ledge=max(left - 170, 0))
+                batches = m.draw()
+                shown = min(180 - left, 179)
+                self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, shown), most)
+                self.assertEqual(len(batches), 2 if left > 170 else 1)
+                if left > 170:  # At the hang's size, so its end is still over the frame they can be hit on.
+                    self.assertBatch(batches[1], expected_invincibility(*AT, left - 170, 30, shown, frames, 0.4 / 3), most)
+            for chain_state, left in ((model.SWINGING, 0.0), (model.PULLING, 0.0), (model.PULLING, 90.0)):
+                m.fn("TestChain", 0, word, chain_state, bits(left))
+                self.assertEqual(m.draw(), [])
+            m.fn("TestChain", 0, 7 - word, model.HANGING, bits(90.0))
+            self.assertEqual(m.draw(), [])  # No chain where this one keeps it.
+
     def test_yoshis_double_jump_is_only_his_and_shows_over_the_stage(self):
         m, jump = self.m, model.MOVES["MOVE_YOSHI_DOUBLE_JUMP"]
         self.assertEqual(jump, (70, [(0, 70, model.INVULNERABLE)]))
@@ -279,7 +316,8 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 37)  # Ness's 4, Kirby's 2, Luigi's 4, Jigglypuff's 13, Pikachu's 4, Pichu's 4, Yoshi's 6.
+        # Ness's 4, Kirby's 2, Luigi's 4, Jigglypuff's 13, Pikachu's 4, Pichu's 4, Yoshi's 6, the grapples' 3.
+        self.assertEqual(seen, 40)
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -302,7 +340,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
             for frame in range(frames):
                 batches = m.drawn("TestMove", frames, frame, *packed, 7)
                 self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
-                self.assertBatch(batches[1], expected_invincibility(*AT, 7, 30, frame, frames), most)
+                self.assertBatch(batches[1], expected_invincibility(*AT, 7, 30, frame, frames, model.unit(frames)), most)
                 for invulnerable in (0, 1):
                     self.assertEqual(m.fn("TestMoveTint", frames, frame, *packed, invulnerable),
                                      model.tint(windows, frame, invulnerable))
@@ -545,6 +583,18 @@ class TableTest(unittest.TestCase):
                 edges = [0] + [edge for start, end, _ in windows for edge in (start, end)] + [frames]
                 self.assertEqual(edges, sorted(edges))
                 self.assertTrue(all(start < end for start, end, _ in windows))
+
+    @unittest.skipUnless((ROOT / "melee.iso").is_file(), "melee.iso is not at the repo root")
+    def test_the_grapples_hang_is_the_discs(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import recovery_windows as disc
+        with open(ROOT / "melee.iso", "rb") as iso:
+            word = disc.read_dol(iso)
+            for (state, kind), chain in model.CHAINS.items():
+                fighter = disc.Fighter(iso, word, kind)
+                self.assertEqual(fighter.attribute(0xB8 if chain == 0x2238 else 0xD0), model.MOVES[model.HANG][0])
+                self.assertEqual([fighter.actions[fighter.states[s]][0] for s in (state - 1, state)],
+                                 ["AirCatch", "AirCatchHit"])
 
     @unittest.skipUnless((ROOT / "melee.iso").is_file(), "melee.iso is not at the repo root")
     def test_every_move_is_the_discs(self):

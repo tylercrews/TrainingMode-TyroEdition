@@ -73,6 +73,7 @@ enum {
     MOVE_AIR_DODGE, MOVE_AIR_DODGE_49, MOVE_AIR_DODGE_SHORT, MOVE_AIR_DODGE_BOWSER, MOVE_AIR_DODGE_MEWTWO,
     MOVE_YOSHI_DOUBLE_JUMP,
     MOVE_MARIO_TORNADO, MOVE_DRMARIO_TORNADO, MOVE_LUIGI_CYCLONE, MOVE_FALCON_KICK, MOVE_FALCON_KICK_LANDING,
+    MOVE_LINKS_GRAPPLE, MOVE_SAMUS_GRAPPLE, MOVE_GRAPPLE_LATCHED, MOVE_GRAPPLE_HANG,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -188,7 +189,7 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_YOSHI_EGG_ROLL] = {0, {{0, 1, RECOVERY_HIT}}},
     [MOVE_YOSHI_EGG_ROLL_END] = {40, {{0}}},
     /* Everyone's air dodge, up to falling helpless. Only with no floor under
-     * them: see AirDodge_OverFloor. */
+     * them: see Recovery_OverFloor. */
     [MOVE_AIR_DODGE] = {50, {{4, 30, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_49] = {49, {{4, 30, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_SHORT] = {50, {{4, 20, RECOVERY_INVULNERABLE}}},
@@ -208,6 +209,14 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_LUIGI_CYCLONE] = {80, {{6, 30, RECOVERY_HIT}, {43, 44, RECOVERY_HIT}}},
     [MOVE_FALCON_KICK] = {59, {{15, 30, RECOVERY_HIT}}},
     [MOVE_FALCON_KICK_LANDING] = {45, {{1, 3, RECOVERY_HIT}}},
+    /* Samus's and the Links' grapples: firing one, which ends helpless on a
+     * miss, then latched onto a wall. Latched, they can be hit the whole time.
+     * They swing out until the chain is taut, hang, and get pulled in when A is
+     * pressed. Only the hang has a set end, and so a fuse: Grapple_HangLeft. */
+    [MOVE_LINKS_GRAPPLE] = {60, {{10, 18, RECOVERY_HIT}}},
+    [MOVE_SAMUS_GRAPPLE] = {60, {{9, 28, RECOVERY_HIT}}},
+    [MOVE_GRAPPLE_LATCHED] = {0, {{0}}},
+    [MOVE_GRAPPLE_HANG] = {180, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -484,6 +493,14 @@ static const RecoveryState recovery_states[] = {
     {359, FTKIND_GANONDORF, MOVE_FALCON_KICK, 0},
     {361, FTKIND_GANONDORF, MOVE_FALCON_KICK, 30},
     {360, FTKIND_GANONDORF, MOVE_FALCON_KICK_LANDING, 0},
+    /* AirCatch and AirCatchHit. No state shows the hang by itself: Recovery_Now
+     * goes from latched to it. */
+    {360, FTKIND_LINK, MOVE_LINKS_GRAPPLE, 0},
+    {361, FTKIND_LINK, MOVE_GRAPPLE_LATCHED, 0},
+    {360, FTKIND_YOUNGLINK, MOVE_LINKS_GRAPPLE, 0},
+    {361, FTKIND_YOUNGLINK, MOVE_GRAPPLE_LATCHED, 0},
+    {357, FTKIND_SAMUS, MOVE_SAMUS_GRAPPLE, 0},
+    {358, FTKIND_SAMUS, MOVE_GRAPPLE_LATCHED, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
@@ -492,6 +509,10 @@ static const RecoveryState recovery_states[] = {
  * without their colors. A dark backing shows the whole move, burnt part
  * included, and the spark is where it's burning now. */
 #define FUSE_UNIT 0.4f
+/* A move over FUSE_LONG frames, the grapples' 3-second hang, gets a third of
+ * that a frame: 24 across instead of 72, burning slower. */
+#define FUSE_LONG 120
+#define FUSE_LONG_UNIT (FUSE_UNIT / 3)
 #define FUSE_LIFT 18.f
 #define FUSE_SAFE_HALF 0.5f
 #define FUSE_FIRE_HALF 1.f
@@ -535,15 +556,32 @@ static const GXColor fuse_invulnerable_color = {0, 230, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
 static const GXColor fuse_spark = {255, 250, 200, 255};
 
-/* Every wavedash and waveland is an air dodge, so one only counts as a recovery
- * with no floor under the character: the game's own line check (mpCheckMultiple)
- * straight down from the bottom of its ECB, which is what lands. Its feet can
- * already be under the floor just before that. Platforms and Randall count. */
+/* Every wavedash and waveland is an air dodge, and over the stage a grapple is
+ * an ordinary attack, so those only count as a recovery with no floor under the
+ * character: the game's own line check (mpCheckMultiple) straight down from the
+ * bottom of its ECB, which is what lands. Its feet can already be under the
+ * floor just before that. Platforms and Randall count. */
 #define AIR_DODGE_STATE 236
-#define AIR_DODGE_DROP 500.f
-static inline int AirDodge_OverFloor(FighterData *ft) {
+#define RECOVERY_DROP 500.f
+static inline int Recovery_OverFloor(FighterData *ft) {
     float x = ft->phys.pos.X, y = ft->phys.pos.Y + ft->coll_data.ecbCurr_bot.Y + 1;
-    return GrColl_RaycastMultiple(x, y, x, y - AIR_DODGE_DROP, 0, 0, 0, 0, LINECHECK_FLOOR, -1, -1);
+    return GrColl_RaycastMultiple(x, y, x, y - RECOVERY_DROP, 0, 0, 0, 0, LINECHECK_FLOOR, -1, -1);
+}
+
+/* The frames a latched grapple has left to hang, or -1 while it isn't hanging.
+ * The chain is an item (Samus's at 0x223C, the Links' at 0x2238) that moves the
+ * fighter: state 6 is swinging out, 8 is hanging and 7 is being pulled in.
+ *
+ * Starting to hang puts 180 in the float at 0x2344 (802A7A04 and 802BABB8, from
+ * the Links' attribute 0xB8 and Samus's 0xD0). It loses 1 a frame, and the frame
+ * after it's 0 the chain lets go and they tumble (DamageFall). Samus's extended
+ * grapple, the one from the button code, adds the 1 back while L is held. */
+#define GRAPPLE_HANGING 8
+static inline int Grapple_HangLeft(FighterData *ft) {
+    const GOBJ *chain = (const GOBJ *)(ft->kind == FTKIND_SAMUS ? ft->fighter_var.ft_var5 : ft->fighter_var.ft_var4);
+    if (!chain || !chain->userdata || ((ItemData *)chain->userdata)->state != GRAPPLE_HANGING) return -1;
+    float left = *(float *)&ft->state_var.state_var2;
+    return left > 0 ? (int)left : 0;
 }
 
 /* The recovery a fighter is in and the move's frame, or no move. A dead,
@@ -568,7 +606,15 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
 #else
         if (ft->flags.invisible) return none;
 #endif
-        if (row->state == AIR_DODGE_STATE && AirDodge_OverFloor(ft)) return none;
+        int grapple = row->move == MOVE_LINKS_GRAPPLE || row->move == MOVE_SAMUS_GRAPPLE;
+        if ((row->state == AIR_DODGE_STATE || grapple) && Recovery_OverFloor(ft)) return none;
+        if (row->move == MOVE_GRAPPLE_LATCHED) {
+            int left = Grapple_HangLeft(ft);
+            if (left >= 0) {
+                move = &recovery_moves[MOVE_GRAPPLE_HANG];
+                frame = left < move->frames ? move->frames - left : 0;
+            }
+        }
         if (!move->frames) return (RecoveryNow){move, !ft->hitbox[0].active};
         frame += row->start;
         return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};
@@ -644,9 +690,13 @@ static int RecoveryFuse_Segments(const RecoveryMove *move, RecoveryWindow *out) 
     if (at < move->frames) out[count++] = (RecoveryWindow){at, move->frames, RECOVERY_SAFE};
     return count;
 }
+static float RecoveryFuse_Unit(RecoveryNow now) {
+    return now.move->frames > FUSE_LONG ? FUSE_LONG_UNIT : FUSE_UNIT;
+}
 /* Where the fuse is burning: its left end, then a frame at a time. */
 static float RecoveryFuse_SparkX(FighterData *ft, RecoveryNow now) {
-    return ft->phys.pos.X - now.move->frames * FUSE_UNIT / 2 + now.frame * FUSE_UNIT;
+    float unit = RecoveryFuse_Unit(now);
+    return ft->phys.pos.X - now.move->frames * unit / 2 + now.frame * unit;
 }
 
 /* The backing for the whole move, the unburnt part of each segment in its
@@ -655,21 +705,21 @@ static void RecoveryFuse_Draw(FighterData *ft, RecoveryNow now) {
     if (!now.move->frames) return;
     RecoveryWindow segments[FUSE_MAX_SEGMENTS];
     int count = RecoveryFuse_Segments(now.move, segments), lit = 0;
-    float left = ft->phys.pos.X - now.move->frames * FUSE_UNIT / 2;
+    float unit = RecoveryFuse_Unit(now), left = ft->phys.pos.X - now.move->frames * unit / 2;
     float y = ft->phys.pos.Y + FUSE_LIFT, z = ft->phys.pos.Z;
     for (int i = 0; i < count; ++i) lit += now.frame < segments[i].end;
     FUSE_BEGIN((count + lit + 1) * 4);
     for (int i = 0; i < count; ++i) {
         float half = (segments[i].what == RECOVERY_HIT ? FUSE_FIRE_HALF : FUSE_SAFE_HALF) + FUSE_PAD;
-        float x0 = left + segments[i].start * FUSE_UNIT - (i == 0 ? FUSE_PAD : 0);
-        float x1 = left + segments[i].end * FUSE_UNIT + (i == count - 1 ? FUSE_PAD : 0);
+        float x0 = left + segments[i].start * unit - (i == 0 ? FUSE_PAD : 0);
+        float x1 = left + segments[i].end * unit + (i == count - 1 ? FUSE_PAD : 0);
         Fuse_Quad(x0, y - half, x1, y + half, z, fuse_backing);
     }
     for (int i = 0; i < count; ++i) {
         if (now.frame >= segments[i].end) continue;
         int from = now.frame > segments[i].start ? now.frame : segments[i].start;
         float half = segments[i].what == RECOVERY_HIT ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
-        Fuse_Quad(left + from * FUSE_UNIT, y - half, left + segments[i].end * FUSE_UNIT, y + half, z,
+        Fuse_Quad(left + from * unit, y - half, left + segments[i].end * unit, y + half, z,
                   segments[i].what == RECOVERY_HIT ? fuse_fire_color :
                   segments[i].what == RECOVERY_INVULNERABLE ? fuse_invulnerable_color : fuse_safe_color);
     }
@@ -691,12 +741,13 @@ static void InvFuse_Draw(FighterData *ft, InvFuse inv, RecoveryNow now) {
     int more = inv.left > INV_FRAMES;
     int pass = (inv.left - 1) % INV_FRAMES + 1; /* What's left of this pass. */
     float x = ft->phys.pos.X, y = ft->phys.pos.Y + INV_LIFT, z = ft->phys.pos.Z;
-    float start = x - inv.width * FUSE_UNIT / 2, end = x + inv.width * FUSE_UNIT / 2;
+    float unit = FUSE_UNIT, start = x - inv.width * unit / 2, end = x + inv.width * unit / 2;
     if (now.move && now.move->frames) {
+        unit = RecoveryFuse_Unit(now);
         start = RecoveryFuse_SparkX(ft, now);
-        end = start + (more ? INV_FRAMES : pass) * FUSE_UNIT;
+        end = start + (more ? INV_FRAMES : pass) * unit;
     }
-    float spark = end - pass * FUSE_UNIT;
+    float spark = end - pass * unit;
     FUSE_BEGIN(INV_MAX_VERTICES);
     Fuse_Quad(start - FUSE_PAD, y - FUSE_SAFE_HALF - FUSE_PAD, end + FUSE_PAD, y + FUSE_SAFE_HALF + FUSE_PAD, z,
               fuse_backing);

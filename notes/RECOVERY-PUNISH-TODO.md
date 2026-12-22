@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] Grapples off the stage (Samus, Link, Young Link): magenta while the chain is going out (9-27, the Links' 10-17), and nothing over the stage. Latched on: green, with a fuse from when the chain goes taut that runs out right as they drop. A ends the fuse. Is its slower burn clear, or would 60 frames burned three times be better?
 - [ ] The down-Bs in the air: Mario magenta until 28 and again at 38, Dr. Mario blinking green between swings, Luigi magenta 6-29 with one more flash at 43, and Falcon's and Ganondorf's landing getting a new fuse with 2 magenta frames. Is Dr. Mario's blinking readable?
 - [ ] Yoshi's double jump: cyan with a fuse for the whole jump, gone as soon as he attacks out of it. Is it too much over the stage?
 - [ ] Air dodges: cyan then green off the stage, and nothing for a wavedash or waveland, on platforms and at the edge too. Does it look bad that the fuse goes away when an air dodge from off the stage gets over it?
@@ -147,7 +148,10 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - [x] **Down-Bs that recover**, only in the air (the user asked for them):
     - Mario (state 350, 80 frames): hits 8-28 with 2-frame gaps, then 38-39. Dr. Mario (350, 80): 8, 14, 21, 28-29 and 38-39. Luigi (358, 80): 6-29 and 43.
     - Falcon and Ganondorf: 359 (30 frames, hits 15-29), then 361 if they're still in the air (29 more, nothing). 360 is the landing, from either (45 frames, hits 1-2). Its rate is attribute 0x80: 1 for Falcon, 0.8 for Ganondorf.
-- [ ] **Grapples**: Samus, Link and Young Link in the air.
+- [x] **Grapples**: Samus, Link and Young Link in the air (the user asked for them, with how long they can hang).
+    - AirCatch is 357 for Samus and 360 for the Links, 60 frames, hitting 9-27 and 10-17. A miss ends helpless. AirCatchHit (358 and 361) is latched on, and its animation doesn't end it: the chain does, an item with a state of its own **(code)**.
+    - The chain swings them out (item state 6), hangs them (8) or pulls them in once A is pressed (7), which ends in a ledge grab or a hop up. Hitting the stage while swinging drops them too.
+    - The hang counts down from 180 (attribute `0xB8` for the Links, `0xD0` for Samus) in the float at `0x2344`, then `ftCo_80090780` puts them in a tumble. It isn't infinite, except for Samus's extended grapple with L held, which adds the frame back.
 - Left out: Yoshi's and Jigglypuff's up-Bs, which don't recover, and Zelda's, Sheik's, Ness's, Samus's, the Links', Bowser's, Mewtwo's and Mr. Game & Watch's side-Bs.
 
 ## To decide
@@ -164,5 +168,6 @@ Each has the choice I'd start with, so none of them hold up the work.
 - **Yoshi's double jump over the stage**: it shows there too, since he has the armor either way. If it's too much in neutral, it can go by the same rule as air dodges.
 - **Some hurtboxes intangible** (Donkey Kong's arms): still green, since he can be hit.
 - **The invincibility fuse without a move** has no tint of its own, only the fuse. It could tint cyan too, but that would cover the Stoplight's red and yellow.
+- **Grapples over the stage**: only shown with no floor under them, like air dodges, since there they're ordinary attacks.
 - **After the move**, while falling helpless: nothing is drawn, as with Fox now.
 - **The Fox Up-B Fuse code**: keep it beside the new one, or retire it once the new one covers him. Both hook the same instruction, so only one can be on.

@@ -78,6 +78,10 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Luigi's down-B in the air | 6-29, 43 | | 80 |
 | Falcon's and Ganondorf's down-B in the air | 15-29 | | 59 |
 | Falcon's and Ganondorf's down-B, landing | 1-2 | | 45 (56 for Ganondorf) |
+| Samus's grapple, off the stage | 9-27 | | 60 |
+| Link's and Young Link's grapple, off the stage | 10-17 | | 60 |
+| Latched on, swinging out or being pulled in | | | no set end, so no fuse |
+| Latched on, hanging | | | 180 |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
 - **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
@@ -101,6 +105,10 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Yoshi's double jump** is armor, not invincibility: he still takes damage, and a strong enough hit goes through. It's cyan anyway, since most hits won't stop him. He has it for as long as he's in the jump, so attacking, air dodging or landing ends it and the fuse. It shows over the stage as well as off it, since the armor is there either way.
 - **The down-Bs** only show in the air too, for the same reason as those side-Bs. Mario's swings are 2 frames apart, too short to use, so they're one magenta window until the gap before the last hit. Dr. Mario's are 5 to 8 frames apart, so you'll see green between them. Landing in the middle of a tornado ends the fuse.
 - **Falcon's and Ganondorf's down-B** hits again as they land, so the landing has its own fuse, whether they land during the kick or after it. Ganondorf's landing plays at 0.8 speed, so his fuse burns slower: its 45 frames take 56.
+- **Grapples** only show while there's no floor under the character, like air dodges, since over the stage they're ordinary attacks. A miss ends helpless.
+- **Hanging from a grapple** has a time limit: 180 frames (3 seconds), the same for Samus, Link and Young Link. Then the chain lets go and they drop into a tumble. After latching on they swing out until the chain is taut, and the 180 frames start there, so that's when the fuse appears. They're green the whole time, since nothing they have out hits you. Pressing A pulls them in at any point, which ends the fuse: they grab the ledge if it's in reach and free, or hop up if not.
+- **The hang's fuse burns at a third of the usual speed**, so its 3 seconds are 24 units wide instead of 72. An invincibility fuse over it shrinks to match, so it still ends over the right point.
+- **Samus's extended grapple**, the one from the secret button code, can hang forever: holding L stops its timer, and the fuse with it.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
@@ -139,8 +147,8 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges, Yoshi's double jump and the down-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges, Yoshi's double jump, the down-Bs and the grapples (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
-- **Only these moves.** Samus's and the Links' grapples aren't in it yet. They're in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
+- **Only these moves.** What was left out, and why, is in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).

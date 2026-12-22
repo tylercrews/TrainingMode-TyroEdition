@@ -142,6 +142,29 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
         m.draw()
         self.assertEqual(m.named("mpCheckMultiple"), [])  # Only the air dodge looks.
 
+    def test_the_grapples_hang(self):
+        m, (chain, item) = Machine(), (0x80D80000, 0x80D90000)
+        frames, windows = model.MOVES[model.HANG]
+        m.w(chain + 0x2C, item)
+        for (state, kind), at in model.CHAINS.items():
+            m.fox(state=state, kind=kind, frame=24)
+            m.w(FT + 0x2238, 0), m.w(FT + 0x223C, 0)
+            m.w(FT + at, chain)
+            for what, left in [(model.HANGING, left) for left in range(180, -1, -1)] + [(model.SWINGING, 0), (model.PULLING, 90)]:
+                m.w(item + 0x24, what)
+                m.w(FT + 0x2344, left, "f")
+                self.assertEqual(m.draw(), model.GREEN)
+                if what == model.HANGING:
+                    self.assertBatch(m.batches()[0], model.expected_move(*AT, frames, windows, min(180 - left, 179)))
+                else:
+                    self.assertEqual(m.fifo, [])
+        # Over the stage, only firing it looks for a floor.
+        m.floor = (-85, 85, 0)
+        for state, kind in model.CHAINS:
+            for at, tint, looks in ((state - 1, 0, 1), (state, model.GREEN, 0)):
+                m.fox(state=at, kind=kind, frame=12)
+                self.assertEqual((m.draw(), len(m.named("mpCheckMultiple"))), (tint, looks))
+
     def test_a_vanished_character_shows_nothing(self):
         """Online, a fuse on a vanished Sheik would show where she's going."""
         m = Machine()

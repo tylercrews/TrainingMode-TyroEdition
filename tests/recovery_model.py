@@ -49,7 +49,19 @@ AIR_DODGE = int(re.search(r"#define AIR_DODGE_STATE (\d+)", HEADER)[1])
 # {(state, fighter kind): (what its code counts down from, which of the move's variables)}
 TIMERS = {(int(state), KINDS[kind]): (int(timer), int(var)) for state, kind, _, _, timer, var in ROWS if timer}
 assert between("recovery_states[] = {", "\n};").count("MOVE_") == len(ROWS)
-assert MOVES and STATES and {row[2] for row in STATES} == set(MOVES)
+# The grapples' hang, which no state has a row for: Recovery_Now goes to it from latched.
+HANG = "MOVE_GRAPPLE_HANG"
+assert MOVES and STATES and {row[2] for row in STATES} | {HANG} == set(MOVES)
+# {(the latched state, fighter kind): where its chain item is in the fighter}
+CHAINS = {(361, KINDS["FTKIND_LINK"]): 0x2238, (361, KINDS["FTKIND_YOUNGLINK"]): 0x2238,
+          (358, KINDS["FTKIND_SAMUS"]): 0x223C}
+SWINGING, PULLING, HANGING = 6, 7, 8  # The chain's states.
+LONG = int(re.search(r"#define FUSE_LONG (\d+)", HEADER)[1])
+
+
+def unit(frames):
+    """How wide a frame is: a long move's fuse is a third of the size."""
+    return UNIT / 3 if frames > LONG else UNIT
 
 
 def state_frames(state, kind, name, start):
@@ -85,15 +97,16 @@ def tint(windows, frame, invulnerable=False):
 
 def expected_move(x, y, z, frames, windows, frame):
     """A move's fuse as quads: the backing, what's left of each segment, the spark."""
-    left, cy, parts = x - frames * UNIT / 2, y + LIFT, segments(frames, windows)
+    size = unit(frames)
+    left, cy, parts = x - frames * size / 2, y + LIFT, segments(frames, windows)
     half = {SAFE: SAFE_HALF, HIT: FIRE_HALF, INVULNERABLE: SAFE_HALF}
     color = {SAFE: SAFE_COLOR, HIT: FIRE_COLOR, INVULNERABLE: INV_COLOR}
-    quads = [(left + a * UNIT - (PAD if i == 0 else 0), cy - half[what] - PAD,
-              left + b * UNIT + (PAD if i == len(parts) - 1 else 0), cy + half[what] + PAD, BACKING)
+    quads = [(left + a * size - (PAD if i == 0 else 0), cy - half[what] - PAD,
+              left + b * size + (PAD if i == len(parts) - 1 else 0), cy + half[what] + PAD, BACKING)
              for i, (a, b, what) in enumerate(parts)]
-    quads += [(left + max(a, frame) * UNIT, cy - half[what], left + b * UNIT, cy + half[what], color[what])
+    quads += [(left + max(a, frame) * size, cy - half[what], left + b * size, cy + half[what], color[what])
               for a, b, what in parts if frame < b]
-    spark = left + frame * UNIT
+    spark = left + frame * size
     quads.append((spark - SPARK_W, cy - SPARK_H, spark + SPARK_W, cy + SPARK_H, SPARK))
     return [[(x0, y0, z, c), (x1, y0, z, c), (x1, y1, z, c), (x0, y1, z, c)] for x0, y0, x1, y1, c in quads]
 

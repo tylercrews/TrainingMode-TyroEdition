@@ -102,6 +102,17 @@ void TestFighter(int slot, int kind, int state, int how, uint32_t frame, uint32_
 void TestVar(int slot, int index, int value) {
     (&test_data[slot / 2][slot % 2].state_var.state_var1)[index] = value;
 }
+/* A grapple's chain in its item state, at the word-th fighter variable, and what's left of the hang. */
+void TestChain(int slot, int word, int state, uint32_t left) {
+    static GOBJ chain;
+    static ItemData item;
+    FighterData *ft = &test_data[slot / 2][slot % 2];
+    chain.userdata = &item;
+    item.state = state;
+    ft->fighter_var.ft_var4 = ft->fighter_var.ft_var5 = 0;
+    (&ft->fighter_var.ft_var1)[word] = (int)&chain;
+    ft->state_var.state_var2 = left;
+}
 /* The ledge's and the respawn's timers, and the animation's rate. */
 void TestTimers(int slot, int ledge, int respawn, uint32_t rate) {
     FighterData *ft = &test_data[slot / 2][slot % 2];
