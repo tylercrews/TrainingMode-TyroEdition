@@ -56,6 +56,7 @@ enum {
     MOVE_PEACH_PARASOL,
     MOVE_NESS_THUNDER, MOVE_NESS_THUNDER_END, MOVE_NESS_THUNDER_2, MOVE_NESS_THUNDER_2_BOUNCE,
     MOVE_PIKACHU_QUICK_ATTACK, MOVE_PICHU_AGILITY,
+    MOVE_KIRBY_FINAL_CUTTER, MOVE_KIRBY_FINAL_CUTTER_DROP, MOVE_KIRBY_FINAL_CUTTER_LANDING,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -114,6 +115,11 @@ static const RecoveryMove recovery_moves[] = {
      * Pichu's never hits. */
     [MOVE_PIKACHU_QUICK_ATTACK] = {69, {{13, 19, RECOVERY_HIT}}},
     [MOVE_PICHU_AGILITY] = {72, {{0}}},
+    /* Startup and the rise, then he drops until he lands. The wave he lands
+     * with is a projectile that leaves him, so it doesn't count. */
+    [MOVE_KIRBY_FINAL_CUTTER] = {58, {{23, 25, RECOVERY_HIT}, {47, 57, RECOVERY_HIT}}},
+    [MOVE_KIRBY_FINAL_CUTTER_DROP] = {0, {{0}}},
+    [MOVE_KIRBY_FINAL_CUTTER_LANDING] = {34, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -238,6 +244,15 @@ static const RecoveryState recovery_states[] = {
     {356, FTKIND_PICHU, MOVE_PICHU_AGILITY, 0},
     {357, FTKIND_PICHU, MOVE_PICHU_AGILITY, 14, 8, 1},
     {358, FTKIND_PICHU, MOVE_PICHU_AGILITY, 22},
+    /* SpecialHi1 to 4, then in the air. */
+    {385, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER, 0},
+    {386, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER, 23},
+    {387, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_DROP, 0},
+    {388, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_LANDING, 0},
+    {389, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER, 0},
+    {390, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER, 23},
+    {391, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_DROP, 0},
+    {392, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_LANDING, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

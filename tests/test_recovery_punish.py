@@ -219,7 +219,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 4)  # Ness's.
+        self.assertEqual(seen, 6)  # Ness's 4 and Kirby's 2.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m

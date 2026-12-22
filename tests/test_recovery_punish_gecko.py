@@ -75,9 +75,9 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
         self.assertRegex(TEXT.read_text().splitlines()[0],
                          r"^\$Recovery Punish Timing v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$")
 
-    def test_every_state_in_the_table(self):
+    def every_frame_of(self, states):
         m = Machine()
-        for state, kind, name, start in model.STATES:
+        for state, kind, name, start in states:
             frames, windows = model.MOVES[name]
             timer, var = model.TIMERS.get((state, kind), (0, 0))
             for frame in model.state_frames(state, kind, name, start):
@@ -89,6 +89,14 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
                     self.assertEqual(m.fifo, [])
                     continue
                 self.assertBatch(m.batches()[0], model.expected_move(*AT, frames, windows, frame))
+
+    # The whole table, in six parts so they can run side by side.
+    def test_every_state_in_the_table_1(self): self.every_frame_of(model.STATES[0::6])
+    def test_every_state_in_the_table_2(self): self.every_frame_of(model.STATES[1::6])
+    def test_every_state_in_the_table_3(self): self.every_frame_of(model.STATES[2::6])
+    def test_every_state_in_the_table_4(self): self.every_frame_of(model.STATES[3::6])
+    def test_every_state_in_the_table_5(self): self.every_frame_of(model.STATES[4::6])
+    def test_every_state_in_the_table_6(self): self.every_frame_of(model.STATES[5::6])
 
     def test_a_vanished_character_shows_nothing(self):
         """Online, a fuse on a vanished Sheik would show where she's going."""
