@@ -73,6 +73,11 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Bowser's air dodge | | 3-29 | 50 |
 | Mewtwo's air dodge | | 4-29 | 40 |
 | Yoshi's double jump | | the whole jump | 70 |
+| Mario's down-B in the air | 8-28, 38-39 | | 80 |
+| Dr. Mario's down-B in the air | 8, 14, 21, 28-29, 38-39 | | 80 |
+| Luigi's down-B in the air | 6-29, 43 | | 80 |
+| Falcon's and Ganondorf's down-B in the air | 15-29 | | 59 |
+| Falcon's and Ganondorf's down-B, landing | 1-2 | | 45 (56 for Ganondorf) |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
 - **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
@@ -94,6 +99,8 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Peach's up-B fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
 - **Air dodges** only show while there's no floor under the character, at any distance, since every wavedash and waveland is an air dodge and would flash. Platforms and Randall count as floor. An air dodge from off the stage loses its fuse once it's over the stage, and the fuse ends when they fall helpless.
 - **Yoshi's double jump** is armor, not invincibility: he still takes damage, and a strong enough hit goes through. It's cyan anyway, since most hits won't stop him. He has it for as long as he's in the jump, so attacking, air dodging or landing ends it and the fuse. It shows over the stage as well as off it, since the armor is there either way.
+- **The down-Bs** only show in the air too, for the same reason as those side-Bs. Mario's swings are 2 frames apart, too short to use, so they're one magenta window until the gap before the last hit. Dr. Mario's are 5 to 8 frames apart, so you'll see green between them. Landing in the middle of a tornado ends the fuse.
+- **Falcon's and Ganondorf's down-B** hits again as they land, so the landing has its own fuse, whether they land during the kick or after it. Ganondorf's landing plays at 0.8 speed, so his fuse burns slower: its 45 frames take 56.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
@@ -132,8 +139,8 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges and Yoshi's double jump (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges, Yoshi's double jump and the down-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
-- **Only these moves.** The down-Bs that recover (the Marios', Luigi's, Falcon's and Ganondorf's) and the grapples might be added. They're in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
+- **Only these moves.** Samus's and the Links' grapples aren't in it yet. They're in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).

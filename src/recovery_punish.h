@@ -72,6 +72,7 @@ enum {
     MOVE_YOSHI_EGG_ROLL, MOVE_YOSHI_EGG_ROLL_END,
     MOVE_AIR_DODGE, MOVE_AIR_DODGE_49, MOVE_AIR_DODGE_SHORT, MOVE_AIR_DODGE_BOWSER, MOVE_AIR_DODGE_MEWTWO,
     MOVE_YOSHI_DOUBLE_JUMP,
+    MOVE_MARIO_TORNADO, MOVE_DRMARIO_TORNADO, MOVE_LUIGI_CYCLONE, MOVE_FALCON_KICK, MOVE_FALCON_KICK_LANDING,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -197,6 +198,16 @@ static const RecoveryMove recovery_moves[] = {
      * the same. The jump's code sets it, and any change of state clears it, so
      * an attack out of the jump ends both. Over the stage too. */
     [MOVE_YOSHI_DOUBLE_JUMP] = {70, {{0, 70, RECOVERY_INVULNERABLE}}},
+    /* Down-Bs that recover, in the air like the side-Bs above. Dr. Mario's
+     * swings are far enough apart to hit him between, Mario's aren't until the
+     * last. Falcon's and Ganondorf's landing hits too, whenever it comes, so
+     * it has a fuse of its own. */
+    [MOVE_MARIO_TORNADO] = {80, {{8, 29, RECOVERY_HIT}, {38, 40, RECOVERY_HIT}}},
+    [MOVE_DRMARIO_TORNADO] = {80, {{8, 9, RECOVERY_HIT}, {14, 15, RECOVERY_HIT}, {21, 22, RECOVERY_HIT},
+                                   {28, 30, RECOVERY_HIT}, {38, 40, RECOVERY_HIT}}},
+    [MOVE_LUIGI_CYCLONE] = {80, {{6, 30, RECOVERY_HIT}, {43, 44, RECOVERY_HIT}}},
+    [MOVE_FALCON_KICK] = {59, {{15, 30, RECOVERY_HIT}}},
+    [MOVE_FALCON_KICK_LANDING] = {45, {{1, 3, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -461,6 +472,18 @@ static const RecoveryState recovery_states[] = {
     {236, FTKIND_ANY, MOVE_AIR_DODGE, 0},
     /* JumpAerialF. He never uses JumpAerialB. */
     {27, FTKIND_YOSHI, MOVE_YOSHI_DOUBLE_JUMP, 0},
+    /* SpecialAirLw. Falcon's and Ganondorf's goes to EndAir if they don't land,
+     * and to End, the landing, whenever they do. Ganondorf's landing plays at
+     * 0.8 speed (his attribute 0x80), so his fuse burns that much slower. */
+    {350, FTKIND_MARIO, MOVE_MARIO_TORNADO, 0},
+    {350, FTKIND_DRMARIO, MOVE_DRMARIO_TORNADO, 0},
+    {358, FTKIND_LUIGI, MOVE_LUIGI_CYCLONE, 0},
+    {359, FTKIND_FALCON, MOVE_FALCON_KICK, 0},
+    {361, FTKIND_FALCON, MOVE_FALCON_KICK, 30},
+    {360, FTKIND_FALCON, MOVE_FALCON_KICK_LANDING, 0},
+    {359, FTKIND_GANONDORF, MOVE_FALCON_KICK, 0},
+    {361, FTKIND_GANONDORF, MOVE_FALCON_KICK, 30},
+    {360, FTKIND_GANONDORF, MOVE_FALCON_KICK_LANDING, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

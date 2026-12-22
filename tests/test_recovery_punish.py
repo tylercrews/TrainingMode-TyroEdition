@@ -255,6 +255,15 @@ class RecoveryPunishTimingTest(unittest.TestCase):
             m.fighter(kind=luigi, state=state, frame=float(frame))
             self.assertBatch(m.draw()[0], model.expected_move(*AT, frames, windows, shown), m.info(MAX_VERTICES))
 
+    def test_landing_a_falcon_kick_starts_its_own_fuse_at_any_point(self):
+        m = self.m
+        kick, landing = (model.MOVES["MOVE_FALCON_KICK" + end] for end in ("", "_LANDING"))
+        for kind in (model.KINDS["FTKIND_FALCON"], model.KINDS["FTKIND_GANONDORF"]):
+            for state, frame, move, shown in ((359, 20, kick, 20), (360, 0, landing, 0), (361, 5, kick, 35),
+                                              (360, 1.6, landing, 1), (360, 44.8, landing, 44)):
+                m.fighter(kind=kind, state=state, frame=float(frame))
+                self.assertBatch(m.draw()[0], model.expected_move(*AT, *move, shown), m.info(MAX_VERTICES))
+
     def test_a_move_with_no_set_end_has_no_fuse_of_its_own(self):
         m, seen = self.m, 0
         for state, kind, name, _ in model.STATES:
@@ -321,11 +330,14 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 m.fighter(kind=kind, state=state, how=how, frame=25.0)
                 self.assertEqual(m.draw(), [])
 
-    def test_the_side_bs_that_are_attacks_on_the_ground_only_show_in_the_air(self):
+    def test_the_specials_that_are_attacks_on_the_ground_only_show_in_the_air(self):
         for name, ground, air in (("MARTH", 349, 358), ("ROY", 349, 358), ("JIGGLYPUFF", 363, 364), ("DK", 379, 380),
                                   ("MARIO", 345, 346), ("DRMARIO", 345, 346), ("KIRBY", 383, 384),
-                                  ("FALCON", 349, 351), ("GANONDORF", 349, 351)):
-            with self.subTest(name):
+                                  ("FALCON", 349, 351), ("GANONDORF", 349, 351),
+                                  # Down-Bs.
+                                  ("MARIO", 349, 350), ("DRMARIO", 349, 350), ("LUIGI", 357, 358),
+                                  ("FALCON", 357, 359), ("GANONDORF", 357, 359)):
+            with self.subTest(name=name, air=air):
                 for state, fuses in ((ground, 0), (air, 1)):
                     self.m.fighter(kind=model.KINDS["FTKIND_" + name], state=state, frame=8.0)
                     self.assertEqual(len(self.m.draw()), fuses)

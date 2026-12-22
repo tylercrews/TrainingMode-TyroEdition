@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] The down-Bs in the air: Mario magenta until 28 and again at 38, Dr. Mario blinking green between swings, Luigi magenta 6-29 with one more flash at 43, and Falcon's and Ganondorf's landing getting a new fuse with 2 magenta frames. Is Dr. Mario's blinking readable?
 - [ ] Yoshi's double jump: cyan with a fuse for the whole jump, gone as soon as he attacks out of it. Is it too much over the stage?
 - [ ] Air dodges: cyan then green off the stage, and nothing for a wavedash or waveland, on platforms and at the edge too. Does it look bad that the fuse goes away when an air dodge from off the stage gets over it?
 - [ ] Yoshi's side-B: green until the egg lands, magenta while it rolls and bounces, green as it turns around, then the ending's fuse.
@@ -143,7 +144,9 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 ## 6. Maybe
 
-- [ ] **Down-Bs that recover**: Mario's tornado (8-39 in bursts), Dr. Mario's, Luigi's (6-29 and 43), and Falcon's and Ganondorf's (15-29 in the air).
+- [x] **Down-Bs that recover**, only in the air (the user asked for them):
+    - Mario (state 350, 80 frames): hits 8-28 with 2-frame gaps, then 38-39. Dr. Mario (350, 80): 8, 14, 21, 28-29 and 38-39. Luigi (358, 80): 6-29 and 43.
+    - Falcon and Ganondorf: 359 (30 frames, hits 15-29), then 361 if they're still in the air (29 more, nothing). 360 is the landing, from either (45 frames, hits 1-2). Its rate is attribute 0x80: 1 for Falcon, 0.8 for Ganondorf.
 - [ ] **Grapples**: Samus, Link and Young Link in the air.
 - Left out: Yoshi's and Jigglypuff's up-Bs, which don't recover, and Zelda's, Sheik's, Ness's, Samus's, the Links', Bowser's, Mewtwo's and Mr. Game & Watch's side-Bs.
 

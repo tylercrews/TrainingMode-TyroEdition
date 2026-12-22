@@ -166,6 +166,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Yoshi's side-B: magenta while the egg rolls or bounces, then a fuse for the ending.
         - Everyone's air dodge: cyan while it can't be hit, then green. Only with no floor under them, since every wavedash is an air dodge and would flash.
         - Yoshi's double jump: cyan for as long as he's in it, since that's how long his armor lasts.
+        - The down-Bs that recover, in the air: Mario's, Dr. Mario's, Luigi's, Captain Falcon's and Ganondorf's. Falcon's and Ganondorf's landing gets a fuse of its own, since it hits too.
         - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.
