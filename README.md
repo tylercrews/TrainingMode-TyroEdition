@@ -78,12 +78,10 @@ My save file, with all of these settings, is in the repo root as `Tyro-Personal-
 So hopefully that gives you a better idea of how I practice! 
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
-## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
+## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
 - expand fox up-b armada shine timer into a timer that works for all recovery moves - ics side b was the one that inspired me, but I feel like a lot of recovery moves are like this. sheik up b, samus up b, peach up b, a lot of things could use timers for the recovery startup. 
-- try to fit black in as a color for the color selectors
 - slalom crouch on the target spot mode?
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
-- trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan

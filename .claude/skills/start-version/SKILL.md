@@ -1,13 +1,13 @@
 ---
 name: start-version
-description: Starts the next version after the last T-branch merged to main. It makes the new T-branch (like T14) from main, bumps TM_VERSION in version.h, adds the version's README changelog section with a line on the model and effort it's made with, moves the BUGS/FEATURES TO INVESTIGATE list to the new version, builds, commits and pushes. Use it whenever the user asks to start, begin, set up or bump to a new version or T-branch (like "start T14" or "set up the branch and version for T14"), or to increment the version.
+description: Starts the next version after the last T-branch merged to main. It makes the new T-branch (like T14) from main, bumps TM_VERSION in version.h, adds the version's README changelog section with a line on the model and effort it's made with, moves the BUGS/FEATURES TO INVESTIGATE list to the version after it, builds, commits and pushes. Use it whenever the user asks to start, begin, set up or bump to a new version or T-branch (like "start T14" or "set up the branch and version for T14"), or to increment the version.
 ---
 
 # Start a version
 
 Each version lives on its own T-branch (`T13`, `T14`, ...) that the user merges into main when it's done (the
 `end-version` skill wraps it up first). Starting the next one bumps everything that names the version in
-progress, so the next build, the changelog and the to-do list all say the new version.
+progress, so the next build and the changelog say the new version, and the to-do list says the one after it.
 
 ## Before starting
 
@@ -41,9 +41,10 @@ branch that's just been made.
    there, or the user picked another for this session, ask. Keep it to that one line. The longer notes in some
    sections are the user's own, written once a version's done. The version's bullets go above this line as
    they come in (CLAUDE.md, README changelog).
-5. **To-do list.** Rename the `## BUGS/FEATURES TO INVESTIGATE WORKING IN T<N>` heading to `T<N+1>`, since
-   its items carry over to the new version. Leave the items themselves alone, including any that mention an
-   older version ("in since T11"). If the user already renamed the heading, leave it.
+5. **To-do list.** The `## BUGS/FEATURES TO INVESTIGATE WORKING IN T...` heading names the version after the one
+   in progress, since it's what's left to do next: while T14 is in progress it says T15. So starting `T<N+1>`,
+   set it to `T<N+2>`, whatever it says now. Leave the items themselves alone, including any that mention an
+   older version ("in since T11"), but tell the user about any that look finished in the last version.
 6. **Build.** `version.h` is a shared header, so this is a full build: `./build.sh melee.iso &&
    scripts/copy-to-dolphin.sh` (on Windows, CLAUDE.md's MSYS2 command). It writes `TM-Tyro-<TM_VERSION>.iso`.
    The copy has a new name too, so the previous version's ISO stays in the Dolphin folder beside it.
