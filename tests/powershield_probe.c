@@ -195,7 +195,7 @@ int Text_AddSubtext(Text *t, float x, float y, char *format, ...) {
     }
     return rows[which]++;
 }
-void Text_SetColor(Text *t, int row, GXColor *color) { text_colors[t - text][row] = *(u32 *)color; }
+void Text_SetColor(Text *t, int row, GXColor *color) { memcpy(&text_colors[t - text][row], color, sizeof(u32)); }
 void Text_SetText(Text *t, int row, const char *format, ...) {
     unsigned which = t - text;
     va_list args; va_start(args, format);

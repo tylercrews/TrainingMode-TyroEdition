@@ -35,12 +35,13 @@ Out of a run, the cw number counts from RunBrake, the run's stop that down puts 
 
 Letting go means the stick left the crouch (above -0.625, PlCo `0x94`, where SquatWait stands up) during Squat, or a dash input during RunBrake or Squat, which the game drops. It's only an Early Release if you weren't crouching when crouchwait came, so you stood up. Getting back down in time isn't one, and neither is a dash or turn that came out on crouchwait's first frame anyway. In Run-Crouch-Dash-Turnaround it shows as soon as the crouch ends and stays when you move, with To Dash, To Walk or To Dashback above it. In Crouch Dashback it needs the stick heading back, since just standing up isn't a try.
 
-Each frame count is cyan at the earliest frame the game allows, then green one frame later, yellow two frames later, and red after that. These are the same colors as the global OSDs' timing results.
+Each frame count is cyan at the earliest frame the game allows, in the global OSDs' timing colors. Run-Crouch-Dash-Turnaround's Crouch Frames has the normal **1f per color**. The two dashback counts have the **more forgiving** colors, 2 frames of green and 3 of yellow, so getting close still looks good ([both schemes](../DEVELOPMENT.md#timing-color-schemes)).
 
-| OSD | Earliest (cyan) | Green | Yellow | Red |
-| --- | --- | --- | --- | --- |
-| Crouch Frames | 1f | 2f | 3f | 4f or more |
-| Dashback Frames | 4f or less | 5f | 6f | 7f or more |
+| OSD | Colors | Earliest (cyan) | Green | Yellow | Red |
+| --- | --- | --- | --- | --- | --- |
+| Run-Crouch-Dash-Turnaround's Crouch Frames | 1f per color | 1f | 2f | 3f | 4f or more |
+| Run-Crouch-Dash-Turnaround's Dashback Frames | More forgiving | 4f or less | 5f or 6f | 7f to 9f | 10f or more |
+| Crouch Dashback's Crouch Frames | More forgiving | 1f | 2f or 3f | 4f to 6f | 7f or more |
 
 Dashback Frames is colored against the dash forward's earliest dashback, whatever you did, so the routes compare: walking out can dash back at 2f, 1 to stand up and 1 of walk. Crouch Frames is colored against the earliest dash, so walking out is green at best, `8cw -> 2f` out of a run, for the frame it takes to stand up.
 

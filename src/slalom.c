@@ -1,5 +1,6 @@
 #include "../MexTK/mex.h"
 #include "events.h"
+#include "osd_timing.h"
 
 #define Pole_MaxDistance 30.f
 #define Pole_MinDistance 10.f
@@ -265,7 +266,7 @@ static struct {
 } crouch;
 
 /* osd_style.c's timing colors (OSD_TimingColorFor, which only eventMenu.dat
- * has): the earliest cyan, then green and yellow, and red for later. */
+ * has), by OSDTimingRank. Crouch_Show picks each OSD's scheme. */
 static GXColor crouch_colors[] = {{0, 255, 255, 255}, {141, 255, 110, 255}, {255, 240, 0, 255}, {255, 162, 186, 255}};
 
 static void Crouch_Reset(void) { memset(&crouch, 0, sizeof(crouch)); }
@@ -477,10 +478,12 @@ static void Crouch_Show(int hidden) {
         text->hidden = hidden || !mode;
         Text_SetText(text, 0, i == CROUCH_OSD ? "Crouch Frames" : mode == OSDS_DASHBACK ? "Dashback" : "Dashback Frames");
         int show = crouch.show[i], frames = crouch.frames[i], late = frames - crouch.best_frames[i];
+        /* The dashbacks are more forgiving: Dashback Frames, and Crouch Dashback's Crouch Frames. */
+        OSDTimingScheme scheme = mode == OSDS_RCDT && i == CROUCH_OSD ? OSD_1F_PER_COLOR : OSD_MORE_FORGIVING;
         GXColor *color = &text_white;
-        if (show == SHOW_TIMED) color = &crouch_colors[late < 0 ? 0 : late < 3 ? late : 3];
-        else if (show == SHOW_EARLY || show == SHOW_FAIL) color = &crouch_colors[3];
-        else if (show == SHOW_SUCCESS) color = &crouch_colors[1];
+        if (show == SHOW_TIMED) color = &crouch_colors[OSD_TimingRank(scheme, late)];
+        else if (show == SHOW_EARLY || show == SHOW_FAIL) color = &crouch_colors[OSD_RANK_RED];
+        else if (show == SHOW_SUCCESS) color = &crouch_colors[OSD_RANK_GREEN];
         if (show == SHOW_TIMED || show == SHOW_PLAIN) {
             if (i == CROUCH_OSD) Text_SetText(text, value, "%dcw -> %df", crouch.wait, frames);
             else Text_SetText(text, value, "%df", frames);

@@ -414,6 +414,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.assertEqual(self.shown(0), ('8cw -> 1f', CYAN))
 
     def test_each_frame_later_is_green_then_yellow_then_red(self):
+        # 1f per color, unlike the dashbacks.
         colors = (CYAN, GREEN, YELLOW, RED, RED)
         for late in range(5):
             with self.subTest(late=late):
@@ -512,7 +513,7 @@ class CrouchOSDTests(unittest.TestCase):
             if f.state == DASH and f.smash: return FORWARD(f) if f.anim < 6 else BACK(f)
             return self.crouch(FORWARD, 8)(f)
         self.until(policy, TURN)
-        self.assertEqual(self.results(), ('7cw -> 2f', GREEN, '6f', YELLOW))
+        self.assertEqual(self.results(), ('7cw -> 2f', GREEN, '6f', GREEN))
         self.until(lambda f: NEUTRAL, WAIT)
         self.until(policy, DASH)
         self.assertEqual(self.results(), ('7cw -> 2f', GREEN, '-', WHITE_RGBA))  # Only the new crouch so far.
@@ -547,7 +548,8 @@ class CrouchOSDTests(unittest.TestCase):
         self.assertEqual(self.fighter.prev[:3], [(SQUATWAIT, 1), (SQUAT, 6), (RUNBRAKE, 1)])
 
     def test_walking_out_counts_to_the_walk_and_the_dashback_from_the_crouchs_end(self):
-        for walk, dashback, color in ((1, '2f', CYAN), (3, '4f', CYAN), (4, '5f', GREEN), (5, '6f', YELLOW),
+        for walk, dashback, color in ((1, '2f', CYAN), (3, '4f', CYAN), (4, '5f', GREEN), (5, '6f', GREEN),
+                                      (6, '7f', YELLOW), (8, '9f', YELLOW), (9, '10f', RED),
                                       (12, '13f', RED)):  # The last walks fast by then, another state.
             with self.subTest(walk=walk):
                 self.setUp()
@@ -574,7 +576,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.play(FORWARD, 3)
         self.frame(BACK)
         self.assertEqual(self.fighter.state, TURN)
-        self.assertEqual((self.shown(1), self.why()), (('6f', YELLOW), 'From Dash'))
+        self.assertEqual((self.shown(1), self.why()), (('6f', GREEN), 'From Dash'))
         self.assertEqual(self.to(), 'To Walk')  # What the crouch went to, not the dash after.
 
     def test_standing_counts_in_the_crouch_until_you_move(self):
@@ -710,9 +712,9 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(STILL_BACK, DASH)
         self.assertEqual(self.results(), ('8cw -> 1f', CYAN, 'Success', GREEN))
 
-    def test_later_dashbacks_are_green_then_yellow_then_red(self):
-        colors = (CYAN, GREEN, YELLOW, RED, RED)
-        for late in range(5):
+    def test_later_dashbacks_are_more_forgiving_2_green_3_yellow_then_red(self):
+        colors = (CYAN, GREEN, GREEN, YELLOW, YELLOW, YELLOW, RED, RED)
+        for late in range(8):
             with self.subTest(late=late):
                 self.dashback()
                 self.until(self.crouch(BACK, 7 + late), TURN)

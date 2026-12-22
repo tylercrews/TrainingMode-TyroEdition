@@ -23,6 +23,7 @@
  * (PSReadouts_Strict), which every event with them shares. Events.h and MEX
  * come first. */
 #include "powershield_osd.h"
+#include "osd_timing.h"
 
 typedef struct PSReadouts {
     FighterData *fighter;
@@ -217,8 +218,9 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict
             r->stun, r->act_frame);
         Text_SetText(r->text[0], 2, "%s", !r->ps_valid ? "-" : normal ? "Powershield (s)" :
             sources[r->act_kind]);
+        GXColor *ranks[] = {&cyan, &green, &yellow, &red}; /* By OSDTimingRank. */
         Text_SetColor(r->text[0], 1, r->act_frame < 0 ? &white : r->act_fail ? &fail : timing < 1 ? &early :
-            timing == 1 ? &cyan : timing == 2 ? &green : timing == 3 ? &yellow : &red);
+            ranks[OSD_TimingRank(OSD_MORE_FORGIVING, timing - 1)]);
     }
     if (r->text[1]) {
         if (!r->ps_valid || !r->ps_frame || r->ps_kind == TM_LASER_HIT) Text_SetText(r->text[1], 1, "-");

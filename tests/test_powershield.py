@@ -11,7 +11,7 @@ from test_techchase import plco_common
 
 ROOT = Path(__file__).resolve().parents[1]
 YELLOW, GREEN = 0xFFF000DC, 0x50FF5ADC
-# Act out of Laser's timing colors: 1f, 2f, 3f, 4+f, and the OSD palette's
+# Act out of Laser's timing colors, the more forgiving ones: 1f, 2-3f, 4-6f, 7+f, and the OSD palette's
 # Lavender for acting before a regular shield's 1f (only a powershield can).
 ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 _spec = importlib.util.spec_from_file_location('airdodge_ledge_lines', ROOT / 'scripts/airdodge_ledge_lines.py')
@@ -215,7 +215,7 @@ class EventTests(unittest.TestCase):
             self.sample(tick,14); self.phase(0); self.phase(1)
         self.sample(5,14); self.phase(0); self.phase(2,20)
         self.assertEqual(self.info(0),4)
-        self.assertEqual(self.info(7)&0xFFFFFFFF,0xFF5050FF)
+        self.assertEqual(self.info(7)&0xFFFFFFFF,ACT_YELLOW)
 
     def test_shielding_and_walking_keep_counting_until_another_action(self):
         for kind in (0,1,2):
@@ -244,7 +244,7 @@ class EventTests(unittest.TestCase):
         self.assertEqual(self.info(0),6)
 
     def test_act_out_of_laser_timing_colors(self):
-        for frame,color in enumerate((0x00FFFFFF,0x8DFF6EFF,0xFFF000FF,0xFF5050FF,0xFF5050FF),1):
+        for frame,color in enumerate((ACT_CYAN,)+(ACT_GREEN,)*2+(ACT_YELLOW,)*3+(ACT_RED,)*2,1):
             with self.subTest(frame=frame):
                 self.m.call('TestPSRestore'); self.contact()
                 self.assertEqual(self.info(7)&0xFFFFFFFF,0xFFFFFFFF)
@@ -272,7 +272,8 @@ class EventTests(unittest.TestCase):
         # no (0f): the frame before (1f) is (-1f). Strict Powershield OSD is
         # Off, so the color follows (s), Lavender before its 1f.
         for frame, regular, color in ((1, -6, ACT_EARLY), (5, -2, ACT_EARLY), (6, -1, ACT_EARLY),
-                                      (7, 1, ACT_CYAN), (8, 2, ACT_GREEN), (9, 3, ACT_YELLOW), (10, 4, ACT_RED)):
+                                      (7, 1, ACT_CYAN), (8, 2, ACT_GREEN), (9, 3, ACT_GREEN), (10, 4, ACT_YELLOW),
+                                      (12, 6, ACT_YELLOW), (13, 7, ACT_RED)):
             with self.subTest(frame=frame):
                 self.assertEqual(self.powershield_act(3, frame), (frame, regular))
                 self.assertEqual(self.label(0, 1), '%df (%df)')
@@ -297,8 +298,8 @@ class EventTests(unittest.TestCase):
         self.m.call('TestPSSetRow', self.info(24), 1)
         # The same numbers, (s) still without a 0f, but the color is the act
         # frame's, counted from the powershield, never Lavender.
-        for frame, regular, color in ((1, -6, ACT_CYAN), (2, -5, ACT_GREEN), (3, -4, ACT_YELLOW),
-                                      (6, -1, ACT_RED), (7, 1, ACT_RED)):
+        for frame, regular, color in ((1, -6, ACT_CYAN), (2, -5, ACT_GREEN), (3, -4, ACT_GREEN),
+                                      (6, -1, ACT_YELLOW), (7, 1, ACT_RED)):
             with self.subTest(frame=frame):
                 self.assertEqual(self.powershield_act(3, frame), (frame, regular))
                 self.assertEqual((self.label(0, 1), self.label(0, 2)), ('%df (%df)', 'Powershield (s)'))
@@ -442,7 +443,7 @@ class EventTests(unittest.TestCase):
                     self.phase(2, 24)
                     self.assertEqual(self.shown_act(), (text, stun, act))
                     self.assertEqual(self.info(0), act)
-                    self.assertEqual(self.color_of_act(), (ACT_CYAN, ACT_GREEN, None, None, ACT_RED)[act - 1])
+                    self.assertEqual(self.color_of_act(), {1: ACT_CYAN, 2: ACT_GREEN, 5: ACT_YELLOW}[act])
 
     def color_of_act(self): return self.info(7) & 0xFFFFFFFF
 

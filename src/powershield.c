@@ -250,7 +250,7 @@ static EventOption help_options[] = {
      .desc = {"4hs -> 1f: 4 frames of hitstun (ss: shieldstun), then you",
               "acted on 1f, your first chance. Hitlag isn't counted.",
               "Shielding and walking do not finish the count.",
-              "1f Cyan, 2f Green, 3f Yellow, 4+f Red; ROLL or DODGE fails."}},
+              "1f Cyan, 2-3f Green, 4-6f Yellow, 7+f Red; ROLL/DODGE fails"}},
     {.kind = OPTKIND_INFO, .name = "Read Powershield (s)",
      .desc = {"After a powershield, (#f) counts from when a regular",
               "shield hit's shieldstun would have let you act: 1f is",

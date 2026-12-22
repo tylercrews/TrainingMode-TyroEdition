@@ -50,7 +50,8 @@ changes the fighter's state during the native input/IASA pass. Shield startup,
 hold, release and reflection, all walking speeds, walking turns and stops are
 excluded, including Yoshi's egg-shield states.
 
-Frame 1 is cyan, frame 2 green, frame 3 yellow, and frame 4 onward red.
+It has the more forgiving colors ([both schemes](../DEVELOPMENT.md#timing-color-schemes)):
+frame 1 is cyan, frames 2 and 3 green, frames 4 to 6 yellow, and frame 7 onward red.
 
 After a Laser hit or Shield hit, the stun you had to wait through comes first:
 **4hs -> 1f** is 4 frames of hitstun, then acting on the first frame out of it,
@@ -75,7 +76,7 @@ its **6f** **(-1f)** and its **1f** **(-6f)**.
 readout after a powershield:
 
 - **Off:** the color follows **(#f)**, so it's graded against regular
-  shieldstun: **(1f)** cyan, **(2f)** green, **(3f)** yellow, **(4f)** on red,
+  shieldstun: **(1f)** cyan, **(2f)** and **(3f)** green, **(4f)** to **(6f)** yellow, **(7f)** on red,
   and Lavender (the OSD palette's) for **(-1f)** or earlier, acting before a
   regular shield hit would have let you.
 - **On:** the color follows the first number, counted from the powershield, as
