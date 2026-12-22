@@ -188,7 +188,8 @@ class CameraTests(unittest.TestCase):
                 self.assertAlmostEqual(views[2][1], math.tan(math.radians(fov / 2)), places=6)
                 for axis in range(2):
                     gain = views[0][axis] / views[1][axis]
-                    self.assertAlmostEqual(gain, 1 + build.PERCENT / 100, delta=1e-5 if fov == build.FOV else 0.008)
+                    zoom = build.PERCENT / 100  # Exact at the default FOV, within a tenth of the zoom at others.
+                    self.assertAlmostEqual(gain, 1 + zoom, delta=1e-5 if fov == build.FOV else zoom / 10)
                 self.assertAlmostEqual(views[1][1], views[2][1], places=6)
                 self.assertAlmostEqual(views[1][0] / views[2][0], WIDE, places=4)
                 self.assertAlmostEqual(views[0][0] / views[0][1], 16 / 9, delta=0.002)
