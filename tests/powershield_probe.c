@@ -1093,6 +1093,7 @@ int TestPSInfo(unsigned field) {
     case 22: return strict_flag;
     case 23: return strict_writes;
     case 24: return OPT_STRICT;
+    case 25: return result[0]; /* Act out of Laser's first number. */
     }
     return 0;
 }

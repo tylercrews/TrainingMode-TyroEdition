@@ -52,6 +52,15 @@ excluded, including Yoshi's egg-shield states.
 
 Frame 1 is cyan, frame 2 green, frame 3 yellow, and frame 4 onward red.
 
+After a Laser hit or Shield hit, the stun you had to wait through comes first:
+**4hs -> 1f** is 4 frames of hitstun, then acting on the first frame out of it,
+and **3ss -> 2f** is 3 frames of shieldstun, then acting on the second. It counts
+the frames you couldn't act on, read live from your fighter, so it's right for any
+percent, damage or light shield. Hitlag isn't counted. The hitstun number is one
+less than the game's own timer, which reaches 0 on the frame you can act (1f).
+Yoshi's egg shield has no shieldstun, so it reads **0ss**. A powershield has no
+stun and keeps its own readout (below), and the color still follows the act frame.
+
 After a powershield it reads **#f (#f)** over **Powershield (s)**. You can act
 the frame after a reflection, but you can't count on getting the powershield, so
 the number in parentheses counts the same action from when a regular shield hit

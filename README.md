@@ -192,6 +192,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Double Jump Sweetspot** row, under Hitbox Trails, the same saved setting as the global DJ Sweetspot (You). Reset Event Settings leaves it as it is.
     - **Under Fire**
         - **Double Jump Sweetspot** row, under Remove Fleshy Pillars, the same saved setting as the global DJ Sweetspot (You).
+    - **Powershield Training** and **Powershield Powershielded Laser**
+        - **Act out of Laser** also tells you how much hitstun or shieldstun you had to wait through before you could act, when the laser hits you or your shield: **4hs -> 1f** or **3ss -> 1f** instead of just 1f. Hitlag isn't counted.
 - **Program changes**
     - At the end of each version, the [end-version](.claude/skills/end-version/SKILL.md) skill copies my save file into the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, replacing the last version's, so the repo has the settings I play with ([how to use it](#my-settings)). [scripts/copy-personal-save.sh](scripts/copy-personal-save.sh) does the copy and reads the save's path from `personal_save_file.txt` (gitignored) in the repo root, and checks it's a Tyro save so a path to another game's save can't slip in.
     - Debug builds optimize `eventMenu.dat` and the CSS modules like a release does, since T13's new global overlays had grown the menu module until the Training Lab's CSS ran out of memory and crashed (`assertion "adr" failed in memory.c`). The Lab's CSS also writes how much memory it has left to Dolphin's log ([details](DEVELOPMENT.md#memory-at-the-css)).

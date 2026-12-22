@@ -2,7 +2,8 @@
 #define TM_POWERSHIELD_READOUTS_H
 /* Powershield Training's event OSDs, for any event that registers the shared
  * powershield observer (powershield_osd.h): Act out of Laser (the first frame
- * you act after a laser or missile, or ROLL or DODGE), Powershield (the frame
+ * you act after a laser or missile, or ROLL or DODGE, with the stun you waited
+ * through before it: 4hs -> 1f, or ss in shield), Powershield (the frame
  * your shield came up and why it did or didn't reflect), and the Laser
  * Recovery Cue (your fighter flashes yellow two frames before laser stun or
  * shieldstun ends, then green). After a powershield, Act out of Laser also
@@ -28,6 +29,7 @@ typedef struct PSReadouts {
     int spawn, kind, armed, ready, opportunities, opportunity_tick, input_tick, input_state, in_iasa;
     int tick, seen_tick, cue_green, cue_color;
     int act_frame, act_kind, act_fail, ps_valid, ps_kind, ps_frame, ps_reason;
+    int stun;   /* Unfrozen frames of hitstun or shieldstun since the contact. */
     int normal; /* A powershield's PSReadouts_NormalShieldDelay, or -1. */
     Text *text[2];
 } PSReadouts;
@@ -57,7 +59,7 @@ static void PSReadouts_Clear(PSReadouts *r, int cue) {
     r->armed = r->ready = r->opportunities = r->in_iasa = 0;
     r->seen_tick = r->cue_green = r->cue_color = r->ps_valid = 0;
     r->opportunity_tick = r->input_tick = -1;
-    r->act_frame = r->normal = -1; r->act_fail = ACT_OK;
+    r->act_frame = r->normal = -1; r->act_fail = ACT_OK; r->stun = 0;
     PSReadouts_ApplyCue(r, cue);
 }
 /* Every character's shieldstun animation (GuardDamage, which GuardSetOff
@@ -105,7 +107,7 @@ static void PSReadouts_Contact(PSReadouts *r, FighterData *ft, int kind, int fra
     r->fighter = ft; r->spawn = ft->spawn_num;
     r->kind = kind; r->armed = 1; r->ready = r->opportunities = r->in_iasa = 0;
     r->opportunity_tick = r->input_tick = -1;
-    r->act_frame = -1; r->act_kind = kind; r->act_fail = ACT_OK;
+    r->act_frame = -1; r->act_kind = kind; r->act_fail = ACT_OK; r->stun = 0;
     r->ps_valid = 1; r->ps_kind = kind; r->ps_frame = frame; r->ps_reason = reason;
     r->normal = kind == TM_LASER_POWERSHIELD && damage > 0 ? PSReadouts_NormalShieldDelay(ft, damage) : -1;
     r->cue_green = r->cue_color = 0;
@@ -130,6 +132,10 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
             r->ready = 1;
             r->cue_green = r->kind == TM_LASER_POWERSHIELD ? 4 : 2;
         } else if (r->cue_green) --r->cue_green;
+        /* This runs after the animation that counts the stun down and before the
+         * input, so each frame still in it here is one you couldn't act on, and
+         * the first one that isn't is 1f. Hitlag returned above. */
+        if (!r->ready && r->stun < 32767) ++r->stun;
         r->cue_color = 0;
         if (r->kind == TM_LASER_HIT) {
             float stun;
@@ -206,7 +212,9 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict
         if (r->act_frame < 0) Text_SetText(r->text[0], 1, "-");
         else if (r->act_fail) Text_SetText(r->text[0], 1, "%s", fails[r->act_fail]);
         else if (normal) Text_SetText(r->text[0], 1, "%df (%df)", r->act_frame, shield);
-        else Text_SetText(r->text[0], 1, "%df", r->act_frame);
+        else if (r->act_kind == TM_LASER_POWERSHIELD) Text_SetText(r->text[0], 1, "%df", r->act_frame);
+        else Text_SetText(r->text[0], 1, r->act_kind == TM_LASER_HIT ? "%dhs -> %df" : "%dss -> %df",
+            r->stun, r->act_frame);
         Text_SetText(r->text[0], 2, "%s", !r->ps_valid ? "-" : normal ? "Powershield (s)" :
             sources[r->act_kind]);
         Text_SetColor(r->text[0], 1, r->act_frame < 0 ? &white : r->act_fail ? &fail : timing < 1 ? &early :

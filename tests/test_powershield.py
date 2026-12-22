@@ -342,7 +342,9 @@ class EventTests(unittest.TestCase):
             with self.subTest(kind=kind, damage=damage):
                 self.m.call('TestPSRestore'); self.contact(kind, damage=damage)
                 self.sample(1, 179 if kind else 14); self.phase(0); self.phase(2, 24)
-                self.assertEqual((self.label(0, 1), self.info(19)), ('%df', -1000))
+                # A hit gives its stun before the act frame, none of it here.
+                self.assertEqual((self.label(0, 1), self.info(25), self.info(19)),
+                                 {0: ('%dhs -> %df', 0, 1), 1: ('%dss -> %df', 0, 1), 2: ('%df', 1, -1000)}[kind])
                 self.assertEqual(self.label(0, 2), source)
         # Rolling out of a powershield still fails without a number.
         self.m.call('TestPSRestore'); self.contact(2, damage=3)
@@ -415,6 +417,48 @@ class EventTests(unittest.TestCase):
                     self.assertEqual(self.label(0,1),label)
                     self.assertEqual(self.info(7)&0xFFFFFFFF,0xFFA2BAFF)
                     self.assertEqual(self.info(0),1)  # Still counted as the action.
+
+    def shown_act(self):
+        """Act out of Laser's text, its first number and its second (-1000 if none)."""
+        return self.label(0, 1), self.info(25), self.info(19)
+
+    def test_a_hit_shows_the_stun_you_waited_through_before_the_act_frame(self):
+        # Hitlag, then stun, then waiting: only the unfrozen frames in stun count,
+        # once each, and the act frame still counts from the first one out of it.
+        for kind, text, stuck, out in ((0, '%dhs -> %df', 87, 87), (1, '%dss -> %df', 181, 179)):
+            for hitlag, stun, act in ((4, 3, 1), (3, 9, 2), (0, 1, 5), (4, 0, 1)):
+                with self.subTest(kind=kind, hitlag=hitlag, stun=stun, act=act):
+                    self.m.call('TestPSRestore'); self.contact(kind)
+                    tick = 0
+                    for _ in range(hitlag):
+                        tick += 1; self.sample(tick, stuck, 0 if kind else stun + 1, 1); self.phase(0)
+                    for left in range(stun, 0, -1):
+                        tick += 1; self.sample(tick, stuck, 0 if kind else left)
+                        self.phase(4); self.phase(0); self.phase(1)
+                        self.assertEqual(self.label(0, 1), '-')
+                    for frame in range(1, act + 1):
+                        tick += 1; self.sample(tick, out); self.phase(0)
+                        if frame < act: self.phase(1)
+                    self.phase(2, 24)
+                    self.assertEqual(self.shown_act(), (text, stun, act))
+                    self.assertEqual(self.info(0), act)
+                    self.assertEqual(self.color_of_act(), (ACT_CYAN, ACT_GREEN, None, None, ACT_RED)[act - 1])
+
+    def color_of_act(self): return self.info(7) & 0xFFFFFFFF
+
+    def test_a_new_hit_starts_the_stun_count_over(self):
+        self.contact(0)
+        for tick, left in ((1, 5), (2, 4)): self.sample(tick, 87, left)
+        self.contact(1, 5, 2)  # The next laser hits shield.
+        for tick in (3, 4, 5): self.sample(tick, 181)
+        self.sample(6, 179); self.phase(0); self.phase(2, 24)
+        self.assertEqual(self.shown_act(), ('%dss -> %df', 3, 1))
+        # A finished attempt keeps its stun through a later stun of any kind.
+        for tick, left in ((7, 2), (8, 1)): self.sample(tick, 87, left)
+        self.assertEqual(self.shown_act(), ('%dss -> %df', 3, 1))
+        # A powershield right after has none to show.
+        self.contact(2, 1, 0); self.sample(9, 182); self.phase(0); self.phase(2, 24)
+        self.assertEqual(self.shown_act(), ('%df', 1, -1000))
 
     def test_the_next_laser_clears_a_fail(self):
         self.contact(); self.sample(1,14); self.phase(0)
