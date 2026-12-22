@@ -19,7 +19,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 ## To check in Dolphin
 
 - [ ] Fox dropping from the ledge into an up-B right away: cyan until the ledge invincibility runs out, then green.
-- [ ] Once the invincibility fuse is in: the same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform.
+- [ ] Once the invincibility fuse is in: the same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
 
 ## Reading the frames
 
@@ -48,8 +48,10 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - **Where:** the invincibility fuse sits just above where the recovery fuse goes, whether or not there's a move, so it doesn't jump when one starts.
 - **Lined up:** both are 0.4 units a frame. While both are up, the invincibility fuse starts at the recovery fuse's spark and runs right for the frames it has left. So its end sits right over the point in the move where the character can be hit again.
 - **By itself**, it's centered over the character and shrinks to nothing.
-- **Timers:** the game counts both down every frame, hitlag included: `0x1990` for the ledge (it starts at 30, PlCo `0x49C`, on grabbing it) and `0x1994` for the respawn. Use the longer one. They're read from the fighter each frame, so there's nothing to save and a rollback or savestate can't throw them off. Training Mode's `ActionCues_ProtectionLeft` reads them already, but also counts a move's own invincibility, which belongs to the recovery fuse, so read only the two timers.
-- **Respawn:** the fuse starts when its countdown does, not while the character waits on the platform with no countdown. It's a much longer timer than the ledge's, so draw at most 60 frames' width: it stays full until 60 are left, then burns. Find what it starts at while building it.
+- **Timers:** the game counts both down every frame, hitlag included: `0x1990` for the ledge (it starts at 30, PlCo `0x49C`, on grabbing it) and `0x1994` for the respawn (120, PlCo `0x5D8`, on leaving the platform). Use the longer one. They're read from the fighter each frame, so there's nothing to save and a rollback or savestate can't throw them off. Training Mode's `ActionCues_ProtectionLeft` reads them already, but also counts a move's own invincibility, which belongs to the recovery fuse, so read only the two timers.
+- **Respawn burns twice (decided).** The fuse is 60 frames wide and the respawn timer is 120, so it's two passes. On the first (more than 60 left), a spark crosses the whole fuse but the fuse stays full behind it: time is passing, and there's still invincibility after this. On the second (60 or fewer left), it burns away as usual. The pass and the spark's place both come from the frames left, so there's still nothing to save. It starts when the countdown does, not while the character waits on the platform.
+- **During a move on the first pass**, the full fuse still starts at the recovery fuse's spark, and its own spark crosses it. Its end isn't when the invincibility ends until the second pass.
+- **Other things set the same two timers**: a walljump (14 frames), bouncing off a wall (15), jumping out of the ground (18), a throw (8) and a few rarer ones. Show them, since the character really can't be hit, except during a throw, where it would flash on every one.
 - **Tint:** the character's own color keeps working as it does now: during a recovery move, magenta while it hits, cyan while the invincibility lasts, green after. Invincibility without a move only gets the fuse, so the Invincibility Overlay and Stoplight still show.
 - **Setting:** part of Recovery Punish Timing's On/Off, and in the new Gecko code.
 
