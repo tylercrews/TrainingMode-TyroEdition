@@ -137,6 +137,9 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - Luigi feels like they reset a little early
 
 - hints section of grabs-ercise where you talk about different ways you can grab like how you can shield grab (L+A) out of crouch instead of waiting out the standup animation to push Z. 
+- some kind of overlay that tells you if someone has used their double jump - there's no way to tell this in game though so I feel like this one is almost too cheatery, but theoretically you can keep track of it. maybe would help people keep track of how characters have to jump to move around the stages.
+- get rid of the shifting of the up-b overlay it's just too distracting and the knockback never lasts long enough for it to matter.
+- change the up-b overlay into recovery overlays that include side b sweet spots where applicable, and also include all characters' recoveries that are on screen. Once we get rid of the shifting they won't matter as much. Not sure how congested this will get with 4 people in doubles, but should be good at least in singles to see each characters' optimal recovery spots.
 
 ## Tyro branch changelog
 
