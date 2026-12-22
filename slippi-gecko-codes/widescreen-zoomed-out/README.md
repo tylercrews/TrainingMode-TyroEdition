@@ -1,6 +1,6 @@
-# Widescreen 16:9 Zoomed Out (30%) (Slippi Gecko code)
+# Widescreen 16:9 Zoomed Out (35%) (Slippi Gecko code)
 
-Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out further, so you see 30% more of the stage to the left, right, top and bottom. Characters look about 23% smaller. It works in any match, netplay and replays included.
+Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out further, so you see 35% more of the stage to the left, right, top and bottom. Characters look about 26% smaller. It works in any match, netplay and replays included.
 
 It's visual only and your opponent doesn't need it. See [Is it safe online?](#is-it-safe-online)
 
@@ -25,7 +25,7 @@ Slippi ships the widescreen half and says it won't cause desyncs. The zoom is th
 ## How it works
 
 - **Widescreen:** Slippi's code by Dan Salvato, mirrorbender, Achilles1515 and UnclePunch, unchanged.
-- **Zoom** ([zoom.S](zoom.S)): hooks `8002A74C`, the end of the function that fills in the drawing camera, and multiplies its FOV by 1.2803. That's 30% more at the default 30° FOV, and 28.9% to 32.8% from 20° to 45°. The game's magnifying glasses and name tags use the same camera, so they follow. The pause camera zooms out too.
+- **Zoom** ([zoom.S](zoom.S)): hooks `8002A74C`, the end of the function that fills in the drawing camera, and multiplies its FOV by 1.3258. That's 35% more at the default 30° FOV, and 33.6% to 38.4% from 20° to 45°. The game's magnifying glasses and name tags use the same camera, so they follow. The pause camera zooms out too.
 - **Onett** ([onett-range.S](onett-range.S)): hooks `80030828`, in the function that works out how far the camera sees to each side.
 
 ## Rebuild the text code
@@ -42,7 +42,7 @@ To zoom out more or less, change `PERCENT` in the script first. The name follows
 
 [tests/test_widescreen_zoomed_out_gecko.py](../../tests/test_widescreen_zoomed_out_gecko.py) runs the code over the game's own camera functions in a PowerPC emulator, and checks that:
 
-- It shows 30% more than Slippi's Widescreen both across and up and down, at 16:9.
+- It shows 35% more than Slippi's Widescreen both across and up and down, at 16:9.
 - Every camera type zooms, and the zoom never builds up from frame to frame.
 - Drawing writes only to the drawing cameras, and the game's own camera stays as it was.
 - Onett's cars get the original game's range to the bit.
@@ -54,5 +54,5 @@ python tests/test_widescreen_zoomed_out_gecko.py -v
 
 ## Known limits
 
-- **Untested in Dolphin and on Slippi.** It hasn't been run in the real game yet.
+- **Not checked everywhere.** The zoom was picked by playing with it, but it hasn't been checked on every stage, or for desyncs in a real online match.
 - **Backgrounds.** The view reaches past what Slippi's Widescreen shows, so a stage's background could end before the edge of the screen when the camera is far out.
