@@ -697,12 +697,12 @@ class TargetPlacementTests(unittest.TestCase):
         if fail:
             self.fail(f'no floor under the pair at ({x}, {surface})')
 
-    def test_fox_pairs_come_off_each_kind_of_floor_the_stage_has_evenly(self):
+    def fox_pairs_come_off_each_kind_of_floor_evenly(self, stage):
         # Fountain's side platforms move and Stadium has no top platform; FD has none at all.
         offered = {'GrNLa.dat': {'main'}, 'GrPs.dat': {'main', 'left', 'right'}, 'GrIz.dat': {'main', 'top'}}
         # Far below every floor, where keeping away from you never turns a spot down, and at
         # stage center, where it turns down much of a narrow main floor (Yoshi's).
-        for (filename, stage_id, normal), you in [(s, y) for s in STAGES for y in ((0, -300), (0, 0))]:
+        for (filename, stage_id, normal), you in [(stage, y) for y in ((0, -300), (0, 0))]:
             with self.subTest(stage=filename, you=you):
                 m, spawns = self.run_targets(FOX, filename, stage_id, normal, 240, free_practice=1, shdl=1, you=you)
                 pairs = [s for s in spawns if len(s) == 2]
@@ -728,6 +728,12 @@ class TargetPlacementTests(unittest.TestCase):
                     self.assertLess(share, 1.5 / len(groups), kinds)
                 if 'left' in expected:
                     self.assertGreater(min(kinds['left'], kinds['right']), len(pairs) / len(groups) / 4, kinds)
+
+    # A test for each stage, so they can run side by side.
+    for _stage in STAGES:
+        locals()['test_fox_pairs_come_off_each_kind_of_floor_evenly_on_' + _stage[0][:-4].lower()] = (
+            lambda self, stage=_stage: self.fox_pairs_come_off_each_kind_of_floor_evenly(stage))
+    del _stage
 
     def test_pairs_keep_away_from_you_too(self):
         # On Battlefield's top platform, every spot over it is within FROM_YOU of you.
@@ -762,9 +768,15 @@ class TargetPlacementTests(unittest.TestCase):
                 return name, floor
         self.fail(f'no multi laser fits {spawn}')
 
-    def test_all_combos_makes_about_half_the_spawns_a_combo_over_each_kind_of_floor(self):
+    def test_all_combos_makes_about_half_foxs_spawns_a_combo_over_each_kind_of_floor(self):
+        self.all_combos_makes_about_half_the_spawns_a_combo(FOX)
+
+    def test_all_combos_makes_about_half_falcos_spawns_a_combo_over_each_kind_of_floor(self):
+        self.all_combos_makes_about_half_the_spawns_a_combo(FALCO)
+
+    def all_combos_makes_about_half_the_spawns_a_combo(self, fighter):
         offered = {'GrNLa.dat': {'main'}, 'GrPs.dat': {'main', 'left', 'right'}, 'GrIz.dat': {'main', 'top'}}
-        for kind in (FOX, FALCO):
+        for kind in (fighter,):
             for filename, stage_id, normal in STAGES:
                 with self.subTest(fighter=NAMES[kind], stage=filename):
                     m, spawns = self.run_targets(kind, filename, stage_id, normal, 200, free_practice=1,

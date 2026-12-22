@@ -40,7 +40,7 @@ typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
  * order, the unused ones empty. Hits with gaps under RECOVERY_GAP frames
  * between them are one window, since the gaps are too short to time. A move of
  * 0 frames has no set end, so it tints the character without a fuse. */
-#define RECOVERY_WINDOWS 3
+#define RECOVERY_WINDOWS 6
 #define RECOVERY_GAP 4
 typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
 enum {
@@ -60,6 +60,7 @@ enum {
     MOVE_POPO_BELAY, MOVE_POPO_BELAY_ALONE, MOVE_NANA_BELAY,
     MOVE_MARTH_ROY_SIDE_B, MOVE_JIGGLYPUFF_POUND, MOVE_DK_HEADBUTT, MOVE_MARIOS_CAPE, MOVE_KIRBY_HAMMER,
     MOVE_LUIGI_MISSILE_CHARGE, MOVE_LUIGI_MISSILE, MOVE_LUIGI_MISSILE_LANDING,
+    MOVE_SQUALL_ALONE, MOVE_SQUALL, MOVE_SQUALL_AIR,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -142,6 +143,14 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_LUIGI_MISSILE_CHARGE] = {0, {{0}}},
     [MOVE_LUIGI_MISSILE] = {74, {{4, 44, RECOVERY_HIT}}},
     [MOVE_LUIGI_MISSILE_LANDING] = {41, {{0}}},
+    /* The Ice Climbers' side-B hits for a frame a swing, and the swings slow
+     * down, so there's time to hit them between the later ones. */
+    [MOVE_SQUALL_ALONE] = {90, {{12, 36, RECOVERY_HIT}, {41, 42, RECOVERY_HIT}, {47, 48, RECOVERY_HIT},
+                                {55, 56, RECOVERY_HIT}}},
+    [MOVE_SQUALL] = {70, {{10, 19, RECOVERY_HIT}, {23, 24, RECOVERY_HIT}, {28, 29, RECOVERY_HIT},
+                          {34, 35, RECOVERY_HIT}, {41, 42, RECOVERY_HIT}, {52, 53, RECOVERY_HIT}}},
+    [MOVE_SQUALL_AIR] = {70, {{10, 19, RECOVERY_HIT}, {23, 24, RECOVERY_HIT}, {28, 29, RECOVERY_HIT},
+                              {35, 36, RECOVERY_HIT}, {42, 43, RECOVERY_HIT}, {52, 53, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -314,6 +323,15 @@ static const RecoveryState recovery_states[] = {
     {351, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
     {352, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 44},
     {346, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_LANDING, 0},
+    /* Popo's SpecialS1 (alone) and S2 (with Nana), on the ground and in the
+     * air, and Nana's own two, which follow his frame. On the ground too, since
+     * landing in the middle of one goes on with it. */
+    {343, FTKIND_POPO, MOVE_SQUALL_ALONE, 0},
+    {345, FTKIND_POPO, MOVE_SQUALL_ALONE, 0},
+    {344, FTKIND_POPO, MOVE_SQUALL, 0},
+    {346, FTKIND_POPO, MOVE_SQUALL_AIR, 0},
+    {359, FTKIND_NANA, MOVE_SQUALL, 0},
+    {360, FTKIND_NANA, MOVE_SQUALL_AIR, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

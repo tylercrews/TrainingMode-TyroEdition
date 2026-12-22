@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] The Ice Climbers' side-B: magenta at first, then one-frame flashes of it with green between. Is that readable, or would one long magenta be better? Do Popo's and Nana's fuses line up as one?
 - [ ] Luigi's side-B: green with no fuse while charging, magenta from the frame he takes off until the flight ends, and a misfire the same. Landing gives him a new green fuse.
 - [ ] Air side-Bs: Marth (magenta 6-8), Jigglypuff (12-27) and Kirby (7-46), and nothing for the same moves on the ground.
 - [ ] The Ice Climbers' up-B: Popo's green fuse and Nana's cyan then magenta one, over each of them. Are the two readable while he's holding her? With Nana dead, does Popo's fuse switching on frame 5 look odd?
@@ -119,7 +120,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 - [x] **Marth and Roy, first hit** (358 in the air): hits 6-8 of 30. Only the first, not the rest of the dance.
 - [x] **Luigi**: startup (349) 18 frames and the charge (350) have nothing. The launch, normal and misfire (353, 354), hits from 4, and his code turns it into the flight (351) on that frame, which keeps the hitbox until it ends at 44. The charge ends when he lets go (90 at most), so tint without a fuse until he launches. The ending (352) is green for 30 frames, or 41 landing (346).
-- [ ] **Ice Climbers**: Popo alone (345) hits 12-55 of 90 in 11 short bursts. With Nana (346, and hers 360) it's 10-52 of 70 in 8.
+- [x] **Ice Climbers**: Popo alone (345) hits 12-55 of 90 in 11 short bursts. With Nana (346, and hers 360) it's 10-52 of 70 in 8. The later bursts are 4 frames or more apart, so the gaps are green, which took moves of up to 6 windows. On the ground too (343, 344, 359), since landing in the middle goes on with it.
 - [x] **Jigglypuff Pound** (364): hits 12-27 of 46.
 - [ ] **Jigglypuff Rollout** (neutral-B): yes, it can work. The startup and charge have no hitbox, so green, and the roll (350, 358) hits the whole time. She holds the charge as long as she likes and the roll ends by speed, so it's a tint without a fuse. The turn states (351, 359) and the ending are green.
 - [ ] **Captain Falcon and Ganondorf** (351 in the air): running into them from 18 on sets off the punch (352), which hits 3-7. So magenta from 18.
