@@ -158,7 +158,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Kirby's up-B: a fuse for the rise and one for the landing. He's green without one while he drops, since that lasts until he lands.
         - The Ice Climbers' up-B: each has their own fuse. Popo is green the whole time. Nana is cyan while he winds up, then magenta while she's thrown.
         - The side-Bs of Marth, Roy (first hit only), Jigglypuff, Donkey Kong, Mario, Dr. Mario and Kirby, only in the air, since on the ground they're ordinary attacks and would flash all through neutral.
-        - Luigi's side-B: green while he charges, then a fuse from the launch, misfires included, and one for the landing.
+        - Luigi's, Pikachu's and Pichu's side-Bs: green while they charge, then a fuse from the launch, Luigi's misfires included, and one for the landing.
         - The Ice Climbers' side-B, together or Popo alone, with green gaps between the later swings, since those are slow enough to hit them in.
         - Jigglypuff's Rollout: magenta while the roll can hit you. It goes green when she's rolling too slowly to, since the game turns the hitbox off.
         - Captain Falcon's and Ganondorf's side-B in the air: magenta while touching you would set off the punch, and the punch gets a fuse of its own.

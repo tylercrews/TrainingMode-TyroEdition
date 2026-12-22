@@ -65,6 +65,7 @@ enum {
     MOVE_SQUALL_ALONE, MOVE_SQUALL, MOVE_SQUALL_AIR,
     MOVE_JIGGLYPUFF_ROLLOUT, MOVE_JIGGLYPUFF_ROLLOUT_END,
     MOVE_FALCON_SIDE_B, MOVE_FALCON_SIDE_B_PUNCH,
+    MOVE_SKULL_BASH_CHARGE, MOVE_SKULL_BASH, MOVE_PIKACHU_SKULL_BASH_LANDING, MOVE_PICHU_SKULL_BASH_LANDING,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -163,6 +164,13 @@ static const RecoveryMove recovery_moves[] = {
      * has flag 0 on starts the punch, which has a fuse of its own. */
     [MOVE_FALCON_SIDE_B] = {80, {{18, 35, RECOVERY_HIT}}},
     [MOVE_FALCON_SIDE_B_PUNCH] = {45, {{3, 8, RECOVERY_HIT}}},
+    /* Pikachu's and Pichu's, the same way as Luigi's. The launch's script turns
+     * Pikachu's hitbox off on 30, but the flight has a script of its own by
+     * then, which never does. */
+    [MOVE_SKULL_BASH_CHARGE] = {0, {{0}}},
+    [MOVE_SKULL_BASH] = {70, {{4, 40, RECOVERY_HIT}}},
+    [MOVE_PIKACHU_SKULL_BASH_LANDING] = {45, {{0}}},
+    [MOVE_PICHU_SKULL_BASH_LANDING] = {30, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -369,6 +377,27 @@ static const RecoveryState recovery_states[] = {
     {352, FTKIND_FALCON, MOVE_FALCON_SIDE_B_PUNCH, 0},
     {351, FTKIND_GANONDORF, MOVE_FALCON_SIDE_B, 0},
     {352, FTKIND_GANONDORF, MOVE_FALCON_SIDE_B_PUNCH, 0},
+    /* SpecialSStart and Hold, on the ground and in the air, S0 (the launch) on
+     * both, then AirS1 (the flight, from the launch's frame 4 with its hitbox),
+     * AirSEnd and SEnd. */
+    {343, FTKIND_PIKACHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {344, FTKIND_PIKACHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {348, FTKIND_PIKACHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {349, FTKIND_PIKACHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {347, FTKIND_PIKACHU, MOVE_SKULL_BASH, 0},
+    {352, FTKIND_PIKACHU, MOVE_SKULL_BASH, 0},
+    {350, FTKIND_PIKACHU, MOVE_SKULL_BASH, 0},
+    {351, FTKIND_PIKACHU, MOVE_SKULL_BASH, 40},
+    {346, FTKIND_PIKACHU, MOVE_PIKACHU_SKULL_BASH_LANDING, 0},
+    {343, FTKIND_PICHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {344, FTKIND_PICHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {348, FTKIND_PICHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {349, FTKIND_PICHU, MOVE_SKULL_BASH_CHARGE, 0},
+    {347, FTKIND_PICHU, MOVE_SKULL_BASH, 0},
+    {352, FTKIND_PICHU, MOVE_SKULL_BASH, 0},
+    {350, FTKIND_PICHU, MOVE_SKULL_BASH, 0},
+    {351, FTKIND_PICHU, MOVE_SKULL_BASH, 40},
+    {346, FTKIND_PICHU, MOVE_PICHU_SKULL_BASH_LANDING, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

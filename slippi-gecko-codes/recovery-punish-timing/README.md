@@ -4,7 +4,7 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
-**It's growing.** So far it has the side-Bs of Fox, Falco, Luigi and the Ice Climbers, the ones Marth, Roy, Jigglypuff, Donkey Kong, Mario, Dr. Mario, Kirby, Captain Falcon and Ganondorf use in the air, Jigglypuff's Rollout, every up-B that recovers, and every character's invincibility fuse. [Their frames](../../docs/RECOVERY-PUNISH-TIMING.md#the-moves). The rest of the recoveries, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
+**It's growing.** So far it has the side-Bs of Fox, Falco, Luigi, Pikachu, Pichu and the Ice Climbers, the ones Marth, Roy, Jigglypuff, Donkey Kong, Mario, Dr. Mario, Kirby, Captain Falcon and Ganondorf use in the air, Jigglypuff's Rollout, every up-B that recovers, and every character's invincibility fuse. [Their frames](../../docs/RECOVERY-PUNISH-TIMING.md#the-moves). The rest of the recoveries, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
 
 ## What it shows
 

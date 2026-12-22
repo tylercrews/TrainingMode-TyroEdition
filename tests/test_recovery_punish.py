@@ -226,7 +226,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 23)  # Ness's 4, Kirby's 2, Luigi's 4 and Jigglypuff's 13.
+        self.assertEqual(seen, 31)  # Ness's 4, Kirby's 2, Luigi's 4, Jigglypuff's 13, Pikachu's 4 and Pichu's 4.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -448,14 +448,24 @@ class TableTest(unittest.TestCase):
     FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2),
                  (348, model.KINDS["FTKIND_POPO"]): (1, 1), (353, model.KINDS["FTKIND_POPO"]): (1, 1)}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
-    # Luigi's flight goes on from the launch's frame when its script sets flag 0, and keeps the launch's
-    # hitbox (Ft_MF_SkipHit), so its own script has none.
-    KEEPS = {(351, model.KINDS["FTKIND_LUIGI"]): 353}
+    # Side-Bs whose launch turns into the flight when its script sets flag 0, on the same frame and keeping
+    # its hitbox (Ft_MF_SkipHit). From then on it's the flight's script that runs: (the flight, its launches).
+    FLIGHTS = {model.KINDS["FTKIND_LUIGI"]: (351, (347, 348, 353, 354)),
+               model.KINDS["FTKIND_PIKACHU"]: (350, (347, 352)), model.KINDS["FTKIND_PICHU"]: (350, (347, 352))}
     # Touching someone only starts Falcon's and Ganondorf's punch while flag 0 is on (ftCa_SpecialS_OnDetect).
     DETECTS = {(351, model.KINDS["FTKIND_FALCON"]), (351, model.KINDS["FTKIND_GANONDORF"])}
     # The states of a move with no set end that make the hitbox its code turns off: Rollout's rolls, under
     # the speed at 0xCC of her attributes.
     ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)}
+
+    @staticmethod
+    def commands(fighter, action, f):
+        """The commands of an action's script, up to its end."""
+        at, out = fighter.actions[action][2], []
+        while f.u32(fighter.body, at) >> 26:
+            out.append(f.u32(fighter.body, at) >> 24 & 0xFC)
+            at += f.CMD_LENGTHS.get(out[-1], 4)
+        return out
 
     def test_the_rows_make_sense(self):
         self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
@@ -518,11 +528,15 @@ class TableTest(unittest.TestCase):
                         self.assertEqual(start, end - first)
                         action = fighters[kind].states[state]
                         script = fighters[kind].windows(action)
-                        if (state, kind) in self.KEEPS:
-                            launch = fighters[kind].windows(fighters[kind].states[self.KEEPS[state, kind]])
+                        flight, launches = self.FLIGHTS.get(kind, (None, ()))
+                        if state == flight or state in launches:
+                            launch = fighters[kind].windows(fighters[kind].states[launches[0] if state == flight else state])
+                            action = fighters[kind].states[flight]
+                            script, off = fighters[kind].windows(action), min(launch["hit"])
                             self.assertFalse(script["hit"])
-                            self.assertIn((min(launch["hit"]), 0, 1), launch["flags"])
-                            script = launch
+                            self.assertNotIn(0x40, self.commands(fighters[kind], action, disc.f))  # No hitboxes off.
+                            self.assertIn((off, 0, 1), launch["flags"])
+                            script["hit"] = set(range(off, fighters[kind].length(action)))
                         if (state, kind) in self.DETECTS:
                             on, off = (next(at for at, *flag in script["flags"] if flag == [0, value]) for value in (1, 0))
                             self.assertTrue(set(range(on, off)) <= script["touch"])
