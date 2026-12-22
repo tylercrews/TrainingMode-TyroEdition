@@ -226,7 +226,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 31)  # Ness's 4, Kirby's 2, Luigi's 4, Jigglypuff's 13, Pikachu's 4 and Pichu's 4.
+        self.assertEqual(seen, 37)  # Ness's 4, Kirby's 2, Luigi's 4, Jigglypuff's 13, Pikachu's 4, Pichu's 4, Yoshi's 6.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -461,9 +461,10 @@ class TableTest(unittest.TestCase):
                model.KINDS["FTKIND_PIKACHU"]: (350, (347, 352)), model.KINDS["FTKIND_PICHU"]: (350, (347, 352))}
     # Touching someone only starts Falcon's and Ganondorf's punch while flag 0 is on (ftCa_SpecialS_OnDetect).
     DETECTS = {(351, model.KINDS["FTKIND_FALCON"]), (351, model.KINDS["FTKIND_GANONDORF"])}
-    # The states of a move with no set end that make the hitbox its code turns off: Rollout's rolls, under
-    # the speed at 0xCC of her attributes.
-    ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)}
+    # The states of a move with no set end that make its hitbox: Rollout's rolls, which her code turns off
+    # under the speed at 0xCC of her attributes, and Yoshi's roll and bounce.
+    ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)} | \
+            {(state, model.KINDS["FTKIND_YOSHI"]) for state in (357, 362)}
 
     @staticmethod
     def commands(fighter, action, f):
@@ -571,7 +572,8 @@ class TableTest(unittest.TestCase):
                             end = start + next(at for at, *flag in script["flags"]
                                                if tuple(flag) == self.FLAG_ENDS[state, kind])
                     if windows == [(0, 1, model.HIT)] and not frames:
-                        self.assertEqual(fighters[kind].attribute(0xCC, disc.f.f32), 2.0)
+                        if kind == model.KINDS["FTKIND_JIGGLYPUFF"]:
+                            self.assertEqual(fighters[kind].attribute(0xCC, disc.f.f32), 2.0)
                         self.assertEqual((bool(hits), invulnerable), ((state, kind) in self.ROLLS, set()), (name, state))
                         continue
                     if not frames:  # No set end: just nothing in its scripts.

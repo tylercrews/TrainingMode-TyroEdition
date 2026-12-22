@@ -67,6 +67,7 @@ enum {
     MOVE_FALCON_SIDE_B, MOVE_FALCON_SIDE_B_PUNCH,
     MOVE_SKULL_BASH_CHARGE, MOVE_SKULL_BASH, MOVE_PIKACHU_SKULL_BASH_LANDING, MOVE_PICHU_SKULL_BASH_LANDING,
     MOVE_PEACH_BOMBER, MOVE_PEACH_BOMBER_HIT, MOVE_PEACH_BOMBER_LANDING,
+    MOVE_YOSHI_EGG_ROLL, MOVE_YOSHI_EGG_ROLL_END,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -177,6 +178,10 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_PEACH_BOMBER] = {85, {{32, 42, RECOVERY_HIT}}},
     [MOVE_PEACH_BOMBER_HIT] = {28, {{0, 2, RECOVERY_HIT}}},
     [MOVE_PEACH_BOMBER_LANDING] = {33, {{0}}},
+    /* Yoshi's, like Rollout: he ends it with B whenever he likes after 50
+     * frames, up to 360, and only the roll and its bounces have a hitbox. */
+    [MOVE_YOSHI_EGG_ROLL] = {0, {{0, 1, RECOVERY_HIT}}},
+    [MOVE_YOSHI_EGG_ROLL_END] = {40, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -413,6 +418,18 @@ static const RecoveryState recovery_states[] = {
     {358, FTKIND_PEACH, MOVE_PEACH_BOMBER, 57},
     {359, FTKIND_PEACH, MOVE_PEACH_BOMBER_HIT, 0},
     {355, FTKIND_PEACH, MOVE_PEACH_BOMBER_LANDING, 0},
+    /* On the ground, SpecialAirSStart_0, Loop_0 (rolling) and Loop_1 (turning),
+     * in the air Start_1, Loop_2 (the drop) and Loop_3 (a bounce or a roll off
+     * an edge), then End and Landing, which are the endings on the ground and
+     * in the air. */
+    {356, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {357, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {358, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {360, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {361, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {362, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
+    {359, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
+    {363, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

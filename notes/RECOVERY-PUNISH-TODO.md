@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] Yoshi's side-B: green until the egg lands, magenta while it rolls and bounces, green as it turns around, then the ending's fuse.
 - [ ] Peach's side-B: magenta 32-41, and the explosion's new fuse has 2 magenta frames. Check that they match when the explosion can hit you, and that a grounded one starts with a little of the fuse burned.
 - [ ] Pikachu's side-B: magenta until the flight ends. His script reads as if the hitbox stops 10 frames early, so check that the end of the flight still hits.
 - [ ] Falcon's and Ganondorf's side-B in the air: magenta 18-34, green after a miss, and a new fuse when the punch goes off.
@@ -130,7 +131,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - [x] **Captain Falcon and Ganondorf** (351 in the air, 80 frames): running into them sets off the punch (352, 45 frames), which hits 3-7. That only works while a script flag is on, 18-34, so magenta then and green after. Only in the air, like Marth's.
 - [x] **Pikachu and Pichu**: startup 14, a held charge (90 at most for Pikachu, 180 for Pichu), then the launch (352) hits from 4 and turns into the flight (350) on that frame, which keeps the hitbox until it ends at 40. (Pikachu's launch script says 4-29, but it's no longer running by then.) Like Luigi's, no fuse while charging. The ending (351) is 30 frames, and landing (346) 45 for Pikachu and 30 for Pichu.
 - [x] **Peach**: 32 frames of startup in the air (357) or 22 on the ground (354), then the flight (360), 25 frames, which checks for a touch on its first 10. A touch, or a wall at any point, puts her in 359 (28 frames) and makes an item on her, the explosion, which hits for its first 2 frames (item 0, `it_802BD158`). A miss ends in 358 (28 frames), or 355 landing (33). On the ground too, since the flight is the same state either way.
-- [ ] **Yoshi**: the egg roll (362) hits the whole time.
+- [x] **Yoshi**: the startup (356, 360; 20 frames), the drop until he lands (361) and turning around (358) have no hitbox. The roll (357) and its bounces (362) hit the whole time. It ends after 360 frames, sooner if he hits something or presses B after the first 50, so it's a tint without a fuse that reads the hitbox, like Rollout. The ending is 40 frames (359, 363). On the ground too, since it's the same states.
 - [x] **Donkey Kong, Mario, Dr. Mario and Kirby**: they only stall, but all have short windows: Donkey Kong 20-21 of 60, Mario and Dr. Mario 12-14 of 36, Kirby 7-46 of 70. All in the air only (380, 346, 384).
 
 ## 5. Everyone, and Yoshi
