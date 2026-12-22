@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import UC_HOOK_MEM_WRITE
 from test_score_storage import NativeMachine
 import recovery_model as model
-from test_fox_up_b_fuse_gecko import expected_fuse, expected_invincibility, FTKIND_FOX, FTKIND_FALCO, HOLD, HOLD_AIR, LAUNCH, WAIT
+from test_fox_up_b_fuse_gecko import expected_fuse, expected_invincibility, FTKIND_FOX, FTKIND_FALCO, HOLD, HOLD_AIR, WAIT
 
 ELF = ROOT / "build/recovery-punish-test.elf"
 FIFO, CAMERA_FLAG = 0xCC008000, 0x80031060
@@ -236,8 +236,9 @@ class RecoveryPunishTimingTest(unittest.TestCase):
 
     def test_nothing_for_other_states_characters_or_foxes_it_cant_show(self):
         m = self.m
-        for kind, state, how in ((FTKIND_FOX, LAUNCH, PRESENT), (FTKIND_FOX, WAIT, PRESENT),
-                                 (FTKIND_FALCO, HOLD, PRESENT), (FTKIND_FALCO, HOLD_AIR, PRESENT),
+        mario, shine = model.KINDS["FTKIND_MARIO"], 360
+        for kind, state, how in ((FTKIND_FOX, shine, PRESENT), (FTKIND_FOX, WAIT, PRESENT),
+                                 (FTKIND_FALCO, shine, PRESENT), (mario, HOLD_AIR, PRESENT),
                                  (FTKIND_FOX, HOLD, PRESENT | DEAD), (FTKIND_FOX, HOLD, PRESENT | ASLEEP),
                                  (FTKIND_FOX, HOLD, PRESENT | INVISIBLE), (FTKIND_FOX, HOLD, 0)):
             with self.subTest(kind=kind, state=state, how=how):
@@ -260,7 +261,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         m = self.m
         m.fighter(ply=0, frame=3.0, at=(0.0, 0.0, 0.0))
         m.fighter(ply=3, state=HOLD, frame=30.0, at=(50.0, 10.0, 0.0))
-        m.fighter(ply=5, kind=FTKIND_FALCO, frame=30.0)
+        m.fighter(ply=5, kind=model.KINDS["FTKIND_MARIO"], frame=30.0)
         batches = m.draw()
         self.assertEqual(len(batches), 2)
         self.assertFuse(batches[0], 3, at=(0.0, 0.0, 0.0))
@@ -373,10 +374,14 @@ class RecoveryPunishTimingTest(unittest.TestCase):
 
 class TableTest(unittest.TestCase):
     # What a character's code does while its state counts down: the special attribute with the count,
-    # and the item it leaves behind, if that hits. All of them are intangible (ftColl_8007B62C).
+    # and the item it leaves behind, if that hits. The teleports are intangible (ftColl_8007B62C).
     SHEIK, MEWTWO, ZELDA = (model.KINDS["FTKIND_" + name] for name in ("SHEIK", "MEWTWO", "ZELDA"))
     COUNTS = {SHEIK: 0x38, MEWTWO: 0x50, ZELDA: 0x48}
     ITEMS = {SHEIK: 2}  # it_802B1C60's explosion.
+    # Fox's and Falco's travel counts down from a float. Their side-Bs make the illusion (it_8029CEB4)
+    # when the script sets flag 2, and it counts its life down from that same frame.
+    TRAVEL = {FTKIND_FOX: 0x68, FTKIND_FALCO: 0x68}
+    ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
 
     def test_the_rows_make_sense(self):
         self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
@@ -408,6 +413,14 @@ class TableTest(unittest.TestCase):
                     hits, invulnerable, end = set(), set(), 0
                     for start, states in zip(starts, parts):
                         state = states[min(way, len(states) - 1)]
+                        if (state, kind) in model.TIMERS and kind in self.TRAVEL:
+                            count = fighters[kind].attribute(self.TRAVEL[kind], disc.f.f32)
+                            self.assertEqual(model.TIMERS[state, kind], (count, 2))
+                            self.assertEqual(start, end)
+                            script = fighters[kind].windows(fighters[kind].states[state])
+                            hits |= {start + n for n in script["hit"] if n < count}
+                            end = start + int(count)
+                            continue
                         if (state, kind) in model.TIMERS:
                             count = fighters[kind].attribute(self.COUNTS[kind])
                             self.assertEqual(model.TIMERS[state, kind][0], count)
@@ -422,6 +435,11 @@ class TableTest(unittest.TestCase):
                         script = fighters[kind].windows(action)
                         hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key]}
                         invulnerable |= {start + n for n in script["inv"]}
+                        for at, flag, value in script["flags"]:
+                            if kind in self.ILLUSIONS and (flag, value) == (2, 1):
+                                item = self.ILLUSIONS[kind]
+                                life = int(fighters[kind].item_life(item)) - 1
+                                hits |= {start + at + n for n in fighters[kind].item_hits(item, frames=life)}
                         end = start + fighters[kind].length(action)
                     with self.subTest(move=name, kind=kind, way=way):
                         self.assertEqual((frames, windows), (end, model.windows_of(hits, invulnerable)))

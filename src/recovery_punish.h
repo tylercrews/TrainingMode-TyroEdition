@@ -43,7 +43,8 @@ typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
 #define RECOVERY_GAP 4
 typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
 enum {
-    MOVE_FOX_FIREFOX_CHARGE,
+    MOVE_FOX_FIREFOX_CHARGE, MOVE_FOX_FIREFOX, MOVE_FOX_FIREFOX_BOUNCE, MOVE_FOX_ILLUSION,
+    MOVE_FALCO_FIREBIRD_CHARGE, MOVE_FALCO_FIREBIRD, MOVE_FALCO_PHANTASM,
     MOVE_SHEIK_VANISH,
     MOVE_ZELDA_FARORE, MOVE_ZELDA_FARORE_AIR,
     MOVE_MEWTWO_TELEPORT, MOVE_MEWTWO_TELEPORT_AIR,
@@ -51,6 +52,16 @@ enum {
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
     [MOVE_FOX_FIREFOX_CHARGE] = {43, {{20, 33, RECOVERY_HIT}}},
+    /* The travel has a fuse of its own, so the charge's ends on the launch. It
+     * hits all the way, then the ending doesn't. The bounce is off a floor. */
+    [MOVE_FOX_FIREFOX] = {50, {{0, 30, RECOVERY_HIT}}},
+    [MOVE_FOX_FIREFOX_BOUNCE] = {15, {{0}}},
+    [MOVE_FALCO_FIREBIRD_CHARGE] = {43, {{0}}}, /* His has no fire that hits. */
+    [MOVE_FALCO_FIREBIRD] = {42, {{0, 22, RECOVERY_HIT}}},
+    /* Side-B hits with the illusion, an item the dash makes on its frame 2 with
+     * a hitbox out for 4 frames, so it's still hitting as the ending starts. */
+    [MOVE_FOX_ILLUSION] = {64, {{22, 26, RECOVERY_HIT}}},
+    [MOVE_FALCO_PHANTASM] = {60, {{18, 22, RECOVERY_HIT}}},
     /* The teleports: starting up, gone (20 frames, Mewtwo's 10) and back. Being
      * gone is invulnerable. Zelda's and Mewtwo's ends are shorter on the ground.
      * Sheik leaves an explosion where she vanished, an item whose hitbox is out
@@ -77,6 +88,34 @@ typedef struct RecoveryState { u16 state; u8 kind, move, start, timer, var; } Re
 static const RecoveryState recovery_states[] = {
     {353, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHold */
     {354, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHoldAir */
+    /* Fox: SpecialHi (the travel), its endings SpecialHiLanding and SpecialHiFall, and
+     * SpecialHiBound, then side-B's SpecialSStart, SpecialS and SpecialSEnd. */
+    {355, FTKIND_FOX, MOVE_FOX_FIREFOX, 0, 30, 2},
+    {356, FTKIND_FOX, MOVE_FOX_FIREFOX, 0, 30, 2},
+    {357, FTKIND_FOX, MOVE_FOX_FIREFOX, 30},
+    {358, FTKIND_FOX, MOVE_FOX_FIREFOX, 30},
+    {359, FTKIND_FOX, MOVE_FOX_FIREFOX_BOUNCE, 0},
+    {347, FTKIND_FOX, MOVE_FOX_ILLUSION, 0},
+    {348, FTKIND_FOX, MOVE_FOX_ILLUSION, 20},
+    {349, FTKIND_FOX, MOVE_FOX_ILLUSION, 24},
+    {350, FTKIND_FOX, MOVE_FOX_ILLUSION, 0},
+    {351, FTKIND_FOX, MOVE_FOX_ILLUSION, 20},
+    {352, FTKIND_FOX, MOVE_FOX_ILLUSION, 24},
+    /* Falco: SpecialHi (the travel), its endings SpecialHiLanding and SpecialHiFall, and
+     * SpecialHiBound, then side-B's SpecialSStart, SpecialS and SpecialSEnd. */
+    {353, FTKIND_FALCO, MOVE_FALCO_FIREBIRD_CHARGE, 0},
+    {354, FTKIND_FALCO, MOVE_FALCO_FIREBIRD_CHARGE, 0},
+    {355, FTKIND_FALCO, MOVE_FALCO_FIREBIRD, 0, 22, 2},
+    {356, FTKIND_FALCO, MOVE_FALCO_FIREBIRD, 0, 22, 2},
+    {357, FTKIND_FALCO, MOVE_FALCO_FIREBIRD, 22},
+    {358, FTKIND_FALCO, MOVE_FALCO_FIREBIRD, 22},
+    {359, FTKIND_FALCO, MOVE_FOX_FIREFOX_BOUNCE, 0},
+    {347, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 0},
+    {348, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 16},
+    {349, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 20},
+    {350, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 0},
+    {351, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 16},
+    {352, FTKIND_FALCO, MOVE_FALCO_PHANTASM, 20},
     /* SpecialHiStart_0, SpecialHiStart_1 (gone) and SpecialHi, then in the air. */
     {355, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 0},
     {356, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 36, 20, 0},

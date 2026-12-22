@@ -33,12 +33,27 @@ class ThisCode:
         super().tearDownClass()
 
 
+# These two are for the Fox code alone: this one has the rest of his recoveries, and Falco's.
+SHINE = 360
+
+
 class FoxTintTests(ThisCode, fox.TintTests):
-    pass
+    def test_only_foxs_charge(self):
+        m = Machine()
+        for kwargs in [dict(state=SHINE), dict(state=fox.WAIT), dict(state=SHINE, kind=fox.FTKIND_FALCO),
+                       dict(state=fox.HOLD, kind=0)]:
+            with self.subTest(**kwargs):
+                m.fox(frame=25, **kwargs)
+                self.assertEqual(m.draw(), 0)
+                self.assertEqual(m.calls, [])
 
 
 class FoxFuseTests(ThisCode, fox.FuseTests):
-    pass
+    def test_no_fuse_without_a_charge(self):
+        m = Machine()
+        m.fox(state=SHINE, frame=0)
+        m.draw()
+        self.assertEqual(m.fifo, [])
 
 
 class InvincibilityFuseTests(ThisCode, unittest.TestCase):

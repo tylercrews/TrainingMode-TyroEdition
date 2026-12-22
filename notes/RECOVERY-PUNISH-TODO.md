@@ -22,6 +22,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
 - [ ] Any other character grabbing the ledge, and a walljump: the cyan fuse alone, over their head. Is it a good height for tall ones like Ganondorf and short ones like Pichu?
 - [ ] A throw: no fuse.
+- [ ] Fox's and Falco's up-B: a new magenta fuse starts on the launch and turns green as the flight ends. Their side-Bs: magenta while the illusion is out behind them.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
 
 ## Reading the frames
@@ -42,7 +43,7 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [x] Moves made of several states (Sheik's vanish is 3) have one fuse across all of them: the table has where each state starts in the whole move, and what a state counts down from when a timer ends it instead of its animation.
 - [x] Every fighter, Nana included, in `RecoveryPunish_GX` (done with the invincibility fuse).
 - [x] Edgeguard's row was greyed out without a Fox. The invincibility fuse is for everyone, so it never is now.
-- [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.
+- [x] See how big the Gecko code gets with the whole table. A move is 10 bytes and a state 8, so the rest of the list adds 1 to 2 KB to the 5.4 KB it is with Fox, Falco and the teleports. Techchase Distances is 15 KB and loads fine, so it stays one code.
 
 ### Two fuses at once
 
@@ -61,10 +62,10 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 ## 1. Fox and Falco
 
 - [x] **Fox up-B charge** (353, 354): hits 20-32 (every other frame), launches on 43.
-- [ ] **Fox up-B travel** (355, 356): hits for all 30 frames. Then the fall (358) and the bounce (359) have nothing, so green.
-- [ ] **Falco up-B**: the charge (353, 354) has no hitbox, so 42 frames of green. The travel (355, 356) hits all the way, up to 30 frames; `UPB-SWEETSPOT-RESEARCH.md` has it ending after 22.
-- [ ] **Fox side-B** (350-352): 20 frames of startup, 4 of travel, 40 of ending, none with a hitbox of its own. The hitbox is on the illusion, an item that follows him **(code)**, so read the item for when it's out.
-- [ ] **Falco side-B** (350-352): the same with 16 frames of startup.
+- [x] **Fox up-B travel** (355, 356): hits for all 30 frames, on a fuse of its own. Then the endings (357, 358, 20 frames) and the bounce (359, 15 frames) have nothing, so green.
+- [x] **Falco up-B**: the charge (353, 354) has no hitbox, so 42 frames of green. The travel (355, 356) hits all the way, and his attributes end it after 22 frames.
+- [x] **Fox side-B** (350-352): 20 frames of startup, 4 of travel, 40 of ending, none with a hitbox of its own. The hitbox is on the illusion, an item that follows him **(code)**, so it hits on 22-25.
+- [x] **Falco side-B** (350-352): the same with 16 frames of startup, so it hits on 18-21. Counted from there his side-B lasts 59 frames, and published frame data has the same 18-21 and 59.
 
 ## 2. Up-Bs that are one move
 
@@ -133,6 +134,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 Each has the choice I'd start with, so none of them hold up the work.
 
+- **A shortened side-B** (Fox, Falco): the fuse jumps to the ending while the illusion can still hit for up to 4 frames. I'd leave it, since a green that's early only happens there. Following the item itself would fix it.
 - **A vanished character** (Sheik, Zelda, Mewtwo): Training Mode keeps the fuse on them, for practice. The Gecko code hides it, since online it would show where your opponent is going.
 - **Long moves**: every fuse is 0.4 units a frame, so Zelda's is 46 units wide. If that's too much, the green at the end could stop after 30 frames or so.
 - **Short gaps between hits.** Fox's are 1 frame and shown as one magenta window. The same rule would treat gaps under 4 frames as magenta, which covers the tornadoes and Link's 2 to 3 frame gaps, and leave longer ones green.

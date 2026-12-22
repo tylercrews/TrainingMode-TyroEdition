@@ -85,7 +85,7 @@ def walk(body, p, length):
     """The script's windows over animation frames 0 to length - 1."""
     frame, loops, calls = 0.0, [], []
     boxes, whole, capsules, parts, iasa = {}, 0, 0, {}, None
-    out = {'hit': set(), 'grab': set(), 'touch': set(), 'inv': set(), 'part': set()}
+    out = {'hit': set(), 'grab': set(), 'touch': set(), 'inv': set(), 'part': set(), 'flags': []}
 
     def advance(to):
         nonlocal frame
@@ -134,6 +134,8 @@ def walk(body, p, length):
             boxes.pop(low, None)
         elif op == 16:
             boxes.clear()
+        elif op == 19:  # A flag for the move's code: (frame, which, value).
+            out['flags'].append((int(frame), (word >> 24) & 3, word & 0xFFFFFF))
         elif op == 23 and iasa is None:
             iasa = int(frame)
         elif op == 26:
@@ -193,16 +195,24 @@ class Fighter:
         script, length = self.actions[action][2], self.length(action)
         return walk(self.body, script, length) if script and length else None
 
-    def attribute(self, offset):
-        """An integer of the character's special attributes."""
+    def attribute(self, offset, read=f.u32):
+        """One of the character's special attributes, an integer or with f.f32 a float."""
         ft = next(off for name, off in f.archive(self.archive)[1].items() if name.startswith('ftData'))
-        return f.u32(self.body, f.u32(self.body, ft + 4) + offset)
+        return read(self.body, f.u32(self.body, ft + 4) + offset)
 
-    def item_hits(self, index, state=0):
-        """The frames the character's index-th item has a hitbox out, from the item's own script. Items
-        share the fighter's waits and hitbox commands, but creating one is 6 words."""
+    def article(self, index):
         ft = next(off for name, off in f.archive(self.archive)[1].items() if name.startswith('ftData'))
-        article = f.u32(self.body, f.u32(self.body, ft + 0x48) + 4 * index)
+        return f.u32(self.body, f.u32(self.body, ft + 0x48) + 4 * index)
+
+    def item_life(self, index):
+        """The item's first special attribute, how long an illusion's hitbox state lasts."""
+        return f.f32(self.body, f.u32(self.body, self.article(index) + 4))
+
+    def item_hits(self, index, state=0, frames=None):
+        """The frames the character's index-th item has a hitbox out, from the item's own script. Items
+        share the fighter's waits and hitbox commands, but creating one is 6 words. frames is when its
+        code ends the state, for a script that leaves its hitbox out."""
+        article = self.article(index)
         p = f.u32(self.body, f.u32(self.body, article + 0x0C) + 0x10 * state + 0x0C)
         frame, boxes, out = 0, set(), set()
         for _ in range(200):
@@ -219,8 +229,8 @@ class Fighter:
             elif op == 16:
                 boxes.clear()
             elif op == 0:
-                assert not boxes, 'every hitbox cleared'
-                return out
+                assert frames or not boxes, 'every hitbox cleared'
+                return out | set(range(frame, frames)) if boxes else out
             elif op not in (13, 17):
                 raise ValueError(f'item command {op}')
             p += 24 if op == 11 else 4

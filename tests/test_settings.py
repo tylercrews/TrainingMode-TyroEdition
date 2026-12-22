@@ -6347,7 +6347,7 @@ class RecoveryPunishTintTests(unittest.TestCase):
     CYAN = 0x00FFFF96
     FLAG, OVERLAY, STOPLIGHT = 37, 7, 12  # TM_FLAG_RECOVERY_PUNISH, _INVINCIBILITY, _INVINCIBILITY_ENDING.
     FOX, FALCO = 1, 22
-    HOLD, HOLD_AIR, LAUNCH, WAIT = 353, 354, 355, 14
+    HOLD, HOLD_AIR, LAUNCH, SHINE, WAIT = 353, 354, 355, 360, 14
     CHARGE = [GREEN] * 20 + [MAGENTA] * 13 + [GREEN] * 10  # Animation frames 0-42.
 
     def setUp(self):
@@ -6371,7 +6371,8 @@ class RecoveryPunishTintTests(unittest.TestCase):
             with self.subTest(state=state):
                 self.assertEqual([self.charge(frame, state) for frame in range(43)], self.CHARGE)
                 self.assertEqual(self.m.call("TestCueWrapped", 0), 1)
-                self.assertEqual(self.charge(0, self.LAUNCH), 0)  # He launches: no tint.
+                self.assertEqual(self.charge(0, self.LAUNCH), self.MAGENTA)  # He hits the whole flight.
+                self.assertEqual(self.charge(0, self.SHINE), 0)  # Not a recovery: no tint.
 
     def test_off_other_characters_and_states_and_a_dead_fox_are_left_alone(self):
         m = self.m
@@ -6385,8 +6386,10 @@ class RecoveryPunishTintTests(unittest.TestCase):
         self.assertEqual(m.call("TestCueDrawColor", 0), 0)
         m.call("Settings_Set", 11, self.FLAG, 1)
         self.assertEqual(self.charge(10, self.WAIT), 0)
-        m.call("TestCueKind", 0, self.FALCO)  # Falco's charge has no hitbox at all.
+        m.call("TestCueKind", 0, 0)  # Mario has no recovery in these states.
         self.assertEqual([self.charge(10, self.HOLD), self.charge(25, self.HOLD_AIR)], [0, 0])
+        m.call("TestCueKind", 0, self.FALCO)  # Falco's charge has no hitbox at all.
+        self.assertEqual([self.charge(10, self.HOLD), self.charge(25, self.HOLD_AIR)], [self.GREEN] * 2)
         m.call("TestCueKind", 0, self.FOX)
         m.call("TestCueSpawn", 0, 0, 1)
         self.assertEqual(self.charge(25), 0)

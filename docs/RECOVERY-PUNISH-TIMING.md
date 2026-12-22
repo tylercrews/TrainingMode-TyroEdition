@@ -11,15 +11,23 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Move | Magenta | Cyan | Length |
 |---|---|---|---|
 | Fox's up-B, charging | 20-32 | | 43 |
+| Fox's up-B, launched | 0-29, the whole flight | | 50 |
+| Falco's up-B, charging | | | 43 |
+| Falco's up-B, launched | 0-21, the whole flight | | 42 |
+| Fox's and Falco's up-B, bouncing off a floor | | | 15 |
+| Fox's side-B | 22-25 | | 64 |
+| Falco's side-B | 18-21 | | 60 |
 | Sheik's up-B | 36-49, the explosion where she vanished | 18-35, 50-55 | 96 |
 | Zelda's up-B | 10-11, 54-55 | 33-53 | 116 in the air, 76 on the ground |
 | Mewtwo's up-B | | 8-17 | 34 in the air, 48 on the ground |
 
+- **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
+- **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
 - **The teleports** are one fuse from the first frame to the end: starting up, gone, and back. Being gone is cyan. Zelda's and Mewtwo's ends are shorter or longer on the ground, so their fuse changes length when they land in the middle of it.
 - **While they're gone** you can't see them, but Training Mode keeps the fuse where they are, so you can learn where they come out and when to hit them. The Gecko code hides it, since online that would show where your opponent is going.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
-## Fox's up-B
+## Fox's up-B charge
 
 The charge's fire doesn't hit from its first frame to its last: there are frames at the start, and more at the end before he launches, where he's on fire but has no hitbox. While a Fox charges, on the ground or in the air:
 
@@ -29,14 +37,14 @@ The charge's fire doesn't hit from its first frame to its last: there are frames
 | 20-32 | **Magenta**: the fire hits, a hitbox every other frame (7 hits) | thick, magenta |
 | 33-42 | **Green** again: no hitbox until he launches | thin, green |
 
-On frame 43 he launches, and it's gone.
+On frame 43 he launches, and the flight's fuse takes over.
 
 - **The tint** colors Fox himself: green while hitting him is safe, magenta while his fire would hit you back, cyan while he can't be hit. The gaps between the fire's hits are a frame each, too short to time, so it's one magenta window.
 - **The fuse** floats over his head and shows the whole charge at once: the three windows side by side, each as long as it lasts, burning down from the left. A bright spark marks where it's burning now, and what's left of each window stays lit in its color. A dark backing shows the whole charge, so the burnt part still reads as a timeline. You can see how close the next window is before it starts, which a countdown can't show: a number that changes every frame is too fast to read, and by the time you react to the tint changing, the 10-frame end window is mostly gone.
 - **Colorblind**: green and magenta, not green and red, so red-green colorblindness can still tell them apart. The windows also read without color: the fire's part of the fuse is twice as thick as the rest.
 - **Invincible Fox**: while he's invincible or intangible (respawn invincibility, or ledge invincibility left after dropping from the ledge), he can't be hit, so he's cyan instead of green. His fire is still magenta, since it would still hit you. Both show over the Invincibility Overlay's and Invincibility Stoplight's colors, if they're on. His fuse stays green there, since it shows the charge's own windows, and the [invincibility fuse](#the-invincibility-fuse) above it shows when he can be hit again.
 
-It's every Fox in the match, humans' and CPUs'. The fuse draws behind the fighters and items, so it never covers a character, with no depth test, so the stage never hides it. An invisible Fox (Techchase Training's Tech Invisibility) shows nothing. It's read from Fox's animation frame every frame, so hitlag freezes it and a savestate load needs nothing done. Falco's up-B charge has no hitbox at all, so it isn't covered.
+It's every Fox in the match, humans' and CPUs'. The fuse draws behind the fighters and items, so it never covers a character, with no depth test, so the stage never hides it. An invisible Fox (Techchase Training's Tech Invisibility) shows nothing. It's read from Fox's animation frame every frame, so hitlag freezes it and a savestate load needs nothing done. Falco's up-B charge has no hitbox at all, so his fuse is green until he launches.
 
 An event's own tint for a fighter, like Highlight Dropped Invincibility's red or an escape or grab event's timing color, still shows over it.
 
@@ -54,7 +62,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse and the teleports (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, and Fox's and Falco's flights and side-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
