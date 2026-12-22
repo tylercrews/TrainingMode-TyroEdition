@@ -99,7 +99,7 @@ static EventOption Options_Main[] = {
               "D-Pad left/right picks a side."}},
     {.kind = OPTKIND_TOGGLE, .name = "Event OSDs", .val = 1,
      .desc = {"Show Act out of Laser and Powershield side by side.",
-              "4hs -> 1f: 4 frames of hitstun (ss: shieldstun), then",
+              "2hl 2ss -> 1f: hitlag, shieldstun (hs: hitstun), then",
               "you acted on 1f. Powershield (s): the number in",
               "parentheses counts from a regular shieldstun's end."}},
     {.kind = OPTKIND_TOGGLE, .name = "Strict Powershield OSD", .OnChange = ChangeStrict,
