@@ -1,6 +1,6 @@
 """Build the Up-B Overlay Gecko codes, one per character, plus a B0XX one for
 each aimed up-B, Landing Line add-ons for Fox and Falco, and their All-in-One
-codes, with the regular code, the Landing Line and the knockback ring in one.
+codes, with the regular code and the Landing Line in one.
 
 Assembles slippi-gecko-codes/up-b-overlay with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
@@ -29,8 +29,7 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 def description(code):
     if code.combined:
-        return (f"{code.name}'s ring and Landing Line in one; with your knockback left, the ring moves to where to up-B "
-                "from. B0XX: add its own code.")
+        return f"{code.name}'s ring and Landing Line in one. For the B0XX dots, add their own code."
     if code.landing:
         return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
     if code.b0xx and code.slug in numbers.SPACIES:

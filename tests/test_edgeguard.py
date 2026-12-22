@@ -563,10 +563,8 @@ class UpBOverlayTests(unittest.TestCase):
              numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
     CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
             numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
-    GRAY = (0x28, 0x28, 0x28, 0x28)  # The faintest white, premultiplied.
-    # Fox's guide at one ledge: the gap fill's 24 quads, the ring's 61 points,
-    # 6 tick ends, then the bar's 2 and the X's 4.
-    GAPS, RING, TICKS, MARKS = 96, 61, 6, 6
+    # Fox's guide at one ledge, over the stage: the ring's 61 points and 6 tick ends.
+    RING, TICKS = 61, 6
     # The bar and the X are symmetric, so they're drawn the same way round off
     # either ledge, not mirrored point by point.
     SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
@@ -684,38 +682,14 @@ class UpBOverlayTests(unittest.TestCase):
         self.m.call('TestOverlayRows', 0, 1)
         self.assert_draws(self.drawn(), (self.FALCON, self.CPUS), (self.FOX, self.YOURS))
 
-    def test_knockback_left_grays_foxs_ring_out_under_it_moved_back_against_its_carry(self):
+    def test_knockback_never_moves_either_overlay(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FOX)
         self.m.call('TestOverlayRows', 1, 1)
-        before = self.drawn()
-        self.m.call('TestOverlayKnockback', self.CPU, 0, -1000)  # Straight down at 1 a frame: 9.3 more.
-        drawn = self.drawn()
-        guide = self.GAPS + self.RING + self.TICKS + self.MARKS
-        cpu, yours = before[:2 * guide], before[2 * guide:]
-        # Each ledge: the CPU's ring grayed out where it was, ticks included but
-        # no gap fill, then all of it again moved up in its own colors, gap fill
-        # first, then its bar and X. Yours stays.
-        moved, grays = [], []
-        for ledge in (0, guide):
-            g = cpu[ledge:ledge + guide]
-            gaps, ring, marks = g[:self.GAPS], g[self.GAPS:-self.MARKS], g[-self.MARKS:]
-            grays += ring
-            moved += [(x, y + 9.31, c) for x, y, c in gaps + ring] + marks
-        self.assertEqual(len(drawn), len(before) + len(grays))
-        gray = [v for v in drawn if v[2] == self.GRAY]
-        rest = [v for v in drawn if v[2] != self.GRAY]
-        self.assertEqual(len(gray), len(grays))
-        for got, want in zip(gray, grays):
-            self.assertAlmostEqual(got[0], want[0], 3)
-            self.assertAlmostEqual(got[1], want[1], 3)
-        self.assertEqual(rest[len(moved):], yours)
-        for got, want in zip(rest, moved):
-            self.assertEqual(got[2], want[2])
-            self.assertAlmostEqual(got[0], want[0], 1)
-            self.assertAlmostEqual(got[1], want[1], 1)
-        # Both rings at both ledges, and the CPU's gray one again at each.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 6 * (self.RING + self.TICKS))
+        still = self.drawn()
+        for ply in self.CPU, self.PLAYER:
+            self.m.call('TestOverlayKnockback', ply, 900, -1200)
+            self.assertEqual(self.drawn(), still)
 
     def test_the_cpus_is_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)

@@ -9,12 +9,11 @@
  * whenever you arrive and overshooting onto the stage gets you hit. The guides
  * and every number behind them are in notes/UPB-SWEETSPOT-RESEARCH.md; each
  * fighter's up-B and the guides Edgeguard's overlays share are in
- * upb_guides.h. The guides are drawn for a standstill. Knockback that's left
- * keeps carrying you through an up-B and moves where it starts, so Fox's and
- * Falco's ring is drawn again moved back against it, with the ring itself
- * grayed out ("Knockback" in upb_guides.h). The Knockback rows send you off
- * the platform with some, to see and practice that, and Start: Midair skips
- * the platform: each attempt starts in the air where it would be, as that
+ * upb_guides.h. The guides are drawn for a standstill and never move. Knockback
+ * that's left keeps carrying you through an up-B and moves where it starts
+ * ("Knockback" below), which the live lines show while you aim. The Knockback
+ * rows send you off the platform with some, to practice that, and Start: Midair
+ * skips the platform: each attempt starts in the air where it would be, as that
  * knockback's hitstun ends. */
 
 // The angel platform's spot, out from the ledge and up from it, for anyone
@@ -392,9 +391,9 @@ static EventOption Options_Main[] = {
         .value_num = countof(Values_Knockback),
         .OnChange = ChangeKnockback,
         .desc = {"Leave the platform, or start midair, with this much",
-                 "knockback left, as hitstun ends. It carries Fox and",
-                 "Falco on through the up-B, so their ring moves (100:",
-                 "9 units, 200: 37); a faint line shows the old one."},
+                 "knockback left, as hitstun ends. It carries you on",
+                 "through the up-B (100: 9 units, 200: 37), and the",
+                 "guides don't move for it, so you make up for it."},
     },
     {
         .kind = OPTKIND_STRING,
@@ -403,9 +402,9 @@ static EventOption Options_Main[] = {
         .value_num = countof(Values_KnockbackAngle),
         .disable = 1, // While Knockback is Off.
         .desc = {"Which way the knockback sends you, from the ledge",
-                 "you recover to. The ring moves the other way:",
-                 "sent down, it's higher, so from below you have to",
-                 "be closer."},
+                 "you recover to. Up-B that much the other way from",
+                 "the guide: sent down, higher, so from below you",
+                 "have to be closer."},
     },
     {
         .kind = OPTKIND_MENU,
@@ -680,10 +679,31 @@ static void Finish(GOBJ *cpu, int result, int delay) {
 
 // Aim -------------------------------------------------------------------
 
+/* Knockback that's left keeps carrying you through an up-B.
+ * - The up-Bs only ever set self_vel. Firefox's charge zeroes its Y and divides
+ *   its X by 1.25 (ftFx_SpecialAirHiStart_Enter), and the travel replaces it.
+ *   None of them touch kb_vel: only landing, a respawn and a meteor cancel do.
+ * - Every frame in the air, in any state, Fighter_procUpdate takes kb_frameDecay
+ *   (0.051) off kb_vel along its own direction, or zeroes it once it's less than
+ *   that, then moves you by self_vel + kb_vel.
+ * From speed v it carries you about v^2 / 0.102 farther along its direction: 1 a
+ * frame is 9 units, 2 is 38. Fox's and Falco's charge (42 frames of physics)
+ * outlasts anything under 2.14 a frame, so all of it lands before the travel
+ * starts. See "Knockback" in notes/UPB-SWEETSPOT-RESEARCH.md. */
+
+// One frame of knockback decay, as Fighter_procUpdate does it in the air.
+static Vec2 KnockbackStep(Vec2 kb) {
+    float decay = (*stc_ftcommon)->kb_frameDecay;
+    float speed = sqrtf(kb.X * kb.X + kb.Y * kb.Y);
+    if (speed <= 0 || speed < decay)
+        return (Vec2) { 0, 0 };
+    return (Vec2) { kb.X - decay * kb.X / speed, kb.Y - decay * kb.Y / speed };
+}
+
 /* Fox and Falco can't drift while charging, so where the travel starts is
  * known: Y speed starts at 0, gravity (x60) waits x54 frames, and X speed
- * slows by x5C a frame. Knockback that's left carries on as well (KnockbackStep;
- * see "Knockback" in upb_guides.h). The others start where they are. */
+ * slows by x5C a frame. Knockback that's left carries on as well
+ * (KnockbackStep). The others start where they are. */
 static Vec2 PredictLaunch(FighterData *ft) {
     Vec2 pos = { ft->phys.pos.X, ft->phys.pos.Y };
     if (!IsSpacie(ft))
@@ -968,20 +988,6 @@ static void DrawLandingLine(FighterData *ft) {
     GFX_AddVtx(ledge.X + outward * (travel + LEVEL_TICK), y, 0, Pink);
 }
 
-/* The knockback ring's carry (UpB_KnockbackRingCarry). On the platform it's
- * for the knockback the Knockback rows will send you off with, so you can see
- * where the ring moves before you go. Starting in midair, the knockback is
- * already on you. */
-static bool KnockbackRingCarry(FighterData *ft, Vec2 *carry) {
-    int state = ft->state_id;
-    if (state != ASID_REBIRTH && state != ASID_REBIRTHWAIT)
-        return UpB_KnockbackRingCarry(ft, GetUpBInfo(ft), carry);
-    if (!IsSpacie(ft))
-        return false;
-    *carry = KnockbackCarry(ChosenKnockback(), KNOCKBACK_FRAMES_MAX);
-    return UpB_CarryShows(*carry);
-}
-
 static void DrawAimedGuide(FighterData *ft) {
     // Fox and Falco can recover from under the stage, so their marks carry on
     // under it, drawn over the stage. The rest get the offstage half.
@@ -989,13 +995,10 @@ static void DrawAimedGuide(FighterData *ft) {
     RingSpan ring = UpB_Span(ft);
     Vec2 target = attempt.target, snap = attempt.snap;
     DrawLandingLine(ft);
-    if (Options_Main[OPT_B0XX].val) {
+    if (Options_Main[OPT_B0XX].val)
         DrawB0XXGuide(ft, target, snap, &ring, spacie);
-    } else {
-        // With knockback, grayed out under where it is for the knockback you have.
-        Vec2 carry;
-        UpB_DrawRings(ft, target, snap, Outward(), &UpB_Colors, KnockbackRingCarry(ft, &carry) ? &carry : 0);
-    }
+    else
+        UpB_DrawRing(ft, target, snap, Outward(), &UpB_Colors);
     DrawSnapBar(snap, White);
     if (!upb.aiming)
         return;
