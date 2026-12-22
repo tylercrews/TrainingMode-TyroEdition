@@ -1,0 +1,178 @@
+"""Build the Recovery Sweetspots Gecko codes: one for whoever's on screen, and one for each of the 26 characters.
+
+Run: python scripts/build_recovery_sweetspots_gecko.py [--write]
+
+The on-screen code is C (overlay.c), and draws with src/recovery_spots.h as Training Mode does. The per-character
+ones hold their shapes as points, for up-b-overlay.inc to draw, which makes each a fraction of that one's size.
+--write records those first: it draws every character with src/recovery_spots.h as PowerPC, with their grab box and
+special attributes from melee.iso (tests/test_recovery_spots.py's Machine, which needs unicorn in build/test-deps),
+and writes what comes out to slippi-gecko-codes/recovery-sweetspots/*.asm. So they're always what Training Mode
+draws. Fox's and Falco's also get their Landing Line (scripts/upb_overlay_numbers.py). Run it with --write after
+scripts/recovery_spots.py --write or a change to how anything's drawn. Without it, only devkitPPC is needed.
+"""
+from collections import namedtuple
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_invincibility_gecko import ROOT, build_code  # noqa: E402
+import gecko_versions  # noqa: E402
+
+FOLDER = ROOT / 'slippi-gecko-codes/recovery-sweetspots'
+GCT = ROOT / 'build/recovery-sweetspots.gct'
+BUILD = ROOT / 'build/recovery-sweetspots-gecko'
+ALL_HOOK = 0x80036DD8  # loadFile_PdPm.dat, first instruction (mflr r0); only StartMelee calls it.
+SHAPES = {0xA8: 'GX_LINES', 0xB0: 'GX_LINESTRIP', 0xB8: 'GX_POINTS', 0x80: 'GX_QUADS'}
+
+# Text file, name, internal kind, hook, the instruction it replaces. Every hook runs once per match, isn't a branch
+# and has no float register or compare live across it. The first 17 are StartMelee's, which the Up-B Overlay codes
+# these replaced had, so an old one left on can't draw over its new one. The last 9 are InitalizeCamera's, which only
+# StartMelee calls (8016E7B8): its prologue but its first instruction, then one of its epilogue.
+Code = namedtuple('Code', 'slug name kind hook original')
+CODES = [Code(*row) for row in [
+    ('fox', 'Fox', 1, 0x8016E898, 'lis r3, -32697'),
+    ('falco', 'Falco', 22, 0x8016E89C, 'addi r3, r3, -18784'),
+    ('marth', 'Marth', 18, 0x8016E8A0, 'lwz r12, 9472(r3)'),
+    ('sheik', 'Sheik', 7, 0x8016E8A4, 'cmplwi r12, 0'),
+    ('falcon', 'Captain Falcon', 2, 0x8016E8CC, 'cmplwi r12, 0'),
+    ('peach', 'Peach', 9, 0x8016E908, 'rlwinm. r0, r0, 29, 31, 31'),
+    ('pikachu', 'Pikachu', 12, 0x8016E91C, 'lwz r0, 36(r1)'),
+    ('samus', 'Samus', 13, 0x8016E920, 'lwz r31, 28(r1)'),
+    ('luigi', 'Luigi', 17, 0x8016E924, 'lwz r30, 24(r1)'),
+    ('mario', 'Mario', 0, 0x8016E928, 'addi r1, r1, 32'),
+    ('drmario', 'Dr. Mario', 21, 0x8016E92C, 'mtlr r0'),
+    ('ganondorf', 'Ganondorf', 25, 0x8016E80C, 'cmpwi r3, 0'),
+    ('mewtwo', 'Mewtwo', 16, 0x8016E804, 'addi r30, r3, -18784'),
+    ('zelda', 'Zelda', 19, 0x8016E800, 'lis r3, -32697'),
+    ('roy', 'Roy', 26, 0x8016E7F8, 'li r4, 0'),
+    ('pichu', 'Pichu', 23, 0x8016E7F4, 'lhz r3, 14(r31)'),
+    ('kirby', 'Kirby', 4, 0x8016E7EC, 'li r3, 64'),
+    ('dk', 'Donkey Kong', 3, 0x8003068C, 'li r3, 16'),
+    ('bowser', 'Bowser', 5, 0x80030690, 'stw r0, 4(r1)'),
+    ('link', 'Link', 6, 0x80030694, 'li r4, 18'),
+    ('younglink', 'Young Link', 20, 0x80030698, 'li r5, 0'),
+    ('ness', 'Ness', 8, 0x8003069C, 'stwu r1, -24(r1)'),
+    ('gameandwatch', 'Mr. Game & Watch', 24, 0x800306A0, 'stw r31, 20(r1)'),
+    ('iceclimbers', 'Ice Climbers', 10, 0x800306A4, 'stw r30, 16(r1)'),
+    ('yoshi', 'Yoshi', 14, 0x800306A8, 'stw r29, 12(r1)'),
+    ('jigglypuff', 'Jigglypuff', 15, 0x80030718, 'lwz r31, 20(r1)'),
+]]
+# The colors: Recovery_Colors in src/recovery_spots.h, and the Landing Line's.
+MARKS = [('30C8FFFF', 'Blue', 'up-B'), ('FFE000FF', 'Yellow', 'side-B'), ('FF8C8CFF', 'Light red dots', 'double jump'),
+         ('8DFF6EFF', 'Green', 'air dodge'), ('C8A0FFFF', 'Lavender', 'grapple'), ('FF8C00FF', 'Orange', 'down-B, mashed'),
+         ('FF60E0FF', 'Pink', 'the lowest up-B that lands on the stage')]
+LANDING = {'fox': 'PlFx.dat', 'falco': 'PlFc.dat'}
+
+
+def asm_path(code):
+    return FOLDER / f'{code.name} Recovery Sweetspots.asm'
+
+
+def landing(slug):
+    """Fox's or Falco's Landing Line, as (shape, width, color, points)."""
+    import upb_overlay_numbers as numbers
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        ecb = next(c[4] for c in numbers.CHARACTERS if c[0] == slug)
+        n = numbers.numbers(slug, numbers.read_file(iso, LANDING[slug]), ecb, numbers.stick(*numbers.deadzones(iso)))
+    return [(shape, width, color, points) for shape, width, color, points, _ in numbers.landing_shapes(n)]
+
+
+def recorded():
+    """{slug: [(shape, width, color, points)]}: what src/recovery_spots.h draws at the right ledge."""
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import test_recovery_spots as probe
+    probe.build()
+    machine, found = probe.Machine(), {}
+    for code in CODES:
+        shapes = landing(code.slug) if code.slug in LANDING else []
+        for vertices, shape, width, _ in machine.draw(code.kind):
+            color, = {c for *_, c in vertices}
+            shapes.append((SHAPES[shape], width, color, [(x, y) for x, y, _ in vertices]))
+        found[code.slug] = shapes
+    return found
+
+
+def asm(code, shapes):
+    lines = [
+        f'    # To be inserted at {code.hook:08x}',
+        f'    # {code.name} Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to',
+        '    # start every recovery from, at both ledges, while they\'re in the match on a',
+        '    # legal stage. scripts/build_recovery_sweetspots_gecko.py --write recorded the',
+        '    # shapes from src/recovery_spots.h.',
+        '',
+        f'    .set FIGHTER_KIND, {code.kind}',
+        '    .set BEHIND, 1',
+        '',
+        '    # Points are (out from the right ledge, up from it); the left ledge',
+        '    # mirrors them.',
+        '    .macro character_data',
+    ]
+    for shape, width, color, points in shapes:
+        assert 0 < len(points) < 256 and 0 < width < 256 or shape == 'GX_QUADS'
+        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}')
+        lines += [f'    point {x + 0:.4f}, {y + 0:.4f}'.replace('-0.0000', '0.0000') for x, y in points]
+    lines += [
+        '    .long 0                          # end',
+        '    .endm',
+        '',
+        '    .macro original_instruction',
+        f'    {code.original}',
+        '    .endm',
+        '',
+        '    .include "../up-b-overlay/up-b-overlay.inc"',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def description(code):
+    colors = set(re.findall(r'^    shape GX_\w+, \d+, \d+, 0x(\w+)', asm_path(code).read_text(encoding='utf-8'), re.M))
+    marks = [f'{color}: {move}' for value, color, move in MARKS if value in colors]
+    lines, line = [], ''
+    for mark in marks:
+        if len(line) + len(mark) > 74:
+            lines.append(line)
+            line = ''
+        line += (' ' if line else '*') + mark + '.'
+    return [f"*Where to start {code.name}'s recoveries from to grab the ledge.", *lines, line,
+            '*Legal stages, while this character is in the match. Visual only.']
+
+
+def build_characters():
+    """Assemble the folder with bin/hgecko, and write one paste-able text file per code."""
+    from build_upb_overlay_gecko import assemble
+    by_hook = {c.hook: c for c in CODES}
+    built = set()
+    for hook, words in assemble(FOLDER, GCT):
+        code = by_hook[hook]
+        lines = [f'${code.name} Recovery Sweetspots (Slippi NTSC 1.02)', *description(code)]
+        lines += [f'{a:08X} {b:08X}' for a, b in zip(words[::2], words[1::2])]
+        filename = f'{code.slug}-recovery-sweetspots.txt'
+        version = gecko_versions.write(FOLDER / filename, lines)
+        print(f'wrote {filename} v{version} ({4 * len(words):,} bytes at {hook:08X})')
+        built.add(hook)
+    assert built == set(by_hook), 'expected one code per character'
+
+
+def build_all():
+    build_code(FOLDER, BUILD, ALL_HOOK, [
+        '$Recovery Sweetspots On Screen (Slippi NTSC 1.02) [Tyro]',
+        '*Where to start every recovery from to grab the ledge, for everyone in',
+        "*the match in their port's color. Ring, or dot and line: up-B. Thick bar:",
+        '*side-B. Dotted: double jump. Dashed: air dodge. Upright line: grapple.',
+        '*Two thin lines: down-B, mashed. Legal stages. Visual only.'],
+        'on-screen-recovery-sweetspots', None)
+
+
+def main():
+    if '--write' in sys.argv:
+        for slug, shapes in recorded().items():
+            code = next(c for c in CODES if c.slug == slug)
+            asm_path(code).write_bytes(asm(code, shapes).encode('utf-8'))
+        print(f'wrote {len(CODES)} files in {FOLDER.relative_to(ROOT)}')
+    build_characters()
+    build_all()
+
+
+if __name__ == '__main__':
+    main()

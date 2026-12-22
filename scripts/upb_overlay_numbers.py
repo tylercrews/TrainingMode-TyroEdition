@@ -1,10 +1,13 @@
-"""Print, and with --write regenerate, the Up-B Overlay Gecko codes' shapes
+"""Print, and with --write regenerate, the Up-B Overlay B0XX Gecko codes' shapes
 from a vanilla Melee ISO.
 
-Each code draws the targets the Up-B Sweetspot event's line guides draw
-(src/upbsweetspot.c), fixed for its character instead of read live. The aimed
-up-Bs also get a B0XX code, which draws what the event's B0XX Angles setting
-does:
+Each code draws what the Up-B Sweetspot event's B0XX Angles setting does
+(src/upbsweetspot.c), fixed for its character instead of read live. The event's
+line guides are here too, worked out apart from the C that draws them
+(src/upb_guides.h), for the tests to check it against. Until T14 they had codes
+of their own, which the Recovery Sweetspots codes replaced
+(scripts/build_recovery_sweetspots_gecko.py, which gets Fox's and Falco's
+Landing Line from here).
 
 - Target: where the fighter is when the ledge sits in the middle of its
   ledge-grab box. Out from the ledge by half of (ECB front + ledge snap x),
@@ -30,16 +33,13 @@ does:
 - B0XX codes, for the same seven: the white X and bar, and a dot where each of
   the B0XX's up-B angles (B0XX_PLAIN, B0XX_MOD_B, B0XX_MOD) sweetspots, from
   the snap for the ones that come down.
-- Landing Line codes, for Fox and Falco: an add-on to either code, a pink line
-  for the lowest they can up-B from and still land on the stage, for each angle
-  up toward it and straight across. See LANDING_ECB.
-- All-in-One codes, for Fox and Falco: the regular code and the Landing Line
-  in one. See ALL_IN_ONE_HOOKS.
+- Landing Line, for Fox and Falco: a pink line for the lowest they can up-B
+  from and still land on the stage, for each angle up toward it and straight
+  across. See LANDING_ECB.
 - Path up-Bs (Mario, Dr. Mario, Luigi, Marth, Roy, Falcon, Ganondorf, Peach,
   Kirby, Samus): a blue dot where to up-B for the fastest grab, and a line to
-  where the slower grab, falling back at the end, starts. Mario, Dr. Mario,
-  Marth and Roy also get a dim one for holding the stick toward the stage,
-  turned by their tilt attribute. Root motion is UpB_Info in the event.
+  where the slower grab, falling back at the end, starts, and a dim one for
+  holding the stick toward the stage. The numbers are UpB_Info's in the event.
 
 Points are stored for the right ledge as (out from the ledge, up from it); the
 code mirrors them for the left. They don't depend on the stage, so one table
@@ -71,11 +71,7 @@ B0XX_DOT_SIZE = 30  # B0XX_DOT_SIZE in the event
 TARGET_SIZE = 2.5   # half the X's width
 GAP_FILL_CLEAR = 2    # GAP_FILL_CLEAR in the event: degrees left clear beside each straight direction
 
-# Slug, name, internal kind (FTKIND), DAT, hook, the instruction it replaces,
-# ECB front. Every hook is an unconditional instruction in StartMelee that
-# isn't a branch, so all 17 codes can run together, alongside Slippi's own
-# StartMelee hooks (8016E748, 8016E74C, 8016E904) and the other codes in
-# slippi-gecko-codes (8016E8C0, 8016E8C8, 8016E8E0, 8016E8E8).
+# Slug, name, internal kind (FTKIND), DAT, ECB front.
 #
 # ECB front: how far the ECB reaches toward the ledge standing on the
 # platform. RebirthWait plays Wait1; mpColl_LoadECB_JObj spans six joints,
@@ -83,27 +79,29 @@ GAP_FILL_CLEAR = 2    # GAP_FILL_CLEAR in the event: degrees left clear beside e
 # out. Averaged over Wait1's loop, with the skeleton posed from the ISO's
 # animation (see notes/UPB-SWEETSPOT-RESEARCH.md).
 CHARACTERS = [
-    ('fox', 'Fox', 1, 'PlFx.dat', 0x8016E898, 'lis r3, -32697', 2.00),
-    ('falco', 'Falco', 22, 'PlFc.dat', 0x8016E89C, 'addi r3, r3, -18784', 2.30),
-    ('marth', 'Marth', 18, 'PlMs.dat', 0x8016E8A0, 'lwz r12, 9472(r3)', 2.00),
-    ('sheik', 'Sheik', 7, 'PlSk.dat', 0x8016E8A4, 'cmplwi r12, 0', 3.07),
-    ('falcon', 'Captain Falcon', 2, 'PlCa.dat', 0x8016E8CC, 'cmplwi r12, 0', 4.07),
-    ('peach', 'Peach', 9, 'PlPe.dat', 0x8016E908, 'rlwinm. r0, r0, 29, 31, 31', 2.00),
-    ('pikachu', 'Pikachu', 12, 'PlPk.dat', 0x8016E91C, 'lwz r0, 36(r1)', 2.00),
-    ('samus', 'Samus', 13, 'PlSs.dat', 0x8016E920, 'lwz r31, 28(r1)', 2.03),
-    ('luigi', 'Luigi', 17, 'PlLg.dat', 0x8016E924, 'lwz r30, 24(r1)', 2.36),
-    ('mario', 'Mario', 0, 'PlMr.dat', 0x8016E928, 'addi r1, r1, 32', 2.15),
-    ('drmario', 'Dr. Mario', 21, 'PlDr.dat', 0x8016E92C, 'mtlr r0', 2.14),
-    ('ganondorf', 'Ganondorf', 25, 'PlGn.dat', 0x8016E80C, 'cmpwi r3, 0', 5.67),
-    ('mewtwo', 'Mewtwo', 16, 'PlMt.dat', 0x8016E804, 'addi r30, r3, -18784', 3.14),
-    ('zelda', 'Zelda', 19, 'PlZd.dat', 0x8016E800, 'lis r3, -32697', 2.00),
-    ('roy', 'Roy', 26, 'PlFe.dat', 0x8016E7F8, 'li r4, 0', 2.21),
-    ('pichu', 'Pichu', 23, 'PlPc.dat', 0x8016E7F4, 'lhz r3, 14(r31)', 2.00),
-    ('kirby', 'Kirby', 4, 'PlKb.dat', 0x8016E7EC, 'li r3, 64', 2.00),
+    ('fox', 'Fox', 1, 'PlFx.dat', 2.00),
+    ('falco', 'Falco', 22, 'PlFc.dat', 2.30),
+    ('marth', 'Marth', 18, 'PlMs.dat', 2.00),
+    ('sheik', 'Sheik', 7, 'PlSk.dat', 3.07),
+    ('falcon', 'Captain Falcon', 2, 'PlCa.dat', 4.07),
+    ('peach', 'Peach', 9, 'PlPe.dat', 2.00),
+    ('pikachu', 'Pikachu', 12, 'PlPk.dat', 2.00),
+    ('samus', 'Samus', 13, 'PlSs.dat', 2.03),
+    ('luigi', 'Luigi', 17, 'PlLg.dat', 2.36),
+    ('mario', 'Mario', 0, 'PlMr.dat', 2.15),
+    ('drmario', 'Dr. Mario', 21, 'PlDr.dat', 2.14),
+    ('ganondorf', 'Ganondorf', 25, 'PlGn.dat', 5.67),
+    ('mewtwo', 'Mewtwo', 16, 'PlMt.dat', 3.14),
+    ('zelda', 'Zelda', 19, 'PlZd.dat', 2.00),
+    ('roy', 'Roy', 26, 'PlFe.dat', 2.21),
+    ('pichu', 'Pichu', 23, 'PlPc.dat', 2.00),
+    ('kirby', 'Kirby', 4, 'PlKb.dat', 2.00),
 ]
-# The B0XX codes' hooks: more of StartMelee's unconditional instructions that
-# aren't branches, with no float register live across them. They run before
-# it loads the stage, like the six earliest above.
+# The B0XX codes' hooks: seven of StartMelee's unconditional instructions that
+# aren't branches, with no float register live across them, so they can all run
+# together, alongside Slippi's own StartMelee hooks (8016E748, 8016E74C,
+# 8016E904) and the other codes in slippi-gecko-codes. They run before it loads
+# the stage.
 B0XX_HOOKS = {
     'fox': (0x8016E7D8, 'li r3, 31'),
     'falco': (0x8016E7D0, 'li r3, 0'),
@@ -113,34 +111,9 @@ B0XX_HOOKS = {
     'pikachu': (0x8016E764, 'addi r3, r3, 22356'),
     'pichu': (0x8016E760, 'lis r3, -32734'),
 }
-# The Landing Line codes' hooks: StartMelee's last two unconditional
-# instructions that aren't branches, with nothing in a float register, after
-# Slippi's 8016E748 and 8016E74C and the Randall Timer Minimap's 8016E750.
-LANDING_HOOKS = {
-    'fox': (0x8016E754, 'addi r3, r3, -17676'),
-    'falco': (0x8016E758, 'addi r4, r4, -17484'),
-}
-# The All-in-One codes' hooks: Fox's and Falco's codes together, one code each.
-# Fox's is StartMelee's third instruction, which makes its frame. Falco's is
-# in the float math after 8016E774: f1 holds a float StartMelee divides by at
-# 8016E788, so that code keeps f1 (KEEP_F1 in up-b-overlay.inc). Nothing else
-# is live in a float register or a compare at either.
-ALL_IN_ONE_HOOKS = {
-    'fox': (0x8016E738, 'stwu r1, -32(r1)'),
-    'falco': (0x8016E778, 'lis r3, -32768'),
-}
-KEEP_F1_HOOKS = {0x8016E778}
-# Every code: key names its text file, and b0xx, landing or combined says
-# which kind it is. A combined one is an All-in-One code.
-Code = namedtuple('Code', 'key slug name kind dat hook original ecb b0xx landing combined',
-                  defaults=(False,))
-CODES = [Code(c[0], *c, False, False) for c in CHARACTERS] + [
-    Code(f'{slug}-b0xx', slug, name, kind, dat, *B0XX_HOOKS[slug], ecb, True, False)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in B0XX_HOOKS] + [
-    Code(f'{slug}-landing', slug, name, kind, dat, *LANDING_HOOKS[slug], ecb, False, True)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in LANDING_HOOKS] + [
-    Code(f'{slug}-all', slug, name, kind, dat, *ALL_IN_ONE_HOOKS[slug], ecb, False, False, True)
-    for slug, name, kind, dat, _, _, ecb in CHARACTERS if slug in ALL_IN_ONE_HOOKS]
+Code = namedtuple('Code', 'key slug name kind dat hook original ecb')
+CODES = [Code(f'{slug}-b0xx', slug, name, kind, dat, *B0XX_HOOKS[slug], ecb)
+         for slug, name, kind, dat, ecb in CHARACTERS if slug in B0XX_HOOKS]
 
 # Aimed up-Bs. Fox and Falco: travel speed 0x74 for 0x68 frames, slowing by
 # 0x78 a frame from frame 0x70. The rest: (frames, speed per tilt, base
@@ -194,22 +167,6 @@ TRAVEL = {
     'pikachu': (0x60, 0x90, 0x94, 0x8C),
     'pichu': (0x60, 0x90, 0x94, 0x8C),
 }
-# Path up-Bs: rise and forward at the peak, then at the end of the animation,
-# and the special attribute holding the stick tilt in degrees (0 for none).
-# Must match UpB_Info in src/upbsweetspot.c.
-PATHS = {
-    'mario': (40.4, 17.6, 33.3, 20.9, 0x28),
-    'drmario': (40.4, 17.6, 33.3, 20.9, 0x28),
-    'luigi': (45.9, 0.0, 37.9, 0.0, 0),
-    'marth': (47.3, 10.2, 34.5, 11.5, 0x38),
-    'roy': (44.5, 12.3, 32.4, 13.0, 0x38),
-    'falcon': (37.6, 11.9, 13.1, 20.2, 0),
-    'ganondorf': (41.9, 13.2, 14.6, 22.5, 0),
-    'peach': (36.8, 3.4, 34.4, 4.1, 0),
-    'kirby': (52.2, 0.0, 0.3, 0.0, 0),
-    'samus': (47.3, 0.0, 44.0, 0.0, 0),
-}
-
 
 def fighter(dat):
     """Special attribute readers and the ledge snap x, y and height."""
@@ -390,10 +347,6 @@ def numbers(slug, dat, ecb, stick_numbers):
         result['threshold'] = attr_f(least)
         result['rings'] = [result['distance'](1), result['distance'](result['threshold'])]
         result['stick'] = stick_numbers
-    else:
-        rise, forward, end_rise, end_forward, tilt = PATHS[slug]
-        result['path'] = (rise, forward, end_rise, end_forward)
-        result['tilt'] = attr_f(tilt) if tilt else 0.0
     return result
 
 
@@ -492,16 +445,11 @@ def landing_shapes(n):
     ]
 
 
-def shapes(slug, n, b0xx=False, landing=False, combined=False):
+def shapes(slug, n, b0xx=False):
     """(GX shape, width, color, points, comment), drawn in order: Fox's and
     Falco's gap fill first, then dim, then blue, then white, then the
-    snap's bar and the X. A Landing Line code draws only its line, and an
-    All-in-One code the line and then the regular code's shapes. The B0XX dots
-    stay a separate code, to add or not."""
-    if landing:
-        return landing_shapes(n)
-    if combined:
-        return landing_shapes(n) + shapes(slug, n)
+    snap's bar and the X. n['path'] has a path up-B's rise and forward at its
+    peak and its end, and n['toward'] the same held toward the stage, or None."""
     tx, ty = n['target']
     drawn = aimed_shapes(slug, n, b0xx) if 'rings' in n else []
     if 'rings' in n:
@@ -509,15 +457,12 @@ def shapes(slug, n, b0xx=False, landing=False, combined=False):
         drawn.append(('GX_LINES', LINE_WIDTH, WHITE, [(sx - TARGET_SIZE, sy), (sx + TARGET_SIZE, sy)],
                       'the snap: coming down, the up-B grabs here'))
     if 'path' in n:
-        rise, forward, end_rise, end_forward = n['path']
-        tilts = ([(n['tilt'], DIM_BLUE)] if n['tilt'] else []) + [(0.0, BLUE)]
-        for tilt, color in tilts:
-            c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
-            fast = (tx + forward * c + rise * s, ty - (rise * c - forward * s))
-            slow = (tx + end_forward * c + end_rise * s, ty - (end_rise * c - end_forward * s))
-            what = f'stick toward the stage ({tilt:g} degrees)' if tilt else 'stick held up'
-            drawn.append(('GX_LINES', LINE_WIDTH, color, [fast, slow], f'{what}: fastest grab to slowest'))
-            drawn.append(('GX_POINTS', DOT_SIZE, color, [fast], f'{what}: up-B here'))
+        for path, color, what in ((n['toward'], DIM_BLUE, 'stick toward the stage'), (n['path'], BLUE, 'stick held up')):
+            if path:
+                rise, forward, end_rise, end_forward = path
+                fast, slow = (tx + forward, ty - rise), (tx + end_forward, ty - end_rise)
+                drawn.append(('GX_LINES', LINE_WIDTH, color, [fast, slow], f'{what}: fastest grab to slowest'))
+                drawn.append(('GX_POINTS', DOT_SIZE, color, [fast], f'{what}: up-B here'))
     s = TARGET_SIZE
     drawn.append(('GX_LINES', LINE_WIDTH, WHITE,
                   [(tx - s, ty - s), (tx + s, ty + s), (tx - s, ty + s), (tx + s, ty - s)], 'the target X'))
@@ -534,50 +479,30 @@ def shape_lines(drawn):
 
 
 def title(code):
-    if code.combined:
-        return f'{code.name} Up-B Overlay All-in-One'
-    return f'{code.name} Up-B Overlay' + (' B0XX' if code.b0xx else ' Landing Line' if code.landing else '')
+    return f'{code.name} Up-B Overlay B0XX'
 
 
 def asm(code, n):
     tx, ty = n['target']
-    what = ("Sweetspot event's B0XX Angles at both ledges. Written by" if code.b0xx else
-            "Sweetspot event's Landing Line at both ledges. Written by" if code.landing else
-            "Sweetspot event's targets and Landing Line at both ledges. Written by" if code.combined else
-            "Sweetspot event's targets at both ledges. Written by")
+    snap_x, _, snap_h = n['box']
     lines = [
         f'    # To be inserted at {code.hook:08x}',
         f'    # {title(code)} for vanilla NTSC 1.02 Melee / Slippi.',
         f'    # While {code.name} is in the match on a legal stage, draws the Up-B',
-        f'    # {what}',
+        "    # Sweetspot event's B0XX Angles at both ledges. Written by",
         '    # scripts/upb_overlay_numbers.py from the ISO; the drawing is shared',
         '    # in up-b-overlay.inc.',
         '',
         f'    .set FIGHTER_KIND, {code.kind}',
-    ]
-    if code.hook in KEEP_F1_HOOKS:
-        lines.append('    .set KEEP_F1, 1                  # StartMelee divides by f1 after the hook')
-    lines += [
         '',
         '    # Points are (out from the right ledge, up from it); the left ledge',
         '    # mirrors them.',
         '    .macro character_data',
+        f'    # Target: the ledge mid-grab-box, {tx:.2f} out (ECB front {code.ecb:.2f} + snap',
+        f'    # {snap_x:g}, halved) and {-ty:g} down.',
+        f'    # Snap: the top of the box, {snap_h / 2:g} above that.',
     ]
-    if code.landing:
-        bottom, side = n['landing']
-        lines += [
-            f'    # Travel {n["distance"](1):.2f}; the ECB at its end: bottom {bottom:g} up, sides',
-            f"    # {ECB_MIN_SIDE} out at {side:g} up. Each point crosses the ledge's x just clear of it.",
-        ]
-    else:
-        snap_x, _, snap_h = n['box']
-        lines += [
-            f'    # Target: the ledge mid-grab-box, {tx:.2f} out (ECB front {code.ecb:.2f} + snap',
-            f'    # {snap_x:g}, halved) and {-ty:g} down.',
-        ]
-        if 'rings' in n:
-            lines.append(f'    # Snap: the top of the box, {snap_h / 2:g} above that.')
-    lines += shape_lines(shapes(code.slug, n, code.b0xx, code.landing, code.combined))
+    lines += shape_lines(shapes(code.slug, n, True))
     lines += [
         '    .long 0                          # end',
         '    .endm',
@@ -610,19 +535,10 @@ def main():
         for code in CODES:
             n = code_numbers(iso, code, stick_numbers)
             tx, ty = n['target']
-            if code.b0xx:
-                spots = b0xx_spots(n['distance'], n['threshold'], code.slug in SPACIES, n['stick']['least'],
-                                   ring_span(code.slug), n['target'], n['snap'])
-                guide = f'{len(spots)} B0XX dots'
-            elif code.landing:
-                guide = 'landing line, clearing the ledge by ' + ', '.join(
-                    f'{landing_clearance(n["landing"], rise):+.2f} at {rise:g}' for rise in (0, 45, 73.16))
-            elif 'rings' in n:
-                guide = ', '.join(f'{r:.2f}' for r in n['rings']) + ' rings' + (' and the landing line' if code.combined else '')
-            else:
-                guide = f"path {n['path']}" + (f", tilt {n['tilt']:g}" if n['tilt'] else '')
-            snap = f", snap {-n['snap'][1]:g} down" if 'rings' in n else ''
-            print(f'{code.key}: hook {code.hook:08X}, target {tx:.2f} out, {-ty:g} down{snap}; {guide}')
+            spots = b0xx_spots(n['distance'], n['threshold'], code.slug in SPACIES, n['stick']['least'],
+                               ring_span(code.slug), n['target'], n['snap'])
+            print(f"{code.key}: hook {code.hook:08X}, target {tx:.2f} out, {-ty:g} down, snap {-n['snap'][1]:g} down; "
+                  f'{len(spots)} B0XX dots')
             if '--write' in sys.argv:
                 with open(asm_path(code), 'wb') as f:
                     f.write(asm(code, n).encode('utf-8'))

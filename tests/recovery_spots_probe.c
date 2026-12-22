@@ -3,6 +3,9 @@
  * grab box and special attributes from melee.iso and reads the vertices from
  * the GX FIFO writes. GFX_Start is recorded here. */
 #include "../src/recovery_spots.h"
+#ifndef offsetof
+#define offsetof(type, member) __builtin_offsetof(type, member)
+#endif
 
 /* The game's math, closely enough. */
 #define PROBE_PI 3.14159265f
@@ -72,3 +75,15 @@ int TestDraw(int kind, int outward, int one, int skip) {
     return test_starts;
 }
 int TestStart(int i, int what) { return i < TEST_STARTS ? test_start[i][what] : -1; }
+/* Where RecoverySpots_Draw reads a fighter, for the Gecko code's test. */
+int TestOffset(int what) {
+    switch (what) {
+        case 0: return offsetof(FighterData, special_attributes);
+        case 1: return offsetof(FighterData, scale.Y);
+        case 2: return offsetof(FighterData, coll_data.cliffgrab_width);
+        case 3: return offsetof(FighterData, coll_data.cliffgrab_y_offset);
+        case 4: return offsetof(FighterData, coll_data.cliffgrab_height);
+        case 5: return offsetof(FighterData, kind);
+    }
+    return -1;
+}

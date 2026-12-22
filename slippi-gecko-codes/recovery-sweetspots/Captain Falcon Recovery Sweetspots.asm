@@ -1,0 +1,99 @@
+    # To be inserted at 8016e8cc
+    # Captain Falcon Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to
+    # start every recovery from, at both ledges, while they're in the match on a
+    # legal stage. scripts/build_recovery_sweetspots_gecko.py --write recorded the
+    # shapes from src/recovery_spots.h.
+
+    .set FIGHTER_KIND, 2
+    .set BEHIND, 1
+
+    # Points are (out from the right ledge, up from it); the left ledge
+    # mirrors them.
+    .macro character_data
+    shape GX_LINES, 12, 2, 0x30C8FFFF
+    point 18.4350, -54.6000
+    point 26.3350, -31.4000
+    shape GX_POINTS, 42, 1, 0x30C8FFFF
+    point 18.4350, -54.6000
+    shape GX_LINES, 12, 4, 0xFFFFFFFF
+    point 4.0350, -19.5000
+    point 9.0350, -14.5000
+    point 4.0350, -14.5000
+    point 9.0350, -19.5000
+    shape GX_LINES, 12, 22, 0x8DFF6EFF
+    point 0.0000, 4.8000
+    point 3.0000, 4.8000
+    point 4.8700, 4.8000
+    point 7.8700, 4.8000
+    point 9.7400, 4.8000
+    point 12.7400, 4.8000
+    point 14.6100, 4.8000
+    point 17.6100, 4.8000
+    point 19.4800, 4.8000
+    point 22.4800, 4.8000
+    point 24.3500, 4.8000
+    point 27.3500, 4.8000
+    point 29.2200, 4.8000
+    point 32.2200, 4.8000
+    point 34.0900, 4.8000
+    point 37.0900, 4.8000
+    point 38.9600, 4.8000
+    point 41.9600, 4.8000
+    point 43.8300, 4.8000
+    point 46.8300, 4.8000
+    point 48.7000, 4.8000
+    point 51.7000, 4.8000
+    shape GX_LINES, 12, 42, 0xFF8C8CFF
+    point 0.0000, -43.5000
+    point 0.5000, -43.5000
+    point 1.4900, -43.5000
+    point 1.9900, -43.5000
+    point 2.9800, -43.5000
+    point 3.4800, -43.5000
+    point 4.4700, -43.5000
+    point 4.9700, -43.5000
+    point 5.9600, -43.5000
+    point 6.4600, -43.5000
+    point 7.4500, -43.5000
+    point 7.9500, -43.5000
+    point 8.9400, -43.5000
+    point 9.4400, -43.5000
+    point 10.4300, -43.5000
+    point 10.9300, -43.5000
+    point 11.9200, -43.5000
+    point 12.4200, -43.5000
+    point 13.4100, -43.5000
+    point 13.9100, -43.5000
+    point 14.9000, -43.5000
+    point 15.4000, -43.5000
+    point 16.3900, -43.5000
+    point 16.8900, -43.5000
+    point 17.8800, -43.5000
+    point 18.3800, -43.5000
+    point 19.3700, -43.5000
+    point 19.8700, -43.5000
+    point 20.8600, -43.5000
+    point 21.3600, -43.5000
+    point 22.3500, -43.5000
+    point 22.8500, -43.5000
+    point 23.8400, -43.5000
+    point 24.3400, -43.5000
+    point 25.3300, -43.5000
+    point 25.8300, -43.5000
+    point 26.8200, -43.5000
+    point 27.3200, -43.5000
+    point 28.3100, -43.5000
+    point 28.8100, -43.5000
+    point 29.8000, -43.5000
+    point 30.3000, -43.5000
+    shape GX_LINES, 24, 2, 0xFFE000FF
+    point 58.2000, 41.2000
+    point 71.3000, 41.2000
+    .long 0                          # end
+    .endm
+
+    .macro original_instruction
+    cmplwi r12, 0
+    .endm
+
+    .include "../up-b-overlay/up-b-overlay.inc"

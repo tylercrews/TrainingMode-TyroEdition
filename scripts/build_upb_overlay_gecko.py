@@ -1,6 +1,6 @@
-"""Build the Up-B Overlay Gecko codes, one per character, plus a B0XX one for
-each aimed up-B, Landing Line add-ons for Fox and Falco, and their All-in-One
-codes, with the regular code and the Landing Line in one.
+"""Build the Up-B Overlay B0XX Gecko codes, one for each character that aims
+their up-B. (The guides without a B0XX are the Recovery Sweetspots codes',
+scripts/build_recovery_sweetspots_gecko.py.)
 
 Assembles slippi-gecko-codes/up-b-overlay with bin/hgecko (which needs
 devkitPPC and DEVKITPPC set), then writes one paste-able text file per code.
@@ -28,43 +28,39 @@ NOTE = 'Legal stages, while this character is in the match. Visual only.'
 
 
 def description(code):
-    if code.combined:
-        return f"{code.name}'s ring and Landing Line in one. For the B0XX dots, add their own code."
-    if code.landing:
-        return 'Add-on: up-B from above the pink line, aimed just over the ledge, to land on the stage.'
-    if code.b0xx and code.slug in numbers.SPACIES:
-        return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y).'
-    if code.b0xx:
-        return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y + B, dim: no B).'
     if code.slug in numbers.SPACIES:
-        return 'Up-B from the blue ring and aim at the white X; in a gap, only straight (the tick) aims.'
-    if code.slug in numbers.TRAVEL:
-        return 'Up-B between the blue ring and the dim edge and aim at the white X; in a gap, only straight.'
-    return 'Up-B at the blue dot for the fastest ledge grab; the white X is the grab spot.'
+        return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y).'
+    return 'Up-B from a dot with its B0XX angle (white: no modifier, blue: Mod X or Y + B, dim: no B).'
 
 
-def main():
+def assemble(folder, gct):
+    """Every .asm in the folder with bin/hgecko: [(hook, the C2 code's words, its header included)]."""
     tool = {'win32': 'hgecko.exe', 'darwin': 'hgecko_macos_arm64'}.get(sys.platform, 'hgecko')
-    GCT.parent.mkdir(exist_ok=True)
-    subprocess.run([str(ROOT / 'bin' / tool), '-q', str(FOLDER), str(GCT)], check=True)
-    data = GCT.read_bytes()
+    gct.parent.mkdir(exist_ok=True)
+    subprocess.run([str(ROOT / 'bin' / tool), '-q', str(folder), str(gct)], check=True)
+    data = gct.read_bytes()
     assert data[:8] == bytes.fromhex('00D0C0DE00D0C0DE') and data[-8:] == bytes.fromhex('F000000000000000')
-    by_hook = {c.hook: c for c in numbers.CODES}
-    at, built = 8, set()
+    at, codes = 8, []
     while at < len(data) - 8:
         first, count = struct.unpack_from('>II', data, at)
         assert first >> 24 == 0xC2, f'unexpected code type {first:08X}'
-        address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
-        code = by_hook[address]
+        words = struct.unpack_from(f'>{2 + count * 2}I', data, at)
+        codes.append((0x80000000 | (first & 0x1FFFFFF), words))
+        at += 4 * len(words)
+    return codes
+
+
+def main():
+    by_hook, built = {c.hook: c for c in numbers.CODES}, set()
+    for hook, words in assemble(FOLDER, GCT):
+        code = by_hook[hook]
         filename = f'{code.key}-up-b-overlay.txt'
-        note = f"{NOTE} Use instead of {code.name}'s separate Up-B codes." if code.combined else NOTE
-        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + note]
-        lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
+        lines = [f'${numbers.title(code)} (Slippi NTSC 1.02)', '*' + description(code), '*' + NOTE]
+        lines += [f'{a:08X} {b:08X}' for a, b in zip(words[::2], words[1::2])]
         version = gecko_versions.write(FOLDER / filename, lines)
-        print(f'wrote {filename} v{version} ({count} lines at {address:08X})')
-        built.add(address)
-        at = end
-    assert built == set(by_hook), 'expected one code per character, B0XX and Landing Line code'
+        print(f'wrote {filename} v{version} ({len(words) // 2 - 1} lines at {hook:08X})')
+        built.add(hook)
+    assert built == set(by_hook), 'expected one code per character'
 
 
 if __name__ == '__main__':

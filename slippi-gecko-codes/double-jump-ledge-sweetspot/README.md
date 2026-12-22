@@ -23,6 +23,8 @@ It's behind the fighters and items, so it never covers a character. [The doc](..
 3. Keep Slippi's standard required codes enabled and restart the game.
 4. When the code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
+The [Recovery Sweetspots](../recovery-sweetspots/README.md) codes have the same line, only outside the ledge, so with both on they overlap.
+
 It hooks `801A1134`, outside StartMelee, so it can run alongside every other code in this folder's parent, each character's [Hop Peak Lines](../hop-peak-lines/README.md) included, which hook later instructions of the same function.
 
 ## How it works

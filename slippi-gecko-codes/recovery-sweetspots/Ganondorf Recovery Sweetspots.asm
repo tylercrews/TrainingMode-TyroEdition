@@ -1,0 +1,87 @@
+    # To be inserted at 8016e80c
+    # Ganondorf Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to
+    # start every recovery from, at both ledges, while they're in the match on a
+    # legal stage. scripts/build_recovery_sweetspots_gecko.py --write recorded the
+    # shapes from src/recovery_spots.h.
+
+    .set FIGHTER_KIND, 25
+    .set BEHIND, 1
+
+    # Points are (out from the right ledge, up from it); the left ledge
+    # mirrors them.
+    .macro character_data
+    shape GX_LINES, 12, 2, 0x30C8FFFF
+    point 20.5350, -58.9000
+    point 29.4350, -33.0000
+    shape GX_POINTS, 42, 1, 0x30C8FFFF
+    point 20.5350, -58.9000
+    shape GX_LINES, 12, 4, 0xFFFFFFFF
+    point 4.8350, -19.5000
+    point 9.8350, -14.5000
+    point 4.8350, -14.5000
+    point 9.8350, -19.5000
+    shape GX_LINES, 12, 20, 0x8DFF6EFF
+    point 0.0000, 3.1000
+    point 3.0000, 3.1000
+    point 5.1000, 3.1000
+    point 8.1000, 3.1000
+    point 10.2000, 3.1000
+    point 13.2000, 3.1000
+    point 15.3000, 3.1000
+    point 18.3000, 3.1000
+    point 20.4000, 3.1000
+    point 23.4000, 3.1000
+    point 25.5000, 3.1000
+    point 28.5000, 3.1000
+    point 30.6000, 3.1000
+    point 33.6000, 3.1000
+    point 35.7000, 3.1000
+    point 38.7000, 3.1000
+    point 40.8000, 3.1000
+    point 43.8000, 3.1000
+    point 45.9000, 3.1000
+    point 48.9000, 3.1000
+    shape GX_LINES, 12, 32, 0xFF8C8CFF
+    point 0.0000, -38.1000
+    point 0.5000, -38.1000
+    point 1.4867, -38.1000
+    point 1.9867, -38.1000
+    point 2.9733, -38.1000
+    point 3.4733, -38.1000
+    point 4.4600, -38.1000
+    point 4.9600, -38.1000
+    point 5.9467, -38.1000
+    point 6.4467, -38.1000
+    point 7.4333, -38.1000
+    point 7.9333, -38.1000
+    point 8.9200, -38.1000
+    point 9.4200, -38.1000
+    point 10.4066, -38.1000
+    point 10.9066, -38.1000
+    point 11.8933, -38.1000
+    point 12.3933, -38.1000
+    point 13.3800, -38.1000
+    point 13.8800, -38.1000
+    point 14.8666, -38.1000
+    point 15.3666, -38.1000
+    point 16.3533, -38.1000
+    point 16.8533, -38.1000
+    point 17.8400, -38.1000
+    point 18.3400, -38.1000
+    point 19.3266, -38.1000
+    point 19.8266, -38.1000
+    point 20.8133, -38.1000
+    point 21.3133, -38.1000
+    point 22.3000, -38.1000
+    point 22.8000, -38.1000
+    shape GX_LINES, 24, 2, 0xFFE000FF
+    point 48.6000, 41.2000
+    point 63.3000, 41.2000
+    .long 0                          # end
+    .endm
+
+    .macro original_instruction
+    cmpwi r3, 0
+    .endm
+
+    .include "../up-b-overlay/up-b-overlay.inc"

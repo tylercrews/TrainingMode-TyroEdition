@@ -1,9 +1,13 @@
-    # Shared body of the Up-B Overlay codes. Each character's .asm sets
+    # Shared body of the Up-B Overlay B0XX codes and the per-character Recovery
+    # Sweetspots codes (../recovery-sweetspots). Each one's .asm sets
     # FIGHTER_KIND, defines character_data (its shapes) and
     # original_instruction (the instruction its hook replaces), then includes
-    # this file. scripts/upb_overlay_numbers.py writes the .asm files.
+    # this file. scripts/upb_overlay_numbers.py writes the B0XX codes' .asm
+    # files, and scripts/build_recovery_sweetspots_gecko.py the others.
     #
-    # Match start (StartMelee) creates one GObj with a GX link 5 callback. Each
+    # Match start (StartMelee) creates one GObj with a GX link 5 callback, or
+    # with BEHIND, one on link 4 that draws on its first pass, behind the
+    # fighters (src/laser_lines.h's LINES_GX_LINK and LINES_GX_PASS). Each
     # frame, while a fighter of FIGHTER_KIND is in the match on a legal stage,
     # the callback finds the two ledges with the line IDs Tyro's events use and
     # draws the character's shapes at each one. Every point is stored for the
@@ -77,9 +81,6 @@
     mflr r0                          # some hooks sit where r0 is live.
     stw r0, 0xC(r1)
     stmw r3, 0x10(r1)
-    .ifdef KEEP_F1
-    stfd f1, 0x88(r1)                # live across the hook: the calls below may clobber it
-    .endif
 
     li r3, 0
     li r4, 7
@@ -93,7 +94,11 @@
 ## GX callback: void Draw(GOBJ *, int pass)
 #########################################
 Draw:
+    .ifdef BEHIND
+    cmpwi r4, 0
+    .else
     cmpwi r4, 2
+    .endif
     bnelr
     mflr r0
     stw r0, 0x4(r1)
@@ -281,15 +286,16 @@ DataTable:
 
 GetDraw:
     mflr r4                          # Draw
+    .ifdef BEHIND
+    li r5, 4                         # GX link 4: before the fighters
+    .else
     li r5, 5                         # GX link 5: world overlays
+    .endif
     li r6, 0
     branchl r12, GObj_AddGXLink      # r3 still holds the new GObj
 
 StartExit:
     lmw r3, 0x10(r1)
-    .ifdef KEEP_F1
-    lfd f1, 0x88(r1)
-    .endif
     lwz r0, 0xC(r1)
     mtlr r0
     lwz r0, 0x8(r1)

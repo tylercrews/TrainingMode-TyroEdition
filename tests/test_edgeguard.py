@@ -11,7 +11,7 @@ from test_lowlaser import load_probe
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
-# The Gecko codes' generator, whose shapes the Up-B Overlays must match.
+# The guides worked out apart from the C, which the Up-B Overlays must match.
 _spec = importlib.util.spec_from_file_location('upb_overlay_numbers', ROOT / 'scripts/upb_overlay_numbers.py')
 numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
@@ -600,10 +600,10 @@ class UpBOverlayTests(unittest.TestCase):
         return vertices
 
     def expected(self, kind, colors):
-        """What the Gecko generator draws for the probe's fighter, off the left
+        """What scripts/upb_overlay_numbers.py draws for the probe's fighter, off the left
         ledge (mirrored) and then the right, as [(points, color, symmetric)]."""
         slug, (width, y_offset, height) = self.SLUGS[kind], (v / 10 for v in self.BOXES[kind])
-        ecb = next(c[6] for c in numbers.CHARACTERS if c[0] == slug)
+        ecb = next(c[4] for c in numbers.CHARACTERS if c[0] == slug)
         target = ((ecb + width) / 2, -y_offset)
         n = {'target': target, 'snap': (target[0], target[1] + height / 2)}
         if kind in (self.FOX, self.SHEIK):
@@ -611,14 +611,10 @@ class UpBOverlayTests(unittest.TestCase):
             n.update(distance=distance, threshold=.5, stick=numbers.stick(.28, .28), rings=[distance(1)])
         else:
             up, toward = self.PATHS[kind]
-            n.update(path=up, tilt=0.0)
-        marks = numbers.shapes(slug, n)
-        if 'path' in n and toward:  # The path held toward the stage, a line and its dot, goes first and dim.
-            marks = [(shape, width, numbers.DIM_BLUE, points, comment)
-                     for shape, width, _, points, comment in numbers.shapes(slug, dict(n, path=toward))[:2]] + marks
+            n.update(path=up, toward=toward)
         shapes = []
         for ledge, out in ((-85, -1), (85, 1)):
-            for _, _, color, points, comment in marks:
+            for _, _, color, points, comment in numbers.shapes(slug, n):
                 shapes.append(([(ledge + out * x, y) for x, y in points], colors[color], comment in self.SYMMETRIC))
         return shapes
 

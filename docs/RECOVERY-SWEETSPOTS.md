@@ -28,6 +28,10 @@
 
 In Edgeguard Training, the **Player** and **CPU Up-B Overlay** rows still draw just the up-Bs. They stop for a fighter Recovery Sweetspots is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
 
+## In any match
+
+The [Recovery Sweetspots Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) draw the same marks on Slippi, netplay and replays included: one code for whoever's on screen, in port colors, and one for each of the 26 characters, with a color for each move. They replace the Up-B Overlay codes, except for the B0XX ones, and Fox's and Falco's have their Landing Line too.
+
 ## Numbers
 
 `python scripts/recovery_spots.py` measures them by flying each move with the game's own code. How, and what each character has, is in [the checklist](../notes/RECOVERY-SWEETSPOT-TODO.md).

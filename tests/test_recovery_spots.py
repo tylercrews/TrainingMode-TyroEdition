@@ -155,7 +155,7 @@ def build():
     ], cwd=ROOT, check=True)
 
 
-FIXTURES = {}
+FIXTURES, OFFSETS = {}, {}
 
 
 def fixtures():
@@ -168,6 +168,16 @@ def fixtures():
                 special, coll = (struct.unpack_from('>I', ft.body, data + at)[0] for at in (4, 0x44))
                 FIXTURES[kind] = ft.body[special:special + 0x200], struct.unpack_from('>3f', ft.body, coll + 0x10)
     return FIXTURES
+
+
+def offsets():
+    """FighterData's offsets of what RecoverySpots_Draw reads."""
+    if not OFFSETS:
+        machine = Machine()
+        names = ('special_attributes', 'scale', 'width', 'y_offset', 'height', 'kind')
+        OFFSETS.update({name: machine.fn('TestOffset', i) for i, name in enumerate(names)})
+        assert OFFSETS['kind'] == 4
+    return OFFSETS
 
 
 class Machine(NativeMachine):

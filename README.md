@@ -136,7 +136,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 - hints section of grabs-ercise where you talk about different ways you can grab like how you can shield grab (L+A) out of crouch instead of waiting out the standup animation to push Z. 
 - some kind of overlay that tells you if someone has used their double jump - there's no way to tell this in game though so I feel like this one is almost too cheatery, but theoretically you can keep track of it. maybe would help people keep track of how characters have to jump to move around the stages.
-- change the up-b overlay into recovery overlays that include side b sweet spots where applicable, and also include all characters' recoveries that are on screen. Once we get rid of the shifting they won't matter as much. Not sure how congested this will get with 4 people in doubles, but should be good at least in singles to see each characters' optimal recovery spots.
 - make recovery punish timers for the tech options too, similar to the ones for recoveries.
 - update the edgeguarding training event with what we learned from the recovery research: when each recovery hits, can't be hit or is open ([the frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)), and the ones worked out since, like the down-bs and how long the grapples can hang.
 
@@ -173,9 +172,10 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Knockback Trajectory** puts a little circle around a ledge the character would grab on the way, instead of an X, so you can tell when a hit sends them to the ledge. A launched character can only grab one once hitstun and its launch animation are both over, so a lot of lines that go right past a ledge don't get one ([when they can](docs/KNOCKBACK-TRAJECTORY.md#grabbing-a-ledge)). The [Gecko code](slippi-gecko-codes/knockback-trajectory/README.md) does the same.
     - **[Recovery Sweetspots](docs/RECOVERY-SWEETSPOTS.md)** (Off / You / Everyone, saved) replaces **Up-B Overlay (You)**: it shows where to start every recovery from to grab the ledge, not just the up-B, for all 26 characters. Your side-B, double jump, air dodge, grapple and mashed down-B each get their own shape and color.
         - **Everyone** draws whoever's in the match, CPUs too, in their port's color.
+        - The [Gecko codes](slippi-gecko-codes/recovery-sweetspots/README.md) come in two versions, one for whoever's on screen and one for each character. They replace the Up-B Overlay codes, except for the B0XX ones.
         - Donkey Kong, Bowser, Link, Young Link, Ness and a solo Popo get an up-B mark now, which they never had.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
-    - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter. The [All-in-One Gecko codes](slippi-gecko-codes/up-b-overlay/README.md) are the same, and less than half as long for it.
+    - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

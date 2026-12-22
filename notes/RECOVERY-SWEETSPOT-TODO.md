@@ -27,7 +27,7 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 - [x] 4. Double jumps and air dodges.
 - [x] 5. Side-Bs.
 - [x] 6. Grapples, and the down-Bs that rise.
-- [ ] 7. The on-screen Gecko code, then one per character. The moves below get their ticks once these have them too.
+- [x] 7. The on-screen Gecko code, then one per character ([the codes](../slippi-gecko-codes/recovery-sweetspots/README.md)). The per-character ones are recorded from what the shared C draws, since 26 copies of it would be 5 to 9 KB each.
 
 ## To check in Dolphin
 
@@ -42,6 +42,7 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
 - [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
 - [ ] **Everyone**: each port's color, CPUs too, and Zelda's switches to Sheik's as she transforms.
+- [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them.
 - [ ] Is it too much at once with 4 characters? Air dodges go first if so.
 
 ## Where the numbers come from
@@ -65,39 +66,39 @@ Marks are relative to the ledge: out from the stage, and up. `scripts/recovery_s
 
 ### Up-Bs
 
-- [ ] **Rings, from `src/upb_guides.h`**: Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu.
+- [x] **Rings, from `src/upb_guides.h`**: Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu.
     - **No 2/3 ring for Sheik, Zelda, Mewtwo, Pikachu and Pichu.** It isn't true for any of them. They turn to face the stick as they aim (`ftCommon_UpdateFacing`) and only grab a ledge they face, so aiming up and out from under the stage turns their back to it. They keep the half ring.
-- [ ] **Dots, from `src/upb_guides.h`**: Mario, Dr. Mario, Luigi, Marth, Roy, Captain Falcon, Ganondorf, Peach, Kirby, Samus, Mr. Game & Watch. The dots were the animation's whole rise, but Mario, Dr. Mario, Luigi, Marth, Roy, Peach, Kirby and Samus don't get all of it in the air, so they were up to 10 off. They're the simulator's now.
-- [ ] **Donkey Kong, Bowser, Link, Young Link**: a dot and a curve, held toward the stage all the way.
+- [x] **Dots, from `src/upb_guides.h`**: Mario, Dr. Mario, Luigi, Marth, Roy, Captain Falcon, Ganondorf, Peach, Kirby, Samus, Mr. Game & Watch. The dots were the animation's whole rise, but Mario, Dr. Mario, Luigi, Marth, Roy, Peach, Kirby and Samus don't get all of it in the air, so they were up to 10 off. They're the simulator's now.
+- [x] **Donkey Kong, Bowser, Link, Young Link**: a dot and a curve, held toward the stage all the way.
     - Donkey Kong rises 25.2 by frame 53, not 16.5 by frame 31. His script loops before it lets go of his fall (frame 51, not 27). That's why Dolphin showed him going farther than the first simulations said.
-- [ ] **Popo**: only Belay by himself, which rises 14.8. With Nana she pulls him up about 140, so it starts under the blast zone on every legal stage but Final Destination and Fountain of Dreams.
-- [ ] **Ness**: a ring at how far PK Thunder 2 goes, 88.2, with its middle 14.6 over the X for how far he falls on the way. It has no gaps, since he goes any way the thunder hits him from.
+- [x] **Popo**: only Belay by himself, which rises 14.8. With Nana she pulls him up about 140, so it starts under the blast zone on every legal stage but Final Destination and Fountain of Dreams.
+- [x] **Ness**: a ring at how far PK Thunder 2 goes, 88.2, with its middle 14.6 over the X for how far he falls on the way. It has no gaps, since he goes any way the thunder hits him from.
 - Left out: Yoshi's and Jigglypuff's, which don't recover.
 
 ### Side-Bs
 
-- [ ] **Fox** (66.7 to 79.7 out, 17.3 under) and **Falco** (60.0 to 73.3 out, 17.5 under), with a dim bar for each shortened one, 18.7 and 16.5 less apiece.
-- [ ] **Captain Falcon** (58.2 to 71.3 out, 41.2 over), **Ganondorf** (48.6 to 63.3 out, 41.2 over).
-- [ ] **Peach** (30.3 to 42.3 out, 32.8 over), **Luigi** (61.0 to 75.3 out, 34.1 over), **Pikachu** (59.2 to 70.2 out, 39.2 over), **Pichu** (59.2 to 70.2 out, 48.4 over). These are with the stick smashed. The dim bar is for tilting it, which is shorter.
+- [x] **Fox** (66.7 to 79.7 out, 17.3 under) and **Falco** (60.0 to 73.3 out, 17.5 under), with a dim bar for each shortened one, 18.7 and 16.5 less apiece.
+- [x] **Captain Falcon** (58.2 to 71.3 out, 41.2 over), **Ganondorf** (48.6 to 63.3 out, 41.2 over).
+- [x] **Peach** (30.3 to 42.3 out, 32.8 over), **Luigi** (61.0 to 75.3 out, 34.1 over), **Pikachu** (59.2 to 70.2 out, 39.2 over), **Pichu** (59.2 to 70.2 out, 48.4 over). These are with the stick smashed. The dim bar is for tilting it, which is shorter.
     - **No bars for the full charge.** Charging falls so far that they'd start 156 (Luigi), 192 (Pikachu) and 377 (Pichu) over the ledge, off the screen.
     - An uncharged Green Missile goes 46 when tilted, not the 65 in EDGEGUARD-NEW-CHARACTERS.md: the launch out of an uncharged one has a script of its own that slows him from frame 24. Luigi's Edgeguard AI may be built on the 65 (not changed).
-- [ ] **Popo**, mashed at 10 presses a second (96.7 to 110.7 out, 9.4 under). By himself or with Nana.
-- [ ] **Jigglypuff**, Pound aimed up (29.7 to 40.7 out, 15.5 under).
-- [ ] **Mario** (0 to 14.2 out, 23.9 under), **Marth** (0 to 14.0, 25.4 under), **Roy** (0 to 14.2, 22.5 under): they stall more than they travel, so these are for right by the ledge.
+- [x] **Popo**, mashed at 10 presses a second (96.7 to 110.7 out, 9.4 under). By himself or with Nana.
+- [x] **Jigglypuff**, Pound aimed up (29.7 to 40.7 out, 15.5 under).
+- [x] **Mario** (0 to 14.2 out, 23.9 under), **Marth** (0 to 14.0, 25.4 under), **Roy** (0 to 14.2, 22.5 under): they stall more than they travel, so these are for right by the ledge.
 - Left out, since they gain no distance or height: Donkey Kong, Kirby, Mewtwo, Link, Young Link, Yoshi and Dr. Mario. Bowser, Ness, Samus, Sheik, Zelda and Mr. Game & Watch use theirs to attack.
 
 ### Down-Bs
 
-- [ ] **Mario and Dr. Mario** (17.2 to 31.3 out, 27.3 under) and **Luigi** (30.9 to 45.3 out, 31.1 under), mashed at 10 presses a second.
+- [x] **Mario and Dr. Mario** (17.2 to 31.3 out, 27.3 under) and **Luigi** (30.9 to 45.3 out, 31.1 under), mashed at 10 presses a second.
     - The plan was to show them without mashing, but then they drop 121 to 130 by the time they can grab, so the mark would be about 110 over the ledge.
 - Left out: Bowser's and Yoshi's (they grab, but only fall), Captain Falcon's and Ganondorf's (they drop 97 to 131), and Samus's bombs.
 
 ### Grapples
 
-- [ ] **Samus** (68.8 out, 9.4 to 21.3 under), **Link** (61.9 out, 11.4 to 26.4 under), **Young Link** (44.1 out, 10.4 to 25.4 under). The line is as far as the head reaches the wall from, over the heights where the reel ends in a grab.
+- [x] **Samus** (68.8 out, 9.4 to 21.3 under), **Link** (61.9 out, 11.4 to 26.4 under), **Young Link** (44.1 out, 10.4 to 25.4 under). The line is as far as the head reaches the wall from, over the heights where the reel ends in a grab.
     - The head flies level, at its own speed plus yours, until the hand is more links away than the chain has: 44 for Samus, 37.8 for Link and 25.2 for Young Link. The chain isn't scaled by the model, so the 0.88 links in EDGEGUARD-NEW-CHARACTERS.md are 1.0.
 
 ### Double jumps and air dodges
 
-- [ ] **Double jumps**: DJ Sweetspot's line, from the ledge out as far as the jump drifts. The part under the stage stays in DJ Sweetspot. Kirby's and Jigglypuff's is always their first jump's (decided).
-- [ ] **Air dodges**: the Air Dodge Ledge Lines' line without fast falling, straight toward the stage.
+- [x] **Double jumps**: DJ Sweetspot's line, from the ledge out as far as the jump drifts. The part under the stage stays in DJ Sweetspot. Kirby's and Jigglypuff's is always their first jump's (decided).
+- [x] **Air dodges**: the Air Dodge Ledge Lines' line without fast falling, straight toward the stage.

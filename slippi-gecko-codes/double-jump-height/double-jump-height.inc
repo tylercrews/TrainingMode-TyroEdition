@@ -571,8 +571,7 @@ AirJump:
 ## IsPlayer(r30 port): r3 = 1 when the port is yours: in a Slippi online
 ## match, the local player's (Slippi's online data buffer holds its
 ## port), and otherwise a human's, not a CPU's. Calls the game offline,
-## so it leaves the volatile registers as the game does. The same as the
-## Up-B Overlay All-in-One codes' (up-b-overlay.inc).
+## so it leaves the volatile registers as the game does.
 ########################################################
     .set SCENE_ONLINE_IN_GAME, 0x0208  # Slippi's online match: major 8, minor 2
     .set OFST_R13_ODB_ADDR, -0x49E4  # Slippi's online data buffer, its first byte the local port

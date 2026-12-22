@@ -9,7 +9,7 @@ commit, plus one if its code lines differ from that commit's: rebuilding twice,
 or reverting a change, doesn't bump it again. A new code starts at v1.
 
 The build scripts write their text files with write(). For a code without one
-(the Randall Overlay), or to restamp every file:
+(the Randall Overlay), to drop a deleted code's entry, or to restamp every file:
 
     python -I scripts/gecko_versions.py
 
@@ -122,6 +122,10 @@ def main():
         lines = stamp_lines(path, lines, base)
         path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
         print(f'{key(path)}: v{version_of(lines[0])}')
+    registry, names = load(), {key(path) for path in text_files()}
+    for name in sorted(set(registry) - names):
+        print(f'{name}: removed')
+    save({name: entry for name, entry in registry.items() if name in names})
 
 
 if __name__ == '__main__':

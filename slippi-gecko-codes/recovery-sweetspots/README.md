@@ -1,0 +1,121 @@
+# Recovery Sweetspots (Slippi Gecko codes)
+
+Training Mode's [Recovery Sweetspots](../../docs/RECOVERY-SWEETSPOTS.md) for vanilla NTSC 1.02 Melee, including Slippi netplay and replays: where to start every recovery from to grab the ledge, at both ledges of the six legal stages. Put your feet on a mark, do the move toward the stage, and you grab.
+
+There are two versions:
+
+- **On screen**, [on-screen-recovery-sweetspots.txt](on-screen-recovery-sweetspots.txt) (**Recovery Sweetspots On Screen**): one code for whoever's in the match, your opponents included, each in their port's color. That's Training Mode's **Everyone**.
+- **Per character**, [one code each](#the-codes) for all 26: just that character's, whoever plays them, with a color for each move. That's Training Mode's **You**. Enable the ones for the characters you play. They can all be on at once, and each stays hidden until its character is in the match.
+
+Use one version or the other. With both on, a character's marks draw twice, one over the other.
+
+They only draw: they read the stage's ledges and who's playing, and never change game state, so they can't cause a desync. Your opponent doesn't need them.
+
+**They replace the [Up-B Overlay](../up-b-overlay/README.md) codes**, regular, Landing Line and All-in-One, which only had the up-B and only 17 characters. Take those off. The B0XX ones are still there, to add alongside.
+
+## Reading the marks
+
+| Move | Looks like | Per character |
+| --- | --- | --- |
+| Up-B you aim (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu, Ness) | a ring: up-B from it, straight at the X | blue |
+| Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
+| Side-B | a thick bar | yellow |
+| Double jump | a dotted line, where the jump's rings show | light red |
+| Air dodge | a dashed line | green |
+| Grapple (Samus, Link, Young Link) | a thin upright line | lavender |
+| Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
+| Fox's and Falco's Landing Line | a thin line under the ring | pink |
+
+- **On screen**, the shape is the move and the color is whose it is: red, blue, yellow and green for ports 1 to 4. It leaves out the X, the dim marks and the Landing Line, so 4 characters at once stay readable. Two on the same character share one set, in the first one's color. Zelda's and Sheik's swap as they transform.
+- **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
+- **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
+- **Dim marks** are a shorter version of the move, or an up-B held toward the stage: Fox's and Falco's three shortened side-Bs, an unsmashed Green Missile or Skull Bash, and Mario's up-B turned in.
+- **The X** is where the up-B has to put you, and the bar over it where one coming down grabs. The ring's gaps are angles the stick can't aim, [as before](../up-b-overlay/README.md#the-gaps), with a tick for holding straight.
+- **The Landing Line** is the lowest Fox or Falco can up-B from and still land on the stage, for each angle up toward it. From above it, aim just over the ledge.
+- Kirby's and Jigglypuff's double jump line is for the first of their five.
+- **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
+- They're behind the fighters and items, so they never cover a character.
+
+The [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code draws the same double jump line and more (it follows the jumps you have left), and the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) the same air dodge line. With those on too, the two just overlap.
+
+## The codes
+
+| Character | Code | Hook |
+| --- | --- | --- |
+| Everyone on screen | [on-screen-recovery-sweetspots.txt](on-screen-recovery-sweetspots.txt) | `80036DD8` |
+| Fox | [fox-recovery-sweetspots.txt](fox-recovery-sweetspots.txt) | `8016E898` |
+| Falco | [falco-recovery-sweetspots.txt](falco-recovery-sweetspots.txt) | `8016E89C` |
+| Marth | [marth-recovery-sweetspots.txt](marth-recovery-sweetspots.txt) | `8016E8A0` |
+| Sheik | [sheik-recovery-sweetspots.txt](sheik-recovery-sweetspots.txt) | `8016E8A4` |
+| Captain Falcon | [falcon-recovery-sweetspots.txt](falcon-recovery-sweetspots.txt) | `8016E8CC` |
+| Peach | [peach-recovery-sweetspots.txt](peach-recovery-sweetspots.txt) | `8016E908` |
+| Pikachu | [pikachu-recovery-sweetspots.txt](pikachu-recovery-sweetspots.txt) | `8016E91C` |
+| Samus | [samus-recovery-sweetspots.txt](samus-recovery-sweetspots.txt) | `8016E920` |
+| Luigi | [luigi-recovery-sweetspots.txt](luigi-recovery-sweetspots.txt) | `8016E924` |
+| Mario | [mario-recovery-sweetspots.txt](mario-recovery-sweetspots.txt) | `8016E928` |
+| Dr. Mario | [drmario-recovery-sweetspots.txt](drmario-recovery-sweetspots.txt) | `8016E92C` |
+| Ganondorf | [ganondorf-recovery-sweetspots.txt](ganondorf-recovery-sweetspots.txt) | `8016E80C` |
+| Mewtwo | [mewtwo-recovery-sweetspots.txt](mewtwo-recovery-sweetspots.txt) | `8016E804` |
+| Zelda | [zelda-recovery-sweetspots.txt](zelda-recovery-sweetspots.txt) | `8016E800` |
+| Roy | [roy-recovery-sweetspots.txt](roy-recovery-sweetspots.txt) | `8016E7F8` |
+| Pichu | [pichu-recovery-sweetspots.txt](pichu-recovery-sweetspots.txt) | `8016E7F4` |
+| Kirby | [kirby-recovery-sweetspots.txt](kirby-recovery-sweetspots.txt) | `8016E7EC` |
+| Donkey Kong | [dk-recovery-sweetspots.txt](dk-recovery-sweetspots.txt) | `8003068C` |
+| Bowser | [bowser-recovery-sweetspots.txt](bowser-recovery-sweetspots.txt) | `80030690` |
+| Link | [link-recovery-sweetspots.txt](link-recovery-sweetspots.txt) | `80030694` |
+| Young Link | [younglink-recovery-sweetspots.txt](younglink-recovery-sweetspots.txt) | `80030698` |
+| Ness | [ness-recovery-sweetspots.txt](ness-recovery-sweetspots.txt) | `8003069C` |
+| Mr. Game & Watch | [gameandwatch-recovery-sweetspots.txt](gameandwatch-recovery-sweetspots.txt) | `800306A0` |
+| Ice Climbers | [iceclimbers-recovery-sweetspots.txt](iceclimbers-recovery-sweetspots.txt) | `800306A4` |
+| Yoshi | [yoshi-recovery-sweetspots.txt](yoshi-recovery-sweetspots.txt) | `800306A8` |
+| Jigglypuff | [jigglypuff-recovery-sweetspots.txt](jigglypuff-recovery-sweetspots.txt) | `80030718` |
+
+Ice Climbers' is Popo's: his up-B mark is for when he's alone, since with Nana it goes from under the blast zone on most stages.
+
+## Install
+
+1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
+2. Paste a code's whole text file into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on. You can paste several files one after another to add them together.
+3. Take off any old Up-B Overlay code that isn't a B0XX one.
+4. Keep Slippi's standard required codes enabled and restart the game.
+5. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
+
+On other stages they do nothing. Every code has its own hook, so they run alongside each other and every other code in this folder's parent.
+
+## How it works
+
+- **The marks** are [src/recovery_spots.h](../../src/recovery_spots.h)'s, which Training Mode draws, so they're always the same. `scripts/recovery_spots.py` measures them by flying each move with the game's own code.
+- **On screen** is that header compiled as it is ([overlay.c](overlay.c)), 8.9 KB with all 26 characters' numbers. It hooks `80036DD8`, the first instruction (`mflr r0`) of loadFile_PdPm.dat, which only StartMelee calls (`8016E7E0`), once per match. It runs the whole original, then makes one GObj with a draw. The draw reads each fighter's ledge-grab box and up-B attributes live.
+- **Per character** codes hold their shapes as points, 1.5 to 3.2 KB each, and draw them with [up-b-overlay.inc](../up-b-overlay/up-b-overlay.inc), as the Up-B Overlay codes did. The build script records the points by running the same header. 26 copies of the C would have been 5 to 9 KB each.
+- **Their hooks** each run once per match and aren't branches, with no float register or compare live across them that the code doesn't put back. The first 17 are in StartMelee, and are the ones those characters' Up-B Overlay codes had, so an old one left on can't run alongside its new one. The other 9 are in InitalizeCamera (`80030688`), which only StartMelee calls (`8016E7B8`).
+- **Drawing** is on GX link 4's first pass, which the match camera draws before the fighters (link 5) and items (6). Depth testing is off, so the stage never hides them, except for the faint red in Fox's and Falco's gaps.
+- **Rollback:** they keep nothing between frames, so Slippi's rollback, which replays frames without drawing them, needs nothing done.
+
+## Rebuild the text codes
+
+With devkitPPC installed and `DEVKITPPC` set, from the repository root:
+
+```sh
+python scripts/build_recovery_sweetspots_gecko.py --write
+```
+
+`--write` records the per-character shapes again and rewrites their `.asm` files. It needs `melee.iso` at the root and Unicorn in `build/test-deps`. Without it, the script only assembles what's there. Run it after `scripts/recovery_spots.py --write`, or after changing how anything's drawn.
+
+## Tests
+
+[tests/test_recovery_sweetspots_gecko.py](../../tests/test_recovery_sweetspots_gecko.py) runs all 27 text codes in a PowerPC emulator, with the game functions stubbed and the GX writes recorded, so it checks what the codes ask to draw, not the picture:
+
+- Each per-character code draws exactly what Training Mode does for that character at both ledges, plus the Landing Line for Fox and Falco, and its `.asm` is what the header draws now.
+- The on-screen code draws what Training Mode's Everyone does, for all 26, in each port's color: once per character, and swapping as Zelda and Sheik transform.
+- Nothing draws on other stages, on other render passes, or with the character not in the match.
+- Every hook leaves the registers as the instruction it replaced would have, compares included, and isn't used by any other code in this folder's parent or by Slippi's own. Each replaces the instruction the vanilla DOL has there, and StartMelee is the only caller of the two functions outside it.
+
+```sh
+python tests/test_recovery_sweetspots_gecko.py -v
+```
+
+## Known limits
+
+- **Untested in Dolphin and on Slippi.** They pass the emulator tests, but haven't been run in the real game yet. [What to check](../../notes/RECOVERY-SWEETSPOT-TODO.md#to-check-in-dolphin).
+- **From a standstill.** Knockback or drift you still have carries you through the move, so you end up somewhere else than the mark says.
+- **Vanilla only.** A mod that changes a character's recovery or ledge grab would need the marks measured again.

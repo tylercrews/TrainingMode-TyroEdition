@@ -1,9 +1,10 @@
-"""Execute the Up-B Overlay Gecko codes in a PowerPC emulator.
+"""Execute the Up-B Overlay B0XX Gecko codes in a PowerPC emulator.
 
 python tests/test_upb_overlay_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported). The
 native functions the codes call are stubbed and the GX FIFO writes are
 recorded, so this checks what the codes ask the GPU to draw, not the picture.
+tests/test_recovery_sweetspots_gecko.py runs its codes on this Machine too.
 """
 import importlib.util
 import math
@@ -24,6 +25,8 @@ _spec.loader.exec_module(numbers)
 
 FOLDER = numbers.FOLDER
 CODES = {c.key: c for c in numbers.CODES}
+TEXT = lambda key: FOLDER / f'{key}-up-b-overlay.txt'  # noqa: E731
+ASM = lambda key: numbers.asm_path(CODES[key])  # noqa: E731
 STOP, R13, FIFO, SCRATCH = 0x80004000, 0x804DB6A0, 0xCC008000, 0x80F00000
 R2 = 0x804DF9E0  # The game's small data base.
 GX = {'GX_LINES': 0xA8, 'GX_LINESTRIP': 0xB0, 'GX_POINTS': 0xB8, 'GX_QUADS': 0x80}
@@ -58,10 +61,10 @@ def f32(value):
     return struct.unpack(">f", struct.pack(">f", value))[0]
 
 
-def code(slug):
+def code(path):
     """The C2 code's address and instructions, from the distributed text."""
     words = []
-    for line in (FOLDER / f'{slug}-up-b-overlay.txt').read_text().splitlines():
+    for line in path.read_text().splitlines():
         if line and line[0] not in '$*':
             words += [int(word, 16) for word in line.split()]
     assert words[0] >> 24 == 0xC2 and words[1] * 2 == len(words) - 2, 'one C2 code'
@@ -76,10 +79,10 @@ def replaced(words):
     return words[at]
 
 
-def shapes(slug):
+def shapes(path):
     """(GX shape, width, count, color, points) from the code's .asm."""
     found = []
-    for line in numbers.asm_path(CODES[slug]).read_text().splitlines():
+    for line in path.read_text().splitlines():
         line = line.split('#')[0].strip()
         if line.startswith('shape '):
             kind, width, count, color = (part.strip() for part in line[6:].split(','))
@@ -91,7 +94,7 @@ def shapes(slug):
 
 def expected(slug, left, right):
     """Each ledge's shapes in order: left (points mirrored), then right."""
-    return place(shapes(slug), left, right)
+    return place(shapes(ASM(slug)), left, right)
 
 
 def place(found, left, right):
@@ -105,7 +108,10 @@ def place(found, left, right):
 
 
 class Machine:
-    def __init__(self, slugs=tuple(CODES)):
+    """The codes, installed at their hooks as the code handler does it. codes has each one's hook by key, and
+    text its text file."""
+    def __init__(self, slugs=tuple(CODES), codes=CODES, text=TEXT):
+        self.codes = codes
         self.cpu = Uc(UC_ARCH_PPC, UC_MODE_32 | UC_MODE_BIG_ENDIAN)
         self.cpu.mem_map(0x80000000, 0x1800000)
         self.cpu.mem_map(0xCC000000, 0x10000)
@@ -116,8 +122,8 @@ class Machine:
         self.allocations, self.gobjs, self.originals = {}, {}, {}
         allocation = 0x81700000
         for i, slug in enumerate(slugs):
-            hook, words = code(slug)
-            assert hook == CODES[slug].hook
+            hook, words = code(text(slug))
+            assert hook == codes[slug].hook
             self.originals[slug] = replaced(words)
             # Install like the code handler: branch in, and the final word back out.
             if i:
@@ -207,7 +213,7 @@ class Machine:
         wanted = self.registers()
         self.created = self.gobjs[slug] if self.created != 0 else 0
         self.prime()
-        hook = CODES[slug].hook
+        hook = self.codes[slug].hook
         self.calls = []
         self.cpu.emu_start(hook, hook + 4)
         links = self.named('GObj_AddGXLink')
@@ -272,27 +278,6 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(got, wanted)
         self.assertEqual(len(set(m.callbacks.values())), len(CODES))
 
-    def test_compares_still_set_cr0_for_the_native_branch(self):
-        m = Machine(('sheik', 'ganondorf'))
-        for slug, register, value, flags in (('sheik', 12, 0, 0b0010), ('sheik', 12, 0x80400000, 0b0100),
-                                             ('ganondorf', 3, 0, 0b0010), ('ganondorf', 3, 5, 0b0100)):
-            with self.subTest(slug=slug, value=value):
-                m.prime()
-                m.cpu.reg_write(gpr(register), value)
-                m.created = m.gobjs[slug]
-                hook = CODES[slug].hook
-                m.cpu.emu_start(hook, hook + 4)
-                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_CR) >> 28 & 0b1110, flags)
-
-    def test_the_falco_all_in_one_hook_keeps_f1(self):
-        # 8016E778 sits between StartMelee loading f1 and dividing by it at 8016E788.
-        m = Machine(('falco-all',))
-        m.created = m.gobjs['falco-all']
-        m.cpu.reg_write(reg.UC_PPC_REG_FPR1, 0x3FF4000000000000)  # 1.25
-        m.start_match('falco-all')
-        self.assertTrue(m.named('GObj_AddGXLink'))  # Its calls clobbered f1 on the way.
-        self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR1), 0x3FF4000000000000)
-
     def test_failed_gobj_creation_skips_the_draw_link(self):
         for slug in CODES:
             with self.subTest(slug=slug):
@@ -340,72 +325,10 @@ class DrawTests(unittest.TestCase):
 
     def test_shapes_follow_each_ledge_separately(self):
         m = self.m
-        m.add_player(0, CODES['zelda'].kind)
+        m.add_player(0, CODES['zelda-b0xx'].kind)
         m.stage, m.ledges = 8, ((-70.5, 2.25), (81.25, -3.5))
-        m.draw('zelda')
-        self.assertDrawn(m.drawn(), expected('zelda', *m.ledges))
-
-    def test_fox_on_final_destination_by_hand(self):
-        # Target: (2 ECB + 11 snap) / 2 = 6.5 out, 13 down. Ring: 81.5, but for
-        # the 16.84 degrees either side of straight the stick can't aim: the
-        # least tilted axis, 23/80, with the most the circle allows, 76/80. Above
-        # level, where Firefox comes down, it's around the snap: the top of the
-        # 9-tall box, 4.5 above the X. It goes on over the stage to 133 degrees.
-        m = self.m
-        m.add_player(3, CODES['fox'].kind)
-        m.stage, m.ledges = 32, ((-85.5657, 0.0), (85.5657, 0.0))
-        m.draw('fox')
-        batches = m.drawn()
-        self.assertEqual([batch[:3] for batch in batches],
-                         ([(0x80, 0, 96), (0xB0, 10, 8), (0xB0, 10, 16), (0xB0, 10, 16), (0xB0, 10, 12)] +
-                          [(0xB0, 10, 3)] * 3 + [(0xA8, 12, 6), (0xA8, 12, 2), (0xA8, 12, 4)]) * 2)
-        rounded = lambda v: (round(v[0], 2), round(v[1], 2), v[3])
-        fill = batches[11][3]
-        left, right = batches[1:11], batches[12:]
-        right = right[:4] + right[7:]  # The ring's stretches, ticks, bar and X; the bits are below.
-        gap = math.degrees(math.atan2(23, 76))
-        # First, each side of each gap filled faint red (premultiplied), from 2
-        # degrees off straight to the gap's edge, in 4 quads from 6 inside the
-        # ring (75.5) to 6 outside (87.5), where the ticks reach, around the snap
-        # above level and the X below.
-        at = lambda degrees, r, y: (round(92.0657 + r * math.cos(math.radians(degrees)), 2),
-                                    round(y + r * math.sin(math.radians(degrees)), 2), 0x40000040)
-        quads = []
-        for straight, side, y in ((90, 1, -8.5), (90, -1, -8.5), (0, 1, -8.5), (0, -1, -13), (-90, 1, -13),
-                                  (-90, -1, -13)):
-            for i in range(4):
-                a0, a1 = (straight + side * (2 + (gap - 2) * j / 4) for j in (i, i + 1))
-                quads += [at(a0, 75.5, y), at(a0, 87.5, y), at(a1, 87.5, y), at(a1, 75.5, y)]
-        self.assertEqual([rounded(v) for v in fill], quads)
-        ring = lambda degrees, y=-13: (round(92.0657 + 81.5 * math.cos(math.radians(degrees)), 2),
-                                       round(y + 81.5 * math.sin(math.radians(degrees)), 2), 0x30C8FFFF)
-        # Over the stage from 133 degrees and out and up, around the snap, then
-        # out and down, and in under the stage to 30 degrees short of level,
-        # around the X.
-        self.assertEqual([rounded(right[i][3][j]) for i in range(4) for j in (0, -1)],
-                         [ring(133, -8.5), ring(90 + gap, -8.5), ring(90 - gap, -8.5), ring(gap, -8.5)] +
-                         [ring(a) for a in (-gap, gap - 90, -90 - gap, -150)])
-        self.assertEqual(rounded(right[0][3][0]), (36.48, 51.11, 0x30C8FFFF))
-        self.assertEqual(rounded(right[1][3][0]), (115.67, 69.51, 0x30C8FFFF))
-        self.assertEqual(rounded(right[3][3][-1]), (21.48, -53.75, 0x30C8FFFF))
-        self.assertEqual(rounded(left[1][3][0]), (-115.67, 69.51, 0x30C8FFFF))
-        # A tick across the ring above the snap, and level with and below the X:
-        # 6 each side of 81.5.
-        self.assertEqual([rounded(v)[:2] for v in right[4][3]],
-                         [(92.07, 67.0), (92.07, 79.0), (167.57, -13.0), (179.57, -13.0), (92.07, -88.5), (92.07, -100.5)])
-        self.assertEqual([rounded(v)[:2] for v in left[7][3]][2:4], [(-167.57, -13.0), (-179.57, -13.0)])
-        # The bar over the X where coming down snaps, as wide as the X.
-        self.assertEqual([rounded(v) for v in right[5][3]], [(89.57, -8.5, 0xFFFFFFFF), (94.57, -8.5, 0xFFFFFFFF)])
-        self.assertEqual([rounded(v) for v in right[6][3]],
-                         [(89.57, -15.5, 0xFFFFFFFF), (94.57, -10.5, 0xFFFFFFFF),
-                          (89.57, -10.5, 0xFFFFFFFF), (94.57, -15.5, 0xFFFFFFFF)])
-        self.assertEqual(rounded(left[8][3][0]), (-89.57, -8.5, 0xFFFFFFFF))
-        self.assertEqual(rounded(left[9][3][0]), (-89.57, -15.5, 0xFFFFFFFF))
-        # A bit of ring through each tick, 2 degrees either side, at 81.5.
-        bits = batches[16:19]
-        self.assertEqual([(rounded(bit[3][0]), rounded(bit[3][-1])) for bit in bits],
-                         [(ring(92, -8.5), ring(88, -8.5)), (ring(2), ring(-2)), (ring(-88), ring(-92))])
-        self.assertEqual(rounded(bits[1][3][0]), (173.52, -10.16, 0x30C8FFFF))
+        m.draw('zelda-b0xx')
+        self.assertDrawn(m.drawn(), expected('zelda-b0xx', *m.ledges))
 
     def test_fox_b0xx_on_final_destination_by_hand(self):
         # A dot 81.5 from the X (92.07, -13) for each of the B0XX's angles, or
@@ -432,72 +355,24 @@ class DrawTests(unittest.TestCase):
         for x, y, _, _ in blue + white:
             self.assertAlmostEqual(math.hypot(x - 92.0657, y - (-8.5 if y > -8.5 else -13)), 81.5, places=3)
 
-    def test_fox_landing_line_on_final_destination_by_hand(self):
-        # The lowest Firefox lands from: 81.5 back along each angle from where it
-        # crosses the ledge's x 2.2 below it (the ECB's bottom then clears the
-        # corner), or on steep angles, where the side's 2 out at 6.8 up reaches
-        # the wall first, 2 tan(rise) - 6.8.
-        m = self.m
-        m.add_player(1, CODES['fox-landing'].kind)
-        m.stage, m.ledges = 32, ((-85.5657, 0.0), (85.5657, 0.0))
-        m.draw('fox-landing')
-        batches = m.drawn()
-        self.assertEqual([batch[:3] for batch in batches], [(0xB0, 10, 16), (0xB0, 10, 3), (0xA8, 12, 2)] * 2)
-        self.assertTrue(all(v[3] == 0xFF60E0FF for batch in batches for v in batch[3]))
-        rounded = lambda v: (round(v[0], 2), round(v[1], 2))
-        gap = math.degrees(math.atan2(23, 76))
-        line, level, tick = batches[3][3], batches[4][3], batches[5][3]
-        a, steep = math.radians(gap), math.radians(90 - gap)
-        self.assertEqual(rounded(line[0]), (round(85.5657 + 81.5 * math.cos(a), 2), round(-2.2 - 81.5 * math.sin(a), 2)))
-        self.assertEqual(rounded(line[-1]), (round(85.5657 + 81.5 * math.cos(steep), 2),
-                                             round(2 * math.tan(steep) - 6.8 - 81.5 * math.sin(steep), 2)))
-        self.assertEqual(rounded(line[-1]), (109.17, -78.2))
-        self.assertEqual(rounded(level[1]), (167.07, -2.2))
-        self.assertEqual([rounded(v) for v in tick], [(161.07, -2.2), (173.07, -2.2)])
-        self.assertEqual(rounded(batches[0][3][0]), (-163.57, -25.81))
-
-    def test_falco_landing_line_sits_lower_with_his_ecb(self):
-        m = self.m
-        m.add_player(1, CODES['falco-landing'].kind)
-        m.stage, m.ledges = 32, ((-85.5657, 0.0), (85.5657, 0.0))
-        m.draw('falco-landing')
-        tick = m.drawn()[5][3]
-        self.assertEqual([(round(v[0], 2), round(v[1], 2)) for v in tick], [(139.67, -2.5), (151.67, -2.5)])
-
-    def test_mario_dots_by_hand(self):
-        # Target 7.08 out, 15 down; Super Jump Punch peaks 40.4 up and 17.6 forward.
-        m = self.m
-        m.add_player(0, CODES['mario'].kind)
-        m.stage, m.ledges = 31, ((-68.4, 0.0), (68.4, 0.0))
-        m.draw('mario')
-        batches = m.drawn()
-        self.assertEqual([batch[:3] for batch in batches][:5],
-                         [(0xA8, 12, 2), (0xB8, 42, 1), (0xA8, 12, 2), (0xB8, 42, 1), (0xA8, 12, 4)])
-        dot = batches[8][3][0]  # the right ledge's blue dot: 68.4 + 7.075 + 17.6
-        self.assertAlmostEqual(dot[0], 93.075, places=3)
-        self.assertAlmostEqual(dot[1], -55.4, places=3)
-        self.assertEqual(dot[3], 0x30C8FFFF)
-
     def test_only_while_the_character_is_in_the_match(self):
         m = self.m
         m.stage = 31
-        m.draw('falco')
+        m.draw('falco-b0xx')
         self.assertEqual(m.fifo, [])
         self.assertEqual([args[0] for args in m.named('Player_GetEntity')], list(range(6)))
         self.assertEqual(m.named('Stage_GetExternalID'), [])
-        m.add_player(0, CODES['fox'].kind)
-        m.add_player(2, CODES['falco'].kind, userdata=False)  # still being set up
-        m.draw('falco')
+        m.add_player(0, CODES['fox-b0xx'].kind)
+        m.add_player(2, CODES['falco-b0xx'].kind, userdata=False)  # still being set up
+        m.draw('falco-b0xx')
         self.assertEqual(m.fifo, [])
-        m.add_player(5, CODES['falco'].kind)
-        m.draw('falco')
-        self.assertDrawn(m.drawn(), expected('falco', *m.ledges))
+        m.add_player(5, CODES['falco-b0xx'].kind)
+        m.draw('falco-b0xx')
+        self.assertDrawn(m.drawn(), expected('falco-b0xx', *m.ledges))
 
     def test_other_stages_and_render_passes_draw_nothing(self):
         m = self.m
         for slug, character in CODES.items():
-            if character.combined:
-                continue  # CombinedTests, with real characters.
             m.players = {}
             m.add_player(0, character.kind)
             for stage in (0, 1, 4, 22, 24, 33, 255):
@@ -545,7 +420,7 @@ class IsoTests(unittest.TestCase):
         sections = list(zip(struct.unpack_from('>18I', header, 0), struct.unpack_from('>18I', header, 0x48),
                             struct.unpack_from('>18I', header, 0x90)))
         for slug in CODES:
-            hook, words = code(slug)
+            hook, words = code(TEXT(slug))
             offset, address, _ = next(s for s in sections if s[1] <= hook < s[1] + s[2])
             self.iso.seek(dol_at + offset + hook - address)
             with self.subTest(slug=slug):
@@ -562,61 +437,6 @@ class IsoTests(unittest.TestCase):
             self.assertAlmostEqual(rx, x, places=2)
             self.assertAlmostEqual(-lx, x, places=2)
             self.assertAlmostEqual(ry, y, places=2)
-
-
-class AllInOneTests(unittest.TestCase):
-    """Fox's and Falco's All-in-One codes: the regular code and the Landing
-    Line in one, which nothing moves."""
-    LEDGES = ((-85.5657, 0.0), (85.5657, 0.0))
-
-    @classmethod
-    def setUpClass(cls):
-        cls.m = Machine(('fox-all', 'falco-all'))
-        for slug in ('fox-all', 'falco-all'):
-            cls.m.start_match(slug)
-
-    def setUp(self):
-        self.m.players, self.m.stage, self.m.ledges = {}, 32, self.LEDGES
-
-    def drawn(self, slug='fox'):
-        self.m.draw(f'{slug}-all')
-        return self.m.drawn()
-
-    def assertDrawn(self, actual, wanted):
-        DrawTests.assertDrawn(self, actual, wanted)
-
-    def test_the_guide_is_the_separate_codes_together(self):
-        for slug in 'fox', 'falco':
-            with self.subTest(slug=slug):
-                # The regular code's, with the Landing Line under it. The B0XX dots stay their own code.
-                self.assertEqual(shapes(f'{slug}-all'), shapes(f'{slug}-landing') + shapes(slug))
-
-    def test_each_draws_only_for_its_character(self):
-        self.m.add_player(0, CODES['fox'].kind)
-        self.assertDrawn(self.drawn('fox'), expected('fox-all', *self.LEDGES))
-        self.drawn('falco')
-        self.assertEqual(self.m.fifo, [])
-        self.m.add_player(3, CODES['falco'].kind)
-        self.assertDrawn(self.drawn('falco'), expected('falco-all', *self.LEDGES))
-
-    def test_knockback_never_moves_it(self):
-        # Fox and Falco, each falling with knockback left, in hitstun or out of it: the
-        # same guide as standing still, in the same colors.
-        for slug in 'fox', 'falco':
-            self.m.players = {}
-            self.m.add_player(0, CODES[slug].kind)
-            still = self.drawn(slug)
-            for state, hitstun, kb in (29, 0.0, (0.0, -1.0)), (29, 0.0, (.9, 1.2)), (88, 20.0, (-1.5, -1.5)):
-                with self.subTest(slug=slug, state=state, kb=kb):
-                    data = self.m.data(0)
-                    self.m.w(data + 0x10, state)
-                    self.m.w(data + 0x8C, kb[0], 'f')
-                    self.m.w(data + 0x90, kb[1], 'f')
-                    self.m.w(data + 0xE0, 1)
-                    self.m.w(data + 0x221C, 0x2 if hitstun else 0, 'B')
-                    self.m.w(data + 0x2340, hitstun, 'f')
-                    self.assertEqual(self.drawn(slug), still)
-                    self.assertDrawn(still, expected(f'{slug}-all', *self.LEDGES))
 
 
 if __name__ == "__main__":
