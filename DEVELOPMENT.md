@@ -844,7 +844,7 @@ Each code in `slippi-gecko-codes/` carries its own version in its `$` name, ` v<
 
 ## Changing the camera from a Slippi Gecko code (T13)
 
-[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md) is Slippi's Widescreen 16:9 plus two hooks (`scripts/build_widescreen_zoomed_out_gecko.py`, where `PERCENT` is the zoom). What it relies on:
+[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md) is Slippi's Widescreen 16:9 plus two hooks (`scripts/build_widescreen_zoomed_out_gecko.py`, where `CODES` lists the zooms). What it relies on:
 
 - **Two cameras.** The camera proc works out `80452C68` (FOV at `+0x44`) in the game's logic. `8002A4AC`, at the start of the camera's draw, copies it into the CObj. Change only the CObj, from `8002A74C`, that function's shared end: every camera type (0-8) sets the FOV before it, so a scale never compounds. Changing `80452C68`'s FOV instead makes the camera move in to keep the same framing, and it's game state.
 - **Logic that reads the CObj.** Offscreen damage (`8006A880`) and Pokemon Stadium's monitor (`801D24FC`) do, and Slippi replaces both. `800307D0` (how far the camera sees left and right) is left: Dream Land's background and sound panning only place things with it, but Onett's cars (`801E43E0`) roll `HSD_Randi` by it, so the code gives Onett vanilla's FOV and aspect.

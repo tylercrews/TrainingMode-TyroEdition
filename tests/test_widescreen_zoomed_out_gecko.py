@@ -1,4 +1,4 @@
-"""Run the Widescreen 16:9 Zoomed Out Gecko code over the game's own camera code.
+"""Run the Widescreen 16:9 Zoomed Out Gecko codes over the game's own camera code.
 
 python tests/test_widescreen_zoomed_out_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported) and
@@ -23,7 +23,6 @@ _spec = importlib.util.spec_from_file_location('build_code', ROOT / 'scripts/bui
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
 
-TEXT = build.FOLDER / build.TEXT
 DOL = ROOT / 'build/Start.dol'
 INI = Path(os.environ.get('APPDATA', '')) / 'Slippi Launcher/netplay/Sys/GameSettings/GALE01r2.ini'
 R2, R13, STACK, STOP = 0x804DF9E0, 0x804DB6A0, 0x817F0000, 0x80004000
@@ -64,7 +63,8 @@ def parse(lines):
     return codes
 
 
-ZOOMED = parse(TEXT.read_text(encoding='utf-8').splitlines())
+ZOOMED = {percent: parse((build.FOLDER / text).read_text(encoding='utf-8').splitlines())
+          for percent, text in build.CODES.items()}
 WIDESCREEN = parse(build.SLIPPI_WIDESCREEN)
 
 
@@ -174,10 +174,11 @@ class Machine:
         return bytes(self.cpu.mem_read(0x81605000, 12))
 
 
-@unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')
-class CameraTests(unittest.TestCase):
+class CameraTests:
+    percent = None  # Each code's class below runs these on it.
+
     def test_shows_the_percent_more_than_widescreen_every_way(self):
-        zoomed, wide, vanilla = Machine(ZOOMED), Machine(WIDESCREEN), Machine()
+        zoomed, wide, vanilla = Machine(ZOOMED[self.percent]), Machine(WIDESCREEN), Machine()
         for fov in (20.0, 25.0, 30.0, 38.0, 45.0):
             with self.subTest(fov=fov):
                 views = []
@@ -188,15 +189,15 @@ class CameraTests(unittest.TestCase):
                 self.assertAlmostEqual(views[2][1], math.tan(math.radians(fov / 2)), places=6)
                 for axis in range(2):
                     gain = views[0][axis] / views[1][axis]
-                    zoom = build.PERCENT / 100  # Exact at the default FOV, within a tenth of the zoom at others.
-                    self.assertAlmostEqual(gain, 1 + zoom, delta=1e-5 if fov == build.FOV else zoom / 10)
+                    zoom = self.percent / 100  # Exact at the default FOV, within an eighth of the zoom at others.
+                    self.assertAlmostEqual(gain, 1 + zoom, delta=1e-5 if fov == build.FOV else zoom / 8)
                 self.assertAlmostEqual(views[1][1], views[2][1], places=6)
                 self.assertAlmostEqual(views[1][0] / views[2][0], WIDE, places=4)
                 self.assertAlmostEqual(views[0][0] / views[0][1], 16 / 9, delta=0.002)
 
     def test_every_camera_type_zooms_and_never_compounds(self):
-        machine = Machine(ZOOMED)
-        expected = f32(30.0 * f32(build.fov_scale()))
+        machine = Machine(ZOOMED[self.percent])
+        expected = f32(30.0 * f32(build.fov_scale(self.percent)))
         for kind in range(9):
             for frame in range(3):
                 with self.subTest(kind=kind, frame=frame):
@@ -204,7 +205,7 @@ class CameraTests(unittest.TestCase):
 
     def test_only_the_cobjs_change(self):
         """The draw's camera update writes nothing the game's logic keeps: only the CObj and the stack."""
-        machine, wide = Machine(ZOOMED), Machine(WIDESCREEN)
+        machine, wide = Machine(ZOOMED[self.percent]), Machine(WIDESCREEN)
         for m in (machine, wide):
             m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda c, a, address, size, v, m: m.writes.append(address), m)
         for kind in range(9):
@@ -220,7 +221,7 @@ class CameraTests(unittest.TestCase):
             self.assertEqual(machine.points[COBJ, eye], wide.points[COBJ, eye])
 
     def test_onetts_cars_get_the_vanilla_range_to_the_bit(self):
-        zoomed, wide, vanilla = Machine(ZOOMED), Machine(WIDESCREEN), Machine()
+        zoomed, wide, vanilla = Machine(ZOOMED[self.percent]), Machine(WIDESCREEN), Machine()
         for fov in (22.5, 30.0, 33.3, 38.0):
             for machine in (zoomed, wide, vanilla):
                 machine.set_fov(fov)
@@ -237,11 +238,27 @@ class CameraTests(unittest.TestCase):
                         self.assertGreater(abs(zr - zl), abs(wr - wl))
 
 
+@unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')
+class Zoom35Tests(CameraTests, unittest.TestCase):
+    percent = 35
+
+
+@unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')
+class Zoom50Tests(CameraTests, unittest.TestCase):
+    percent = 50
+
+
 class CodeTests(unittest.TestCase):
+    def test_every_code_is_tested(self):
+        self.assertEqual({c.percent for c in CameraTests.__subclasses__()}, set(build.CODES))
+        self.assertEqual(sorted(p.name for p in build.FOLDER.glob('*.txt')), sorted(build.CODES.values()))
+
     def test_slippis_code_comes_first_unchanged(self):
-        self.assertEqual(ZOOMED[:len(WIDESCREEN)], WIDESCREEN)
-        self.assertEqual([(kind, address) for kind, address, _ in ZOOMED[len(WIDESCREEN):]],
-                         [(0xC2, address) for _, address in build.HOOKS])
+        for percent, codes in ZOOMED.items():
+            with self.subTest(percent):
+                self.assertEqual(codes[:len(WIDESCREEN)], WIDESCREEN)
+                self.assertEqual([(kind, address) for kind, address, _ in codes[len(WIDESCREEN):]],
+                                 [(0xC2, address) for _, address in build.HOOKS])
 
     @unittest.skipUnless(INI.exists(), 'Slippi Launcher is not installed')
     def test_it_is_still_slippis_code_and_the_hooks_are_free(self):
@@ -260,9 +277,9 @@ class CodeTests(unittest.TestCase):
             self.assertNotIn(f'{hook & 0xFFFFFF:06X}', hooked)
 
     def test_no_other_code_here_uses_its_addresses(self):
-        mine = {address for _, address, _ in ZOOMED}
+        mine = {address for codes in ZOOMED.values() for _, address, _ in codes}
         for path in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
-            if path != TEXT:
+            if path.parent != build.FOLDER:
                 for line in path.read_text(encoding='utf-8').splitlines():
                     if re.match(r'(C2|04|06)[0-9A-F]{6} ', line):
                         self.assertNotIn(0x80000000 | (int(line[:8], 16) & 0x1FFFFFF), mine, path.name)

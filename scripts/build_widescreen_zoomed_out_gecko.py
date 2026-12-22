@@ -1,8 +1,8 @@
-"""Build the Widescreen 16:9 Zoomed Out Gecko code with devkitPPC.
+"""Build the Widescreen 16:9 Zoomed Out Gecko codes with devkitPPC.
 
 Run: python -I scripts/build_widescreen_zoomed_out_gecko.py
-It's Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
-how far it zooms out, change PERCENT.
+Each is Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
+how far they zoom out, or add another, change CODES.
 """
 from pathlib import Path
 import math
@@ -16,15 +16,10 @@ import gecko_versions  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/widescreen-zoomed-out'
 BUILD = ROOT / 'build/widescreen-zoomed-out-gecko'
-TEXT = 'widescreen-zoomed-out.txt'
-PERCENT = 35  # How much more of the stage shows, both across and up and down.
-FOV = 30.0  # The match camera's FOV in degrees, where PERCENT is exact.
+# How much more of the stage shows, in percent, both across and up and down: its text file.
+CODES = {35: 'widescreen-zoomed-out.txt', 50: 'widescreen-zoomed-out-50.txt'}
+FOV = 30.0  # The match camera's FOV in degrees, where the percent is exact.
 HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
-LINES = [f'$Widescreen 16:9 Zoomed Out ({PERCENT}%) (Slippi NTSC 1.02)'
-         ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
-         f"*Slippi's Widescreen 16:9, zoomed out to show {PERCENT}% more in every direction.",
-         '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
-         '*Visual only: only the camera the game draws with changes.']
 # "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.
 SLIPPI_WIDESCREEN = """\
 043BB05C 3EB00000
@@ -53,29 +48,37 @@ C0030000 4800000C
 044DDB84 3E89FEFA""".splitlines()
 
 
-def fov_scale(percent=PERCENT, fov=FOV):
+def description(percent):
+    return [f'$Widescreen 16:9 Zoomed Out ({percent}%) (Slippi NTSC 1.02)'
+            ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
+            f"*Slippi's Widescreen 16:9, zoomed out to show {percent}% more in every direction.",
+            '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
+            '*Visual only: only the camera the game draws with changes.']
+
+
+def fov_scale(percent, fov=FOV):
     """What to multiply the FOV by to see percent more: what's visible goes with its half angle's tangent."""
     half = math.radians(fov / 2)
     return math.atan((1 + percent / 100) * math.tan(half)) / half
 
 
+def assemble(name, percent):
+    """A hook's code, with ZOOM filled in (gas has no float symbols)."""
+    stem = BUILD / f'{name}-{percent}'
+    source = (FOLDER / f'{name}.S').read_text().replace('.float  ZOOM', f'.float  {fov_scale(percent):.9f}')
+    stem.with_suffix('.S').write_text(source)
+    run('as', '-mregnames', '-mgekko', '-o', stem.with_suffix('.o'), stem.with_suffix('.S'))
+    run('objcopy', '-O', 'binary', '-j', '.text', stem.with_suffix('.o'), stem.with_suffix('.bin'))
+    return stem.with_suffix('.bin').read_bytes()
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
-    code = b''
-    for name, hook in HOOKS:
-        run('as', '-mregnames', '-mgekko', '-o', BUILD / f'{name}.o', write_source(name))
-        run('objcopy', '-O', 'binary', '-j', '.text', BUILD / f'{name}.o', BUILD / f'{name}.bin')
-        code += c2(hook, (BUILD / f'{name}.bin').read_bytes())
-    lines = LINES + SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', code)]
-    version = gecko_versions.write(FOLDER / TEXT, lines)
-    print(f'wrote {TEXT} v{version} ({len(lines) - len(LINES)} lines, FOV x{fov_scale():.6f})')
-
-
-def write_source(name):
-    """The hook's source with ZOOM filled in (gas has no float symbols)."""
-    path = BUILD / f'{name}.S'
-    path.write_text((FOLDER / f'{name}.S').read_text().replace('.float  ZOOM', f'.float  {fov_scale():.9f}'))
-    return path
+    for percent, text in CODES.items():
+        code = b''.join(c2(hook, assemble(name, percent)) for name, hook in HOOKS)
+        lines = SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', code)]
+        version = gecko_versions.write(FOLDER / text, description(percent) + lines)
+        print(f'wrote {text} v{version} ({len(lines)} lines, FOV x{fov_scale(percent):.6f})')
 
 
 if __name__ == '__main__':
