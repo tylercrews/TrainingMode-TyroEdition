@@ -4,7 +4,7 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
-**It's growing.** So far it has Fox's up-B and every character's invincibility fuse. The rest of the recoveries, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
+**It's growing.** So far it has the up-Bs of Fox (charging), Sheik, Zelda and Mewtwo, and every character's invincibility fuse. [Their frames](../../docs/RECOVERY-PUNISH-TIMING.md#the-moves). The rest of the recoveries, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
 
 ## What it shows
 
@@ -14,7 +14,7 @@ While a character recovers, it's:
 - **Magenta** while a hitbox is out that would hit you back
 - **Cyan** while it can't be hit
 
-A fuse over it burns through the windows, so you can see the next one coming. Fox's up-B charge is the only one so far, just as the [Fox Up-B Fuse](../fox-up-b-fuse/README.md) shows it.
+A fuse over it burns through the windows, so you can see the next one coming.
 
 **The invincibility fuse** is cyan, just above that one, for every character with ledge or respawn invincibility left, Nana included:
 
@@ -22,6 +22,8 @@ A fuse over it burns through the windows, so you can see the next one coming. Fo
 - During a recovery, it starts at the recovery fuse's spark, so its end sits over the point in the move where they can be hit again.
 - Walljumps and the like, on the same timers, show too. A throw's 8 frames don't.
 - It doesn't tint the character, so the [Invincibility Overlay](../invincibility-overlay/README.md)'s and [Stoplight](../invincibility-stoplight/README.md)'s colors still show.
+
+**While Sheik, Zelda or Mewtwo is gone** in the middle of a teleport, nothing shows. The game hides where they're going, and a fuse over them would give it away. (Training Mode does show it, for practice.)
 
 The fuses draw behind the character they're for, with no depth test, so the stage never hides them.
 
@@ -37,7 +39,7 @@ It hooks `80080E20`, one instruction after the Invincibility Stoplight's, so it 
 
 ## How it works
 
-It works like the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works), at the same hook, so the hook, the tint and the drawing are explained there. The moves are two tables in [src/recovery_punish.h](../../src/recovery_punish.h): each move's length and windows, and the action states that show it.
+It works like the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works), at the same hook, so the hook, the tint and the drawing are explained there. The moves are two tables in [src/recovery_punish.h](../../src/recovery_punish.h): each move's length and windows, and the action states that show it. A teleport's middle holds its animation still, so there it reads the countdown the move keeps in its own variables (`0x2340`).
 
 - **Timers:** the game counts down `0x1990` (the ledge, from 30) and `0x1994` (the respawn, from 120) every frame, hitlag included. The fuse is the longer one, read from the fighter each frame, so there's nothing to save and a rollback can't throw it off.
 - **Two passes:** with more than 60 frames left the fuse stays full, and the spark is at what's left of the current 60.

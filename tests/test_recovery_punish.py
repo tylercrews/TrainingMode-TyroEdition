@@ -27,7 +27,8 @@ from test_fox_up_b_fuse_gecko import expected_fuse, expected_invincibility, FTKI
 ELF = ROOT / "build/recovery-punish-test.elf"
 FIFO, CAMERA_FLAG = 0xCC008000, 0x80031060
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, GX_QUADS, FLAG, MAX_VERTICES, OFF_KIND, OFF_STATE,
- OFF_FRAME, OFF_POS, INV_MAX_VERTICES, OFF_LEDGE, OFF_RESPAWN, OFF_RATE) = range(16)
+ OFF_FRAME, OFF_POS, INV_MAX_VERTICES, OFF_LEDGE, OFF_RESPAWN, OFF_RATE,
+ OFF_VARS) = range(17)
 PRESENT, DEAD, ASLEEP, INVISIBLE = 1, 2, 4, 8
 AT = (10.0, 20.0, 0.0)
 
@@ -89,6 +90,13 @@ class Machine(NativeMachine):
 
     def fighter(self, ply=0, ms=0, kind=FTKIND_FOX, state=HOLD_AIR, frame=0.0, how=PRESENT, at=AT):
         self.fn("TestFighter", ply * 2 + ms, kind, state, how, bits(frame), *(bits(v) for v in at))
+
+    def move(self, state, kind, start, frame, how=PRESENT):
+        """The fighter in this state of the table, on this frame of the move."""
+        timer, var = model.TIMERS.get((state, kind), (0, 0))
+        self.fighter(kind=kind, state=state, frame=35.0 if timer else float(frame - start), how=how)
+        if timer:  # The animation is held, and the code counts down.
+            self.fn("TestVar", 0, var, timer - (frame - start))
 
     def timers(self, ledge=0, respawn=0, ply=0, ms=0, rate=1.0):
         self.fn("TestTimers", ply * 2 + ms, ledge, respawn, bits(rate))
@@ -154,7 +162,8 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         # Vanilla's FighterData: the Gecko code reads the same offsets.
         m = self.m
         self.assertEqual([m.info(w) for w in (OFF_KIND, OFF_STATE, OFF_FRAME, OFF_POS)], [4, 0x10, 0x894, 0xB0])
-        self.assertEqual([m.info(w) for w in (OFF_LEDGE, OFF_RESPAWN, OFF_RATE)], [0x1990, 0x1994, 0x89C])
+        self.assertEqual([m.info(w) for w in (OFF_LEDGE, OFF_RESPAWN, OFF_RATE, OFF_VARS)],
+                         [0x1990, 0x1994, 0x89C, 0x2340])
         self.assertEqual(m.info(FLAG), 37)  # TM_FLAG_RECOVERY_PUNISH, the flag field's index.
 
     def test_every_frame_of_the_charge_draws_the_gecko_codes_fuse(self):
@@ -170,11 +179,30 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         m, most = self.m, self.m.info(MAX_VERTICES)
         for state, kind, name, start in model.STATES:
             frames, windows = model.MOVES[name]
-            for frame in range(start, frames):
-                m.fighter(kind=kind, state=state, frame=float(frame - start))
+            for frame in model.state_frames(state, kind, name, start):
+                m.move(state, kind, start, frame)
                 batches = m.draw()
                 self.assertEqual(len(batches), 1, (name, state, frame))
                 self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+
+    def test_a_character_vanished_in_its_move_keeps_its_fuses(self):
+        m = self.m
+        for state, kind, name, start in model.STATES:
+            m.move(state, kind, start, start, PRESENT | INVISIBLE)
+            m.timers(ledge=9)
+            batches = m.draw()
+            self.assertEqual(len(batches), 2 if (state, kind) in model.TIMERS else 0, (name, state))
+            if batches:
+                self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES[name], start), m.info(MAX_VERTICES))
+            m.timers()
+
+    def test_a_counter_past_its_ends_stays_in_its_state(self):
+        m = self.m
+        frames, windows = model.MOVES["MOVE_SHEIK_VANISH"]
+        for left, frame in ((25, 36), (20, 36), (1, 55), (0, 55), (-3, 55)):
+            m.fighter(kind=model.KINDS["FTKIND_SHEIK"], state=359, frame=35.0)
+            m.fn("TestVar", 0, 0, left & 0xFFFFFFFF)
+            self.assertBatch(m.draw()[0], model.expected_move(*AT, frames, windows, frame), m.info(MAX_VERTICES))
 
     def test_moves_of_every_shape(self):
         """Windows at the start, at the end, touching, cyan, and none at all."""
@@ -344,6 +372,12 @@ class RecoveryPunishTimingTest(unittest.TestCase):
 
 
 class TableTest(unittest.TestCase):
+    # What a character's code does while its state counts down: the special attribute with the count,
+    # and the item it leaves behind, if that hits. All of them are intangible (ftColl_8007B62C).
+    SHEIK, MEWTWO, ZELDA = (model.KINDS["FTKIND_" + name] for name in ("SHEIK", "MEWTWO", "ZELDA"))
+    COUNTS = {SHEIK: 0x38, MEWTWO: 0x50, ZELDA: 0x48}
+    ITEMS = {SHEIK: 2}  # it_802B1C60's explosion.
+
     def test_the_rows_make_sense(self):
         self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
         for name, (frames, windows) in model.MOVES.items():
@@ -373,7 +407,18 @@ class TableTest(unittest.TestCase):
                 for way in range(max(map(len, parts))):
                     hits, invulnerable, end = set(), set(), 0
                     for start, states in zip(starts, parts):
-                        action = fighters[kind].states[states[min(way, len(states) - 1)]]
+                        state = states[min(way, len(states) - 1)]
+                        if (state, kind) in model.TIMERS:
+                            count = fighters[kind].attribute(self.COUNTS[kind])
+                            self.assertEqual(model.TIMERS[state, kind][0], count)
+                            self.assertEqual(start, end)  # Straight after the state before it.
+                            invulnerable |= set(range(start, start + count))
+                            if kind in self.ITEMS:
+                                hits |= {start + n for n in fighters[kind].item_hits(self.ITEMS[kind])}
+                            end = start + count
+                            continue
+                        self.assertEqual(start, end)
+                        action = fighters[kind].states[state]
                         script = fighters[kind].windows(action)
                         hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key]}
                         invulnerable |= {start + n for n in script["inv"]}

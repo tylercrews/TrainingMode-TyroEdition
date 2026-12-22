@@ -64,10 +64,24 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
         m = Machine()
         for state, kind, name, start in model.STATES:
             frames, windows = model.MOVES[name]
-            for frame in range(start, frames):
-                m.fox(state=state, kind=kind, frame=frame - start)
+            timer, var = model.TIMERS.get((state, kind), (0, 0))
+            for frame in model.state_frames(state, kind, name, start):
+                m.fox(state=state, kind=kind, frame=35 if timer else frame - start)
+                if timer:
+                    m.w(FT + 0x2340 + var * 4, timer - (frame - start))
                 self.assertEqual(m.draw(), model.tint(windows, frame), (name, state, frame))
                 self.assertBatch(m.batches()[0], model.expected_move(*AT, frames, windows, frame))
+
+    def test_a_vanished_character_shows_nothing(self):
+        """Online, a fuse on a vanished Sheik would show where she's going."""
+        m = Machine()
+        m.b(FT + 0x221E, 0x80)
+        for state, kind in model.TIMERS:
+            m.fox(state=state, kind=kind, frame=35)
+            m.w(FT + 0x2340, 5)
+            m.ledge(12)
+            m.draw()
+            self.assertEqual(m.calls, [])
 
     def test_every_frame_of_the_ledges_and_the_respawns_without_a_tint(self):
         for base in (0x80010000, 0x81700000):

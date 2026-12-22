@@ -35,10 +35,21 @@ KINDS = fighter_kinds()
 MOVES = {name: (int(frames), [(int(a), int(b), WHAT[w]) for a, b, w in re.findall(r"\{(\d+), (\d+), (\w+)\}", rest)])
          for name, frames, rest in re.findall(r"\[(MOVE_\w+)\] = \{(\d+), \{(.*?)\}\},",
                                               between("recovery_moves[] = {", "\n};"), re.S)}
+ROWS = re.findall(r"\{(\d+), (FTKIND_\w+), (MOVE_\w+), (\d+)(?:, (\d+), (\d+))?\}", between("recovery_states[] = {", "\n};"))
 # [(state, fighter kind, move name, the move's frame it starts on)]
-STATES = [(int(state), KINDS[kind], move, int(start)) for state, kind, move, start in
-          re.findall(r"\{(\d+), (FTKIND_\w+), (MOVE_\w+), (\d+)\}", between("recovery_states[] = {", "\n};"))]
+STATES = [(int(state), KINDS[kind], move, int(start)) for state, kind, move, start, *_ in ROWS]
+# {(state, fighter kind): (what its code counts down from, which of the move's variables)}
+TIMERS = {(int(state), KINDS[kind]): (int(timer), int(var)) for state, kind, _, _, timer, var in ROWS if timer}
+assert between("recovery_states[] = {", "\n};").count("MOVE_") == len(ROWS)
 assert MOVES and STATES and {row[2] for row in STATES} == set(MOVES)
+
+
+def state_frames(state, kind, name, start):
+    """The move's frames this state shows: up to the state after it, or the move's end."""
+    if (state, kind) in TIMERS:
+        return range(start, start + TIMERS[state, kind][0])
+    later = [at for _, k, move, at in STATES if (k, move) == (kind, name) and at > start]
+    return range(start, min(later, default=MOVES[name][0]))
 
 
 def segments(frames, windows):

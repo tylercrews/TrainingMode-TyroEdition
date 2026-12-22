@@ -153,7 +153,8 @@ def walk(body, p, length):
 class Fighter:
     def __init__(self, iso, word, kind):
         self.kind, (self.prefix, self.name) = kind, CAST[kind]
-        body, roots = f.archive(f.read_file(iso, f'Pl{self.prefix}.dat'))
+        self.archive = f.read_file(iso, f'Pl{self.prefix}.dat')
+        body, roots = f.archive(self.archive)
         aj = f.read_file(iso, f'Pl{self.prefix}AJ.dat')
         self.body, self.aj = body, aj
         ft = next(off for name, off in roots.items() if name.startswith('ftData'))
@@ -191,6 +192,39 @@ class Fighter:
     def windows(self, action):
         script, length = self.actions[action][2], self.length(action)
         return walk(self.body, script, length) if script and length else None
+
+    def attribute(self, offset):
+        """An integer of the character's special attributes."""
+        ft = next(off for name, off in f.archive(self.archive)[1].items() if name.startswith('ftData'))
+        return f.u32(self.body, f.u32(self.body, ft + 4) + offset)
+
+    def item_hits(self, index, state=0):
+        """The frames the character's index-th item has a hitbox out, from the item's own script. Items
+        share the fighter's waits and hitbox commands, but creating one is 6 words."""
+        ft = next(off for name, off in f.archive(self.archive)[1].items() if name.startswith('ftData'))
+        article = f.u32(self.body, f.u32(self.body, ft + 0x48) + 4 * index)
+        p = f.u32(self.body, f.u32(self.body, article + 0x0C) + 0x10 * state + 0x0C)
+        frame, boxes, out = 0, set(), set()
+        for _ in range(200):
+            word = f.u32(self.body, p)
+            op, low = word >> 26, word & 0x3FFFFFF
+            if op in (1, 2):
+                to = frame + low if op == 1 else max(frame, low)
+                out |= set(range(frame, to)) if boxes else set()
+                frame = to
+            elif op == 11:
+                boxes.add((word >> 23) & 7)
+            elif op == 15:
+                boxes.discard(low)
+            elif op == 16:
+                boxes.clear()
+            elif op == 0:
+                assert not boxes, 'every hitbox cleared'
+                return out
+            elif op not in (13, 17):
+                raise ValueError(f'item command {op}')
+            p += 24 if op == 11 else 4
+        raise ValueError('the script runs on')
 
     def wanted(self, name):
         extra = EXTRA.get(self.prefix, [])

@@ -60,7 +60,7 @@ void gecko_draw(GOBJ *obj, int pass) {
     FighterData *ft = obj->userdata;
     if (!ft) { native_draw(obj, pass); return; }
     RecoveryNow now = Recovery_Now(ft);
-    InvFuse inv = InvFuse_Left(ft);
+    InvFuse inv = InvFuse_Left(ft, now);
     if (!now.move && inv.left <= 0) { native_draw(obj, pass); return; }
     /* Before the fighter's own model, so it draws over them. The game draws the
      * model only on the calls with the camera's flag at 0, so this is once a

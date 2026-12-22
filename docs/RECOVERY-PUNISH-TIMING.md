@@ -2,7 +2,22 @@
 
 **Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, the left column's last row, under Knockback Trajectory. Edgeguard Training has a row for it too, under CPU Up-B Overlay, and both set the same saved setting. It's Off by default.
 
-It's for learning when you can hit a character out of its recovery without its recovery hitting you back. So far it covers one recovery, Fox's up-B, and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
+It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves) so far, and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
+
+## The moves
+
+Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count from the move's first, and anything not listed is green.
+
+| Move | Magenta | Cyan | Length |
+|---|---|---|---|
+| Fox's up-B, charging | 20-32 | | 43 |
+| Sheik's up-B | 36-49, the explosion where she vanished | 18-35, 50-55 | 96 |
+| Zelda's up-B | 10-11, 54-55 | 33-53 | 116 in the air, 76 on the ground |
+| Mewtwo's up-B | | 8-17 | 34 in the air, 48 on the ground |
+
+- **The teleports** are one fuse from the first frame to the end: starting up, gone, and back. Being gone is cyan. Zelda's and Mewtwo's ends are shorter or longer on the ground, so their fuse changes length when they land in the middle of it.
+- **While they're gone** you can't see them, but Training Mode keeps the fuse where they are, so you can learn where they come out and when to hit them. The Gecko code hides it, since online that would show where your opponent is going.
+- **Sheik's explosion** stays where she vanished instead of following her.
 
 ## Fox's up-B
 
@@ -39,8 +54,8 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint and the invincibility fuse (T14) haven't been checked in Dolphin yet.** They pass the emulator tests.
+- **The cyan tint, the invincibility fuse and the teleports (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
-- **Only Fox's up-B** so far, besides the invincibility. The rest of the cast's recoveries, with their frames, are being worked through in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
+- **Only these moves** so far. The rest of the cast's recoveries, with their frames, are being worked through in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).

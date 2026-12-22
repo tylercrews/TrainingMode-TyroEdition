@@ -6,8 +6,8 @@
  * can't be hit (invincible or intangible, T14). Hitting back wins over
  * invulnerable, since that's when to stay away. A fuse over the character's
  * head burns through the move's windows, so you can see the next one coming.
- * The moves are in the tables below. So far it's Fox's up-B charge: the rest of
- * the cast's recoveries are being added from notes/RECOVERY-PUNISH-TODO.md.
+ * The moves are in the tables below. The rest of the cast's recoveries are
+ * being added from notes/RECOVERY-PUNISH-TODO.md.
  *
  * Every character also has an invincibility fuse (T14), cyan, just above where
  * the recovery's goes: what's left of the invincibility the game counts down
@@ -23,6 +23,11 @@
  * It only reads the fighter as the game has it, so it keeps nothing between
  * frames: hitlag freezes it, and a savestate or a rollback needs nothing done.
  *
+ * Define RECOVERY_SHOW_VANISHED before including this to keep the fuse on a
+ * character that's vanished in the middle of its move, like Sheik. Training
+ * Mode does. The Gecko code doesn't, since online that would show where your
+ * opponent is going, which the game hides.
+ *
  * To draw the fuse, define FUSE_BEGIN(count) before including this: it starts
  * a batch of count GX_QUADS vertices with no depth test, in world space. */
 
@@ -37,21 +42,61 @@ typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
 #define RECOVERY_WINDOWS 3
 #define RECOVERY_GAP 4
 typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
-enum { MOVE_FOX_FIREFOX_CHARGE };
+enum {
+    MOVE_FOX_FIREFOX_CHARGE,
+    MOVE_SHEIK_VANISH,
+    MOVE_ZELDA_FARORE, MOVE_ZELDA_FARORE_AIR,
+    MOVE_MEWTWO_TELEPORT, MOVE_MEWTWO_TELEPORT_AIR,
+};
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
     [MOVE_FOX_FIREFOX_CHARGE] = {43, {{20, 33, RECOVERY_HIT}}},
+    /* The teleports: starting up, gone (20 frames, Mewtwo's 10) and back. Being
+     * gone is invulnerable. Zelda's and Mewtwo's ends are shorter on the ground.
+     * Sheik leaves an explosion where she vanished, an item whose hitbox is out
+     * for its first 14 frames. */
+    [MOVE_SHEIK_VANISH] = {96, {{18, 36, RECOVERY_INVULNERABLE}, {36, 50, RECOVERY_HIT}, {50, 56, RECOVERY_INVULNERABLE}}},
+    [MOVE_ZELDA_FARORE] = {76, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 56, RECOVERY_HIT}}},
+    [MOVE_ZELDA_FARORE_AIR] = {116, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 56, RECOVERY_HIT}}},
+    [MOVE_MEWTWO_TELEPORT] = {48, {{8, 18, RECOVERY_INVULNERABLE}}},
+    [MOVE_MEWTWO_TELEPORT_AIR] = {34, {{8, 18, RECOVERY_INVULNERABLE}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
  * state's animation frame counts from there. A script event at frame F is in
  * effect from animation frame F. In a move's first state that's the move's
  * frame too, since the state runs its first animation frame as it starts.
+ *
+ * Some states hold their animation still and end when their code has counted
+ * down instead. For those, timer is what they count from and var is which of
+ * the move's own variables (from 0x2340) counts: it's timer on the state's
+ * first frame and 1 on its last.
+ *
  * tests/test_recovery_punish.py checks every row against the disc's scripts. */
-typedef struct RecoveryState { u16 state; u8 kind, move, start; } RecoveryState;
+typedef struct RecoveryState { u16 state; u8 kind, move, start, timer, var; } RecoveryState;
 static const RecoveryState recovery_states[] = {
     {353, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHold */
     {354, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHoldAir */
+    /* SpecialHiStart_0, SpecialHiStart_1 (gone) and SpecialHi, then in the air. */
+    {355, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 0},
+    {356, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 36, 20, 0},
+    {357, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 56},
+    {358, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 0},
+    {359, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 36, 20, 0},
+    {360, FTKIND_SHEIK, MOVE_SHEIK_VANISH, 56},
+    {349, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 0},
+    {350, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 34, 20, 0},
+    {351, FTKIND_ZELDA, MOVE_ZELDA_FARORE, 54},
+    {352, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 0},
+    {353, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 34, 20, 0},
+    {354, FTKIND_ZELDA, MOVE_ZELDA_FARORE_AIR, 54},
+    /* SpecialHiStart, SpecialHiLost (gone) and SpecialHi, then in the air. */
+    {353, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 0},
+    {354, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 8, 10, 0},
+    {355, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT, 18},
+    {356, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 0},
+    {357, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 8, 10, 0},
+    {358, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 18},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
@@ -105,17 +150,26 @@ static const GXColor fuse_spark = {255, 250, 200, 255};
 
 /* The recovery a fighter is in and the move's frame, or no move. A dead,
  * sleeping or invisible one (Techchase Training's Tech Invisibility) shows
- * nothing. */
+ * nothing, but see RECOVERY_SHOW_VANISHED. */
 typedef struct RecoveryNow { const RecoveryMove *move; int frame; } RecoveryNow;
 static inline RecoveryNow Recovery_Now(FighterData *ft) {
     RecoveryNow none = {0, 0};
-    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return none;
+    if (ft->flags.dead || ft->flags.sleep) return none;
     for (unsigned i = 0; i < countof(recovery_states); ++i) {
         const RecoveryState *row = &recovery_states[i];
         if (row->state != ft->state_id || row->kind != ft->kind) continue;
         const RecoveryMove *move = &recovery_moves[row->move];
         float frame = ft->state.frame;
+        if (row->timer) {
+            int left = (&ft->state_var.state_var1)[row->var];
+            frame = left < 1 ? row->timer - 1 : left < row->timer ? row->timer - left : 0;
+        }
         if (!(frame >= 0)) return none;
+#ifdef RECOVERY_SHOW_VANISHED
+        if (ft->flags.invisible && !row->timer) return none;
+#else
+        if (ft->flags.invisible) return none;
+#endif
         frame += row->start;
         return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};
     }
@@ -145,9 +199,10 @@ typedef struct InvFuse { int left, width; } InvFuse;
  * A throw's 8 frames don't count, but a longer timer running through a throw
  * does. The throw starts its 8 on its first frame, so by its nth it can't have
  * put more than 8 - n there. */
-static inline InvFuse InvFuse_Left(FighterData *ft) {
+static inline InvFuse InvFuse_Left(FighterData *ft, RecoveryNow now) {
     int ledge = ft->hurt.intang_frames.ledge, respawn = ft->hurt.intang_frames.respawn;
-    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return (InvFuse){0, 0};
+    /* An invisible fighter shows it only when Recovery_Now shows its move. */
+    if (ft->flags.dead || ft->flags.sleep || (ft->flags.invisible && !now.move)) return (InvFuse){0, 0};
     if (ft->state_id >= INV_THROW_FIRST && ft->state_id <= INV_THROW_LAST) {
         float rate = ft->state.rate, frame = ft->state.frame;
         int since = rate > 0 && frame > 0 ? (int)(frame / rate + 0.5f) : 0;

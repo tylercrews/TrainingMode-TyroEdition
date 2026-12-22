@@ -22,6 +22,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
 - [ ] Any other character grabbing the ledge, and a walljump: the cyan fuse alone, over their head. Is it a good height for tall ones like Ganondorf and short ones like Pichu?
 - [ ] A throw: no fuse.
+- [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
 
 ## Reading the frames
 
@@ -38,7 +39,7 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery.
 - [x] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once). The Gecko code (v1) is the Fox Up-B Fuse's source with `INVINCIBILITY_FUSE` defined, 4 KB.
 - [x] A table in place of the Fox-only code in `src/recovery_punish.h`: each move's length and windows, and the states that show it. Both the fuse and the tint read it, and the tests check every row against the disc. The Fox Up-B Fuse code has a copy of its own now, so it stays v2 while this grows. How to add a move: [DEVELOPMENT.md](../DEVELOPMENT.md#recovery-punish-timing-and-the-fox-up-b-fuse-t13).
-- [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them. The table has where each state starts in the whole move. Still to do: a frame for the ones a timer ends instead of an animation, since their animation frame doesn't move (Sheik's, Zelda's and Mewtwo's travel, Pikachu's zip).
+- [x] Moves made of several states (Sheik's vanish is 3) have one fuse across all of them: the table has where each state starts in the whole move, and what a state counts down from when a timer ends it instead of its animation.
 - [x] Every fighter, Nana included, in `RecoveryPunish_GX` (done with the invincibility fuse).
 - [x] Edgeguard's row was greyed out without a Fox. The invincibility fuse is for everyone, so it never is now.
 - [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.
@@ -92,9 +93,9 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 ## 3. Up-Bs in several parts
 
-- [ ] **Sheik**: startup (358) 36 frames, invulnerable from 18. Vanished (359) 20 frames, invulnerable the whole time **(code)**. Reappearing (360) 40 frames, nothing. The explosion where she vanished isn't in her script, so find its hitbox in the code.
-- [ ] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first 2 frames.
-- [ ] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
+- [x] **Sheik**: startup (358) 36 frames, invulnerable from 18. Vanished (359) 20 frames, invulnerable the whole time **(code)**. Reappearing (360) 40 frames, nothing. The explosion where she vanished is an item (`it_802B1C60`) with a hitbox for its first 14 frames, taken as 36-49 of the move.
+- [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first 2 frames.
+- [x] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
 - [ ] **Ness PK Thunder 2** (361, 365): hits up to 36, invulnerable up to 9, 70 frames. While he steers the thunder (362, 363) he's green with no set end, so tint without a fuse.
 - [ ] **Pikachu**: startup (356) 14 frames. Each zip (357) hits for its 5 frames. The ending (358) has nothing.
 - [ ] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
@@ -132,6 +133,8 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 Each has the choice I'd start with, so none of them hold up the work.
 
+- **A vanished character** (Sheik, Zelda, Mewtwo): Training Mode keeps the fuse on them, for practice. The Gecko code hides it, since online it would show where your opponent is going.
+- **Long moves**: every fuse is 0.4 units a frame, so Zelda's is 46 units wide. If that's too much, the green at the end could stop after 30 frames or so.
 - **Short gaps between hits.** Fox's are 1 frame and shown as one magenta window. The same rule would treat gaps under 4 frames as magenta, which covers the tornadoes and Link's 2 to 3 frame gaps, and leave longer ones green.
 - **Air dodges near the ground.** Every wavedash is an air dodge, so the timer would flash on each one. Start with only showing it when there's no floor under the character.
 - **Some hurtboxes intangible** (Donkey Kong's arms): still green, since he can be hit.

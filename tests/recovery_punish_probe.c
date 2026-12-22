@@ -80,6 +80,9 @@ void TestFighter(int slot, int kind, int state, int how, uint32_t frame, uint32_
     ft->state.frame = test_float(frame);
     ft->phys.pos = (Vec3){test_float(x), test_float(y), test_float(z)};
 }
+void TestVar(int slot, int index, int value) {
+    (&test_data[slot / 2][slot % 2].state_var.state_var1)[index] = value;
+}
 /* The ledge's and the respawn's timers, and the animation's rate. */
 void TestTimers(int slot, int ledge, int respawn, uint32_t rate) {
     FighterData *ft = &test_data[slot / 2][slot % 2];
@@ -112,7 +115,7 @@ int TestBegins(void) { return test_begins; }
 int TestBegin(int i, int what) { return test_begin[i][what]; }
 enum { INFO_LINKS, INFO_LINK, INFO_CREATES, INFO_LINES_GX_LINK, INFO_LINES_GX_PASS, INFO_GX_QUADS, INFO_FLAG,
        INFO_MAX_VERTICES, INFO_OFF_KIND, INFO_OFF_STATE, INFO_OFF_FRAME, INFO_OFF_POS,
-       INFO_INV_MAX_VERTICES, INFO_OFF_LEDGE, INFO_OFF_RESPAWN, INFO_OFF_RATE };
+       INFO_INV_MAX_VERTICES, INFO_OFF_LEDGE, INFO_OFF_RESPAWN, INFO_OFF_RATE, INFO_OFF_VARS };
 int TestInfo(int what) {
     FighterData *ft = &test_data[0][0];
     switch (what) {
@@ -131,6 +134,7 @@ int TestInfo(int what) {
     case INFO_INV_MAX_VERTICES: return INV_MAX_VERTICES;
     case INFO_OFF_LEDGE: return (u8 *)&ft->hurt.intang_frames.ledge - (u8 *)ft;
     case INFO_OFF_RESPAWN: return (u8 *)&ft->hurt.intang_frames.respawn - (u8 *)ft;
+    case INFO_OFF_VARS: return (u8 *)&ft->state_var - (u8 *)ft;
     case INFO_OFF_RATE: return (u8 *)&ft->state.rate - (u8 *)ft;
     }
     return -1;

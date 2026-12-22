@@ -1,6 +1,7 @@
 #include "events.h"
 #include "laser_lines.h"
 #define FUSE_BEGIN(count) event_vars->GFX_Start(count, (GFX_Params){.shape = GX_QUADS, .no_depth = true})
+#define RECOVERY_SHOW_VANISHED
 #include "recovery_punish.h"
 
 /* Global Recovery Punish Timing (T13, recovery_punish.h):
@@ -29,7 +30,7 @@ static void RecoveryPunish_GX(GOBJ *gobj, int pass) {
         FighterData *ft = fighter ? fighter->userdata : 0;
         if (!ft) continue;
         RecoveryNow now = Recovery_Now(ft);
-        InvFuse inv = InvFuse_Left(ft);
+        InvFuse inv = InvFuse_Left(ft, now);
         if (now.move) RecoveryFuse_Draw(ft, now);
         if (inv.left > 0) InvFuse_Draw(ft, inv, now);
     }
