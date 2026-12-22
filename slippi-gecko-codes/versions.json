@@ -45,7 +45,7 @@
   "powershield-bubble/powershield-bubble.txt": {"version": 1, "sha256": "0f83349d2c3b5f51"},
   "randall-overlay/randall-overlay.txt": {"version": 1, "sha256": "b48adc7b21e046eb"},
   "randall-timer-minimap/randall-timer-minimap.txt": {"version": 1, "sha256": "2e6ab779df5bc96c"},
-  "recovery-punish-timing/recovery-punish-timing.txt": {"version": 11, "sha256": "83c6908ed5014bfa"},
+  "recovery-punish-timing/recovery-punish-timing.txt": {"version": 12, "sha256": "732ce23e27c80699"},
   "side-b-dj-height-indicators/falco-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "7c7a5ada56c2d209"},
   "side-b-dj-height-indicators/fox-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "5cbf6c62072ce9f0"},
   "techchase-distances/techchase-distances.txt": {"version": 6, "sha256": "368448f6ace2bfcd"},

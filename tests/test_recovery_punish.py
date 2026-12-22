@@ -204,6 +204,13 @@ class RecoveryPunishTimingTest(unittest.TestCase):
             m.move(state, pikachu, start, shown)
             self.assertBatch(m.draw()[0], model.expected_move(*AT, frames, windows, shown), m.info(MAX_VERTICES))
 
+    def test_luigis_flight_picks_up_from_his_launch_and_jumps_to_its_end(self):
+        m, luigi = self.m, model.KINDS["FTKIND_LUIGI"]
+        frames, windows = model.MOVES["MOVE_LUIGI_MISSILE"]
+        for state, frame, shown in ((353, 3, 3), (351, 4, 4), (351, 20, 20), (352, 0, 44), (354, 0, 0), (352, 29, 73)):
+            m.fighter(kind=luigi, state=state, frame=float(frame))
+            self.assertBatch(m.draw()[0], model.expected_move(*AT, frames, windows, shown), m.info(MAX_VERTICES))
+
     def test_a_move_with_no_set_end_has_no_fuse_of_its_own(self):
         m, seen = self.m, 0
         for state, kind, name, _ in model.STATES:
@@ -219,7 +226,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 6)  # Ness's 4 and Kirby's 2.
+        self.assertEqual(seen, 10)  # Ness's 4, Kirby's 2 and Luigi's 4.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -440,6 +447,9 @@ class TableTest(unittest.TestCase):
     FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2),
                  (348, model.KINDS["FTKIND_POPO"]): (1, 1), (353, model.KINDS["FTKIND_POPO"]): (1, 1)}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
+    # Luigi's flight goes on from the launch's frame when its script sets flag 0, and keeps the launch's
+    # hitbox (Ft_MF_SkipHit), so its own script has none.
+    KEEPS = {(351, model.KINDS["FTKIND_LUIGI"]): 353}
 
     def test_the_rows_make_sense(self):
         self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
@@ -499,6 +509,11 @@ class TableTest(unittest.TestCase):
                         self.assertEqual(start, end - first)
                         action = fighters[kind].states[state]
                         script = fighters[kind].windows(action)
+                        if (state, kind) in self.KEEPS:
+                            launch = fighters[kind].windows(fighters[kind].states[self.KEEPS[state, kind]])
+                            self.assertFalse(script["hit"])
+                            self.assertIn((min(launch["hit"]), 0, 1), launch["flags"])
+                            script = launch
                         hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key] if n >= first}
                         invulnerable |= {start + n for n in script["inv"] if n >= first}
                         for at, flag, value in script["flags"]:

@@ -59,6 +59,7 @@ enum {
     MOVE_KIRBY_FINAL_CUTTER, MOVE_KIRBY_FINAL_CUTTER_DROP, MOVE_KIRBY_FINAL_CUTTER_LANDING,
     MOVE_POPO_BELAY, MOVE_POPO_BELAY_ALONE, MOVE_NANA_BELAY,
     MOVE_MARTH_ROY_SIDE_B, MOVE_JIGGLYPUFF_POUND, MOVE_DK_HEADBUTT, MOVE_MARIOS_CAPE, MOVE_KIRBY_HAMMER,
+    MOVE_LUIGI_MISSILE_CHARGE, MOVE_LUIGI_MISSILE, MOVE_LUIGI_MISSILE_LANDING,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -135,6 +136,12 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_DK_HEADBUTT] = {60, {{20, 22, RECOVERY_HIT}}},
     [MOVE_MARIOS_CAPE] = {36, {{12, 15, RECOVERY_HIT}}},
     [MOVE_KIRBY_HAMMER] = {70, {{7, 47, RECOVERY_HIT}}},
+    /* He charges for as long as B is held, so the fuse starts as he launches,
+     * misfire or not. Hitting something or a wall cuts the flight short, and
+     * the fuse jumps to the ending. Landing has a longer one of its own. */
+    [MOVE_LUIGI_MISSILE_CHARGE] = {0, {{0}}},
+    [MOVE_LUIGI_MISSILE] = {74, {{4, 44, RECOVERY_HIT}}},
+    [MOVE_LUIGI_MISSILE_LANDING] = {41, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -293,6 +300,20 @@ static const RecoveryState recovery_states[] = {
     {346, FTKIND_MARIO, MOVE_MARIOS_CAPE, 0},
     {346, FTKIND_DRMARIO, MOVE_MARIOS_CAPE, 0},
     {384, FTKIND_KIRBY, MOVE_KIRBY_HAMMER, 0},
+    /* SpecialSStart, Hold, S (the launch) and Misfire, on the ground and in the
+     * air, then AirS2 (the flight, from the launch's frame 4 with its hitbox),
+     * AirSEnd and SEnd. */
+    {343, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_CHARGE, 0},
+    {344, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_CHARGE, 0},
+    {349, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_CHARGE, 0},
+    {350, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_CHARGE, 0},
+    {347, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
+    {348, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
+    {353, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
+    {354, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
+    {351, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 0},
+    {352, FTKIND_LUIGI, MOVE_LUIGI_MISSILE, 44},
+    {346, FTKIND_LUIGI, MOVE_LUIGI_MISSILE_LANDING, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
