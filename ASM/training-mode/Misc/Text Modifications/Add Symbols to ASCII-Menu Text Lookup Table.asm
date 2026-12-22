@@ -145,6 +145,7 @@ CustomSymbolDictionary:
     .byte 0x7c, 0x81, 0x62          # | symbol
     .byte 0x28, 0x81, 0x69          # Open Parenthesis
     .byte 0x29, 0x81, 0x6A          # Close Parenthesis
+    .byte 0x2A, 0x81, 0x96          # Asterisk, the mark on a favorite event's name (T13)
     .byte 0xFF
     .align 2
 

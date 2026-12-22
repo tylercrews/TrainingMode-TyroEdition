@@ -1,6 +1,6 @@
 # Swapping Characters or Stages Mid-Event
 
-**Status (October 28, 2026): Option A is implemented for stages** in Eggs-ercise, Training Lab, Low Laser Puff Practice and (since T8) Side-B Sweetspot and Edgeguard Training ([see below](#implemented-in-t5-change-stage)), **and for characters in Training Lab** ([see below](#implemented-in-t6-player-and-cpu-character)). Later events added both, and since T11 Powershield Training does too: its CPU, Falco or Samus, comes from a training character select whose CPU list starts on Falco (`EventDesc.cpuDefault`), and any stage but the six legal ones restarts on Final Destination ([details](../docs/POWERSHIELD-TRAINING.md#characters-stages-and-samus)). Sources: TM source, the event-mode ASM hooks, and a disassembly of `build/Start.dol` (devkitPPC `powerpc-eabi-objdump`) checked against `GTME01.map`. Nothing has been tried in Dolphin yet.
+**Status (October 28, 2026): Option A is implemented for stages** in Eggs-ercise, Training Lab, Low Laser Puff Practice and (since T8) Side-B Sweetspot and Edgeguard Training ([see below](#implemented-in-t5-change-stage)), **and for characters in Training Lab** ([see below](#implemented-in-t6-player-and-cpu-character)). Later events added both, and since T11 Powershield Training does too: its CPU, Falco or Samus, comes from a training character select whose CPU list starts on Falco (`EventDesc.cpuDefault`), and any stage but the six legal ones restarts on Final Destination ([details](../docs/POWERSHIELD-TRAINING.md#characters-stages-and-samus)). Since T13, Techchase Training has both in one **Change Characters/Stage** submenu that restarts once for all its picks ([see below](#implemented-in-t13-one-change-charactersstage-menu)). Sources: TM source, the event-mode ASM hooks, and a disassembly of `build/Start.dol` (devkitPPC `powerpc-eabi-objdump`) checked against `GTME01.map`. Nothing has been tried in Dolphin yet.
 
 ## Question
 
@@ -150,6 +150,24 @@ Training Lab's **Session** tab starts with **Player Character** and **CPU Charac
 **Checked in Dolphin:** the stock icons and colored names show the right costumes.
 
 **Still to check in Dolphin:** a restart after the cache fix, and its reload time; new characters' sounds (StartMelee's `Audio_LoadStageAndCharAudio` should load them); the CSS cursor on exit still shows the CSS's original choice.
+
+## Implemented in T13: one Change Characters/Stage menu
+
+Techchase Training's menu starts with **Change Characters/Stage**, one row instead of two to save menu space. The module is [src/match_swap.h](../src/match_swap.h), so other events can switch to it.
+
+**How it works:**
+
+- The submenu has three rows: fighter_swap.h's **Player Character** and **CPU Character**, then a **Stage** row with the six legal stages in Change Stage's order. Each starts on what's playing. On a stage off that list, the Stage row gets a seventh choice, **Current Stage**, which keeps it.
+- Left/Right picks and X/Y cycles a fighter's costume, as in Change Characters. **A** on any of the three restarts once with every pick that differs from what's playing; with nothing changed it buzzes. Each row's hint (in the tabbed renderer) and description say so.
+- `MatchSwap_Apply` calls `restart_on_fighters` (if a fighter changed), then `restart_on_stage` (if the stage did). `Events_Restart` returns early when a restart is already pending, so the second request only records its choice: one save, one match end, and the next match prep queues both. `EventInit` already handled both at once (one `Preload_Invalidate`, then the fighters and the stage).
+- The submenu lists options from two arrays through `EventMenu.rows`. The plain pause menu used to index `menu->options` directly; it now reads rows through `EventMenu_GetOption`, as the tabbed one did.
+- The including event defines `MatchSwap_BeforeRestart`; match_swap.h defines fighter_swap.h's `FighterSwap_BeforeRestart` to call it.
+
+**Techchase's carry** (`TechchaseCarry`): the tech and getup percentages and Getup Attack Only's getup flag (the preset itself is saved), Game Speed and the practice clock. Moved fighters and the custom camera belong to the old match and reset. `MatchSwap_BeforeRestart` also clears the CPU invincibility overlay's pointer, which points into the old `.dat`, as Exit does.
+
+**Tests:** `tests/test_techchase.py` (rows, starting values, one restart per pick set, off-list stages, the carry), `tests/test_stage_swap.py` (both requests in one frame, either order, on the real Techchase descriptor) and `tests/test_menu_exit.py`'s `PlainMenuRowsTests` (the plain menu's navigation and drawing through rows).
+
+**Still to check in Dolphin:** a combined character and stage restart, its reload time, and the carried clock and percentages after it.
 
 ## Why Training Lab needs a carry
 

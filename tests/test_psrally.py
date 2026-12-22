@@ -256,7 +256,7 @@ class RallyTests(unittest.TestCase):
 
     def test_strict_powershield_osd_picks_act_out_of_lasers_color(self):
         # Falco's 3% laser: a regular shield hit's 1f is 7 frames after the powershield's.
-        for act, color, strict_color in ((1, ACT_EARLY, ACT_CYAN), (6, ACT_EARLY, ACT_RED),
+        for act, color, strict_color in ((1, ACT_EARLY, ACT_CYAN), (6, ACT_EARLY, ACT_YELLOW),
                                          (7, ACT_CYAN, ACT_RED), (8, ACT_GREEN, ACT_RED)):
             with self.subTest(act=act):
                 self.m.call('TestRallySetRow', OPT_STRICT, 0)

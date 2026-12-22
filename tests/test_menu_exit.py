@@ -256,7 +256,7 @@ class MenuExitTests(unittest.TestCase):
                 if name == 'eventMenu':
                     title = payload.index(b'Under Fire - Ledgestall Training\0')
                     menus = [at for at in range(0, len(payload) - 52, 4)
-                             if word(at) == title and payload[at + 4] == 9]
+                             if word(at) == title and payload[at + 4] == 10]
                     self.assertEqual(len(menus), 1)
                     root = menus[0]
                 else:
@@ -306,6 +306,39 @@ class MenuExitTests(unittest.TestCase):
         for event in legacy_events:
             with self.subTest(event=event):
                 self.assertRegex(assembly, event + r'Load:\s+blrl\s+backup\s+rtocbl r12, TM_StartOSDs')
+
+
+
+class PlainMenuRowsTests(unittest.TestCase):
+    """The plain pause menu lists EventMenu.rows (match_swap.h's submenu)."""
+    DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
+
+    def setUp(self):
+        self.m = Machine('menu-exit-test.elf', 'TestMenuExitInit')
+        self.m.cpu.reg_write(reg.UC_PPC_REG_MSR, 1 << 13)  # the highlight's position is a float
+        self.m.call('TestMenuExitRowsInit')
+
+    def info(self, key): return self.m.call('TestMenuExitRowsInfo', key)
+    def think(self, buttons): self.m.call('TestMenuExitRowsThink', buttons)
+    def text(self, address):
+        return bytes(self.m.cpu.mem_read(address, 16)).split(b'\0', 1)[0].decode() if address else None
+
+    def test_navigation_skips_a_disabled_row_from_another_array(self):
+        self.think(self.DPAD_DOWN)
+        self.assertEqual(self.info(0), 2)
+        self.think(self.DPAD_DOWN)  # the last row
+        self.assertEqual(self.info(0), 2)
+        self.think(self.DPAD_LEFT)
+        self.assertEqual((self.info(1), self.info(2)), (0, 1))
+        self.think(self.DPAD_UP)
+        self.assertEqual(self.info(0), 0)
+        self.think(self.DPAD_RIGHT)
+        self.assertEqual((self.info(1), self.info(2), self.info(3)), (1, 1, 0))
+
+    def test_drawing_shows_each_referenced_option(self):
+        self.m.call('TestMenuExitRowsDraw')
+        self.assertEqual([self.text(self.info(10 + i)) for i in range(4)], ['First', 'Skipped', 'Third', ''])
+        self.assertEqual([self.text(self.info(20 + i)) for i in range(4)], ['Zero', 'Off', 'Two', ''])
 
 
 if __name__ == '__main__':

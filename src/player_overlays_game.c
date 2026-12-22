@@ -1,13 +1,17 @@
 #include "events.h"
 #include "jump_lines.h"
+#include "dj_sweetspot.h"
 #include "upb_guides.h"
 
-/* Global Hop Peak Lines (You) and Up-B Overlay (You): Target Practice's and
- * Grabs-ercise's Hop Peak Lines (jump_lines.h) and Edgeguard's Player Up-B
- * Overlay (upb_guides.h), for every human player's fighter, in any match on
- * the six legal stages. "You" is Threat Lines (You)'s rule: each port the game
- * says is human (Fighter_GetSlotType 0), so in a VS match with two humans both
- * get theirs, as each human gets their own OSDs. Each port's active fighter
+/* Global Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You):
+ * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and
+ * Edgeguard's Player Up-B Overlay (upb_guides.h), for every human player's
+ * fighter, in any match on the six legal stages, and since T13 where a double
+ * jump grabs each ledge at its peak (dj_sweetspot.h), under every ledge of any
+ * stage. "You" is each port the game says is human
+ * (Fighter_GetSlotType 0), so in a VS match with two humans both get theirs,
+ * as each human gets their own OSDs (Threat Lines (You)'s rule until T13, when
+ * it became only the lowest human, so teammates' and opponents' lines split). Each port's active fighter
  * (Fighter_GetGObj follows Zelda and Sheik as they transform; never Nana).
  *
  * They're lines and marks off the character, so they draw behind the fighters
@@ -19,7 +23,8 @@
  * own_upb_overlay) is left alone: Target Practice and Grabs-ercise draw their
  * Hop Peak Lines while their row or Hop Peak Lines (You) is On, Edgeguard its
  * Player Up-B Overlay while its row or Up-B Overlay (You) is, and Up-B
- * Sweetspot keeps only its own guides. */
+ * Sweetspot keeps only its own guides. No event draws DJ Sweetspot itself:
+ * Ledgedash Training's and Under Fire's rows turn on this setting. */
 
 #define PORTS 6
 static JumpLines hop_lines[PORTS]; /* By port: the heights for its fighter's kind. */
@@ -93,12 +98,34 @@ static void DrawUpBOverlays(void) {
     }
 }
 
+/* Each human player's DJ Sweetspot line under every ledge (DJSweetspot_Draw),
+ * for its next jump in the air, in the Double Jump Lines color lightened. Once
+ * per character and jump, as the Hop Peak Lines are once per character: two
+ * humans on one character share theirs, unless they're Kirbys or Jigglypuffs
+ * on different jumps. The stage's ledges are found once for everyone. */
+static void DrawDJSweetspots(void) {
+    DJLedge ledges[DJ_SWEETSPOT_LEDGES];
+    int count = DJSweetspot_Ledges(ledges, DJ_SWEETSPOT_LEDGES);
+    if (!count) return;
+    int dj = Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP), drawn[PORTS], drawns = 0;
+    for (int ply = 0; ply < PORTS; ++ply) {
+        FighterData *ft = Yours(ply);
+        if (!ft || !JumpLines_Cast(ft)) continue;
+        int key = ft->kind * JUMP_LINES_MULTI + JumpLines_NextJump(ft), seen = 0;
+        for (int i = 0; i < drawns; ++i) seen |= drawn[i] == key;
+        if (seen) continue;
+        drawn[drawns++] = key;
+        DJSweetspot_Draw(ft, ledges, count, dj);
+    }
+}
+
 static void PlayerOverlays_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS) return;
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU) && LegalStage() && !EventDraws(true))
         DrawHopLines();
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_UPB_OVERLAY_YOU) && !EventDraws(false))
         DrawUpBOverlays();
+    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT)) DrawDJSweetspots();
 }
 void PlayerOverlays_SceneChange(void) {
     drawer = 0; /* Native scene cleanup owns the old GObj. */

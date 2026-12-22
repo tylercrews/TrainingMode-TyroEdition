@@ -7,8 +7,9 @@
 
     backup
 
-    # Pages wrap (All Events (Alphabetized) is left of Minigames), so there's
-    # always a page each way: show both arrows.
+    # Pages wrap (All Events (Alphabetized), or Favorites while there's one,
+    # is left of Minigames), so there's always a page each way: show both
+    # arrows.
     li r4, 0
     lwz r3, LeftArrowTextOffset (r13)
     stb r4, 0x4D(r3)

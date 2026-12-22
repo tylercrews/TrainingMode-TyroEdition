@@ -22,6 +22,8 @@ typedef char TMSettings_EditorPageField[TM_SETTING_EDITOR_PAGE == 35 ? 1 : -1];
 typedef char TMSettings_EventHomeField[TM_SETTING_EVENT_HOME == 55 ? 1 : -1];
 /* And the event name colors as SettingsField_EventColor and SettingsField_EventNameColor. */
 typedef char TMSettings_EventColorFields[(TM_SETTING_EVENT_COLOR == 57 && TM_SETTING_EVENT_NAME_COLOR == 59) ? 1 : -1];
+/* And the favorites (T13) as SettingsField_EventFavorite. */
+typedef char TMSettings_EventFavoriteField[TM_SETTING_EVENT_FAVORITE == 62 ? 1 : -1];
 static int pending_save; /* Survives native archive unload clearing its own xC. */
 static int queued_to_native;
 /* The private record, after its own global words and event name colors: the
@@ -129,6 +131,14 @@ static void core_set(unsigned field, unsigned index, uint32_t value) {
 static int all_events_shown(void) {
     return TMExtension_Read(extension_view(), TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SHOWN);
 }
+/* Favorites (T13) is the page shown: its bit, while the page lists an event.
+ * With none (Reset Records in an older build can clear them) the page under
+ * it shows, as it did before it was turned to. */
+static int favorites_flag(void) {
+    return TMExtension_Read(extension_view(), TM_SETTING_EVENT_FAVORITE_SLOT, TM_EVENT_FAVORITES_SHOWN);
+}
+static int favorites_shown(void) { return favorites_flag() && Events_FavoritesListed(0); }
+static unsigned favorites_selection; /* Favorites' cursor, for this session: its list changes. */
 static u8 door_zelda[4]; /* See TM_SETTING_DOOR_ZELDA, and Settings_DoorCharacter. */
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_DOOR_ZELDA) return index < 4 ? door_zelda[index] : 0;
@@ -142,7 +152,15 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
         int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
         return slot < 0 ? TM_EVENT_COLOR_DEFAULT : Settings_Get(TM_SETTING_EVENT_COLOR_SLOT, slot);
     }
-    /* All Events is page 4 to everything but the save: see TM_EVENT_PAGE_ALL. */
+    /* A favorite is saved by its color slot too. */
+    if (field == TM_SETTING_EVENT_FAVORITE) {
+        int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+        return slot < 0 ? 0 : TMExtension_Read(extension_view(), TM_SETTING_EVENT_FAVORITE_SLOT, slot);
+    }
+    /* Favorites is page 5, and All Events page 4, to everything but the save:
+     * see TM_EVENT_PAGE_FAVORITES and TM_EVENT_PAGE_ALL. */
+    if ((field == TM_SETTING_EVENT_PAGE || field == TM_SETTING_EVENT_SELECTION) && favorites_shown())
+        return field == TM_SETTING_EVENT_PAGE ? TM_EVENT_PAGE_FAVORITES : favorites_selection;
     if ((field == TM_SETTING_EVENT_PAGE || field == TM_SETTING_EVENT_SELECTION) && all_events_shown())
         return field == TM_SETTING_EVENT_PAGE ? TM_EVENT_PAGE_ALL :
             TMExtension_Read(extension_view(), TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SELECTION);
@@ -156,7 +174,7 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
         u32 extra=TMExtension_Read(extension_view(),TM_SETTING_OSD_COLOR_EXTRA,slot);
         return extra?TM_COLOR_LEGACY_COUNT-1+extra:base;
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT)
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_TECHCHASE_DISTANCES || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT || field==TM_SETTING_EVENT_FAVORITE_SLOT)
         return TMExtension_Read(extension_view(),field,index);
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index))
         return !!Settings_Get(TM_SETTING_OSD_COLOR,index);
@@ -181,6 +199,12 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
         if (slot >= 0) extension_set(TM_SETTING_EVENT_COLOR_SLOT, slot, value);
         return;
     }
+    if (field == TM_SETTING_EVENT_FAVORITE) {
+        int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);
+        if (slot >= 0 && value < 2) extension_set(TM_SETTING_EVENT_FAVORITE_SLOT, slot, value);
+        return;
+    }
+    if (field == TM_SETTING_EVENT_SELECTION && favorites_shown()) { favorites_selection = value; return; }
     if (field == TM_SETTING_EVENT_SELECTION && all_events_shown()) {
         extension_set(TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SELECTION, value);
         return;
@@ -191,7 +215,18 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
      * written only when it changes, so the categorized pages alone never make
      * the extension record. */
     if (field == TM_SETTING_EVENT_PAGE) {
-        if (value > TM_EVENT_PAGE_ALL) return;
+        if (value > TM_EVENT_PAGE_FAVORITES) return;
+        /* Favorites (T13) shows over the page it was turned to from: All
+         * Events' bit and byte 5 stay as they were, so turning back keeps
+         * their places. It lists the events favorited as it's turned to and
+         * keeps that list until it's left, so one unfavorited there stays on
+         * it until then. With no favorites there's no page to turn to. */
+        if (value == TM_EVENT_PAGE_FAVORITES) {
+            if (favorites_shown() || !Events_FavoritesListed(1)) return;
+            extension_set(TM_SETTING_EVENT_FAVORITE_SLOT, TM_EVENT_FAVORITES_SHOWN, 1);
+            return;
+        }
+        if (favorites_flag()) extension_set(TM_SETTING_EVENT_FAVORITE_SLOT, TM_EVENT_FAVORITES_SHOWN, 0);
         if ((value == TM_EVENT_PAGE_ALL) != all_events_shown())
             extension_set(TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SHOWN, value == TM_EVENT_PAGE_ALL);
         if (value == TM_EVENT_PAGE_ALL || value == TMSettings_Read(settings_view(), field, 0)) return;
@@ -206,7 +241,7 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
         extension_set(TM_SETTING_OSD_COLOR_EXTRA,slot,extended?value-TM_COLOR_LEGACY_COUNT+1:0);
         if(extended) value=legacy_color[value-TM_COLOR_LEGACY_COUNT];
     }
-    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT) {
+    if(field==TM_SETTING_TECHCHASE || field==TM_SETTING_LEDGECHASE || field==TM_SETTING_UNDERFIRE || field==TM_SETTING_LOW_LASER || field==TM_SETTING_POWERSHIELD || field==TM_SETTING_REVERSAL || field==TM_SETTING_ATTACK_SHIELD || (field==TM_SETTING_OSD_COLOR && TM_EXTENSION_OSD(index)) || (field==TM_SETTING_FLAG && TM_EXTENSION_FLAG(index)) || field==TM_SETTING_OSD_GRID_CELL || field==TM_SETTING_COSTUME || field==TM_SETTING_EDGEGUARD || field==TM_SETTING_SWEETSPOT_DJ || field==TM_SETTING_SWEETSPOT || field==TM_SETTING_GRAB_PUNISH || field==TM_SETTING_UPB_SWEETSPOT || field==TM_SETTING_EGGS_COUNTER || field==TM_SETTING_EGGS_SPAWN || field==TM_SETTING_LEDGEGRAB_RESET || field==TM_SETTING_PASSING || field==TM_SETTING_ESCAPE_SAMUS || field==TM_SETTING_ESCAPE_IC || field==TM_SETTING_GRABERCISE || field==TM_SETTING_TARGETS || field==TM_SETTING_LINE_COLOR || field==TM_SETTING_TECHCHASE_DISTANCES || field==TM_SETTING_COOP_PASSING || field==TM_SETTING_EVENT_COLOR_SLOT || field==TM_SETTING_EVENT_FAVORITE_SLOT) {
         extension_set(field,index,value); return;
     }
     if((field==TM_SETTING_OSD_ENABLED || field==TM_SETTING_NATIVE_ROW) && TM_EXTENSION_OSD(index)) {

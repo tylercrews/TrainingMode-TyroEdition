@@ -87,7 +87,9 @@ If the push is rejected because origin has commits the T-branch doesn't, never f
 
 At the end of each version, before its T-branch merges to main, run a release build and commit the new patch in
 `Install/`, so a download of the repo can patch a vanilla ISO without building (the README's Install section). The
-`end-version` skill does this and compacts the changelog. Release builds made for tests don't touch `Install/`.
+`end-version` skill does this, compacts the changelog and commits a dated copy of the user's save file to the repo
+root (`scripts/copy-personal-save.sh`, which reads the save's path from the gitignored `personal_save_file.txt`).
+Release builds made for tests don't touch `Install/`.
 
 ## Tests
 
@@ -153,6 +155,8 @@ Every user-facing change goes in the README changelog, under the current version
 - Don't rewrite an older version's entries. A change to a feature from an earlier version gets a new bullet
   under that event in the current version.
 - Take an item off "BUGS/FEATURES TO INVESTIGATE" once it's done.
+- Each version's section ends with a line on the model it's made with ("For T13 I'm using Claude Opus 5.5 on
+  Extra High.") and any notes the user adds after it. New bullets go above that line.
 
 ## Debugging
 

@@ -1,5 +1,37 @@
 # Techchase settings
 
+The menu starts with Change Characters/Stage, Tech Chances and Techchase
+Distances, then the OSDs, Reset, Tech Invisibility, the positioning rows,
+Missed Tech Lands, CPU Followup Action, CPU Invincibility Overlay, Game Speed,
+the move rows and the camera.
+
+## Change Characters/Stage
+
+Change Characters/Stage (T13) is one row for what other events split into
+Change Characters and Change Stage, to save menu space. Its submenu
+([src/match_swap.h](../src/match_swap.h)) has three rows, each starting on
+what's playing:
+
+| Row | Left/Right | X/Y |
+| --- | --- | --- |
+| Player Character | the 26 characters, in the Tyro tier list, default costume | costume color |
+| CPU Character | the same | costume color |
+| Stage | Final Destination, Battlefield, Dream Land, Yoshi's Story, Fountain of Dreams, Pokemon Stadium | |
+
+A on any of the three restarts the match once with every pick that differs
+from what's playing, skipping the character and stage select; with nothing
+changed it only buzzes. The two characters never share a costume. A match on
+a stage off that list adds a seventh Stage choice, Current Stage, which keeps
+it. Each row's description says what's selected and what's playing now.
+
+The restart reloads the event, so what isn't saved rides through in the event
+carry (`TechchaseCarry`): the tech and getup percentages (the saved preset
+comes back on its own), Game Speed and the practice clock. Moved fighters and
+the custom camera's coordinates belong to the old match and reset. The saved
+rows reload as on any start.
+
+## Tech Chances
+
 The first row of Tech Chances selects a preset. Both the parent option and
 submenu title use this name. Only the preset choice is saved;
 editing any individual percentage remains available for the current session.
@@ -28,9 +60,26 @@ from before it still loads In Place / Toward, Away / Toward or Tyro Setting.
 The 4-bit saved field already held 16 values, so there's no version bump.
 
 Reaction Frame OSD, Timing OSD, Reset, Tech Invisibility, Camera mode,
-Starting Location, CPU Drop Height, Player Distance, Player Side, CPU Followup
-Action and CPU Invincibility Overlay are also saved. Camera coordinates,
-manually moved fighters and individual percentages remain session-only.
+Starting Location, CPU Drop Height, Player Distance, Player Side, Missed Tech
+Lands, CPU Followup Action and CPU Invincibility Overlay are also saved. Camera coordinates,
+manually moved fighters and individual percentages remain session-only
+(Change Characters/Stage keeps the percentages).
+
+The Fast (30 frames) and Slow (60) resets come when their delay runs out,
+whatever HMN is holding. Until T13 they waited for every stick, trigger and
+button to be released (upstream #325), so holding down or shield after a
+punish stalled the event.
+
+## Techchase Distances
+
+Techchase Distances (T13), third in the menu under Tech Chances so people see
+it (it was under CPU Invincibility Overlay at first), is the global
+setting of the same name (`TM_SETTING_TECHCHASE_DISTANCES`), not one of the
+event's own: Off or one of the 15 colors, saved in the second global word, and
+changing it here changes it on the Global Overlays & Gameplay page too. What it
+draws is in [TECHCHASE-DISTANCES.md](TECHCHASE-DISTANCES.md).
+
+## Positioning
 
 Starting Location offers Center Stage, Left Plat, Right Plat and Top Plat.
 The legal-stage platform resolver supports Yoshi's Story, Fountain of Dreams,
@@ -81,6 +130,49 @@ bits 3–4, next to the human costume, which is now read through bits 0–2.
 Costumes only go to 5, and every costume write and repair kept bits 3–4 clear.
 Records before version 17 don't own byte 50 and read Left. A damaged side (3)
 or distance (5–7) repairs to its default without touching its neighbors.
+
+## Missed Tech Lands
+
+Missed Tech Lands (T13), under Player Side, is which way the CPU lies after it
+misses a tech: Face Up, Face Down or Random (the default), which picks again
+on every reset. Left to the game, a missed tech lay the same way every time.
+
+D-Pad down steps it to the next choice (Face Up, Face Down, Random, then Face
+Up again), saves it and restarts, as changing the row does, and shows "Missed
+Tech Lands" with the new choice in HMN's messages, since the CPU only shows it
+when it misses. With D-Pad left or right in the same frame, the side wins.
+
+**How the game picks.** The CPU lands in DamageFall's collision
+(`Collision_DamageFall`, `0x8009095C`). With no tech, its landing callback
+enters DownBound through `0x8009794C` (the decomp's `ftCo_8009794C`), which
+lays it face up (DownBoundU) if its hip bone's (HipN's) up axis points up on
+the frame it lands (`0x80097570`, `ftCo_80097570`: the hip's world matrix
+`[1][1]` above 0) and face down (DownBoundD) if not, the other way round when
+the fighter's flip bit is set (byte `0x2226` bit `0x40`, the decomp's
+`x2226_b1`, MexTK's `flags.x2226_2`). Bowser, Giga Bowser and Yoshi set it
+when they're made, since their hips point the other way. The hip is wherever
+DamageFall's animation has it on the landing frame, so which way the CPU lies
+comes down to how long it fell, and that's the same every attempt from the same
+height.
+
+**How the setting picks.** `LandFacing` takes the place of the CPU's DamageFall
+collision callback (`HookLanding`, on every DamageFall frame and after each
+reset's `Fighter_EnterDamageFall`, since the state's entry puts the game's
+back). It runs the game's hip test itself, sets the flip bit so that test lands
+this attempt's face (`TC_FaceFlip`), runs the game's collision and puts the bit
+back. That's the frame's collision (`Fighter_procMap`, priority 6), after the
+frame's animation (`Fighter_procAnim`, priority 1), the moment the game's own
+test runs, and nothing between the two turns the hip (the landing only grounds
+the fighter and moves it), so the game's test gets the answer `LandFacing` got.
+The face comes from the game's own DownBound entry, with its effects and
+sounds, for every character and drop height. A tech, or a frame it doesn't
+land, is the game's as before. Only DownBound's entries read the flip bit
+(`ftCo_DownBound.c`). Techchase Distances' ^ or v reads the state it lands in,
+so it follows the setting.
+
+It's stored in the second global word's byte 0 bits 6-7, with no version bump:
+Random is stored as 0, so a save from before it reads Random
+([the save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb)).
 
 ## CPU Followup Action
 
@@ -149,8 +241,8 @@ bus clock), not frames, so Game Speed's slow motion still counts every second
 (`src/practice_clock.h`, shared with Ledgegrab Speedrun). It stops, and hides,
 while the pause menu is open. The match timer couldn't do this: every reset
 loads a savestate, which rewinds the match clock unless Don't Reset Timers is
-on. Resets, setting changes and moving the fighters leave the clock running;
-leaving the event starts it over next time.
+on. Resets, setting changes, moving the fighters and Change Characters/Stage
+leave the clock running; leaving the event starts it over next time.
 
 CPU Invincibility Overlay selects Off, Red, Blue, Yellow, Green, Cyan, Magenta
 or Lavender (default). It uses the shared natural-protection detector, including
@@ -166,6 +258,13 @@ transitions. Its spotdodge test executes the local DOL's actual Wait IASA
 and eligibility instructions. The followup tests run the local DOL's own
 Wait, special, shield, GuardOn, roll, shine-loop, jump and air dodge checks
 with PlCo.dat's thresholds from the base ISO; only the state entries are
-replaced, by recorders. Visual spacing and timing on all six stages, and every
-followup in game (each roll's direction, Fox's and Falco's shine, jump and
-waveland), still require gameplay verification in Dolphin.
+replaced, by recorders. The Missed Tech Lands tests run the DOL's landing:
+`Collision_DamageFall`, its landing callback, both DownBound entries and the
+hip test, with each of the 27 characters' hip bones from PlCo.dat's parts
+tables (Mewtwo's and Game & Watch's are joint 5, the rest joint 4), pointing
+anywhere from straight up to straight down, with the flip bit on and off, and
+check the game's face without the setting and the chosen one with it. Visual
+spacing and timing on all six stages, every followup in game (each roll's
+direction, Fox's and Falco's shine, jump and waveland), and Missed Tech Lands
+on real characters and heights, still require gameplay verification in
+Dolphin.

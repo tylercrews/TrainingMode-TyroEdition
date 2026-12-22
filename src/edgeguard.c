@@ -152,6 +152,8 @@ static void LoadSettings(EventMenu *recovery_menu) {
         Options_CustomKnockback[i].val = TM_GetSetting(TM_SETTING_EDGEGUARD, CustomKnockback_Prefs[i]);
     Options_Main[OPT_MAIN_BLAST_ZONES].val = Options_Main[OPT_MAIN_BLAST_ZONES].val_prev =
         !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_BLAST_ZONES);
+    Options_Main[OPT_MAIN_RECOVERY_PUNISH].val = Options_Main[OPT_MAIN_RECOVERY_PUNISH].val_prev =
+        !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH);
     Options_Main[OPT_MAIN_CAMERA].val = Options_Main[OPT_MAIN_CAMERA].val_prev =
         TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_CAMERA);
     Options_Main[OPT_MAIN_UPB_PLAYER].val = Options_Main[OPT_MAIN_UPB_PLAYER].val_prev =
@@ -553,6 +555,12 @@ static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_CPU, value);
 }
 
+/* The global Recovery Punish Timing (Beta): eventMenu.dat tints and draws it
+ * (recovery_punish_game.c), so this row only sets the shared flag. */
+static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH, value);
+}
+
 // Up-B Overlays ----------------------------------------
 
 /* The CPU's guide is orange, so it reads apart from yours where the two
@@ -598,6 +606,9 @@ static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
 static void DisableUpBOverlays(FighterData *hmn_data, FighterData *cpu_data) {
     Options_Main[OPT_MAIN_UPB_PLAYER].disable = !UpB_HasGuide(hmn_data);
     Options_Main[OPT_MAIN_UPB_CPU].disable = !UpB_HasGuide(cpu_data);
+    /* Recovery Punish Timing (Beta) covers only Fox's up-B so far, so with no
+     * Fox it shows nothing here. */
+    Options_Main[OPT_MAIN_RECOVERY_PUNISH].disable = hmn_data->kind != FTKIND_FOX && cpu_data->kind != FTKIND_FOX;
 }
 
 static void WriteCustomKBValues(void) {

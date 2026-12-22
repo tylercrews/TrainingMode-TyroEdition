@@ -7,8 +7,9 @@ static FighterData fighters[2];
 static ftCommonData common;
 static float attributes[48];
 static u32 preferences[TM_EG_PREF_COUNT];
-#define FLAGS (TM_FLAG_UPB_OVERLAY_YOU + 1)
+#define FLAGS (TM_FLAG_RECOVERY_PUNISH + 1)
 static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
+static int flag_writes;
 static float rand_float;
 static int rand_int;
 static float launch_mag, launch_angle, launch_distance;
@@ -21,6 +22,7 @@ static u32 Read(unsigned field, unsigned index) {
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT) preferences[index] = value;
+    if (field == TM_SETTING_FLAG && index < FLAGS) flags[index] = value, ++flag_writes;
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static u32 NextRand(void);
@@ -440,6 +442,31 @@ void TestOverlayDraw(int pass) {
 }
 int TestOverlayOnTop(void) { return on_top_vertices; }
 void TestOverlayDisable(void) { DisableUpBOverlays(&fighters[0], &fighters[1]); }
+/* Recovery Punish Timing (Beta)'s row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */
+int TestRecoveryPunishRow(int key) {
+    EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];
+    return key == 0 ? option->val : key == 1 ? option->val_prev : option->disable;
+}
+void TestChangeRecoveryPunish(int value) {
+    Options_Main[OPT_MAIN_RECOVERY_PUNISH].val = value;
+    ChangeRecoveryPunish(0, value);
+}
+int TestRecoveryPunishFlag(void) { return TM_FLAG_RECOVERY_PUNISH; }
+int TestFlagWrites(void) { return flag_writes; }
+/* Recovery Punish Timing's row: 0 how far under CPU Up-B Overlay, 1 whether
+ * it's a toggle, 2 its name, 3 whether it changes through
+ * ChangeRecoveryPunish, 4 the number of Edgeguard's own preferences. */
+int TestRecoveryPunishInfo(int what) {
+    EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];
+    switch (what) {
+    case 0: return OPT_MAIN_RECOVERY_PUNISH - OPT_MAIN_UPB_CPU;
+    case 1: return option->kind == OPTKIND_TOGGLE;
+    case 2: return (int)option->name;
+    case 3: return option->OnChange == ChangeRecoveryPunish;
+    case 4: return TM_EG_PREF_COUNT;
+    }
+    return -1;
+}
 /* Row 0 is yours, 1 the CPU's; key 0 its value, 1 its previous value, 2 whether it's greyed out. */
 int TestOverlayRow(int row, int key) {
     EventOption *option = &Options_Main[row ? OPT_MAIN_UPB_CPU : OPT_MAIN_UPB_PLAYER];

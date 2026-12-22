@@ -9,7 +9,7 @@ static CmSubject camera[3];
 static PowershieldData data;
 static MenuData menu_data;
 static Text text[2];
-static int paused, text_count, rows[2], result[2], second[2], saved, ended, rng_bound, overlay_color;
+static int paused, text_count, rows[2], result[2], second[2], middle[2], saved, ended, rng_bound, overlay_color;
 static float animation_end;
 static u32 text_colors[2][3];
 static char labels[2][3][80];
@@ -195,7 +195,7 @@ int Text_AddSubtext(Text *t, float x, float y, char *format, ...) {
     }
     return rows[which]++;
 }
-void Text_SetColor(Text *t, int row, GXColor *color) { text_colors[t - text][row] = *(u32 *)color; }
+void Text_SetColor(Text *t, int row, GXColor *color) { memcpy(&text_colors[t - text][row], color, sizeof(u32)); }
 void Text_SetText(Text *t, int row, const char *format, ...) {
     unsigned which = t - text;
     va_list args; va_start(args, format);
@@ -204,7 +204,7 @@ void Text_SetText(Text *t, int row, const char *format, ...) {
     else if (row == 1) {
         result[which] = format[0] == '-' ? -1 : va_arg(args, int);
         second[which] = -1000; /* No second number. */
-        for (const char *s = format + 1; *s; ++s) if (s[0] == '%' && s[1] == 'd') second[which] = va_arg(args, int);
+        for (const char *s = format + 1; *s; ++s) if (s[0] == '%' && s[1] == 'd') { middle[which] = second[which]; second[which] = va_arg(args, int); }
     }
     unsigned i = 0;
     for (; source[i] && i < 79; ++i) labels[which][row][i] = source[i];
@@ -1093,6 +1093,8 @@ int TestPSInfo(unsigned field) {
     case 22: return strict_flag;
     case 23: return strict_writes;
     case 24: return OPT_STRICT;
+    case 25: return result[0]; /* Act out of Laser's first number. */
+    case 26: return middle[0]; /* The one before its last, of three. */
     }
     return 0;
 }

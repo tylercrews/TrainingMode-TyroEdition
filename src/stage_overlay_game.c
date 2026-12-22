@@ -415,30 +415,62 @@ static void ThreatLines_Colors(GXColor *colors) {
                               (rgba >> 8 & 255) * THREAT_LINE_ALPHA / 255, THREAT_LINE_ALPHA};
     }
 }
+/* The lines whose rows are On (the Line Colors & Threat Lines page's right
+ * column), as ThreatLines_Plan's mask. */
+static unsigned ThreatLines_Shown(void) {
+    static const u8 flags[][2] = {
+        {THREAT_DASH, TM_FLAG_THREAT_DASH}, {THREAT_SH, TM_FLAG_THREAT_SHORT_HOP}, {THREAT_FH, TM_FLAG_THREAT_FULL_HOP},
+        {THREAT_WD, TM_FLAG_THREAT_WAVEDASH}, {THREAT_DROP, TM_FLAG_THREAT_DROP},
+    };
+    unsigned lines = 0;
+    for (unsigned i = 0; i < countof(flags); ++i)
+        if (Settings_Get(TM_SETTING_FLAG, flags[i][1])) lines |= THREAT_LINE_BIT(flags[i][0]);
+    return lines;
+}
+/* Whose lines are On (ThreatWho): Threat Lines (You), (Team) and (Opps). */
+static unsigned ThreatLines_Whose(void) {
+    return (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU) ? 1u << THREAT_YOU : 0) |
+        (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_TEAM) ? 1u << THREAT_TEAMMATE : 0) |
+        (Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES) ? 1u << THREAT_OPPONENT : 0);
+}
+/* You: the human player on the lowest port, the one an event plays as, or
+ * -1 with none. Another human is a teammate or an opponent, like a CPU. */
+static int ThreatLines_You(void) {
+    for (int ply = 0; ply < 6; ++ply)
+        if (Fighter_GetSlotType(ply) == 0) return ply;
+    return -1;
+}
 /* Each port's main fighter's lines, with no depth test (ThreatLines_Emit):
  * a GX_LINES batch of their black outline, then one of the lines over it but
  * the dash, in the line colors (ThreatLines_Colors). Then each one's dash line
  * in a batch of its own, over every fighter's other lines and their ticks, the
  * last port first: the last one planned uses the plan it has, and the rest
  * plan their floors again (ThreatLines_PlanDash).
- * Human players' with you (Threat Lines (You)), and
- * everyone else's with opponents (Threat Lines (Opps)). A port that isn't
- * drawn forgets its lines. */
-static void ThreatLines_Draw(bool you, bool opponents) {
+ * Only the lines in shown (THREAT_LINE_BIT), and only the ports whose lines
+ * who has (ThreatWho): yours (ThreatLines_You), your teammates' (on your team
+ * in a teams match) and your opponents'. With all three it doesn't ask who's
+ * who, and it asks about teams only when teammates and opponents differ. A
+ * port that isn't drawn forgets its lines. */
+static void ThreatLines_Draw(unsigned who, unsigned shown) {
     unsigned serial = event_vars->get_restore_serial();
     GXColor colors[THREAT_LINE_COUNT];
     unsigned dashes = 0; /* The ports with a dash line to draw last. */
     int planned = -1;    /* The port whose plan threat_plan holds. */
+    bool all = who == THREAT_WHO_ALL;
+    int you = all ? -1 : ThreatLines_You();
+    bool teams = !all && you >= 0 && (who >> THREAT_TEAMMATE & 1) != (who >> THREAT_OPPONENT & 1) && Match_CheckIfTeams();
+    int your_team = teams ? Fighter_GetTeam(you) : 0;
     ThreatLines_Colors(colors);
     for (int ply = 0; ply < 6; ++ply) {
         ThreatAnchor *a = &threat_anchors[ply];
         GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0);
-        if (!fighter || !fighter->userdata || (!(you && opponents) && (Fighter_GetSlotType(ply) == 0) != you)) {
+        if (!fighter || !fighter->userdata ||
+            (!all && !(who >> ThreatLines_Who(ply, you, teams, teams ? Fighter_GetTeam(ply) : 0, your_team) & 1))) {
             ThreatLines_Clear(a);
             continue;
         }
         if (!ThreatLines_Track(a, fighter, serial)) continue;
-        ThreatLines_Plan(a, fighter->userdata, &threat_plan);
+        ThreatLines_Plan(a, fighter->userdata, &threat_plan, shown);
         planned = ply;
         int lines = ThreatLines_Emit(a, &threat_plan, 0, colors, THREAT_LAYER_LINES);
         int count = lines + ThreatLines_Emit(a, &threat_plan, 0, colors, THREAT_LAYER_DASH);
@@ -479,10 +511,10 @@ static void StageOverlay_GX(GOBJ *gobj, int pass) {
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL)) Randall_Draw();
     /* Off forgets where the lines were, so turning them on places them where
      * the fighter next stands. TM_FLAG_THREAT_LINES is Threat Lines
-     * (Opps), the setting that was (All) before (You) came. */
-    bool you = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU);
-    bool opponents = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES);
-    if (you || opponents) ThreatLines_Draw(you, opponents);
+     * (Opps), the setting that was (All) before (You) came. Every line Off is
+     * Off too. */
+    unsigned who = ThreatLines_Whose(), shown = who ? ThreatLines_Shown() : 0;
+    if (shown) ThreatLines_Draw(who, shown);
     else ThreatLines_Forget();
 }
 void StageOverlay_SceneChange(void) {

@@ -27,6 +27,7 @@ enum menu_options
     OPT_CRITERION,
     OPT_TANGIBILITY,
     OPT_TRAILS,
+    OPT_DJ_SWEETSPOT,
     OPT_EGG,
     OPT_ABOUT,
     OPT_DEFAULTS,
@@ -74,6 +75,7 @@ static void Ledgedash_ChangeSavedSetting(GOBJ *menu, int value);
 static void Ledgedash_ChangeTips(GOBJ *menu, int value);
 static void Ledgedash_ResetSettings(GOBJ *menu);
 static void Ledgedash_ChangeHitboxTrails(GOBJ *menu, int value);
+static void Ledgedash_ChangeDJSweetspot(GOBJ *menu, int value);
 typedef char ldsh_event_fits[(sizeof(LedgedashData) <= EVENT_DATASIZE) ? 1 : -1];
 static struct {
     GOBJ *object, *retiring;
@@ -260,6 +262,13 @@ static EventOption LdshOptions_Main[] = {
         .desc = {"Choose this event's trails, including Off.", "Overrides global hitbox trails during this event."},
     },
     {
+        .kind = OPTKIND_TOGGLE, .name = "Double Jump Sweetspot", .OnChange = Ledgedash_ChangeDJSweetspot,
+        .desc = {"A dotted line under each ledge: the lowest your",
+                 "double jump's rings can be and still get you there.",
+                 "The short one at the ledge is how high that jump goes.",
+                 "Shares the Global Overlays & Gameplay setting."},
+    },
+    {
         .kind = OPTKIND_MENU, .name = "Egg Targets", .menu = &LdshMenu_Eggs,
         .desc = {"Enable eggs and choose target, distance, randomization and damage."},
     },
@@ -317,6 +326,10 @@ static void Ledgedash_LoadSettings(void) {
     }
     if (LdshOptions_Main[OPT_CRITERION].val == LDSH_POP_EGG) LdshOptions_EggMenu[EGG_ENABLE].val = 1;
     sprintf(criterion_text, "%s", LdshCriterionLabels[LdshOptions_Main[OPT_CRITERION].val]);
+    /* The global DJ Sweetspot (You). Reset Event Settings clears the main
+     * rows before OPT_EGG, then reloads this one, so it leaves the flag alone. */
+    LdshOptions_Main[OPT_DJ_SWEETSPOT].val = LdshOptions_Main[OPT_DJ_SWEETSPOT].val_prev =
+        !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
 }
 static void Ledgedash_ChangeSavedSetting(GOBJ *menu, int value) {
     MenuData *data = menu->userdata;
@@ -331,6 +344,11 @@ static void Ledgedash_ChangeTips(GOBJ *menu, int value) {
 }
 static void Ledgedash_ChangeHitboxTrails(GOBJ *menu, int value) {
     event_vars->trails->set_override(&LdshOptions_Main[OPT_TRAILS].val);
+}
+/* The global DJ Sweetspot (You): eventMenu.dat draws it
+ * (player_overlays_game.c), so this row only sets the shared flag. */
+static void Ledgedash_ChangeDJSweetspot(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT, value);
 }
 static void Ledgedash_ResetSettings(GOBJ *menu) {
     /* Defaults for the event-local choices too; callbacks run once after the batch. */

@@ -127,6 +127,30 @@ class StageSwapTests(unittest.TestCase):
         self.prep(self.low_laser)
         self.assertEqual(self.info(11, 13), [FALCO, PUFF])
 
+    def test_fighters_and_stage_together_restart_once(self):
+        # Techchase's Change Characters/Stage asks for both in the same frame, in either order.
+        techchase = self.m.symbols['TechChase']
+        for stage_first in (False, True):
+            with self.subTest(stage_first=stage_first):
+                self.setUp()
+                self.m.call('TestStageSwapQueue', FD)
+                self.m.call('TestStageSwapQueueFighter', 0, FOX, 0)
+                self.m.call('TestStageSwapQueueFighter', 1, MARTH, 0)
+                self.enter(techchase)
+                self.prep(techchase)
+                if stage_first: self.m.call('TestStageSwapRestart', BATTLE)
+                self.assertEqual(self.fighters(FALCO, 1, PUFF, 2), 1)
+                if not stage_first: self.m.call('TestStageSwapRestart', BATTLE)
+                self.assertEqual(self.info(3, 4, 5, 6), [1, 1, RETRY, 3])  # one save, one match end
+                self.prep(techchase)
+                self.assertEqual(self.info(0, 1, 7, 8, 9, 10, 2, 15), [BATTLE, BATTLE, FALCO, 1, PUFF, 2, 1, 1])
+                self.assertEqual(self.info(11, 13), [FALCO, PUFF])
+                # The next match can restart again.
+                self.m.call('TestStageSwapRestart', FD)
+                self.assertEqual(self.info(3, 4), [2, 2])
+                self.prep(techchase)
+                self.assertEqual(self.info(0, 11, 13), [FD, FALCO, PUFF])
+
     def test_carry_rejects_untagged_and_oversize_requests(self):
         self.assertEqual(self.store(tag=0), 0)
         self.assertEqual(self.store(size=CARRY_SIZE + 1), 0)

@@ -34,8 +34,10 @@ landing lag at its actual L-cancel rate, ordinary grounded/aerial attacks,
 ordinary throws (F/B/U/D), the ledge options (getup, roll, attack and the
 end of ledge jump's airborne stage, under and over 100%), grab releases (the
 ground release at its end, the air release at its 30th frame, when it can
-act in the air) and missed grabs (standing, running and boost grabs, at their
-end) follow the Training Mode overlay. Game & Watch's custom normal attacks and
+act in the air), missed grabs (standing, running and boost grabs, at their
+end) and the crouch's startup (Squat, green as SquatWait starts, the first
+frame a crouch can dash or smash turn out of) follow the Training Mode
+overlay. Game & Watch's custom normal attacks and
 Kirby's dash attack are included. Specials, rapid-jab startup/loops, animation
 loops and other unsupported recovery types do not get guessed timing cues.
 FoD's separate floor reflection keeps its native appearance.

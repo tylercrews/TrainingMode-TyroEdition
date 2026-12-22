@@ -11,7 +11,7 @@ from test_techchase import plco_common
 
 ROOT = Path(__file__).resolve().parents[1]
 YELLOW, GREEN = 0xFFF000DC, 0x50FF5ADC
-# Act out of Laser's timing colors: 1f, 2f, 3f, 4+f, and the OSD palette's
+# Act out of Laser's timing colors, the more forgiving ones: 1f, 2-3f, 4-6f, 7+f, and the OSD palette's
 # Lavender for acting before a regular shield's 1f (only a powershield can).
 ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 _spec = importlib.util.spec_from_file_location('airdodge_ledge_lines', ROOT / 'scripts/airdodge_ledge_lines.py')
@@ -215,7 +215,7 @@ class EventTests(unittest.TestCase):
             self.sample(tick,14); self.phase(0); self.phase(1)
         self.sample(5,14); self.phase(0); self.phase(2,20)
         self.assertEqual(self.info(0),4)
-        self.assertEqual(self.info(7)&0xFFFFFFFF,0xFF5050FF)
+        self.assertEqual(self.info(7)&0xFFFFFFFF,ACT_YELLOW)
 
     def test_shielding_and_walking_keep_counting_until_another_action(self):
         for kind in (0,1,2):
@@ -244,7 +244,7 @@ class EventTests(unittest.TestCase):
         self.assertEqual(self.info(0),6)
 
     def test_act_out_of_laser_timing_colors(self):
-        for frame,color in enumerate((0x00FFFFFF,0x8DFF6EFF,0xFFF000FF,0xFF5050FF,0xFF5050FF),1):
+        for frame,color in enumerate((ACT_CYAN,)+(ACT_GREEN,)*2+(ACT_YELLOW,)*3+(ACT_RED,)*2,1):
             with self.subTest(frame=frame):
                 self.m.call('TestPSRestore'); self.contact()
                 self.assertEqual(self.info(7)&0xFFFFFFFF,0xFFFFFFFF)
@@ -272,7 +272,8 @@ class EventTests(unittest.TestCase):
         # no (0f): the frame before (1f) is (-1f). Strict Powershield OSD is
         # Off, so the color follows (s), Lavender before its 1f.
         for frame, regular, color in ((1, -6, ACT_EARLY), (5, -2, ACT_EARLY), (6, -1, ACT_EARLY),
-                                      (7, 1, ACT_CYAN), (8, 2, ACT_GREEN), (9, 3, ACT_YELLOW), (10, 4, ACT_RED)):
+                                      (7, 1, ACT_CYAN), (8, 2, ACT_GREEN), (9, 3, ACT_GREEN), (10, 4, ACT_YELLOW),
+                                      (12, 6, ACT_YELLOW), (13, 7, ACT_RED)):
             with self.subTest(frame=frame):
                 self.assertEqual(self.powershield_act(3, frame), (frame, regular))
                 self.assertEqual(self.label(0, 1), '%df (%df)')
@@ -297,8 +298,8 @@ class EventTests(unittest.TestCase):
         self.m.call('TestPSSetRow', self.info(24), 1)
         # The same numbers, (s) still without a 0f, but the color is the act
         # frame's, counted from the powershield, never Lavender.
-        for frame, regular, color in ((1, -6, ACT_CYAN), (2, -5, ACT_GREEN), (3, -4, ACT_YELLOW),
-                                      (6, -1, ACT_RED), (7, 1, ACT_RED)):
+        for frame, regular, color in ((1, -6, ACT_CYAN), (2, -5, ACT_GREEN), (3, -4, ACT_GREEN),
+                                      (6, -1, ACT_YELLOW), (7, 1, ACT_RED)):
             with self.subTest(frame=frame):
                 self.assertEqual(self.powershield_act(3, frame), (frame, regular))
                 self.assertEqual((self.label(0, 1), self.label(0, 2)), ('%df (%df)', 'Powershield (s)'))
@@ -342,7 +343,9 @@ class EventTests(unittest.TestCase):
             with self.subTest(kind=kind, damage=damage):
                 self.m.call('TestPSRestore'); self.contact(kind, damage=damage)
                 self.sample(1, 179 if kind else 14); self.phase(0); self.phase(2, 24)
-                self.assertEqual((self.label(0, 1), self.info(19)), ('%df', -1000))
+                # A hit gives its hitlag and stun before the act frame, none of either here.
+                self.assertEqual((self.label(0, 1), self.info(25), self.info(19)),
+                                 {0: ('%dhl+%dhs -> %df', 0, 1), 1: ('%dhl+%dss -> %df', 0, 1), 2: ('%df', 1, -1000)}[kind])
                 self.assertEqual(self.label(0, 2), source)
         # Rolling out of a powershield still fails without a number.
         self.m.call('TestPSRestore'); self.contact(2, damage=3)
@@ -415,6 +418,80 @@ class EventTests(unittest.TestCase):
                     self.assertEqual(self.label(0,1),label)
                     self.assertEqual(self.info(7)&0xFFFFFFFF,0xFFA2BAFF)
                     self.assertEqual(self.info(0),1)  # Still counted as the action.
+
+    def shown_act(self):
+        """Act out of Laser's text and its numbers: hitlag, stun and the act frame, or just that."""
+        label = self.label(0, 1)
+        return (label, self.info(25), self.info(26), self.info(19)) if label.count('%d') == 3 else (label, self.info(25))
+
+    def test_a_hit_shows_the_hitlag_and_stun_you_waited_through_before_the_act_frame(self):
+        # Hitlag, then stun, then waiting: each counts its own frames, once each, and
+        # the act frame still counts from the first one out of it.
+        for kind, text, stuck, out in ((0, '%dhl+%dhs -> %df', 87, 87), (1, '%dhl+%dss -> %df', 181, 179)):
+            for hitlag, stun, act in ((4, 3, 1), (3, 9, 2), (0, 1, 5), (4, 0, 1)):
+                with self.subTest(kind=kind, hitlag=hitlag, stun=stun, act=act):
+                    self.m.call('TestPSRestore'); self.contact(kind)
+                    tick = 0
+                    for _ in range(hitlag):
+                        tick += 1; self.sample(tick, stuck, 0 if kind else stun + 1, 1); self.phase(4); self.phase(0)
+                    for left in range(stun, 0, -1):
+                        tick += 1; self.sample(tick, stuck, 0 if kind else left)
+                        self.phase(4); self.phase(0); self.phase(1)
+                        self.assertEqual(self.label(0, 1), '-')
+                    for frame in range(1, act + 1):
+                        tick += 1; self.sample(tick, out); self.phase(0)
+                        if frame < act: self.phase(1)
+                    self.phase(2, 24)
+                    self.assertEqual(self.shown_act(), (text, hitlag, stun, act))
+                    self.assertEqual(tick, hitlag + stun + act)  # They add up to the frames since the hit.
+                    self.assertEqual(self.info(0), act)
+                    # Hitlag after you've acted isn't this hit's.
+                    self.sample(tick + 1, 24, 0, 1)
+                    self.assertEqual(self.shown_act(), (text, hitlag, stun, act))
+                    self.assertEqual(self.color_of_act(), {1: ACT_CYAN, 2: ACT_GREEN, 5: ACT_YELLOW}[act])
+
+    def color_of_act(self): return self.info(7) & 0xFFFFFFFF
+
+    def test_a_shield_hits_numbers_add_up_to_the_same_powershield_frame(self):
+        # A regular shield hit played out from the game's own numbers, hard and light: hitlag counts
+        # down from the frame after the hit and the frame it runs out plays GuardSetOff, 20 frames at
+        # 20.1 / stun a frame. Acting on 1f is the frame a powershield calls (1f), after the same shot.
+        self.m.cpu.mem_write(self.info(18), plco_common())
+        seen = {}
+        for damage in (1, 2, 3, 10, 20):
+            for light in (100, 50, 0):
+                with self.subTest(damage=damage, light=light):
+                    self.m.call('TestPSRestore'); self.contact(1, 5, 2)
+                    hitlag = min(damage // 3 + 3, 20)
+                    rate = 20.1 / (1.5 * damage * (0.95 - 0.65 * light / 100) + 2)
+                    tick, played = 0, 0.0
+                    while True:
+                        tick += 1
+                        frozen = tick < hitlag
+                        if not frozen: played += rate
+                        if played >= 20: break
+                        self.sample(tick, 181, 0, frozen); self.phase(0)
+                    self.sample(tick, 179); self.phase(0); self.phase(2, 24)
+                    text, lag, stun, act = self.shown_act()
+                    seen[damage, light] = lag, stun
+                    self.assertEqual((text, act, lag + stun + act), ('%dhl+%dss -> %df', 1, tick))
+                    self.assertEqual(self.powershield_act(damage, tick, light), (tick, 1))
+        # Falco's laser, staled to 2% and fresh, and the longer stun of the lightest press.
+        self.assertEqual((seen[2, 100], seen[3, 100], seen[3, 0]), ((2, 2), (3, 3), (3, 6)))
+
+    def test_a_new_hit_starts_the_stun_count_over(self):
+        self.contact(0)
+        self.sample(1, 87, 5, 1); self.sample(2, 87, 4)
+        self.contact(1, 5, 2)  # The next laser hits shield.
+        for tick, frozen in ((3, 1), (4, 1), (5, 0)): self.sample(tick, 181, 0, frozen)
+        self.sample(6, 179); self.phase(0); self.phase(2, 24)
+        self.assertEqual(self.shown_act(), ('%dhl+%dss -> %df', 2, 1, 1))
+        # A finished attempt keeps its stun through a later stun of any kind.
+        for tick, left in ((7, 2), (8, 1)): self.sample(tick, 87, left)
+        self.assertEqual(self.shown_act(), ('%dhl+%dss -> %df', 2, 1, 1))
+        # A powershield right after has none to show.
+        self.contact(2, 1, 0); self.sample(9, 182); self.phase(0); self.phase(2, 24)
+        self.assertEqual(self.shown_act(), ('%df', 1))
 
     def test_the_next_laser_clears_a_fail(self):
         self.contact(); self.sample(1,14); self.phase(0)

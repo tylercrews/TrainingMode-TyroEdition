@@ -1,12 +1,15 @@
 /* Standalone Slippi NTSC 1.02 Threat Range Lines: Training Mode's Threat Lines
- * (You), with -DOPPONENTS its Threat Lines (Opps), or with -DALL both.
- * For each fighter that's yours (online, the local player's; offline, every
- * human's), or every other fighter, or every fighter, it draws colored lines
- * on the floors around it, as far as its dash (teal), and its short hop
- * (sky blue) and full hop (gray) out of a dash, reach on each, and below a
- * platform it stands on its drop through it (blue); in a run, its short hop
- * (sky blue) and wavedash (lavender) out of the run. Each is
- * drawn over a black outline, so it shows on any stage.
+ * (You), with -DTEAMMATES its Threat Lines (Team), with -DOPPONENTS its
+ * Threat Lines (Opps), or with -DALL all three. You are the local player
+ * online, and offline the human player on the lowest port; a teammate is
+ * anyone else on your team in a teams match, and an opponent anyone else.
+ * For each of those fighters it draws colored lines on the floors around it,
+ * as far as its dash (teal), and its short hop (sky blue) and full hop (gray)
+ * out of a dash, reach on each, its wavedash (lavender), and below a platform
+ * it stands on its drop through it (blue); in a run, its short hop (sky blue)
+ * and wavedash (lavender) out of the run. -DLINES=<mask> (THREAT_LINE_BIT, all
+ * of them by default) draws only some: each line has a code of its own. Each
+ * is drawn over a black outline, so it shows on any stage.
  * src/threat_lines.h, which Training Mode draws them with, has the flights and
  * places them: where the fighter stands, held in the air, through landing lag
  * and while it dashes, following it in a run, and hidden in knockback and
@@ -36,26 +39,37 @@
 #define SCENE (*(volatile unsigned *)0x80479D30) /* major, pending, previous, minor */
 #define ONLINE_DATA R13_PTR(-0x49E4)           /* Slippi's online data buffer: its first byte is the local port */
 
+/* Native player blocks (each one's team at 0x47) and the match's teams flag
+ * (MatchInfo + 0x24D0), as the Invincibility Overlay code reads them. */
+#define TEAM(port) (*(volatile u8 *)(0x80453080 + (port) * 0xE90 + 0x47))
+#define TEAMS_MATCH (*(volatile u8 *)0x8046DB70)
+
 /* Each port's lines: where they are, and whose. */
 static ThreatAnchor anchors[6];
 
-#ifdef ALL
-static int shown(int port) { return 1; }
+#ifndef LINES
+#define LINES THREAT_LINES_ALL
+#endif
+#if defined(ALL)
+#define WHO THREAT_WHO_ALL
+#elif defined(TEAMMATES)
+#define WHO (1u << THREAT_TEAMMATE)
+#elif defined(OPPONENTS)
+#define WHO (1u << THREAT_OPPONENT)
 #else
-/* Online (Slippi's in-game scene, major 8 minor 2, with its buffer), only the
- * local player's port; otherwise a human's, not a CPU's. */
-static int yours(int port) {
+#define WHO (1u << THREAT_YOU)
+#endif
+
+/* You: online (Slippi's in-game scene, major 8 minor 2, with its buffer) the
+ * local player's port; otherwise the lowest human player's, or -1. */
+static int you(void) {
     unsigned scene = SCENE;
     unsigned char *online = ONLINE_DATA;
-    if (scene >> 24 == 8 && (scene & 0xFF) == 2 && online) return online[0] == port;
-    return SlotType(port) == 0;
+    if (scene >> 24 == 8 && (scene & 0xFF) == 2 && online) return online[0];
+    for (int port = 0; port < 6; ++port)
+        if (SlotType(port) == 0) return port;
+    return -1;
 }
-#ifdef OPPONENTS
-static int shown(int port) { return !yours(port); }
-#else
-static int shown(int port) { return yours(port); }
-#endif
-#endif
 
 /* Training Mode's stage overlay begin for lines width wide, with depth
  * testing off so nothing hides them. */
@@ -96,15 +110,20 @@ static void draw(GOBJ *gobj, int pass) {
     ThreatPlan plan;
     unsigned dashes = 0; /* The ports with a dash line to draw last. */
     int planned = -1;    /* The port whose plan plan holds. */
+    /* Whose each port's lines are (ThreatLines_Who); the All code doesn't ask. */
+    int mine = WHO == THREAT_WHO_ALL ? -1 : you();
+    bool teams = WHO != THREAT_WHO_ALL && mine >= 0 && TEAMS_MATCH;
+    int my_team = teams ? TEAM(mine) : 0;
     for (int port = 0; port < 6; ++port) {
         ThreatAnchor *a = &anchors[port];
         GOBJ *fighter = SubcharGObj(port, 0);
-        if (!fighter || !fighter->userdata || !shown(port)) {
+        if (!fighter || !fighter->userdata ||
+            (WHO != THREAT_WHO_ALL && !(WHO >> ThreatLines_Who(port, mine, teams, teams ? TEAM(port) : 0, my_team) & 1))) {
             ThreatLines_Clear(a);
             continue;
         }
         if (!ThreatLines_Track(a, fighter, 0)) continue;
-        ThreatLines_Plan(a, fighter->userdata, &plan);
+        ThreatLines_Plan(a, fighter->userdata, &plan, LINES);
         planned = port;
         int lines = ThreatLines_Emit(a, &plan, 0, ThreatColors, THREAT_LAYER_LINES);
         int count = lines + ThreatLines_Emit(a, &plan, 0, ThreatColors, THREAT_LAYER_DASH);

@@ -8,9 +8,14 @@ static EventVars test_vars;
 static unsigned saved_preferences[TM_TECHCHASE_PREF_COUNT];
 static unsigned writes;
 static unsigned last_field, last_index;
-static unsigned TestTCGet(unsigned field, unsigned index) { return saved_preferences[index]; }
+static unsigned saved_distances; /* TM_SETTING_TECHCHASE_DISTANCES, the global setting. */
+static unsigned TestTCGet(unsigned field, unsigned index) {
+    return field == TM_SETTING_TECHCHASE_DISTANCES ? saved_distances : saved_preferences[index];
+}
 static void TestTCSet(unsigned field, unsigned index, unsigned value) {
-    last_field = field; last_index = index; saved_preferences[index] = value; ++writes;
+    last_field = field; last_index = index; ++writes;
+    if (field == TM_SETTING_TECHCHASE_DISTANCES) saved_distances = value;
+    else saved_preferences[index] = value;
 }
 static const TMSettingsAPI test_api = {TestTCGet, TestTCSet, 0};
 static CollDataStage test_stage;
@@ -43,6 +48,48 @@ __attribute__((noinline)) int TestTCNativeSpotdodgeEnter(GOBJ *cpu) {
     ((FighterData *)cpu->userdata)->state_id = ASID_ESCAPE;
     return 1;
 }
+/* Change Characters/Stage (match_swap.h): what's playing, the restart
+ * requests, the carry and the overlay pointer, as eventMenu keeps them. */
+static int live_kind[2], live_costume[2], sounds;
+static int fighter_restarts, fighter_args[4], stage_restarts, stage_arg;
+static const s16 *overlay = (const s16 *)1;
+static u32 carry_tag, carry_size;
+static u8 carry_data[TM_EVENT_CARRY_SIZE];
+static const TechchaseCarry *taken;
+int sprintf(char *out, const char *format, ...) {
+    va_list args; va_start(args, format);
+    char *start = out;
+    for (; *format; ++format) {
+        if (format[0] == '%' && format[1] == 's') {
+            for (const char *s = va_arg(args, const char *); *s; ++s) *out++ = *s;
+            ++format;
+        } else *out++ = *format;
+    }
+    *out = 0;
+    va_end(args);
+    return out - start;
+}
+int SFX_PlayCommon(int sfx) { sounds = sounds * 10 + sfx; return 0; }
+int Fighter_GetExternalID(int ply) { return live_kind[ply]; }
+int Fighter_GetCostumeID(int ply) { return live_costume[ply]; }
+static int TestTCRestartFighters(int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume) {
+    ++fighter_restarts;
+    fighter_args[0] = hmn_kind; fighter_args[1] = hmn_costume;
+    fighter_args[2] = cpu_kind; fighter_args[3] = cpu_costume;
+    return 1;
+}
+static void TestTCRestartStage(int stage) { ++stage_restarts; stage_arg = stage; }
+static void *TestTCStore(u32 tag, u32 size) {
+    if (size > sizeof(carry_data)) return 0;
+    carry_tag = tag; carry_size = size;
+    return carry_data;
+}
+static const void *TestTCTake(u32 tag, u32 size) {
+    if (!tag || tag != carry_tag || size != carry_size) return 0;
+    carry_tag = 0;
+    return carry_data;
+}
+static void TestTCOverlay(const s16 *pointer) { overlay = pointer; }
 int TestTCInit(void) {
     *event_vars_ptr_loc = &test_vars;
     test_vars.settings = &test_api;
@@ -51,6 +98,11 @@ int TestTCInit(void) {
     test_hmn.userdata = &test_hmn_data;
     test_cpu_data.figatree_curr = &test_animation;
     test_animation.frame_num = 24;
+    test_vars.restart_on_fighters = TestTCRestartFighters;
+    test_vars.restart_on_stage = TestTCRestartStage;
+    test_vars.carry_store = TestTCStore;
+    test_vars.carry_take = TestTCTake;
+    test_vars.set_cpu_invincibility_overlay = TestTCOverlay;
     return 1;
 }
 int TestTCPresetCount(void) { return Options_Chances[OPTCHANCE_PRESET].value_num; }
@@ -180,6 +232,28 @@ int TestTCNativeColorsUnchanged(void) {
     return 1;
 }
 int TestTCMenuCPUColorCount(void) { return Options_Main[OPT_CPU_COLOR].value_num; }
+/* Techchase Distances' row: 0 its index, 1 CPU Invincibility Overlay's, 2 its
+ * value count, 3 its name, 4 its value i's name, 5 its kind, 6 the field it
+ * saves. */
+unsigned TestTCDistancesRow(int what, int i) {
+    switch (what) {
+    case 0: return OPT_DISTANCES;
+    case 1: return OPT_CPU_COLOR;
+    case 2: return Options_Main[OPT_DISTANCES].value_num;
+    case 3: return (unsigned)Options_Main[OPT_DISTANCES].name;
+    case 4: return (unsigned)Options_Main[OPT_DISTANCES].values[i];
+    case 5: return Options_Main[OPT_DISTANCES].kind == OPTKIND_STRING;
+    case 6: return TM_SETTING_TECHCHASE_DISTANCES;
+    }
+    return 0;
+}
+unsigned TestTCPreference(int i) { return saved_preferences[i]; }
+/* Change the row to value as the menu does: the saved global setting, after. */
+int TestTCSetDistances(int value) {
+    Options_Main[OPT_DISTANCES].val = value;
+    Options_Main[OPT_DISTANCES].OnChange((GOBJ *)1, value);
+    return saved_distances;
+}
 unsigned TestTCChancesTitle(void) { return (unsigned)Menu_Chances.name; }
 int TestTCSetCPUColor(int value) {
     Options_Main[OPT_CPU_COLOR].val = value;
@@ -343,4 +417,222 @@ int TestTCClockStart(int tick, int bus_clock) {
 int TestTCClockFrame(int now, int paused) {
     PracticeClock_Advance(&practice_clock, now, paused);
     return practice_clock.seconds;
+}
+
+/* Change Characters/Stage. */
+int TestTCSwapInit(int stage, int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume) {
+    test_stage_id = stage;
+    live_kind[0] = hmn_kind; live_costume[0] = hmn_costume;
+    live_kind[1] = cpu_kind; live_costume[1] = cpu_costume;
+    fighter_restarts = stage_restarts = sounds = 0;
+    overlay = (const s16 *)1;
+    MatchSwap_Init();
+    return MatchSwap_StageOption.val | MatchSwap_StageOption.value_num << 8;
+}
+static EventOption *TestTCSwapOption(int row) { return EventMenu_GetOption(&MatchSwap_Menu, row); }
+unsigned TestTCSwapInfo(int key) {
+    switch (key) {
+    case 0: return Options_Main[OPT_SWAP].kind == OPTKIND_MENU && Options_Main[OPT_SWAP].menu == &MatchSwap_Menu;
+    case 1: return (unsigned)Options_Main[OPT_SWAP].name;
+    case 2: return MatchSwap_Menu.option_num;
+    case 3: return (unsigned)MatchSwap_Menu.name;
+    case 4: return MatchSwap_Menu.cursor;
+    case 5: return fighter_restarts;
+    case 6: return stage_restarts;
+    case 7: return stage_arg;
+    case 8: case 9: case 10: case 11: return fighter_args[key - 8];
+    case 12: return sounds;
+    case 13: return (unsigned)overlay;
+    case 14: return OPT_CHANCE_MENU;
+    case 15: return OPT_DISTANCES;
+    case 16: return Options_Main[OPT_CHANCE_MENU].menu == &Menu_Chances;
+    case 17: return MatchSwap_Menu.row_hooks == &MatchSwap_RowHooks;
+    case 18: return OPT_COUNT;
+    }
+    return 0xFFFFFFFF;
+}
+unsigned TestTCSwapText(int row, int what) {
+    EventOption *option = TestTCSwapOption(row);
+    switch (what) {
+    case 0: return (unsigned)option->name;
+    case 1: return (unsigned)option->values[option->val];
+    case 2: case 3: case 4: case 5: return (unsigned)option->desc[what - 2];
+    }
+    EventMenuRowStyle style = {0};
+    int styled = MatchSwap_RowHooks.style(option, &style);
+    return what == 6 ? (unsigned)style.hint : styled;
+}
+int TestTCSwapValue(int row) { return TestTCSwapOption(row)->val; }
+int TestTCSwapDisabled(int row) { return TestTCSwapOption(row)->disable; }
+// Left/Right, as EventMenu_ChangeOptionVal does it.
+int TestTCSwapChange(int row, int value) {
+    EventOption *option = TestTCSwapOption(row);
+    option->val_prev = option->val;
+    option->val = value;
+    if (option->OnChange) option->OnChange((GOBJ *)1, value);
+    return option->val;
+}
+int TestTCSwapPress(int row, int buttons) { return MatchSwap_RowHooks.input((GOBJ *)1, TestTCSwapOption(row), buttons); }
+int TestTCSwapPick(int slot, int costume) { return costume ? FighterSwap_Pick[slot].costume : FighterSwap_Pick[slot].kind; }
+/* The carry: the restart stores it, and the next Event_Init takes it after
+ * loading the saved preset's chances. */
+int TestTCCarryStore(int speed, int seconds, int ticks) {
+    Options_Main[OPT_SPEED].val = speed;
+    practice_clock.seconds = seconds;
+    practice_clock.ticks = ticks;
+    MatchSwap_BeforeRestart();
+    return carry_tag == TECHCHASE_CARRY_TAG && carry_size == sizeof(TechchaseCarry);
+}
+int TestTCCarryTake(void) {
+    Options_Main[OPT_SPEED].val = 0;
+    InitializeChances(saved_preferences[TM_TECHCHASE_PRESET]);
+    taken = TakeCarry();
+    return taken != 0;
+}
+int TestTCCarryInfo(int key) {
+    switch (key) {
+    case 0: return Options_Main[OPT_SPEED].val;
+    case 1: return taken ? taken->clock_seconds : -1;
+    case 2: return taken ? taken->clock_ticks : -1;
+    case 3: return preset_set_getups;
+    }
+    return -999;
+}
+
+/* Missed Tech Lands. A landing runs the local DOL's own code: the hip test,
+ * Collision_DamageFall, its landing callback, DownBound's entry and DownBoundU/D's,
+ * which picks the face. Around them, the air collision lands the CPU when
+ * test_lands is set, both tech checks say whether it teched (test_teched), and
+ * the state change records the state the game picked. */
+static FighterBone test_bones[128];
+static JOBJ test_hip, test_decoy;
+static int test_lands, test_teched, landed_state, air_collisions;
+static unsigned message_kind, message_queue, messages;
+static const char *message_text;
+__attribute__((noinline)) void TestTCNativeAirCollision(GOBJ *gobj, void (*land)(GOBJ *)) {
+    ++air_collisions;
+    if (test_lands) land(gobj);
+}
+__attribute__((noinline)) int TestTCNativeTech(GOBJ *gobj) { return test_teched; }
+__attribute__((noinline)) void TestTCNativeChangeState(GOBJ *gobj, int state) {
+    landed_state = state;
+    ((FighterData *)gobj->userdata)->state_id = state;
+}
+static GOBJ *TestTCMessage(int kind, int queue, int color, char *format, ...) {
+    va_list args; va_start(args, format);
+    message_kind = kind; message_queue = queue; ++messages;
+    message_text = va_arg(args, const char *); /* The format's one %s: the choice's name. */
+    va_end(args);
+    return 0;
+}
+/* A CPU of `kind` falling in DamageFall. Its hip bone is joint `hip` (PlCo.dat's
+ * parts table, which the test loads), its up axis's world y `up_y` thousandths;
+ * every other joint points the other way, and so does the column only Sandbag's
+ * test reads, so the wrong bone or column changes the answer. `flip` is the
+ * character's flip bit. */
+int TestTCLandSetup(int kind, int hip, int up_y, int flip) {
+    FighterData *d = &test_cpu_data;
+    float up = up_y / 1000.f;
+    test_hip.flags = test_decoy.flags = 0; /* Their matrices are up to date. */
+    test_hip.rotMtx[1][1] = up; test_hip.rotMtx[1][2] = -up;
+    test_decoy.rotMtx[1][1] = test_decoy.rotMtx[1][2] = -up;
+    for (unsigned i = 0; i < countof(test_bones); ++i) test_bones[i].joint = &test_decoy;
+    test_bones[hip].joint = &test_hip;
+    d->bones = test_bones;
+    d->kind = kind;
+    d->flags.x2226_1 = 0;
+    d->flags.x2226_2 = flip;
+    d->phys.air_state = 1;
+    d->state_id = ASID_DAMAGEFALL;
+    d->cb.Coll = TC_DAMAGEFALL_COLL;
+    landed_state = -1;
+    air_collisions = 0;
+    return 1;
+}
+/* A frame's collision for an attempt landing `face`, as the event runs it:
+ * returns the state the game picked, or -1 if it didn't land. */
+int TestTCLand(int face, int lands, int teched) {
+    attempt_face = face; test_lands = lands; test_teched = teched;
+    HookLanding(&test_cpu_data);
+    test_cpu_data.cb.Coll(&test_cpu);
+    return landed_state;
+}
+// The same frame with the game's own collision, as before Missed Tech Lands.
+int TestTCLandNative(void) {
+    test_lands = 1; test_teched = 0;
+    TC_DAMAGEFALL_COLL(&test_cpu);
+    return landed_state;
+}
+unsigned TestTCLandInfo(int key) {
+    switch (key) {
+    case 0: return test_cpu_data.flags.x2226_2;
+    case 1: return test_cpu_data.cb.Coll == LandFacing;
+    case 2: return air_collisions;
+    case 3: return ((u8 *)&test_cpu_data)[0x2226];
+    case 4: return (unsigned)TC_DAMAGEFALL_COLL;
+    case 5: return (unsigned)LandFacing;
+    }
+    return 0xFFFFFFFF;
+}
+// HookLanding from `state`, with collision `coll`: whether it swapped it.
+int TestTCHookLanding(int state, unsigned coll) {
+    test_cpu_data.state_id = state;
+    test_cpu_data.cb.Coll = (void *)coll;
+    HookLanding(&test_cpu_data);
+    return test_cpu_data.cb.Coll == LandFacing;
+}
+/* The Missed Tech Lands row: 0 its index, 1 Player Side's, 2 its value count,
+ * 3 its name, 4 its value i's name, 5 its value, 6 its val_prev, 7 this
+ * attempt's face, 8 CPU Followup Action's index. */
+unsigned TestTCFaceRow(int what, int i) {
+    switch (what) {
+    case 0: return OPT_FACE;
+    case 1: return OPT_SIDE;
+    case 2: return Options_Main[OPT_FACE].value_num;
+    case 3: return (unsigned)Options_Main[OPT_FACE].name;
+    case 4: return (unsigned)Options_Main[OPT_FACE].values[i];
+    case 5: return Options_Main[OPT_FACE].val;
+    case 6: return Options_Main[OPT_FACE].val_prev;
+    case 7: return attempt_face;
+    case 8: return OPT_FOLLOWUP;
+    }
+    return 0xFFFFFFFF;
+}
+// A step or pick on the menu row, as EventMenu_ChangeOptionVal does it.
+int TestTCChangeFace(int value) {
+    EventOption *row = &Options_Main[OPT_FACE];
+    row->val_prev = row->val;
+    row->val = value;
+    row->OnChange((GOBJ *)1, value);
+    return saved_preferences[TM_TECHCHASE_FACE];
+}
+int TestTCSetFace(int value) { Options_Main[OPT_FACE].val = value; return value; }
+// Event_Init's load of the saved choice.
+int TestTCLoadFace(int saved) {
+    saved_preferences[TM_TECHCHASE_FACE] = saved;
+    Options_Main[OPT_FACE].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_FACE);
+    return Options_Main[OPT_FACE].val;
+}
+// The next HSD_Randi is coin % max; returns the attempt's face.
+int TestTCRollFace(int coin) {
+    test_coin = coin; randi_calls = 0; randi_max = 0;
+    RollFace();
+    return attempt_face;
+}
+/* D-Pad down's message: 0 how many, 1 its kind, 2 its queue, 3 the choice's
+ * name it shows. */
+unsigned TestTCMessageInfo(int key) {
+    switch (key) {
+    case 0: return messages;
+    case 1: return message_kind;
+    case 2: return message_queue;
+    case 3: return (unsigned)message_text;
+    }
+    return 0xFFFFFFFF;
+}
+int TestTCFaceInit(int hmn_ply) {
+    test_vars.Message_Display = TestTCMessage;
+    test_hmn_data.ply = hmn_ply;
+    messages = 0;
+    return 1;
 }

@@ -16,6 +16,7 @@ static void ChangeKnockbackDistance(GOBJ *menu_gobj, int value);
 static void ChangeBlastZones(GOBJ *menu_gobj, int value);
 static void ChangePlayerUpBOverlay(GOBJ *menu_gobj, int value);
 static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value);
+static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value);
 static void ChangeCamera(GOBJ *menu_gobj, int value);
 static void ChangeCustomKB_MagMin(GOBJ *menu_gobj, int value);
 static void ChangeCustomKB_MagMax(GOBJ *menu_gobj, int value);
@@ -106,6 +107,7 @@ enum options_initial {
     OPT_MAIN_BLAST_ZONES,
     OPT_MAIN_UPB_PLAYER,
     OPT_MAIN_UPB_CPU,
+    OPT_MAIN_RECOVERY_PUNISH,
     OPT_MAIN_CAMERA,
     OPT_MAIN_CHARACTERS,
     OPT_MAIN_STAGE,
@@ -208,6 +210,15 @@ static EventOption Options_Main[] = {
                  "ledge at its X. Greyed out for CPUs with no guide.",
                  "This setting is saved."},
         .OnChange = ChangeCPUUpBOverlay,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_RECOVERY_PUNISH_NAME,
+        .desc = {"Fox's up-B charge: green while you can hit him,",
+                 "magenta while his fire hits back, and a fuse over",
+                 "him through the charge. Greyed out with no Fox.",
+                 "Shares the Global Overlays & Gameplay setting."},
+        .OnChange = ChangeRecoveryPunish,
     },
     {
         .kind = OPTKIND_STRING,

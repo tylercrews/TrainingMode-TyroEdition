@@ -2,6 +2,7 @@
 #include "events.h"
 #include "techchase_logic.h"
 #include "practice_clock.h"
+#include "match_swap.h"
 
 static EventMenu Menu_Main;
 static EventMenu Menu_Chances;
@@ -22,12 +23,14 @@ static void ChangeLocation(GOBJ *menu_gobj, int value);
 static void ChangeHeight(GOBJ *menu_gobj, int value);
 static void ChangeDistance(GOBJ *menu_gobj, int value);
 static void ChangeSide(GOBJ *menu_gobj, int value);
+static void ChangeFace(GOBJ *menu_gobj, int value);
 static void ChangeReactionOSD(GOBJ *menu_gobj, int value);
 static void ChangeTimingOSD(GOBJ *menu_gobj, int value);
 static void ChangeReset(GOBJ *menu_gobj, int value);
 static void ChangeInvisibility(GOBJ *menu_gobj, int value);
 static void ChangeFollowup(GOBJ *menu_gobj, int value);
 static void ChangeCPUColor(GOBJ *menu_gobj, int value);
+static void ChangeDistances(GOBJ *menu_gobj, int value);
 static void ChangeTechInPlaceChance (GOBJ *menu_gobj, int _new_val);
 static void ChangeTechAwayChance    (GOBJ *menu_gobj, int _new_val);
 static void ChangeTechTowardChance  (GOBJ *menu_gobj, int _new_val);
@@ -107,18 +110,25 @@ static const char *Options_Location[] = {"Center Stage", "Left Plat", "Right Pla
 static const char *Options_Height[] = {"Normal", "Short", "Tall", "Double"};
 static const char *Options_Distance[] = {"Right Next To", "Close", "Medium", "Past Tech Roll", "Random"};
 static const char *Options_Side[] = {"Left", "Right", "Random"};
+static const char *Options_Face[] = {"Face Up", "Face Down", "Random"};
 static const char *Options_LocationDisplay[TC_LOCATION_COUNT];
 static const char *Options_Followup[] = {"None", "Spotdodge", "Roll Away", "Roll In", "Shine", "Random"};
 static const char *Options_FollowupDisplay[TC_FOLLOWUP_COUNT];
 static const char *Options_CPUColor[] = {TM_CPU_INVINCIBILITY_NAMES};
+static const char *Options_Distances[] = {TM_OSD_COLOR_NAMES}; /* Off, then the colors (TM_COLOR_*). */
 typedef char TCMenuMatchesSave[(countof(Options_Preset) == TC_PRESET_COUNT &&
     TC_PRESET_COUNT == TM_TECHCHASE_PRESET_COUNT && countof(Options_Distance) == TC_DISTANCE_COUNT &&
     TC_DISTANCE_COUNT == TM_TECHCHASE_DISTANCE_COUNT && countof(Options_Side) == TC_SIDE_COUNT &&
     TC_SIDE_COUNT == TM_TECHCHASE_SIDE_COUNT && countof(Options_Followup) == TC_FOLLOWUP_COUNT &&
-    TC_FOLLOWUP_COUNT == TM_TECHCHASE_FOLLOWUP_COUNT) ? 1 : -1];
+    TC_FOLLOWUP_COUNT == TM_TECHCHASE_FOLLOWUP_COUNT && countof(Options_Distances) == TM_COLOR_COUNT &&
+    countof(Options_Face) == TC_FACE_COUNT && TC_FACE_COUNT == TM_TECHCHASE_FACE_COUNT &&
+    TC_FACE_RANDOM == TM_TECHCHASE_FACE_DEFAULT) ? 1 : -1];
 
+/* Menu order only: every saved row has its own field. */
 enum {
+    OPT_SWAP,
     OPT_CHANCE_MENU,
+    OPT_DISTANCES,
     OPT_REACTION_OSD,
     OPT_TIMING_OSD,
     OPT_RESET,
@@ -127,6 +137,7 @@ enum {
     OPT_HEIGHT,
     OPT_DISTANCE,
     OPT_SIDE,
+    OPT_FACE,
     OPT_FOLLOWUP,
     OPT_CPU_COLOR,
     OPT_SPEED,
@@ -142,9 +153,28 @@ enum {
 static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_MENU,
+        .menu = &MatchSwap_Menu,
+        .name = "Change Characters/Stage",
+        .desc = {"Pick your character, the CPU's and a legal",
+                 "stage, then restart with them. Settings stay;",
+                 "moved fighters and the custom camera reset."},
+    },
+    {
+        .kind = OPTKIND_MENU,
         .menu = &Menu_Chances,
         .name = "Tech Chances",
         .desc = {"Adjust tech and getup option chances."},
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .name = "Techchase Distances",
+        .desc = {"Lines where each tech and getup option ends.",
+                 "A missed tech also shows its getup attack,",
+                 "first hit bright: ^ face up, v face down.",
+                 "The global setting: Off, or its color."},
+        .values = Options_Distances,
+        .value_num = TM_COLOR_COUNT,
+        .OnChange = ChangeDistances,
     },
     {
         .kind = OPTKIND_TOGGLE,
@@ -214,6 +244,17 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_STRING,
+        .name = "Missed Tech Lands",
+        .desc = {"Which way the CPU lies when it misses a tech.",
+                 "Random picks again each reset. This is saved.",
+                 "D-Pad down also cycles through them and restarts."},
+        .values = Options_Face,
+        .value_num = TC_FACE_COUNT,
+        .val = TC_FACE_RANDOM,
+        .OnChange = ChangeFace,
+    },
+    {
+        .kind = OPTKIND_STRING,
         .name = "CPU Followup Action",
         .desc = {"CPU acts once its tech/getup ends; punish it.",
                  "Rolls go away from or in toward stage center.",
@@ -257,6 +298,8 @@ static EventOption Options_Main[] = {
         .OnSelect = Exit,
     },
 };
+
+typedef char TCMenuRows[countof(Options_Main) == OPT_COUNT ? 1 : -1];
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
@@ -623,6 +666,42 @@ static void RollFollowup(void) {
     attempt_followup = TC_ResolveFollowup(followup, can_shine, pick);
 }
 
+/* Missed Tech Lands (T13). The game picks face up or face down in DamageFall's
+ * collision (Collision_DamageFall), as the CPU lands: a missed tech's
+ * DownBound entry (ftCo_8009794C) lays it face up if its hip bone's up axis
+ * points up (ftCo_80097570), the other way round with its flip bit set (the
+ * decomp's x2226_b1, MexTK's flags.x2226_2: Bowser and Yoshi). Where its fall
+ * animation has the hip on the frame it lands is down to the drop height, so
+ * left alone it lands the same way every attempt. LandFacing runs in that
+ * collision's place: it asks the hip first, as the game is about to, sets the
+ * flip bit so the game's own test lands this attempt's face, lets the game
+ * land it, and puts the bit back. It's the frame's collision, after its
+ * animation, so the hip it reads is the one the game reads, for any character
+ * and height. Nothing but that test reads the bit (ftCo_DownBound.c). */
+#define TC_DAMAGEFALL_COLL ((void (*)(GOBJ *))0x8009095C)
+#define TC_HIP_FACES_UP ((int (*)(GOBJ *))0x80097570)
+// This attempt's face, with Random already picked.
+static int attempt_face = TC_FACE_UP;
+
+static void RollFace(void) {
+    int face = Options_Main[OPT_FACE].val;
+    attempt_face = TC_ResolveFace(face, face == TC_FACE_RANDOM ? HSD_Randi(2) : 0);
+}
+
+static void LandFacing(GOBJ *cpu) {
+    FighterData *data = cpu->userdata;
+    int flip = data->flags.x2226_2;
+    data->flags.x2226_2 = TC_FaceFlip(TC_HIP_FACES_UP(cpu), attempt_face);
+    TC_DAMAGEFALL_COLL(cpu);
+    data->flags.x2226_2 = flip;
+}
+
+/* DamageFall's entry sets the native collision every time, so this swaps it
+ * on every frame the CPU is in DamageFall, before the frame's collision. */
+static void HookLanding(FighterData *data) {
+    if (data->state_id == ASID_DAMAGEFALL && data->cb.Coll == TC_DAMAGEFALL_COLL) data->cb.Coll = LandFacing;
+}
+
 static void ApplyStartingLocation(void) {
     RollPlacement();
     RefreshLocationChoices();
@@ -674,6 +753,7 @@ static void Reset(void) {
     }
 
     Fighter_EnterDamageFall(cpu);
+    HookLanding(cpu_data);
 
     UpdateCameraBox(hmn);
     UpdateCameraBox(cpu);
@@ -688,6 +768,7 @@ static void Reset(void) {
     followup_length = 0;
     waveland_direction = 0;
     RollFollowup();
+    RollFace();
 }
 
 static int tech_frame_distinguishable[27] = {
@@ -948,9 +1029,19 @@ void MoveFighter(GOBJ *ft, Vec3 *pos, float *facing_direction) {
 
 /* D-Pad left/right picks HMN's side and restarts, like the Player Side row.
  * Pressing the side already chosen only restarts, as D-Pad left always has,
- * so manually moved fighters stay where they were put. */
+ * so manually moved fighters stay where they were put. D-Pad down steps
+ * Missed Tech Lands to its next choice, saves it and restarts, like the row,
+ * and says which it is now, since the CPU only shows it when it misses. */
 static void ReadDPad(int down) {
     int side = down & HSD_BUTTON_DPAD_LEFT ? TC_SIDE_LEFT : down & HSD_BUTTON_DPAD_RIGHT ? TC_SIDE_RIGHT : -1;
+    if (side < 0 && down & HSD_BUTTON_DPAD_DOWN) {
+        int face = TC_NextFace(Options_Main[OPT_FACE].val);
+        Options_Main[OPT_FACE].val = Options_Main[OPT_FACE].val_prev = face;
+        ChangeFace(0, face);
+        event_vars->Message_Display(17, ((FighterData *)Fighter_GetGObj(0)->userdata)->ply, MSGCOLOR_WHITE,
+            "Missed Tech Lands\n%s", Options_Face[face]);
+        return;
+    }
     if (side < 0) return;
     if (side == Options_Main[OPT_SIDE].val) {
         Reset();
@@ -971,7 +1062,8 @@ void Event_Think(GOBJ *menu) {
     GOBJ *cpu = Fighter_GetGObj(1);
     FighterData *hmn_data = hmn->userdata;
     FighterData *cpu_data = cpu->userdata;
-    
+    HookLanding(cpu_data);
+
     // move CPU
     if (Options_Main[OPT_MOVE_CPU].name == Option_FinishMoveCPU.name) {
         MoveFighter(cpu, &cpu_pos, &cpu_facing_direction);
@@ -1158,25 +1250,9 @@ void Event_Think(GOBJ *menu) {
 
     ReadDPad(pad->down);
 
-    if (reset_timer >= 0 && reset_timer-- == 0) {
-        const float deadzone = 0.2750f;
-        const float triggerDeadzone = 0.3f;
-        bool busy = false;
-        if (fabs(pad->fstickX) > deadzone) busy = true;
-        if (fabs(pad->fstickY) > deadzone) busy = true;
-        if (fabs(pad->fsubstickX) > deadzone) busy = true;
-        if (fabs(pad->fsubstickY) > deadzone) busy = true;
-        if (pad->ftriggerLeft  > triggerDeadzone) busy = true;
-        if (pad->ftriggerRight > triggerDeadzone) busy = true;
-        if (pad->down != 0) busy = true;
-        if (pad->held != 0) busy = true;
-
-        if (!busy) {
-            Reset();
-        } else {
-            reset_timer++;
-        }
-    }
+    /* The reset comes when its timer runs out, whatever HMN holds: waiting for
+     * idle inputs stalled the event while you crouched or shielded. */
+    if (reset_timer >= 0 && reset_timer-- == 0) Reset();
 }
 
 static void Event_PostThink(GOBJ *menu) {
@@ -1208,6 +1284,43 @@ static void Event_PostThink(GOBJ *menu) {
 
 }
 
+/* Change Characters/Stage (match_swap.h) restarts the match, which reloads
+ * this .dat, so what isn't saved rides through in the event carry: the tech
+ * percentages, Game Speed and the practice clock. Moved fighters and the
+ * custom camera belong to the old match. */
+#define TECHCHASE_CARRY_TAG 0x54436331 /* "TCc1" */
+typedef struct TechchaseCarry {
+    s16 chances[OPTCHANCE_COUNT - OPTCHANCE_TECHINPLACE];
+    s16 speed;
+    u8 preset_set_getups;
+    unsigned clock_seconds, clock_ticks;
+} TechchaseCarry;
+
+static void MatchSwap_BeforeRestart(void) {
+    // It points into this .dat, as Exit knows.
+    event_vars->set_cpu_invincibility_overlay(0);
+    TechchaseCarry *carry = event_vars->carry_store(TECHCHASE_CARRY_TAG, sizeof(TechchaseCarry));
+    if (!carry) return;
+    for (int i = OPTCHANCE_TECHINPLACE; i < OPTCHANCE_COUNT; ++i)
+        carry->chances[i - OPTCHANCE_TECHINPLACE] = Options_Chances[i].val;
+    carry->speed = Options_Main[OPT_SPEED].val;
+    carry->preset_set_getups = preset_set_getups;
+    carry->clock_seconds = practice_clock.seconds;
+    carry->clock_ticks = practice_clock.ticks;
+}
+
+/* After InitializeChances, so the carried percentages replace the saved
+ * preset's. The preset row itself is saved. */
+static const TechchaseCarry *TakeCarry(void) {
+    const TechchaseCarry *carry = event_vars->carry_take(TECHCHASE_CARRY_TAG, sizeof(TechchaseCarry));
+    if (!carry) return 0;
+    for (int i = OPTCHANCE_TECHINPLACE; i < OPTCHANCE_COUNT; ++i)
+        Options_Chances[i].val = carry->chances[i - OPTCHANCE_TECHINPLACE];
+    Options_Main[OPT_SPEED].val = carry->speed;
+    preset_set_getups = carry->preset_set_getups;
+    return carry;
+}
+
 void Event_Init(GOBJ *gobj) {
     GObj_AddProc(gobj, Event_PostThink, 20);
     
@@ -1217,6 +1330,8 @@ void Event_Init(GOBJ *gobj) {
     null_pad_index = (hmn_pad_index + 1) % 4;
     automatic_position = true;
     InitializeChances(TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_PRESET));
+    const TechchaseCarry *carry = TakeCarry();
+    MatchSwap_Init();
     Options_Main[OPT_REACTION_OSD].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_REACTION_OSD);
     Options_Main[OPT_TIMING_OSD].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_TIMING_OSD);
     Options_Main[OPT_RESET].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_RESET);
@@ -1225,11 +1340,14 @@ void Event_Init(GOBJ *gobj) {
     Options_Main[OPT_HEIGHT].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_HEIGHT);
     Options_Main[OPT_DISTANCE].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_DISTANCE);
     Options_Main[OPT_SIDE].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_SIDE);
+    Options_Main[OPT_FACE].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_FACE);
     LoadFollowup();
     Options_Main[OPT_CPU_COLOR].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CPU_COLOR);
     event_vars->set_cpu_invincibility_overlay(&Options_Main[OPT_CPU_COLOR].val);
+    Options_Main[OPT_DISTANCES].val = TM_GetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0);
     Options_Main[OPT_CAM].val = TM_GetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CAMERA);
-    PracticeClock_Start(&practice_clock, Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19), 0, 0);
+    PracticeClock_Start(&practice_clock, Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19),
+        carry ? carry->clock_seconds : 0, carry ? carry->clock_ticks : 0);
     ApplyStartingLocation();
     ChangeCam(0, Options_Main[OPT_CAM].val);
     for (unsigned i = 0; i < countof(Options_Main); ++i) Options_Main[i].val_prev = Options_Main[i].val;
@@ -1252,6 +1370,8 @@ static void ChangeTimingOSD(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TE
 static void ChangeReset(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_RESET, value); }
 static void ChangeInvisibility(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_INVISIBILITY, value); }
 static void ChangeCPUColor(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_CPU_COLOR, value); }
+/* The global setting: the overlay itself is eventMenu's (techchase_distances_game.c). */
+static void ChangeDistances(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_TECHCHASE_DISTANCES, 0, value); }
 static void ChangeHeight(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_HEIGHT, value);
     automatic_position = true;
@@ -1265,6 +1385,10 @@ static void ChangeDistance(GOBJ *menu, int value) {
 static void ChangeSide(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_SIDE, value);
     automatic_position = true;
+    Reset();
+}
+static void ChangeFace(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TECHCHASE, TM_TECHCHASE_FACE, value);
     Reset();
 }
 static void ChangeFollowup(GOBJ *menu, int value) {

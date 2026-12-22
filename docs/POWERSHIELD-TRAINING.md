@@ -50,7 +50,26 @@ changes the fighter's state during the native input/IASA pass. Shield startup,
 hold, release and reflection, all walking speeds, walking turns and stops are
 excluded, including Yoshi's egg-shield states.
 
-Frame 1 is cyan, frame 2 green, frame 3 yellow, and frame 4 onward red.
+It has the more forgiving colors ([both schemes](../DEVELOPMENT.md#timing-color-schemes)):
+frame 1 is cyan, frames 2 and 3 green, frames 4 to 6 yellow, and frame 7 onward red.
+
+After a Laser hit or Shield hit, the frames you had to wait through come first:
+**2hl+2ss -> 1f** is 2 frames frozen in hitlag and 2 of shieldstun, then acting on
+the first frame out of it, and **hs** is hitstun, for a laser that hit you. They
+count the frames you couldn't act on, read live from your fighter, so they're right
+for any percent, damage or light shield (a lighter press has more shieldstun).
+
+The three numbers add up to the frames since the laser connected, which is what a
+powershield's first number counts, since a reflection has no hitlag or stun. So
+**2hl+2ss -> 1f** and a powershield's **5f (1f)** are the same frame, the 5th. The
+gap between a powershield's two numbers is that hitlag and stun: 4 for Falco's
+laser staled to 2%, and 6 for a fresh one at 3% (**3hl+3ss**).
+
+The hitlag number is one less than the game's, which also counts the frame the
+laser connects, and the hitstun number is one less than the game's own timer, which
+reaches 0 on the frame you can act (1f). Yoshi's egg shield has no shieldstun, so it
+reads **0ss**. A powershield has no
+stun and keeps its own readout (below), and the color still follows the act frame.
 
 After a powershield it reads **#f (#f)** over **Powershield (s)**. You can act
 the frame after a reflection, but you can't count on getting the powershield, so
@@ -66,7 +85,7 @@ its **6f** **(-1f)** and its **1f** **(-6f)**.
 readout after a powershield:
 
 - **Off:** the color follows **(#f)**, so it's graded against regular
-  shieldstun: **(1f)** cyan, **(2f)** green, **(3f)** yellow, **(4f)** on red,
+  shieldstun: **(1f)** cyan, **(2f)** and **(3f)** green, **(4f)** to **(6f)** yellow, **(7f)** on red,
   and Lavender (the OSD palette's) for **(-1f)** or earlier, acting before a
   regular shield hit would have let you.
 - **On:** the color follows the first number, counted from the powershield, as

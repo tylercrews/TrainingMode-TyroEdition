@@ -990,6 +990,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_FULL_CHARGE (TM_SETTINGS_OSDS + 17)
 #define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 18)
 #define LABOSD_UPB_OVERLAY_YOU (TM_SETTINGS_OSDS + 19)
+#define LABOSD_THREAT_LINES_TEAM (TM_SETTINGS_OSDS + 20)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1208,17 +1209,17 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_NAME,
-        .desc = {"How far every fighter but yours dashes (teal), short hops",
-                 "(sky blue) and full hops (gray), and drops through (blue).",
-                 "On every floor it reaches, each hop shortest to farthest."},
+        .desc = {"How far your opponents dash (teal), short hop (sky blue),",
+                 "full hop (gray), wavedash (lavender) and drop (blue), on",
+                 "every floor. Each line On/Off: Line Colors & Threat Lines."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
-        .desc = {"Threat Range Lines for human players: you, not the CPUs.",
-                 "Teal dash, sky blue short hop, gray full hop, blue drop.",
-                 "Threat Lines (Opps) adds everyone else's while it's On."},
+        .desc = {"Threat Range Lines for you: the human player on the lowest",
+                 "port. Teal dash, sky blue short hop, gray full hop, lavender",
+                 "wavedash, blue drop. (Team) and (Opps) add theirs."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {
@@ -1251,6 +1252,14 @@ static EventOption LabOptions_OSDs[] = {
         .desc = {"Your up-B's sweetspots at both ledges, as in Up-B",
                  "Sweetspot: up-B from the blue ring or dot and you grab",
                  "the ledge at the white X. Legal stages only."},
+        .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_THREAT_LINES_TEAM_NAME,
+        .desc = {"Threat Range Lines for your teammates in a teams match,",
+                 "humans and CPUs: everyone on your team but you.",
+                 "Threat Lines (You) and (Opps) are yours and the others'."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };

@@ -36,9 +36,13 @@ DOC = ROOT / "docs/THREAT-RANGE-LINES.md"
 FIFO = 0xCC008000
 GX_LINES = 0xA8
 FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE, FLAG_YOU, FLOORS = range(10)
-GROUND_INDEX, ATTR, GROUND_SPEED, OUTLINE_WIDTH = 29, 30, 31, 32
+GROUND_INDEX, ATTR, GROUND_SPEED, OUTLINE_WIDTH, FLAG_TEAM, LINE_FLAG, LINE_FLAG_LAST = 29, 30, 31, 32, 33, 34, 35
 DASH, SH, FH, DROP, DJ, WD = range(6)
 LINES = 6
+# Every line that's drawn (THREAT_LINES_ALL), and each one's On/Off row: its bit in TestSet 6's
+# mask of the rows that are Off, from TM_FLAG_THREAT_DASH's (Dash, Short Hop, Full Hop, Wavedash, Drop).
+ALL_LINES = frozenset((DASH, SH, FH, WD, DROP))
+LINE_ROW = {DASH: 0, SH: 1, FH: 2, WD: 3, DROP: 4}
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP_FAR = range(5)
 # The OSD palette (OSD_PaletteColor): Teal, Sky Blue, Gray, Blue, Red, Lavender, the line colors'
 # defaults (ThreatColors).
@@ -49,7 +53,7 @@ LINE_OF = {DASH: LINE_DASH, SH: LINE_SHORT_HOP, FH: LINE_FULL_HOP, DROP: LINE_DR
            WD: LINE_WAVEDASH}
 # The OSD palette's White..Lavender, the line colors' values (osd_style.c).
 LINE_COLORS = [0xFFFFFF, 0xFF4646, 0x8DFF6E, 0x4691FF, 0xFFF000, 0x00FFFF, 0xFF50FF, 0xFF9628, 0xFF8CC8,
-               0xA064FF, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
+               0x000000, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
 OUTLINE = (0, 0, 0, 230)  # ThreatOutline: black at THREAT_LINE_ALPHA.
 REACH = 0.25  # THREAT_OUTLINE_REACH: how far the outline goes past each piece's ends.
 BELOW = 0.75  # THREAT_WD_BELOW: how far below its floor the wavedash's line is.
@@ -284,10 +288,11 @@ class Mirror:
             at = nxt
         return out
 
-    def emit(self, p, anchor):
-        """[(x, y, line)]: every line but the dash (the wavedash first, then from the farthest
-        reaching), then their ticks, then the dash's line and its ticks, which ThreatLines_Draw
-        draws after every fighter's other lines."""
+    def emit(self, p, anchor, lines=ALL_LINES):
+        """[(x, y, line)]: every line in lines but the dash (the wavedash first, then from the
+        farthest reaching), then their ticks, then the dash's line and its ticks, which
+        ThreatLines_Draw draws after every fighter's other lines. A line that's left out changes
+        none of the others, so leaving it out here is ThreatLines_Plan not planning it."""
         out = []
         held, eaten, dash = anchor["dir"], anchor["eaten"], anchor.get("dash", False)
         follow = anchor.get("run", False) or dash
@@ -295,7 +300,7 @@ class Mirror:
             for ticks in (False, True):
                 for f in p["floors"]:
                     for m in sorted(range(LINES), key=lambda m: float("-inf") if m == WD else -f["hi"][m]):
-                        if (m == DASH) != dash_pass or not f["hi"][m] > f["lo"][m]:
+                        if (m == DASH) != dash_pass or not f["hi"][m] > f["lo"][m] or m not in lines:
                             continue
                         for side in (-1, 1):
                             near, start, x = f["lo"][m], f["lo"][m] > 0, anchor["x"]
@@ -328,11 +333,12 @@ def ground_line(stage, x, y):
     return -1
 
 
-def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
+def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None, lines=ALL_LINES):
     """[(x, y, line)]: a fighter's lines from (x, y), stood on floor line line (the one under it by
     default), as Mirror draws them: whole, or with speed a run's lines going the way held says (1
     right, -1 left) that fast, or with dash (where it started) a dash's going the way held says at
-    speed (0 by default; negative going back), its dash line ahead starting eaten past dash."""
+    speed (0 by default; negative going back), its dash line ahead starting eaten past dash. Only
+    the lines in lines (every one by default)."""
     rows, common = iso_data()
     mirror = Mirror(stage, common["pass_vy"], common)
     if line is None:
@@ -340,7 +346,7 @@ def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=N
     anchor = dict(x=single(x), y=single(y), line=line, dir=held, eaten=single(eaten),
                   run=speed is not None and dash is None, dash=dash is not None,
                   dash_x=single(x if dash is None else dash), speed=single(speed or 0.0))
-    return mirror.emit(mirror.plan(kind, rows[kind]["attrs"], anchor), anchor)
+    return mirror.emit(mirror.plan(kind, rows[kind]["attrs"], anchor), anchor, lines)
 
 
 class Machine(NativeMachine):
@@ -368,8 +374,29 @@ class Machine(NativeMachine):
         self.fn("TestInit")
         for what, name in enumerate(("above_walk", "dodge_speed", "dodge_decay", "dodge_landing")):
             self.fn("TestCommon", what, bits(self.common[name]))
-        self.fn("TestSet", 0, 1 << self.info(FLAG) | 1 << self.info(FLAG_YOU))  # Everyone's.
+        self.fn("TestSet", 0, self.everyone())
+        self.lines_on = set(ALL_LINES)
         self.lines(STAGE)
+
+    def everyone(self):
+        """The flags for everyone's lines: Threat Lines (Opps), (You) and (Team)."""
+        return 1 << self.info(FLAG) | 1 << self.info(FLAG_YOU) | 1 << self.info(FLAG_TEAM)
+
+    def whose(self, *who):
+        """Turns on the Threat Lines rows named ("you", "teammates", "opps") and the rest off."""
+        flags = {"you": FLAG_YOU, "teammates": FLAG_TEAM, "opps": FLAG}
+        self.fn("TestSet", 0, sum(1 << self.info(flags[name]) for name in who))
+
+    def shown(self, lines):
+        """Turns on the rows of the lines in lines and the rest off."""
+        self.lines_on = set(lines)
+        self.fn("TestSet", 6, sum(1 << LINE_ROW[m] for m in ALL_LINES - self.lines_on))
+
+    def teams(self, *teams):
+        """A teams match with each port on its team (teams[ply]), or with none a free-for-all."""
+        self.fn("TestSet", 7, int(bool(teams)))
+        for ply, team in enumerate(teams):
+            self.fn("TestSet", 8, ply << 8 | team)
 
     def write(self, uc, access, address, size, value, data):
         self.fifo.append((size, value & 0xFFFFFFFF))
@@ -455,7 +482,8 @@ class Machine(NativeMachine):
         batches = self.batches(render_pass)
         for batch in batches:
             assert (batch[0], *batch[2:4]) == (GX_LINES, 0, 0), batch[:4]
-        return [(GX_LINES, LINE_PX, 0, 0, lines) for _, lines in fighters([(b[1], b[4]) for b in batches])]
+        return [(GX_LINES, LINE_PX, 0, 0, lines)
+                for _, lines in fighters([(b[1], b[4]) for b in batches], dash_only=self.lines_on == {DASH})]
 
     def batches(self, render_pass=2):
         """Each GXBegin's (shape, line width, depth compare, depth update, vertices)."""
@@ -501,15 +529,21 @@ def outline_matches(outline, lines, black=OUTLINE):
         for g, w in zip(outline, outlined(lines)))
 
 
-def fighters(batches, black=OUTLINE):
+def fighters(batches, black=OUTLINE, dash_only=False):
     """Each fighter's (outline, lines) from a draw's batches, each (line width, vertices).
     ThreatLines_Draw draws each fighter's outline (OUTLINE_PX wide) and then its lines but the dash
     (LINE_PX), and once every fighter's are drawn, the dash line of each that has one (LINE_PX),
     the last fighter's first. A fighter's lines are its batch with its dash's after it, and its
-    outline must be theirs (outline_matches)."""
+    outline must be theirs (outline_matches). With dash_only (only the dash's row On), a fighter has
+    no batch of other lines, only its outline and its dash."""
     out, i = [], 0
     while i < len(batches) and batches[i][0] == OUTLINE_PX:
-        # (A fighter with nothing but a dash line would have no batch here: none in the tests.)
+        if dash_only:
+            out.append((batches[i][1], []))
+            i += 1
+            continue
+        # (A fighter with nothing but a dash line would have no batch here: none in the tests but
+        # dash_only's.)
         assert i + 1 < len(batches) and batches[i + 1][0] == LINE_PX, "each fighter's outline, then its lines"
         out.append((batches[i][1], list(batches[i + 1][1])))
         i += 2
@@ -542,11 +576,11 @@ class ThreatLineTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
 
-    def assertDrawn(self, draw, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
+    def assertDrawn(self, draw, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None, lines=ALL_LINES):
         """draw is a fighter's lines as expected() has them."""
         shape, width, compare, update, vertices = draw
         self.assertEqual((shape, width, compare, update), (GX_LINES, 18, 0, 0))
-        want = expected(self.m.stage, kind, x, y, line, held, eaten, speed, dash)
+        want = expected(self.m.stage, kind, x, y, line, held, eaten, speed, dash, lines)
         self.assertEqual(len(vertices), len(want))
         for (gx, gy, gz, gc), (wx, wy, wm) in zip(vertices, want):
             self.assertAlmostEqual(gx, wx, places=3)
@@ -565,6 +599,8 @@ class ThreatLineTests(unittest.TestCase):
         m = self.m
         self.assertEqual((m.info(COUNT), m.info(WIDTH), m.info(ALPHA), m.info(ROY)), (LINES, 18, 230, 26))
         self.assertEqual((m.info(FLAG), m.info(FLAG_YOU), m.info(FLOORS)), (18, 19, 32))
+        # Threat Lines (Team), then the lines' rows: Dash, Short Hop, Full Hop, Wavedash, Drop.
+        self.assertEqual((m.info(FLAG_TEAM), m.info(LINE_FLAG), m.info(LINE_FLAG_LAST)), (26, 27, 31))
         states = (TURN, TURNRUN, DASH_STATE, RUN, RUNDIRECT, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL,
                   LANDINGAIRN, LANDINGAIRLW, GAW)
         self.assertEqual(tuple(m.info(what) for what in range(10, 22)), states)
@@ -952,7 +988,7 @@ class ThreatLineTests(unittest.TestCase):
 
     def test_each_port_s_main_fighter_gets_its_own_batch(self):
         m = self.m
-        m.fn("TestSet", 0, 1 << m.info(FLAG) | 1 << m.info(FLAG_YOU))
+        m.fn("TestSet", 0, m.everyone())
         m.fighter(0, FOX, -20, 0)
         m.fighter(2, POPO, 10, 0, cpu=True)
         m.fighter(5, GANONDORF, 30, 27.2, cpu=True)
@@ -963,7 +999,8 @@ class ThreatLineTests(unittest.TestCase):
         self.assertDrawn(draws[1], POPO, 10, 0)
         self.assertDrawn(draws[2], GANONDORF, 30, 27.2)
         self.assertEqual(m.fn("TestSubRequests"), 0)  # Never Nana's.
-        self.assertEqual(m.fn("TestSlotRequests"), 0)  # Both On: everyone, no need to ask who's human.
+        # All three On: everyone, with no need to ask who's human or on which team.
+        self.assertEqual((m.fn("TestSlotRequests"), m.fn("TestTeamRequests")), (0, 0))
         m.fn("TestNoUserdata", 2)
         self.assertEqual(len(m.draws()), 2)
 
@@ -995,9 +1032,9 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, 30, 27.2, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 30, 27.2)
 
-    def test_opponents_draws_every_fighter_but_human_players(self):
+    def test_opponents_draws_everyone_but_you(self):
         m = self.m
-        m.fn("TestSet", 0, 1 << m.info(FLAG))
+        m.whose("opps")
         m.fighter(0, FOX, -20, 0)
         m.fighter(1, PEACH, 20, 0, cpu=True)
         m.fighter(3, FALCON, 40, 27.2, cpu=True)
@@ -1006,42 +1043,155 @@ class ThreatLineTests(unittest.TestCase):
         self.assertEqual(len(draws), 2)
         self.assertDrawn(draws[0], PEACH, 20, 0)
         self.assertDrawn(draws[1], FALCON, 40, 27.2)
-        self.assertEqual(m.anchor(0)[2], 0)  # The human's are never placed.
-        self.assertEqual(m.fn("TestSlotRequests"), 3)  # Asked only for the ports with a fighter.
+        self.assertEqual(m.anchor(0)[2], 0)  # Yours are never placed.
+        self.assertEqual(m.fn("TestSlotRequests"), 1)  # Asked only up to the first human.
+        # Outside a teams match there are no teammates, so it doesn't ask about teams.
+        self.assertEqual(m.fn("TestTeamRequests"), 1)
 
-    def test_you_draws_only_human_players(self):
+    def test_you_are_the_human_player_on_the_lowest_port(self):
         m = self.m
-        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU))
-        m.fighter(0, FOX, -20, 0)
-        m.fighter(1, PEACH, 20, 0, cpu=True)
+        m.whose("you")
+        m.fighter(0, PEACH, 20, 0, cpu=True)
+        m.fighter(1, FOX, -20, 0)
         m.fighter(3, FALCON, 40, 27.2)
         m.fn("TestSet", 4, 0)
         draws = m.draws()
-        self.assertEqual(len(draws), 2)
+        self.assertEqual(len(draws), 1)
         self.assertDrawn(draws[0], FOX, -20, 0)
-        self.assertDrawn(draws[1], FALCON, 40, 27.2)
-        self.assertEqual(m.anchor(1)[2], 0)
-        self.assertEqual(m.fn("TestSlotRequests"), 3)
-        # Both On: everyone.
-        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU) | 1 << m.info(FLAG))
+        self.assertEqual((m.anchor(0)[2], m.anchor(3)[2]), (0, 0))  # A second human isn't you.
+        self.assertEqual(m.fn("TestSlotRequests"), 2)
+        self.assertEqual(m.fn("TestTeamRequests"), 0)  # Teammates and opponents are both Off: no need.
+        # Opps adds everyone else's, the other human's too.
+        m.whose("you", "opps")
         self.assertEqual(len(m.draws()), 3)
 
-    def test_switching_from_you_to_opponents_drops_the_human_s_and_places_the_cpu_s_on_the_ground(self):
+    def test_with_no_human_player_everyone_is_an_opponent(self):
         m = self.m
-        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU) | 1 << m.info(FLAG))
+        m.fighter(0, PEACH, 20, 0, cpu=True)
+        m.fighter(2, FALCON, 40, 27.2, cpu=True)
+        m.whose("you", "teammates")
+        m.teams(0, 0, 0)
+        self.assertEqual(m.draws(), [])
+        m.whose("opps")
+        self.assertEqual(len(m.draws()), 2)
+
+    def test_teammates_are_everyone_else_on_your_team_in_a_teams_match(self):
+        m = self.m
+        # You (port 1, a human) and a CPU on team 2, against a CPU and a human on team 0.
+        m.fighter(0, PEACH, 20, 0, cpu=True)
+        m.fighter(1, FOX, -20, 0)
+        m.fighter(2, FALCON, 40, 27.2, cpu=True)
+        m.fighter(3, MARTH, -40, 27.2)
+        m.teams(0, 2, 2, 0)
+        for who, want in ((("you",), [(FOX, -20, 0)]), (("teammates",), [(FALCON, 40, 27.2)]),
+                          (("opps",), [(PEACH, 20, 0), (MARTH, -40, 27.2)]),
+                          (("you", "teammates"), [(FOX, -20, 0), (FALCON, 40, 27.2)]),
+                          (("teammates", "opps"), [(PEACH, 20, 0), (FALCON, 40, 27.2), (MARTH, -40, 27.2)])):
+            with self.subTest(who=who):
+                m.whose(*who)
+                draws = m.draws()
+                self.assertEqual(len(draws), len(want))
+                for draw, (kind, x, y) in zip(draws, want):
+                    self.assertDrawn(draw, kind, x, y)
+        # A human teammate is a teammate too, not you.
+        m.teams(0, 2, 2, 2)
+        m.whose("teammates")
+        draws = m.draws()
+        self.assertEqual(len(draws), 2)
+        self.assertDrawn(draws[0], FALCON, 40, 27.2)
+        self.assertDrawn(draws[1], MARTH, -40, 27.2)
+        # Outside a teams match there are none: they're all opponents.
+        m.teams()
+        self.assertEqual(m.draws(), [])
+        m.whose("opps")
+        self.assertEqual(len(m.draws()), 3)
+
+    def test_switching_from_you_to_opponents_drops_yours_and_places_theirs_on_the_ground(self):
+        m = self.m
+        m.whose("you", "opps")
         m.fighter(0, FOX, 10, 0)
         m.fighter(1, PEACH, -10, 0, cpu=True)
         m.draws()
         m.fighter(0, FOX, 30, 40, air=True, state=JUMPF)
         m.fighter(1, PEACH, -30, 40, air=True, state=JUMPF, cpu=True)
-        m.fn("TestSet", 0, 1 << m.info(FLAG_YOU))
+        m.whose("you")
         draws = m.draws()
         self.assertEqual(len(draws), 1)
         self.assertDrawn(draws[0], FOX, 10, 0)  # Still where Fox jumped from.
         self.assertEqual(m.anchor(1)[2], 0)
-        m.fn("TestSet", 0, 1 << m.info(FLAG))
+        m.whose("opps")
         self.assertEqual(m.draws(), [])  # Peach is in the air: hers wait for the ground.
         self.assertEqual(m.anchor(0)[2], 0)
+
+    # Each line's row.
+
+    def test_each_line_s_row_leaves_out_only_that_line(self):
+        m = self.m
+        m.fighter(0, FOX, 30, 27.2, cpu=True)  # On the right platform, so the drop shows too.
+        m.fighter(1, MARTH, -10, 0, cpu=True)
+        whole = m.draws()
+        self.assertEqual(len(whole), 2)
+        for line in ALL_LINES:
+            with self.subTest(line=line):
+                drawn = [vertex[3] for vertex in whole[0][4]]
+                self.assertIn(color(line), drawn)  # Each line is there with every row On.
+                m.shown(ALL_LINES - {line})
+                draws = m.draws()
+                self.assertEqual(len(draws), 2)
+                self.assertDrawn(draws[0], FOX, 30, 27.2, lines=ALL_LINES - {line})
+                self.assertDrawn(draws[1], MARTH, -10, 0, lines=ALL_LINES - {line})
+                self.assertNotIn(color(line), [vertex[3] for draw in draws for vertex in draw[4]])
+        for line in ALL_LINES:
+            with self.subTest(only=line):
+                m.shown({line})
+                draws = m.draws()
+                self.assertDrawn(draws[0], FOX, 30, 27.2, lines={line})
+                self.assertEqual({vertex[3] for vertex in draws[0][4]}, {color(line)})
+
+    def test_a_line_that_s_off_isn_t_planned(self):
+        m = self.m
+        m.fighter(0, FOX, 30, 27.2, cpu=True)
+        m.draws()
+        floors, ceilings = m.plan(0)
+        self.assertTrue(all(ceilings[line] > 0 for line in (SH, FH)))
+        m.shown({DASH, DROP})
+        floors, ceilings = m.plan(0)
+        self.assertEqual((ceilings[SH], ceilings[FH]), (0, 0))
+        for h, chain, lo, hi, ends in floors:
+            for line in (SH, FH, WD):
+                self.assertEqual((lo[line], hi[line]), (0, 0))
+        self.assertTrue(any(hi[DASH] > 0 for *_, hi, _ in floors))
+        self.assertTrue(any(hi[DROP] > 0 for *_, hi, _ in floors))
+
+    def test_a_dash_or_run_draws_only_its_lines_that_are_on(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, cpu=True, speed=1.5)
+        m.draws()
+        m.fighter(0, FOX, 16, 0, state=DASH_STATE, cpu=True, speed=1.5)
+        for lines in ({DASH}, {SH, WD}, {FH}, {WD}):
+            with self.subTest(dash=lines):
+                m.shown(lines)
+                self.assertDrawn(m.draws()[0], FOX, 16, 0, held=1, eaten=6, speed=1.5, dash=10, lines=lines)
+        speed = m.rows[FOX]["attrs"]["dash_max_velocity"]
+        m.fighter(0, FOX, 20, 0, state=RUN, speed=speed, cpu=True)
+        for lines in ({SH}, {WD}, {DASH, FH, DROP}):
+            with self.subTest(run=lines):
+                m.shown(lines)
+                draws = m.draws()
+                if lines & {SH, WD}:
+                    self.assertDrawn(draws[0], FOX, 20, 0, held=1, speed=speed, lines=lines)
+                else:
+                    self.assertEqual(draws, [])  # A run has no dash, full hop or drop line.
+
+    def test_every_line_off_draws_nothing_and_forgets_where_they_were(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0, cpu=True)
+        m.draws()
+        m.shown(set())
+        self.assertEqual(m.draws(), [])
+        self.assertEqual(m.anchor(0)[2], 0)
+        m.shown(ALL_LINES)
+        self.assertDrawn(m.draws()[0], FOX, 10, 0)
 
     def test_a_new_scene_forgets_where_they_were(self):
         m = self.m
@@ -1537,7 +1687,7 @@ class ThreatLineTests(unittest.TestCase):
         cycles; each runner is about 21,000 to 30,000, a dash 46,000 to 68,000 and standing 38,000 to 52,000).
         It was the costliest by far, 120,000 to 200,000 a runner, while it searched the run's double jump."""
         m = self.m
-        m.fn("TestSet", 0, 1 << m.info(FLAG) | 1 << m.info(FLAG_YOU))
+        m.fn("TestSet", 0, m.everyone())
         for ply, (kind, x) in enumerate(((MARIO, -50), (MARIO, -30), (FALCON, -10), (MARTH, 10), (FOX, 30),
                                          (GANONDORF, 50))):
             m.fighter(ply, kind, x, 0, state=RUN, speed=m.rows[kind]["attrs"]["dash_max_velocity"], cpu=True)

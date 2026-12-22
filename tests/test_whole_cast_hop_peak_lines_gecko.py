@@ -424,9 +424,9 @@ class HookTests(unittest.TestCase):
                      if line and line[0] not in '$*' for word in line.split()]
             at = 0
             while at < len(words):
-                self.assertEqual(words[at] >> 24, 0xC2, text.name)  # Each is one or more C2 codes.
+                self.assertIn(words[at] >> 24, (0x04, 0xC2), text.name)  # Each is C2 codes and 04 writes.
                 taken.add(0x80000000 | (words[at] & 0x1FFFFFF))
-                at += 2 + 2 * words[at + 1]
+                at += 2 + (2 * words[at + 1] if words[at] >> 24 == 0xC2 else 0)
         for asm in (ROOT / 'slippi-gecko-codes').rglob('*.asm'):
             match = re.search(r'inserted at ([0-9a-fA-F]{8})', asm.read_text())
             if match:

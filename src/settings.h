@@ -69,12 +69,13 @@
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical rows, under the two trail rows: */
 #define TM_GLOBAL_TRAIL_BEHIND_ROW 40 /* See-Thru, then Behind. */
-#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's but human players', */
+#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: your opponents', */
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
-#define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
+#define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only yours. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
-/* Editor-only logical rows 43..48, one per TMLine: the line colors, the
- * Global Overlays & Gameplay page's legend in its bottom-right corner. */
+/* Editor-only logical rows 43..48, one per TMLine: the line colors, the left
+ * column of the Line Colors & Threat Lines page (T13; the Global Overlays &
+ * Gameplay page's legend before). */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
 /* Editor-only logical row 49, past the line colors: Full Charge B Moves,
  * under Infinite Shields in character gameplay. */
@@ -87,6 +88,35 @@
 #define TM_GLOBAL_HOP_LINES_YOU_NAME "Hop Peak Lines (You)"
 #define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 51
 #define TM_GLOBAL_UPB_OVERLAY_YOU_NAME "Up-B Overlay (You)"
+/* Editor-only logical row 52 (T13): Techchase Distances, a color row (Off or
+ * a color, TM_SETTING_TECHCHASE_DISTANCES) under the Threat Lines. */
+#define TM_GLOBAL_TECHCHASE_DISTANCES_ROW 52
+#define TM_GLOBAL_TECHCHASE_DISTANCES_NAME "Techchase Distances"
+/* Editor-only logical row 53 (T13): Threat Lines (Team), between (You)
+ * and (Opps). */
+#define TM_GLOBAL_THREAT_LINES_TEAM_ROW 53
+#define TM_GLOBAL_THREAT_LINES_TEAM_NAME "Threat Lines (Team)"
+/* Editor-only logical rows 54..58 (T13): each Threat Range Line's On/Off, the
+ * Line Colors & Threat Lines page's right column, beside its line color. */
+#define TM_GLOBAL_THREAT_DASH_ROW 54
+#define TM_GLOBAL_THREAT_SHORT_HOP_ROW 55
+#define TM_GLOBAL_THREAT_FULL_HOP_ROW 56
+#define TM_GLOBAL_THREAT_WAVEDASH_ROW 57
+#define TM_GLOBAL_THREAT_DROP_ROW 58
+#define TM_GLOBAL_THREAT_LINE_NAMES "Threat Dash", "Threat Short Hop", "Threat Full Hop", "Threat Wavedash", \
+    "Threat Drop-Through"
+/* Editor-only logical row 59 (T13): Knockback Trajectory, under Techchase
+ * Distances. */
+#define TM_GLOBAL_KB_TRAJECTORY_ROW 59
+#define TM_GLOBAL_KB_TRAJECTORY_NAME "Knockback Trajectory"
+/* Editor-only logical row 60 (T13): Recovery Punish Timing (Beta), under
+ * Knockback Trajectory, the left column's last row. */
+#define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
+#define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing (Beta)"
+/* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Up-B Overlay
+ * (You) with your own overlays. */
+#define TM_GLOBAL_DJ_SWEETSPOT_ROW 61
+#define TM_GLOBAL_DJ_SWEETSPOT_NAME "DJ Sweetspot (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -122,7 +152,8 @@ enum TMSettingsColor {
     TM_COLOR_OFF, TM_COLOR_WHITE, TM_COLOR_RED, TM_COLOR_GREEN,
     TM_COLOR_BLUE, TM_COLOR_YELLOW, TM_COLOR_CYAN, TM_COLOR_MAGENTA,
     TM_COLOR_LEGACY_COUNT, /* The saved 3-bit palettes hold Off..Magenta. */
-    TM_COLOR_ORANGE = TM_COLOR_LEGACY_COUNT, TM_COLOR_PINK, TM_COLOR_PURPLE, TM_COLOR_TEAL,
+    /* Black took Purple's value (T13): a saved Purple reads as Black. */
+    TM_COLOR_ORANGE = TM_COLOR_LEGACY_COUNT, TM_COLOR_PINK, TM_COLOR_BLACK, TM_COLOR_TEAL,
     TM_COLOR_LIME, TM_COLOR_GRAY, TM_COLOR_SKY_BLUE, TM_COLOR_LAVENDER, /* Gray took Gold's value (T11): a saved Gold reads as Gray. */
     TM_COLOR_COUNT, /* Orange..Lavender also use a TYEX nibble per category. */
 };
@@ -148,11 +179,13 @@ enum TMSettingsFlag {
      * Hitbox Trails See-Thru replaced. They read 0 and take no writes. */
     TM_FLAG_RETIRED_TRANSLUCENT_VERY_FAST,
     TM_FLAG_RETIRED_TRANSLUCENT_INSTANT,
-    /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): each
-     * fighter's dash and burst jump distances as colored lines at its feet. */
+    /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): Threat
+     * Lines (Opps), each opponent's dash and burst jump distances as colored
+     * lines at its feet (every fighter's but human players' until T13). */
     TM_FLAG_THREAT_LINES,
-    /* Global flags word bit 1 (T11, no version bump): the same lines for human
-     * players only. TM_FLAG_THREAT_LINES covers them when both are On. */
+    /* Global flags word bit 1 (T11, no version bump): Threat Lines (You), the
+     * same lines for you, the human player on the lowest port (every human
+     * player's until T13). TM_FLAG_THREAT_LINES_TEAM is your teammates'. */
     TM_FLAG_THREAT_LINES_YOU,
     /* Global flags word bit 2 (T11, no version bump): Escape ICs Grab's Escape
      * DI row, the arrow showing which way to DI a throw. An event's On/Off, not
@@ -175,12 +208,60 @@ enum TMSettingsFlag {
      * every human player's fighter in any match (src/player_overlays_game.c). */
     TM_FLAG_HOP_LINES_YOU,
     TM_FLAG_UPB_OVERLAY_YOU,
+    /* Second global word byte 2 (T13, no version bump): Threat Lines
+     * (Team), the Threat Range Lines of your teammates in a teams match
+     * (bit 5, Off as 0), and each of the lines' On/Off, the Line Colors &
+     * Threat Lines page's rows (bits 0-4, each stored as Off, so 0 reads On). */
+    TM_FLAG_THREAT_LINES_TEAM,
+    TM_FLAG_THREAT_DASH,
+    TM_FLAG_THREAT_SHORT_HOP,
+    TM_FLAG_THREAT_FULL_HOP,
+    TM_FLAG_THREAT_WAVEDASH,
+    TM_FLAG_THREAT_DROP,
+    /* Second global word byte 3 bit 0 (T13, no version bump): Slalom's Free
+     * Practice, poles with no time limit. An event's On/Off, Off as 0, here
+     * because Slalom has no other saved setting and the record no bit left. */
+    TM_FLAG_SLALOM_FREE_PRACTICE,
+    /* Second global word byte 2 bit 6 (T13, no version bump): Knockback
+     * Trajectory, every launched fighter's knockback as a line, magenta while
+     * it can't act, then red, with an X where a tumble lands
+     * (src/kb_trajectory_game.c). Off as 0. */
+    TM_FLAG_KB_TRAJECTORY,
+    /* Second global word byte 3 bit 1 (T13, no version bump): Slalom's OSDs
+     * row's Run-Crouch-Dash-Turnaround choice, Crouch Frames and Dashback
+     * Frames in the middle of the screen (src/slalom.c). Off as 0. */
+    TM_FLAG_SLALOM_RCDT_OSDS,
+    /* Second global word byte 3 bit 2 (T13, no version bump): the same row's
+     * Crouch Dashback choice, Crouch Frames and whether the dashback worked
+     * and why not. Off as 0. The event writes both, so at most one is On. */
+    TM_FLAG_SLALOM_CROUCH_DASHBACK,
+    /* Second global word byte 3 bit 3 (T13, no version bump): Slalom's
+     * SquatWait Yellow>Green, Actionable Yellow>Green's cue for the end of
+     * every Squat even with that setting off (ActionCues_SetSquatCue). Off
+     * as 0. */
+    TM_FLAG_SLALOM_SQUAT_CUE,
+    /* Second global word byte 2 bit 7 (T13, no version bump): Recovery Punish
+     * Timing (Beta), when a recovery can be hit without hitting back: every
+     * Fox charging his up-B green or magenta, with a fuse over him through
+     * the charge's windows (src/recovery_punish.h). Off as 0. */
+    TM_FLAG_RECOVERY_PUNISH,
+    /* Global flags word byte 3 bit 7 (T13, no version bump), its last free
+     * bit: DJ Sweetspot (You), under every ledge where each human player's
+     * double jump grabs it at its peak (src/dj_sweetspot.h). Off as 0. Beside
+     * Hop Peak Lines (You) and Up-B Overlay (You), your other overlays. */
+    TM_FLAG_DJ_SWEETSPOT,
 };
+/* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
+ * read On (1) by default. */
+#define TM_THREAT_LINE_FLAG(index) ((index) >= TM_FLAG_THREAT_DASH && (index) <= TM_FLAG_THREAT_DROP)
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
+    (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
+    (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
+    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -235,6 +316,9 @@ enum TMSettingsField {
     TM_SETTING_EVENT_COLOR_SLOT, /* Internal: the same choice by color slot (Events_ColorSlot), 4 bits each below the TYEX record (v27). Use EVENT_COLOR. */
     TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
     TM_SETTING_LINE_COLOR, /* Index: TMLine. A line color (T11), shared by Threat Range Lines, Hop Peak Lines and Double Jump Height; see TMLine. */
+    TM_SETTING_TECHCHASE_DISTANCES, /* Index 0 only: Techchase Distances (T13), 0 Off or the TM_COLOR it's drawn in, the second global word's byte 1 bits 4-7; Techchase Training's row is the same setting. */
+    TM_SETTING_EVENT_FAVORITE, /* Index: an event on the page shown. 1 if it's a favorite (T13), saved by its color slot; see TM_EVENT_FAVORITE_FIRST_BIT. */
+    TM_SETTING_EVENT_FAVORITE_SLOT, /* Internal: the same by color slot, one bit each above the name colors, and at TM_EVENT_FAVORITES_SHOWN whether Favorites is the page shown. Use EVENT_FAVORITE and EVENT_PAGE. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -242,9 +326,19 @@ enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUN
  * Events (Alphabetized) (T10) is page 4, after them; pages wrap, so it's the
  * one left of Minigames. It's saved in TYEX (TMEventListPreference), and byte
  * 5 keeps the categorized page and its cursor underneath, so each list keeps
- * its own place. */
+ * its own place. Favorites (T13) is page 5, after All Events, so it's the one
+ * left of Minigames, and it's there only while it lists an event: the events
+ * favorited when it was turned to, in All Events' order. One bit above the
+ * name colors says it's shown (TM_EVENT_FAVORITES_SHOWN), over All Events'
+ * bit and byte 5, which stay as they were; its cursor isn't saved. */
 #define TM_EVENT_PAGES 4
 #define TM_EVENT_PAGE_ALL TM_EVENT_PAGES
+#define TM_EVENT_PAGE_FAVORITES (TM_EVENT_PAGE_ALL + 1)
+/* How many events the Favorites page lists, from the save if it hasn't been
+ * listed yet. relist lists them again, for a turn to the page; a turn back
+ * keeps the list, so an event unfavorited there stays on it until then
+ * (events.c). */
+unsigned Events_FavoritesListed(int relist);
 /* TM_SETTING_EVENT_LIST's rows: 1 while All Events is the page shown, and its cursor. */
 enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EVENT_LIST_PREF_COUNT };
 /* Event name colors (T11): Z + D-pad left/right on the Event Select Screen
@@ -252,11 +346,23 @@ enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EV
  * Events. 0 is Default (the screen's own colors, Events_NameColor), and 1..15
  * the OSD palette's color of that number, TM_COLOR_WHITE to TM_COLOR_LAVENDER,
  * so every 4-bit value is a choice. Each event saves its choice by a
- * fixed color slot (Events_ColorSlot), never by its place on a page. 64 slots,
- * as many events as All Events' 6-bit cursor reaches. */
-#define TM_EVENT_COLOR_SLOTS 64
+ * fixed color slot (Events_ColorSlot), never by its place on a page. 51 slots
+ * since T13, the most events there can be: the 32 bytes held 64, as many as
+ * All Events' 6-bit cursor reaches, until the favorites took the top 13
+ * slots' nibbles. */
+#define TM_EVENT_COLOR_SLOTS 51
 #define TM_EVENT_COLOR_COUNT TM_COLOR_COUNT
 #define TM_EVENT_COLOR_DEFAULT 0
+/* Favorites (T13): holding Z on the Event Select Screen, up favorites the
+ * highlighted event, or unfavorites it, and the screen shows the red dot the
+ * game marks a cleared event with on its row, on every page it's on (Favorite
+ * Events Show the Cleared Dot.asm). One bit per color slot, from bit
+ * TM_EVENT_FAVORITE_FIRST_BIT of the name colors' 32 bytes, just above the
+ * last slot's color, with 1 a favorite; then TM_EVENT_FAVORITES_SHOWN's bit,
+ * the last of the 256. Every record that owns the colors zeroed them all, and
+ * no slot past the 40th was ever an event's, so they need no version bump. */
+#define TM_EVENT_FAVORITE_FIRST_BIT (TM_EVENT_COLOR_SLOTS * 4)
+#define TM_EVENT_FAVORITES_SHOWN TM_EVENT_COLOR_SLOTS
 int Events_ColorSlot(unsigned page, unsigned event); /* -1 for an event with no slot. */
 uint32_t Events_NameColor(unsigned page, unsigned event);
 
@@ -306,8 +412,14 @@ enum TMTechchasePreference {
     TM_TECHCHASE_RESET, TM_TECHCHASE_INVISIBILITY, TM_TECHCHASE_CAMERA,
     TM_TECHCHASE_LOCATION, TM_TECHCHASE_FOLLOWUP, TM_TECHCHASE_CPU_COLOR,
     TM_TECHCHASE_HEIGHT, TM_TECHCHASE_DISTANCE, TM_TECHCHASE_SIDE,
+    TM_TECHCHASE_FACE,
     TM_TECHCHASE_PREF_COUNT,
 };
+/* Missed Tech Lands (T13): Face Up, Face Down, Random (the default). Not in
+ * the record: the second global word's byte 0 bits 6-7, stored as its
+ * distance from Random. */
+#define TM_TECHCHASE_FACE_COUNT 3
+#define TM_TECHCHASE_FACE_DEFAULT 2
 #define TM_TECHCHASE_PRESET_COUNT 10 /* Getup Attack Only (T10) is 9; 4 bits hold up to 16. */
 #define TM_TECHCHASE_DISTANCE_COUNT 5 /* Right Next To, Close, Medium, Past Tech Roll, Random (T10). */
 #define TM_TECHCHASE_SIDE_COUNT 3 /* Left, Right, Random (T10). */
@@ -678,8 +790,9 @@ static inline int TMSettings_OSDCategorySlot(unsigned id) {
  * to a fixed index before another category is appended. */
 #define TM_OSD_GRID_SLOTS (TM_OSD_CATEGORIES + 1)
 #define TM_OSD_GRID_POSITIONS 30 /* Six rows of five on one page. */
-#define TM_EDITOR_PAGES 3
-#define TM_EDITOR_GRID_PAGE 2 /* Fixed Grid OSD Positions: page 0's OSD rows, editing positions. */
+#define TM_EDITOR_PAGES 4
+#define TM_EDITOR_LINES_PAGE 2 /* Line Colors & Threat Lines (T13). */
+#define TM_EDITOR_GRID_PAGE 3 /* Fixed Grid OSD Positions: page 0's OSD rows, editing positions. */
 #define TM_EDITOR_ROWS 29
 #define TM_GRID_JC_SHINE_ROW 32 /* Editor-only logical rows on the positions page. */
 #define TM_GRID_RESET_ROW 33

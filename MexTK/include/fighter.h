@@ -3286,6 +3286,7 @@ int Fighter_IASACheck_Turn(GOBJ *fighter);
 int Fighter_IASACheck_AllGrounded(GOBJ *fighter);
 int Fighter_IASACheck_AllAerial(GOBJ *fighter);
 void Fighter_PhysGround_ApplyFriction(GOBJ *fighter);
+float Stage_GetGroundFrictionMultiplier(FighterData *fighter_data); // the floor's friction multiplier under the fighter (1 for the Ice Climbers)
 void Fighter_PhysGround_ApplyCustomFriction(FighterData *fighter, float friction);
 void Fighter_PhysGround_ApplyVelocity(GOBJ *fighter);
 void Fighter_PhysAir_CheckFastfall(FighterData *fighter);

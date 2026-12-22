@@ -70,7 +70,9 @@ def main():
         sys.exit("pass --since YYYY-MM-DD (couldn't find when TM_VERSION changed)")
     since_ts = datetime.datetime.fromisoformat(since).replace(tzinfo=datetime.timezone.utc)
 
-    dirs = transcript_dirs(root)
+    # Transcripts are filed under the main checkout's path, and a worktree's folder name starts with it.
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    dirs = transcript_dirs(pathlib.Path(common).parent if common else root)
     if not dirs:
         sys.exit("no Claude Code transcripts found for this repo under ~/.claude/projects")
 

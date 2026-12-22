@@ -6,8 +6,21 @@ static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 /* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
-    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
+    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
+    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1 &&
+    TM_GLOBAL_THREAT_LINES_TEAM_ROW == TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1) ? 1 : -1];
+/* The Threat Range Lines' On/Off rows, one per line, in TM_FLAG_THREAT_DASH's order. */
+typedef char editor_threat_line_rows[(TM_GLOBAL_THREAT_DASH_ROW == TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1 &&
+    TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW == TM_FLAG_THREAT_DROP - TM_FLAG_THREAT_DASH) ? 1 : -1];
+static const char *threat_line_names[] = { TM_GLOBAL_THREAT_LINE_NAMES };
+typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW + 1) ? 1 : -1];
+/* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
+typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
+/* Recovery Punish Timing (Beta) (T13) came after Knockback Trajectory, and DJ
+ * Sweetspot (You) (T13) after it. */
+typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1 &&
+    TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_DJ_SWEETSPOT_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -36,13 +49,19 @@ static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
     [TM_GLOBAL_RANDALL_TIMER_ROW] = TM_GLOBAL_RANDALL_TIMER_NAME,
     [TM_GLOBAL_THREAT_LINES_ROW] = TM_GLOBAL_THREAT_LINES_NAME,
     [TM_GLOBAL_THREAT_LINES_YOU_ROW] = TM_GLOBAL_THREAT_LINES_YOU_NAME,
+    [TM_GLOBAL_THREAT_LINES_TEAM_ROW] = TM_GLOBAL_THREAT_LINES_TEAM_NAME,
     [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
     [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
+    [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
+    [TM_GLOBAL_KB_TRAJECTORY_ROW] = TM_GLOBAL_KB_TRAJECTORY_NAME,
+    [TM_GLOBAL_RECOVERY_PUNISH_ROW] = TM_GLOBAL_RECOVERY_PUNISH_NAME,
+    [TM_GLOBAL_DJ_SWEETSPOT_ROW] = TM_GLOBAL_DJ_SWEETSPOT_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
 static const char *page_titles[TM_EDITOR_PAGES] = {
-    "Global OSDs (1/3)", "Global Overlays & Gameplay (2/3)", "Fixed Grid OSD Positions (3/3)",
+    "Global OSDs (1/4)", "Global Overlays & Gameplay (2/4)", "Line Colors & Threat Lines (3/4)",
+    "Fixed Grid OSD Positions (4/4)",
 };
 static const char *color_names[] = { TM_OSD_COLOR_NAMES };
 static const char *display_names[] = { TM_OSD_DISPLAY_NAMES };
@@ -73,9 +92,12 @@ static int row_line(unsigned row) {
     return id >= TM_GLOBAL_LINE_COLOR_ROW && id < TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT ?
         (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
 }
+/* Techchase Distances' row: Off or a color, like an OSD's, but its own setting. */
+static int row_distances(unsigned row) { return row_id(row) == TM_GLOBAL_TECHCHASE_DISTANCES_ROW; }
 static const char *row_name(unsigned row) {
     unsigned id = row_id(row);
     if (row_line(row) >= 0) return line_names[row_line(row)];
+    if (id >= TM_GLOBAL_THREAT_DASH_ROW && id <= TM_GLOBAL_THREAT_DROP_ROW) return threat_line_names[id - TM_GLOBAL_THREAT_DASH_ROW];
     return id < countof(row_names) ? row_names[id] : 0;
 }
 static int grid_page(void) { return editor_page() == TM_EDITOR_GRID_PAGE; }
@@ -133,9 +155,9 @@ static void hide_gaps(void *data) {
     for (unsigned row = 0; row < TM_EDITOR_ROWS; ++row) {
         JOBJ *joint = row_joint(data, row), *box = 0;
         if (!row_name(row)) { if (joint) hide_tree(joint); continue; }
-        /* Reset All is an action, and a line color row a color, not an On/Off
-         * row: hide only its checkbox. */
-        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0)) {
+        /* Reset All is an action, and a line color row and Techchase Distances
+         * a color, not an On/Off row: hide only its checkbox. */
+        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_distances(row))) {
             JOBJ_GetChild(joint, &box, 2, -1);
             if (box) hide_tree(box);
         }
@@ -157,16 +179,23 @@ static int flag_for(unsigned id) {
     return TMSettings_NativeFlag(id);
 }
 
+/* A row's text in its color, but Black (T13) in dark gray: black text
+ * wouldn't show on the menu's dark panels. */
+#define EDITOR_BLACK_TEXT 0x606060FFu
+static uint32_t row_color(unsigned color) {
+    return color == TM_COLOR_BLACK ? EDITOR_BLACK_TEXT : OSD_PaletteColor(color);
+}
+
 /* A line color row: its line's name in its color, the legend for the lines
- * drawn in it. */
+ * drawn in it, at the usual size in the left column (T13; 0.9 times it in the
+ * narrower right column before). */
 static void refresh_line(void *data, unsigned row) {
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     unsigned color = TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, row_line(row));
     Text_SetText(text, subtext, "%s: %s", row_name(row), color_names[color < TM_COLOR_COUNT ? color : TM_COLOR_WHITE]);
-    /* The right column's narrower, as for the debug menu's row. */
-    Text_SetScale(text, subtext, 0.7f, 0.9f);
-    uint32_t rgba = OSD_PaletteColor(color);
+    Text_SetScale(text, subtext, 0.78f, 1.0f);
+    uint32_t rgba = row_color(color);
     GXColor c = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &c);
 }
@@ -174,12 +203,12 @@ static void refresh_row(void *data, unsigned row) {
     if (row_line(row) >= 0) { refresh_line(data, row); return; }
     unsigned id = row_id(row);
     int flag = grid_page() ? -1 : flag_for(id);
-    unsigned value = Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG,
-                                  flag < 0 ? shown_id(id) : (unsigned)flag);
+    unsigned value = row_distances(row) ? Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0) :
+        Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG, flag < 0 ? shown_id(id) : (unsigned)flag);
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     const char *choice = flag < 0 ? color_names[value < TM_COLOR_COUNT ? value : 0] : (value ? "On" : "Off");
-    uint32_t rgba = value ? (flag < 0 ? OSD_PaletteColor(value) : 0x8DFF6EFF) : 0xB4B4B4FF;
+    uint32_t rgba = value ? (flag < 0 ? row_color(value) : 0x8DFF6EFF) : 0xB4B4B4FF;
     if (grid_page()) {
         /* Positions page: the row keeps its OSD's color (grey when Off) and shows its cell. */
         if (id == TM_GRID_RESET_ROW) { choice = reset_armed ? "Press A Again" : "Press A"; rgba = 0xFFFFFFFF; }
@@ -189,8 +218,12 @@ static void refresh_row(void *data, unsigned row) {
     /* Fit long names plus the palette value into the existing two-column layout.
      * The debug menu's row sits in the narrower right column, so it is 0.9 times
      * the usual size both ways; even so, "Disable Dev Debug Menu L/R+Z: On" ran
-     * past the box, which is why the name drops "L/R+Z". */
+     * past the box, which is why the name drops "L/R+Z". Recovery Punish
+     * Timing (Beta) keeps its whole name, the longest row's, in the left
+     * column, narrower still: about as wide as "Hitbox Trails Very Fast: Off"
+     * (T11's "Threat Lines (Opponents): Off" ran past its row at the usual size). */
     if (id == TM_GLOBAL_DEBUG_CONSOLE_OFF_ROW) Text_SetScale(text, subtext, 0.7f, 0.9f);
+    else if (id == TM_GLOBAL_RECOVERY_PUNISH_ROW) Text_SetScale(text, subtext, 0.62f, 0.9f);
     else Text_SetScale(text, subtext, 0.78f, 1.0f);
     GXColor color = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &color);
@@ -292,6 +325,15 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
     if (grid_page()) return grid_input(data, buttons, row);
     if (!(buttons & (MENU_A | MENU_B))) return 0;
     if (row >= TM_EDITOR_ROWS || !row_name(row)) return 1;
+    if (row_distances(row)) {
+        /* Off and the colors, like an OSD's, without toggling the hidden box. */
+        unsigned value = Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0);
+        value = (value + ((buttons & MENU_A) ? 1 : TM_COLOR_COUNT - 1)) % TM_COLOR_COUNT;
+        Settings_Set(TM_SETTING_TECHCHASE_DISTANCES, 0, value);
+        refresh_row(data, row);
+        RSS_SELECTED = ((uint8_t *)data)[row + 2];
+        return 1;
+    }
     int line = row_line(row);
     if (line >= 0) {
         /* A line color steps through the colors, with no Off, and never

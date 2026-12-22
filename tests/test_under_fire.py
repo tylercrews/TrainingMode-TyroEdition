@@ -119,8 +119,8 @@ class UnderFireTests(unittest.TestCase):
 
     def test_defaults_menu_and_dpad_share_side_and_full_reset_request(self):
         m = self.m; core = m.record()
-        self.assertEqual(m.cpu.mem_read(self.menu+4,1)[0],9)
-        for row, name, value in ((2,'Ledge Side',0),(3,'Disable Attack Particles',0),(4,'Lava Overlay',0),(5,'Remove Fleshy Pillars',0),(6,'Ledge Refresh OSTs',1),(7,'Suppress Global OSTs',1)):
+        self.assertEqual(m.cpu.mem_read(self.menu+4,1)[0],10)
+        for row, name, value in ((2,'Ledge Side',0),(3,'Disable Attack Particles',0),(4,'Lava Overlay',0),(5,'Remove Fleshy Pillars',0),(6,'Double Jump Sweetspot',0),(7,'Ledge Refresh OSTs',1),(8,'Suppress Global OSTs',1)):
             at = self.option(row)
             self.assertEqual(self.string(self.word(at+12)),name)
             self.assertEqual(bytes(m.cpu.mem_read(at+6,4)),struct.pack('>hh',value,value))
@@ -165,10 +165,10 @@ class UnderFireTests(unittest.TestCase):
         m.call('DAT_UnderFireRegrab',self.fighter)
         self.assertEqual(self.rows[-1][3],-3)
         self.assertEqual(self.colors[-1][2],bytes.fromhex('FF4646FF'))
-        count = len(self.rows); self.option(6,0)
+        count = len(self.rows); self.option(7,0)
         m.call('DAT_UnderFireRegrab',self.fighter)
         self.assertEqual(len(self.rows),count)
-        self.option(6,1); self.control(1); self.protection(0)
+        self.option(7,1); self.control(1); self.protection(0)
         m.call('DAT_UnderFireRegrab',self.fighter)
         self.assertEqual(self.rows[-1][3],0)  # Retry clears timing history.
 
@@ -358,7 +358,7 @@ class UnderFireTests(unittest.TestCase):
         self.grant();self.tick(1,30);self.timing(0);self.timing(1)
         count=len(self.rows);self.timing(2,29)
         self.assertEqual(len(self.rows),count)  # Collision outside IASA is not an action.
-        self.control(1);self.grant();self.option(6,0)
+        self.control(1);self.grant();self.option(7,0)
         count=len(self.rows)  # Retry updates the counter to zero.
         self.tick(2,30);self.timing(0);self.timing(2,29)
         self.assertEqual(len(self.rows),count)
@@ -613,6 +613,31 @@ class UnderFireTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(self.option(4)+6,4)),bytes(4))
         self.assertEqual(m.record(),core)
 
+    def test_double_jump_sweetspot_row_is_the_global_setting(self):
+        """DJ Sweetspot (You), TM_FLAG_DJ_SWEETSPOT (38): Off by default, read on entry and written
+        both ways, so it's the Global Overlays & Gameplay row's and Ledgedash's too. Under Fire's
+        own saved bits stay as they are."""
+        m=self.m;core=m.record()
+        at=self.option(6)
+        self.assertEqual(self.string(self.word(at+12)),'Double Jump Sweetspot')
+        self.assertEqual(m.cpu.mem_read(at,1)[0],m.cpu.mem_read(self.option(5),1)[0])  # A toggle, as Pillars.
+        self.assertEqual(m.call('DAT_Get',11,38),0)
+        m.symbols['ChangeDJ']=self.word(at+36)
+        self.option(6,1);m.call('ChangeDJ',self.menu_obj,1)
+        self.assertEqual(m.call('DAT_Get',11,38),1)
+        self.assertEqual([m.call('DAT_Get',29,i) for i in (0,2,3)],[0,0,0])
+        m.call('DAT_UnderFire')
+        self.assertEqual(bytes(m.cpu.mem_read(at+6,4)),struct.pack('>hh',1,1))
+        self.option(6,0);m.call('ChangeDJ',self.menu_obj,0)
+        self.assertEqual(m.call('DAT_Get',11,38),0)
+        m.call('DAT_UnderFire')
+        self.assertEqual(bytes(m.cpu.mem_read(at+6,4)),bytes(4))
+        m.call('DAT_Set',11,38,1)  # Turned on elsewhere: On here.
+        m.call('DAT_UnderFire')
+        self.assertEqual(bytes(m.cpu.mem_read(at+6,4)),struct.pack('>hh',1,1))
+        m.call('DAT_Set',11,38,0)
+        self.assertEqual(m.record(),core)
+
     def counter(self):
         return next(row[3] for row in reversed(self.rows) if row[2]=='Perfect Refreshes: %d')
 
@@ -697,7 +722,7 @@ class UnderFireTests(unittest.TestCase):
         m=self.m
         m.cpu.mem_write(self.menu_data+9,b'\x01')
         m.call('DAT_UnderFireScore',1)
-        m.symbols['Exit']=self.word(self.option(8)+40)
+        m.symbols['Exit']=self.word(self.option(9)+40)
         m.call('Exit',self.menu_obj)
         self.assertEqual(self.saved_score,1)
         self.assertEqual(m.cpu.mem_read(self.menu_data+9,1)[0],0)
@@ -729,7 +754,7 @@ class UnderFireTests(unittest.TestCase):
         self.assertEqual(self.counter(),1)
         self.refresh(20,1);self.refresh(30,2);self.refresh(40,3)
         self.assertEqual(self.counter(),1)
-        self.option(6,0);self.refresh(50)
+        self.option(7,0);self.refresh(50)
         self.assertEqual(self.counter(),2)
         self.assertEqual(self.session_best(),2)
         self.assertEqual(self.rows[-1][2:],('Session Best: %d',2))

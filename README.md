@@ -73,15 +73,18 @@ So here's what I have turned on as an aspiring fox player:
     - I like a little gap on row 2 in the middle so that event-specific OSDs can go there.
     - I like the wavedash underneath because I can check it easier when I'm scooting around.
 
+My save file, with all of these settings, is in the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, updated at the end of each version. To start from my settings, close Dolphin, back up your own `01-TMTE-SuperSmashBros0110290334.gci` from Dolphin's `GC/USA/Card A` folder, and put mine there with that name in its place.
+
 So hopefully that gives you a better idea of how I practice! 
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
-## BUGS/FEATURES TO INVESTIGATE WORKING IN T13
+## BUGS/FEATURES TO INVESTIGATE WORKING IN T14
+- expand fox up-b armada shine timer into a timer that works for all recovery moves - ics side b was the one that inspired me, but I feel like a lot of recovery moves are like this. sheik up b, samus up b, peach up b, a lot of things could use timers for the recovery startup. 
+- try to fit black in as a color for the color selectors
+- slalom crouch on the target spot mode?
+- time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - trajectory overlay - shows where the knockback of the character is based on their DI, so that way you can start running to where they're going to go
-- techchasing overlay - when opponent gets knocked down it shows danger warning where their getup attack can be, draws a line to the distance of their techrolls. This is the most cheatery overlay I think I've come up with so far and I'm really excited. Should be an incredible learning tool for practicing techchasing against humans
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
-- Techchase needs change character+stage menu. Start combining the swap char and stage menus into one
-- Techchase training when you hold shield or down on the joystick the event won't reset and I'm practicing holding down so it's annoying me
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
@@ -117,8 +120,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - add the 2/3 ring and level tick to the rest of the up-b overlay gecko codes. Fox's and Falco's have them, but Sheik, Zelda, Mewtwo, Pikachu and Pichu still draw the offstage half in both the event and their codes. Add them to `UNDER_STAGE` in scripts/upb_overlay_numbers.py. Before giving the rest the 2/3 ring: Sheik's travel only checks for the ledge in the direction she faces, and aiming up and out from under the stage turns her to face away from it
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
-- Fix threat lines (you) to not show teammate lines. Should create a separate teammates option for Threat Range Lines, for doubles: Threat Lines (You) and (Opps) can't tell your teammate from an opponent. Considered replacing You and Opponents with Allies and Opponents, but decided it would be a bad idea: it would save a single bit of memory, but would make it worse when you only want to see your own.
-- break Threat Range Lines apart into their pieces (dash, short hop, full hop, wavedash and drop) so people can include or leave out whichever ones they want, instead of all of them or none. It'd also settle the dash line covering the wavedash for people who care more about wavedash length: they could turn the dash off. Each piece needs a bit in the almost-full save, or an Off choice in its line color, though the short and full hop colors are shared with the Hop Peak Lines. The Gecko codes would need a code per combination, or the pieces as an option in their build script.
 - wavedash drift in the Threat Range Lines, to account for Luigi's and the Ice Climbers' drift especially: the lavender wavedash line only slides through the landing's 10 frames, to where you can act, but low-traction characters keep sliding well past that, and whatever they do next carries the slide with it. Maybe a fainter stretch past the wavedash's end for how far the slide goes on.
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
@@ -138,11 +139,70 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - Luigi feels like they reset a little early
 
 - hints section of grabs-ercise where you talk about different ways you can grab like how you can shield grab (L+A) out of crouch instead of waiting out the standup animation to push Z. 
-- Favorited events: a new page on the Event Select Screen that lists only the events you've favorited, and favorited events fill in the little circle icon next to each event in the list, which is always empty now. Maybe Z + down favorites or unfavorites the highlighted event (Z + left/right already pick its name color, and up/down still scroll while Z is held), shown next to the R = Help (Z + D-pad = Event Color) tip or in the description box while Z is held. It'd fit in the save: one bit per event, 64 bits for all 64 event color slots, is 2 of the 12 free score slots (8 of the 48 bytes) ([the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots)).
 
 ## Tyro branch changelog
 
 This section summarizes implemented Tyro-specific changes, newest version first. Keep one concise bullet per major feature within each version, updating that bullet for related adjustments. Changes to an earlier feature may receive a new bullet in a later version. Proposed changes stay in the relevant [OSD investigation](notes/OSD-GLOBAL-SETTINGS-INVESTIGATION.md) or [Training Lab menu investigation](notes/TRAINING-LAB-MENU-INVESTIGATION.md) until implemented.
+
+### T13 (V1.4.1T13) - *2026-12-17 - 2026-12-22*
+
+- **Globals and all events**
+    - **Favorites** (saved): on the Event Select Screen, hold Z and press up (D-pad or stick) to favorite or unfavorite the highlighted event. A favorite gets the red dot the real game marks a cleared event with, which was always empty in Tyro, and a new **Favorites** page, left of Minigames, lists only your favorites once you have one. An event you unfavorite there stays listed until you turn the page. The tip above R = Help says Z + D-pad = Edit Event.
+        - Favorites took the save space held for future events' name colors, so Tyro can have 51 events at most, as many as the real game. There'd never be enough save space for 24 more events anyway, and past 51 new ones can replace the weaker ones or build into them.
+    - **Event Select high scores**: Slalom's high score shows now, since it never did, and Under Fire's shows on All Events, where Laser Land Training showed it instead. The high score box used the real game's event order, which swaps a few events, so those rows read another event's score.
+    - **Line Colors & Threat Lines** is a new Global Settings page, the third, with each line's color on the left and, for the threat lines, its On/Off beside it on the right. The line colors moved there from the corner of Global Overlays & Gameplay.
+    - **Global Overlays & Gameplay**: the new overlays made the left column too long, so Infinite Shields, Full Charge B Moves, Hop Peak Lines (You) and Up-B Overlay (You) moved to the right column.
+    - **Black** replaced Purple in every color choice, since Purple was the closest to another color (Lavender) and taking its place costs no save space. Anything saved as Purple is now Black, and older Tyro builds show Black as Purple. A Black row's text on the Global Settings pages is dark gray so you can still read it.
+    - The new overlays all draw behind the characters, and are on the Global Overlays & Gameplay page:
+        - **Techchase Distances** (saved, pick its color or Off): when a fighter gets knocked down, an almost solid line along the floor from where its left roll would stop to where its right one would, with a tick at each option's spot, so you can learn where to run for each one. It's for any fighter, humans too, so it works for techchasing real players. [The doc](docs/TECHCHASE-DISTANCES.md) lists every character's distances and getup attacks.
+            - After a tech, the ticks are tech left, in place and right. After a missed tech, they're the getup rolls and the getup in place. They're all from where the landing's slide stops, since the slide carries on through a tech or getup, and they stay up through a missed tech's bounce so they don't flicker. During the bounce they show the face-down rolls, since that's what a roll held through it gives, and some characters' are shorter.
+            - A missed tech also shows where the getup attack hits, the first hit bright and the later ones faint, with a ^ above it when the character is lying face up and a v face down. Which way it lies decides which side its getup attack hits first, so this teaches you to read that from the character. They go away once it stands or rolls instead, since they were a little visually distracting.
+            - An invisible fighter (Techchase Training's Tech Invisibility) shows nothing, so it doesn't give away the option.
+        - **Knockback Trajectory** (saved): when a hit launches a character, a line along where the knockback carries it, with its DI, the move's knockback and gravity. It's magenta for the knockback it can't act out of, then red for where it keeps going if it doesn't act once it can, with an X where it lands in a knockdown. It's for everyone, humans and CPUs. It follows bounces off walls and ceilings and stops at blast zones. It starts when hitlag ends, since that's when the game reads the DI, not when the hit lands ([how DI works](docs/KNOCKBACK-TRAJECTORY.md#how-di-works), with ASDI and SDI).
+        - **Recovery Punish Timing (Beta)** (saved), the "armada shine countdown", for learning when you can hit a character out of its recovery without getting hit back. So far it's Fox's up-B, since the charge's fire only hits in the middle. Any Fox is green while you can hit him (frames 1-20 and 34-43) and magenta while his fire would hit you back (21-33), and a fuse over his head burns through the three windows so you can see the next one coming. It's a fuse because a countdown that changes every frame is too fast to read. The colors, and the fuse being twice as thick for the fire, are so colorblind players can tell the windows apart. An invincible Fox isn't green, since he can't be hit.
+        - **DJ Sweetspot (You)** (saved): a dotted line under every ledge for where to double jump from, so you sweetspot the ledge at the jump's peak without sticking your head up over it. Match it with the rings that pop up when you double jump, not your feet, since the rings are what you see. The line is the lowest they can be: lower and you miss the ledge, higher and you rise over it before you grab. It goes as far as you can drift to the ledge from, out from the ledge and in under the stage.
+            - A short dotted line at each ledge shows where to aim: bring your Double Jump Height line level with it, then jump.
+            - It's in the Double Jump Lines color, for each human player's character, on any stage. Kirby's and Jigglypuff's line moves up after each jump in the air, since each one rises less. [The doc](docs/DJ-SWEETSPOT.md) lists every character's height and reach.
+    - **Threat Range Lines**
+        - **Each line has its own On/Off** (saved, all On by default): Dash, Short Hop, Full Hop, Wavedash and Drop-Through, so you can leave out whichever ones you don't want, like turning the dash off to see the wavedash it covers.
+        - **Threat Lines (Team)** (saved), between (You) and (Opps), is for your teammates in doubles, humans and CPUs, since your teammate's lines showed with yours.
+        - **Threat Lines (You)** is only you now: the human player on the lowest port. Another human's lines are (Opps)', or (Team)'s if they're on your team.
+    - **Actionable Yellow>Green** covers the crouch now: yellow for the last two frames of Squat, the crouch's startup, and green as SquatWait starts, the first frame you can dash back or smash turn out of a crouch. SquatWait turned out to matter that much.
+    - **Slippi Gecko codes** for any match, netplay and replays included:
+        - **[Techchase Distances](slippi-gecko-codes/techchase-distances/README.md)**, in orange, so you can keep learning it against real players.
+        - **[Knockback Trajectory](slippi-gecko-codes/knockback-trajectory/README.md)**.
+        - **[Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md)**: Recovery Punish Timing (Beta) on any Fox.
+        - **[Double Jump Ledge Sweetspot](slippi-gecko-codes/double-jump-ledge-sweetspot/README.md)**: DJ Sweetspot (You), one code for the whole cast. Online it's only for your character.
+        - **[Threat Range Lines](slippi-gecko-codes/threat-range-lines/README.md)** follow the new You, Team and Opps rules (online, You is the local player), with a new Teammates code and a code for each line on its own. There are 24, and only one can be enabled at a time.
+        - **[Actionable](slippi-gecko-codes/actionable/README.md)** covers the crouch too.
+        - **[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md)**: Slippi's own Widescreen 16:9 with the camera zoomed out, since the top and bottom of the screen were hard to see. There are five, to give people options: 25%, 35%, 50%, 75% or 100% more on every side. 75% is my favorite right now, for seeing the blast zones better on recoveries and while edgeguarding. Enable only one. They only change the camera the game draws with, so they can't desync.
+- **Event changes**
+    - **Edgeguard Training**
+        - **Recovery Punish Timing (Beta)** row, under CPU Up-B Overlay, shared with the global one, so you can turn it on while edgeguarding a Fox. It's greyed out when neither character is Fox.
+    - **Ledgedash Training** and **Under Fire**
+        - **Double Jump Sweetspot** row, shared with the global DJ Sweetspot (You).
+    - **Powershield Training** and **Powershield Powershielded Laser**
+        - **Act out of Laser** also shows the hitlag and the hitstun or shieldstun you had to wait through before you could act, when the laser hits you or your shield: **2hl+2ss -> 1f** (or **hs**) instead of just 1f. The three add up to the frames since the laser connected, so they line up with a powershield's **5f (1f)**: the gap between its two numbers is the hitlag and shieldstun it skipped.
+        - Its colors are more forgiving, to be more encouraging: 1f cyan, 2-3f green, 4-6f yellow and 7f on red, instead of 1f per color.
+    - **Slalom**
+        - **Free Practice** (saved), the same as Eggs-ercise's: no time limit, the clock counts up and no high score is saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen.
+        - **Score in the bottom left**: the pole count and your best moved there from the top left, like Eggs-ercise's Bottom Left counter.
+        - **OSDs** (saved, Off by default): **Run-Crouch-Dash-Turnaround** or **Crouch Dashback**, two sets of OSDs in the middle of the screen for turning a full run around by crouching out of it. Cyan is the earliest frame the game allows ([why those frames](docs/SLALOM.md#osds)), and Dashback Frames and Crouch Dashback's Crouch Frames have Act out of Laser's more forgiving colors.
+            - **Crouch Frames**, in both sets, reads **8cw -> 1f**: crouchwait came on frame 8, and you acted on its first frame. The color is only for how long you waited once you could act. The 8 counts from RunBrake, the run's stop that down puts you in before the crouch, so a slow stick makes it higher. Letting go before crouchwait shows a red **Early Release** and its frame instead.
+            - **Run-Crouch-Dash-Turnaround** also has **Dashback Frames**, the total from the end of the crouch until you dash back. The line above each count says what you left the crouch for (like To Dash or To Walk) and what you dashed back from (like From Dash or From Standing), since sometimes I'd walk out of the crouch by accident. The earliest is 4 frames out of a dash and 2 out of a walk. Running on shows no dashback, not a fail.
+            - **Crouch Dashback** also has **Dashback**: **Success**, or **Fail** and why (Too Early, Stood Up First, Not a Smash or Let Go of Back), so you can tell what went wrong.
+            - [Turning a run around](notes/frame-curiosities/RUN-TURNAROUND.md) compares the ways to do it: the crouch dashback faces back 4 frames sooner than run-crouch-dash-turnaround, walking out of the crouch first is in between, and a wavedash back moves you back soonest.
+        - **SquatWait Yellow>Green** (saved, Off by default): the global Actionable Yellow>Green's cue for the crouch alone, even with that setting off, since SquatWait is when every crouch dashback and crouch dash can start.
+    - **Techchase Training**
+        - **Change Characters/Stage** at the top of the menu, one row instead of the two other events have, to save menu space. It picks your character and the CPU's (X/Y for the costume color) and one of the six legal stages, and A restarts once with all of them. Your tech chance edits, Game Speed and the practice clock carry over; moved fighters and the custom camera reset.
+        - **Techchase Distances** row, third in the menu so people can see it, shared with the global one.
+        - **Missed Tech Lands** (saved), under Player Side: Face Up, Face Down or Random (the default, which picks again each reset), for which way the CPU lies after a missed tech, since it always landed on the same side. It works for every character and drop height ([how it works](docs/TECHCHASE-SETTINGS.md#missed-tech-lands)). D-pad down cycles through the three without opening the menu, and restarts.
+        - **Resets don't wait for you to let go**: the event resets on time whatever you're holding, since holding down or shield after a punish kept it from resetting.
+- **Program changes**
+    - At the end of each version, the [end-version](.claude/skills/end-version/SKILL.md) skill copies my save file into the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, replacing the last version's, so the repo has the settings I play with ([how to use it](#my-settings)). [scripts/copy-personal-save.sh](scripts/copy-personal-save.sh) reads the save's path from `personal_save_file.txt` (gitignored) and checks it's a Tyro save, so another game's save can't slip in.
+    - Debug builds optimize `eventMenu.dat` and the CSS modules like a release does, since T13's new overlays had grown the menu module until the Training Lab's CSS ran out of memory and crashed. The Lab's CSS also writes how much memory it has left to Dolphin's log ([details](DEVELOPMENT.md#memory-at-the-css)).
+
+For T13 I used Claude Opus 5.5 on Extra High until 12/21 and then Claude Opus 5.6 on High. When switching to Opus 5.6 I stopped using the VS Code extension and started using the CLI
 
 ### T12 (V1.4.1T12) - *2026-12-15 - 2026-12-17*
 

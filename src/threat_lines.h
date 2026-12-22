@@ -16,6 +16,10 @@
  * drawn last, over every fighter's other lines and ticks (THREAT_LAYER_DASH).
  * The wavedash sits a little below its floor (THREAT_WD_BELOW) and under the
  * other lines, so the dash line doesn't cover it.
+ * Each line can be left out (T13): ThreatLines_Plan plans only the ones its
+ * mask has (THREAT_LINE_BIT), Training Mode's Line Colors & Threat Lines rows
+ * or one Gecko code's line. Whose lines are drawn is the caller's, by whose
+ * they are (ThreatLines_Who): yours, a teammate's or an opponent's.
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
@@ -64,6 +68,23 @@
  * jump, which isn't drawn (it's commented out in ThreatLines_PlanRun), but it
  * keeps its place and color in case it comes back. */
 enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_LINE_COUNT };
+/* Which lines to plan and draw: a bit per line. THREAT_LINES_ALL is every line
+ * that's drawn (not THREAT_DJ). */
+#define THREAT_LINE_BIT(m) (1u << (m))
+#define THREAT_LINES_ALL (THREAT_LINE_BIT(THREAT_DASH) | THREAT_LINE_BIT(THREAT_SH) | THREAT_LINE_BIT(THREAT_FH) | \
+    THREAT_LINE_BIT(THREAT_DROP) | THREAT_LINE_BIT(THREAT_WD))
+
+/* Whose a port's lines are, for which to draw: yours, the port you (-1 when
+ * there's no one, so every port is an opponent's); a teammate's, another port
+ * on your team in a teams match (team, your_team); or an opponent's, anyone
+ * else. Who you are is the caller's: online the local player, offline the
+ * human player on the lowest port. THREAT_WHO_ALL is all three. */
+enum ThreatWho { THREAT_YOU, THREAT_TEAMMATE, THREAT_OPPONENT, THREAT_WHO_COUNT };
+#define THREAT_WHO_ALL ((1u << THREAT_WHO_COUNT) - 1)
+static inline int ThreatLines_Who(int port, int you, bool teams, int team, int your_team) {
+    if (port == you) return THREAT_YOU;
+    return you >= 0 && teams && team == your_team ? THREAT_TEAMMATE : THREAT_OPPONENT;
+}
 
 /* What a running game can't give: how far the dash goes before it would become
  * a run; where (past where the dash started) and how fast a hop out of it
@@ -609,17 +630,17 @@ static inline void ThreatLines_PlanHop(const ThreatAnchor *a, const FighterData 
     }
 }
 /* A run's or a dash's lines on p's floors, at heights (ThreatLines_Plan), out
- * of it at the anchor's speed: the short hop on every floor, then a dash's full
- * hop on every floor, each from its farthest back landing to its farthest
- * forward, and the wavedash on the floor it's on (a dash's own line is
- * ThreatLines_DashLine's).
+ * of it at the anchor's speed, those in lines (THREAT_LINE_BIT): the short hop
+ * on every floor, then a dash's full hop on every floor, each from its
+ * farthest back landing to its farthest forward, and the wavedash on the floor
+ * it's on (a dash's own line is ThreatLines_DashLine's).
  * A run's double jump on every floor is commented out: it wasn't needed in a
  * run. To bring it back, put the block back (it searches the double jump once
  * for each different height), and the tests' Mirror.plan_run with it. */
 static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData *ft, const ThreatChar *c, ThreatPlan *p,
-                                       const float *heights, int mine) {
-    ThreatLines_PlanHop(a, ft, c, p, heights, false, THREAT_SH);
-    if (a->dash) {
+                                       const float *heights, int mine, unsigned lines) {
+    if (lines & THREAT_LINE_BIT(THREAT_SH)) ThreatLines_PlanHop(a, ft, c, p, heights, false, THREAT_SH);
+    if (a->dash && (lines & THREAT_LINE_BIT(THREAT_FH))) {
         ThreatLines_PlanHop(a, ft, c, p, heights, true, THREAT_FH);
     }
     /* A run's double jump, not drawn:
@@ -644,6 +665,7 @@ static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData 
         }
     }
     */
+    if (!(lines & THREAT_LINE_BIT(THREAT_WD))) return;
     float back = ThreatLines_Wavedash(ft, a->speed, -1), forward = ThreatLines_Wavedash(ft, a->speed, 1);
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
@@ -693,26 +715,33 @@ static inline void ThreatLines_DashLine(const ThreatAnchor *a, const ThreatChar 
  * hops on the rest, and the drop on those below the platform it stood on. Each
  * hop reaches from its shortest landing, no less than 0, to its farthest, and
  * the wavedash from the fighter. In a run or a dash, ThreatLines_PlanRun's
- * instead, and a dash's own line. */
-static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
+ * instead, and a dash's own line. Only the lines in lines (THREAT_LINE_BIT)
+ * are planned, and only their flights flown; the rest have none. */
+static inline int ThreatLines_FlightLine(int flight) {
+    return flight <= THREAT_SH_NEAR ? THREAT_SH : flight <= THREAT_FH_NEAR ? THREAT_FH : THREAT_DROP;
+}
+static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p, unsigned lines) {
     const ThreatChar *c = &ThreatChars[ft->kind];
     const CollLineDesc *stood;
     float heights[THREAT_FLOORS], land[THREAT_FLIGHT_COUNT][THREAT_FLOORS], apex[THREAT_FLIGHT_COUNT];
     int mine = ThreatLines_Floors(a, p, heights, &stood);
-    ThreatLines_DashLine(a, c, p, mine);
+    if (lines & THREAT_LINE_BIT(THREAT_DASH)) ThreatLines_DashLine(a, c, p, mine);
     if (a->run || a->dash) {
-        ThreatLines_PlanRun(a, ft, c, p, heights, mine);
+        ThreatLines_PlanRun(a, ft, c, p, heights, mine, lines);
         return;
     }
+    bool drop = (lines & THREAT_LINE_BIT(THREAT_DROP)) && stood && ThreatLines_Platform(stood);
     for (int flight = 0; flight < THREAT_FLIGHT_COUNT; ++flight)
-        apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
-    p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
-    p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
-    float wavedash = ThreatLines_Wavedash(ft, 0, 1); /* Back is the same, mirrored. */
+        if (flight == THREAT_DROP_FAR ? drop : lines & THREAT_LINE_BIT(ThreatLines_FlightLine(flight)))
+            apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
+    if (lines & THREAT_LINE_BIT(THREAT_SH)) p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
+    if (lines & THREAT_LINE_BIT(THREAT_FH)) p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
+    float wavedash = lines & THREAT_LINE_BIT(THREAT_WD) ? ThreatLines_Wavedash(ft, 0, 1) : 0; /* Back is the same, mirrored. */
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
         if (f->chain == mine && wavedash > 0) f->hi[THREAT_WD] = wavedash;
         for (int hop = 0; hop < 2; ++hop) {
+            if (!(lines & THREAT_LINE_BIT(hop ? THREAT_FH : THREAT_SH))) continue;
             float far = land[hop ? THREAT_FH_FAR : THREAT_SH_FAR][i], near = land[hop ? THREAT_FH_NEAR : THREAT_SH_NEAR][i];
             if (far == THREAT_NONE) continue;
             float lo = near == THREAT_NONE || near < 0 ? 0 : near;
@@ -721,8 +750,7 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
                 f->hi[hop ? THREAT_FH : THREAT_SH] = far;
             }
         }
-        if (stood && ThreatLines_Platform(stood) && f->chain != mine && f->h < 0 && land[THREAT_DROP_FAR][i] != THREAT_NONE &&
-            land[THREAT_DROP_FAR][i] > 0)
+        if (drop && f->chain != mine && f->h < 0 && land[THREAT_DROP_FAR][i] != THREAT_NONE && land[THREAT_DROP_FAR][i] > 0)
             f->hi[THREAT_DROP] = land[THREAT_DROP_FAR][i];
     }
 }

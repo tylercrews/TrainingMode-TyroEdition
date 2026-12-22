@@ -45,7 +45,9 @@ typedef struct EventOption
     void (*OnSelect)(GOBJ *menu_gobj);              // function that runs when option is selected
 } EventOption;
 /* Presentation rows reference the canonical option, including runtime label,
- * value and availability changes. Existing contiguous menus remain supported. */
+ * value and availability changes. Existing contiguous menus remain supported.
+ * Both renderers read rows through EventMenu_GetOption, so a plain pause menu
+ * can list options from different arrays (match_swap.h). */
 typedef struct EventMenuRow {
     EventOption *option;
     u8 group;

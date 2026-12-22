@@ -321,13 +321,19 @@ typedef struct EventVars
     const void *(*carry_take)(u32 tag, u32 size);
     /* Restart with other fighters (external CKIND_* and costume; a kind of -1
      * keeps that one), skipping the CSS/SSS. Only for fighters the event takes
-     * from the CSS; returns 0 when refused. Carry works as for a stage change. */
+     * from the CSS; returns 0 when refused. Carry works as for a stage change.
+     * Calling this and restart_on_stage in the same frame restarts once, with
+     * both changes. */
     int (*restart_on_fighters)(int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume);
     /* What Actionable Yellow>Green reads (ActionCues_Remaining): updates until
      * the fighter can act, 0 if it can now, 1 or 2 in the yellow window, 3 if
      * further, and -1 for a state it doesn't cue. Events pass it to TMCue_Update
      * (action_cues.c, compiled into the event) for the same yellow and green. */
     int (*cue_remaining)(GOBJ *fighter);
+    /* Borrow an event's Boolean that shows Actionable Yellow>Green's cue for
+     * the crouch alone (yellow as Squat ends, green into SquatWait) with that
+     * setting off. NULL, and every scene change, leave it to the setting. */
+    void (*set_squat_cue)(const s16 *option);
 } EventVars;
 #define TM_EVENT_CARRY_SIZE 2048
 #define event_vars_ptr_loc ((EventVars**)0x803d7054)
@@ -494,12 +500,28 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
-/* Global Hop Peak Lines (You) and Up-B Overlay (You), TM_FLAG_HOP_LINES_YOU
- * and TM_FLAG_UPB_OVERLAY_YOU (player_overlays_game.c): a GX callback made at
- * each match start, behind the fighters. */
+/* Global Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You),
+ * TM_FLAG_HOP_LINES_YOU, TM_FLAG_UPB_OVERLAY_YOU and TM_FLAG_DJ_SWEETSPOT
+ * (player_overlays_game.c): a GX callback made at each match start, behind
+ * the fighters. */
 void PlayerOverlays_MatchStart(void);
 void PlayerOverlays_SceneChange(void);
+/* Global Techchase Distances, TM_SETTING_TECHCHASE_DISTANCES
+ * (techchase_distances_game.c): a GX callback made at each match start,
+ * behind the fighters. */
+void TechchaseDistances_MatchStart(void);
+void TechchaseDistances_SceneChange(void);
+/* Global Knockback Trajectory, TM_FLAG_KB_TRAJECTORY (kb_trajectory_game.c):
+ * a GX callback made at each match start, behind the fighters. */
+void KnockbackTrajectory_MatchStart(void);
+void KnockbackTrajectory_SceneChange(void);
+/* Global Recovery Punish Timing (Beta), TM_FLAG_RECOVERY_PUNISH
+ * (recovery_punish_game.c): the fuse's GX callback, made at each match start,
+ * behind the fighters. Cue_Draw tints Fox. */
+void RecoveryPunish_MatchStart(void);
+void RecoveryPunish_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
+void ActionCues_SetSquatCue(const s16 *option);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);
 int UnderFire_Control(GOBJ *fighter, int reset, int effect_id);

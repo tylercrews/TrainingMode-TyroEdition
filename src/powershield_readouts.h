@@ -2,7 +2,8 @@
 #define TM_POWERSHIELD_READOUTS_H
 /* Powershield Training's event OSDs, for any event that registers the shared
  * powershield observer (powershield_osd.h): Act out of Laser (the first frame
- * you act after a laser or missile, or ROLL or DODGE), Powershield (the frame
+ * you act after a laser or missile, or ROLL or DODGE, with the hitlag and stun
+ * you waited through before it: 2hl+2ss -> 1f, or hs for hitstun), Powershield (the frame
  * your shield came up and why it did or didn't reflect), and the Laser
  * Recovery Cue (your fighter flashes yellow two frames before laser stun or
  * shieldstun ends, then green). After a powershield, Act out of Laser also
@@ -22,12 +23,15 @@
  * (PSReadouts_Strict), which every event with them shares. Events.h and MEX
  * come first. */
 #include "powershield_osd.h"
+#include "osd_timing.h"
 
 typedef struct PSReadouts {
     FighterData *fighter;
     int spawn, kind, armed, ready, opportunities, opportunity_tick, input_tick, input_state, in_iasa;
     int tick, seen_tick, cue_green, cue_color;
     int act_frame, act_kind, act_fail, ps_valid, ps_kind, ps_frame, ps_reason;
+    int lag, lag_tick; /* Frames frozen in hitlag since the contact, and the last one's tick. */
+    int stun;   /* Unfrozen frames of hitstun or shieldstun since the contact. */
     int normal; /* A powershield's PSReadouts_NormalShieldDelay, or -1. */
     Text *text[2];
 } PSReadouts;
@@ -57,7 +61,7 @@ static void PSReadouts_Clear(PSReadouts *r, int cue) {
     r->armed = r->ready = r->opportunities = r->in_iasa = 0;
     r->seen_tick = r->cue_green = r->cue_color = r->ps_valid = 0;
     r->opportunity_tick = r->input_tick = -1;
-    r->act_frame = r->normal = -1; r->act_fail = ACT_OK;
+    r->act_frame = r->normal = -1; r->act_fail = ACT_OK; r->lag = r->stun = 0; r->lag_tick = -1;
     PSReadouts_ApplyCue(r, cue);
 }
 /* Every character's shieldstun animation (GuardDamage, which GuardSetOff
@@ -105,7 +109,7 @@ static void PSReadouts_Contact(PSReadouts *r, FighterData *ft, int kind, int fra
     r->fighter = ft; r->spawn = ft->spawn_num;
     r->kind = kind; r->armed = 1; r->ready = r->opportunities = r->in_iasa = 0;
     r->opportunity_tick = r->input_tick = -1;
-    r->act_frame = -1; r->act_kind = kind; r->act_fail = ACT_OK;
+    r->act_frame = -1; r->act_kind = kind; r->act_fail = ACT_OK; r->lag = r->stun = 0; r->lag_tick = -1;
     r->ps_valid = 1; r->ps_kind = kind; r->ps_frame = frame; r->ps_reason = reason;
     r->normal = kind == TM_LASER_POWERSHIELD && damage > 0 ? PSReadouts_NormalShieldDelay(ft, damage) : -1;
     r->cue_green = r->cue_color = 0;
@@ -115,11 +119,19 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
     if (ft != r->fighter || ft->ply != 0 || ft->flags.ms) return;
     if (ft->spawn_num != r->spawn || ft->flags.dead || ft->flags.sleep) { PSReadouts_Clear(r, cue); return; }
     if (phase == 1) { r->in_iasa = 0; return; }
+    int tick = stc_match->time_frames;
     if (ft->flags.hitlag || ft->flags.freeze || ft->dmg.hitlag_frames > 0) {
-        if (phase == 4) { r->cue_color = 0; PSReadouts_ApplyCue(r, cue); }
+        if (phase == 4) {
+            /* The contact comes after its own frame's phase 4, so this starts
+             * the frame after it: one less than the game's hitlag, which
+             * counts the contact's. Hitlag, stun and the act frame then add up
+             * to the frames since the contact, as a powershield's act frame does. */
+            if (!r->ready && tick != r->lag_tick && r->lag < 32767) ++r->lag;
+            r->lag_tick = tick;
+            r->cue_color = 0; PSReadouts_ApplyCue(r, cue);
+        }
         return;
     }
-    int tick = stc_match->time_frames;
     if (phase == 4) {
         if (r->seen_tick && tick < r->tick) { PSReadouts_Clear(r, cue); return; }
         if (r->seen_tick && tick == r->tick) return;
@@ -130,6 +142,10 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
             r->ready = 1;
             r->cue_green = r->kind == TM_LASER_POWERSHIELD ? 4 : 2;
         } else if (r->cue_green) --r->cue_green;
+        /* This runs after the animation that counts the stun down and before the
+         * input, so each frame still in it here is one you couldn't act on, and
+         * the first one that isn't is 1f. Hitlag was counted above. */
+        if (!r->ready && r->stun < 32767) ++r->stun;
         r->cue_color = 0;
         if (r->kind == TM_LASER_HIT) {
             float stun;
@@ -206,11 +222,14 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict
         if (r->act_frame < 0) Text_SetText(r->text[0], 1, "-");
         else if (r->act_fail) Text_SetText(r->text[0], 1, "%s", fails[r->act_fail]);
         else if (normal) Text_SetText(r->text[0], 1, "%df (%df)", r->act_frame, shield);
-        else Text_SetText(r->text[0], 1, "%df", r->act_frame);
+        else if (r->act_kind == TM_LASER_POWERSHIELD) Text_SetText(r->text[0], 1, "%df", r->act_frame);
+        else Text_SetText(r->text[0], 1, r->act_kind == TM_LASER_HIT ? "%dhl+%dhs -> %df" : "%dhl+%dss -> %df",
+            r->lag, r->stun, r->act_frame);
         Text_SetText(r->text[0], 2, "%s", !r->ps_valid ? "-" : normal ? "Powershield (s)" :
             sources[r->act_kind]);
+        GXColor *ranks[] = {&cyan, &green, &yellow, &red}; /* By OSDTimingRank. */
         Text_SetColor(r->text[0], 1, r->act_frame < 0 ? &white : r->act_fail ? &fail : timing < 1 ? &early :
-            timing == 1 ? &cyan : timing == 2 ? &green : timing == 3 ? &yellow : &red);
+            ranks[OSD_TimingRank(OSD_MORE_FORGIVING, timing - 1)]);
     }
     if (r->text[1]) {
         if (!r->ps_valid || !r->ps_frame || r->ps_kind == TM_LASER_HIT) Text_SetText(r->text[1], 1, "-");

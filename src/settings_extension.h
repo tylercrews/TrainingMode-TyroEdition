@@ -25,12 +25,17 @@
  * zeroes them, so they read as Default. The codec reaches them through the
  * record's address, so the 32 bytes before any record it's given must be
  * these: the card's, or the private fallback's (settings_game.c). Reset
- * Records keeps them with the record. */
+ * Records keeps them with the record. Since T13 the nibbles of slots 51..63
+ * are the favorites' bits (TM_EVENT_FAVORITE_FIRST_BIT), one per slot, and
+ * the last one says Favorites is the page shown. */
 #define TM_EVENT_COLOR_FIRST_SLOT 20
-#define TM_EVENT_COLOR_SIZE (TM_EVENT_COLOR_SLOTS / 2)
+#define TM_EVENT_COLOR_SIZE 32
 #define TM_EVENT_COLOR_OFFSET (TM_EVENT_SCORE_OFFSET + TM_EVENT_COLOR_FIRST_SLOT * 4)
 typedef char TMExtension_ColorsBelowRecord[(TM_EVENT_COLOR_OFFSET + TM_EVENT_COLOR_SIZE == TM_EXTENSION_OFFSET &&
     TM_EVENT_COLOR_FIRST_SLOT + TM_EVENT_COLOR_SIZE / 4 == TM_EVENT_LEGACY_SCORE_SLOTS && TM_EVENT_COLOR_COUNT == 16) ? 1 : -1];
+/* Each slot's color, then its favorite's bit, then the shown bit, in the 256. */
+typedef char TMExtension_FavoritesAboveColors[(TM_EVENT_FAVORITE_FIRST_BIT == TM_EVENT_COLOR_SLOTS * 4 &&
+    TM_EVENT_FAVORITE_FIRST_BIT + TM_EVENT_FAVORITES_SHOWN + 1 == TM_EVENT_COLOR_SIZE * 8) ? 1 : -1];
 /* The global flags word (T11): score slot 19, the 4 bytes just before the
  * event name colors, which no event's score ever used. A record of version 28
  * or later owns it, and every migration to 28 and every new record zeroes it,

@@ -1,0 +1,87 @@
+"""Build the Widescreen 16:9 Zoomed Out Gecko codes with devkitPPC.
+
+Run: python -I scripts/build_widescreen_zoomed_out_gecko.py
+Each is Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
+how far they zoom out, or add another, change CODES.
+"""
+from pathlib import Path
+import math
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_actionable_gecko import c2, run  # noqa: E402
+import gecko_versions  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = ROOT / 'slippi-gecko-codes/widescreen-zoomed-out'
+BUILD = ROOT / 'build/widescreen-zoomed-out-gecko'
+# How much more of the stage shows, in percent, both across and up and down: its text file.
+# 35% was the first, so it keeps the plain name, and its version with it.
+CODES = {25: 'widescreen-zoomed-out-25.txt', 35: 'widescreen-zoomed-out.txt', 50: 'widescreen-zoomed-out-50.txt',
+         75: 'widescreen-zoomed-out-75.txt', 100: 'widescreen-zoomed-out-100.txt'}
+FOV = 30.0  # Most stages' FOV in degrees, where the percent is exact.
+HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
+# "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.
+SLIPPI_WIDESCREEN = """\
+043BB05C 3EB00000
+C236A4A8 00000007
+38600001 986DAFE0
+C03F0034 4800001D
+7C6802A6 C0430000
+C0630004 EC2100B2
+EC211824 48000010
+4E800021 43A00000
+435B0000 00000000
+044DDB58 3E4CCCCD
+04086B24 60000000
+04030C7C 38000064
+04030C88 3800021C
+044DDB30 3F666666
+044DDB34 BF666666
+044DDB2C C3660000
+044DDB28 43660000
+044DDB4C 3D916873
+C22FCFC4 00000004
+48000011 7C6802A6
+C0030000 4800000C
+4E800021 40DC7AE1
+60000000 00000000
+044DDB84 3E89FEFA""".splitlines()
+
+
+def description(percent):
+    return [f'$Widescreen 16:9 Zoomed Out ({percent}%) (Slippi NTSC 1.02)'
+            ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
+            f"*Slippi's Widescreen 16:9, zoomed out to show {percent}% more in every direction.",
+            '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
+            '*Visual only: only the camera the game draws with changes.']
+
+
+def fov_scale(percent, fov=FOV):
+    """What to multiply the FOV by to see percent more: what's visible goes with its half angle's tangent."""
+    half = math.radians(fov / 2)
+    return math.atan((1 + percent / 100) * math.tan(half)) / half
+
+
+def assemble(name, percent):
+    """A hook's code, with ZOOM filled in (gas has no float symbols)."""
+    stem = BUILD / f'{name}-{percent}'
+    source = (FOLDER / f'{name}.S').read_text().replace('.float  ZOOM', f'.float  {fov_scale(percent):.9f}')
+    stem.with_suffix('.S').write_text(source)
+    run('as', '-mregnames', '-mgekko', '-o', stem.with_suffix('.o'), stem.with_suffix('.S'))
+    run('objcopy', '-O', 'binary', '-j', '.text', stem.with_suffix('.o'), stem.with_suffix('.bin'))
+    return stem.with_suffix('.bin').read_bytes()
+
+
+def main():
+    BUILD.mkdir(parents=True, exist_ok=True)
+    for percent, text in CODES.items():
+        code = b''.join(c2(hook, assemble(name, percent)) for name, hook in HOOKS)
+        lines = SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', code)]
+        version = gecko_versions.write(FOLDER / text, description(percent) + lines)
+        print(f'wrote {text} v{version} ({len(lines)} lines, FOV x{fov_scale(percent):.6f})')
+
+
+if __name__ == '__main__':
+    main()
