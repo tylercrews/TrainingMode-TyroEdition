@@ -8,8 +8,9 @@
  * Ledgechase's until T11 (it never saved a score there), since version 26.
  * Slots 20..27, right below the record, are the event name colors since
  * version 27 (T11), which no event's score ever used either, slot 19,
- * right below those, is a word of global flags since version 28 (T11), and
- * slot 18, below that, a second global word since version 29 (T11). */
+ * right below those, is a word of global flags since version 28 (T11), slot
+ * 18, below that, a second global word since version 29 (T11), and slot 17,
+ * below that, a third since version 30 (T14). */
 #define TM_EVENT_SCORE_OFFSET 0x1A70
 #define TM_EVENT_LEGACY_SCORE_SLOTS 28
 #define TM_EVENT_UNDERFIRE_SCORE_SLOT 4
@@ -18,7 +19,7 @@
 #define TM_EXTENSION_REGION_END (TM_EVENT_SCORE_OFFSET + TM_EVENT_NATIVE_SCORE_SLOTS * 4)
 #define TM_EXTENSION_SIZE 92
 #define TM_EXTENSION_REGION_SIZE (TM_EXTENSION_REGION_END - TM_EXTENSION_OFFSET)
-#define TM_EXTENSION_VERSION 29
+#define TM_EXTENSION_VERSION 30
 /* The event name colors (TM_SETTING_EVENT_COLOR_SLOT): one nibble per color
  * slot, low nibble first, in the 32 bytes just before the record. A record of
  * version 27 or later owns them, and every migration to 27 and every new record
@@ -60,6 +61,18 @@ typedef char TMExtension_GlobalsBelowColors[(TM_GLOBALS_OFFSET + TM_GLOBALS_SIZE
 #define TM_GLOBALS2_OFFSET (TM_EVENT_SCORE_OFFSET + TM_GLOBALS2_SLOT * 4)
 typedef char TMExtension_Globals2BelowGlobals[(TM_GLOBALS2_OFFSET + TM_GLOBALS2_SIZE == TM_GLOBALS_OFFSET &&
     TM_GLOBALS2_SLOT + 1 == TM_GLOBALS_SLOT) ? 1 : -1];
+/* The third global word (T14), for settings with no room left in the other two:
+ * score slot 17, the 4 bytes just before the second, which no event's score
+ * ever used. A record of version 30 or later owns it, and every migration to 30
+ * and every new record zeroes it, so each setting in it reads as its default.
+ * The codec reaches it through the record's address too, so the 44 bytes before
+ * any record it's given must be these, the other two words and the colors. Reset
+ * Records keeps it with the record. */
+#define TM_GLOBALS3_SLOT 17
+#define TM_GLOBALS3_SIZE 4
+#define TM_GLOBALS3_OFFSET (TM_EVENT_SCORE_OFFSET + TM_GLOBALS3_SLOT * 4)
+typedef char TMExtension_Globals3BelowGlobals2[(TM_GLOBALS3_OFFSET + TM_GLOBALS3_SIZE == TM_GLOBALS2_OFFSET &&
+    TM_GLOBALS3_SLOT + 1 == TM_GLOBALS2_SLOT) ? 1 : -1];
 #define TM_EXTENSION_COSTUMES 6 /* Most costumes any character has (Falcon, Kirby, Yoshi). */
 #define TM_EXTENSION_LEGACY_SIZE 12
 typedef char TMExtension_FitsSpareScores[(TM_EXTENSION_SIZE <= TM_EXTENSION_REGION_SIZE) ? 1 : -1];

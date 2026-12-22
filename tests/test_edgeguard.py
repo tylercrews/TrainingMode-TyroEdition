@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import re
 import struct
+import sys
 import unittest
 import recovery_sim as sim
 import test_settings as fixtures
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location('upb_overlay_numbers', ROOT / 'scripts/upb_overlay_numbers.py')
 numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import move_sim  # noqa: E402
 RANDOM, VERY_HIGH, HIGH, LEVEL, LOW, VERY_LOW, CUSTOM = range(7)
 HEIGHTS = {VERY_HIGH: (51, 61), HIGH: (23, 33), LEVEL: (-5, 5), LOW: (-33, -23), VERY_LOW: (-61, -51)}
 CLOSE, NEAR, MEDIUM, FAR = 1, 2, 3, 4
@@ -374,7 +377,9 @@ class SideBRulesTests(unittest.TestCase):
         self.assertAlmostEqual(self.m.call('TestFirefoxTravel') / 1000, 60.1, delta=.2)
 
 
-class ClosedLoopTests(unittest.TestCase):
+class ClosedLoop(unittest.TestCase):
+    SPOT_SEED = 0  # Added to the seed for each spot, for a CPU that picks at random.
+
     """Production Recovery_Think, frame by frame, against tests/recovery_sim.py.
 
     Fewer attempts than the tables in the notes: `python tests/recovery_sim.py`."""
@@ -384,15 +389,17 @@ class ClosedLoopTests(unittest.TestCase):
         cls.m = sim.machine()
 
     def attempts(self, name, stage, rows, samples=2, spots=SPOTS, side=1):
-        recovery = sim.Sim(self.m, name, stage, side)
-        for height, distance in spots:
+        recovery = sim.fighter(self.m, name, stage, side)
+        for n, (height, distance) in enumerate(spots):
             for i in range(samples):
                 recovery.launch(height, distance, (i + .5) / samples)
-                self.m.call('TestSeed', 1 + i * 7919)
+                self.m.call('TestSeed', 1 + i * 7919 + n * self.SPOT_SEED)
                 recovery.grab_state = None
                 result = recovery.run(rows)
                 yield (height, distance, i), result, recovery
 
+
+class ClosedLoopTests(ClosedLoop):
     def test_ledge_sweetspot_never_goes_under_the_stage(self):
         for name in ('Fox', 'Falco'):
             for stage in ('Battlefield', 'Pokemon Stadium', "Yoshi's Story"):
@@ -501,6 +508,89 @@ class ClosedLoopTests(unittest.TestCase):
         self.assertGreater(flips, 10)
 
 
+class PikachuTests(ClosedLoop):
+    """Quick Attack: he flies each one in his head before he goes."""
+    SPOT_SEED = 104729
+    DEFAULTS = 0x1F  # Everything but Two Zips, Then Fall and To Stage.
+    WAYS = ('Over the Ledge', 'Under the Ledge', 'One Zip', 'Two Zips, Then Fall', 'To Stage')
+
+    def test_his_flight_is_the_games(self):
+        with open(sim.ROOT / 'melee.iso', 'rb') as iso:
+            game = move_sim.Sim(iso, 'Pk')
+        joints = lambda s: s.uc.mem_write(move_sim.PARTS, struct.pack('>I', move_sim.JOBJ) * 64)
+        # Raw sticks: toward the ledge, up over it, straight up, tilted, down and away. No
+        # longer than 127, like the ones he makes.
+        for first, second in (((88, 88), (60, -110)), ((119, 40), (100, -78)), ((0, 127), (127, 0)), ((70, 50), (0, -127)),
+                              ((60, -110), (88, 88)), ((-40, 119), (110, -30)), ((127, 0), (-50, 60))):
+            sticks = [tuple(sim.stick(v) for v in raw) for raw in (first, second)]
+
+            def stick(frame):
+                ends = sum(state == sim.PK_END - 2000 for _, state, _ in game.names)
+                return sticks[0] if not ends else sticks[1] if ends == 1 else (0., 0.)
+            path = game.fly('Hi', 40, stick, setup=joints)
+            self.m.call('TestPikaFlight', *(v & 0xFFFFFFFF for v in (*first, *second)))
+            flight = struct.unpack('>6f', bytes(self.m.cpu.mem_read(self.m.symbols['pika_flight'], 24)))
+            self.assertEqual(sum(state == sim.PK_ZIP - 2000 for _, _, state in path), 10)  # Both zips, 5 frames each.
+            # The last frame of the startup, and of the pause after each zip.
+            for i, frame in enumerate((13, 26, 39)):
+                for axis in range(2):
+                    self.assertAlmostEqual(flight[i * 2 + axis], path[frame - 1][axis], 2, (first, second, frame))
+
+    def test_he_makes_it_back_from_everywhere(self):
+        for stage in ('Final Destination', 'Battlefield', "Yoshi's Story"):
+            for spot, result, cpu in self.attempts('Pikachu', stage, self.DEFAULTS):
+                self.assertIn(result, ('ledge', 'stage'), (stage, spot))
+
+    def test_he_makes_it_to_the_left_ledge(self):
+        for spot, result, cpu in self.attempts('Pikachu', 'Battlefield', self.DEFAULTS, samples=1, side=-1):
+            self.assertIn(result, ('ledge', 'stage'), spot)
+
+    def test_each_row_goes_its_own_way(self):
+        for way, name in enumerate(self.WAYS):
+            attempts = [(spot, cpu.way(result)) for spot, result, cpu in self.attempts('Pikachu', 'Battlefield', 1 | 1 << (2 + way), samples=1)]
+            others = [(spot, did) for spot, did in attempts if did != way]
+            self.assertLessEqual(len(others), 2, (name, others))  # One that can't work from there uses another.
+
+    def test_the_default_rows_all_get_used(self):
+        ways = [cpu.way(result) for _, result, cpu in self.attempts('Pikachu', 'Dream Land', self.DEFAULTS, samples=3)]
+        for way in range(3):
+            self.assertGreater(ways.count(way), 8, self.WAYS[way])  # Of 60.
+
+    def test_over_the_ledge_snaps_down_from_all_over(self):
+        starts, angles = [], []
+        for spot, result, cpu in self.attempts('Pikachu', 'Battlefield', 1 | 1 << 2):
+            if cpu.way(result) == 0:
+                starts.append(cpu.zip_start[1])
+                angles.append(cpu.zip_angle[1])
+                self.assertLess(cpu.zip_angle[1], 0, spot)  # Down to it.
+        self.assertGreater(max(h for _, h in starts) - min(h for _, h in starts), 20)
+        self.assertGreater(max(out for out, _ in starts) - min(out for out, _ in starts), 30)
+        for low, high in ((-91, -65), (-65, -35), (-35, 0)):  # Steep, diagonal and shallow.
+            self.assertGreater(sum(low <= angle < high for angle in angles), 2, (low, high))
+
+    def test_a_zip_that_hits_someone_keeps_its_plan(self):
+        cpu = sim.fighter(self.m, 'Pikachu', 'Battlefield')
+        for seed in range(1, 9):
+            cpu.launch('High', 'Near', seed / 9)
+            self.m.call('TestSeed', seed)
+            hit, result = False, None
+            for _ in range(700):
+                if cpu.state == sim.PK_ZIP and cpu.zips == 1 and not hit:
+                    cpu.hitlag, hit = 5, True
+                result = cpu.step(1 | 1 << 2)
+                if result:
+                    break
+            self.assertEqual((hit, cpu.way(result)), (True, 0), seed)
+
+    def test_skull_bash_is_only_for_far_out(self):
+        far = [cpu.bashed for _, _, cpu in self.attempts('Pikachu', 'Dream Land', self.DEFAULTS, samples=6,
+                                                         spots=[(height, 'Far') for height in ('Very High', 'High', 'Level')])]
+        near = [cpu.bashed for _, _, cpu in self.attempts('Pikachu', 'Dream Land', self.DEFAULTS, samples=1,
+                                                          spots=[(height, d) for height in sim.HEIGHTS for d in ('Close', 'Near')])]
+        self.assertTrue(any(far))
+        self.assertFalse(any(near))
+
+
 class LuigiCycloneFlagTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls): build()
@@ -534,7 +624,7 @@ class RecoveryRowSaveTests(unittest.TestCase):
         load_probe(self.m, 'edgeguard-probe.elf', 'TestEdgeguardInit')
 
     def test_every_row_saves_and_loads(self):
-        for menu, count in ((0, 12), (1, 12), (2, 7)):
+        for menu, count in ((0, 12), (1, 12), (2, 7), (3, 7)):
             for row in range(count):
                 self.m.call('TestSaveRows', menu, 1 << row)
                 self.assertEqual(self.m.call('TestLoadRows', menu), 1 << row, (menu, row))

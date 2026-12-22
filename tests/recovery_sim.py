@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_settings as fixtures
 from test_lowlaser import load_probe
 
-FALL, DAMAGEFALL, JUMP_F, JUMP_B, FALL_SPECIAL, DAMAGE_FLY, KIND_FOX, KIND_FALCO, KIND_LUIGI, BUTTON_B, BUTTON_Y = range(11)
+FALL, DAMAGEFALL, JUMP_F, JUMP_B, FALL_SPECIAL, DAMAGE_FLY, KIND_FOX, KIND_FALCO, KIND_LUIGI, BUTTON_B, BUTTON_Y, KIND_PIKACHU = range(12)
 SPECIAL_BASE = 341
 # Action states after the common ones.
 FOX_SIDEB_START, FOX_SIDEB_DASH, FOX_SIDEB_END = 0x15E, 0x15F, 0x160
@@ -29,6 +29,9 @@ FOX_FF_CHARGE, FOX_FF_TRAVEL, FOX_FF_FALL = 0x162, 0x163, 0x165
 # Fox's and Luigi's character states share numbers, so Luigi's carry 1000 here.
 LG_MISSILE_START, LG_MISSILE_HOLD, LG_MISSILE_FLY, LG_MISSILE_END = 1349, 1350, 1353, 1352
 LG_UPB, LG_CYCLONE = 1356, 1358
+# And Pikachu's carry 2000.
+PK_BASH_START, PK_BASH_WAIT, PK_BASH_FLY, PK_BASH_END = PK_BASH = 2348, 2352, 2350, 2351
+PK_STARTUP, PK_ZIP, PK_END = 2356, 2357, 2358
 
 # Common attributes (jump_v, air_v, air_h, gravity, terminal, drift_mult,
 # drift_base, drift_max, friction, fastfall, model_scale), the ledge snap, and
@@ -41,12 +44,22 @@ FIGHTERS = {
                   front=2.3, bottom=2., side=6.5, top=12., dash=(3.8, 2.8, 6.05, 9.3), end=(4.3, 5., 7.2, 9.5), startup=16, step=60 / 4 * 1.1),
     'Luigi': dict(attrs=(2.4, .9, .9, .069, 1.6, .025, .015, .68, .01, 2., 1.25), snap=(12, 15, 10),
                   front=2.36, bottom=2., side=8., top=14.),
+    'Pikachu': dict(attrs=(2.6, 1., .8, .11, 1.9, .03, .02, .85, .01, 2.7, .9), snap=(9, 11, 10),
+                    front=2.5, bottom=2.2, side=3.7, top=5.2),
 }
+def as_int(value):
+    """An int attribute's bits, as the float that writes them."""
+    return struct.unpack('>f', struct.pack('>i', value))[0]
+
+
 # Fox-style special attributes, from 0x24: side-B to 0x50, Firefox from 0x54.
 SPECIALS = {
     'Fox': (15, 1.5, .05, 1 / 60, 4, .1, 2, .07, 5, .08, .4, 20, 15, 1.25, .02, .015, .5, 30, 0, 6, 3.8, .1, 1.5, 20, .8, .125, .4, 18, 20, 18),
     'Falco': (15, 1.5, .05, 1 / 60, 2, .1, 2, .07, 5, .08, .4, 20, 15, 1.25, .02, .016, .5, 22, 0, 4, 4.2, .17, 1.5, 20, .8, .125, .4, 18, 40, 18),
     'Luigi': (),
+    # Skull Bash's to 0x58, then Quick Attack's. Some of those are ints.
+    'Pikachu': (90, 4, .2778, 1.25, .02, .05, 1.4, .0167, .8, .01, 1, 1.5, .05, .1, as_int(10), as_int(5), .0267, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, .5, 4, 5.9, .9, .6, as_int(45), .1, as_int(38), .4, 24),
 }
 LUIGI_UPB_Y = (0, 0, .01, .01, .01, 0, 0, 0, 0, 8.89, 17.29, 22.67, 25.62, 28.41, 31.02, 33.45, 35.69, 37.73, 39.56,
                41.18, 42.58, 43.74, 44.67, 45.34, 45.76, 45.91, 45.92, 45.89, 45.82, 45.7, 45.51, 45.25, 44.91, 44.47,
@@ -118,7 +131,7 @@ class Sim:
          self.drift_max, self.friction, self.fastfall, self.model) = self.f['attrs']
         self.snap_x, snap_y, snap_h = self.f['snap']
         self.box_lo, self.box_hi = snap_y - snap_h / 2, snap_y + snap_h / 2
-        self.kind = machine.call('TestState', {'Fox': KIND_FOX, 'Falco': KIND_FALCO, 'Luigi': KIND_LUIGI}[name])
+        self.kind = machine.call('TestState', {'Fox': KIND_FOX, 'Falco': KIND_FALCO, 'Luigi': KIND_LUIGI, 'Pikachu': KIND_PIKACHU}[name])
         self.states = {k: machine.call('TestState', k) for k in (FALL, DAMAGEFALL, JUMP_F, JUMP_B, FALL_SPECIAL, DAMAGE_FLY)}
         self.b, self.y_button = machine.call('TestState', BUTTON_B), machine.call('TestState', BUTTON_Y)
         self.at = {name: machine.symbols[name] for name in ('sim_in', 'sim_out', 'sim_attr', 'sim_special', 'sim_segs', 'sim_ledge', 'sim_blast_bottom')}
@@ -175,6 +188,7 @@ class Sim:
         self.frame = 0
         self.jumps, self.facing, self.held = jumps, 1., 0  # 1 is toward the stage.
         self.cyclone_used, self.flag2, self.var0 = 0, 0, False
+        self.flag0 = self.zips = 0
         self.log = []
         self.cyclone_start = None
         self.cyclone_top = None
@@ -203,8 +217,8 @@ class Sim:
         y = self.ledge[1] + self.h
         toward = -self.side  # World X of "toward the stage".
         self.m.cpu.mem_write(at, struct.pack(
-            '>9i10f', self.state % 1000, self.frame, 1, int(self.hitlag > 0), self.jumps, self.flag2, self.cyclone_used,
-            opt_flags, self.held, x, y, self.vx * toward, self.vy, self.kbx * toward, self.kby, float(self.hitstun),
+            '>11i10f', self.state % 1000, self.frame, 1, int(self.hitlag > 0), self.jumps, self.flag2, self.cyclone_used,
+            opt_flags, self.held, self.flag0, self.zips == 2, x, y, self.vx * toward, self.vy, self.kbx * toward, self.kby, float(self.hitstun),
             self.facing * toward, self.f['front'], self.f['bottom']))
         self.cyclone_used = self.m.call('TestSimThink')
         held, sx, sy = struct.unpack('>iii', bytes(self.m.cpu.mem_read(self.at['sim_out'], 12)))
@@ -513,15 +527,232 @@ class Sim:
         return 'timeout'
 
 
+class PikaSim(Sim):
+    """Pikachu's Quick Attack and Skull Bash, with a frame in the game's order: the
+    animation callbacks, the event's think, the interrupts, physics, collision. So
+    a zip leaves along the stick as it was the frame before."""
+
+    def begin(self, *args, **kwargs):
+        super().begin(*args, **kwargs)
+        self.zips = 0
+        self.first = (0., 0.)
+        self.flag0 = 0
+        self.stick = (0., 0.)
+        self.path = []
+        self.bashed = False
+        self.zip_start, self.zip_angle = [], []
+        self.bottom = self.f['bottom']
+
+    def ecb(self):
+        if self.state == PK_END:
+            return 5., 0., 4., 8.  # The up special's own, in its attributes from 0xE0.
+        if self.state in (PK_STARTUP, PK_ZIP):
+            return 2.5, 2.5, 4.8, 7.5
+        return super().ecb()
+
+    def can_grab(self):
+        return self.state not in PK_BASH and self.stick[1] > -.66 and not self.hitstun
+
+    def step(self, opt_flags):
+        if self.hitlag > 0:
+            self.hitlag -= 1
+            self.think(opt_flags)
+            return None
+        self.frame += 1
+        state = self.state
+        if state == PK_STARTUP and self.frame == 13:
+            self.zip(*self.stick)
+        elif state == PK_ZIP and self.frame == 6:
+            self.zip_end()
+            self.frame = 1
+        elif state == PK_END and self.frame == 9 and self.second_allowed(*self.stick):
+            self.zip(*self.stick)
+        elif state == PK_END and self.frame == 9:
+            self.flag0 = 2
+        elif state == PK_END and self.frame == 51:
+            self.special_fall(.4 * self.drift_max)
+        elif state == PK_BASH_START and self.frame == 13:
+            self.enter(PK_BASH_WAIT)
+        elif state == PK_BASH_WAIT and self.frame == 4:
+            self.enter(PK_BASH_FLY)
+            self.vx, self.vy = 1.4 + self.charge / 60, .4 + .4 * self.charge / 90
+        elif state == PK_BASH_FLY and self.frame == 36:
+            self.bash_end()
+        elif state == PK_BASH_END and self.frame == 30:
+            self.enter(self.states[FALL])
+
+        held, sx, sy = self.think(opt_flags)
+        pressed = held & ~self.held
+        self.held = held
+        self.last_sx, self.now_sx = self.now_sx, sx
+        self.stick = sx, sy
+
+        if self.actionable():
+            if pressed & self.b:
+                self.special(sx, sy)
+            elif pressed & self.y_button and self.jumps < 2:
+                self.jump(sx)
+
+        state = self.state
+        slow = lambda v, by: max(0., v - by) if v > 0 else min(0., v + by)
+        if self.hitstun > 0:
+            self.hitstun -= 1
+            self.fall()
+        elif self.actionable():
+            self.fall()
+            self.drift(sx)
+        elif state == self.states[FALL_SPECIAL]:
+            self.fall()
+            self.drift(sx, self.mobility)
+        elif state == PK_STARTUP:
+            if self.frame >= 10:
+                self.vy -= .0267
+        elif state == PK_END:
+            if self.flag0:
+                self.fall()
+                self.vx = max(-.6 * self.drift_max, min(self.vx, .6 * self.drift_max))
+            else:
+                self.vx = slow(self.vx, self.friction)
+                self.vy -= self.vy / 9
+        elif state == PK_BASH_START:
+            self.vx = slow(self.vx, .02)
+        elif state == PK_BASH_WAIT:
+            self.vx = slow(self.vx, self.friction)
+            self.fall()
+        elif state == PK_BASH_FLY:
+            late = self.frame >= 20
+            self.vx = slow(self.vx, .05 if late else 0.)
+            self.fall(.1 if late else .01, 1.)
+        elif state == PK_BASH_END:
+            self.vx = slow(self.vx, .05)
+            self.fall(.1)
+
+        size = math.hypot(self.kbx, self.kby)
+        if size <= .051:
+            self.kbx = self.kby = 0.
+        else:
+            self.kbx -= .051 * self.kbx / size
+            self.kby -= .051 * self.kby / size
+        out0, h0 = self.out, self.h
+        self.out -= self.vx + self.kbx
+        self.h += self.vy + self.kby
+        result = self.collide(out0, h0)
+        self.path.append((self.out, self.h, self.state))
+        if result is None and self.pushed:  # Into the side of the stage.
+            if self.state == PK_ZIP and self.vx > abs(self.vy):
+                self.zip_end()
+            elif self.state == PK_BASH_FLY:
+                self.bash_end()
+        return result
+
+    def stop(self, h):
+        """How close the ECB can be at this height: its front point against the side
+        of the stage, or its lower edge against the corner at the ledge."""
+        front, bottom, side, _ = self.ecb()
+        if h + side < 0.:
+            return front - self.inset(h + side)
+        return front * -(h + bottom) / (side - bottom) if h + bottom < 0. else -1000.
+
+    def collide(self, out0, h0):
+        # An eighth of the frame at a time, since a zip goes 9.9 in one.
+        front, bottom, side, top = self.ecb()
+        self.pushed = False
+        out, h, dx, dy = out0, h0, (self.out - out0) / 8, (self.h - h0) / 8
+        feet, self.bottom = h0 + self.bottom, bottom  # A move that's changed since may have moved them.
+        for _ in range(8):
+            outside = out > -1. or out >= self.stop(h) - .5  # Out there, a wider ECB gets pushed back out.
+            out, h = out + dx, h + dy
+            if out <= 0. and feet >= 0. and h + bottom < 0.:
+                return 'stage'
+            feet = h + bottom
+            if out < self.stop(h) and outside:
+                out, self.pushed = self.stop(h), True
+            if out < 0.:
+                limit = self.ceiling(out)
+                if h + top > limit and h - dy + top <= limit + 3.:
+                    h, self.vy = limit - top, min(self.vy, 0.)
+        self.out, self.h = out, h
+        grab = h < h0 and self.can_grab() and self.facing > 0
+        if grab and out > 0. and h + bottom < 0. and min(out, out0) - front - self.snap_x <= 0. \
+                and h + self.box_lo <= 0. and h0 + self.box_hi >= 0.:
+            self.grab_state, self.grab_frame = self.state, self.frame
+            return 'ledge'
+        return 'dead' if self.ledge[1] + h < self.blast or out > 260. else None
+
+    def way(self, result):
+        """Which of recovery.c's pika_way it turned out to be: 0 Over the Ledge,
+        1 Under, 2 One Zip, 3 Two Zips, Then Fall, 4 To Stage, -1 no up special."""
+        if result != 'ledge' or not self.zips:
+            return 4 if result == 'stage' and self.zips else -1
+        if self.zips == 1:
+            return 2
+        if self.state == PK_ZIP or self.state == PK_END and self.frame < 9:
+            return 0 if self.zip_start[1][1] > 6. else 1
+        return 3
+
+    def up_b(self):
+        self.vx = self.vy = 0.
+        self.upb_h, self.upb_out = self.h, self.out
+        self.zips = 0
+        self.jumps = 2
+        self.enter(PK_STARTUP)
+
+    def second_allowed(self, sx, sy):
+        if math.hypot(sx, sy) < .5 or self.zips != 1:
+            return False
+        ax, ay = self.first
+        cos = (ax * sx + ay * sy) / (math.hypot(ax, ay) * math.hypot(sx, sy))
+        return math.degrees(math.acos(max(-1., min(1., cos)))) > 38
+
+    def zip(self, sx, sy):
+        tilt = math.hypot(sx, sy)
+        if tilt <= .5:
+            sx, sy, tilt = 0., 1., 1.
+        speed = (4. * min(tilt, .999) + 5.9) * (.9 if self.zips else 1.)
+        if abs(sx) > .001:
+            self.facing = 1. if sx > 0 else -1.
+        if not self.zips:
+            self.first = sx, sy
+        self.zips += 1
+        self.flag0 = 0
+        self.vx, self.vy = speed * sx / tilt, speed * sy / tilt
+        self.zip_start.append((self.out, self.h))
+        self.zip_angle.append(math.degrees(math.atan2(sy, sx)))  # 0 is toward the stage, and 90 up.
+        self.enter(PK_ZIP)
+        self.frame = 1
+
+    def zip_end(self):
+        self.vx *= .1
+        self.vy *= .1
+        self.flag0 = 0
+        self.enter(PK_END)
+
+    def side_b(self):
+        self.charge = 20 if abs(self.last_sx) < .6 else 0
+        self.vx /= 1.25
+        self.vy = 0.
+        self.bashed = True
+        self.enter(PK_BASH_START)
+
+    def bash_end(self):
+        self.vx /= 1.5
+        self.enter(PK_BASH_END)
+
+
 def machine():
     m = fixtures.Machine()
+    m.CALL_LIMIT = 1500000  # Pikachu flies every Quick Attack: usually under 450000, and 900000 at most.
     load_probe(m, 'edgeguard-probe.elf', 'TestEdgeguardInit')
     return m
 
 
+def fighter(m, name, stage, side=1):
+    return (PikaSim if name == 'Pikachu' else Sim)(m, name, stage, side)
+
+
 def spot_rate(m, name, stage, rows, height, distance, samples=8, side=1):
     """How often a set of rows recovers from a Knockback Height and Distance."""
-    sim = Sim(m, name, stage, side)
+    sim = fighter(m, name, stage, side)
     tally = {}
     for i in range(samples):
         sim.launch(height, distance, (i + .5) / samples)
@@ -546,13 +777,17 @@ LUIGI_ROWS = (
     ('Defaults and Backflip: a backflip, no up-B', 7 | 1 << 5, lambda s, m, r: s.backflipped and s.upb_h is None and r == 'ledge'),
 )
 
+PIKACHU_ROWS = tuple((label, 1 | 1 << (2 + way), lambda s, m, r, way=way: s.way(r) == way) for way, label in enumerate(
+    ('Double Jump and Up B Over the Ledge', 'Double Jump and Up B Under the Ledge', 'Double Jump and Up B One Zip',
+     'Double Jump and Up B Two Zips, Then Fall', 'Double Jump and Up B To Stage')))
+
 
 def table(m, name, stage, label, rows, did, samples):
     """Percent of attempts that did what the row says, then deaths on all six stages."""
     print(f'\n**{name}, {label}**\n')
     print('| | ' + ' | '.join(DISTANCES) + ' |')
     print('| --- |' + ' --- |' * len(DISTANCES))
-    cpu = Sim(m, name, stage)
+    cpu = fighter(m, name, stage)
     for height in HEIGHTS:
         cells = []
         for distance in DISTANCES:
@@ -565,7 +800,6 @@ def table(m, name, stage, label, rows, did, samples):
         print(f'| {height} | ' + ' | '.join(cells) + ' |')
     died = attempts = 0
     for each in STAGES:
-        cpu = Sim(m, name, each)
         for height in HEIGHTS:
             for distance in DISTANCES:
                 died += sum(n for k, n in spot_rate(m, name, each, rows, height, distance, 2).items() if k not in ('ledge', 'stage'))
@@ -580,8 +814,9 @@ def main():
     for name in ('Fox', 'Falco'):
         for label, rows, did in SPACIE_ROWS:
             table(m, name, 'Battlefield', label, rows, did, samples)
-    for label, rows, did in LUIGI_ROWS:
-        table(m, 'Luigi', 'Battlefield', label, rows, did, samples)
+    for name, moves in (('Luigi', LUIGI_ROWS), ('Pikachu', PIKACHU_ROWS)):
+        for label, rows, did in moves:
+            table(m, name, 'Battlefield', label, rows, did, samples)
 
 
 if __name__ == '__main__':

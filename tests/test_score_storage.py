@@ -25,6 +25,7 @@ SPARE_END, SPARE_SIZE = 0x1B3C, 92  # Slots 28..50: the TYEX record since versio
 COLOR_START, COLOR_SIZE = 0x1AC0, 32  # Slots 20..27: the event name colors since version 27 (T11).
 GLOBALS_START, GLOBALS_SIZE = 0x1ABC, 4  # Slot 19: the global flags word since version 28 (T11).
 GLOBALS2_START, GLOBALS2_SIZE = 0x1AB8, 4  # Slot 18: the second global word since version 29 (T11).
+GLOBALS3_START, GLOBALS3_SIZE = 0x1AB4, 4  # Slot 17: the third global word since version 30 (T14).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
 PAGE_SIZES = (8, 17, 12, 3)
@@ -286,14 +287,16 @@ class ScoreStorageAudit(unittest.TestCase):
             machine.cpu.mem_write(BASE + 0x1A64, b"\xA5" * 224)
             machine.call(0x8015EEC8)
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A64, 4)), b"\xA5" * 4)
-            # The played flags and slots 0..17 always clear. Tyro keeps the
-            # second global word (slot 18), the global flags word (slot 19),
-            # the event name colors (slots 20..27) and the record after them.
-            self.assertEqual((GLOBALS2_START + GLOBALS2_SIZE, GLOBALS_START + GLOBALS_SIZE), (GLOBALS_START, COLOR_START))
-            self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A68, GLOBALS2_START - 0x1A68)), bytes(GLOBALS2_START - 0x1A68))
-            kept = GLOBALS2_SIZE + GLOBALS_SIZE + COLOR_SIZE + SPARE_SIZE
-            self.assertEqual(GLOBALS2_START + kept, SPARE_END)
-            self.assertEqual(bytes(machine.cpu.mem_read(BASE + GLOBALS2_START, kept)),
+            # The played flags and slots 0..16 always clear. Tyro keeps the
+            # third and second global words (slots 17 and 18), the global flags
+            # word (slot 19), the event name colors (slots 20..27) and the
+            # record after them.
+            self.assertEqual((GLOBALS3_START + GLOBALS3_SIZE, GLOBALS2_START + GLOBALS2_SIZE, GLOBALS_START + GLOBALS_SIZE),
+                             (GLOBALS2_START, GLOBALS_START, COLOR_START))
+            self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A68, GLOBALS3_START - 0x1A68)), bytes(GLOBALS3_START - 0x1A68))
+            kept = GLOBALS3_SIZE + GLOBALS2_SIZE + GLOBALS_SIZE + COLOR_SIZE + SPARE_SIZE
+            self.assertEqual(GLOBALS3_START + kept, SPARE_END)
+            self.assertEqual(bytes(machine.cpu.mem_read(BASE + GLOBALS3_START, kept)),
                              b"\xA5" * kept if preserve else bytes(kept))
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + SPARE_END, 4)), bytes(4))
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1B40, 4)), b"\xA5" * 4)

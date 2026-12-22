@@ -189,7 +189,7 @@ int TestCarryUp(int kbx, int kby) {
  * frame and this runs the production Recovery_Think on it. The stage is real
  * lines read back through the production stage readers. */
 typedef struct SimIn {
-    int state, frame, air, hitlag, jumps, flag2, cyclone_used, opt_flags, held;
+    int state, frame, air, hitlag, jumps, flag2, cyclone_used, opt_flags, held, flag0, state_var3;
     float x, y, vx, vy, kbx, kby, hitstun, facing, front, bottom;
 } SimIn;
 typedef struct SimOut { int held, stick_x, stick_y; } SimOut;
@@ -198,8 +198,8 @@ SimOut sim_out;
 /* jump_v, air_v, air_h, gravity, terminal, drift_mult, drift_base, drift_max,
  * friction, fastfall, model_scale, then the fighter's snap x, y and height. */
 float sim_attr[14];
-/* Per Fox-style special attribute, from 0x24 on. */
-float sim_special[32];
+/* Special attributes from 0x24 on: Fox's to 0x9C, Pikachu's to 0xB0. */
+float sim_special[36];
 /* ax, ay, bx, by, then 1 floor, 2 ceiling, 4 right wall, 8 left wall. */
 float sim_segs[64][5];
 float sim_ledge[2][2];
@@ -237,8 +237,7 @@ void TestSimConfigure(int kind, int segments) {
     ft->coll_data.cliffgrab_y_offset = sim_attr[12];
     ft->coll_data.cliffgrab_height = sim_attr[13];
     ft->attr.max_jumps = 2;
-    for (int i = 0; i < 32; ++i)
-        attributes[i + 0x24 / 4] = sim_special[i];
+    memcpy(&attributes[0x24 / 4], sim_special, sizeof(sim_special)); /* Some are ints. */
     for (int i = 0; i < segments; ++i) {
         float *s = sim_segs[i];
         CollLineDesc *line = &sim_descs[i];
@@ -270,6 +269,7 @@ int TestSimThink(void) {
     ft->flags.hitlag = in->hitlag;
     ft->jump.jumps_used = in->jumps;
     ft->ftcmd_var.flag2 = in->flag2;
+    ft->ftcmd_var.flag0 = in->flag0;
     ft->fighter_var.ft_var1 = in->cyclone_used;
     ft->input.held = in->held;
     ft->phys.pos.X = in->x;
@@ -283,6 +283,7 @@ int TestSimThink(void) {
     ft->coll_data.ecbCurr_left.X = -in->front;
     ft->coll_data.ecbCurr_bot.Y = in->bottom;
     memcpy(&ft->state_var.state_var1, &in->hitstun, sizeof(float));
+    ft->state_var.state_var3 = in->state_var3;
     Recovery_Think(&gobjs[1], in->opt_flags);
     sim_out.held = ft->cpu.held;
     sim_out.stick_x = ft->cpu.lstickX;
@@ -293,21 +294,25 @@ int TestState(int key) {
     static const int states[] = {
         ASID_FALL, ASID_DAMAGEFALL, ASID_JUMPAERIALF, ASID_JUMPAERIALB, ASID_FALLSPECIAL,
         ASID_DAMAGEFLYN, FTKIND_FOX, FTKIND_FALCO, FTKIND_LUIGI, PAD_BUTTON_B, PAD_BUTTON_Y,
+        FTKIND_PIKACHU,
     };
     return states[key];
 }
-int TestPlan(void) { return fighters[1].kind == FTKIND_LUIGI ? lg_plan.kind : sp_plan.kind; }
+int TestPlan(void) {
+    int kind = fighters[1].kind;
+    return kind == FTKIND_PIKACHU ? pk_plan.way : kind == FTKIND_LUIGI ? lg_plan.kind : sp_plan.kind;
+}
 int TestPlanValue(int key) {
     float value = key == 0 ? lg_plan.lo : key == 1 ? lg_plan.hi : key == 2 ? lg_plan.out_lo : lg_plan.out_hi;
     return value * 1000.f;
 }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
 int TestLoadRows(int menu) {
-    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi };
+    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu };
     return LoadRecoveryRows(menus[menu], RecoveryPref(menus[menu]));
 }
 void TestSaveRows(int menu, int rows) {
-    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi };
+    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu };
     SaveRecoveryRows(menus[menu], RecoveryPref(menus[menu]), rows);
 }
 /* The side-B simulation at a dash height, on the configured stage. */
@@ -319,6 +324,23 @@ int TestSideBResult(int out, int h, int kby) {
     float dash_h;
     int result = SimulateSideB(&fighters[1], &g, false, &frame, &dash_h);
     return result * 100 + frame;
+}
+/* Pikachu's Quick Attack in his head from the last SimIn, with nothing in the way:
+ * where the startup, the first zip and its pause, and the second and its pause
+ * end, as how far toward the stage and how far up in thousandths. */
+float pika_flight[3][2];
+void TestPikaFlight(int ax, int ay, int bx, int by) {
+    FighterData *ft = &fighters[1];
+    SpacieGeo g = { .ledge = { 500.f, 500.f }, .dir = 1.f, .out = 500.f, .h = 500.f };
+    PikaRun r;
+    PikaStart(ft, &g, g.out, g.h, 0.f, 0.f, &r);
+    for (int i = 0; ; ++i) {
+        pika_flight[i][0] = g.out - r.s.out;
+        pika_flight[i][1] = r.s.h - g.h;
+        if (i == 2)
+            return;
+        PikaZip(ft, &r, i ? (PikaAim) { bx, by } : (PikaAim) { ax, ay }, i, 0.f);
+    }
 }
 int TestWallInset(int depth) {
     SpacieGeo g = { .ledge = ledge_positions[1], .dir = -1.f };

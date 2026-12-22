@@ -45,6 +45,7 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_IceClimbers) return TM_EG_RECOVERY_ICECLIMBERS;
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
+    if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
     return -1;
 }
 

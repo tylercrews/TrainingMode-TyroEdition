@@ -82,6 +82,22 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 
 ## 6. Pikachu, with a full set of Quick Attacks
 
+**Paused on branch `T14-pikachu`** (worktree `.claude/worktrees/pikachu`, not merged into T14 yet).
+
+Done there: the CPU (`Think_Pikachu` in `src/recovery.c`), his seven rows, their save (extension version 30, `TM_GLOBALS3` in score slot 17, byte 0) and their tests. `test_edgeguard.py`, `test_settings.py`, `test_settings_extension.py` and `test_score_storage.py` pass, and the ISO builds. Not seen in Dolphin.
+
+Left to do before it merges:
+
+1. Run the rest of the suites, `test_css_heap.py` by itself.
+2. Docs: slot 17 and the third global word in `SAVE-DATA-MEMORY-MAP.md`, `SCORE-STORAGE-AUDIT.md` and DEVELOPMENT.md ("Second global word" is there to copy from), Pikachu in `EDGEGUARD-NEW-CHARACTERS.md` with the tables `python tests/recovery_sim.py` prints, DEVELOPMENT.md's paragraph on that simulator, and the README changelog.
+3. Tick off what's done below, and fix the Skull Bash numbers: no part of it can grab the ledge. It ends in a normal fall, which can, and he can still Quick Attack out of it.
+4. Copy the ISO to Dolphin, merge, push, remove the worktree. Don't copy it before the merge: it moves the save to version 30, which T14's builds don't know.
+
+Then, in this order:
+
+1. **Pikachu's up-B overlay**, which has to show more than one ring. The idea, not approved yet: three shapes that stay still. A shaded zone for every spot he can end the first zip and still snap with the second, the one-zip ring he has now, and an outer line for the farthest and lowest he can start and make it with two. Check them against the game's own code before drawing anything (`tests/edgeguard_probe.c`'s `TestPikaFlight` and `scripts/move_sim.py`). They go in Recovery Sweetspots, Up-B Sweetspot, Edgeguard's overlays (`src/upb_guides.h`) and his Gecko code.
+2. **Platform edge cancel markers** for his zips and Fox's and Falco's side-B on each stage. Not researched yet. A zip into a floor within 45 degrees of flat keeps going along it, and steeper lands. Platforms are passed through for a zip's first 2 frames. Bytes 1 to 3 of the third global word are free for On/Offs.
+
 The new CPU that matters most: lots of ways to snap to the ledge from different angles, above all going up over it and using the second zip to snap back down. The game allows it from most of where he'd be. Flown with the game's own code, from a standstill, trying every pair of angles 5 degrees apart:
 
 - [ ] **Pikachu himself**: Double Jump, Skull Bash (uncharged, from 59 to 70 out and 39 over) and Quick Attack, with a row for each of these ways to the ledge. He picks one at random from the ones that work from where he is.

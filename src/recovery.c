@@ -16,6 +16,8 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags);
 static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags);
 static void Think_Puff(GOBJ *cpu, u32 opt_flags);
 static void Think_Samus(GOBJ *cpu, u32 opt_flags);
+static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
+static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
 static void Press(FighterData *ft, int buttons);
 static void SetStick(FighterData *ft, float x, float y);
@@ -34,7 +36,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Peach, // PEACH
     Think_IceClimbers, // POPO
     0, // NANA (follows Popo with the game's own AI)
-    0, // PIKACHU
+    Think_Pikachu, // PIKACHU
     Think_Samus, // SAMUS
     Think_Yoshi, // YOSHI
     Think_Puff, // JIGGLYPUFF
@@ -280,6 +282,19 @@ enum options_samus {
     OPT_SAMUS_SCREW_HIGH,
 
     OPT_SAMUS_COUNT
+};
+
+enum options_pikachu {
+    OPT_PIKACHU_JUMP,
+    OPT_PIKACHU_BASH,
+    // the ways to Quick Attack, in enum pika_way's order
+    OPT_PIKACHU_OVER,
+    OPT_PIKACHU_UNDER,
+    OPT_PIKACHU_ONE,
+    OPT_PIKACHU_FALL,
+    OPT_PIKACHU_STAGE,
+
+    OPT_PIKACHU_COUNT
 };
  
 // Fox -------------------------------------------------
@@ -876,6 +891,65 @@ static EventMenu RecMenu_Samus = {
     .options = RecOptions_Samus,
 };
 
+// Pikachu ---------------------------------------------
+
+static EventOption RecOptions_Pikachu[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Pikachu to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Skull Bash",
+        .desc = {"Allow Pikachu to side special to get closer",
+                 "from far out, then up special."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B Over the Ledge",
+        .desc = {"Allow Pikachu to zip up past the ledge, then",
+                 "use the second zip to snap down to it.",
+                 "The angles are different every time."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B Under the Ledge",
+        .desc = {"Allow Pikachu to zip to beside or just under",
+                 "the ledge, then use the second zip to snap",
+                 "to it."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B One Zip",
+        .desc = {"Allow Pikachu to go to the ledge with only",
+                 "the first zip of his up special."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B Two Zips, Then Fall",
+        .desc = {"Allow Pikachu to end the second zip next to",
+                 "the ledge and fall to it."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B To Stage",
+        .desc = {"Allow Pikachu to up special onto the stage",
+                 "or a side platform."},
+    },
+};
+
+static EventMenu RecMenu_Pikachu = {
+    .name = "Pikachu Recovery",
+    .option_num = sizeof(RecOptions_Pikachu) / sizeof(EventOption),
+    .options = RecOptions_Pikachu,
+};
+
 EventMenu *RecoveryMenus[] = {
     0, // MARIO
     &RecMenu_Fox,
@@ -889,7 +963,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Peach,
     &RecMenu_IceClimbers, // POPO
     0, // NANA
-    0, // PIKACHU
+    &RecMenu_Pikachu,
     &RecMenu_Samus,
     &RecMenu_Yoshi,
     &RecMenu_Puff,
@@ -1144,6 +1218,8 @@ typedef struct SideBSim {
     const SpacieGeo *g;
     float out, h, kbx, kby;
     float box_lo, box_hi, bottom, decay;
+    float front, reach; // the ECB's front point, and the grab box's
+    bool no_grab;
     float stop; // the wall: it can't get closer than this. -1: none, under the lip
 } SideBSim;
 
@@ -1326,7 +1402,7 @@ static int SideBStep(SideBSim *s, float vx, float vy) {
 
     // Only a frame that moved down can grab. The box covers that frame's sweep,
     // so a fast step can't skip the ledge.
-    if (s->h < h0 && s->out > 0.f && fmin(s->out, out0) <= s->g->reach
+    if (!s->no_grab && s->h < h0 && s->out > 0.f && fmin(s->out, out0) <= s->reach
         && fmin(s->h, h0) + s->box_lo <= 0.f && 0.f <= fmax(s->h, h0) + s->box_hi
         && s->h + s->bottom < 0.f)
         return SIDEB_GRAB;
@@ -1357,6 +1433,7 @@ static int SimulateSideB(FighterData *ft, const SpacieGeo *g, bool shorten, int 
         .box_hi = coll->cliffgrab_y_offset + coll->cliffgrab_height * 0.5f,
         .bottom = coll->ecbCurr_bot.Y,
         .decay = (*stc_ftcommon)->kb_frameDecay,
+        .reach = g->reach,
         .stop = -1000.f,
     };
     float terminal = ft->attr.terminal_velocity;
@@ -2644,7 +2721,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 
 // Newer recoveries ---------------------------------------------------------
 //
-// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus.
+// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus and Pikachu.
 // They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
@@ -2700,7 +2777,7 @@ static bool RecoveryAssignsInputs(int kind) {
     return kind == FTKIND_FOX || kind == FTKIND_FALCO
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
         || kind == FTKIND_DRMARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
-        || kind == FTKIND_SAMUS;
+        || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -2710,6 +2787,7 @@ static void ResetRecoveryPlans(void) {
     lg_plan.kind = LG_PLAN_NONE;
     pe_float_after_jump = false;
     pr_high = -1;
+    PikaReset();
 }
 
 static RecoveryInfo GetRecoveryInfo(FighterData *ft, float grab_x, float grab_y) {
@@ -3660,3 +3738,677 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
 }
 
 
+
+// Pikachu --------------------------------------------------------------
+//
+// Quick Attack is two zips, each straight along the stick: up to 49.5 long,
+// then up to 44.5. He can't steer between them or for 50 frames after, so where
+// one ends is known before it starts. Every frame he flies each first angle in
+// his head, with a second zip aimed at the ledge from where that one ends, and
+// goes with one of those that make it. The rows are ways to get there:
+// - Over the Ledge: the second zip snaps down to it, from above it.
+// - Under the Ledge: the second zip snaps to it from beside or below it.
+// - One Zip: no second one. He grabs in the first or falls to the ledge.
+// - Two Zips, Then Fall: the second one stops short and he falls to it.
+// - To Stage: any that lands.
+// The rules (ftPk_SpecialHi): the first leaves on frame 14 and the second on
+// frame 27, only if the stick's more than 38 degrees off the first's. A zip
+// turns him to face the way it goes, unless it's straight up or down, and only a
+// frame that moves down, toward a ledge he faces, with the stick not held down,
+// can grab. A wall within 45 degrees of head on ends the zip there.
+//
+// Skull Bash can't grab, but it ends in a normal fall, so it's for crossing
+// from far out, with a Quick Attack after it.
+
+#define PK_STATE_BASH_FIRST 348
+#define PK_STATE_BASH_LAST 352
+#define PK_STATE_GROUND_FIRST 353
+#define PK_STATE_GROUND_LAST 355
+#define PK_STATE_STARTUP 356
+#define PK_STATE_ZIP 357
+#define PK_STATE_END 358
+
+#define PK_STARTUP_FRAMES 13 // he leaves on the next one
+#define PK_PAUSE_FRAMES 8    // the second zip leaves on the next one
+#define PK_FALL_FRAMES 42    // falling, still in the up special, then helpless
+#define PK_STICK_DEADZONE 0.28f
+#define PK_REFUSE_LEDGE 0.66f // PlCo.dat's 0x480: the stick this far down
+
+// The ECB: in the startup, the zips and the helpless fall from their animations
+// (scripts/fighter_ecb_pose.py), and in the ending from its attributes.
+#define PK_ZIP_ECB_FRONT 2.5f
+#define PK_ZIP_ECB_BOTTOM 2.5f
+#define PK_END_ECB_FRONT 5.f
+#define PK_END_ECB_BOTTOM 0.f
+#define PK_ECB_SIDE_Y 4.5f
+#define PK_GRAB_MARGIN 0.75f // the grab box counts as this much smaller all around
+
+// The side of the stage, read once an attempt.
+#define PK_WALL_COUNT 32
+#define PK_WALL_STEP 3.f
+
+// The first zip's angles: straight down to a little back out, above the stage.
+#define PK_SCAN_FROM -90.f
+#define PK_SCAN_TO 130.f
+#define PK_SCAN_STEP 6.f
+#define PK_OVER_HEIGHT 6.f   // a second zip from higher is Over the Ledge, and Under from lower
+#define PK_ANGLE_MARGIN 2.f // the second zip is at least this much more than 38 off
+
+// Skull Bash, uncharged, from the press to the fall after it.
+#define PK_BASH_SMASH 59.f // how far in, with the stick tapped
+#define PK_BASH_TILT 45.f  // and held
+#define PK_BASH_DROP 57.f
+#define PK_BASH_STARTUP_FRAMES 17
+#define PK_BASH_MIN_OUT 70.f
+
+#define PK_GO_CHANCE 14     // a frame, once this attempt's way works
+#define PK_JUMP_CHANCE 20
+#define PK_BASH_CHANCE 10
+#define PK_LAST_FRAMES 4    // go now if it won't work this many frames on
+
+enum pika_way {
+    PK_WAY_NONE = -1,
+    // in row order, from OPT_PIKACHU_OVER
+    PK_WAY_OVER,
+    PK_WAY_UNDER,
+    PK_WAY_ONE,
+    PK_WAY_FALL,
+    PK_WAY_STAGE,
+    PK_WAY_COUNT,
+};
+#define PK_WAY(way) (1u << (way))
+#define PK_WAYS_ALL (PK_WAY(PK_WAY_COUNT) - 1)
+#define PK_WAYS_TO_LEDGE (PK_WAYS_ALL & ~PK_WAY(PK_WAY_STAGE))
+#define PK_WAYS_SNAP (PK_WAY(PK_WAY_OVER) | PK_WAY(PK_WAY_UNDER))
+#define PK_WAYS_TWO (PK_WAYS_ALL & ~PK_WAY(PK_WAY_ONE))
+
+typedef struct PikaAim { s8 x, y; } PikaAim; // the stick, with x toward the stage
+
+typedef struct PikaPlan {
+    int way;
+    bool two;            // whether there's a second zip
+    PikaAim first, second;
+    float to_out, to_h;  // where the second one's aimed
+} PikaPlan;
+
+// A Quick Attack in his head: where he is, relative to the ledge, and moving.
+typedef struct PikaRun {
+    SideBSim s;
+    float vx, vy;   // vx is toward the stage
+    bool faces;     // whether he faces the stage
+    bool hit_wall;  // this frame
+    float clear_h;  // over this, there's nothing to land on or grab
+    float kb_slow_x, kb_slow_y; // knockback's decay a frame, until it's gone
+    int kb_frames;
+} PikaRun;
+
+static int pk_way = PK_WAY_NONE; // this attempt's
+static PikaPlan pk_plan;
+static float pk_lineup;          // how far outside the ledge he falls
+static bool pk_early_jump, pk_bash;
+static int pk_hope;              // it works this many frames from now, so don't check until then
+static int pk_look;              // how far ahead he's looked without finding one, a step a frame
+static int pk_bash_windup;
+static float pk_walls[PK_WALL_COUNT];
+static float pk_walls_dir;       // the side they were read on, 0 for none
+
+#define PK_ATTR_INT(ft, offset) (*(int *)((u8 *)(ft)->special_attributes + (offset)))
+
+static void PikaReset(void) {
+    pk_way = PK_WAY_NONE;
+    pk_plan = (PikaPlan) { .way = PK_WAY_NONE };
+    pk_early_jump = pk_bash = false;
+    pk_bash_windup = pk_hope = pk_look = 0;
+    pk_walls_dir = 0.f;
+}
+
+static float PikaAxis(int raw) {
+    float axis = raw / (raw > 0 ? 127.f : 128.f); // as the game reads a CPU's
+    return fabs(axis) <= PK_STICK_DEADZONE ? 0.f : axis;
+}
+
+static PikaAim PikaAimAt(float x, float y, float tilt) {
+    float length = sqrtf(x * x + y * y);
+    if (length < 0.01f)
+        return (PikaAim) { 0, 127 };
+    tilt *= 127.f / length;
+    return (PikaAim) { (s8)(x * tilt), (s8)(y * tilt) };
+}
+
+static void PikaHold(FighterData *ft, const SpacieGeo *g, PikaAim aim) {
+    ft->cpu.lstickX = aim.x * (int)g->dir;
+    ft->cpu.lstickY = aim.y;
+}
+
+// How far inland of the ledge the side of the stage is at `h`, under it.
+static float PikaWall(const SpacieGeo *g, float h) {
+    if (pk_walls_dir != g->dir) {
+        pk_walls_dir = g->dir;
+        for (int i = 0; i < PK_WALL_COUNT; ++i)
+            pk_walls[i] = SpacieWallInset(g, -i * PK_WALL_STEP - 0.5f);
+    }
+    float at = fclamp((-h - 0.5f) / PK_WALL_STEP, 0.f, PK_WALL_COUNT - 1.001f);
+    int i = at;
+    return pk_walls[i] + (pk_walls[i + 1] - pk_walls[i]) * (at - i);
+}
+
+static void PikaShape(PikaRun *r, FighterData *ft, bool ending) {
+    float front = ending ? PK_END_ECB_FRONT : PK_ZIP_ECB_FRONT;
+    r->s.front = front;
+    r->s.reach = front + ft->coll_data.cliffgrab_width - PK_GRAB_MARGIN;
+    r->s.bottom = ending ? PK_END_ECB_BOTTOM : PK_ZIP_ECB_BOTTOM;
+}
+
+// One frame of it, with the stick this far up.
+static int PikaStep(PikaRun *r, float stick_y) {
+    SideBSim *s = &r->s;
+    // Clear of the ledge and the stage, nothing can happen. Most frames are.
+    float out = s->out, h = s->h;
+    float room_x = fmax(r->vx + s->kbx, 0.f) + s->reach + 1.f, room_y = fmax(-r->vy - s->kby, 0.f) + 1.f;
+    r->hit_wall = false;
+    if (out > room_x || h > r->clear_h + room_y) {
+        if (r->kb_frames > 0) {
+            --r->kb_frames;
+            s->kbx -= r->kb_slow_x;
+            s->kby -= r->kb_slow_y;
+        } else {
+            s->kbx = s->kby = 0.f;
+        }
+        s->out = out - r->vx - s->kbx;
+        s->h = h + r->vy + s->kby;
+        return SIDEB_NOTHING;
+    }
+    // The side of the stage stops the ECB's front point, and the corner at the
+    // ledge its lower edge, which slopes from there down to the feet.
+    --r->kb_frames;
+    float in = r->vx + s->kbx, up = r->vy + s->kby;
+    float tip = h + PK_ECB_SIDE_Y, feet = h + s->bottom;
+    s->stop = -1000.f;
+    if (feet >= 0.f && feet + up < 0.f && out - in * feet / -up <= 0.f) {
+        // The feet are on the stage first.
+    } else if (tip + up < 0.f) {
+        s->stop = s->front - PikaWall(s->g, tip + up);
+    } else if (feet + up < 0.f) {
+        s->stop = s->front * (feet + up) / (s->bottom - PK_ECB_SIDE_Y);
+    } else if (feet < 0.f) {
+        // Going up past it: into the side first, or over it?
+        if (out - in * -feet / up < 0.f || (tip < 0.f && out - in * -tip / up < s->front))
+            s->stop = s->front;
+    }
+    r->hit_wall = s->out - in < s->stop;
+    s->no_grab = !r->faces || stick_y <= -PK_REFUSE_LEDGE || fmax(out - in, s->stop) < PK_GRAB_MARGIN;
+    return SideBStep(s, r->vx, r->vy);
+}
+
+// The rest of a pause: hardly moving, and slowing down.
+static int PikaPause(FighterData *ft, PikaRun *r, int frames, float stick_y) {
+    int result = SIDEB_NOTHING;
+    while (frames-- > 0 && result == SIDEB_NOTHING) {
+        r->vx = SpacieSlow(r->vx, ft->attr.aerial_friction);
+        r->vy -= r->vy / 9.f;
+        result = PikaStep(r, stick_y);
+    }
+    return result;
+}
+
+// A zip and the pause after it. The stick's at `aim` as it leaves, then at `then_y`.
+static int PikaZip(FighterData *ft, PikaRun *r, PikaAim aim, bool second, float then_y) {
+    float x = PikaAxis(aim.x), y = PikaAxis(aim.y);
+    float tilt = sqrtf(x * x + y * y);
+    if (tilt <= SP_ATTR(ft, 0x8C)) {
+        x = 0.f;
+        y = tilt = 1.f;
+    }
+    float speed = SP_ATTR(ft, 0x90) * fmin(tilt, 0.999f) + SP_ATTR(ft, 0x94);
+    if (second)
+        speed *= SP_ATTR(ft, 0x98);
+    r->vx = speed * x / tilt;
+    r->vy = speed * y / tilt;
+    if (x != 0.f)
+        r->faces = x > 0.f;
+
+    PikaShape(r, ft, false);
+    for (int i = 0; i < PK_ATTR_INT(ft, 0x60); ++i) {
+        int result = PikaStep(r, i ? then_y : y);
+        if (result != SIDEB_NOTHING)
+            return result;
+        if (r->hit_wall && r->vx > fabs(r->vy))
+            break;
+    }
+    // The ending's ECB reaches lower, so just over the stage he's on it.
+    float feet = r->s.h + r->s.bottom;
+    PikaShape(r, ft, true);
+    if (r->s.out <= 0.f && feet >= 0.f && r->s.h + r->s.bottom < 0.f)
+        return SIDEB_LAND_STAGE;
+    r->vx *= SP_ATTR(ft, 0xA4);
+    r->vy *= SP_ATTR(ft, 0xA4);
+    return PikaPause(ft, r, PK_PAUSE_FRAMES, then_y);
+}
+
+// Which way to hold while helpless: to just outside the ledge.
+static float PikaSteer(float out, float h) {
+    if (out <= 0.f && h >= 0.f)
+        return 1.f;
+    return out > 8.f ? 1.f : out < 4.f ? -1.f : 0.f;
+}
+
+// The fall after a zip's pause, until he lands, grabs or is too low to.
+static int PikaFall(FighterData *ft, PikaRun *r) {
+    float capped = ft->attr.aerial_drift_max * SP_ATTR(ft, 0x9C);
+    float max = ft->attr.aerial_drift_max * SP_ATTR(ft, 0xAC);
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    float gravity = ft->attr.gravity, terminal = ft->attr.terminal_velocity;
+    if (r->kb_frames <= 0) {
+        // Too far out to ever get there, or in over the stage to stay.
+        float frames = fmax(r->s.h + r->s.box_hi, 0.f) / terminal + 2.f * terminal / gravity;
+        float drift = capped * frames;
+        if (r->s.out - drift > r->s.reach)
+            return SIDEB_MISS;
+        if (r->s.out + drift < 0.f && r->s.h > 0.f)
+            return SIDEB_LAND_STAGE;
+    }
+    for (int i = 0; i < 200; ++i) {
+        if (r->s.h + r->s.box_hi < 0.f && r->vy <= 0.f)
+            break;
+        // Eight frames at once while there's nothing near.
+        if (i <= PK_FALL_FRAMES - 8 && r->kb_frames <= 0 && r->s.h > r->clear_h + 8.f * terminal
+            && (r->vy == -terminal || r->vy - 8.f * gravity >= -terminal)) {
+            r->vx = fclamp(r->vx, -capped, capped);
+            r->s.kbx = r->s.kby = 0.f;
+            r->s.out -= 8.f * r->vx;
+            if (r->vy == -terminal) {
+                r->s.h -= 8.f * terminal;
+            } else {
+                r->s.h += 8.f * r->vy - 36.f * gravity;
+                r->vy -= 8.f * gravity;
+            }
+            i += 7;
+            continue;
+        }
+        r->vy = fmax(r->vy - gravity, -terminal);
+        if (i < PK_FALL_FRAMES) {
+            r->vx = fclamp(r->vx, -capped, capped);
+        } else {
+            if (i == PK_FALL_FRAMES)
+                PikaShape(r, ft, false);
+            float steer = PikaSteer(r->s.out, r->s.h);
+            float slowed = SpacieSlow(r->vx, ft->attr.aerial_friction);
+            if (steer == 0.f)
+                r->vx = slowed;
+            else if (r->vx * steer > max)
+                r->vx = slowed;
+            else
+                r->vx = steer * fmin(r->vx * steer + accel, max);
+        }
+        int result = PikaStep(r, 0.f);
+        if (result != SIDEB_NOTHING)
+            return result;
+    }
+    return SIDEB_MISS;
+}
+
+// The second zip from here, and which way that turns out to be. The fall after
+// it only gets flown for ways that need it.
+static int PikaSecond(FighterData *ft, const PikaRun *from, PikaAim aim, u32 ways) {
+    PikaRun r = *from;
+    bool over = r.s.h > PK_OVER_HEIGHT;
+    int result = PikaZip(ft, &r, aim, true, 0.f);
+    if (result == SIDEB_GRAB)
+        return over ? PK_WAY_OVER : PK_WAY_UNDER;
+    if (result == SIDEB_NOTHING && (ways & ~PK_WAYS_SNAP)) {
+        result = PikaFall(ft, &r);
+        if (result == SIDEB_GRAB)
+            return PK_WAY_FALL;
+    }
+    return result == SIDEB_LAND_STAGE || result == SIDEB_LAND_PLAT ? PK_WAY_STAGE : PK_WAY_NONE;
+}
+
+static float PikaTilt(void) { return OneIn(3) ? SpacieRand(0.6f, 1.f) : 1.f; }
+
+// Aim a second zip from here for one of `ways`.
+static void PikaAimSecond(FighterData *ft, const PikaRun *r, u32 ways, PikaPlan *p) {
+    u32 way;
+    do way = PK_WAY(HSD_Randi(PK_WAY_COUNT)); while (!(ways & way));
+    float out = r->s.out, h = r->s.h, tilt = PikaTilt();
+    if (way & PK_WAYS_SNAP) {
+        // Anywhere in the grab box.
+        p->to_out = SpacieRand(2.f, 10.f);
+        p->to_h = SpacieRand(-15.f, -8.f);
+    } else if (way == PK_WAY(PK_WAY_STAGE)) {
+        p->to_out = SpacieRand(-30.f, -5.f);
+        p->to_h = SpacieRand(0.f, 15.f);
+    } else {
+        // So the zip and the drift after it end up over the grab box, higher or lower.
+        float speed = (SP_ATTR(ft, 0x90) * tilt + SP_ATTR(ft, 0x94)) * SP_ATTR(ft, 0x98);
+        float reach = speed * SpacieRand(6.5f, 9.f);
+        float in = fclamp((out - 6.f) / reach, -1.f, 1.f);
+        float up = sqrtf(1.f - in * in);
+        p->to_out = out - in * reach;
+        p->to_h = h + (OneIn(3) ? -up : up) * reach;
+    }
+    p->second = PikaAimAt(out - p->to_out, p->to_h - h, tilt);
+}
+
+// Whether the game takes `p`'s second zip: far enough off the first, and tilted enough.
+static bool PikaTakesSecond(FighterData *ft, const PikaPlan *p) {
+    float ax = PikaAxis(p->first.x), ay = PikaAxis(p->first.y);
+    float bx = PikaAxis(p->second.x), by = PikaAxis(p->second.y);
+    float a = sqrtf(ax * ax + ay * ay), b = sqrtf(bx * bx + by * by);
+    float apart = (PK_ATTR_INT(ft, 0xA8) + PK_ANGLE_MARGIN) * (M_PI / 180.f);
+    return b > SP_ATTR(ft, 0x8C) && ax * bx + ay * by < cos(apart) * a * b;
+}
+
+static void PikaKnockback(PikaRun *r, float kbx, float kby) {
+    float kb = sqrtf(kbx * kbx + kby * kby), decay = r->s.decay;
+    r->s.kbx = kbx;
+    r->s.kby = kby;
+    r->kb_frames = 0;
+    if (kb > decay) {
+        r->kb_slow_x = decay * kbx / kb;
+        r->kb_slow_y = decay * kby / kb;
+        r->kb_frames = kb / decay;
+    }
+}
+
+// The startup from here. False if something ends it.
+static bool PikaStart(FighterData *ft, const SpacieGeo *g, float out, float h, float kbx, float kby, PikaRun *r) {
+    CollData *coll = &ft->coll_data;
+    *r = (PikaRun) {
+        .s = {
+            .g = g, .out = out, .h = h,
+            .box_lo = coll->cliffgrab_y_offset - coll->cliffgrab_height * 0.5f + PK_GRAB_MARGIN,
+            .box_hi = coll->cliffgrab_y_offset + coll->cliffgrab_height * 0.5f - PK_GRAB_MARGIN,
+            .decay = (*stc_ftcommon)->kb_frameDecay,
+        },
+        .faces = ft->facing_direction * g->dir > 0.f,
+        .clear_h = g->has_plat ? fmax(g->plat_h, 0.f) : 0.f,
+    };
+    PikaKnockback(r, kbx, kby);
+    PikaShape(r, ft, false);
+    for (int i = 0; i < PK_STARTUP_FRAMES; ++i) {
+        if (i >= PK_ATTR_INT(ft, 0x5C))
+            r->vy -= SP_ATTR(ft, 0x64);
+        if (PikaStep(r, 0.f) != SIDEB_NOTHING)
+            return false;
+    }
+    return true;
+}
+
+// Every first angle from the end of the startup, for the ones that turn out to be
+// one of `ways`. Picks one at random, or stops at the first with `any`.
+static bool PikaScan(FighterData *ft, const PikaRun *start, u32 ways, bool any, PikaPlan *plan) {
+    int found = 0;
+    PikaAim last = { 0, 0 };
+    for (float angle = PK_SCAN_FROM + SpacieRand(0.f, PK_SCAN_STEP); angle < PK_SCAN_TO; angle += PK_SCAN_STEP) {
+        float rad = angle * (M_PI / 180.f);
+        PikaPlan p = { .first = PikaAimAt(cos(rad), sin(rad), PikaTilt()) };
+        // Near an axis the deadzone makes them all the same angle.
+        float x = PikaAxis(p.first.x), y = PikaAxis(p.first.y);
+        if ((x == 0.f && PikaAxis(last.x) == 0.f && last.y) || (y == 0.f && PikaAxis(last.y) == 0.f && last.x))
+            continue;
+        last = p.first;
+
+        PikaRun r = *start;
+        int result = PikaZip(ft, &r, p.first, false, 0.f);
+        // One zip
+        PikaRun fall = r;
+        int one = result != SIDEB_NOTHING || !(ways & ~PK_WAYS_SNAP) ? result : PikaFall(ft, &fall);
+        p.way = one == SIDEB_GRAB ? PK_WAY_ONE
+            : one == SIDEB_LAND_STAGE || one == SIDEB_LAND_PLAT ? PK_WAY_STAGE : PK_WAY_NONE;
+        if (p.way != PK_WAY_NONE && (ways & PK_WAY(p.way)) && HSD_Randi(++found) == 0)
+            *plan = p;
+        // And two
+        if (result == SIDEB_NOTHING && (ways & PK_WAYS_TWO)) {
+            p.two = true;
+            for (int i = 0; i < 2; ++i) {
+                PikaAimSecond(ft, &r, ways & PK_WAYS_TWO, &p);
+                if (!PikaTakesSecond(ft, &p))
+                    continue;
+                p.way = PikaSecond(ft, &r, p.second, ways);
+                if (p.way != PK_WAY_NONE && (ways & PK_WAY(p.way)) && HSD_Randi(++found) == 0)
+                    *plan = p;
+            }
+        }
+        if (any && found)
+            break;
+    }
+    return found > 0;
+}
+
+static bool PikaScanFrom(FighterData *ft, const SpacieGeo *g, float out, float h, float kbx, float kby, u32 ways) {
+    PikaRun start;
+    PikaPlan plan;
+    return PikaStart(ft, g, out, h, kbx, kby, &start) && PikaScan(ft, &start, ways, true, &plan);
+}
+
+static float PikaDriftX(const SpacieGeo *g) {
+    float lineup = pk_way == PK_WAY_STAGE && g->h > 0.f ? -20.f : pk_lineup;
+    return g->out > lineup + 3.f ? 1.f : g->out < lineup - 3.f ? -1.f : 0.f;
+}
+
+// Whether any of `ways` works after falling this many more frames.
+static bool PikaWorksLater(FighterData *ft, const SpacieGeo *g, u32 ways, int frames) {
+    float out = g->out, h = g->h, vx = g->vx, vy = g->vy, kbx = g->kbx, kby = g->kby;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    float steer = PikaDriftX(g), decay = (*stc_ftcommon)->kb_frameDecay;
+    while (frames-- > 0) {
+        vy = fmax(vy - ft->attr.gravity, -ft->attr.terminal_velocity);
+        if (steer != 0.f)
+            vx = steer * fmin(vx * steer + accel, ft->attr.aerial_drift_max);
+        SpacieKnockbackStep(&kbx, &kby, decay);
+        out -= vx + kbx;
+        h += vy + kby;
+    }
+    return PikaScanFrom(ft, g, out, h, kbx, kby, ways);
+}
+
+// Whether a Quick Attack makes it from where a Skull Bash would end.
+static bool PikaBashWorks(FighterData *ft, const SpacieGeo *g, u32 ways, float in) {
+    float vx = g->vx / SP_ATTR(ft, 0x30);
+    for (int i = 0; i < PK_BASH_STARTUP_FRAMES; ++i) {
+        vx = SpacieSlow(vx, SP_ATTR(ft, 0x34));
+        in += vx;
+    }
+    float kb = sqrtf(g->kbx * g->kbx + g->kby * g->kby);
+    in += g->kbx * kb / (2.f * (*stc_ftcommon)->kb_frameDecay);
+    float out = g->out - in, h = g->h + SpacieCarryUp(g) - PK_BASH_DROP;
+    return out > 10.f && PikaScanFrom(ft, g, out, h, 0.f, 0.f, ways);
+}
+
+static void PikaGo(FighterData *ft, const PikaPlan *plan) {
+    pk_plan = *plan;
+    Press(ft, PAD_BUTTON_B);
+    SetStick(ft, 0.f, 1.f);
+}
+
+// The two zips' first aim when nothing makes it: at the ledge.
+static void PikaGoAnyway(FighterData *ft, const SpacieGeo *g) {
+    PikaPlan p = { .way = PK_WAY_FALL, .two = true, .to_out = 5.f, .to_h = 20.f };
+    p.first = PikaAimAt(g->out - 25.f, 20.f - g->h, 1.f);
+    p.second = PikaAimAt(g->out - 5.f, 20.f - g->h, 1.f);
+    PikaGo(ft, &p);
+}
+
+static void PikaThink(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    u32 on = (opt_flags >> OPT_PIKACHU_OVER) & PK_WAYS_ALL;
+    if (!on)
+        on = PK_WAYS_TO_LEDGE; // nothing checked
+    if (pk_way == PK_WAY_NONE || !(on & PK_WAY(pk_way))) {
+        do pk_way = HSD_Randi(PK_WAY_COUNT); while (!(on & PK_WAY(pk_way)));
+        pk_lineup = SpacieRand(12.f, 45.f);
+        pk_early_jump = OneIn(2);
+        pk_bash = OneIn(2);
+    }
+    bool jump = OptEnabled(OPT_PIKACHU_JUMP) && ft->jump.jumps_used < ft->attr.max_jumps;
+    bool bash = OptEnabled(OPT_PIKACHU_BASH);
+    float drift = PikaDriftX(g) * g->dir;
+
+    // SKULL BASH, once the stick has been let go of long enough to tap it
+    if (pk_bash_windup > 0) {
+        if (--pk_bash_windup > 0) {
+            SetStick(ft, 0.f, 0.f);
+        } else {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, g->dir, 0.f);
+        }
+        return;
+    }
+    if (
+        bash && pk_bash && g->out > PK_BASH_MIN_OUT && OneIn(PK_BASH_CHANCE)
+        && PikaBashWorks(ft, g, on, PK_BASH_SMASH)
+    ) {
+        pk_bash = false;
+        pk_bash_windup = 3;
+        SetStick(ft, 0.f, 0.f);
+        return;
+    }
+
+    // DOUBLE JUMP sooner than he has to
+    if (jump && pk_early_jump && g->vy < 0.f && g->h < 20.f && OneIn(PK_JUMP_CHANCE)) {
+        Press(ft, PAD_BUTTON_Y);
+        SetStick(ft, drift, 0.f);
+        return;
+    }
+
+    PikaRun start;
+    PikaPlan plan;
+    bool can_start = PikaStart(ft, g, g->out, g->h, g->kbx, g->kby, &start);
+    // This attempt's way, at some point while it works
+    if (can_start && PikaScan(ft, &start, PK_WAY(pk_way), false, &plan)) {
+        if (OneIn(PK_GO_CHANCE) || !PikaWorksLater(ft, g, PK_WAY(pk_way), PK_LAST_FRAMES)) {
+            PikaGo(ft, &plan);
+            return;
+        }
+    } else if (g->vy <= 0.f) {
+        bool works = false, none = false;
+        if (pk_hope > 0)
+            --pk_hope;
+        if (pk_hope > 0) {
+            // it'll work soon
+        } else if (pk_look == 0) {
+            if (PikaWorksLater(ft, g, on, PK_LAST_FRAMES))
+                pk_hope = PK_LAST_FRAMES - 1;
+            else if (can_start && PikaScan(ft, &start, on, false, &plan))
+                works = true;
+            else
+                pk_look = 1;
+        } else if (pk_look <= 2) {
+            // 10 and 20 frames on, then 30 and 40
+            for (int frames = pk_look * 20 - 10; !pk_hope && frames <= pk_look * 20; frames += 10) {
+                if (PikaWorksLater(ft, g, on, frames))
+                    pk_hope = frames - PK_LAST_FRAMES;
+            }
+            pk_look = pk_hope ? 0 : pk_look + 1;
+        } else {
+            none = true;
+            pk_look = 0;
+        }
+        if (works || none) {
+            // Another way's last frames, or none's left: anything that helps.
+            if (jump) {
+                Press(ft, PAD_BUTTON_Y);
+                SetStick(ft, drift, 0.f);
+                return;
+            }
+            if (works || (can_start && PikaScan(ft, &start, PK_WAYS_ALL, false, &plan))) {
+                PikaGo(ft, &plan);
+                return;
+            }
+            if (bash && PikaBashWorks(ft, g, PK_WAYS_ALL, PK_BASH_SMASH)) {
+                pk_bash_windup = 3;
+                SetStick(ft, 0.f, 0.f);
+                return;
+            }
+            if (g->h < 0.f) {
+                PikaGoAnyway(ft, g);
+                return;
+            }
+        }
+    }
+    SetStick(ft, drift, 0.f);
+}
+
+// Between the zips: aim the second one again from where he really is, and use it
+// if it turns out he needs it.
+static void PikaPauseThink(FighterData *ft, const SpacieGeo *g) {
+    PikaRun r;
+    PikaStart(ft, g, g->out, g->h, g->kbx, g->kby, &r);
+    r.s.out = g->out;
+    r.s.h = g->h;
+    PikaKnockback(&r, g->kbx, g->kby);
+    r.vx = g->vx;
+    r.vy = g->vy;
+    PikaShape(&r, ft, true);
+    if (PikaPause(ft, &r, PK_PAUSE_FRAMES + 1 - ft->TM.state_frame, 0.f) != SIDEB_NOTHING)
+        return;
+
+    if (pk_plan.two) {
+        PikaPlan p = pk_plan;
+        p.second = PikaAimAt(r.s.out - p.to_out, p.to_h - r.s.h, 1.f);
+        if (PikaTakesSecond(ft, &p) && PikaSecond(ft, &r, p.second, PK_WAYS_ALL) == p.way)
+            pk_plan = p;
+        if (PikaTakesSecond(ft, &pk_plan) && PikaSecond(ft, &r, pk_plan.second, PK_WAYS_ALL) == pk_plan.way)
+            return;
+    } else {
+        PikaRun fall = r;
+        int result = PikaFall(ft, &fall);
+        if (result == SIDEB_GRAB || (result != SIDEB_MISS && pk_plan.way == PK_WAY_STAGE))
+            return;
+    }
+    // It won't make it like this. Try others, for the same way first.
+    for (int i = 0; i < 6; ++i) {
+        PikaPlan p = pk_plan;
+        p.two = true;
+        u32 ways = i < 3 && pk_plan.two ? PK_WAY(pk_plan.way) : PK_WAYS_TWO;
+        PikaAimSecond(ft, &r, ways, &p);
+        if (!PikaTakesSecond(ft, &p))
+            continue;
+        p.way = PikaSecond(ft, &r, p.second, PK_WAYS_ALL);
+        if (p.way != PK_WAY_NONE) {
+            pk_plan = p;
+            return;
+        }
+    }
+}
+
+static void Think_Pikachu(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    int state = ft->state_id;
+    SpacieGeo g = SpacieGetGeo(ft);
+    // ftPk_SpecialHi's: whether the second zip's gone, and whether the frame
+    // that reads the stick for it has passed.
+    bool second = ft->state_var.state_var3 != 0;
+    bool passed = ft->ftcmd_var.flag0 != 0;
+
+    // Hit, that is: a zip that hits someone goes on after its own hitlag.
+    if (ft->flags.hitlag && !(PK_STATE_BASH_FIRST <= state && state <= PK_STATE_END)) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    } else if (state == PK_STATE_STARTUP) {
+        PikaHold(ft, &g, pk_plan.first);
+
+    // The second zip's aim, held through the first one and the pause. Nothing
+    // held means no second one.
+    } else if ((state == PK_STATE_ZIP || (state == PK_STATE_END && !passed)) && !second) {
+        if (state == PK_STATE_END)
+            PikaPauseThink(ft, &g);
+        PikaHold(ft, &g, pk_plan.two ? pk_plan.second : (PikaAim) { 0, 0 });
+
+    // After it, let go of down so he can grab.
+    } else if (state == PK_STATE_ZIP || state == PK_STATE_END) {
+        SetStick(ft, g.dir, 0.f);
+
+    } else if (PK_STATE_BASH_FIRST <= state && state <= PK_STATE_BASH_LAST) {
+        SetStick(ft, g.dir, 0.f);
+
+    } else if (PK_STATE_GROUND_FIRST <= state && state <= PK_STATE_GROUND_LAST) {
+        // landed in a zip: leave the stick alone
+
+    } else if (IsAirActionable(cpu)) {
+        PikaThink(ft, opt_flags, &g);
+
+    } else {
+        SetStick(ft, PikaSteer(g.out, g.h) * g.dir, 0.f);
+    }
+}

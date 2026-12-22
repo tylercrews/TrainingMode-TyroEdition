@@ -244,11 +244,13 @@ class Machine:
         if last+14+len(rows[-1])+2 != current:
             raise AssertionError("Native buffer end/row boundaries changed incorrectly")
 
+    CALL_LIMIT = 400000  # instructions
+
     def call(self, name, *args):
         for i, value in enumerate(args, 3):
             self.cpu.reg_write(gpr(i), value & 0xFFFFFFFF)
         self.cpu.reg_write(reg.UC_PPC_REG_LR, STOP)
-        self.cpu.emu_start(self.symbols[name], STOP, count=400000)
+        self.cpu.emu_start(self.symbols[name], STOP, count=self.CALL_LIMIT)
         if self.cpu.reg_read(reg.UC_PPC_REG_PC) != STOP:
             raise AssertionError(f"{name} did not return")
         return self.cpu.reg_read(gpr(3))
@@ -4766,7 +4768,7 @@ class EventMenuSaveTests:
                 chosen[index] = value
                 self.assertEqual(self.saved_values(), chosen, name)
         self.assertEqual(m.record(), core)  # Both events live in TYEX,
-        self.assertEqual(bytes(m.cpu.mem_read(self.extension, 6)), b'TYEX\x1D\x54')  # on the card itself (version 29).
+        self.assertEqual(bytes(m.cpu.mem_read(self.extension, 6)), b'TYEX\x1E\x54')  # on the card itself (version 30).
         for row, (_, _, default) in zip(self.rows, self.saved):
             m.cpu.mem_write(row+6, struct.pack('>2h', default, default))
         m.call('DAT_EventInit', 0)
