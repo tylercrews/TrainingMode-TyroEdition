@@ -57,6 +57,7 @@ enum {
     MOVE_NESS_THUNDER, MOVE_NESS_THUNDER_END, MOVE_NESS_THUNDER_2, MOVE_NESS_THUNDER_2_BOUNCE,
     MOVE_PIKACHU_QUICK_ATTACK, MOVE_PICHU_AGILITY,
     MOVE_KIRBY_FINAL_CUTTER, MOVE_KIRBY_FINAL_CUTTER_DROP, MOVE_KIRBY_FINAL_CUTTER_LANDING,
+    MOVE_POPO_BELAY, MOVE_POPO_BELAY_ALONE, MOVE_NANA_BELAY,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -120,6 +121,12 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_KIRBY_FINAL_CUTTER] = {58, {{23, 25, RECOVERY_HIT}, {47, 57, RECOVERY_HIT}}},
     [MOVE_KIRBY_FINAL_CUTTER_DROP] = {0, {{0}}},
     [MOVE_KIRBY_FINAL_CUTTER_LANDING] = {34, {{0}}},
+    /* Each Ice Climber shows their own. Popo winds up, throws Nana and gets
+     * pulled up after her, with nothing to hit you. Nana can't be hit from
+     * the windup until her throw ends, and hits for all of the throw. */
+    [MOVE_POPO_BELAY] = {89, {{0}}},
+    [MOVE_POPO_BELAY_ALONE] = {60, {{0}}},
+    [MOVE_NANA_BELAY] = {56, {{0, 13, RECOVERY_INVULNERABLE}, {13, 56, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -253,6 +260,22 @@ static const RecoveryState recovery_states[] = {
     {390, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER, 23},
     {391, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_DROP, 0},
     {392, FTKIND_KIRBY, MOVE_KIRBY_FINAL_CUTTER_LANDING, 0},
+    /* Popo's SpecialHiStart_0 and Throw_0, on the ground and in the air, then
+     * SpecialAirHiThrow2 once Nana pulls him up, on the throw's frame 12.
+     * Without her in reach, his code goes to Start_1 on frame 5. */
+    {347, FTKIND_POPO, MOVE_POPO_BELAY, 0},
+    {348, FTKIND_POPO, MOVE_POPO_BELAY, 17},
+    {352, FTKIND_POPO, MOVE_POPO_BELAY, 0},
+    {353, FTKIND_POPO, MOVE_POPO_BELAY, 17},
+    {354, FTKIND_POPO, MOVE_POPO_BELAY, 29},
+    {350, FTKIND_POPO, MOVE_POPO_BELAY_ALONE, 0},
+    {351, FTKIND_POPO, MOVE_POPO_BELAY_ALONE, 17},
+    {355, FTKIND_POPO, MOVE_POPO_BELAY_ALONE, 0},
+    {356, FTKIND_POPO, MOVE_POPO_BELAY_ALONE, 17},
+    /* Nana's windup in Popo's hands, then thrown: landed and in the air. */
+    {361, FTKIND_NANA, MOVE_NANA_BELAY, 0},
+    {362, FTKIND_NANA, MOVE_NANA_BELAY, 13},
+    {365, FTKIND_NANA, MOVE_NANA_BELAY, 13},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

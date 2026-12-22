@@ -153,6 +153,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Ness's PK Thunder 2. He's green without a fuse while he steers the thunder, since there's no telling when it ends.
         - Pikachu's and Pichu's up-Bs. The fuse goes back to the zip if they zip again. Pichu's never hits, so it's green the whole way.
         - Kirby's up-B: a fuse for the rise and one for the landing. He's green without one while he drops, since that lasts until he lands.
+        - The Ice Climbers' up-B: each has their own fuse. Popo is green the whole time. Nana is cyan while he winds up, then magenta while she's thrown.
         - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.

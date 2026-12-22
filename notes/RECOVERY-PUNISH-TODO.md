@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] The Ice Climbers' up-B: Popo's green fuse and Nana's cyan then magenta one, over each of them. Are the two readable while he's holding her? With Nana dead, does Popo's fuse switching on frame 5 look odd?
 - [ ] Kirby's up-B: magenta as he starts rising and again near the top (23-24 and 47-56), green with no fuse as he drops, then a green fuse as he lands.
 - [ ] Pikachu's up-B: magenta for both zips, with the fuse jumping back on the second. Does the jump read well, or would each zip be better with its own fuse?
 - [ ] Ness's up-B: green with no fuse while he steers, then PK Thunder 2's fuse from the hit. After a grounded one, a second green fuse for the 30 frames he takes to stop.
@@ -107,10 +108,10 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - [x] **Pikachu**: startup (356) 14 frames, hitting on its last (13). Each zip (357) hits for its 5 frames. The ending (358) is 50 frames with nothing, and a second zip leaves it on its frame 9.
 - [x] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
 - [x] **Kirby**: startup (389) 23 frames, the rise (390) hits on its first 2 frames and 24-33, then the drop (391) until he lands (392), 34 frames. The wave he lands with is an item **(code)**, a projectile that goes 4 units a frame for 25 frames, so it isn't shown.
-- [ ] **Ice Climbers, with Nana**: separate timers for each.
-    - **Nana**: invulnerable for the 13 frames of her windup (364), then invulnerable and hitting for the 43 frames she's thrown (365), then nothing (366).
-    - **Popo**: no hitbox and nothing invulnerable in his scripts (352-356), so his timer is green the whole time (decided).
-- [ ] **Ice Climbers, Popo alone** (352, 353): nothing, so green.
+- [x] **Ice Climbers, with Nana**: separate timers for each.
+    - **Nana**: invulnerable for the 13 frames of her windup (361), then invulnerable and hitting for the 43 frames she's thrown (365, or 362 once she lands). Her other states (363, 364, 366) are never used.
+    - **Popo**: no hitbox and nothing invulnerable in his scripts (347-356), so his timer is green the whole time (decided). He winds up for 17 frames (352) and throws her (353), then she pulls him up on the throw's frame 12 (354): 89 in all.
+- [x] **Ice Climbers, Popo alone** (355, 356): nothing, so green for 60 frames. He starts in 352 either way and his code switches on frame 5, so his fuse is the long one until then.
 
 ## 4. Side-Bs
 

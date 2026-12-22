@@ -396,6 +396,19 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         self.assertInvincibility(batches[0], 90, 60, at=(0.0, 0.0, 0.0))
         self.assertInvincibility(batches[1], 25, 30, at=(-30.0, 5.0, 0.0))
 
+    def test_the_ice_climbers_up_b_draws_a_fuse_for_each(self):
+        m, popo, nana, most = self.m, (0.0, 0.0, 0.0), (6.0, 4.0, 0.0), self.m.info(MAX_VERTICES)
+        # Popo's state and frame in it, then Nana's: winding up, thrown, and Popo pulled up after her.
+        for state, frame, hers, her_frame in ((352, 5, 361, 1), (353, 0, 365, 0), (354, 0, 365, 12)):
+            m.fighter(ply=1, kind=10, state=state, frame=float(frame), at=popo)
+            m.fighter(ply=1, ms=1, kind=11, state=hers, frame=float(her_frame), at=nana)
+            batches = m.draw()
+            self.assertEqual(len(batches), 2)
+            for batch, at, move, shown in (
+                    (batches[0], popo, "MOVE_POPO_BELAY", frame + {352: 0, 353: 17, 354: 29}[state]),
+                    (batches[1], nana, "MOVE_NANA_BELAY", her_frame + {361: 0, 365: 13}[hers])):
+                self.assertBatch(batch, model.expected_move(*at, *model.MOVES[move], shown), most)
+
 
 class TableTest(unittest.TestCase):
     # What a character's code does while its state counts down: the special attribute with the count,
@@ -415,7 +428,9 @@ class TableTest(unittest.TestCase):
     ADVANCED = {(state, kind) for kind, states in ((SHEIK, (357, 360)), (ZELDA, (351, 354)), (MEWTWO, (355, 358)),
                                                    (model.KINDS["FTKIND_PEACH"], (369,))) for state in states}
     # A state its code ends when the script sets a flag: (which, value).
-    FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2)}
+    # Popo's throw ends as Nana pulls him up.
+    FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2),
+                 (348, model.KINDS["FTKIND_POPO"]): (1, 1), (353, model.KINDS["FTKIND_POPO"]): (1, 1)}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
 
     def test_the_rows_make_sense(self):
