@@ -3,7 +3,7 @@
 /* Powershield Training's event OSDs, for any event that registers the shared
  * powershield observer (powershield_osd.h): Act out of Laser (the first frame
  * you act after a laser or missile, or ROLL or DODGE, with the hitlag and stun
- * you waited through before it: 2hl 2ss -> 1f, or hs for hitstun), Powershield (the frame
+ * you waited through before it: 2hl+2ss -> 1f, or hs for hitstun), Powershield (the frame
  * your shield came up and why it did or didn't reflect), and the Laser
  * Recovery Cue (your fighter flashes yellow two frames before laser stun or
  * shieldstun ends, then green). After a powershield, Act out of Laser also
@@ -223,7 +223,7 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict
         else if (r->act_fail) Text_SetText(r->text[0], 1, "%s", fails[r->act_fail]);
         else if (normal) Text_SetText(r->text[0], 1, "%df (%df)", r->act_frame, shield);
         else if (r->act_kind == TM_LASER_POWERSHIELD) Text_SetText(r->text[0], 1, "%df", r->act_frame);
-        else Text_SetText(r->text[0], 1, r->act_kind == TM_LASER_HIT ? "%dhl %dhs -> %df" : "%dhl %dss -> %df",
+        else Text_SetText(r->text[0], 1, r->act_kind == TM_LASER_HIT ? "%dhl+%dhs -> %df" : "%dhl+%dss -> %df",
             r->lag, r->stun, r->act_frame);
         Text_SetText(r->text[0], 2, "%s", !r->ps_valid ? "-" : normal ? "Powershield (s)" :
             sources[r->act_kind]);

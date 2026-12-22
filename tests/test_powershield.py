@@ -345,7 +345,7 @@ class EventTests(unittest.TestCase):
                 self.sample(1, 179 if kind else 14); self.phase(0); self.phase(2, 24)
                 # A hit gives its hitlag and stun before the act frame, none of either here.
                 self.assertEqual((self.label(0, 1), self.info(25), self.info(19)),
-                                 {0: ('%dhl %dhs -> %df', 0, 1), 1: ('%dhl %dss -> %df', 0, 1), 2: ('%df', 1, -1000)}[kind])
+                                 {0: ('%dhl+%dhs -> %df', 0, 1), 1: ('%dhl+%dss -> %df', 0, 1), 2: ('%df', 1, -1000)}[kind])
                 self.assertEqual(self.label(0, 2), source)
         # Rolling out of a powershield still fails without a number.
         self.m.call('TestPSRestore'); self.contact(2, damage=3)
@@ -427,7 +427,7 @@ class EventTests(unittest.TestCase):
     def test_a_hit_shows_the_hitlag_and_stun_you_waited_through_before_the_act_frame(self):
         # Hitlag, then stun, then waiting: each counts its own frames, once each, and
         # the act frame still counts from the first one out of it.
-        for kind, text, stuck, out in ((0, '%dhl %dhs -> %df', 87, 87), (1, '%dhl %dss -> %df', 181, 179)):
+        for kind, text, stuck, out in ((0, '%dhl+%dhs -> %df', 87, 87), (1, '%dhl+%dss -> %df', 181, 179)):
             for hitlag, stun, act in ((4, 3, 1), (3, 9, 2), (0, 1, 5), (4, 0, 1)):
                 with self.subTest(kind=kind, hitlag=hitlag, stun=stun, act=act):
                     self.m.call('TestPSRestore'); self.contact(kind)
@@ -474,7 +474,7 @@ class EventTests(unittest.TestCase):
                     self.sample(tick, 179); self.phase(0); self.phase(2, 24)
                     text, lag, stun, act = self.shown_act()
                     seen[damage, light] = lag, stun
-                    self.assertEqual((text, act, lag + stun + act), ('%dhl %dss -> %df', 1, tick))
+                    self.assertEqual((text, act, lag + stun + act), ('%dhl+%dss -> %df', 1, tick))
                     self.assertEqual(self.powershield_act(damage, tick, light), (tick, 1))
         # Falco's laser, staled to 2% and fresh, and the longer stun of the lightest press.
         self.assertEqual((seen[2, 100], seen[3, 100], seen[3, 0]), ((2, 2), (3, 3), (3, 6)))
@@ -485,10 +485,10 @@ class EventTests(unittest.TestCase):
         self.contact(1, 5, 2)  # The next laser hits shield.
         for tick, frozen in ((3, 1), (4, 1), (5, 0)): self.sample(tick, 181, 0, frozen)
         self.sample(6, 179); self.phase(0); self.phase(2, 24)
-        self.assertEqual(self.shown_act(), ('%dhl %dss -> %df', 2, 1, 1))
+        self.assertEqual(self.shown_act(), ('%dhl+%dss -> %df', 2, 1, 1))
         # A finished attempt keeps its stun through a later stun of any kind.
         for tick, left in ((7, 2), (8, 1)): self.sample(tick, 87, left)
-        self.assertEqual(self.shown_act(), ('%dhl %dss -> %df', 2, 1, 1))
+        self.assertEqual(self.shown_act(), ('%dhl+%dss -> %df', 2, 1, 1))
         # A powershield right after has none to show.
         self.contact(2, 1, 0); self.sample(9, 182); self.phase(0); self.phase(2, 24)
         self.assertEqual(self.shown_act(), ('%df', 1))
