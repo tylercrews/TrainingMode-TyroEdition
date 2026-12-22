@@ -101,8 +101,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "OSDs",
         .value_num = OSDS_COUNT,
         .values = osds_values,
-        .desc = { "Run-Crouch-Dash-Turnaround: frames of crouch",
-                  "before a dash forward, then of that dash.",
+        .desc = { "Run-Crouch-Dash-Turnaround: frames from the",
+                  "brake until you move, then to a dash back.",
                   "Crouch Dashback: frames of crouch before a",
                   "dash back, and why one failed. Saved." },
         .OnChange = ChangeOSDs,
@@ -184,15 +184,19 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
 
 /* Slalom's OSDs (T13), Off or one of two sets, in Low Laser's middle spots.
  *
- * Run-Crouch-Dash-Turnaround: Crouch Frames, how long a crouch lasted before
- * you dashed forward out of it, and Dashback Frames, how long that dash
- * lasted before you dashed back. Running on out of the dash shows nothing.
+ * Run-Crouch-Dash-Turnaround: Crouch Frames, from the run's brake (or the
+ * crouch, out of standing) until you moved again, by a dash or a walk, and
+ * Dashback Frames, from the end of the crouch until you started to dash back,
+ * whatever you did in between, with the state you dashed back from under it.
+ * Standing up first counts in both. Each crouch replaces the last one's
+ * results, so an old count never stays up. Running on ends it.
  *
  * Crouch Dashback: Crouch Frames, how long a crouch lasted before you dashed
  * back out of it, and Dashback, Success or Fail and why.
  *
  * A dash input the crouch drops shows on Crouch Frames as Early, at the frame
- * of the crouch it came on.
+ * of the crouch it came on: under the count for Run-Crouch-Dash-Turnaround,
+ * in its place for Crouch Dashback.
  *
  * Both follow the player through TM's timing observer (TM_EventTiming, set
  * with set_powershield_observer), which the game calls at fixed points of the
@@ -219,7 +223,15 @@ static int FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COU
  * turn. A smash input before then is dropped. A dash out of a crouch is a
  * smash dash, whose IASA can't dash back while its frame is at most PlCo's
  * 0x44 (4.0). Its entry runs its first frame, as Squat's does, so its frame
- * is its count + 1 and its earliest dashback is at its 4th count. */
+ * is its count + 1 and its earliest dashback is at its 4th count.
+ *
+ * A stick that isn't a smash as it leaves the crouch stands up (SquatRv),
+ * which can't dash or turn but walks. Walk and Wait smash turn as SquatWait
+ * does, with no wait. Back that isn't a smash is a slow turn out of Wait, the
+ * same Turn state: it dashes on the frame it turns if back was smashed by
+ * then. UCF's dashback makes one a smash turn on its 1st count, when a smash
+ * turn dashes too, so a Turn that dashes on its 1st count is a dash back out
+ * of the state before it. */
 #define CROUCH_OFFSET_X 85 /* Each OSD's center, either side of the screen's. */
 enum { CROUCH_OSD, DASHBACK_OSD, CROUCH_OSD_COUNT };
 /* What an OSD shows: nothing yet, frames against the earliest, frames in
@@ -237,8 +249,16 @@ static struct {
     int best;   /* Its earliest dash or turn, SquatWait's first frame. */
     int early;  /* The frame of the first dash input it dropped, or 0. */
     int turned; /* Crouch Dashback: in the smash turn out of it, before its dash. */
-    int dash;   /* Run-Crouch-Dash-Turnaround: in the dash out of it. */
+    /* Run-Crouch-Dash-Turnaround: following you out of it, to a dash back. */
+    int out;       /* Following. */
+    int ended;     /* The crouch's frames. */
+    int since;     /* The frames since, in the states already left. */
+    int moved;     /* Crouch Frames is shown: you've moved. */
+    float facing;  /* The way you crouched. */
+    int turn_at, turn_from; /* The last Turn's `since` and the state before it. */
     /* What the OSDs show. */
+    int dropped; /* Run-Crouch-Dash-Turnaround: Early's frame under Crouch Frames, or 0. */
+    int from;    /* And the state you dashed back from, under Dashback Frames. */
     int show[CROUCH_OSD_COUNT], frames[CROUCH_OSD_COUNT], best_frames[CROUCH_OSD_COUNT], why;
 } crouch;
 
@@ -249,7 +269,7 @@ static GXColor crouch_colors[] = {{0, 255, 255, 255}, {141, 255, 110, 255}, {255
 static void Crouch_Reset(void) { memset(&crouch, 0, sizeof(crouch)); }
 
 /* A restore isn't a transition: drop what's in progress, keep what's shown. */
-static void Crouch_Clear(void) { crouch.in = crouch.turned = crouch.dash = 0; }
+static void Crouch_Clear(void) { crouch.in = crouch.turned = crouch.out = 0; }
 
 static void Crouch_Set(int osd, int show, int frames, int best) {
     crouch.show[osd] = show;
@@ -273,17 +293,82 @@ static int DashInput(FighterData *ft, int back) {
     return (int)(u8)ft->input.timer_lstick_tilt_x < common->dash_min_stick_tilt;
 }
 
-/* The crouch ended in `next`: a dash or turn out of SquatWait, or not. */
-static void Crouch_Left(FighterData *ft, int mode, int state, int next, int frame) {
-    if (state == ASID_SQUATWAIT && next == ASID_DASH) {
-        if (mode != OSDS_RCDT) return; /* A dash forward isn't a dashback. */
-        Crouch_Set(CROUCH_OSD, SHOW_TIMED, frame, crouch.best);
-        Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
-        crouch.dash = 1;
+static int IsWalk(int state) { return state >= ASID_WALKSLOW && state <= ASID_WALKFAST; }
+
+/* The state under Dashback Frames. SquatRv can't dash or turn. */
+static const char *FromText(int state) {
+    if (state == ASID_DASH) return "From Dash";
+    if (IsWalk(state)) return "From Walk";
+    if (state == ASID_TURN) return "From Slow Turn";
+    if (state == ASID_SQUATWAIT) return "From Crouch";
+    return "From Standing";
+}
+
+/* You moved, `since` frames after the crouch: that ends Crouch Frames. */
+static void Out_Moved(int since) {
+    if (crouch.moved) return;
+    crouch.moved = 1;
+    Crouch_Set(CROUCH_OSD, SHOW_TIMED, crouch.ended + since, crouch.best);
+}
+
+/* You started to dash back out of `from`, `since` frames after the crouch.
+ * Cyan is a dash's earliest dashback or sooner, whatever you did. */
+static void Out_Dashback(int since, int from) {
+    Out_Moved(since);
+    Crouch_Set(DASHBACK_OSD, SHOW_TIMED, since, (int)(*stc_ftcommon)->x44);
+    crouch.from = from;
+    crouch.out = 0;
+}
+
+/* Run-Crouch-Dash-Turnaround's crouch ended in `next`. */
+static void Out_Start(FighterData *ft, int state, int next, int frame) {
+    Crouch_Set(CROUCH_OSD, SHOW_NONE, 0, 0); /* Until you move. */
+    Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
+    crouch.dropped = crouch.early;
+    if (state != ASID_SQUATWAIT) return;
+    crouch.ended = frame;
+    crouch.since = crouch.moved = 0;
+    crouch.facing = ft->facing_direction;
+    if (next == ASID_DASH) {
+        crouch.dropped = 0; /* You dashed out of it after all. */
+        Out_Moved(0);
+    }
+    if (next == ASID_TURN) Out_Dashback(0, state); /* Straight back: a smash turn. */
+    else crouch.out = next == ASID_DASH || next == ASID_SQUATRV;
+}
+
+/* A state change since: a dash back, moving forward, or something that ends it. */
+static void Out_Left(FighterData *ft, int state, int next, int count) {
+    int since = crouch.since + count;
+    int back = ft->facing_direction * crouch.facing < 0; /* Turned around already. */
+    if (next == ASID_TURN) {
+        if (!back && DashInput(ft, 1)) {
+            Out_Dashback(since, state);
+            return;
+        }
+        crouch.turn_at = since;
+        crouch.turn_from = state;
+    }
+    else if (next == ASID_DASH && back) {
+        if (state == ASID_TURN && count <= 1) Out_Dashback(crouch.turn_at, crouch.turn_from);
+        else Out_Dashback(since, state);
         return;
     }
+    else if (next == ASID_DASH || IsWalk(next)) {
+        if (!back) Out_Moved(since);
+    }
+    else if (next != ASID_WAIT) crouch.out = 0; /* Running on, a new crouch, an attack... */
+    crouch.since = since;
+}
+
+/* The crouch ended in `next`: a dash or turn out of SquatWait, or not. */
+static void Crouch_Left(FighterData *ft, int mode, int state, int next, int frame) {
+    if (mode == OSDS_RCDT) {
+        Out_Start(ft, state, next, frame);
+        return;
+    }
+    if (state == ASID_SQUATWAIT && next == ASID_DASH) return; /* A dash forward isn't a dashback. */
     if (state == ASID_SQUATWAIT && next == ASID_TURN) {
-        if (mode != OSDS_DASHBACK) return; /* Not the forward dash. */
         Crouch_Set(CROUCH_OSD, SHOW_TIMED, frame, crouch.best);
         Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
         crouch.turned = 1;
@@ -291,13 +376,12 @@ static void Crouch_Left(FighterData *ft, int mode, int state, int next, int fram
     }
     if (crouch.early) {
         Crouch_Set(CROUCH_OSD, SHOW_EARLY, crouch.early, 0);
-        if (mode == OSDS_DASHBACK) Crouch_Fail(WHY_EARLY);
-        else Crouch_Set(DASHBACK_OSD, SHOW_NONE, 0, 0);
+        Crouch_Fail(WHY_EARLY);
         return;
     }
     /* Standing up out of SquatWait while the stick heads back: all the way
      * back it wasn't a smash, or it hadn't got there when the crouch ended. */
-    if (mode != OSDS_DASHBACK || state != ASID_SQUATWAIT || next != ASID_SQUATRV) return;
+    if (state != ASID_SQUATWAIT || next != ASID_SQUATRV) return;
     float back = -StickForward(ft);
     ftCommonData *common = *stc_ftcommon;
     if (back < common->x8) return; /* Not heading back: just standing up. */
@@ -324,11 +408,7 @@ static void Crouch_Timing(FighterData *ft, int phase, int next) {
         return;
     }
     if (phase != 2) return;
-    if (crouch.dash) { /* Leaving the dash out of the crouch: a dash back is a dashback. */
-        crouch.dash = 0;
-        if (next == ASID_TURN) Crouch_Set(DASHBACK_OSD, SHOW_TIMED, count, (int)(*stc_ftcommon)->x44);
-        return;
-    }
+    if (crouch.out) Out_Left(ft, state, next, count); /* `next` may start a new crouch, below. */
     if (crouch.turned) { /* Leaving the smash turn: its dash is the dashback. */
         crouch.turned = 0;
         if (next == ASID_DASH) Crouch_Set(DASHBACK_OSD, SHOW_SUCCESS, 0, 0);
@@ -365,7 +445,7 @@ static void Crouch_Show(int hidden) {
         Text_SetText(text, 0, i == CROUCH_OSD ? "Crouch Frames" : mode == OSDS_DASHBACK ? "Dashback" : "Dashback Frames");
         int show = crouch.show[i], frames = crouch.frames[i], late = frames - crouch.best_frames[i];
         GXColor *color = &text_white;
-        if (show == SHOW_TIMED) color = &crouch_colors[late >= 0 && late < 3 ? late : 3];
+        if (show == SHOW_TIMED) color = &crouch_colors[late < 0 ? 0 : late < 3 ? late : 3];
         else if (show == SHOW_EARLY || show == SHOW_FAIL) color = &crouch_colors[3];
         else if (show == SHOW_SUCCESS) color = &crouch_colors[1];
         if (show == SHOW_TIMED || show == SHOW_PLAIN) Text_SetText(text, 1, "%df", frames);
@@ -374,7 +454,10 @@ static void Crouch_Show(int hidden) {
         else if (show == SHOW_FAIL) Text_SetText(text, 1, "Fail");
         else Text_SetText(text, 1, "-");
         Text_SetColor(text, 1, color);
-        if (i == DASHBACK_OSD) Text_SetText(text, 2, show == SHOW_FAIL ? why_text[crouch.why] : "");
+        if (i == DASHBACK_OSD)
+            Text_SetText(text, 2, show == SHOW_FAIL ? why_text[crouch.why] : show == SHOW_TIMED ? FromText(crouch.from) : "");
+        else if (crouch.dropped) Text_SetText(text, 2, "Early %df", crouch.dropped);
+        else Text_SetText(text, 2, "");
     }
 }
 
@@ -604,8 +687,9 @@ void Event_Init(GOBJ *gobj) {
     Text_AddSubtext(hud_best_text, 0, 0, "-");
 
     /* The OSDs: Low Laser's middle spots, at its size and height, a little
-     * farther apart for their longer names. Dashback's third line is why a
-     * crouch dashback failed. */
+     * farther apart for their longer names. The third lines are a dropped
+     * dash's Early, and the state you dashed back from or why a crouch
+     * dashback failed. */
     for (int i = 0; i < CROUCH_OSD_COUNT; ++i) {
         Text *text = crouch_text[i] = Text_CreateText(2, canvas);
         if (!text) continue;
@@ -618,10 +702,8 @@ void Event_Init(GOBJ *gobj) {
         Text_AddSubtext(text, 0, 22, "-");
         Text_SetColor(text, 0, &text_white);
         Text_SetColor(text, 1, &text_white);
-        if (i == DASHBACK_OSD) {
-            Text_AddSubtext(text, 0, 44, "");
-            Text_SetColor(text, 2, &text_white);
-        }
+        Text_AddSubtext(text, 0, 44, "");
+        Text_SetColor(text, 2, i == CROUCH_OSD ? &crouch_colors[3] : &text_white);
     }
     Crouch_Reset();
     Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev = SavedOSDs();

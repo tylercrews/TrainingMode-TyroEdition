@@ -67,7 +67,8 @@ It comes down to what SquatWait reads on the frame the stick leaves the crouch.
 - **It checks for a smash first.** The stick at 0.8 or more forward on the frame it crossed 0.25, or the next (PlCo
   0x3C, 0x08 and 0x40), dashes forward: the start of a run-crouch-dash-turnaround.
 - **Only without one does it stand up**, once the stick's y is over -0.625. After that any forward walks, even a smash,
-  since SquatRv can't dash.
+  since SquatRv can't dash. A fresh smash only walks for 1 frame, though: it still counts on its second frame, and Walk
+  can dash.
 - **So a quick push from down to forward dashes.** If SquatWait reads the stick in the middle, or forward past 0.25
   for 2 frames before it gets to 0.8, it stands up instead, and the walk follows.
 - **The game only reads the stick once a frame.** A push that takes about 2 frames reads as a smash on some tries and

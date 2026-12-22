@@ -16,7 +16,7 @@ static int rcdt, crouch_dashback, osd_writes, paused, osd_values[2][3];
 static int squat_cue, squat_cue_writes, squat_cue_sets;
 static const s16 *squat_cue_option;
 static const char *osd_formats[2][3];
-static u32 osd_colors[2];
+static u32 osd_colors[2], crouch_note_color;
 static unsigned serial;
 /* TM's timing observer, as the event sets it. */
 static void (*observer_timing)(FighterData *, int, int);
@@ -61,6 +61,7 @@ Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % 4]; }
 int Text_AddSubtext(Text *text, float x, float y, char *fmt, ...) { return 0; }
 void Text_SetColor(Text *text, int row, GXColor *color) {
     if (text == &texts[1]) label_color = color;
+    if (text == &texts[2] && row == 2) crouch_note_color = *(u32 *)color;
     if (text >= &texts[2] && row == 1) osd_colors[text - &texts[2]] = *(u32 *)color;
 }
 void Text_SetText(Text *text, int row, const char *fmt, ...) {
@@ -190,6 +191,9 @@ int TestSlalomInfo(int key) {
     case 44: return Options_Main[OPT_SQUATCUE].val;
     case 45: return Options_Main[OPT_SQUATCUE].val_prev;
     case 46: return Options_Main[OPT_SQUATCUE].kind == OPTKIND_TOGGLE;
+    case 47: return (int)osd_formats[0][2];
+    case 48: return osd_values[0][2];
+    case 49: return crouch_note_color;
     }
     return -1;
 }

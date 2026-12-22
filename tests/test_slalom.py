@@ -20,20 +20,23 @@ FLAG, FLAG_WRITES, TIMER, SECONDS, MS, ROW_DISABLED, RETRIES, RETRY_END, SAVES, 
 # reads (1 the row, 0 nothing), the row's val and val_prev, and whether it's a toggle.
 SQUAT_CUE_FLAG, SQUAT_CUE_WRITES, SQUAT_CUE_SETS, SQUAT_CUE_LENT, SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV, \
     SQUAT_CUE_IS_TOGGLE = range(40, 47)
+DROPPED_FORMAT, DROPPED_NUMBER, DROPPED_COLOR = range(47, 50)  # Crouch Frames' third line.
 ROWS = ('Retry', 'Enable Free Practice', 'OSDs', 'SquatWait Yellow>Green', 'Reset Event Settings', 'Exit')
 RETRY, FREE_PRACTICE, OSDS_ROW, SQUAT_CUE_ROW, RESET, EXIT = range(6)
 OSDS_OFF, OSDS_RCDT, OSDS_DASHBACK = range(3)  # The OSDs row's values.
 # The OSDs' result colors, osd_style.c's OSD_TimingColorFor: the earliest, then each frame later.
 CYAN, GREEN, YELLOW, RED = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF
 WHITE_RGBA = 0xFFFFFFFF
-WAIT, TURN, TURNRUN, DASH, RUN, RUNBRAKE, SQUAT, SQUATWAIT, SQUATRV = 14, 18, 19, 20, 21, 23, 39, 40, 41  # ASID_*
+WAIT, WALK, WALKFAST, TURN, TURNRUN, DASH, RUN, RUNBRAKE, SQUAT, SQUATWAIT, SQUATRV = 14, 15, 17, 18, 19, 20, 21, 23, 39, 40, 41  # ASID_*
 # FighterData: facing_direction, state_id, the stick's x as procInput read it and the frames since
 # it crossed 0.25 (timer_lstick_tilt_x), and TM's state_frame.
 FACING, STATE_ID, STICK_X, STICK_TIMER, TM_FRAME = 0x2C, 0x10, 0x620, 0x670, 0x23F8
 # PlCo (ftCommonData): where the x timer starts (0x08), a smash's reach and window (0x3C, 0x40),
 # the turn back out of a run or its brake (0x38), the brake's |x| (0x58), the crouch's y (0x90)
-# and the stand's (0x94).
+# the stand's (0x94), a walk's x (0x24) and a slow turn's (0x34).
+def plco_floats(*at): return tuple(struct.unpack_from('>f', plco_common(), a)[0] for a in at)
 TILT, SMASH, WINDOW, TURNRUN_X, BRAKE, SQUAT_Y, STAND_Y = 0.25, 0.8, 2, -0.375, 0.625, 0.6875, 0.625
+WALK_X, TURN_X = plco_floats(0x24, 0x34)
 # Start.dol's functions (GTME01.map): Squat's, SquatWait's, Dash's, Run's and RunBrake's IASAs,
 # Dash_CheckInput (ftCo_Dash_CheckInput, "Interrupt_TurnOrDash") and the two states it enters, the
 # smash turn (ftCo_Turn_Enter_Smash, "AS_018_Turn") and the dash (ftCo_Dash_Enter, "AS_020_Dash"),
@@ -41,6 +44,7 @@ TILT, SMASH, WINDOW, TURNRUN_X, BRAKE, SQUAT_Y, STAND_Y = 0.25, 0.8, 2, -0.375, 
 # the jump (fn_800CAF78) and the turn (fn_800C9CEC), and where TM counts a state's frames.
 SQUAT_IASA, SQUATWAIT_IASA, DASH_IASA = (0x800D60B8, 0x184), (0x800D6474, 0x110), (0x800CA230, 0x30C)
 RUN_IASA, RUNBRAKE_IASA = (0x800CA830, 0x12C), (0x800CADB0, 0x68)
+SQUATRV_IASA, WALK_IASA = (0x800D6694, 0xF0), (0x800C9614, 0x154)
 DASH_CHECK_INPUT, SMASH_TURN, DASH_ENTER, TM_COUNT_HOOK = 0x800CA094, 0x800C9C74, 0x800CA120, 0x8006AB78
 SQUAT_CHECK, RUNBRAKE_CHECK, JUMP_CHECK, TURNRUN_CHECK = 0x800D5FB0, 0x800CABC4, 0x800CAF78, 0x800C9CEC
 # Fighter_procInput's IASA call (PlayerThink_Interrupt): TM's phase 0 hook replaces the callback's
@@ -68,6 +72,9 @@ class NativeFighter:
     RUN_FROM_DASH = 12  # Where a dash may run on (its cmd_vars[0]); it varies by character.
     LENGTHS = {DASH: DASH_LENGTH, RUNBRAKE: RUNBRAKE_LENGTH, TURN: 11, SQUATRV: 10, TURNRUN: 30}
 
+    TURN_FRAMES = 5  # standing_turn_frames, which varies: a slow turn turns on the next count.
+    UCF = False  # UCF's dashback: a fast slow turn is a smash turn on its 1st count.
+
     def __init__(self, observe=lambda fighter, phase, next: None):
         self.state, self.count, self.anim, self.smash = WAIT, 0, 0, 0
         self.facing, self.x, self.y, self.timer = 1.0, 0.0, 0.0, 254
@@ -78,6 +85,8 @@ class NativeFighter:
         self.observe(self, 2, state)
         self.prev = [(self.state, self.count)] + self.prev[:5]
         self.state, self.count, self.anim, self.smash = state, 0, 0, smash
+        self.just_turned, self.turned, self.dashes = False, False, bool(smash)  # A Turn's.
+        if state == DASH: self.timer = 254
 
     def ends(self, length): return self.anim + 1 >= length
 
@@ -87,8 +96,9 @@ class NativeFighter:
             self.enter(SQUATWAIT)  # ftCo_Squat_Anim: SquatWait, with no advance of its own.
         elif self.state in self.LENGTHS and self.ends(self.LENGTHS[self.state]):
             self.enter(WAIT)  # ft_8008A2BC.
-        if self.state == TURN and self.anim == 1 and self.smash:
+        if self.state == TURN and self.anim == (1 if self.smash else self.TURN_FRAMES + 1):
             self.facing = -self.facing  # A smash turn turns on its first frame (ftCo_Turn_Anim).
+            self.just_turned = self.turned = True
         self.count += 1
 
     def read(self, stick):
@@ -116,9 +126,15 @@ class NativeFighter:
 
     def iasa(self):
         s, forward = self.state, self.forward()
-        if s == WAIT:  # Dash_CheckInput, then Interrupt_Squat.
+        if s in (WAIT, WALK, WALKFAST):  # Dash_CheckInput, then Interrupt_Squat.
             if self.smash_input(): self.enter(DASH, 1) if forward > 0 else self.enter(TURN, 1)
             elif self.y < -SQUAT_Y: self.enter(SQUAT)
+            elif s == WAIT and forward <= TURN_X: self.enter(TURN)
+            elif s == WAIT and forward >= WALK_X: self.enter(WALK)
+            elif s != WAIT and forward < WALK_X: self.enter(WAIT)
+            elif s == WALK and self.count >= 8: self.enter(WALKFAST)  # Faster: another state.
+        elif s == SQUATRV:  # Stands up: no dash or turn, but it walks.
+            if forward >= WALK_X: self.enter(WALK)
         elif s == RUN:  # TurnRun, then RunBrake.
             if forward <= TURNRUN_X: self.enter(TURNRUN)
             elif abs(self.x) < BRAKE: self.enter(RUNBRAKE)
@@ -134,8 +150,13 @@ class NativeFighter:
             if self.smash_input() and forward < 0: self.enter(TURN, 1)
             elif self.smash_input() and self.anim + 1 > self.REDASH: self.enter(DASH, 1)
             elif self.anim >= self.RUN_FROM_DASH and forward >= BRAKE: self.enter(RUN)
-        elif s == TURN and self.smash and self.count == 1 and forward >= SMASH:
-            self.enter(DASH)  # The smash turn's dash, the stick still back (ftCo_Turn_IASA).
+        elif s == TURN:  # The dash on the frame it turns, the stick back (ftCo_Turn_IASA).
+            after = forward if self.turned else -forward
+            if self.UCF and not self.smash and self.count == 1 and after >= SMASH and self.timer < WINDOW:
+                self.facing, self.just_turned, self.turned, self.dashes = -self.facing, True, True, True
+            if after >= SMASH and self.timer < WINDOW: self.dashes = True
+            if self.just_turned and self.dashes and after >= SMASH: self.enter(DASH)
+            self.just_turned = False
         # Squat checks no dash or turn (ftCo_Squat_IASA), so a smash input there is dropped.
 
 
@@ -339,6 +360,10 @@ class CrouchOSDTests(unittest.TestCase):
         return self.string(fmt).replace('%d', str(number)), color & 0xFFFFFFFF
 
     def results(self): return self.shown(0) + self.shown(1)
+    def dropped(self):
+        """Crouch Frames' third line: the dash input the crouch dropped."""
+        fmt, number = self.info(DROPPED_FORMAT, DROPPED_NUMBER)
+        return self.string(fmt).replace('%d', str(number))
     def why(self): return self.string(self.info(WHY_FORMAT)[0])
     def label(self): return self.string(self.info(DASHBACK_LABEL)[0])
 
@@ -363,6 +388,7 @@ class CrouchOSDTests(unittest.TestCase):
             return self.crouch(FORWARD, 6)(f)
         self.until(mash, TURN)
         self.assertEqual(self.results(), ('7f', CYAN, '4f', CYAN))
+        self.assertEqual((self.why(), self.dropped()), ('From Dash', ''))
 
     def test_a_dashback_the_dash_cant_take_yet_waits_for_its_4th_count(self):
         # Back on the dash's 2nd count is dropped; held there, it's no smash by the 4th.
@@ -408,12 +434,16 @@ class CrouchOSDTests(unittest.TestCase):
             with self.subTest(frame=frame):
                 self.setUp()
                 self.until(self.crouch(FORWARD, frame), SQUATRV)
-                self.assertEqual(self.results(), (f'Early {frame}f', RED, '-', WHITE_RGBA))
+                self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))  # Until you move.
+                self.assertEqual(self.dropped(), f'Early {frame}f')
+                self.frame(FORWARD)
+                self.assertEqual((self.fighter.state, self.shown(0)), (WALK, ('8f', GREEN)))
+                self.assertEqual((self.dropped(), self.info(DROPPED_COLOR)[0] & 0xFFFFFFFF), (f'Early {frame}f', RED))
 
     def test_early_out_of_a_run_counts_the_brake(self):
         self.start_running()
         self.until(self.crouch(FORWARD, 4), SQUATRV)
-        self.assertEqual(self.shown(0), ('Early 4f', RED))
+        self.assertEqual(self.dropped(), 'Early 4f')
 
     def test_a_flick_on_the_crouch_downs_last_frame_isnt_early(self):
         # Its smash window carries it into SquatWait's first frame, which dashes.
@@ -423,7 +453,7 @@ class CrouchOSDTests(unittest.TestCase):
     def test_dashing_after_an_early_flick_shows_the_dash(self):
         policy = lambda f: FORWARD(f) if f.state in (SQUAT, SQUATWAIT) and f.count == 2 else DOWN
         self.until(policy, DASH)
-        self.assertEqual(self.shown(0), ('8f', GREEN))
+        self.assertEqual((self.shown(0), self.dropped()), (('8f', GREEN), ''))
 
     def test_the_dashback_clears_when_the_next_crouch_dash_starts_and_shows_after_its_turn(self):
         def policy(f):
@@ -452,9 +482,130 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: BACK(f) if f.anim >= 6 else NEUTRAL, TURN)
         self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
 
-    def test_a_dash_back_out_of_a_crouch_shows_neither(self):
+    def test_a_dash_straight_back_out_of_the_crouch_is_0f_from_crouch(self):
         self.until(lambda f: STILL_BACK(f) if f.state == TURN else self.crouch(BACK, 7)(f), DASH)
         self.assertEqual([state for state, _ in self.fighter.prev[:2]], [TURN, SQUATWAIT])
+        self.assertEqual(self.results(), ('7f', CYAN, '0f', CYAN))
+        self.assertEqual(self.why(), 'From Crouch')
+
+    def stand_up(self):
+        """Out of a run, down, then let go on SquatWait's first frame: standing up on the 8th."""
+        self.start_running()
+        self.until(lambda f: NEUTRAL if f.state == SQUATWAIT else DOWN, SQUATRV)
+        self.assertEqual(self.fighter.prev[:3], [(SQUATWAIT, 1), (SQUAT, 6), (RUNBRAKE, 1)])
+
+    def test_walking_out_counts_to_the_walk_and_the_dashback_from_the_crouchs_end(self):
+        for walk, dashback, color in ((1, '2f', CYAN), (3, '4f', CYAN), (4, '5f', GREEN), (5, '6f', YELLOW),
+                                      (12, '13f', RED)):  # The last walks fast by then, another state.
+            with self.subTest(walk=walk):
+                self.setUp()
+                self.stand_up()
+                self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))  # Standing isn't moving yet.
+                half = lambda f: (0.5 * f.facing, 0.0)
+                self.frame(half)
+                self.assertEqual(self.fighter.state, WALK)
+                self.assertEqual(self.results(), ('9f', GREEN, '-', WHITE_RGBA))
+                self.play(half, walk - 1)
+                self.frame(BACK)
+                self.assertEqual(self.fighter.state, TURN)
+                self.assertEqual(self.results(), ('9f', GREEN, dashback, color))
+                self.assertEqual(self.why(), 'From Walk')
+                self.until(STILL_BACK, DASH)
+                self.assertEqual(self.shown(1), (dashback, color))
+
+    def test_a_hard_press_after_standing_up_walks_a_frame_then_dashes(self):
+        # SquatRv can't dash, but the walk still can on the smash's second frame.
+        self.stand_up()
+        self.play(FORWARD, 2)
+        self.assertEqual((self.fighter.state, self.fighter.prev[:2]), (DASH, [(WALK, 1), (SQUATRV, 1)]))
+        self.assertEqual(self.shown(0), ('9f', GREEN))
+        self.play(FORWARD, 3)
+        self.frame(BACK)
+        self.assertEqual(self.fighter.state, TURN)
+        self.assertEqual((self.shown(1), self.why()), (('6f', YELLOW), 'From Dash'))
+
+    def test_standing_counts_in_the_crouch_until_you_move(self):
+        self.stand_up()
+        self.play(lambda f: NEUTRAL, 3)
+        self.frame(FORWARD)
+        self.assertEqual((self.fighter.state, self.shown(0)), (WALK, ('12f', RED)))
+
+    def test_standing_all_the_way_up_then_dashing_forward_and_back(self):
+        self.stand_up()
+        self.until(lambda f: NEUTRAL, WAIT)
+        up = self.fighter.prev[0][1] + 1  # Wait starts in the animation pass, so it counts that frame.
+        self.frame(FORWARD)
+        self.assertEqual((self.fighter.state, self.shown(0)), (DASH, (f'{8 + up + 1}f', RED)))
+        self.play(lambda f: NEUTRAL, 4)
+        self.frame(BACK)
+        self.assertEqual((self.shown(1), self.why()), ((f'{up + 1 + 5}f', RED), 'From Dash'))
+
+    def test_dashing_back_out_of_standing(self):
+        self.stand_up()
+        self.until(lambda f: NEUTRAL, WAIT)
+        up = self.fighter.prev[0][1] + 1  # Wait starts in the animation pass, so it counts that frame.
+        self.frame(BACK)
+        self.assertEqual(self.fighter.state, TURN)
+        self.assertEqual(self.results(), (f'{8 + up + 1}f', RED, f'{up + 1}f', RED))
+        self.assertEqual(self.why(), 'From Standing')
+
+    def slow_turn(self):
+        self.stand_up()
+        self.play(lambda f: (0.5 * f.facing, 0.0), 2)
+        self.until(lambda f: NEUTRAL, WAIT)
+        self.frame(lambda f: (-0.5 * f.facing, 0.0))
+        self.assertEqual((self.fighter.state, self.fighter.smash), (TURN, 0))
+        self.assertEqual(self.shown(1), ('-', WHITE_RGBA))  # Not a dash yet.
+        return sum(n for _, n in self.fighter.prev[:3])  # SquatRv, Walk and Wait.
+
+    def test_a_slow_turn_shows_when_it_dashes(self):
+        before = self.slow_turn()
+        back = -self.fighter.facing
+        self.play(lambda f: (0.5 * back, 0.0), 2)
+        self.play(lambda f: NEUTRAL, 1)
+        self.until(lambda f: (back, 0.0), DASH)
+        self.assertEqual(self.fighter.prev[0], (TURN, NativeFighter.TURN_FRAMES + 1))
+        self.assertEqual((self.shown(1)[0], self.why()), (f'{before + 6}f', 'From Slow Turn'))
+
+    def test_a_turn_ucf_makes_a_smash_turn_is_out_of_the_state_before_it(self):
+        self.fighter.UCF = True
+        before = self.slow_turn()
+        back = -self.fighter.facing
+        self.frame(lambda f: (back, 0.0))
+        self.assertEqual((self.fighter.state, self.fighter.prev[0]), (DASH, (TURN, 1)))
+        self.assertEqual((self.shown(1)[0], self.why()), (f'{before}f', 'From Standing'))
+
+    def test_dashing_after_a_slow_turn_ends_is_a_dashback(self):
+        self.slow_turn()
+        self.until(lambda f: NEUTRAL, WAIT)
+        self.assertEqual(self.shown(1), ('-', WHITE_RGBA))
+        self.frame(FORWARD)  # The way it faces now.
+        self.assertEqual((self.fighter.state, self.why()), (DASH, 'From Standing'))
+
+    def test_only_the_first_dashback_counts(self):
+        self.stand_up()
+        self.play(FORWARD, 1)
+        self.until(lambda f: STILL_BACK(f) if f.state == TURN else BACK(f), DASH)
+        self.play(FORWARD, 4)
+        self.until(BACK, TURN)
+        self.assertEqual((self.results(), self.why()), (('9f', GREEN, '2f', CYAN), 'From Walk'))
+
+    def test_the_next_crouch_never_leaves_an_old_count_up(self):
+        def cyan():
+            self.setUp()
+            self.start_running()
+            self.until(self.crouch(FORWARD, 7), DASH)
+            self.assertEqual(self.shown(0), ('8f', CYAN))
+            self.until(FORWARD, RUN)
+            self.play(FORWARD, 5)
+        cyan()  # Standing up and walking.
+        self.until(lambda f: NEUTRAL if f.state == SQUATWAIT else DOWN, SQUATRV)
+        self.assertEqual(self.shown(0), ('-', WHITE_RGBA))
+        self.frame(FORWARD)
+        self.assertEqual(self.shown(0), ('9f', GREEN))
+        cyan()  # A brake that turned the run.
+        self.until(lambda f: (0.3, -0.5), RUNBRAKE)
+        self.until(BACK, TURNRUN)
         self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
 
     def test_down_in_a_dash_crouches_only_once_the_dash_ends(self):
@@ -467,7 +618,7 @@ class CrouchOSDTests(unittest.TestCase):
 
     def test_a_brake_that_ends_standing_is_not_a_crouch(self):
         self.start_running()
-        self.until(lambda f: (0.3, -0.5), WAIT)
+        self.until(lambda f: (0.1, -0.5), WAIT)
         self.play(lambda f: NEUTRAL, 1)
         self.until(FORWARD, DASH)
         self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
@@ -741,6 +892,12 @@ class NativeTimingTests(unittest.TestCase):
                 tree = next(at for n, at in anim_roots.items() if n.endswith('_Squat_figatree'))
                 with self.subTest(name=name):
                     self.assertEqual(struct.unpack_from('>f', anim, tree + 8)[0], NativeFighter.SQUAT_LENGTH)
+
+    def test_squatrv_walks_but_cant_dash_or_turn_and_a_walk_can(self):
+        # ftCo_SquatRv_IASA and ftCo_Walk_IASA (GTME01.map).
+        squatrv, walk = set(calls(SQUATRV_IASA)), set(calls(WALK_IASA))
+        self.assertFalse({DASH_CHECK_INPUT, SMASH_TURN, DASH_ENTER} & squatrv)
+        self.assertIn(DASH_CHECK_INPUT, walk)
 
     def test_plcos_dash_windows(self):
         common = plco_common()
