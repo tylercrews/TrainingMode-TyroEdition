@@ -61,3 +61,10 @@ Settings section), updated at the same time.
    check passed, name the save copy it committed (or that it was skipped), and give the zip's path in case they
    want to send it to someone directly. Copy the zip to the main checkout's root first if it was built in a
    worktree, since removing the worktree deletes it.
+9. **Give the user the pull request's text.** They open the pull request themselves, so end the report with its
+   title (the T-branch's name, like `T13`) and its description in a fenced `markdown` block they can copy:
+   - a `## T13 (V1.4.1T13)` heading
+   - the changelog's main features as short bullets, under **Globals**, **Events**, **Gecko codes** and
+     **Program** (whichever apply), with the `Install/` patch's new version under Program
+   - "Full details are in the README changelog."
+   - the session's pull request attribution line, if it has one
