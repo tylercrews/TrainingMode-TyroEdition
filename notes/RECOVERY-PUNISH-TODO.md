@@ -19,6 +19,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 ## To check in Dolphin
 
 - [ ] Fox dropping from the ledge into an up-B right away: cyan until the ledge invincibility runs out, then green.
+- [ ] Once the invincibility fuse is in: the same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform.
 
 ## Reading the frames
 
@@ -33,11 +34,24 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [x] Rename the setting to Recovery Punish Timing, without the (Beta).
 - [x] Cyan for invulnerable, on Fox's charge in Training Mode and in the Fox Up-B Fuse code.
 - [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery (a stub so far).
+- [ ] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once).
 - [ ] Replace the Fox-only code in `src/recovery_punish.h` with a table: character, state, and the windows in it (start, end, color). Both the fuse and the tint read it.
 - [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them: where each state starts in the whole move, and a length for the ones a timer ends instead of an animation.
 - [ ] Every fighter, Nana included. `RecoveryPunish_GX` only draws each port's main fighter.
 - [ ] Edgeguard's row is greyed out without a Fox. Widen it as characters are added.
 - [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.
+
+### Two fuses at once
+
+The invincibility and the recovery move each keep their own fuse, so using a move partway through the invincibility doesn't cut either one short.
+
+- **Where:** the invincibility fuse sits just above where the recovery fuse goes, whether or not there's a move, so it doesn't jump when one starts.
+- **Lined up:** both are 0.4 units a frame. While both are up, the invincibility fuse starts at the recovery fuse's spark and runs right for the frames it has left. So its end sits right over the point in the move where the character can be hit again.
+- **By itself**, it's centered over the character and shrinks to nothing.
+- **Timers:** the game counts both down every frame, hitlag included: `0x1990` for the ledge (it starts at 30, PlCo `0x49C`, on grabbing it) and `0x1994` for the respawn. Use the longer one. They're read from the fighter each frame, so there's nothing to save and a rollback or savestate can't throw them off. Training Mode's `ActionCues_ProtectionLeft` reads them already, but also counts a move's own invincibility, which belongs to the recovery fuse, so read only the two timers.
+- **Respawn:** the fuse starts when its countdown does, not while the character waits on the platform with no countdown. It's a much longer timer than the ledge's, so draw at most 60 frames' width: it stays full until 60 are left, then burns. Find what it starts at while building it.
+- **Tint:** the character's own color keeps working as it does now: during a recovery move, magenta while it hits, cyan while the invincibility lasts, green after. Invincibility without a move only gets the fuse, so the Invincibility Overlay and Stoplight still show.
+- **Setting:** part of Recovery Punish Timing's On/Off, and in the new Gecko code.
 
 ## 1. Fox and Falco
 
@@ -117,5 +131,6 @@ Each has the choice I'd start with, so none of them hold up the work.
 - **Short gaps between hits.** Fox's are 1 frame and shown as one magenta window. The same rule would treat gaps under 4 frames as magenta, which covers the tornadoes and Link's 2 to 3 frame gaps, and leave longer ones green.
 - **Air dodges near the ground.** Every wavedash is an air dodge, so the timer would flash on each one. Start with only showing it when there's no floor under the character.
 - **Some hurtboxes intangible** (Donkey Kong's arms): still green, since he can be hit.
+- **The invincibility fuse without a move** has no tint of its own, only the fuse. It could tint cyan too, but that would cover the Stoplight's red and yellow.
 - **After the move**, while falling helpless: nothing is drawn, as with Fox now.
 - **The Fox Up-B Fuse code**: keep it beside the new one, or retire it once the new one covers him. Both hook the same instruction, so only one can be on.
