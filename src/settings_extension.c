@@ -628,8 +628,9 @@ static unsigned favorite_bit(unsigned index) { return 1u<<((TM_EVENT_FAVORITE_FI
  * Practice's Target Size (Single) and Target Size (Combo) (T11, no version bump
  * either) are byte 3's bits 3..4 and 5..6, each stored as its distance from its
  * default (Tiny and Small), so the zeros read as those; a stored 3 isn't a size
- * and reads as the default. Byte 0 is full, and the one free bit left is byte
- * 3's bit 7. */
+ * and reads as the default. Byte 3's bit 7 (T13, no version bump) is DJ
+ * Sweetspot (You), Off as 0 (DJ_SWEETSPOT_BIT), the word's last free bit, so
+ * it's full. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 /* The second global word is the 4 bytes before the global flags
  * (TM_GLOBALS2_OFFSET), which only a version 29 record owns. Powershield
@@ -781,7 +782,14 @@ static unsigned target_size_shift(unsigned index) {
 static unsigned target_size_default(unsigned index) {
     return index==TM_TARGETS_SIZE?TM_TARGETS_SIZE_DEFAULT:TM_TARGETS_COMBO_SIZE_DEFAULT;
 }
-/* A global flag's bit in byte 0 of the word, or 0 for any other setting. */
+/* DJ Sweetspot (You) (T13), byte 3's bit 7, above Target Size (Combo)'s. */
+#define DJ_SWEETSPOT_BYTE 3
+#define DJ_SWEETSPOT_BIT 0x80u
+typedef char TMExtension_DJSweetspot[(DJ_SWEETSPOT_BYTE==TARGETS_SIZE_BYTE &&
+    !(DJ_SWEETSPOT_BIT&(ESCAPE_IC_PRECISION_MASK|EG_CAMERA_TOP_BIT|(TARGETS_SIZE_MASK<<TARGETS_SIZE_SHIFT)|
+      (TARGETS_SIZE_MASK<<TARGETS_COMBO_SIZE_SHIFT)))) ? 1 : -1];
+/* A global flag's bit in its byte of the word (global_byte), or 0 for any
+ * other setting: byte 0's, and DJ Sweetspot (You)'s in byte 3. */
 static unsigned global_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
     return index==TM_FLAG_THREAT_LINES?THREAT_LINES_BIT:index==TM_FLAG_THREAT_LINES_YOU?THREAT_LINES_YOU_BIT:
@@ -789,8 +797,10 @@ static unsigned global_bit(unsigned field,unsigned index) {
         index==TM_FLAG_STRICT_POWERSHIELD_OSD?STRICT_POWERSHIELD_OSD_BIT:
         index==TM_FLAG_TRAILS_BEHIND?TRAILS_BEHIND_BIT:
         index==TM_FLAG_FULL_CHARGE?FULL_CHARGE_BIT:
-        index==TM_FLAG_HOP_LINES_YOU?HOP_LINES_YOU_BIT:index==TM_FLAG_UPB_OVERLAY_YOU?UPB_OVERLAY_YOU_BIT:0;
+        index==TM_FLAG_HOP_LINES_YOU?HOP_LINES_YOU_BIT:index==TM_FLAG_UPB_OVERLAY_YOU?UPB_OVERLAY_YOU_BIT:
+        index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BIT:0;
 }
+static unsigned global_byte(unsigned index) { return index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BYTE:0; }
 /* A line color kept in the global flags word, or 0 for any other setting. */
 static int global_line(unsigned field,unsigned index) {
     return field==TM_SETTING_LINE_COLOR &&
@@ -1268,7 +1278,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return (supported(r) && (globals2((uint8_t *)r)[global2_byte(index)]&global2_bit(field,index))?1:0)^off;
     }
     if(global_bit(field,index))
-        return owns_globals(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
+        return owns_globals(r)?!!(globals((uint8_t *)r)[global_byte(index)]&global_bit(field,index)):0;
     if(global_precision(field,index))
         return owns_globals(r)?globals((uint8_t *)r)[ESCAPE_IC_PRECISION_BYTE]&ESCAPE_IC_PRECISION_MASK:0;
     if(hop_line(field,index)) return TMExtension_Read(r,TM_SETTING_TARGETS,hop_line_index(index));
@@ -1463,7 +1473,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t favorite_before=favorite?*favorite_byte(r,index):0;
-    uint8_t globals_before=threat?globals(r)[0]:0;
+    uint8_t globals_before=threat?globals(r)[global_byte(index)]:0;
     uint8_t precision_before=precision?globals(r)[ESCAPE_IC_PRECISION_BYTE]:0;
     /* Half Zoomed Out's top bit is outside the record. */
     int camera=IS_EG_CAMERA(field,index);
@@ -1485,7 +1495,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(console) r[CONSOLE_OFF_BYTE]=(r[CONSOLE_OFF_BYTE]&~CONSOLE_OFF_BIT)|(value?CONSOLE_OFF_BIT:0);
     else if(randall_timer) r[RANDALL_TIMER_BYTE]=(r[RANDALL_TIMER_BYTE]&~RANDALL_TIMER_BIT)|(value?RANDALL_TIMER_BIT:0);
     else if(translucent) r[TRAILS_TRANSLUCENT_BYTE]=(r[TRAILS_TRANSLUCENT_BYTE]&~TRAILS_TRANSLUCENT_BIT)|(value?TRAILS_TRANSLUCENT_BIT:0);
-    else if(threat) globals(r)[0]=(globals(r)[0]&~threat)|(value?threat:0);
+    else if(threat) globals(r)[global_byte(index)]=(globals(r)[global_byte(index)]&~threat)|(value?threat:0);
     else if(precision) {
         uint8_t *byte=&globals(r)[ESCAPE_IC_PRECISION_BYTE];
         *byte=(*byte&~ESCAPE_IC_PRECISION_MASK)|value;
@@ -1527,7 +1537,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else set_preference(r,field,index,value);
     if(name && event_colors(r)[index/2]!=name_before) return 1;
     if(favorite && *favorite_byte(r,index)!=favorite_before) return 1;
-    if(threat && globals(r)[0]!=globals_before) return 1;
+    if(threat && globals(r)[global_byte(index)]!=globals_before) return 1;
     if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
     if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;
     if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;

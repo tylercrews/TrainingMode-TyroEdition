@@ -65,6 +65,7 @@ python tests/test_fountain.py -v
 python tests/test_randall_timer.py -v
 python tests/test_threat_lines.py -v
 python tests/test_player_overlays.py -v
+python tests/test_dj_sweetspot.py -v
 python tests/test_techchase_distances.py -v
 python tests/test_kb_trajectory.py -v
 python tests/test_recovery_punish.py -v

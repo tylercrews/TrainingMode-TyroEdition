@@ -93,6 +93,10 @@ KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
 # Recovery Punish Timing (Beta) (TM_FLAG_RECOVERY_PUNISH, T13), a global On/Off: the second global
 # word's byte 2 bit 7, above Knockback Trajectory, Off as 0. It fills byte 2.
 RECOVERY_PUNISH, RECOVERY_PUNISH_ROW = 37, 60
+# DJ Sweetspot (You) (TM_FLAG_DJ_SWEETSPOT, T13), a global On/Off: the global flags word's byte 3
+# bit 7, its last free bit, Off as 0, with no version bump: every record that owns the word has it
+# clear, as its migration zeroed the word and the byte's other writes keep it.
+DJ_SWEETSPOT, DJ_SWEETSPOT_ROW = 38, 61
 # Slalom's OSDs row (T13), Off or one of two sets, as two flags the event writes together:
 # Run-Crouch-Dash-Turnaround (TM_FLAG_SLALOM_RCDT_OSDS), the second global word's byte 3 bit 1, beside
 # Free Practice, and Crouch Dashback (TM_FLAG_SLALOM_CROUCH_DASHBACK), bit 2. Off as 0.
@@ -4305,8 +4309,8 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', TARGETS, TARGETS_SIZE, TARGETS_SIZES)  # Out of range is ignored.
         m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, TARGETS_SIZES)
         self.assertEqual((m.call('TestDirty'), sizes()), (0, TARGETS_SIZE_DEFAULTS))
-        # A stored 3 isn't a size: it reads as the default. Bit 7 is free and bit 2 is
-        # Edgeguard's: reading ignores them and writing keeps them.
+        # A stored 3 isn't a size: it reads as the default. Bit 7 is DJ Sweetspot (You)'s and
+        # bit 2 Edgeguard's: reading ignores them and writing keeps them.
         m.cpu.mem_write(flags + 3, b'\xFF')
         self.assertEqual(sizes(), TARGETS_SIZE_DEFAULTS)
         m.call('Settings_Set', TARGETS, TARGETS_SIZE, 1)
@@ -4449,6 +4453,61 @@ class ExtensionTests(unittest.TestCase):
                 m.cpu.mem_write(EXT, bytes(old))
                 self.assertEqual(m.call('TMExtension_Read', EXT, 11, flag), 0)
                 m.cpu.mem_write(EXT, record)
+
+    def test_dj_sweetspot_takes_the_global_flags_byte_3_bit_7(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        dj = lambda: m.call('Settings_Get', 11, DJ_SWEETSPOT)
+        self.assertEqual(dj(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        # Its neighbors in byte 3: Handoff Precision, Edgeguard's Camera's top bit and the target
+        # sizes; byte 0's Hop Peak Lines (You) and Up-B Overlay (You), and the second word's
+        # Recovery Punish Timing.
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_HALF)
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 2)
+        m.call('Settings_Set', 11, HOP_LINES_YOU, 1)
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)
+        flags, word = EXT - COLORS - GLOBALS, EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        before, second = bytes(m.cpu.mem_read(flags, GLOBALS)), bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before, dj()), (b'\x40\x00\x00\x17', 0))  # The word's zero reads Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, DJ_SWEETSPOT, 1)
+        self.assertEqual((m.call('TestDirty'), dj()), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), before[:3] + b'\x97')
+        self.assertEqual(m.call('Settings_Get', 16, DJ_SWEETSPOT_ROW), 1)  # Its logical editor row.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, DJ_SWEETSPOT, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, DJ_SWEETSPOT, value)
+        self.assertEqual((m.call('TestDirty'), dj()), (0, 1))
+        # Its neighbors keep their values, and it keeps its own when they change.
+        self.assertEqual((m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), m.call('Settings_Get', EDGEGUARD, EG_CAMERA),
+                          m.call('Settings_Get', TARGETS, TARGETS_SIZE), m.call('Settings_Get', 11, HOP_LINES_YOU),
+                          m.call('Settings_Get', 11, UPB_OVERLAY_YOU), m.call('Settings_Get', 11, RECOVERY_PUNISH)),
+                         (3, EG_CAMERA_HALF, 2, 1, 0, 1))
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 0)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
+        m.call('Settings_Set', 11, UPB_OVERLAY_YOU, 1)
+        self.assertEqual(dj(), 1)
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 2)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
+        m.call('Settings_Set', 11, UPB_OVERLAY_YOU, 0)
+        m.call('Settings_Set', 16, DJ_SWEETSPOT_ROW, 0)  # The editor row turns it Off.
+        self.assertEqual((dj(), bytes(m.cpu.mem_read(flags, GLOBALS))), (0, before))
+        # Nothing else moves: the record, the second word or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word, GLOBALS2)), m.record()),
+                         (record, second, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(flags + 3, b'\x7F')
+        self.assertEqual(dj(), 0)
+        m.call('Settings_Set', 11, DJ_SWEETSPOT, 1)
+        self.assertEqual(m.cpu.mem_read(flags + 3, 1)[0], 0xFF)
+        # A version 27 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, DJ_SWEETSPOT), 0)
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m

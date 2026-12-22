@@ -121,10 +121,10 @@ class LedgedashTrailMenuTests(unittest.TestCase):
                          'collision box', 'landing lag', 'zero GALINT', 'Peach', 'Tips'):
             self.assertIn(guidance, text)
 
-    def test_init_binds_event_override_before_gameplay_dependencies(self):
-        m=self.m;m.call('Settings_Set',11,1,1)
-        # Event_Init loads its existing preferences, installs overrides, then
-        # allocates cleanup/HUD objects. Stop at the first allocation boundary.
+    def init(self):
+        """Event_Init loads its existing preferences, installs overrides, then
+        allocates cleanup/HUD objects. Stop at the first allocation boundary."""
+        m=self.m
         m.symbols['DAT_InitLedgedash']=self.base+self.exports[0]
         reached=[]
         def stop(cpu,address,size,user):reached.append(address);cpu.emu_stop()
@@ -142,8 +142,41 @@ class LedgedashTrailMenuTests(unittest.TestCase):
         try:m.cpu.emu_start(m.symbols['DAT_InitLedgedash'],fixtures.STOP,count=300000)
         finally:m.cpu.hook_del(hook)
         self.assertEqual(reached,[create])
+
+    def test_init_binds_event_override_before_gameplay_dependencies(self):
+        m=self.m;m.call('Settings_Set',11,1,1)
+        self.init()
         m.call('TestTrailHit',1);m.call('TestTrailTick',10)
         self.assertEqual(m.call('TestTrailDraw'),0)
+
+    def test_double_jump_sweetspot_row_is_the_global_setting(self):
+        """Under Hitbox Trails: DJ Sweetspot (You), TM_FLAG_DJ_SWEETSPOT (38), Off by default,
+        written both ways and read by Ledgedash_LoadSettings on entry, which Reset Event Settings
+        runs after clearing the rows, so a reset leaves it as it is."""
+        m=self.m
+        options=self.word(self.menu+8)
+        rows=[options+44*i for i in range(m.cpu.mem_read(self.menu+4,1)[0])]
+        names=[self.text(self.word(row+12)) for row in rows]
+        at=names.index('Double Jump Sweetspot')
+        self.assertEqual(names[at-1],'Hitbox Trails')
+        row=rows[at]
+        self.assertEqual(bytes(m.cpu.mem_read(row+6,4)),bytes(4))
+        lines=[self.text(self.word(row+16+4*j)) for j in range(4)]
+        self.assertTrue(all(0<len(line)<=60 for line in lines),lines)
+        self.assertIn('Global Overlays & Gameplay',lines[3])
+        m.symbols['DAT_ChangeDJ']=self.word(row+36)
+        core=m.record()
+        self.assertEqual(m.call('Settings_Get',11,38),0)
+        m.call('DAT_ChangeDJ',0,1)
+        self.assertEqual(m.call('Settings_Get',11,38),1)
+        self.assertEqual(m.call('Settings_Get',11,24),0)  # Not Hop Peak Lines (You)'s bit.
+        self.init()
+        self.assertEqual(bytes(m.cpu.mem_read(row+6,4)),b'\0\1\0\1')
+        m.call('DAT_ChangeDJ',0,0)
+        self.assertEqual(m.call('Settings_Get',11,38),0)
+        self.init()
+        self.assertEqual(bytes(m.cpu.mem_read(row+6,4)),bytes(4))
+        self.assertEqual(m.record(),core)
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

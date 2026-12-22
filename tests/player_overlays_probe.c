@@ -1,11 +1,13 @@
-/* Hop Peak Lines (You) and Up-B Overlay (You) from the production
- * src/player_overlays_game.c: whose overlays it draws, where and when.
- * jump_lines.h and upb_guides.h, which draw them, have their own tests
- * (test_targets.py, test_grabercise.py, test_edgeguard.py), so here they're
- * stand-ins that record each call; laser_lines.h is the real one, for
- * LINES_GX_LINK and LegalStage. tests/test_player_overlays.py drives it. */
+/* Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You) from the
+ * production src/player_overlays_game.c: whose overlays it draws, where and
+ * when. jump_lines.h, upb_guides.h and dj_sweetspot.h, which draw them, have
+ * their own tests (test_targets.py, test_grabercise.py, test_edgeguard.py,
+ * test_dj_sweetspot.py), so here they're stand-ins that record each call;
+ * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
+ * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
 #define TM_UPB_GUIDES_H
+#define TM_DJ_SWEETSPOT_H
 #include "../src/laser_lines.h"
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
@@ -14,7 +16,7 @@ static const UpBColors UpB_Colors = {1};
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
  * the lines), and three values. */
-enum { CALL_MEASURE, CALL_HOPS, CALL_UPB };
+enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
 static FighterData test_data[6];
@@ -40,17 +42,32 @@ static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, i
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, colors->id);
 }
+/* DJ Sweetspot's: the stage has test_ledge_count ledges (the first's x its
+ * search count), and a fighter's next jump is its jumps used. */
+#define JUMP_LINES_MULTI 5
+#define DJ_SWEETSPOT_LEDGES 16
+typedef struct DJLedge { float x, y, bottom; int out; } DJLedge;
+static int test_ledge_count, test_ledge_searches;
+static inline int JumpLines_NextJump(const FighterData *ft) { return ft->jump.jumps_used; }
+static inline int DJSweetspot_Ledges(DJLedge *ledges, int max) {
+    ++test_ledge_searches;
+    for (int i = 0; i < test_ledge_count && i < max; ++i) ledges[i] = (DJLedge){test_ledge_searches, 0, 0, i};
+    return test_ledge_count < max ? test_ledge_count : max;
+}
+static inline void DJSweetspot_Draw(const FighterData *ft, const DJLedge *ledges, int count, int color) {
+    TestRecord(CALL_DJ, ft - test_data, JumpLines_NextJump(ft), count, color);
+}
 
 #include "../src/player_overlays_game.c"
 
-static unsigned test_flags; /* TM_SETTING_FLAG bits that read On. */
+static unsigned long long test_flags; /* TM_SETTING_FLAG bits that read On. */
 static int test_slot_type[6], test_stage, test_major, test_links, test_link, test_creates;
 static EventVars test_event_vars;
 static EventDesc test_desc;
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR) return 10 + index; /* So each line's color reads apart. */
-    return field == TM_SETTING_FLAG && index < 32 && (test_flags >> index & 1);
+    return field == TM_SETTING_FLAG && index < 64 && (test_flags >> index & 1);
 }
 int Fighter_GetSlotType(int ply) { return ply >= 0 && ply < 6 ? test_slot_type[ply] : 3; }
 GOBJ *Fighter_GetGObj(int ply) { return ply >= 0 && ply < 6 && test_slot_type[ply] != 3 ? &test_fighters[ply] : 0; }
@@ -82,6 +99,8 @@ int TestInit(void) {
         hop_lines[ply].measures = 0;
     }
     test_flags = test_calls = test_links = test_creates = test_major = 0;
+    test_ledge_count = 2;
+    test_ledge_searches = 0;
     test_stage = GRKINDEXT_BATTLE;
     PlayerOverlays_SceneChange();
     PlayerOverlays_MatchStart();
@@ -92,7 +111,11 @@ void TestPort(int ply, int slot_type, int kind) {
     test_slot_type[ply] = slot_type;
     test_data[ply].kind = kind;
 }
-void TestFlags(unsigned flags) { test_flags = flags; }
+void TestFlags(unsigned low, unsigned high) { test_flags = (unsigned long long)high << 32 | low; }
+/* Port ply's jumps used, and how many ledges the stage has. */
+void TestJumps(int ply, int used) { test_data[ply].jump.jumps_used = used; }
+void TestLedges(int count) { test_ledge_count = count; }
+int TestLedgeSearches(void) { return test_ledge_searches; }
 void TestStage(int stage) { test_stage = stage; }
 /* In an event's match (or not), that owns hop lines and up-B overlay or not. */
 void TestEvent(int major, int own_hops, int own_upb) {
@@ -125,6 +148,8 @@ int TestInfo(int what) {
         case 11: return FTKIND_ZELDA;
         case 12: return FTKIND_SHEIK;
         case 13: return FTKIND_ROY;
+        case 14: return TM_FLAG_DJ_SWEETSPOT;
+        case 15: return FTKIND_KIRBY;
     }
     return -1;
 }

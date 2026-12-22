@@ -113,6 +113,10 @@
  * Knockback Trajectory, the left column's last row. */
 #define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
 #define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing (Beta)"
+/* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Up-B Overlay
+ * (You) with your own overlays. */
+#define TM_GLOBAL_DJ_SWEETSPOT_ROW 61
+#define TM_GLOBAL_DJ_SWEETSPOT_NAME "DJ Sweetspot (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -241,6 +245,11 @@ enum TMSettingsFlag {
      * Fox charging his up-B green or magenta, with a fuse over him through
      * the charge's windows (src/recovery_punish.h). Off as 0. */
     TM_FLAG_RECOVERY_PUNISH,
+    /* Global flags word byte 3 bit 7 (T13, no version bump), its last free
+     * bit: DJ Sweetspot (You), under every ledge where each human player's
+     * double jump grabs it at its peak (src/dj_sweetspot.h). Off as 0. Beside
+     * Hop Peak Lines (You) and Up-B Overlay (You), your other overlays. */
+    TM_FLAG_DJ_SWEETSPOT,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -252,7 +261,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
     (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
-    (index) == TM_FLAG_RECOVERY_PUNISH)
+    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

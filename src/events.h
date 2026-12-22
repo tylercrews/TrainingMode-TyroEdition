@@ -500,9 +500,10 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
-/* Global Hop Peak Lines (You) and Up-B Overlay (You), TM_FLAG_HOP_LINES_YOU
- * and TM_FLAG_UPB_OVERLAY_YOU (player_overlays_game.c): a GX callback made at
- * each match start, behind the fighters. */
+/* Global Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You),
+ * TM_FLAG_HOP_LINES_YOU, TM_FLAG_UPB_OVERLAY_YOU and TM_FLAG_DJ_SWEETSPOT
+ * (player_overlays_game.c): a GX callback made at each match start, behind
+ * the fighters. */
 void PlayerOverlays_MatchStart(void);
 void PlayerOverlays_SceneChange(void);
 /* Global Techchase Distances, TM_SETTING_TECHCHASE_DISTANCES

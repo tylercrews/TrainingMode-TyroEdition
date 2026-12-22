@@ -1,13 +1,14 @@
-"""Hop Peak Lines (You) and Up-B Overlay (You): the global overlays that draw Target Practice's
-and Grabs-ercise's Hop Peak Lines and Edgeguard's Player Up-B Overlay for every human player.
+"""Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You): the global overlays that
+draw Target Practice's and Grabs-ercise's Hop Peak Lines, Edgeguard's Player Up-B Overlay and,
+under every ledge, where a double jump grabs it at its peak, for every human player.
 
 python tests/test_player_overlays.py -v
 Builds tests/player_overlays_probe.c, which includes the production
-src/player_overlays_game.c, and runs it as PowerPC code. The lines and the overlay are
+src/player_overlays_game.c, and runs it as PowerPC code. The lines and the overlays are
 stand-ins that record each call (their drawing has its own tests), so this checks whose
 overlays draw, where and when: humans only, each character's lines once, both ledges of
-the legal stages only, behind the fighters, and never in an event that draws its own.
-It needs build/Start.dol.
+the legal stages only (DJ Sweetspot's on any stage), behind the fighters, and never in an
+event that draws its own. It needs build/Start.dol.
 """
 from pathlib import Path
 import re
@@ -21,11 +22,11 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from test_score_storage import NativeMachine
 
 ELF = ROOT / "build/player-overlays-test.elf"
-MEASURE, HOPS, UPB = range(3)
+MEASURE, HOPS, UPB, DJ = range(4)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
- LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY) = range(14)
+ LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY) = range(16)
 
 
 def build():
@@ -68,7 +69,8 @@ class Machine(NativeMachine):
         return self.fn("TestInfo", what)
 
     def on(self, *flags):
-        self.fn("TestFlags", sum(1 << self.info(flag) for flag in flags))
+        bits = sum(1 << self.info(flag) for flag in flags)
+        self.fn("TestFlags", bits & 0xFFFFFFFF, bits >> 32)
 
     def draw(self, pass_=None):
         """Each call the overlays make on one pass (LINES_GX_PASS's by default), as
@@ -171,6 +173,64 @@ class PlayerOverlaysTest(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
                 self.assertEqual(bool(self.m.draw()), stage in stages)
+
+    def test_dj_sweetspot_for_each_human_on_any_stage(self):
+        """In the Double Jump Lines color, for each human's next jump, the ledges found once a
+        draw for everyone, on any stage (Under Fire's Brinstar, Ledgedash's any)."""
+        self.m.fn("TestPort", 0, CPU, MARIO)
+        self.m.fn("TestPort", 1, HUMAN, FOX)
+        self.m.fn("TestPort", 3, HUMAN, MARIO)
+        self.m.on(FLAG_DJ)
+        self.assertEqual(self.m.info(FLAG_DJ), 38)
+        color = 10 + self.m.info(LINE_DJ)
+        for stage in range(len(ledge_lines())):
+            with self.subTest(stage=stage):
+                self.m.fn("TestStage", stage)
+                searches = self.m.fn("TestLedgeSearches")
+                self.assertEqual(self.m.draw(), [(DJ, 1, 0, 2, color), (DJ, 3, 0, 2, color)])
+                self.assertEqual(self.m.fn("TestLedgeSearches"), searches + 1)
+
+    def test_dj_sweetspot_is_off_until_turned_on_and_needs_a_ledge(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_HOPS, FLAG_UPB)
+        self.assertNotIn(DJ, {call[0] for call in self.m.draw()})
+        self.m.on(FLAG_DJ)
+        self.m.fn("TestLedges", 0)
+        self.assertEqual(self.m.draw(), [])
+        self.m.fn("TestLedges", 3)
+        self.assertEqual(self.m.draw(), [(DJ, 0, 0, 3, 10 + self.m.info(LINE_DJ))])
+        self.m.fn("TestPort", 0, HUMAN, self.m.info(ROY) + 1)
+        self.assertEqual(self.m.draw(), [])
+        self.m.fn("TestPort", 0, ABSENT, FOX)
+        self.assertEqual(self.m.draw(), [])
+
+    def test_dj_sweetspot_once_per_character_and_jump(self):
+        """Two humans on one character share theirs; two Kirbys on different jumps each get their
+        own."""
+        kirby = self.m.info(KIRBY)
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.fn("TestPort", 1, HUMAN, FOX)
+        self.m.fn("TestPort", 2, HUMAN, kirby)
+        self.m.fn("TestPort", 3, HUMAN, kirby)
+        self.m.fn("TestJumps", 2, 1)
+        self.m.fn("TestJumps", 3, 1)
+        self.m.on(FLAG_DJ)
+        self.assertEqual([call[:3] for call in self.m.draw()], [(DJ, 0, 0), (DJ, 2, 1)])
+        self.m.fn("TestJumps", 3, 3)
+        self.assertEqual([call[:3] for call in self.m.draw()], [(DJ, 0, 0), (DJ, 2, 1), (DJ, 3, 3)])
+
+    def test_dj_sweetspot_draws_in_every_event_on_its_pass(self):
+        """No event draws it itself: Ledgedash's and Under Fire's rows turn on the global."""
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_DJ)
+        event = self.m.info(EVENT)
+        for owns in ((1, 0), (0, 1), (1, 1), (0, 0)):
+            with self.subTest(owns=owns):
+                self.m.fn("TestEvent", event, *owns)
+                self.assertEqual([call[0] for call in self.m.draw()], [DJ])
+        for pass_ in range(3):
+            if pass_ != self.m.info(LINES_GX_PASS):
+                self.assertEqual(self.m.draw(pass_), [])
 
     def test_an_event_that_draws_its_own_is_left_alone(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)

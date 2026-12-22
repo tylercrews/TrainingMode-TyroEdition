@@ -1418,7 +1418,8 @@ static int under_fire_in_iasa;
 static int under_fire_inv_total, under_fire_inv_frame, under_fire_inv_tick, under_fire_inv_remaining;
 static CmSubject *under_fire_camera;
 static GOBJ *under_fire_lava_gobj;
-enum { UF_HIGHLIGHT, UF_TRAILS, UF_SIDE, UF_PARTICLES, UF_LAVA_OVERLAY, UF_PILLARS, UF_REFRESH_OSDS, UF_SUPPRESS_OSDS, UF_EXIT };
+enum { UF_HIGHLIGHT, UF_TRAILS, UF_SIDE, UF_PARTICLES, UF_LAVA_OVERLAY, UF_PILLARS, UF_DJ_SWEETSPOT, UF_REFRESH_OSDS,
+       UF_SUPPRESS_OSDS, UF_EXIT };
 static void UnderFire_ChangeSide(GOBJ *menu, int value) { under_fire_restart = 1; }
 static void UnderFire_ChangeParticles(GOBJ *menu, int value) {
     Settings_Set(TM_SETTING_UNDERFIRE, TM_UNDERFIRE_ATTACK_PARTICLES, value);
@@ -1428,6 +1429,11 @@ static void UnderFire_ChangeParticles(GOBJ *menu, int value) {
 static void UnderFire_ChangeLavaOverlay(GOBJ *menu, int value);
 static void UnderFire_SyncLava(GOBJ *gobj);
 static void UnderFire_ChangePillars(GOBJ *menu, int value);
+/* The global DJ Sweetspot (You), which player_overlays_game.c draws, so this
+ * row only sets the shared flag. */
+static void UnderFire_ChangeDJSweetspot(GOBJ *menu, int value) {
+    Settings_Set(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT, value);
+}
 static void UnderFire_UpdateCounterText(void) {
     if (!under_fire_count_text) return;
     for (int row = 10; row < 15; ++row)
@@ -1484,6 +1490,11 @@ static EventOption under_fire_options[] = {
      .desc = {"Make the pillars under the side platforms",
               "invisible and intangible. Attacks pass through.",
               "The platforms stay where they are.", "This setting is saved."}},
+    {.kind = OPTKIND_TOGGLE, .name = "Double Jump Sweetspot", .OnChange = UnderFire_ChangeDJSweetspot,
+     .desc = {"A dotted line under each ledge, the lowest a double",
+              "jump toward the ledge can start and still grab it",
+              "at its peak, as far out as the jump can drift.",
+              "Shares the Global Overlays & Gameplay setting."}},
     {.kind = OPTKIND_TOGGLE, .val = 1, .name = "Ledge Refresh OSTs",
      .desc = {"Show Ledge Drop and Invincibility together.",
               "Perfect stall: 29f protection / 29f lockout.",
@@ -1910,6 +1921,8 @@ void UnderFire_InitMenu(void) {
         Settings_Get(TM_SETTING_UNDERFIRE, TM_UNDERFIRE_LAVA_OVERLAY);
     under_fire_options[UF_PILLARS].val = under_fire_options[UF_PILLARS].val_prev =
         Settings_Get(TM_SETTING_UNDERFIRE, TM_UNDERFIRE_REMOVE_PILLARS);
+    under_fire_options[UF_DJ_SWEETSPOT].val = under_fire_options[UF_DJ_SWEETSPOT].val_prev =
+        !!Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
     // The pre-counter format stores survival time, not a refresh count.
     under_fire_high_score = Settings_Get(TM_SETTING_UNDERFIRE, TM_UNDERFIRE_COUNTER_SCORE) ?
         Events_GetSavedScore(under_fire_event) : 0;

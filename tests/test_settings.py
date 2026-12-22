@@ -26,12 +26,12 @@ EDITOR = [
     # (Team) (53) and (Opps) (41), Techchase Distances (52), Knockback
     # Trajectory (59) and Recovery Punish Timing (Beta) (60), which fills the
     # column. The right column, after the column break, has your own
-    # overlays, Hop Peak Lines (You) (50) and Up-B Overlay (You) (51), then after a
-    # gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
+    # overlays, Hop Peak Lines (You) (50), Up-B Overlay (You) (51) and DJ
+    # Sweetspot (You) (61), then after a gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
     # Minimap 38), then after another the gameplay rows, Infinite Shields (23),
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
     # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
-    [2,4,39,40,7,17,11,25,36,42,53,41,52,59,60, 50,51,255,35,31,38,255,23,49,34,37,255,255,255],
+    [2,4,39,40,7,17,11,25,36,42,53,41,52,59,60, 50,51,61,255,35,31,38,255,23,49,34,37,255,255],
     # Line Colors & Threat Lines: the line colors (43..48: Double Jump, Full Hop, Short Hop, Dash,
     # Wavedash and Drop-Through Lines) down the left column, and beside each its Threat Range
     # Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash, 57 Wavedash, 58 Drop), the
@@ -386,7 +386,7 @@ class RelocatedDATSettingsTests(unittest.TestCase):
             m.call('DAT_UnderFire')
             self.assertEqual(len(menus), 1)
             menu = menus[0]
-            self.assertEqual(bytes(m.cpu.mem_read(menu + 4, 3)), b'\x09\0\0')
+            self.assertEqual(bytes(m.cpu.mem_read(menu + 4, 3)), b'\x0a\0\0')
             options = struct.unpack('>I', m.cpu.mem_read(menu + 8, 4))[0]
             label = struct.unpack('>I', m.cpu.mem_read(options + 12, 4))[0]
             self.assertEqual(bytes(m.cpu.mem_read(label, 32)), b'Highlight Dropped Invincibility\0')
@@ -419,7 +419,7 @@ class RelocatedDATSettingsTests(unittest.TestCase):
             for _ in range(3):m.call('DAT_UnderFireScore',1)
             self.assertEqual(text_rows[-6][:2],(4,3))
             self.assertEqual(text_rows[-1][:2],(9,120))
-            m.symbols['DAT_UnderFireExit'] = struct.unpack('>I', m.cpu.mem_read(options + 8 * 44 + 40, 4))[0]
+            m.symbols['DAT_UnderFireExit'] = struct.unpack('>I', m.cpu.mem_read(options + 9 * 44 + 40, 4))[0]
             m.call('DAT_UnderFireExit', 0x80407600)
             self.assertEqual(ended, [True])
             self.assertEqual(scores, [(2, 120)])
@@ -3711,7 +3711,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60]))
+                                                     60, 61]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -3722,25 +3722,26 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
         character = [2, 4, 39, 40, 7, 17, 11, 25, 36, 42, 53, 41, 52, 59, 60]
-        yours, gameplay, stage = [50, 51], [23, 49, 34, 37], [35, 31, 38]
+        yours, gameplay, stage = [50, 51, 61], [23, 49, 34, 37], [35, 31, 38]
         # Techchase Distances (T13) outgrew the left column, so the gameplay rows moved right, and
         # Knockback Trajectory (T13) moved your own overlays to the right column's top. Recovery
-        # Punish Timing (Beta) (T13) fills the left column's last row.
+        # Punish Timing (Beta) (T13) fills the left column's last row, and DJ Sweetspot (You) (T13)
+        # joins your own overlays.
         self.assertEqual(EDITOR[1][:15], character)
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend moved to its own page (T13), so the corner under the gameplay rows is empty.
-        self.assertEqual(EDITOR[1][15:], yours + [255] + stage + [255] + gameplay + [255] * 3)
+        self.assertEqual(EDITOR[1][15:], yours + [255] + stage + [255] + gameplay + [255] * 2)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (17, 21, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row in (12, 13, 14, 15, 16, 18, 19, 20, 22, 23, 24, 25): self.assertEqual(m.call("TestEditorHidden", row), 0)
+        for row in (18, 22, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row in (12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 24, 25, 26): self.assertEqual(m.call("TestEditorHidden", row), 0)
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
                            (9, "Threat Lines (You)"), (10, "Threat Lines (Team)"), (11, "Threat Lines (Opps)"),
                            (12, "Techchase Distances"), (13, "Knockback Trajectory"),
                            (14, "Recovery Punish Timing (Beta)"), (15, "Hop Peak Lines (You)"),
-                           (16, "Up-B Overlay (You)"), (18, "Blast Zone Overlay"), (19, "Randall Overlay"),
-                           (20, "Randall Timer Minimap"), (22, "Infinite Shields"), (23, "Full Charge B Moves"),
-                           (24, "Don't Reset Timers"), (25, "Disable Dev Debug Menu")):
+                           (16, "Up-B Overlay (You)"), (17, "DJ Sweetspot (You)"), (19, "Blast Zone Overlay"),
+                           (20, "Randall Overlay"), (21, "Randall Timer Minimap"), (23, "Infinite Shields"),
+                           (24, "Full Charge B Moves"), (25, "Don't Reset Timers"), (26, "Disable Dev Debug Menu")):
             self.assertEqual(self.label(m, row, len(label)), label)
 
     def test_randall_timer_row_sits_under_randall_overlay_and_saves_its_own_word_80_bit(self):
@@ -3775,7 +3776,7 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         m = self.m
         self.assertEqual(m.call("Settings_Get", 11, DEBUG_OFF), 0)  # Off by default.
-        row = 25  # Under Don't Reset Timers, the gameplay section's last row.
+        row = 26  # Under Don't Reset Timers, the gameplay section's last row.
         self.assertEqual(editor_row(37), (1, row))
         self.assertEqual(editor_row(34), (1, row - 1))
         open_editor(m, 1)
@@ -4306,6 +4307,45 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, PUNISH), self.choice(m, row)), (0, "Off"))
         self.assertEqual(m.cpu.mem_read(word + 2, 1)[0], 0)
 
+    def test_dj_sweetspot_row_sits_under_up_b_overlay_you_and_saves_the_global_flags_last_bit(self):
+        DJ = 38  # TM_FLAG_DJ_SWEETSPOT: byte 3 bit 7 of the global flags word, its last free bit.
+        extension = 0x8045A6C0 + 0x1AE0
+        word = extension - 32 - 4 - 4
+        flags = extension - 32 - 4
+        m = self.m
+        self.assertEqual(m.call("Settings_Get", 11, DJ), 0)  # Off by default.
+        self.assertEqual(editor_row(61), (1, editor_row(51)[1] + 1))
+        self.assertEqual(editor_row(61), (1, 17))
+        open_editor(m, 1)
+        row = editor_row(61)[1]
+        label = "DJ Sweetspot (You)"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        m.call("Settings_Set", 11, 24, 1)  # Hop Peak Lines (You): byte 0 bit 6, which stays.
+        core = m.record()
+        record = bytes(m.cpu.mem_read(extension, 92))
+        second = bytes(m.cpu.mem_read(word, 4))
+        before = bytes(m.cpu.mem_read(flags, 4))
+        self.assertEqual(before[3], 0)
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, DJ), self.choice(m, row)), (1, "On"))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, 4)), before[:3] + b"\x80")
+        self.assertEqual(m.call("Settings_Get", 11, 24), 1)
+        for other in (18, 19, 25, 26, 32, 33, 34, 35, 36, 37):  # The other global flags stay Off.
+            self.assertEqual(m.call("Settings_Get", 11, other), 0)
+        self.assertEqual(bytes(m.cpu.mem_read(word, 4)), second)  # Nothing in the second word,
+        self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # the record,
+        self.assertEqual(m.record(), core)  # or the core record.
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, DJ), 1)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, DJ), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, 4)), before)
+
     def test_threat_lines_teammates_row_sits_between_you_and_opps_and_saves_the_second_global_word(self):
         TEAM = 26  # TM_FLAG_THREAT_LINES_TEAM: byte 2 bit 5 of the second global word.
         extension = 0x8045A6C0 + 0x1AE0
@@ -4353,7 +4393,7 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorReload")
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
-        self.assertEqual(m.call("TestEditorHidden", 21), 1)  # The gap under Randall Timer Minimap.
+        self.assertEqual(m.call("TestEditorHidden", 22), 1)  # The gap under Randall Timer Minimap.
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         self.assertEqual(m.call("TestEditorHidden", master), 1)  # The overrides' corner is a gap here.
         # Exit saving through the native row hook now binds Global Overlays rows.

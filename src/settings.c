@@ -19,7 +19,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * (T13: Team came between them), then Techchase Distances and Knockback
  * Trajectory (T13), everyone's landings, and Recovery Punish Timing (Beta)
  * (T13), the column's last row). The right column has your own
- * overlays (Hop Peak Lines (You) and Up-B Overlay (You)), then after a blank
+ * overlays (Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You)
+ * (T13)), then after a blank
  * row the stage overlays (Blast Zones, Randall, Randall Timer Minimap under
  * Randall Overlay), then after another the gameplay section (Infinite
  * Shields, Full Charge B Moves, Don't Reset Timers and the development builds'
@@ -42,9 +43,9 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
       TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_THREAT_LINES_TEAM_ROW,TM_GLOBAL_THREAT_LINES_ROW,
       TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,TM_GLOBAL_RECOVERY_PUNISH_ROW,
-      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,255,
+      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,TM_GLOBAL_DJ_SWEETSPOT_ROW,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
-      TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255,255, },
+      TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255, },
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
@@ -97,6 +98,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_THREAT_DROP_ROW: return TM_FLAG_THREAT_DROP;
     case TM_GLOBAL_KB_TRAJECTORY_ROW: return TM_FLAG_KB_TRAJECTORY;
     case TM_GLOBAL_RECOVERY_PUNISH_ROW: return TM_FLAG_RECOVERY_PUNISH;
+    case TM_GLOBAL_DJ_SWEETSPOT_ROW: return TM_FLAG_DJ_SWEETSPOT;
     default: return -1;
     }
 }
