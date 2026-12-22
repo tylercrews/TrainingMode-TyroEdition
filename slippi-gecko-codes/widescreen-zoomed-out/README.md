@@ -1,0 +1,58 @@
+# Widescreen 16:9 Zoomed Out (10%) (Slippi Gecko code)
+
+Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out a little further, so you see 10% more of the stage to the left, right, top and bottom. Characters look about 9% smaller. It works in any match, netplay and replays included.
+
+It's visual only and your opponent doesn't need it. See [Is it safe online?](#is-it-safe-online)
+
+## Install
+
+1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9**. This code replaces it. (Leaving both on does no harm, since the shared part is the same.)
+2. Click Add, paste all of [widescreen-zoomed-out.txt](widescreen-zoomed-out.txt), its `$` title line included, and click Add again.
+3. In Dolphin's Graphics settings, set Aspect Ratio to **Force 16:9**, as for Slippi's code, and leave Dolphin's own Widescreen Hack off.
+4. Restart the game.
+5. When a code changes, the version after its name goes up, like **v2**. To update, add the new one and remove the old one.
+
+## Is it safe online?
+
+It can't make the two games disagree, because it only changes the camera the game draws with:
+
+- **The game's own camera is untouched.** The game works out its camera (`80452C68`) as part of the match, then copies it into a separate drawing camera when it draws a frame. The zoom goes on that copy. Slippi doesn't draw the frames it replays in a rollback, so nothing in the match can rely on that copy and stay in sync anyway.
+- **Offscreen damage doesn't change.** In the original game, being offscreen (in the magnifying glass) hurts you, so a wider view would matter. Slippi Online already replaces that check with one on the stage's camera limits, the same for both players whatever they can see. It does the same for Pokémon Stadium's screen.
+- **Onett is covered too.** Onett's cars use the game's random numbers when one passes the edge of the view, so there a different view could desync. This code gives them exactly what an unmodified game would. Slippi's own Widescreen code doesn't.
+
+Slippi ships the widescreen half and says it won't cause desyncs. The zoom is this repo's, and I couldn't find a Slippi rule for or against zooming out. It does show you a bit more than your opponent sees, as widescreen does, so ask before using it in a tournament.
+
+## How it works
+
+- **Widescreen:** Slippi's code by Dan Salvato, mirrorbender, Achilles1515 and UnclePunch, unchanged.
+- **Zoom** ([zoom.S](zoom.S)): hooks `8002A74C`, the end of the function that fills in the drawing camera, and multiplies its FOV by 1.0948. That's 10% more at the default 30° FOV, and 9.7% to 10.7% from 20° to 45°. The game's magnifying glasses and name tags use the same camera, so they follow. The pause camera zooms out too.
+- **Onett** ([onett-range.S](onett-range.S)): hooks `80030828`, in the function that works out how far the camera sees to each side.
+
+## Rebuild the text code
+
+With devkitPPC installed and `DEVKITPPC` set, from the repository root:
+
+```sh
+python -I scripts/build_widescreen_zoomed_out_gecko.py
+```
+
+To zoom out more or less, change `PERCENT` in the script first. The name follows it.
+
+## Tests
+
+[tests/test_widescreen_zoomed_out_gecko.py](../../tests/test_widescreen_zoomed_out_gecko.py) runs the code over the game's own camera functions in a PowerPC emulator, and checks that:
+
+- It shows 10% more than Slippi's Widescreen both across and up and down, at 16:9.
+- Every camera type zooms, and the zoom never builds up from frame to frame.
+- Drawing writes only to the drawing cameras, and the game's own camera stays as it was.
+- Onett's cars get the original game's range to the bit.
+- The widescreen half still matches the installed Slippi Launcher's, and no code in Slippi or here uses its two hooks.
+
+```sh
+python tests/test_widescreen_zoomed_out_gecko.py -v
+```
+
+## Known limits
+
+- **Untested in Dolphin and on Slippi.** It hasn't been run in the real game yet.
+- **Backgrounds.** The view reaches a little past what Slippi's Widescreen shows, so a stage's background could end before the edge of the screen when the camera is far out.

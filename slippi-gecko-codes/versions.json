@@ -100,5 +100,6 @@
   "up-b-overlay/sheik-up-b-overlay.txt": {"version": 1, "sha256": "a4de132f3a4b65e0"},
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
-  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 10, "sha256": "f29bdf6bd69c425f"}
+  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 10, "sha256": "f29bdf6bd69c425f"},
+  "widescreen-zoomed-out/widescreen-zoomed-out.txt": {"version": 1, "sha256": "746d5c34467dbada"}
 }

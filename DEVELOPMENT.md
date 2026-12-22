@@ -842,6 +842,14 @@ Each code in `slippi-gecko-codes/` carries its own version in its `$` name, ` v<
 - **Merging.** When both sides changed the same code, `versions.json` conflicts along with its text file. Rebuild the code once the sources are merged, which gives it one past the version already on the branch.
 - **Tests.** `tests/test_gecko_versions.py` checks that each text file has an entry, that its name carries that version, that its code lines match the recorded hash, and that the version is the last commit's, or one past it if the code changed.
 
+## Changing the camera from a Slippi Gecko code (T13)
+
+[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md) is Slippi's Widescreen 16:9 plus two hooks (`scripts/build_widescreen_zoomed_out_gecko.py`, where `PERCENT` is the zoom). What it relies on:
+
+- **Two cameras.** The camera proc works out `80452C68` (FOV at `+0x44`) in the game's logic. `8002A4AC`, at the start of the camera's draw, copies it into the CObj. Change only the CObj, from `8002A74C`, that function's shared end: every camera type (0-8) sets the FOV before it, so a scale never compounds. Changing `80452C68`'s FOV instead makes the camera move in to keep the same framing, and it's game state.
+- **Logic that reads the CObj.** Offscreen damage (`8006A880`) and Pokemon Stadium's monitor (`801D24FC`) do, and Slippi replaces both. `800307D0` (how far the camera sees left and right) is left: Dream Land's background and sound panning only place things with it, but Onett's cars (`801E43E0`) roll `HSD_Randi` by it, so the code gives Onett vanilla's FOV and aspect.
+- **Emulating the game's trig.** `sin`, `cos` and `tan` need their constants filled first by the static constructor `80326578`. Without it `tan` reads about 22% low.
+
 ## The practice clock (T11)
 
 `src/practice_clock.h` is the clock in the bottom left of Techchase and Ledgegrab Speedrun: how long you've practiced, `MM:SS`, then `H:MM:SS` from an hour on, white at (50, 433), Low Laser Puff Practice's spot. Keep a `PracticeClock` in a static, give `PracticeClock_Start` a HUD canvas from `Event_Init`, and call `PracticeClock_Update(clock, paused)` from `Event_Update` with the pause menu's state. It adds up the time base (`OSGetTick`, a quarter of the bus clock), not frames or the match timer, so slow motion counts real seconds and a savestate load for each reset doesn't rewind it. Paused frames only move its mark, so the time in the pause menu never counts, and the text is only rewritten when the second changes. Ledgegrab Speedrun carries `seconds` and `ticks` through Change Stage in its `LedgegrabCarry` and starts from them, after the load. Low Laser's clock is separate: it shows the match timer's frames (`stc_match->time_frames`).
