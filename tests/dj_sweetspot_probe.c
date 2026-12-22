@@ -142,11 +142,21 @@ void TestAttr(int index, uint32_t value) { ((uint32_t *)&test_ft.attr)[index] = 
 uint32_t TestRise(void) { return test_bits(DoubleJumpRise(&test_ft)); }
 int TestNextJump(void) { return JumpLines_NextJump(&test_ft); }
 /* DJSweetspot_Jump(kind, jump): what 0 whether it's one, 1 its rise, 2 its
- * drift (bits). */
+ * drift, 3 to 5 its rings' ring, ring_out and ring_back (bits). */
 uint32_t TestJump(int kind, int jump, int what) {
-    DJSweetspotJump j = {0, 0};
+    DJSweetspotJump j = {0};
     bool ok = DJSweetspot_Jump(kind, jump, &j);
-    return what == 0 ? ok : test_bits(what == 1 ? j.rise : j.drift);
+    return what == 0 ? ok : test_bits((&j.rise)[what - 1]);
+}
+/* DJSweetspot_Back(kind, jump)'s point i: what 0 out, 1 up, 2 top, 3 side. */
+int TestBack(int kind, int jump, int i, int what) {
+    const DJSweetspotBack *b = &DJSweetspot_Back(kind, jump)[i];
+    return what == 0 ? b->out : what == 1 ? b->up : what == 2 ? b->top : b->side;
+}
+/* DJSweetspot_Inside (bits) for ledge i of the last TestLedges and a kind's
+ * jump, from height y. */
+uint32_t TestInside(int i, int kind, int jump, uint32_t y) {
+    return test_bits(DJSweetspot_Inside(&test_ledges[i], DJSweetspot_Back(kind, jump), test_float(y)));
 }
 /* DJSweetspot_Span for ledge i of the last TestLedges and the fighter's next
  * jump: what 0 whether there's one, 1 left, 2 total, 3 y (bits), 4 its jump. */
@@ -187,6 +197,8 @@ int TestInfo(int what) {
     case 12: return TM_TARGETS_COLOR_COUNT;
     case 13: return DJ_LEDGE_WALK;
     case 14: return GRKINDEXT_ZEBES;
+    case 15: return DJ_SWEETSPOT_PATH;
+    case 16: return DJ_BACK_LINES;
     }
     return -1;
 }

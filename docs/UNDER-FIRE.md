@@ -35,7 +35,7 @@ stays 16 bytes. Other event records are unchanged.
 | Disable Attack Particles | Off, saved | Hides attack/special effects, including Fox/Falco up-B flames; preserves the ledge-grab circle and double-jump rings. |
 | Lava Overlay | Off, saved | Hides the lava model and draws a translucent stand-in at its height over the stage and fighter, so ledge grabs stay visible through it. The lava's rise and hitbox are unchanged. |
 | Remove Fleshy Pillars | Off, saved | Makes the two fleshy pillars under the side platforms invisible and intangible. The side platforms stay where they are. |
-| Double Jump Sweetspot | Off, saved | The global [DJ Sweetspot (You)](DJ-SWEETSPOT.md) (T13): a dotted line under each ledge, the lowest a double jump toward it can start and still grab it at its peak, as far out as the jump can drift. The same setting as the Global Overlays & Gameplay row and Ledgedash's, so it's read on entry and saved in the global flags word, not Under Fire's bits. |
+| Double Jump Sweetspot | Off, saved | The global [DJ Sweetspot (You)](DJ-SWEETSPOT.md) (T13): a dotted line under each ledge, the lowest your double jump's rings can be and still get you to it at the jump's peak, out and in under the stage as far as the jump can drift from. The same setting as the Global Overlays & Gameplay row and Ledgedash's, so it's read on entry and saved in the global flags word, not Under Fire's bits. |
 | Ledge Refresh OSTs | On | Toggles both Ledge Drop and Invincibility. Counting still works when Off. |
 | Suppress Global OSTs | On | Hides global OSD results and layout placeholders only during Under Fire. Saved global choices stay unchanged. |
 

@@ -1,5 +1,5 @@
-"""DJ Sweetspot (You): under every ledge, where each character's double jump grabs it at its
-peak, from src/dj_sweetspot.h.
+"""DJ Sweetspot (You): under every ledge, where each character's double jump's rings show when it
+grabs the ledge at its peak, from src/dj_sweetspot.h.
 
 python tests/test_dj_sweetspot.py -v
 Builds tests/dj_sweetspot_probe.c, which includes the production src/dj_sweetspot.h, and runs
@@ -39,11 +39,13 @@ PLATFORM, LEDGE, OFF, EMPTY = 0x100, 0x200, 0x400, 0x800  # TestLine's how, past
 GX_LINES, LINE_WIDTH = 0xA8, 12
 MARIO, FOX, KIRBY, NESS, PEACH, POPO, NANA, YOSHI, JIGGLYPUFF, MEWTWO, MARTH, FALCO, ROY = \
     0, 1, 4, 8, 9, 10, 11, 14, 15, 16, 18, 22, 26
+LINK, GANONDORF = 6, 25
 CAST = range(ROY + 1)
 MULTI = (KIRBY, JIGGLYPUFF)
 RED = 1  # The Double Jump Lines' default line color (TM_LINE_DOUBLE_JUMP_DEFAULT).
 (INFO_LEDGES, INFO_RANDALL, INFO_STORY, INFO_LINES, INFO_WIDTH, INFO_KIRBY, INFO_JIGGLYPUFF, INFO_MULTI,
- INFO_ROY, INFO_POPO, INFO_NANA, INFO_DJ_DEFAULT, INFO_COLORS, INFO_WALK, INFO_ZEBES) = range(15)
+ INFO_ROY, INFO_POPO, INFO_NANA, INFO_DJ_DEFAULT, INFO_COLORS, INFO_WALK, INFO_ZEBES, INFO_PATH,
+ INFO_BACK_LINES) = range(17)
 LEGAL = [('GrIz.dat', GRKINDEXT_IZUMI, None), ('GrSt.dat', GRKINDEXT_STORY, None),
          ('GrOp.dat', GRKINDEXT_OLDPU, None), ('GrNBa.dat', GRKINDEXT_BATTLE, None),
          ('GrNLa.dat', GRKINDEXT_FD, None)] + \
@@ -80,7 +82,8 @@ MEASURED = None
 
 def measured():
     """scripts/dj_sweetspot.py's measuring of melee.iso: ({kind: (rise, drift)},
-    {Kirby and Jigglypuff: [their five]}, {kind: grab box}), read once."""
+    {Kirby and Jigglypuff: [their five]}, {kind: grab box}, {kind: rings}, {kind: paths back}),
+    read once."""
     global MEASURED
     if MEASURED is None:
         with open(ROOT / "melee.iso", "rb") as iso:
@@ -154,6 +157,49 @@ def box(x0, y0, x1, y1, how=LEDGE):
             (x1, y0, x0, y0, CEIL, -1, -1), (x0, y0, x0, y1, LEFT, -1, -1)]
 
 
+FRAMES_BACK = {}
+
+
+def frames_back(kind, jump=0):
+    """Every frame of a jump drifting out from under the stage, measured from melee.iso:
+    [(out, up, the ECB's top, its half-width)], the first where it starts."""
+    kind = POPO if kind == NANA else kind
+    if not FRAMES_BACK:
+        with open(ROOT / "melee.iso", "rb") as iso:
+            co = djs.f.archive(djs.f.read_file(iso, 'PlCo.dat'))
+            for k, prefix in enumerate(djs.jt.CAST):
+                if prefix is None:
+                    continue
+                ft = tr.Fighter(iso, prefix, k, co)
+                for n in range(5 if k in MULTI else 1):
+                    path, move = djs.moved(ft, k, n, True), djs.back_move(k, n)
+                    bodies = [djs.ecb(ft, move, max(i - 1, 0)) for i in range(len(path))]
+                    FRAMES_BACK[k, n] = [(*at, *body) for at, body in zip(path, bodies)]
+    return FRAMES_BACK[kind, jump]
+
+
+def inside(lines, ledge, path, y, heights=33, steps=4):
+    """How far in from the ledge a jump along path (frames_back's) can start and drift out to
+    it, by testing every frame, `steps` places between them, at `heights` heights of the ECB's
+    diamond: the reference DJSweetspot_Inside's eight points are held to."""
+    x, _, _, out = ledge
+    best = path[-1][0]
+    walls = [l for l in lines if not l[4] & (PLATFORM | OFF | EMPTY) and l[4] & 0xF and l[1] != l[3] and
+             -5 < max((x - l[0]) * out, (x - l[2]) * out) and min((x - l[0]) * out, (x - l[2]) * out) < best + 12]
+    for a, b in zip(path, path[1:]):
+        for step in range(steps + 1):
+            drifted, up, top, side = (p + (q - p) * step / steps for p, q in zip(a, b))
+            for h in range(heights):
+                part = h / (heights - 1)
+                at = y + up + top * part
+                for x0, y0, x1, y1, *_ in walls:
+                    if min(y0, y1) <= at < max(y0, y1):
+                        room = (x - (x0 + (x1 - x0) * (at - y0) / (y1 - y0))) * out
+                        if room > -5:
+                            best = min(best, room + drifted - side * (1 - abs(2 * part - 1)))
+    return max(best, 0)
+
+
 def jump_reach():
     """src/jump_lines.h's JumpReach and MultiJumpReach: how far each jump in the air drifts out
     by its peak."""
@@ -219,10 +265,19 @@ class Machine(NativeMachine):
             self.fn("TestAttr", index, attrs[name] if name == "max_jumps" else bits(attrs[name]))
 
     def jump(self, kind, jump=0):
-        """DJSweetspot_Jump: (rise, drift), or None."""
+        """DJSweetspot_Jump: (rise, drift, ring, ring_out, ring_back), or None."""
         if not self.fn("TestJump", kind, jump, 0):
             return None
-        return from_bits(self.fn("TestJump", kind, jump, 1)), from_bits(self.fn("TestJump", kind, jump, 2))
+        return tuple(from_bits(self.fn("TestJump", kind, jump, what)) for what in range(1, 6))
+
+    def back(self, kind, jump=0):
+        """DJSweetspot_Back's points: [(out, up, top, side)], as stored."""
+        return [tuple(signed(self.fn("TestBack", kind, jump, i, what)) for what in range(4))
+                for i in range(self.info(INFO_PATH))]
+
+    def inside(self, i, kind, y, jump=0):
+        """DJSweetspot_Inside for ledge i."""
+        return from_bits(self.fn("TestInside", i, kind, jump, bits(y)))
 
     def span(self, i):
         """DJSweetspot_Span for ledge i and the fighter's next jump: (left, total, y, jump), or None."""
@@ -244,14 +299,19 @@ class Machine(NativeMachine):
         return start, vertices
 
 
-def mirror_span(ledge, jump, grab, number):
-    """DJSweetspot_Span in Python, in single precision: (left, total, y, jump)."""
-    x, _, bottom, out = ledge
-    rise, drift = jump
-    width, y_offset, height = (f32(v) for v in grab)
-    top = f32(y_offset + f32(height * .5))
-    reach = f32(drift + width)
-    return (f32(x - reach) if out < 0 else x, reach, f32(f32(bottom - top) - rise), number)
+def feet(ledge, jump, grab):
+    """How high your feet are as you jump from the line."""
+    width, y_offset, height = grab
+    return ledge[2] - (y_offset + height * .5) - jump[0]
+
+
+def mirror_span(ledge, jump, grab, number, room):
+    """DJSweetspot_Span in Python: (left, total, y, jump). room: how far in under the stage the
+    jump can start (DJSweetspot_Inside, which has its own tests)."""
+    x, _, _, side = ledge
+    _, drift, ring, ring_out, ring_back = jump
+    out, into = drift + grab[0] - ring_out, max(room - ring_back, 0)
+    return x - (out if side < 0 else into), out + into, feet(ledge, jump, grab) + ring, number
 
 
 def dots(spans, color):
@@ -298,21 +358,51 @@ class JumpTests(Case):
         # mpColl_80044164's 5 from the floor's end, Ledge_Find's 2 outside and 5 over or under,
         # and the inside 1 under it.
         self.assertEqual([from_bits(self.m.fn("TestConstant", i)) for i in range(4)], [5, 2, 5, 1])
+        self.assertEqual(self.m.info(INFO_PATH), djs.PATH)
 
     def test_the_table_is_the_iso_s(self):
         """Each kind's rise and drift are scripts/dj_sweetspot.py's measuring of melee.iso, to the
         table's 4 places: Nana's are Popo's, Kirby's and Jigglypuff's their first jump's."""
-        jumps, multis, _ = measured()
+        jumps, multis, _, rings, _ = measured()
         for kind in CAST:
             with self.subTest(kind=kind):
-                for got, wanted in zip(self.m.jump(kind), jumps[kind]):
+                for got, wanted in zip(self.m.jump(kind), (*jumps[kind], *rings[kind]), strict=True):
                     self.assertAlmostEqual(got, wanted, delta=6e-5)
         self.assertEqual(self.m.jump(NANA), self.m.jump(POPO))
         for kind in MULTI:
             for jump in range(5):
                 with self.subTest(kind=kind, jump=jump):
-                    for got, wanted in zip(self.m.jump(kind, jump), multis[kind][jump]):
+                    for got, wanted in zip(self.m.jump(kind, jump), (*multis[kind][jump], 0, 0, 0), strict=True):
                         self.assertAlmostEqual(got, wanted, delta=6e-5)
+
+    def test_the_rings_by_hand(self):
+        """Fox's spawn after his first frame: 3.68 * 1.2 less a frame of 0.23 gravity up, and 0.8
+        and its drift over. Captain Falcon's script waits for its frame 2, his third: 3.1 * 0.9
+        less 0.13 each frame. Kirby's and Jigglypuff's jumps spawn none."""
+        self.assertAlmostEqual(self.m.jump(FOX)[2], 3.68 * 1.2 - .23, delta=.001)
+        self.assertAlmostEqual(self.m.jump(2)[2], 3 * 3.1 * .9 - .13 * 6, delta=.001)
+        for kind in MULTI:
+            for jump in range(5):
+                self.assertEqual(self.m.jump(kind, jump)[2:], (0, 0, 0))
+
+    def test_the_paths_back_are_the_iso_s(self):
+        """Each jump's points out from under the stage are the ISO's, to the hundredth and tenth
+        they're stored in, and end where the jump drifts to, but for the kinds that would turn
+        around, which start slower."""
+        _, _, _, _, backs = measured()
+        for kind in CAST:
+            for jump, path in enumerate(backs[kind]):
+                with self.subTest(kind=kind, jump=jump):
+                    got = self.m.back(kind, jump)
+                    for (out, up, top, side), wanted in zip(got, path, strict=True):
+                        self.assertAlmostEqual(out / 100, wanted[0], delta=.0051)
+                        self.assertAlmostEqual(up / 100, wanted[1], delta=.0051)
+                        self.assertTrue(0 <= top / 10 - wanted[2] < .1001 and 0 <= side / 10 - wanted[3] < .1001)
+                    drift = self.m.jump(kind, jump)[1]
+                    if kind in (*MULTI, YOSHI):
+                        self.assertLess(got[-1][0] / 100, drift)
+                    elif kind != NESS:  # His goes back with its own animation.
+                        self.assertAlmostEqual(got[-1][0] / 100, drift, delta=.0051)
 
     def test_a_basic_double_jump_rises_as_double_jump_rise(self):
         """The double jumps that don't rise with their animation rise as jump_lines.h's
@@ -325,16 +415,20 @@ class JumpTests(Case):
                 self.assertAlmostEqual(self.m.jump(kind)[0], from_bits(self.m.fn("TestRise")), delta=1e-4)
 
     def test_the_drift_is_one_frame_past_the_peak_s(self):
-        """The first frame it can grab is the first after its peak, so each jump drifts one frame
-        more than jump_lines.h's JumpReach: by hand, Fox's 0.83 and Marth's 0.9 more, their air
-        speeds, and every basic one by at most its air speed."""
+        """The first frame it can grab is the first after its peak that moves it down, so each
+        jump drifts a frame more than jump_lines.h's JumpReach: by hand, Fox's 0.83 and Marth's
+        0.9 more, their air speeds, and every basic one by at most its air speed. Link's and
+        Ganondorf's stop at the top to within a rounding error, too little to move them down,
+        so it's two frames."""
         reach, multi = jump_reach()
         for kind in CAST:
             with self.subTest(kind=kind):
                 more = self.m.jump(kind)[1] - reach[kind]
                 self.assertGreater(more, 0)
                 if kind not in jr.ANIMATED and kind not in MULTI:
-                    self.assertLessEqual(more, iso_data()[kind]["attrs"]["drift_max"] + .001)
+                    frames = 2 if kind in (LINK, GANONDORF) else 1
+                    self.assertLessEqual(more, frames * iso_data()[kind]["attrs"]["drift_max"] + .001)
+                    self.assertGreater(more, (frames - 1) * iso_data()[kind]["attrs"]["drift_max"])
         self.assertAlmostEqual(self.m.jump(FOX)[1] - reach[FOX], .83, delta=.001)
         self.assertAlmostEqual(self.m.jump(MARTH)[1] - reach[MARTH], .9, delta=.001)
         for kind in MULTI:
@@ -494,17 +588,20 @@ class StageTests(Case):
 
 class SpanTests(Case):
     def test_fox_on_final_destination_by_hand(self):
-        """His feet 57.70 under the ledge (his rise of 40.204 and his box's top 17.5 over his
-        feet) and from it out 27.69 (his drift of 16.69 and his box's 11)."""
+        """His rings 53.52 under the ledge: his feet 57.70 under it (his rise of 40.204 and his
+        box's top 17.5 over his feet) and the rings 4.186 up from there. From it out 26.81: his
+        drift of 16.69 and his box's 11, less the 0.88 the rings are already over."""
         self.m.stage(stage('GrNLa.dat'), GRKINDEXT_FD)
         ledges = self.m.ledges()
         self.m.fighter(FOX)
         for i, (x, _, bottom, out) in enumerate(ledges):
             left, total, y, jump = self.m.span(i)
-            self.assertAlmostEqual(y, bottom - 57.704, delta=.001)
-            self.assertAlmostEqual(total, 27.69, delta=.001)
-            self.assertAlmostEqual(left, x - 27.69 if out < 0 else x, delta=.001)
+            self.assertAlmostEqual(y, bottom - 53.518, delta=.001)
+            outer = left if out < 0 else left + total
+            self.assertAlmostEqual(outer, x + out * 26.81, delta=.001)
             self.assertEqual(jump, 0)
+            inner = (x - (left if out > 0 else left + total)) * out
+            self.assertTrue(3 < inner < 15.81, inner)  # In under the stage, but not through its lip.
 
     def test_every_kind_s_span_from_the_table_and_its_own_box(self):
         self.m.stage(box(-50, -20, 50, -3) + [(-80, 20, -70, 25, FLOOR | LEDGE, -1, -1)])
@@ -514,19 +611,22 @@ class SpanTests(Case):
                 grab = measured()[2][kind]
                 self.m.fighter(kind, 0, grab)
                 for i, ledge in enumerate(ledges):
-                    got, wanted = self.m.span(i), mirror_span(ledge, self.m.jump(kind), grab, 0)
+                    jump = self.m.jump(kind)
+                    room = self.m.inside(i, kind, feet(ledge, jump, grab))
+                    got, wanted = self.m.span(i), mirror_span(ledge, jump, grab, 0, room)
                     self.assertEqual(got[3], wanted[3])
                     for a, b in zip(got[:3], wanted[:3]):
-                        self.assertAlmostEqual(a, b, delta=.0005)
+                        self.assertAlmostEqual(a, b, delta=.001)
 
     def test_the_box_is_the_fighter_s_live_one(self):
-        self.m.stage(box(-50, -20, 50, 0))
+        self.m.stage(box(-50, -200, 50, 0))
         self.m.ledges()
         self.m.fighter(MARIO, 0, (10, 4, 6))  # Its top 7 over the feet.
         left, total, y, _ = self.m.span(1)
-        rise, drift = self.m.jump(MARIO)
-        self.assertAlmostEqual(y, -7 - rise, delta=.0005)
-        self.assertAlmostEqual(total, drift + 10, delta=.0005)
+        rise, drift, ring, ring_out, _ = self.m.jump(MARIO)
+        self.assertAlmostEqual(y, -7 - rise + ring, delta=.0005)
+        self.assertAlmostEqual(left, 50, delta=.0005)  # Down the side of a deep stage, nothing's under it.
+        self.assertAlmostEqual(total, drift + 10 - ring_out, delta=.0005)
 
     def test_kirby_and_jigglypuff_s_next_jump(self):
         """JumpLines_NextJump: the first in the air on the ground, after a ground jump or off a
@@ -538,11 +638,13 @@ class SpanTests(Case):
                 with self.subTest(kind=kind, used=used):
                     self.m.fighter(kind, used)
                     self.assertEqual(self.m.fn("TestNextJump"), jump)
-                    wanted = mirror_span(ledges[0], self.m.jump(kind, jump), measured()[2][kind], jump)
+                    grab, own = measured()[2][kind], self.m.jump(kind, jump)
+                    room = self.m.inside(0, kind, feet(ledges[0], own, grab), jump)
+                    wanted = mirror_span(ledges[0], own, grab, jump, room)
                     got = self.m.span(0)
                     self.assertEqual(got[3], jump)
                     for a, b in zip(got[:3], wanted[:3]):
-                        self.assertAlmostEqual(a, b, delta=.0005)
+                        self.assertAlmostEqual(a, b, delta=.001)
         self.m.fighter(FOX, 1)
         self.assertEqual(self.m.span(0)[3], 0)
 
@@ -551,6 +653,87 @@ class SpanTests(Case):
         self.m.ledges()
         self.m.fighter(ROY + 1)
         self.assertIsNone(self.m.span(0))
+
+
+class InsideTests(Case):
+    """How far in under the stage a jump can start and still drift out to the ledge."""
+    def test_nothing_under_the_ledge_is_the_whole_drift(self):
+        """A stage as thin as a line, with nothing to be in the way but its floor."""
+        self.m.stage([(-50, 0, 50, 0, FLOOR | LEDGE, -1, -1)])
+        self.m.ledges()
+        for i in range(2):
+            self.assertAlmostEqual(self.m.inside(i, FOX, -57.7), 16.69, delta=.01)
+            self.assertAlmostEqual(self.m.inside(i, KIRBY, -36.5, 4), 6.9, delta=.01)
+
+    def test_a_wall_straight_down_leaves_none(self):
+        self.m.stage(box(-50, -200, 50, 0))
+        self.m.ledges()
+        for kind in CAST:
+            self.assertEqual([self.m.inside(i, kind, -60) for i in range(2)], [0, 0])
+
+    def test_a_platform_or_a_line_that_s_off_is_never_in_the_way(self):
+        for how in (PLATFORM, OFF, EMPTY):
+            with self.subTest(how=how):
+                self.m = Machine()
+                self.m.stage([(-50, 0, 50, 0, FLOOR | LEDGE, -1, -1), (50, -80, 50, -1, RIGHT | how, -1, -1)])
+                self.m.ledges()
+                self.assertAlmostEqual(self.m.inside(1, FOX, -57.7), 16.69, delta=.01)
+
+    def test_a_wall_well_outside_the_ledge_isn_t_in_the_way(self):
+        self.m.stage([(-50, 0, 50, 0, FLOOR | LEDGE, -1, -1), (60, -80, 60, -1, RIGHT, -1, -1)])
+        self.m.ledges()
+        self.assertAlmostEqual(self.m.inside(1, FOX, -57.7), 16.69, delta=.01)
+
+    def test_a_lip_by_hand(self):
+        """A stage 12 thick. Fox's head is what meets it first, so he has to have drifted out
+        that far by when it gets there, and be clear of it at every height after."""
+        lines = box(-50, -12, 50, 0)
+        self.m.stage(lines)
+        ledge = self.m.ledges()[1]
+        got = self.m.inside(1, FOX, -57.7)
+        path = frames_back(FOX)
+        first = next(out for out, up, top, _ in path if -57.7 + up + top >= -12)
+        self.assertLessEqual(got, first + .5)
+        self.assertGreater(got, first - 5)
+        self.assertAlmostEqual(got, inside(lines, ledge, path, -57.7), delta=.75)
+
+    def test_every_kind_on_every_stage_is_the_frame_by_frame_reference_s(self):
+        """Eight points and nine heights against every frame at 33 heights: never more than 1 too
+        far in, and (since each point has the widest the body gets around it) up to 3 short."""
+        most = 0
+        for filename, stage_id, form in LEGAL + [('GrZe.dat', GRKINDEXT_BATTLE, None)]:
+            lines = stage(filename, hr.STADIUM_FORMS[form] if form else None)
+            self.m = Machine()
+            self.m.stage(lines, stage_id)
+            solid = [l for i, l in enumerate(lines) if not (stage_id == GRKINDEXT_STORY and i == 0)]
+            ledges = self.m.ledges()
+            for kind in CAST:
+                if kind == NANA:
+                    continue
+                for i, ledge in enumerate(ledges):
+                    for jump in range(5 if kind in MULTI else 1):
+                        with self.subTest(stage=filename, form=form, kind=kind, ledge=i, jump=jump):
+                            y = feet(ledge, self.m.jump(kind, jump), measured()[2][kind])
+                            got = self.m.inside(i, kind, y, jump)
+                            wanted = inside(solid, ledge, frames_back(kind, jump), y)
+                            self.assertLess(got - wanted, 1)
+                            self.assertGreater(got - wanted, -3)
+            for x, y, _, out in ledges:
+                near = sum(1 for l in solid if not l[4] & (PLATFORM | OFF | EMPTY) and l[1] != l[3] and
+                           max((x - l[0]) * out, (x - l[2]) * out) > -5 and min((x - l[0]) * out, (x - l[2]) * out) < 77)
+                most = max(most, near)
+        self.assertLess(most, self.m.info(INFO_BACK_LINES))
+
+    def test_randall_is_never_in_the_way(self):
+        lines = [(-50, -30, -50, -1, LEFT, -1, -1), (-40, 0, 50, 0, FLOOR | LEDGE, -1, -1)]
+        self.m.stage(lines, GRKINDEXT_STORY)
+        self.m.ledges()
+        self.assertAlmostEqual(self.m.inside(1, FOX, -57.7), 16.69, delta=.01)
+        lines[0] = (50, -30, 50, -1, RIGHT, -1, -1)
+        self.m.stage(lines, GRKINDEXT_STORY)
+        self.assertAlmostEqual(self.m.inside(1, FOX, -57.7), 16.69, delta=.01)
+        self.m.stage(lines, GRKINDEXT_BATTLE)
+        self.assertLess(self.m.inside(1, FOX, -57.7), 10)
 
 
 class DrawTests(Case):
