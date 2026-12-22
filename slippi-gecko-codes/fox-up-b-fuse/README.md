@@ -4,7 +4,7 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
-In Training Mode it's the global **Recovery Punish Timing** setting, which Edgeguard Training has a row for too ([docs/RECOVERY-PUNISH-TIMING.md](../../docs/RECOVERY-PUNISH-TIMING.md)). Both draw from the same code, [src/recovery_punish.h](../../src/recovery_punish.h). The [Recovery Punish Timing](../recovery-punish-timing/README.md) code has this and more, so use one or the other.
+In Training Mode it's the global **Recovery Punish Timing** setting, which Edgeguard Training has a row for too ([docs/RECOVERY-PUNISH-TIMING.md](../../docs/RECOVERY-PUNISH-TIMING.md)). The [Recovery Punish Timing](../recovery-punish-timing/README.md) code has this and more, so use one or the other.
 
 ## What it shows
 
@@ -51,7 +51,7 @@ With devkitPPC installed, from the repository root:
 python scripts/build_fox_up_b_fuse_gecko.py
 ```
 
-It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `build/fox-up-b-fuse-gecko`. The windows, the fuse's size and its colors are in [src/recovery_punish.h](../../src/recovery_punish.h), which [overlay.c](overlay.c) includes, so a change there changes Training Mode's Recovery Punish Timing too.
+It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `build/fox-up-b-fuse-gecko`. The windows, the fuse's size and its colors are in [fuse.h](fuse.h), a copy of its own, so this code stays the same while Training Mode's Recovery Punish Timing gets more characters.
 
 ## Tests
 
@@ -65,4 +65,4 @@ It writes `fox-up-b-fuse.txt` and `.gct`. Compiler scratch files stay under `bui
 ## Known limits
 
 - **The cyan tint (T14) hasn't been checked in Dolphin yet.** It passes the emulator tests.
-- **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../../src/recovery_punish.h).
+- **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [fuse.h](fuse.h).

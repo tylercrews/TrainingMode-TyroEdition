@@ -37,7 +37,7 @@ It hooks `80080E20`, one instruction after the Invincibility Stoplight's, so it 
 
 ## How it works
 
-It's the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works)'s source with every fighter's part turned on (`INVINCIBILITY_FUSE`), so its hook, tint and drawing are explained there.
+It works like the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works), at the same hook, so the hook, the tint and the drawing are explained there. The moves are two tables in [src/recovery_punish.h](../../src/recovery_punish.h): each move's length and windows, and the action states that show it.
 
 - **Timers:** the game counts down `0x1990` (the ledge, from 30) and `0x1994` (the respawn, from 120) every frame, hitlag included. The fuse is the longer one, read from the fighter each frame, so there's nothing to save and a rollback can't throw it off.
 - **Two passes:** with more than 60 frames left the fuse stays full, and the spark is at what's left of the current 60.
@@ -49,11 +49,11 @@ It's the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works)'s source with 
 python scripts/build_recovery_punish_gecko.py
 ```
 
-It writes `recovery-punish-timing.txt` and `.gct`. A change to [src/recovery_punish.h](../../src/recovery_punish.h) or the Fox Up-B Fuse's [overlay.c](../fox-up-b-fuse/overlay.c) changes this one too, so run both build scripts.
+It writes `recovery-punish-timing.txt` and `.gct`. The moves, the fuses' sizes and their colors are in [src/recovery_punish.h](../../src/recovery_punish.h), which Training Mode shares.
 
 ## Tests
 
-[tests/test_recovery_punish_gecko.py](../../tests/test_recovery_punish_gecko.py) runs all of the Fox Up-B Fuse's tint and fuse tests on this code. It also checks every frame of both timers vertex by vertex, both fuses together through a whole charge, throws, and that the Overlay's and Stoplight's colors still show.
+[tests/test_recovery_punish_gecko.py](../../tests/test_recovery_punish_gecko.py) runs all of the Fox Up-B Fuse's tint and fuse tests on this code, and draws every frame of every state in the table. It also checks every frame of both timers vertex by vertex, both fuses together through a whole charge, throws, and that the Overlay's and Stoplight's colors still show.
 
 ## Known limits
 

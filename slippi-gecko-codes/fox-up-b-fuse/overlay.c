@@ -4,13 +4,8 @@
  * cyan while he's invincible or intangible, and a fuse over his head burns
  * through the charge's three windows, so you can see the next one coming.
  *
- * With INVINCIBILITY_FUSE defined, which ../recovery-punish-timing does, it's
- * the Recovery Punish Timing code instead: every fighter also gets the ledge
- * and respawn invincibility's fuse.
- *
- * src/recovery_punish.h, which Training Mode draws them with, has the windows
- * and the fuses. It only reads game state and draws. No Training Mode exports
- * or heap use. */
+ * fuse.h has the windows and the fuse. It only reads game state and draws. No
+ * Training Mode exports or heap use. */
 #include "../../MexTK/mex.h"
 
 #define ClearVtxDesc ((void (*)(void))0x8036C244)
@@ -45,7 +40,7 @@ static void begin(int count) {
     Begin(GX_QUADS, GX_VTXFMT0, count);
 }
 #define FUSE_BEGIN(count) begin(count)
-#include "../../src/recovery_punish.h"
+#include "fuse.h"
 
 /* The Invincibility Overlay's whole-body invincibility or intangibility. */
 static int protected(GOBJ *obj) {
@@ -62,26 +57,11 @@ extern void native_draw(GOBJ *, int);
 void gecko_draw(GOBJ *obj, int pass) {
     FighterData *ft = obj->userdata;
     int frame = ft ? FoxFuse_Frame(ft) : -1;
-#ifdef INVINCIBILITY_FUSE
-    InvFuse inv = ft ? InvFuse_Left(ft) : (InvFuse){0, 0};
-    if (frame < 0 && inv.left <= 0) { native_draw(obj, pass); return; }
-#else
     if (frame < 0) { native_draw(obj, pass); return; }
-#endif
     /* Before the fighter's own model, so it draws over them. The game draws the
      * model only on the calls with the camera's flag at 0, so this is once a
      * frame. */
-#ifdef INVINCIBILITY_FUSE
-    if (pass == FUSE_GX_PASS && FUSE_CameraFlag() == 0) {
-        if (frame >= 0) FoxFuse_Draw(ft, frame);
-        if (inv.left > 0) InvFuse_Draw(ft, inv, frame);
-    }
-    /* The invincibility has no tint of its own, so the Invincibility Overlay's
-     * and Stoplight's still show. */
-    if (frame < 0) { native_draw(obj, pass); return; }
-#else
     if (pass == FUSE_GX_PASS && FUSE_CameraFlag() == 0) FoxFuse_Draw(ft, frame);
-#endif
     /* The Invincibility Stoplight's composition: replace the selected tint for
      * this draw only, then restore all three native color structures, so
      * whatever another code set is what gets restored. */

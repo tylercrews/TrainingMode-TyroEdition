@@ -87,6 +87,23 @@ void TestTimers(int slot, int ledge, int respawn, uint32_t rate) {
     ft->hurt.intang_frames.respawn = respawn;
     ft->state.rate = test_float(rate);
 }
+/* A move of the test's own, on ply 0's fighter: each window is start << 16 | end << 8 | what. */
+void TestMove(int frames, int frame, int w0, int w1, int w2, int ledge) {
+    int words[3] = {w0, w1, w2};
+    RecoveryMove move = {frames};
+    for (int i = 0; i < 3; ++i) move.windows[i] = (RecoveryWindow){words[i] >> 16, words[i] >> 8, words[i]};
+    RecoveryNow now = {&move, frame};
+    test_begins = 0;
+    RecoveryFuse_Draw(&test_data[0][0], now);
+    if (ledge) InvFuse_Draw(&test_data[0][0], (InvFuse){ledge, INV_LEDGE_FRAMES}, now);
+}
+uint32_t TestMoveTint(int frames, int frame, int w0, int w1, int w2, int invulnerable) {
+    int words[3] = {w0, w1, w2};
+    RecoveryMove move = {frames};
+    for (int i = 0; i < 3; ++i) move.windows[i] = (RecoveryWindow){words[i] >> 16, words[i] >> 8, words[i]};
+    GXColor c = Recovery_Tint((RecoveryNow){&move, frame}, invulnerable);
+    return c.r << 24 | c.g << 16 | c.b << 8 | c.a;
+}
 void TestGX(int pass) {
     test_begins = 0;
     RecoveryPunish_GX(&test_drawer, pass);

@@ -7,7 +7,7 @@
  * TM_FLAG_RECOVERY_PUNISH, an On/Off, Global Overlays & Gameplay's last left
  * row and Edgeguard's row. Every fighter, humans' and CPUs', Nana included: the
  * tint is Cue_Draw's (action_cues_game.c), and this draws the recovery fuse
- * (Fox's up-B charge) and the ledge and respawn invincibility's, just above.
+ * (recovery_punish.h's moves) and the ledge and respawn invincibility's, just above.
  *
  * The fuses are off the character, so they draw behind the fighters and items,
  * from a GObj on LINES_GX_LINK's LINES_GX_PASS (laser_lines.h) made at each
@@ -28,10 +28,10 @@ static void RecoveryPunish_GX(GOBJ *gobj, int pass) {
         GOBJ *fighter = Fighter_GetSubcharGObj(slot / 2, slot % 2);
         FighterData *ft = fighter ? fighter->userdata : 0;
         if (!ft) continue;
-        int frame = FoxFuse_Frame(ft);
+        RecoveryNow now = Recovery_Now(ft);
         InvFuse inv = InvFuse_Left(ft);
-        if (frame >= 0) FoxFuse_Draw(ft, frame);
-        if (inv.left > 0) InvFuse_Draw(ft, inv, frame);
+        if (now.move) RecoveryFuse_Draw(ft, now);
+        if (inv.left > 0) InvFuse_Draw(ft, inv, now);
     }
 }
 void RecoveryPunish_SceneChange(void) { drawer = 0; /* Native scene cleanup owns the old GObj. */ }

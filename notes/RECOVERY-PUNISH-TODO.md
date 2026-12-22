@@ -37,8 +37,8 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [x] Cyan for invulnerable, on Fox's charge in Training Mode and in the Fox Up-B Fuse code.
 - [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery.
 - [x] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once). The Gecko code (v1) is the Fox Up-B Fuse's source with `INVINCIBILITY_FUSE` defined, 4 KB.
-- [ ] Replace the Fox-only code in `src/recovery_punish.h` with a table: character, state, and the windows in it (start, end, color). Both the fuse and the tint read it.
-- [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them: where each state starts in the whole move, and a length for the ones a timer ends instead of an animation.
+- [x] A table in place of the Fox-only code in `src/recovery_punish.h`: each move's length and windows, and the states that show it. Both the fuse and the tint read it, and the tests check every row against the disc. The Fox Up-B Fuse code has a copy of its own now, so it stays v2 while this grows. How to add a move: [DEVELOPMENT.md](../DEVELOPMENT.md#recovery-punish-timing-and-the-fox-up-b-fuse-t13).
+- [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them. The table has where each state starts in the whole move. Still to do: a frame for the ones a timer ends instead of an animation, since their animation frame doesn't move (Sheik's, Zelda's and Mewtwo's travel, Pikachu's zip).
 - [x] Every fighter, Nana included, in `RecoveryPunish_GX` (done with the invincibility fuse).
 - [x] Edgeguard's row was greyed out without a Fox. The invincibility fuse is for everyone, so it never is now.
 - [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.

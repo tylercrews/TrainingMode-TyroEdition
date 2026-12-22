@@ -4,10 +4,10 @@
  * recovery without its recovery hitting you back. The character is green while
  * it can be hit, magenta while its hitboxes would hit back, and cyan while it
  * can't be hit (invincible or intangible, T14). Hitting back wins over
- * invulnerable, since that's when to stay away. So far it's Fox's up-B charge,
- * with a fuse over his head that burns through the charge's three windows, so
- * you can see the next one coming. The rest of the cast's recoveries, and what
- * this needs for them, are in notes/RECOVERY-PUNISH-TODO.md.
+ * invulnerable, since that's when to stay away. A fuse over the character's
+ * head burns through the move's windows, so you can see the next one coming.
+ * The moves are in the tables below. So far it's Fox's up-B charge: the rest of
+ * the cast's recoveries are being added from notes/RECOVERY-PUNISH-TODO.md.
  *
  * Every character also has an invincibility fuse (T14), cyan, just above where
  * the recovery's goes: what's left of the invincibility the game counts down
@@ -17,8 +17,8 @@
  * action_cues_game.c's Cue_Draw, the fuses in recovery_punish_game.c) and the
  * Recovery Punish Timing Gecko code (slippi-gecko-codes/recovery-punish-timing)
  * both include this, so they show the same windows and draw the same fuses.
- * The Fox Up-B Fuse code (slippi-gecko-codes/fox-up-b-fuse) has Fox's part
- * alone. Every fighter in the match, humans' and CPUs'.
+ * The Fox Up-B Fuse code (slippi-gecko-codes/fox-up-b-fuse) is Fox's charge
+ * alone, from a copy of its own. Every fighter in the match, humans' and CPUs'.
  *
  * It only reads the fighter as the game has it, so it keeps nothing between
  * frames: hitlag freezes it, and a savestate or a rollback needs nothing done.
@@ -26,25 +26,39 @@
  * To draw the fuse, define FUSE_BEGIN(count) before including this: it starts
  * a batch of count GX_QUADS vertices with no depth test, in world space. */
 
-/* Fox's charge, on the ground (SpecialHiHold) and in the air
- * (SpecialHiHoldAir). Both run PlFx.dat's same script: from script frame 20,
- * seven times a one-frame hitbox and a frame without, then nothing more until
- * the 43-frame animation ends and he launches. A script event at frame F is in
- * effect from animation frame F, which is also the move's frame, since the
- * charge runs its first animation frame as it starts: no hitbox up to 19, fire
- * on 20 to 32 (a hitbox on every other one), none on 33 to 42, and he launches
- * on 43. The fuse counts from frame 0. */
-#define FUSE_STATE_GROUND 353
-#define FUSE_STATE_AIR 354
-#define FUSE_FIRE_START 20
-#define FUSE_FIRE_END 33
-#define FUSE_FRAMES 43
+/* A window of a move that isn't just safe to hit: the move's frames start to
+ * end - 1. Everything outside its windows is safe. */
+enum { RECOVERY_SAFE, RECOVERY_HIT, RECOVERY_INVULNERABLE };
+typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
 
-/* The fuse, in world units: 0.4 a frame (17.2 across), centered over Fox,
- * FUSE_LIFT above his feet, clear of the flames. The fire's part is twice as
- * thick as the rest, so the windows read without their colors. A dark backing
- * shows the whole charge, burnt part included, and the spark is where it's
- * burning now. */
+/* A move, or as much of one as shares a fuse: its frames and its windows in
+ * order, the unused ones empty. Hits with gaps under RECOVERY_GAP frames
+ * between them are one window, since the gaps are too short to time. */
+#define RECOVERY_WINDOWS 3
+#define RECOVERY_GAP 4
+typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
+enum { MOVE_FOX_FIREFOX_CHARGE };
+static const RecoveryMove recovery_moves[] = {
+    /* Seven one-frame hits, on every other frame, then he launches on 43. */
+    [MOVE_FOX_FIREFOX_CHARGE] = {43, {{20, 33, RECOVERY_HIT}}},
+};
+
+/* The action states that show a move, and the move's frame each starts on: a
+ * state's animation frame counts from there. A script event at frame F is in
+ * effect from animation frame F. In a move's first state that's the move's
+ * frame too, since the state runs its first animation frame as it starts.
+ * tests/test_recovery_punish.py checks every row against the disc's scripts. */
+typedef struct RecoveryState { u16 state; u8 kind, move, start; } RecoveryState;
+static const RecoveryState recovery_states[] = {
+    {353, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHold */
+    {354, FTKIND_FOX, MOVE_FOX_FIREFOX_CHARGE, 0}, /* SpecialHiHoldAir */
+};
+
+/* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
+ * centered over the character, FUSE_LIFT above its feet, clear of Fox's
+ * flames. A hitbox's part is twice as thick as the rest, so the windows read
+ * without their colors. A dark backing shows the whole move, burnt part
+ * included, and the spark is where it's burning now. */
 #define FUSE_UNIT 0.4f
 #define FUSE_LIFT 18.f
 #define FUSE_SAFE_HALF 0.5f
@@ -56,9 +70,11 @@
  * with its flag (0x80031060) at 1 and then 0, and pass 2 with it at 0. */
 #define FUSE_GX_PASS 0
 #define FUSE_CameraFlag ((int (*)(void))0x80031060)
-/* Four vertices a quad: the backing's three windows, what's left of each
- * window, and the spark. */
-#define FUSE_MAX_VERTICES ((3 + 3 + 1) * 4)
+/* A move's windows and the safe parts around them. */
+#define FUSE_MAX_SEGMENTS (RECOVERY_WINDOWS * 2 + 1)
+/* Four vertices a quad: the backing's segments, what's left of each, and the
+ * spark. */
+#define FUSE_MAX_VERTICES ((FUSE_MAX_SEGMENTS * 2 + 1) * 4)
 
 /* The invincibility fuse: the same units a frame, its spark clear of the
  * recovery fuse's. The ledge's 30 frames (PlCo 0x49C) fit INV_LEDGE_FRAMES.
@@ -87,24 +103,34 @@ static const GXColor fuse_invulnerable_color = {0, 230, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
 static const GXColor fuse_spark = {255, 250, 200, 255};
 
-/* The animation frame of Fox's charge, or -1 when this isn't one. A dead,
- * sleeping or invisible Fox (Techchase Training's Tech Invisibility) shows
+/* The recovery a fighter is in and the move's frame, or no move. A dead,
+ * sleeping or invisible one (Techchase Training's Tech Invisibility) shows
  * nothing. */
-static inline int FoxFuse_Frame(FighterData *ft) {
-    if (ft->kind != FTKIND_FOX || (ft->state_id != FUSE_STATE_GROUND && ft->state_id != FUSE_STATE_AIR)) return -1;
-    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return -1;
-    float frame = ft->state.frame;
-    if (!(frame >= 0)) return -1;
-    return frame < FUSE_FRAMES ? (int)frame : FUSE_FRAMES - 1;
+typedef struct RecoveryNow { const RecoveryMove *move; int frame; } RecoveryNow;
+static inline RecoveryNow Recovery_Now(FighterData *ft) {
+    RecoveryNow none = {0, 0};
+    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return none;
+    for (unsigned i = 0; i < countof(recovery_states); ++i) {
+        const RecoveryState *row = &recovery_states[i];
+        if (row->state != ft->state_id || row->kind != ft->kind) continue;
+        const RecoveryMove *move = &recovery_moves[row->move];
+        float frame = ft->state.frame;
+        if (!(frame >= 0)) return none;
+        frame += row->start;
+        return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};
+    }
+    return none;
 }
-/* Whether the fire's hitboxes are out on this frame of the charge. The gaps
- * between its hits are a frame each, too short to time, so it's one window. */
-static inline int FoxFuse_Fire(int frame) { return frame >= FUSE_FIRE_START && frame < FUSE_FIRE_END; }
-/* Fox's tint on this frame of the charge. The charge itself is never
- * invulnerable, so invulnerable is what respawning or dropping from the ledge
- * left him. */
-static inline GXColor FoxFuse_Tint(int frame, int invulnerable) {
-    return FoxFuse_Fire(frame) ? fuse_fire_tint : invulnerable ? fuse_invulnerable_tint : fuse_safe_tint;
+/* The character's tint. A move's own invulnerability is a window, but the
+ * caller's test covers it too, with what the ledge or a respawn left. */
+static inline GXColor Recovery_Tint(RecoveryNow now, int invulnerable) {
+    for (int i = 0; i < RECOVERY_WINDOWS; ++i) {
+        const RecoveryWindow *window = &now.move->windows[i];
+        if (now.frame < window->start || now.frame >= window->end) continue;
+        if (window->what == RECOVERY_HIT) return fuse_fire_tint;
+        invulnerable |= window->what == RECOVERY_INVULNERABLE;
+    }
+    return invulnerable ? fuse_invulnerable_tint : fuse_safe_tint;
 }
 
 /* What's left of the invincibility the game counts down, counting this frame,
@@ -133,7 +159,7 @@ static inline InvFuse InvFuse_Left(FighterData *ft) {
 }
 
 #ifdef FUSE_BEGIN
-static void FoxFuse_Vertex(float x, float y, float z, GXColor color) {
+static void Fuse_Vertex(float x, float y, float z, GXColor color) {
     gx_pipe->d.F32 = x;
     gx_pipe->d.F32 = y;
     gx_pipe->d.F32 = z;
@@ -143,46 +169,61 @@ static void FoxFuse_Vertex(float x, float y, float z, GXColor color) {
     gx_pipe->d.U8 = color.a;
 }
 
-static void FoxFuse_Quad(float x0, float y0, float x1, float y1, float z, GXColor color) {
-    FoxFuse_Vertex(x0, y0, z, color);
-    FoxFuse_Vertex(x1, y0, z, color);
-    FoxFuse_Vertex(x1, y1, z, color);
-    FoxFuse_Vertex(x0, y1, z, color);
+static void Fuse_Quad(float x0, float y0, float x1, float y1, float z, GXColor color) {
+    Fuse_Vertex(x0, y0, z, color);
+    Fuse_Vertex(x1, y0, z, color);
+    Fuse_Vertex(x1, y1, z, color);
+    Fuse_Vertex(x0, y1, z, color);
 }
 
-/* The three windows, as frames of the charge. */
-static int FoxFuse_SegmentStart(int i) { return i == 0 ? 0 : i == 1 ? FUSE_FIRE_START : FUSE_FIRE_END; }
-static int FoxFuse_SegmentEnd(int i) { return i == 0 ? FUSE_FIRE_START : i == 1 ? FUSE_FIRE_END : FUSE_FRAMES; }
+/* A move as segments end to end, the safe parts included. Returns how many. */
+static int RecoveryFuse_Segments(const RecoveryMove *move, RecoveryWindow *out) {
+    int count = 0, at = 0;
+    for (int i = 0; i < RECOVERY_WINDOWS; ++i) {
+        const RecoveryWindow *window = &move->windows[i];
+        if (window->end <= window->start) break;
+        if (window->start > at) out[count++] = (RecoveryWindow){at, window->start, RECOVERY_SAFE};
+        out[count++] = *window;
+        at = window->end;
+    }
+    if (at < move->frames) out[count++] = (RecoveryWindow){at, move->frames, RECOVERY_SAFE};
+    return count;
+}
+/* Where the fuse is burning: its left end, then a frame at a time. */
+static float RecoveryFuse_SparkX(FighterData *ft, RecoveryNow now) {
+    return ft->phys.pos.X - now.move->frames * FUSE_UNIT / 2 + now.frame * FUSE_UNIT;
+}
 
-/* The backing for the whole charge, the unburnt part of each window in its
- * color, then the spark: one batch of quads, on frame (FoxFuse_Frame) of ft's
- * charge. */
-static void FoxFuse_Draw(FighterData *ft, int frame) {
-    float left = ft->phys.pos.X - FUSE_FRAMES * FUSE_UNIT / 2;
+/* The backing for the whole move, the unburnt part of each segment in its
+ * color, then the spark: one batch of quads. */
+static void RecoveryFuse_Draw(FighterData *ft, RecoveryNow now) {
+    RecoveryWindow segments[FUSE_MAX_SEGMENTS];
+    int count = RecoveryFuse_Segments(now.move, segments), lit = 0;
+    float left = ft->phys.pos.X - now.move->frames * FUSE_UNIT / 2;
     float y = ft->phys.pos.Y + FUSE_LIFT, z = ft->phys.pos.Z;
-    int lit = 0;
-    for (int i = 0; i < 3; ++i) lit += frame < FoxFuse_SegmentEnd(i);
-    FUSE_BEGIN((3 + lit + 1) * 4);
-    for (int i = 0; i < 3; ++i) {
-        float half = (i == 1 ? FUSE_FIRE_HALF : FUSE_SAFE_HALF) + FUSE_PAD;
-        float x0 = left + FoxFuse_SegmentStart(i) * FUSE_UNIT - (i == 0 ? FUSE_PAD : 0);
-        float x1 = left + FoxFuse_SegmentEnd(i) * FUSE_UNIT + (i == 2 ? FUSE_PAD : 0);
-        FoxFuse_Quad(x0, y - half, x1, y + half, z, fuse_backing);
+    for (int i = 0; i < count; ++i) lit += now.frame < segments[i].end;
+    FUSE_BEGIN((count + lit + 1) * 4);
+    for (int i = 0; i < count; ++i) {
+        float half = (segments[i].what == RECOVERY_HIT ? FUSE_FIRE_HALF : FUSE_SAFE_HALF) + FUSE_PAD;
+        float x0 = left + segments[i].start * FUSE_UNIT - (i == 0 ? FUSE_PAD : 0);
+        float x1 = left + segments[i].end * FUSE_UNIT + (i == count - 1 ? FUSE_PAD : 0);
+        Fuse_Quad(x0, y - half, x1, y + half, z, fuse_backing);
     }
-    for (int i = 0; i < 3; ++i) {
-        if (frame >= FoxFuse_SegmentEnd(i)) continue;
-        int from = frame > FoxFuse_SegmentStart(i) ? frame : FoxFuse_SegmentStart(i);
-        float half = i == 1 ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
-        FoxFuse_Quad(left + from * FUSE_UNIT, y - half, left + FoxFuse_SegmentEnd(i) * FUSE_UNIT, y + half, z,
-                     i == 1 ? fuse_fire_color : fuse_safe_color);
+    for (int i = 0; i < count; ++i) {
+        if (now.frame >= segments[i].end) continue;
+        int from = now.frame > segments[i].start ? now.frame : segments[i].start;
+        float half = segments[i].what == RECOVERY_HIT ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
+        Fuse_Quad(left + from * FUSE_UNIT, y - half, left + segments[i].end * FUSE_UNIT, y + half, z,
+                  segments[i].what == RECOVERY_HIT ? fuse_fire_color :
+                  segments[i].what == RECOVERY_INVULNERABLE ? fuse_invulnerable_color : fuse_safe_color);
     }
-    float x = left + frame * FUSE_UNIT;
-    FoxFuse_Quad(x - FUSE_SPARK_HALF_W, y - FUSE_SPARK_HALF_H, x + FUSE_SPARK_HALF_W, y + FUSE_SPARK_HALF_H, z,
-                 fuse_spark);
+    float x = RecoveryFuse_SparkX(ft, now);
+    Fuse_Quad(x - FUSE_SPARK_HALF_W, y - FUSE_SPARK_HALF_H, x + FUSE_SPARK_HALF_W, y + FUSE_SPARK_HALF_H, z,
+              fuse_spark);
 }
 
 /* The invincibility fuse, one batch: its backing, what's left of it, and its
- * spark. frame is FoxFuse_Frame's, -1 without a recovery.
+ * spark. now is Recovery_Now's.
  *
  * By itself it's centered over the character and burns to its right end.
  * During a recovery it starts at the recovery fuse's spark instead, so its end
@@ -190,22 +231,22 @@ static void FoxFuse_Draw(FighterData *ft, int frame) {
  *
  * With more than INV_FRAMES left, only the spark crosses it and it stays full:
  * there's another pass after this one. */
-static void InvFuse_Draw(FighterData *ft, InvFuse inv, int frame) {
+static void InvFuse_Draw(FighterData *ft, InvFuse inv, RecoveryNow now) {
     int more = inv.left > INV_FRAMES;
     int pass = (inv.left - 1) % INV_FRAMES + 1; /* What's left of this pass. */
     float x = ft->phys.pos.X, y = ft->phys.pos.Y + INV_LIFT, z = ft->phys.pos.Z;
     float start = x - inv.width * FUSE_UNIT / 2, end = x + inv.width * FUSE_UNIT / 2;
-    if (frame >= 0) {
-        start = x - FUSE_FRAMES * FUSE_UNIT / 2 + frame * FUSE_UNIT;
+    if (now.move) {
+        start = RecoveryFuse_SparkX(ft, now);
         end = start + (more ? INV_FRAMES : pass) * FUSE_UNIT;
     }
     float spark = end - pass * FUSE_UNIT;
     FUSE_BEGIN(INV_MAX_VERTICES);
-    FoxFuse_Quad(start - FUSE_PAD, y - FUSE_SAFE_HALF - FUSE_PAD, end + FUSE_PAD, y + FUSE_SAFE_HALF + FUSE_PAD, z,
-                 fuse_backing);
-    FoxFuse_Quad(more ? start : spark, y - FUSE_SAFE_HALF, end, y + FUSE_SAFE_HALF, z, fuse_invulnerable_color);
-    FoxFuse_Quad(spark - FUSE_SPARK_HALF_W, y - INV_SPARK_HALF_H, spark + FUSE_SPARK_HALF_W, y + INV_SPARK_HALF_H, z,
-                 fuse_spark);
+    Fuse_Quad(start - FUSE_PAD, y - FUSE_SAFE_HALF - FUSE_PAD, end + FUSE_PAD, y + FUSE_SAFE_HALF + FUSE_PAD, z,
+              fuse_backing);
+    Fuse_Quad(more ? start : spark, y - FUSE_SAFE_HALF, end, y + FUSE_SAFE_HALF, z, fuse_invulnerable_color);
+    Fuse_Quad(spark - FUSE_SPARK_HALF_W, y - INV_SPARK_HALF_H, spark + FUSE_SPARK_HALF_W, y + INV_SPARK_HALF_H, z,
+              fuse_spark);
 }
 #endif
 #endif

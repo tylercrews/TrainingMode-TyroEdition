@@ -185,15 +185,15 @@ class Machine(OverlayMachine):
         return result
 
 
-def expected_invincibility(x, y, z, left, width, frame=None):
+def expected_invincibility(x, y, z, left, width, frame=None, frames=43):
     """The invincibility fuse's quads: the backing, what's left, the spark. width is its frames by
-    itself, frame the recovery's when there is one. Over 60 left, the spark crosses a full fuse."""
+    itself, frame the recovery's when there is one, frames long. Over 60 left, the spark crosses a full fuse."""
     cy = y + INV_LIFT
     this_pass = left if left <= 60 else (left - 1) % 60 + 1
     if frame is None:
         start, end = x - width * UNIT / 2, x + width * UNIT / 2
     else:
-        start = x - 43 * UNIT / 2 + frame * UNIT
+        start = x - frames * UNIT / 2 + frame * UNIT
         end = start + min(left, 60) * UNIT
     spark = end - this_pass * UNIT
     quads = [(start - PAD, cy - SAFE_HALF - PAD, end + PAD, cy + SAFE_HALF + PAD, BACKING),

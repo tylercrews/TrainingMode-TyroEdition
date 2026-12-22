@@ -5,7 +5,8 @@ Builds tests/recovery_punish_probe.c, which includes the production src/recovery
 src/recovery_punish.h through it), and runs its GX callback with fixture fighters, recording the GX
 FIFO writes. The fuses must be the Recovery Punish Timing Gecko code's, vertex for vertex: both include
 the same header, and tests/test_fox_up_b_fuse_gecko.py's expected_fuse and expected_invincibility model
-them. The tint is Cue_Draw's,
+them, and tests/recovery_model.py the header's tables, each row of which is also checked against the
+disc's scripts. The tint is Cue_Draw's,
 which tests/test_settings.py covers (RecoveryPunishTintTests). Needs Unicorn in build/test-deps and
 build/Start.dol.
 """
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import UC_HOOK_MEM_WRITE
 from test_score_storage import NativeMachine
+import recovery_model as model
 from test_fox_up_b_fuse_gecko import expected_fuse, expected_invincibility, FTKIND_FOX, FTKIND_FALCO, HOLD, HOLD_AIR, LAUNCH, WAIT
 
 ELF = ROOT / "build/recovery-punish-test.elf"
@@ -93,8 +95,11 @@ class Machine(NativeMachine):
 
     def draw(self, render_pass=None):
         """[(vertex count, shape, size, no_depth, [(x, y, z, rgba)])] of one GX callback."""
+        return self.drawn("TestGX", self.info(LINES_GX_PASS) if render_pass is None else render_pass)
+
+    def drawn(self, name, *args):
         self.fifo = []
-        self.fn("TestGX", self.info(LINES_GX_PASS) if render_pass is None else render_pass)
+        self.fn(name, *args)
         stream, batches = list(self.fifo), []
         for i in range(self.fn("TestBegins")):
             count, shape, size, no_depth = (self.fn("TestBegin", i, w) for w in range(4))
@@ -160,9 +165,34 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                     batches = self.m.draw()
                     self.assertEqual(len(batches), 1)
                     self.assertFuse(batches[0], frame)
-        # The first frame has every window lit: the most it ever draws.
-        self.m.fighter(frame=0.0)
-        self.assertEqual(self.m.draw()[0][0], self.m.info(MAX_VERTICES))
+
+    def test_every_state_in_the_table_draws_its_moves_fuse(self):
+        m, most = self.m, self.m.info(MAX_VERTICES)
+        for state, kind, name, start in model.STATES:
+            frames, windows = model.MOVES[name]
+            for frame in range(start, frames):
+                m.fighter(kind=kind, state=state, frame=float(frame - start))
+                batches = m.draw()
+                self.assertEqual(len(batches), 1, (name, state, frame))
+                self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+
+    def test_moves_of_every_shape(self):
+        """Windows at the start, at the end, touching, cyan, and none at all."""
+        m, most = self.m, self.m.info(MAX_VERTICES)
+        pack = lambda w: w[0] << 16 | w[1] << 8 | w[2]
+        hit, cyan = model.HIT, model.INVULNERABLE
+        m.fighter(state=WAIT)
+        for frames, windows in ((20, []), (30, [(0, 30, hit)]), (12, [(0, 4, cyan)]), (50, [(45, 50, hit)]),
+                                (85, [(3, 6, hit), (11, 67, hit)]), (40, [(5, 6, hit), (6, 9, cyan), (30, 40, hit)]),
+                                (250, [(1, 2, cyan), (100, 110, hit), (200, 249, cyan)])):
+            packed = [pack(w) for w in windows] + [0] * (3 - len(windows))
+            for frame in range(frames):
+                batches = m.drawn("TestMove", frames, frame, *packed, 7)
+                self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+                self.assertBatch(batches[1], expected_invincibility(*AT, 7, 30, frame, frames), most)
+                for invulnerable in (0, 1):
+                    self.assertEqual(m.fn("TestMoveTint", frames, frame, *packed, invulnerable),
+                                     model.tint(windows, frame, invulnerable))
 
     def test_it_follows_fox_and_holds_its_last_frame(self):
         m = self.m
@@ -311,6 +341,45 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         self.assertEqual(len(batches), 2)
         self.assertInvincibility(batches[0], 90, 60, at=(0.0, 0.0, 0.0))
         self.assertInvincibility(batches[1], 25, 30, at=(-30.0, 5.0, 0.0))
+
+
+class TableTest(unittest.TestCase):
+    def test_the_rows_make_sense(self):
+        self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
+        for name, (frames, windows) in model.MOVES.items():
+            with self.subTest(move=name):
+                self.assertLessEqual(len(windows), model.MAX_WINDOWS)
+                self.assertLess(frames, 256)
+                edges = [0] + [edge for start, end, _ in windows for edge in (start, end)] + [frames]
+                self.assertEqual(edges, sorted(edges))
+                self.assertTrue(all(start < end for start, end, _ in windows))
+
+    @unittest.skipUnless((ROOT / "melee.iso").is_file(), "melee.iso is not at the repo root")
+    def test_every_move_is_the_discs(self):
+        """Its frames and windows, from the animation and the script of each state it runs through."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import recovery_windows as disc
+        with open(ROOT / "melee.iso", "rb") as iso:
+            word, fighters = disc.read_dol(iso), {}
+            for _, kind, _, _ in model.STATES:
+                if kind not in fighters:
+                    fighters[kind] = disc.Fighter(iso, word, kind)
+        for name, (frames, windows) in model.MOVES.items():
+            starts = sorted({start for _, _, move, start in model.STATES if move == name})
+            # Every way through the move, like on the ground and in the air, has to match.
+            for kind in {kind for _, kind, move, _ in model.STATES if move == name}:
+                parts = [[state for state, k, move, at in model.STATES if (k, move, at) == (kind, name, start)]
+                         for start in starts]
+                for way in range(max(map(len, parts))):
+                    hits, invulnerable, end = set(), set(), 0
+                    for start, states in zip(starts, parts):
+                        action = fighters[kind].states[states[min(way, len(states) - 1)]]
+                        script = fighters[kind].windows(action)
+                        hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key]}
+                        invulnerable |= {start + n for n in script["inv"]}
+                        end = start + fighters[kind].length(action)
+                    with self.subTest(move=name, kind=kind, way=way):
+                        self.assertEqual((frames, windows), (end, model.windows_of(hits, invulnerable)))
 
 
 if __name__ == "__main__":

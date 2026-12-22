@@ -1,0 +1,124 @@
+#ifndef TM_FOX_UP_B_FUSE_H
+#define TM_FOX_UP_B_FUSE_H
+/* The Fox Up-B Fuse's windows and fuse: Fox's charge alone, as Recovery Punish
+ * Timing had it when T14 began. It's a copy of its own, so this finished code
+ * doesn't change every time src/recovery_punish.h gets another character. The
+ * Recovery Punish Timing code (../recovery-punish-timing) has all of them.
+ *
+ * Define FUSE_BEGIN(count) before including this: it starts a batch of count
+ * GX_QUADS vertices with no depth test, in world space.
+ *
+ * Fox's charge, on the ground (SpecialHiHold) and in the air
+ * (SpecialHiHoldAir). Both run PlFx.dat's same script: from script frame 20,
+ * seven times a one-frame hitbox and a frame without, then nothing more until
+ * the 43-frame animation ends and he launches. A script event at frame F is in
+ * effect from animation frame F, which is also the move's frame, since the
+ * charge runs its first animation frame as it starts: no hitbox up to 19, fire
+ * on 20 to 32 (a hitbox on every other one), none on 33 to 42, and he launches
+ * on 43. The fuse counts from frame 0. */
+#define FUSE_STATE_GROUND 353
+#define FUSE_STATE_AIR 354
+#define FUSE_FIRE_START 20
+#define FUSE_FIRE_END 33
+#define FUSE_FRAMES 43
+
+/* The fuse, in world units: 0.4 a frame (17.2 across), centered over Fox,
+ * FUSE_LIFT above his feet, clear of the flames. The fire's part is twice as
+ * thick as the rest, so the windows read without their colors. A dark backing
+ * shows the whole charge, burnt part included, and the spark is where it's
+ * burning now. */
+#define FUSE_UNIT 0.4f
+#define FUSE_LIFT 18.f
+#define FUSE_SAFE_HALF 0.5f
+#define FUSE_FIRE_HALF 1.f
+#define FUSE_PAD 0.3f
+#define FUSE_SPARK_HALF_W 0.3f
+#define FUSE_SPARK_HALF_H 1.6f
+/* Once a frame: the match camera calls each GX link for passes 0 and 1 twice,
+ * with its flag (0x80031060) at 1 and then 0, and pass 2 with it at 0. */
+#define FUSE_GX_PASS 0
+#define FUSE_CameraFlag ((int (*)(void))0x80031060)
+/* Four vertices a quad: the backing's three windows, what's left of each
+ * window, and the spark. */
+#define FUSE_MAX_VERTICES ((3 + 3 + 1) * 4)
+
+/* The line colors' Green (141 255 110) and Magenta (255 80 255), and the
+ * timing colors' cyan (0 255 255): the tint at the Invincibility Stoplight's
+ * alpha, and the fuse at the lines' alpha 230, premultiplied like theirs. */
+#define FUSE_TINT_ALPHA 150
+static const GXColor fuse_safe_tint = {141, 255, 110, FUSE_TINT_ALPHA};
+static const GXColor fuse_fire_tint = {255, 80, 255, FUSE_TINT_ALPHA};
+static const GXColor fuse_invulnerable_tint = {0, 255, 255, FUSE_TINT_ALPHA};
+static const GXColor fuse_safe_color = {127, 230, 99, 230};
+static const GXColor fuse_fire_color = {230, 72, 230, 230};
+static const GXColor fuse_backing = {14, 14, 14, 180};
+static const GXColor fuse_spark = {255, 250, 200, 255};
+
+/* The animation frame of Fox's charge, or -1 when this isn't one. A dead,
+ * sleeping or invisible Fox (Techchase Training's Tech Invisibility) shows
+ * nothing. */
+static inline int FoxFuse_Frame(FighterData *ft) {
+    if (ft->kind != FTKIND_FOX || (ft->state_id != FUSE_STATE_GROUND && ft->state_id != FUSE_STATE_AIR)) return -1;
+    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return -1;
+    float frame = ft->state.frame;
+    if (!(frame >= 0)) return -1;
+    return frame < FUSE_FRAMES ? (int)frame : FUSE_FRAMES - 1;
+}
+/* Whether the fire's hitboxes are out on this frame of the charge. The gaps
+ * between its hits are a frame each, too short to time, so it's one window. */
+static inline int FoxFuse_Fire(int frame) { return frame >= FUSE_FIRE_START && frame < FUSE_FIRE_END; }
+/* Fox's tint on this frame of the charge. The charge itself is never
+ * invulnerable, so invulnerable is what respawning or dropping from the ledge
+ * left him. */
+static inline GXColor FoxFuse_Tint(int frame, int invulnerable) {
+    return FoxFuse_Fire(frame) ? fuse_fire_tint : invulnerable ? fuse_invulnerable_tint : fuse_safe_tint;
+}
+
+static void FoxFuse_Vertex(float x, float y, float z, GXColor color) {
+    gx_pipe->d.F32 = x;
+    gx_pipe->d.F32 = y;
+    gx_pipe->d.F32 = z;
+    gx_pipe->d.U8 = color.r;
+    gx_pipe->d.U8 = color.g;
+    gx_pipe->d.U8 = color.b;
+    gx_pipe->d.U8 = color.a;
+}
+
+static void FoxFuse_Quad(float x0, float y0, float x1, float y1, float z, GXColor color) {
+    FoxFuse_Vertex(x0, y0, z, color);
+    FoxFuse_Vertex(x1, y0, z, color);
+    FoxFuse_Vertex(x1, y1, z, color);
+    FoxFuse_Vertex(x0, y1, z, color);
+}
+
+/* The three windows, as frames of the charge. */
+static int FoxFuse_SegmentStart(int i) { return i == 0 ? 0 : i == 1 ? FUSE_FIRE_START : FUSE_FIRE_END; }
+static int FoxFuse_SegmentEnd(int i) { return i == 0 ? FUSE_FIRE_START : i == 1 ? FUSE_FIRE_END : FUSE_FRAMES; }
+
+/* The backing for the whole charge, the unburnt part of each window in its
+ * color, then the spark: one batch of quads, on frame (FoxFuse_Frame) of ft's
+ * charge. */
+static void FoxFuse_Draw(FighterData *ft, int frame) {
+    float left = ft->phys.pos.X - FUSE_FRAMES * FUSE_UNIT / 2;
+    float y = ft->phys.pos.Y + FUSE_LIFT, z = ft->phys.pos.Z;
+    int lit = 0;
+    for (int i = 0; i < 3; ++i) lit += frame < FoxFuse_SegmentEnd(i);
+    FUSE_BEGIN((3 + lit + 1) * 4);
+    for (int i = 0; i < 3; ++i) {
+        float half = (i == 1 ? FUSE_FIRE_HALF : FUSE_SAFE_HALF) + FUSE_PAD;
+        float x0 = left + FoxFuse_SegmentStart(i) * FUSE_UNIT - (i == 0 ? FUSE_PAD : 0);
+        float x1 = left + FoxFuse_SegmentEnd(i) * FUSE_UNIT + (i == 2 ? FUSE_PAD : 0);
+        FoxFuse_Quad(x0, y - half, x1, y + half, z, fuse_backing);
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (frame >= FoxFuse_SegmentEnd(i)) continue;
+        int from = frame > FoxFuse_SegmentStart(i) ? frame : FoxFuse_SegmentStart(i);
+        float half = i == 1 ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
+        FoxFuse_Quad(left + from * FUSE_UNIT, y - half, left + FoxFuse_SegmentEnd(i) * FUSE_UNIT, y + half, z,
+                     i == 1 ? fuse_fire_color : fuse_safe_color);
+    }
+    float x = left + frame * FUSE_UNIT;
+    FoxFuse_Quad(x - FUSE_SPARK_HALF_W, y - FUSE_SPARK_HALF_H, x + FUSE_SPARK_HALF_W, y + FUSE_SPARK_HALF_H, z,
+                 fuse_spark);
+}
+#endif

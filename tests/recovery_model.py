@@ -1,0 +1,93 @@
+"""src/recovery_punish.h's tables and fuses, modeled for the tests.
+
+MOVES and STATES are parsed from the header, so a new row is tested without a change here:
+test_recovery_punish.py checks each against the disc's scripts and against Training Mode's drawing, and
+test_recovery_punish_gecko.py against the Gecko code's.
+"""
+from pathlib import Path
+import re
+
+from test_fox_up_b_fuse_gecko import (BACKING, CYAN, FIRE_COLOR, FIRE_HALF, GREEN, INV_COLOR, LIFT, MAGENTA, PAD,
+                                      SAFE_COLOR, SAFE_HALF, SPARK, SPARK_H, SPARK_W, UNIT, expected_invincibility)
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = (ROOT / "src/recovery_punish.h").read_text(encoding="utf-8")
+SAFE, HIT, INVULNERABLE = range(3)
+WHAT = {"RECOVERY_SAFE": SAFE, "RECOVERY_HIT": HIT, "RECOVERY_INVULNERABLE": INVULNERABLE}
+GAP = int(re.search(r"#define RECOVERY_GAP (\d+)", HEADER)[1])
+MAX_WINDOWS = int(re.search(r"#define RECOVERY_WINDOWS (\d+)", HEADER)[1])
+
+
+def fighter_kinds():
+    text = (ROOT / "MexTK/include/fighter.h").read_text(encoding="utf-8", errors="replace")
+    names = re.findall(r"^\s*(FTKIND_\w+),", text, re.M)
+    assert names[:2] == ["FTKIND_MARIO", "FTKIND_FOX"]
+    return {name: i for i, name in enumerate(names)}
+
+
+def between(start, end):
+    at = HEADER.index(start)
+    return re.sub(r"/\*.*?\*/", "", HEADER[at:HEADER.index(end, at)], flags=re.S)
+
+
+KINDS = fighter_kinds()
+# {name: (frames, [(start, end, what)])}
+MOVES = {name: (int(frames), [(int(a), int(b), WHAT[w]) for a, b, w in re.findall(r"\{(\d+), (\d+), (\w+)\}", rest)])
+         for name, frames, rest in re.findall(r"\[(MOVE_\w+)\] = \{(\d+), \{(.*?)\}\},",
+                                              between("recovery_moves[] = {", "\n};"), re.S)}
+# [(state, fighter kind, move name, the move's frame it starts on)]
+STATES = [(int(state), KINDS[kind], move, int(start)) for state, kind, move, start in
+          re.findall(r"\{(\d+), (FTKIND_\w+), (MOVE_\w+), (\d+)\}", between("recovery_states[] = {", "\n};"))]
+assert MOVES and STATES and {row[2] for row in STATES} == set(MOVES)
+
+
+def segments(frames, windows):
+    """The move end to end, the safe parts included: [(start, end, what)]."""
+    out, at = [], 0
+    for start, end, what in windows:
+        if start > at:
+            out.append((at, start, SAFE))
+        out.append((start, end, what))
+        at = end
+    return out + ([(at, frames, SAFE)] if at < frames else [])
+
+
+def what_at(windows, frame):
+    return next((what for start, end, what in windows if start <= frame < end), SAFE)
+
+
+def tint(windows, frame, invulnerable=False):
+    what = what_at(windows, frame)
+    return MAGENTA if what == HIT else CYAN if invulnerable or what == INVULNERABLE else GREEN
+
+
+def expected_move(x, y, z, frames, windows, frame):
+    """A move's fuse as quads: the backing, what's left of each segment, the spark."""
+    left, cy, parts = x - frames * UNIT / 2, y + LIFT, segments(frames, windows)
+    half = {SAFE: SAFE_HALF, HIT: FIRE_HALF, INVULNERABLE: SAFE_HALF}
+    color = {SAFE: SAFE_COLOR, HIT: FIRE_COLOR, INVULNERABLE: INV_COLOR}
+    quads = [(left + a * UNIT - (PAD if i == 0 else 0), cy - half[what] - PAD,
+              left + b * UNIT + (PAD if i == len(parts) - 1 else 0), cy + half[what] + PAD, BACKING)
+             for i, (a, b, what) in enumerate(parts)]
+    quads += [(left + max(a, frame) * UNIT, cy - half[what], left + b * UNIT, cy + half[what], color[what])
+              for a, b, what in parts if frame < b]
+    spark = left + frame * UNIT
+    quads.append((spark - SPARK_W, cy - SPARK_H, spark + SPARK_W, cy + SPARK_H, SPARK))
+    return [[(x0, y0, z, c), (x1, y0, z, c), (x1, y1, z, c), (x0, y1, z, c)] for x0, y0, x1, y1, c in quads]
+
+
+def windows_of(hits, invulnerable):
+    """The table's windows for the frames a move hits on and those it's invulnerable on: hits with
+    short gaps are one window, and hitting back wins."""
+    hits = sorted(hits)
+    for a, b in zip(hits, hits[1:]):
+        if b - a - 1 < GAP:
+            hits += range(a + 1, b)
+    hits, out = set(hits), []
+    for frame in sorted(hits | set(invulnerable)):
+        what = HIT if frame in hits else INVULNERABLE
+        if out and out[-1][1] == frame and out[-1][2] == what:
+            out[-1][1] += 1
+        else:
+            out.append([frame, frame + 1, what])
+    return [tuple(window) for window in out]

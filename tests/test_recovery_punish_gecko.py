@@ -10,6 +10,7 @@ import re
 import struct
 import unittest
 
+import recovery_model as model
 import test_fox_up_b_fuse_gecko as fox
 from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, Machine, WAIT, expected_fuse, expected_invincibility
 from test_invincibility_gecko import BLUE
@@ -58,6 +59,15 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
         self.assertEqual(code[8:-8], bytes.fromhex("".join(words)))
         self.assertRegex(TEXT.read_text().splitlines()[0],
                          r"^\$Recovery Punish Timing v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$")
+
+    def test_every_state_in_the_table(self):
+        m = Machine()
+        for state, kind, name, start in model.STATES:
+            frames, windows = model.MOVES[name]
+            for frame in range(start, frames):
+                m.fox(state=state, kind=kind, frame=frame - start)
+                self.assertEqual(m.draw(), model.tint(windows, frame), (name, state, frame))
+                self.assertBatch(m.batches()[0], model.expected_move(*AT, frames, windows, frame))
 
     def test_every_frame_of_the_ledges_and_the_respawns_without_a_tint(self):
         for base in (0x80010000, 0x81700000):
