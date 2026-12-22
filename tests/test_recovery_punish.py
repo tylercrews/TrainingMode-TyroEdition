@@ -182,8 +182,9 @@ class RecoveryPunishTimingTest(unittest.TestCase):
             for frame in model.state_frames(state, kind, name, start):
                 m.move(state, kind, start, frame)
                 batches = m.draw()
-                self.assertEqual(len(batches), 1, (name, state, frame))
-                self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+                self.assertEqual(len(batches), 1 if frames else 0, (name, state, frame))
+                if frames:
+                    self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
 
     def test_a_character_vanished_in_its_move_keeps_its_fuses(self):
         m = self.m
@@ -195,6 +196,23 @@ class RecoveryPunishTimingTest(unittest.TestCase):
             if batches:
                 self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES[name], start), m.info(MAX_VERTICES))
             m.timers()
+
+    def test_a_move_with_no_set_end_has_no_fuse_of_its_own(self):
+        m, seen = self.m, 0
+        for state, kind, name, _ in model.STATES:
+            if model.MOVES[name][0]:
+                continue
+            seen += 1
+            for frame in (0.0, 9.0, 300.0):
+                m.fighter(kind=kind, state=state, frame=frame)
+                m.timers()
+                self.assertEqual(m.draw(), [])
+                m.timers(ledge=9)  # The invincibility fuse is centered, as without a move.
+                batches = m.draw()
+                self.assertEqual(len(batches), 1)
+                self.assertInvincibility(batches[0], 9, 30)
+            m.timers()
+        self.assertEqual(seen, 4)  # Ness's.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -452,6 +470,9 @@ class TableTest(unittest.TestCase):
                         if (state, kind) in self.FLAG_ENDS:
                             end = start + next(at for at, *flag in script["flags"]
                                                if tuple(flag) == self.FLAG_ENDS[state, kind])
+                    if not frames:  # No set end: just nothing in its scripts.
+                        self.assertEqual((windows, hits, invulnerable), ([], set(), set()), name)
+                        continue
                     with self.subTest(move=name, kind=kind, way=way):
                         self.assertEqual((frames, windows), (end, model.windows_of(hits, invulnerable)))
 

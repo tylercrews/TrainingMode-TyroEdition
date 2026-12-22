@@ -85,6 +85,9 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
                 if timer:
                     m.w(FT + 0x2340 + var * 4, timer - (frame - start))
                 self.assertEqual(m.draw(), model.tint(windows, frame), (name, state, frame))
+                if not frames:  # No set end: the tint, without a fuse.
+                    self.assertEqual(m.fifo, [])
+                    continue
                 self.assertBatch(m.batches()[0], model.expected_move(*AT, frames, windows, frame))
 
     def test_a_vanished_character_shows_nothing(self):

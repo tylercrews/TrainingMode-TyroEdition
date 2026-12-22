@@ -38,7 +38,8 @@ typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
 
 /* A move, or as much of one as shares a fuse: its frames and its windows in
  * order, the unused ones empty. Hits with gaps under RECOVERY_GAP frames
- * between them are one window, since the gaps are too short to time. */
+ * between them are one window, since the gaps are too short to time. A move of
+ * 0 frames has no set end, so it tints the character without a fuse. */
 #define RECOVERY_WINDOWS 3
 #define RECOVERY_GAP 4
 typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
@@ -53,6 +54,7 @@ enum {
     MOVE_BOWSER_UPB, MOVE_BOWSER_UPB_AIR, MOVE_DK_UPB, MOVE_DK_UPB_AIR,
     MOVE_LINK_UPB, MOVE_YOUNGLINK_UPB, MOVE_LINKS_UPB_AIR, MOVE_FALCON_UPB,
     MOVE_PEACH_PARASOL,
+    MOVE_NESS_THUNDER, MOVE_NESS_THUNDER_END, MOVE_NESS_THUNDER_2, MOVE_NESS_THUNDER_2_BOUNCE,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -99,6 +101,12 @@ static const RecoveryMove recovery_moves[] = {
     /* The rise, then the parasol opening, which hits too. She can put it down
      * on frame 56, so it ends there, without the float. */
     [MOVE_PEACH_PARASOL] = {56, {{3, 4, RECOVERY_INVULNERABLE}, {6, 30, RECOVERY_HIT}, {50, 56, RECOVERY_HIT}}},
+    /* Steering PK Thunder lasts until it hits something, then either it was
+     * him (PK Thunder 2, invulnerable up to 9 but hitting) or it ends. */
+    [MOVE_NESS_THUNDER] = {0, {{0}}},
+    [MOVE_NESS_THUNDER_END] = {30, {{0}}},
+    [MOVE_NESS_THUNDER_2] = {70, {{0, 37, RECOVERY_HIT}}},
+    [MOVE_NESS_THUNDER_2_BOUNCE] = {25, {{0}}}, /* Off a wall, floor or ceiling. */
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -199,6 +207,17 @@ static const RecoveryState recovery_states[] = {
     {361, FTKIND_PEACH, MOVE_PEACH_PARASOL, 0},
     {363, FTKIND_PEACH, MOVE_PEACH_PARASOL, 0},
     {369, FTKIND_PEACH, MOVE_PEACH_PARASOL, 40},
+    /* SpecialHiStart, SpecialHiHold, SpecialHiEnd and SpecialHi (PK Thunder 2),
+     * then in the air, and SpecialAirHiRebound. */
+    {358, FTKIND_NESS, MOVE_NESS_THUNDER, 0},
+    {359, FTKIND_NESS, MOVE_NESS_THUNDER, 0},
+    {360, FTKIND_NESS, MOVE_NESS_THUNDER_END, 0},
+    {361, FTKIND_NESS, MOVE_NESS_THUNDER_2, 0},
+    {362, FTKIND_NESS, MOVE_NESS_THUNDER, 0},
+    {363, FTKIND_NESS, MOVE_NESS_THUNDER, 0},
+    {364, FTKIND_NESS, MOVE_NESS_THUNDER_END, 0},
+    {365, FTKIND_NESS, MOVE_NESS_THUNDER_2, 0},
+    {366, FTKIND_NESS, MOVE_NESS_THUNDER_2_BOUNCE, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
@@ -272,6 +291,7 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
 #else
         if (ft->flags.invisible) return none;
 #endif
+        if (!move->frames) return (RecoveryNow){move, 0};
         frame += row->start;
         return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};
     }
@@ -354,6 +374,7 @@ static float RecoveryFuse_SparkX(FighterData *ft, RecoveryNow now) {
 /* The backing for the whole move, the unburnt part of each segment in its
  * color, then the spark: one batch of quads. */
 static void RecoveryFuse_Draw(FighterData *ft, RecoveryNow now) {
+    if (!now.move->frames) return;
     RecoveryWindow segments[FUSE_MAX_SEGMENTS];
     int count = RecoveryFuse_Segments(now.move, segments), lit = 0;
     float left = ft->phys.pos.X - now.move->frames * FUSE_UNIT / 2;
@@ -393,7 +414,7 @@ static void InvFuse_Draw(FighterData *ft, InvFuse inv, RecoveryNow now) {
     int pass = (inv.left - 1) % INV_FRAMES + 1; /* What's left of this pass. */
     float x = ft->phys.pos.X, y = ft->phys.pos.Y + INV_LIFT, z = ft->phys.pos.Z;
     float start = x - inv.width * FUSE_UNIT / 2, end = x + inv.width * FUSE_UNIT / 2;
-    if (now.move) {
+    if (now.move && now.move->frames) {
         start = RecoveryFuse_SparkX(ft, now);
         end = start + (more ? INV_FRAMES : pass) * FUSE_UNIT;
     }
