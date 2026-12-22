@@ -197,14 +197,14 @@ def curve(data, vfmt, tfmt, frames):
     return values
 
 
-def root_motion(anim, scale):
+def root_motion(anim, scale, joint=1):
     body, roots = archive(anim)
     tree = next(off for name, off in roots.items() if name.endswith('figatree'))
     frames = int(f32(body, tree + 8))
     nodes, tracks = u32(body, tree + 0x0C), u32(body, tree + 0x10)
-    first = body[nodes]  # TransN is the second joint; skip TopN's tracks
+    first = sum(body[nodes + i] for i in range(joint))  # TransN is the second joint; skip TopN's tracks
     out = {}
-    for t in range(first, first + body[nodes + 1]):
+    for t in range(first, first + body[nodes + joint]):
         at = tracks + t * 0xC
         length, = struct.unpack_from('>H', body, at)
         kind, vfmt, tfmt = body[at + 4], body[at + 5], body[at + 6]

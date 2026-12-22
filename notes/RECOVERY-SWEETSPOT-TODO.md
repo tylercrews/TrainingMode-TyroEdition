@@ -1,0 +1,101 @@
+# Recovery Sweetspots: where to start every recovery from (T14)
+
+The working list for growing the Up-B Overlay into Recovery Sweetspots: where to start each way back to the ledge from, for all 26 characters. Tick a move when Training Mode and the Gecko codes show it, and add anything learned under it.
+
+**Static (decided):** every mark depends only on the character and the ledge. Knockback, position and DI never move them. Up-B Sweetspot's live aiming lines stay, since they show the angle you're holding.
+
+**Colors and shapes (decided):** the shape says which move it is, and the color says which move (your own) or whose it is (everyone's).
+
+| Move | Shape | Your color |
+| --- | --- | --- |
+| Up-B | a ring, or a dot with a line on from it | blue |
+| Side-B | a solid thick bar | yellow |
+| Double jump | a dotted line, where the rings show | light red |
+| Air dodge | a dashed line | green |
+| Grapple | a thin upright line | lavender |
+| Down-B | two thin lines | orange |
+
+## Working through it
+
+1. One piece at a time, in order. Build it in Training Mode with tests, then the Gecko codes.
+2. Once every suite passes: build, copy to Dolphin, tick it here, update the docs and changelog, commit, merge into the T-branch and push.
+3. Add what needs a look in game to [To check in Dolphin](#to-check-in-dolphin).
+
+- [x] 1. This checklist, and the numbers.
+- [x] 2. The shifting is gone from Fox's and Falco's up-B rings.
+- [ ] 3. Up-Bs: the 17 guides there were, then Donkey Kong, Bowser, Link, Young Link, Popo and Ness.
+- [ ] 4. Double jumps and air dodges.
+- [ ] 5. Side-Bs.
+- [ ] 6. Grapples, and the down-Bs that rise.
+- [ ] 7. The on-screen Gecko code, then one per character.
+
+## To check in Dolphin
+
+None of these have been watched yet. Start from a standstill (Up-B Sweetspot's platform, or a ledge drop), with your feet on the mark.
+
+- [ ] **Fox's and Falco's side-B**, from the yellow bar's ends: both grab. From just under it: neither does. The same for the dim bars, with the shortened ones.
+- [ ] **Mario's and Peach's up-B dots**, which moved the most (up to 10 units): the top of the rise puts the X at the middle of your grab, not over your head.
+- [ ] **Donkey Kong, Bowser, Link and Young Link**, held toward the stage all the way from the dot.
+- [ ] **Ness's ring**: PK Thunder 2 from it, straight at the X, ends at the ledge.
+- [ ] **The grapples**: does the head reach the wall from the line, and does the reel end on the ledge from its top and its bottom? The Links' reach is the least certain.
+- [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
+- [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
+- [ ] Is it too much at once with 4 characters? Air dodges go first if so.
+
+## Where the numbers come from
+
+`python scripts/recovery_spots.py` prints every mark, and `--write` puts them in `src/recovery_spots.h`. It flies each special with **the game's own code** (`scripts/move_sim.py`: the state callbacks out of the DOL, run in Unicorn on a fighter with the disc's attributes), so there's no copy of the physics to get wrong. Double jumps come from `scripts/dj_sweetspot.py` and air dodges from `scripts/airdodge_ledge_lines.py`, as DJ Sweetspot's and the Air Dodge Ledge Lines' do.
+
+- **The grab box** (`mpColl_80044164`) is only checked on frames that move down, over the frame's whole drop. It holds the ledge from right under it out to the ECB's front plus `ledge_snap_x`. So the lowest start that still grabs has the box's top at the ledge as the first drop that checks begins, and that's where the bars are. The stick can't be held 0.66 or more down.
+- **Up-B dots** put the ledge in the middle of the box at the top of the rise, as the guides always have.
+- **From a standstill, held toward the stage.** Any speed you already have adds to it.
+- **Script timing:** a move entered from an input is on animation frame 1 for its first physics. A script's first plain wait is a frame short (see RECOVERY-PUNISH-TODO.md).
+
+## Who can grab the ledge, and when
+
+- **While still moving:** the side-Bs of Fox and Falco (only as they slow down after the dash, facing the ledge), the down-Bs of Bowser and Yoshi, and Jigglypuff's Rollout once it's let go. Every other side-B and down-B grabs only from the fall right after it.
+- **Up-Bs, whichever way they face:** Captain Falcon, Ganondorf, Donkey Kong, Bowser, Link, Young Link, Fox's and Falco's travel and Ness's PK Thunder 2.
+- **Up-Bs, only facing it:** Fox's and Falco's charge and fall, Sheik, Zelda, Mewtwo, Pikachu, Pichu and Popo.
+
+## The moves
+
+Marks are relative to the ledge: out from the stage, and up. `scripts/recovery_spots.py` has every number.
+
+### Up-Bs
+
+- [ ] **Rings, from `src/upb_guides.h`**: Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu.
+    - **No 2/3 ring for Sheik, Zelda, Mewtwo, Pikachu and Pichu.** It isn't true for any of them. They turn to face the stick as they aim (`ftCommon_UpdateFacing`) and only grab a ledge they face, so aiming up and out from under the stage turns their back to it. They keep the half ring.
+- [ ] **Dots, from `src/upb_guides.h`**: Mario, Dr. Mario, Luigi, Marth, Roy, Captain Falcon, Ganondorf, Peach, Kirby, Samus, Mr. Game & Watch. The dots were the animation's whole rise, but Mario, Dr. Mario, Luigi, Marth, Roy, Peach, Kirby and Samus don't get all of it in the air, so they were up to 10 off. They're the simulator's now.
+- [ ] **Donkey Kong, Bowser, Link, Young Link**: a dot and a curve, held toward the stage all the way.
+    - Donkey Kong rises 25.2 by frame 53, not 16.5 by frame 31. His script loops before it lets go of his fall (frame 51, not 27). That's why Dolphin showed him going farther than the first simulations said.
+- [ ] **Popo**: only Belay by himself, which rises 14.8. With Nana she pulls him up about 140, so it starts under the blast zone on every legal stage but Final Destination and Fountain of Dreams.
+- [ ] **Ness**: a ring at how far PK Thunder 2 goes, 88.2, with its middle 14.6 over the X for how far he falls on the way. It has no gaps, since he goes any way the thunder hits him from.
+- Left out: Yoshi's and Jigglypuff's, which don't recover.
+
+### Side-Bs
+
+- [ ] **Fox** (66.7 to 79.7 out, 17.3 under) and **Falco** (60.0 to 73.3 out, 17.5 under), with a dim bar for each shortened one, 18.7 and 16.5 less apiece.
+- [ ] **Captain Falcon** (58.2 to 71.3 out, 41.2 over), **Ganondorf** (48.6 to 63.3 out, 41.2 over).
+- [ ] **Peach** (30.3 to 42.3 out, 32.8 over), **Luigi** (61.0 to 75.3 out, 34.1 over), **Pikachu** (59.2 to 70.2 out, 39.2 over), **Pichu** (59.2 to 70.2 out, 48.4 over). These are with the stick smashed. The dim bar is for tilting it, which is shorter.
+    - **No bars for the full charge.** Charging falls so far that they'd start 156 (Luigi), 192 (Pikachu) and 377 (Pichu) over the ledge, off the screen.
+    - An uncharged Green Missile goes 46 when tilted, not the 65 in EDGEGUARD-NEW-CHARACTERS.md: the launch out of an uncharged one has a script of its own that slows him from frame 24. Luigi's Edgeguard AI may be built on the 65 (not changed).
+- [ ] **Popo**, mashed at 10 presses a second (96.7 to 110.7 out, 9.4 under). By himself or with Nana.
+- [ ] **Jigglypuff**, Pound aimed up (29.7 to 40.7 out, 15.5 under).
+- [ ] **Mario** (0 to 14.2 out, 23.9 under), **Marth** (0 to 14.0, 25.4 under), **Roy** (0 to 14.2, 22.5 under): they stall more than they travel, so these are for right by the ledge.
+- Left out, since they gain no distance or height: Donkey Kong, Kirby, Mewtwo, Link, Young Link, Yoshi and Dr. Mario. Bowser, Ness, Samus, Sheik, Zelda and Mr. Game & Watch use theirs to attack.
+
+### Down-Bs
+
+- [ ] **Mario and Dr. Mario** (17.2 to 31.3 out, 27.3 under) and **Luigi** (30.9 to 45.3 out, 31.1 under), mashed at 10 presses a second.
+    - The plan was to show them without mashing, but then they drop 121 to 130 by the time they can grab, so the mark would be about 110 over the ledge.
+- Left out: Bowser's and Yoshi's (they grab, but only fall), Captain Falcon's and Ganondorf's (they drop 97 to 131), and Samus's bombs.
+
+### Grapples
+
+- [ ] **Samus** (68.8 out, 9.4 to 21.3 under), **Link** (61.9 out, 11.4 to 26.4 under), **Young Link** (44.1 out, 10.4 to 25.4 under). The line is as far as the head reaches the wall from, over the heights where the reel ends in a grab.
+    - The head flies level, at its own speed plus yours, until the hand is more links away than the chain has: 44 for Samus, 37.8 for Link and 25.2 for Young Link. The chain isn't scaled by the model, so the 0.88 links in EDGEGUARD-NEW-CHARACTERS.md are 1.0.
+
+### Double jumps and air dodges
+
+- [ ] **Double jumps**: DJ Sweetspot's line, from the ledge out as far as the jump drifts. The part under the stage stays in DJ Sweetspot. Kirby's and Jigglypuff's is always their first jump's (decided).
+- [ ] **Air dodges**: the Air Dodge Ledge Lines' line without fast falling, straight toward the stage.

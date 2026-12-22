@@ -1,0 +1,271 @@
+"""Work out every character's recovery sweetspots: where to start each move from to grab the ledge.
+
+Each mark is relative to the ledge, out from the stage and up, for a move done from a
+standstill at normal size, so it never moves. It's for your feet (the fighter's
+position) but for the double jump, whose line is where its rings show. Specials are
+flown with the game's own code (move_sim.py), double jumps come from dj_sweetspot.py
+and air dodges from airdodge_ledge_lines.py.
+
+- The ledge-grab box (mpColl_80044164) is only checked on a frame that moves down,
+  over that frame's whole drop, and holds the ledge from right under it out to the
+  ECB's front plus its width. So the lowest a move can start and still grab is the one
+  whose box's top is at the ledge as its first drop that checks begins.
+- An up-B that goes one way (UP_B) has a dot at its fastest grab: where to start for
+  the top of the rise to have the ledge in the middle of the box. The line from it goes
+  on through the later grabs, on the way back down.
+- Side-Bs and down-Bs (bars) are at their lowest height, from where they end right at
+  the ledge out to where the box just reaches it. Only Fox's and Falco's side-Bs look
+  for the ledge themselves. The rest grab from the fall right after, like an air dodge.
+- The stick's held toward the stage, but for an up-B's own mark, which is with it up.
+  Their dim marks are the ones with it toward the stage, for the up-Bs that turn.
+
+Run: python scripts/recovery_spots.py [melee.iso]           print every mark
+     python scripts/recovery_spots.py --write               update src/recovery_spots.h's table
+"""
+from concurrent.futures import ProcessPoolExecutor
+import math
+from pathlib import Path
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import airdodge_ledge_lines as air  # noqa: E402
+import dj_sweetspot as dj  # noqa: E402
+import fighter_move_data as f  # noqa: E402
+import move_sim as sim  # noqa: E402
+import recovery_windows as r  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = ROOT / 'src/recovery_spots.h'
+BEGIN, END = "// The rows are scripts/recovery_spots.py --write's.", '// End of the table.'
+MOVES = ['UP_B', 'SIDE_B', 'DOUBLE_JUMP', 'AIR_DODGE', 'GRAPPLE', 'DOWN_B']  # The header's enum, less its RING.
+# How far the ECB reaches toward the ledge standing (upb_guides.h's UpB_StandingFront): at least 2.
+FRONT = {'Fx': 2.00, 'Fc': 2.30, 'Ms': 2.00, 'Sk': 3.07, 'Ca': 4.07, 'Pe': 2.00, 'Pk': 2.00, 'Ss': 2.03,
+         'Lg': 2.36, 'Mr': 2.15, 'Dr': 2.14, 'Gn': 5.67, 'Mt': 3.14, 'Zd': 2.00, 'Fe': 2.21, 'Pc': 2.00,
+         'Kb': 2.00, 'Gw': 2.18}
+PATHS = ('Dk', 'Kp', 'Lk', 'Cl', 'Pp')  # The up-Bs whose marks are in the table, not upb_guides.h.
+RINGS = ('Fx', 'Fc', 'Sk', 'Zd', 'Mt', 'Pk', 'Pc', 'Ns')  # Their up-Bs are rings: upb_guides.h draws them.
+UP = lambda n: (0, 1)  # noqa: E731
+TOWARD = lambda n: (1, 0)  # noqa: E731
+PRESSES = 6  # Frames between a mashed move's B presses: 10 a second, as Edgeguard's CPU mashes.
+MASH = lambda n: sim.B if n % PRESSES < 2 else 0  # noqa: E731
+
+
+# The grapples, from ftCo_AirCatch_Anim: the place of each character's chain attributes in its articles, the
+# special attribute holding the frame the head's launched on, the chain's own for its speed and for how much
+# more of both the air version has, how wide the head's ECB is, and where the head leaves from that frame, out
+# and up from the feet: the hand's joint posed from the ISO (Samus's ThrowN; the Links' RThumbNb, and 6 more
+# along it, times their model scale). The chain isn't scaled by the model.
+GRAPPLE = {'Ss': (3, 0xC0, 0x18, 0x60, 1.5, 7.62, 9.15), 'Lk': (2, 0xA8, 0x18, 0x50, 1.0, 15.73, 10.45),
+           'Cl': (2, 0xA8, 0x18, 0x50, 1.0, 11.94, 7.90)}
+# It only latches onto a wall, so the head has to hit under the ledge, and reeling in ends in a grab when the
+# ledge is in the box then, which is 5 taller and 5 higher for it (ftCo_800C3A14). The hand's at the head.
+GRAPPLE_EXTRA, GRAPPLE_UNDER = 5.0, 1.0
+
+
+class Box:
+    """A character's ledge-grab box: how far out it reaches, and its top and middle over the feet."""
+
+    def __init__(self, fighter):
+        ft = next(off for name, off in f.archive(fighter.ft.archive)[1].items() if name.startswith('ftData'))
+        width, y, height = struct.unpack_from('>3f', fighter.ft.body, f.u32(fighter.ft.body, ft + 0x44) + 0x10)
+        self.width, self.y, self.height, self.top = width, y, height, y + height / 2
+        self.reach = width + FRONT.get(fighter.prefix, 2.0)
+
+
+def falls(path, first=0):
+    """The first frame from `first` on that moves down."""
+    return next(n for n in range(max(first, 1), len(path)) if path[n][1] < path[n - 1][1])
+
+
+def bar(box, x, before):
+    """From where the fighter's right at the ledge to where the box just reaches it, at the lowest height:
+    x is how far it's gone by the grab, before its height going into that frame."""
+    y = -(before + box.top)
+    return x, y, x + box.reach, y
+
+
+def after(box, path):
+    """A bar for a move that can't grab itself: the fall right after it ends does, carrying on as fast."""
+    (x0, _, _), (x1, y1, _) = path[-2:]
+    return bar(box, x1 + max(x1 - x0, 0), y1)
+
+
+def path_marks(box, path, dim=0, points=1, last=None):
+    """An up-B's dot and line, for a path whose top is its fastest grab: start = the middle of the box less
+    the path. points is how many stretches the line has, last where it stops."""
+    top = max(range(len(path)), key=lambda n: path[n][1])
+    last = len(path) - 1 if last is None else last
+    at = [round(top + (last - top) * i / points) for i in range(points + 1)]
+    spots = [(box.reach / 2 + path[n][0], -box.y - path[n][1]) for n in at]
+    return [('UP_B', dim, *a, *b) for a, b in zip(spots, spots[1:])]
+
+
+def up_b(fighter, box):
+    p = fighter.prefix
+    if p in RINGS or p in ('Ys', 'Pr'):  # Rings, or no recovery up-B.
+        return []
+    if p in PATHS[:4]:  # Barely rising, going sideways: held toward the stage all the way.
+        return path_marks(box, fighter.fly('Hi', 250, TOWARD), points=4)
+    path = fighter.fly('Hi', 250, lambda n: (0, 0) if p in ('Ca', 'Gn', 'Pe', 'Pp', 'Ss') else UP(n))
+    if p == 'Kb':  # The drop goes on until it lands: back to where it started.
+        top = max(range(len(path)), key=lambda n: path[n][1])
+        return path_marks(box, path, last=next(n for n in range(top, len(path)) if path[n][1] <= 0))
+    first = [n for n in range(len(path)) if path[n][2] == path[0][2] or p != 'Pe']  # Peach's jump, not her float.
+    marks = path_marks(box, path[:len(first)])
+    if p in ('Mr', 'Dr', 'Ms', 'Fe', 'Pe', 'Gw'):  # Holding toward the stage turns these.
+        marks = path_marks(box, fighter.fly('Hi', len(first), TOWARD), dim=1) + marks
+    return marks
+
+
+def side_b(fighter, box):
+    p = fighter.prefix
+    if p in ('Fx', 'Fc'):
+        # The dash is 3 frames after the first, and B ends it early: its lengths, longest first. Only its
+        # ending falls, and that looks for the ledge.
+        marks = []
+        path = fighter.fly('S', 250, TOWARD)
+        dash = [n for n in range(len(path)) if path[n][2] == path[0][2] + 1]
+        grab = falls(path, dash[-1] + 1)
+        full = path[grab][0]
+        step = (path[dash[-1]][0] - path[dash[0] - 1][0]) / (len(dash) - 1 or 1)
+        for short in range(4):
+            x0, y0, x1, y1 = bar(box, full - short * step, path[grab - 1][1])
+            marks.append(('SIDE_B', int(short > 0), x0, y0, x1, y1))
+        return marks[::-1]
+    if p in ('Lg', 'Pk', 'Pc', 'Pe'):  # Farther with the stick smashed, and dim for tilted. Never charged:
+        # charging falls so far that its start is off the screen.
+        return [('SIDE_B', int(not smash), *after(box, fighter.fly('S', 250, TOWARD, smash=smash)))
+                for smash in (False, True)]
+    stick = {'Pr': lambda n: (1, .5)}.get(p, TOWARD)  # Pound goes up when it's aimed up.
+    hold = {'Pp': MASH}.get(p, lambda n: 0)
+    if p not in ('Ca', 'Gn', 'Pr', 'Pp', 'Mr', 'Ms', 'Fe'):
+        return []
+    return [('SIDE_B', 0, *after(box, fighter.fly('S', 250, stick, hold)))]
+
+
+def down_b(fighter, box):
+    if fighter.prefix not in ('Mr', 'Dr', 'Lg'):
+        return []
+    return [('DOWN_B', 0, *after(box, fighter.fly('Lw', 250, TOWARD, MASH)))]
+
+
+def grapple(fighter, box):
+    """How far from the wall and between which heights a grapple ends in a ledge grab. Falling and drifting are
+    ftCo_AirCatch_Phys's: a fifth of the gravity for its first 20 frames, once it's falling. The head flies
+    level from where the hand was, as fast as its launch and the fighter were going, until the hand's more
+    links away than the chain has."""
+    if fighter.prefix not in GRAPPLE:
+        return []
+    ft = fighter.ft
+    article, launch, speed, more, head, out, up = GRAPPLE[fighter.prefix]
+    launch = ft.attribute(launch)
+    links = f.u32(ft.body, ft.article(article) + 4)
+    more = f.f32(ft.body, links + more)
+    length, speed = f.f32(ft.body, links + 0x10), f.f32(ft.body, links + speed) * more
+    chain = (int(f.u32(ft.body, links + 0xC) * more) - 1) * length
+    c = air.attributes(ft.archive)
+    x = y = vx = vy = reach = 0.0
+    for n in range(100):
+        if n == launch:
+            hand, fallen, fly = x, y, speed + vx
+        if n > launch:
+            flown = hand + fly * (n - launch)
+            if math.hypot(flown - x, fallen - y) > chain:
+                break
+            reach = flown
+        vy = air.fall(vy, c['gravity'] * (.2 if vy < 0 and n < 20 else 1), c['terminal'])
+        vx = air.drift(vx, c['drift_mult'] + c['drift_base'], c['drift_max'], c['friction'], c['limit'])
+        x, y = x + vx, y + vy
+    low = box.y + GRAPPLE_EXTRA - (box.height + GRAPPLE_EXTRA) / 2
+    shallow, deep = max(low - up, GRAPPLE_UNDER), low + box.height + GRAPPLE_EXTRA - up
+    return [('GRAPPLE', 0, reach + out + head, -fallen - up - shallow, reach + out + head, -fallen - up - deep)]
+
+
+def ness():
+    """PK Thunder 2: (how far it goes along its angle, how far it's dropped by then). Its speed (0x54) slows
+    by 0x5C a frame until it's about 0, and from its script's flag it falls faster by 0x50 a frame besides
+    (ftNs_SpecialAirHi_Phys)."""
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        ft = sim.Sim(iso, 'Ns').ft
+    speed, slow, fall = (ft.attribute(o, f.f32) for o in (0x54, 0x5C, 0x50))
+    name, _, script = ft.actions[ft.states[365]]
+    start = sim.script_flags(ft.body, script)[0][0]
+    travel = drop = frame = 0
+    while speed - slow > 1e-4:
+        speed, frame = speed - slow, frame + 1
+        travel += speed
+        drop += fall * max(frame - start + 1, 0)
+    return travel, drop
+
+
+def character(job):
+    """One character's specials, for a pool: each opens the ISO itself."""
+    path, prefix = job
+    with open(path, 'rb') as iso:
+        fighter = sim.Sim(iso, prefix)
+    box = Box(fighter)
+    return box.top, box.width, [*down_b(fighter, box), *side_b(fighter, box), *grapple(fighter, box),
+                                *up_b(fighter, box)]
+
+
+def measure(path=ROOT / 'melee.iso'):
+    """{internal kind: [(move, dim, x0, y0, x1, y1), ...]} for Mario to Roy, but Nana."""
+    kinds = [(kind, prefix) for kind, (prefix, _) in enumerate(r.CAST) if prefix != 'Nn']
+    with ProcessPoolExecutor(max_workers=6) as pool:
+        specials = pool.map(character, [(path, prefix) for _, prefix in kinds])
+        dodges = air.characters(path)
+        with open(path, 'rb') as iso:
+            jumps, _, _, rings, _ = dj.measure(iso)
+        marks = {}
+        for (kind, _), (top, width, rows) in zip(kinds, specials):
+            (rise, drift), (ring, out, _), dodge = jumps[kind], rings[kind], dodges[kind]
+            y = -top - rise + ring
+            marks[kind] = [('AIR_DODGE', 0, 0, dodge['rise'], dodge['reach'], dodge['rise']),
+                           ('DOUBLE_JUMP', 0, 0, y, drift + width - out, y), *rows]
+    return marks
+
+
+def table(marks):
+    """src/recovery_spots.h's table, in tenths. The up-Bs with a guide in upb_guides.h aren't in it (that draws
+    them), and Ness's is one RING: how far PK Thunder 2 goes, and how far over the ledge's X its middle is."""
+    rows, first = [], []
+    travel, drop = ness()
+    for kind, (prefix, name) in enumerate(r.CAST[:27]):
+        first.append(len(rows))
+        mine = [m for m in marks.get(kind, []) if m[0] != 'UP_B' or prefix in PATHS]
+        if prefix == 'Ns':
+            mine.append(('RING', 0, travel, drop, 0, 0))
+        for n, (move, dim, *spot) in enumerate(mine):
+            numbers = ', '.join(str(round(v * 10)) for v in spot)
+            rows.append(f'    {{SPOT_{move}, {dim}, {numbers}}},' + (f' // {name}' if n == 0 else ''))
+    first.append(len(rows))
+    assert len(rows) < 256
+    lines = ['static const RecoverySpot Recovery_Spots[] = {', *rows, '};',
+             '/* Where each character\'s start in it, by internal kind, and the end. */',
+             'static const u8 Recovery_First[FTKIND_ROY + 2] = {']
+    lines += ['    ' + ' '.join(f'{n},' for n in first[i:i + 14]) for i in range(0, len(first), 14)]
+    return '\n'.join(lines + ['};'])
+
+
+def write(marks):
+    text = HEADER.read_text(encoding='utf-8')
+    start, end = text.index('\n', text.index(BEGIN)) + 1, text.index(END)
+    HEADER.write_text(text[:start] + table(marks) + '\n' + text[end:], encoding='utf-8', newline='\n')
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    marks = measure(args[0] if args else ROOT / 'melee.iso')
+    if '--write' in sys.argv:
+        write(marks)
+        return
+    for kind, rows in marks.items():
+        print(r.CAST[kind][1])
+        for move, dim, x0, y0, x1, y1 in rows:
+            print(f"    {move.lower().replace('_', ' '):12} {'dim ' if dim else '    '}"
+                  f'out {x0:6.1f} up {y0:6.1f}  to  out {x1:6.1f} up {y1:6.1f}')
+
+
+if __name__ == '__main__':
+    main()
