@@ -161,6 +161,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Luigi's side-B: green while he charges, then a fuse from the launch, misfires included, and one for the landing.
         - The Ice Climbers' side-B, together or Popo alone, with green gaps between the later swings, since those are slow enough to hit them in.
         - Jigglypuff's Rollout: magenta while the roll can hit you. It goes green when she's rolling too slowly to, since the game turns the hitbox off.
+        - Captain Falcon's and Ganondorf's side-B in the air: magenta while touching you would set off the punch, and the punch gets a fuse of its own.
         - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.

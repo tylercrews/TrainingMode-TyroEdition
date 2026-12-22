@@ -64,6 +64,7 @@ enum {
     MOVE_LUIGI_MISSILE_CHARGE, MOVE_LUIGI_MISSILE, MOVE_LUIGI_MISSILE_LANDING,
     MOVE_SQUALL_ALONE, MOVE_SQUALL, MOVE_SQUALL_AIR,
     MOVE_JIGGLYPUFF_ROLLOUT, MOVE_JIGGLYPUFF_ROLLOUT_END,
+    MOVE_FALCON_SIDE_B, MOVE_FALCON_SIDE_B_PUNCH,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -158,6 +159,10 @@ static const RecoveryMove recovery_moves[] = {
      * her code turns the roll's hitbox off (8013D8E4). */
     [MOVE_JIGGLYPUFF_ROLLOUT] = {0, {{0, 1, RECOVERY_HIT}}},
     [MOVE_JIGGLYPUFF_ROLLOUT_END] = {32, {{0}}},
+    /* Falcon's and Ganondorf's in the air. Running into you while the script
+     * has flag 0 on starts the punch, which has a fuse of its own. */
+    [MOVE_FALCON_SIDE_B] = {80, {{18, 35, RECOVERY_HIT}}},
+    [MOVE_FALCON_SIDE_B_PUNCH] = {45, {{3, 8, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -359,6 +364,11 @@ static const RecoveryState recovery_states[] = {
     {353, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
     {360, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
     {361, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
+    /* SpecialAirSStart and SpecialAirS. */
+    {351, FTKIND_FALCON, MOVE_FALCON_SIDE_B, 0},
+    {352, FTKIND_FALCON, MOVE_FALCON_SIDE_B_PUNCH, 0},
+    {351, FTKIND_GANONDORF, MOVE_FALCON_SIDE_B, 0},
+    {352, FTKIND_GANONDORF, MOVE_FALCON_SIDE_B_PUNCH, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

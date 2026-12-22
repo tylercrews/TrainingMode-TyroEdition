@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] Falcon's and Ganondorf's side-B in the air: magenta 18-34, green after a miss, and a new fuse when the punch goes off.
 - [ ] Jigglypuff's Rollout: magenta for a charged roll, and green for a slow one, like letting go of B right away in the air. Does it flicker around the speed where it changes?
 - [ ] The Ice Climbers' side-B: magenta at first, then one-frame flashes of it with green between. Is that readable, or would one long magenta be better? Do Popo's and Nana's fuses line up as one?
 - [ ] Luigi's side-B: green with no fuse while charging, magenta from the frame he takes off until the flight ends, and a misfire the same. Landing gives him a new green fuse.
@@ -124,7 +125,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - [x] **Ice Climbers**: Popo alone (345) hits 12-55 of 90 in 11 short bursts. With Nana (346, and hers 360) it's 10-52 of 70 in 8. The later bursts are 4 frames or more apart, so the gaps are green, which took moves of up to 6 windows. On the ground too (343, 344, 359), since landing in the middle goes on with it.
 - [x] **Jigglypuff Pound** (364): hits 12-27 of 46.
 - [x] **Jigglypuff Rollout** (neutral-B): yes, it can work. The startup and charge have no hitbox, so green, and the roll (350, 358) hits while it's fast enough: under a speed of 2 **(code)** turns its hitbox off, so the tint reads the hitbox instead of a frame. She holds the charge as long as she likes and the roll ends by speed, so it's a tint without a fuse. The turn states (351, 359) and the bounce off a hit (362) are green, and so is the ending, with a fuse for its 32 frames.
-- [ ] **Captain Falcon and Ganondorf** (351 in the air): running into them from 18 on sets off the punch (352), which hits 3-7. So magenta from 18.
+- [x] **Captain Falcon and Ganondorf** (351 in the air, 80 frames): running into them sets off the punch (352, 45 frames), which hits 3-7. That only works while a script flag is on, 18-34, so magenta then and green after. Only in the air, like Marth's.
 - [ ] **Pikachu and Pichu**: startup 14, a held charge, then the flight (352) hits 4-29 for Pikachu and 4-39 for Pichu. Like Luigi's, no fuse while charging.
 - [ ] **Peach**: 32 frames of startup in the air (357), then the flight (360) checks for a hit on its first 10 frames. The hit itself is in the code or an item.
 - [ ] **Yoshi**: the egg roll (362) hits the whole time.
@@ -146,7 +147,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 Each has the choice I'd start with, so none of them hold up the work.
 
 - **Projectiles** (Kirby's landing wave, Ness's thunder): they don't turn the character magenta, since the fuse is about hitting the character itself. Kirby's wave could be magenta for its first few frames, while it's still right in front of him.
-- **Side-Bs on the ground**: Marth's, Roy's, Jigglypuff's, Donkey Kong's, the Marios' and Kirby's only show in the air, since on the ground they're ordinary attacks. Landing in the middle of one ends its fuse.
+- **Side-Bs on the ground**: Marth's, Roy's, Jigglypuff's, Donkey Kong's, the Marios', Kirby's, Falcon's and Ganondorf's only show in the air, since on the ground they're ordinary attacks. Landing in the middle of one ends its fuse.
 - **A shortened side-B** (Fox, Falco): the fuse jumps to the ending while the illusion can still hit for up to 4 frames. I'd leave it, since a green that's early only happens there. Following the item itself would fix it.
 - **A vanished character** (Sheik, Zelda, Mewtwo): Training Mode keeps the fuse on them, for practice. The Gecko code hides it, since online it would show where your opponent is going.
 - **Long moves**: every fuse is 0.4 units a frame, so Zelda's is 46 units wide. If that's too much, the green at the end could stop after 30 frames or so.

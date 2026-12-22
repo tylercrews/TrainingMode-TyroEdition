@@ -279,7 +279,8 @@ class RecoveryPunishTimingTest(unittest.TestCase):
 
     def test_the_side_bs_that_are_attacks_on_the_ground_only_show_in_the_air(self):
         for name, ground, air in (("MARTH", 349, 358), ("ROY", 349, 358), ("JIGGLYPUFF", 363, 364), ("DK", 379, 380),
-                                  ("MARIO", 345, 346), ("DRMARIO", 345, 346), ("KIRBY", 383, 384)):
+                                  ("MARIO", 345, 346), ("DRMARIO", 345, 346), ("KIRBY", 383, 384),
+                                  ("FALCON", 349, 351), ("GANONDORF", 349, 351)):
             with self.subTest(name):
                 for state, fuses in ((ground, 0), (air, 1)):
                     self.m.fighter(kind=model.KINDS["FTKIND_" + name], state=state, frame=8.0)
@@ -450,6 +451,8 @@ class TableTest(unittest.TestCase):
     # Luigi's flight goes on from the launch's frame when its script sets flag 0, and keeps the launch's
     # hitbox (Ft_MF_SkipHit), so its own script has none.
     KEEPS = {(351, model.KINDS["FTKIND_LUIGI"]): 353}
+    # Touching someone only starts Falcon's and Ganondorf's punch while flag 0 is on (ftCa_SpecialS_OnDetect).
+    DETECTS = {(351, model.KINDS["FTKIND_FALCON"]), (351, model.KINDS["FTKIND_GANONDORF"])}
     # The states of a move with no set end that make the hitbox its code turns off: Rollout's rolls, under
     # the speed at 0xCC of her attributes.
     ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)}
@@ -520,6 +523,10 @@ class TableTest(unittest.TestCase):
                             self.assertFalse(script["hit"])
                             self.assertIn((min(launch["hit"]), 0, 1), launch["flags"])
                             script = launch
+                        if (state, kind) in self.DETECTS:
+                            on, off = (next(at for at, *flag in script["flags"] if flag == [0, value]) for value in (1, 0))
+                            self.assertTrue(set(range(on, off)) <= script["touch"])
+                            script["touch"] = set(range(on, off))
                         hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key] if n >= first}
                         invulnerable |= {start + n for n in script["inv"] if n >= first}
                         for at, flag, value in script["flags"]:
