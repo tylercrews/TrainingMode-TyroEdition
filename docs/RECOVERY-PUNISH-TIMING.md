@@ -36,6 +36,8 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Ness's up-B, the thunder ending | | | 30 |
 | Ness's PK Thunder 2 | 0-36 | | 70 |
 | Ness's PK Thunder 2, bouncing off a wall | | | 25 |
+| Pikachu's up-B | 13-18, the zip | | 69 |
+| Pichu's up-B | | | 72 |
 | Peach's up-B | 6-29, 50-55 as the parasol opens | 3 | 56, when she can put it down |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
@@ -45,6 +47,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Invincible and hitting at once** is magenta. Most of these up-Bs start with a few frames like that (Mario's 3-6, Luigi's 5-8), so they show no cyan.
 - **Links' and Donkey Kong's gaps**: in the air, the Links' spin has gaps of 1 to 3 frames in its first part, too short to use, so it's one magenta window up to 37. The 8 frames after it and Donkey Kong's gap after his first hit are real openings, so they're green.
 - **Ness** steers the thunder for as long as it lasts, so he's just green, without a fuse. PK Thunder 2 gets one of its own from the frame it hits him. He's invincible for its first 9 frames, but he's hitting too, so they're magenta. The thunder itself can still hit you while he's green.
+- **Pikachu and Pichu** can zip a second time, 9 frames into the ending (frame 28 of Pikachu's, 31 of Pichu's). The fuse goes back to the zip and burns from there again, since you can't know whether it's coming. Pichu's up-B never hits, so it's green throughout.
 - **Peach's fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
@@ -84,7 +87,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's and Ness's (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's and Pichu's (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.

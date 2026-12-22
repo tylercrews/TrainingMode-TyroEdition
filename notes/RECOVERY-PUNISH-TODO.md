@@ -26,6 +26,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
 - [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
+- [ ] Pikachu's up-B: magenta for both zips, with the fuse jumping back on the second. Does the jump read well, or would each zip be better with its own fuse?
 - [ ] Ness's up-B: green with no fuse while he steers, then PK Thunder 2's fuse from the hit. After a grounded one, a second green fuse for the 30 frames he takes to stop.
 - [ ] Peach's up-B: magenta again as the parasol opens, and the fuse ends on the first frame down puts it away.
 
@@ -102,8 +103,8 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 - [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first frame: its script says 2, but it starts a frame in.
 - [x] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
 - [x] **Ness PK Thunder 2** (361, 365): hits up to 36, invulnerable up to 9, 70 frames. While he steers the thunder (358, 359, 362, 363) he's green with no set end, so tint without a fuse. If the thunder ends without hitting him (360, 364) it's 30 frames of green, and bouncing off a wall (366) is 25.
-- [ ] **Pikachu**: startup (356) 14 frames. Each zip (357) hits for its 5 frames. The ending (358) has nothing.
-- [ ] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
+- [x] **Pikachu**: startup (356) 14 frames, hitting on its last (13). Each zip (357) hits for its 5 frames. The ending (358) is 50 frames with nothing, and a second zip leaves it on its frame 9.
+- [x] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
 - [ ] **Kirby**: startup (389) 23 frames, the rise (390) hits on its first 2 frames and 24-33, then the drop (391). Its landing wave is an item **(code)**.
 - [ ] **Ice Climbers, with Nana**: separate timers for each.
     - **Nana**: invulnerable for the 13 frames of her windup (364), then invulnerable and hitting for the 43 frames she's thrown (365), then nothing (366).

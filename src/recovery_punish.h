@@ -55,6 +55,7 @@ enum {
     MOVE_LINK_UPB, MOVE_YOUNGLINK_UPB, MOVE_LINKS_UPB_AIR, MOVE_FALCON_UPB,
     MOVE_PEACH_PARASOL,
     MOVE_NESS_THUNDER, MOVE_NESS_THUNDER_END, MOVE_NESS_THUNDER_2, MOVE_NESS_THUNDER_2_BOUNCE,
+    MOVE_PIKACHU_QUICK_ATTACK, MOVE_PICHU_AGILITY,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -107,6 +108,12 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_NESS_THUNDER_END] = {30, {{0}}},
     [MOVE_NESS_THUNDER_2] = {70, {{0, 37, RECOVERY_HIT}}},
     [MOVE_NESS_THUNDER_2_BOUNCE] = {25, {{0}}}, /* Off a wall, floor or ceiling. */
+    /* Startup, a zip (5 frames, Pichu's 8) and the ending. The startup's last
+     * frame makes the hitbox and the zip keeps it. A second zip comes 9 frames
+     * into the ending, so the fuse goes back to the zip and burns again.
+     * Pichu's never hits. */
+    [MOVE_PIKACHU_QUICK_ATTACK] = {69, {{13, 19, RECOVERY_HIT}}},
+    [MOVE_PICHU_AGILITY] = {72, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -218,6 +225,19 @@ static const RecoveryState recovery_states[] = {
     {364, FTKIND_NESS, MOVE_NESS_THUNDER_END, 0},
     {365, FTKIND_NESS, MOVE_NESS_THUNDER_2, 0},
     {366, FTKIND_NESS, MOVE_NESS_THUNDER_2_BOUNCE, 0},
+    /* SpecialHiStart0, SpecialHiStart1 (the zip) and SpecialHiEnd, then in the air. */
+    {353, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 0},
+    {354, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 14, 5, 1},
+    {355, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 19},
+    {356, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 0},
+    {357, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 14, 5, 1},
+    {358, FTKIND_PIKACHU, MOVE_PIKACHU_QUICK_ATTACK, 19},
+    {353, FTKIND_PICHU, MOVE_PICHU_AGILITY, 0},
+    {354, FTKIND_PICHU, MOVE_PICHU_AGILITY, 14, 8, 1},
+    {355, FTKIND_PICHU, MOVE_PICHU_AGILITY, 22},
+    {356, FTKIND_PICHU, MOVE_PICHU_AGILITY, 0},
+    {357, FTKIND_PICHU, MOVE_PICHU_AGILITY, 14, 8, 1},
+    {358, FTKIND_PICHU, MOVE_PICHU_AGILITY, 22},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

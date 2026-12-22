@@ -197,6 +197,13 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES[name], start), m.info(MAX_VERTICES))
             m.timers()
 
+    def test_a_second_zip_goes_back_to_the_zips_part_of_the_fuse(self):
+        m, pikachu = self.m, model.KINDS["FTKIND_PIKACHU"]
+        frames, windows = model.MOVES["MOVE_PIKACHU_QUICK_ATTACK"]
+        for state, start, shown in ((356, 0, 13), (357, 14, 14), (358, 19, 27), (357, 14, 14), (358, 19, 68)):
+            m.move(state, pikachu, start, shown)
+            self.assertBatch(m.draw()[0], model.expected_move(*AT, frames, windows, shown), m.info(MAX_VERTICES))
+
     def test_a_move_with_no_set_end_has_no_fuse_of_its_own(self):
         m, seen = self.m, 0
         for state, kind, name, _ in model.STATES:
@@ -399,6 +406,9 @@ class TableTest(unittest.TestCase):
     # Fox's and Falco's travel counts down from a float. Their side-Bs make the illusion (it_8029CEB4)
     # when the script sets flag 2, and it counts its life down from that same frame.
     TRAVEL = {FTKIND_FOX: 0x68, FTKIND_FALCO: 0x68}
+    # Pikachu's and Pichu's zips hold their animation on its last frame, 13, keeping whatever hitbox
+    # the startup's last frame made (Ft_MF_SkipHit).
+    ZIPS = {model.KINDS["FTKIND_PIKACHU"]: 0x60, model.KINDS["FTKIND_PICHU"]: 0x60}
     # Later states whose code advances the animation on entering (ftAnim_8006EBA4): the first frame
     # drawn is 1, so they start a frame before the state before them ends. The teleports' endings and
     # Peach's parasol opening (ftCo_800CEFE0).
@@ -445,6 +455,13 @@ class TableTest(unittest.TestCase):
                             script = fighters[kind].windows(fighters[kind].states[state])
                             hits |= {start + n for n in script["hit"] if n < count}
                             end = start + int(count)
+                            continue
+                        if (state, kind) in model.TIMERS and kind in self.ZIPS:
+                            count = fighters[kind].attribute(self.ZIPS[kind])
+                            self.assertEqual(model.TIMERS[state, kind], (count, 1))
+                            self.assertEqual(start, end)
+                            hits |= set(range(start, start + count)) if start - 1 in hits else set()
+                            end = start + count
                             continue
                         if (state, kind) in model.TIMERS:
                             count = fighters[kind].attribute(self.COUNTS[kind])
