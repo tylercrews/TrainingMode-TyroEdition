@@ -4,7 +4,7 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
-In Training Mode it's the global **Recovery Punish Timing** setting, which Edgeguard Training has a row for too ([docs/RECOVERY-PUNISH-TIMING.md](../../docs/RECOVERY-PUNISH-TIMING.md)). Both draw from the same code, [src/recovery_punish.h](../../src/recovery_punish.h).
+In Training Mode it's the global **Recovery Punish Timing** setting, which Edgeguard Training has a row for too ([docs/RECOVERY-PUNISH-TIMING.md](../../docs/RECOVERY-PUNISH-TIMING.md)). Both draw from the same code, [src/recovery_punish.h](../../src/recovery_punish.h). The [Recovery Punish Timing](../recovery-punish-timing/README.md) code has this and more, so use one or the other.
 
 ## What it shows
 

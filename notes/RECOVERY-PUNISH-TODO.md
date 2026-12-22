@@ -19,7 +19,9 @@ One piece at a time, in order, for a session that keeps going on its own:
 ## To check in Dolphin
 
 - [ ] Fox dropping from the ledge into an up-B right away: cyan until the ledge invincibility runs out, then green.
-- [ ] Once the invincibility fuse is in: the same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
+- [ ] The same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
+- [ ] Any other character grabbing the ledge, and a walljump: the cyan fuse alone, over their head. Is it a good height for tall ones like Ganondorf and short ones like Pichu?
+- [ ] A throw: no fuse.
 
 ## Reading the frames
 
@@ -33,12 +35,12 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 
 - [x] Rename the setting to Recovery Punish Timing, without the (Beta).
 - [x] Cyan for invulnerable, on Fox's charge in Training Mode and in the Fox Up-B Fuse code.
-- [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery (a stub so far).
-- [ ] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once).
+- [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery.
+- [x] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once). The Gecko code (v1) is the Fox Up-B Fuse's source with `INVINCIBILITY_FUSE` defined, 4 KB.
 - [ ] Replace the Fox-only code in `src/recovery_punish.h` with a table: character, state, and the windows in it (start, end, color). Both the fuse and the tint read it.
 - [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them: where each state starts in the whole move, and a length for the ones a timer ends instead of an animation.
-- [ ] Every fighter, Nana included. `RecoveryPunish_GX` only draws each port's main fighter.
-- [ ] Edgeguard's row is greyed out without a Fox. Widen it as characters are added.
+- [x] Every fighter, Nana included, in `RecoveryPunish_GX` (done with the invincibility fuse).
+- [x] Edgeguard's row was greyed out without a Fox. The invincibility fuse is for everyone, so it never is now.
 - [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.
 
 ### Two fuses at once
@@ -47,7 +49,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 - **Where:** the invincibility fuse sits just above where the recovery fuse goes, whether or not there's a move, so it doesn't jump when one starts.
 - **Lined up:** both are 0.4 units a frame. While both are up, the invincibility fuse starts at the recovery fuse's spark and runs right for the frames it has left. So its end sits right over the point in the move where the character can be hit again.
-- **By itself**, it's centered over the character and shrinks to nothing.
+- **By itself**, it's centered over the character, 30 frames wide for the ledge's timer and 60 for the respawn's, and burns from left to right. The width comes from which timer it is, since the fighter doesn't say how long the invincibility was to begin with. A walljump's 14 frames are on the ledge's, so its fuse starts about halfway.
 - **Timers:** the game counts both down every frame, hitlag included: `0x1990` for the ledge (it starts at 30, PlCo `0x49C`, on grabbing it) and `0x1994` for the respawn (120, PlCo `0x5D8`, on leaving the platform). Use the longer one. They're read from the fighter each frame, so there's nothing to save and a rollback or savestate can't throw them off. Training Mode's `ActionCues_ProtectionLeft` reads them already, but also counts a move's own invincibility, which belongs to the recovery fuse, so read only the two timers.
 - **Respawn burns twice (decided).** The fuse is 60 frames wide and the respawn timer is 120, so it's two passes. On the first (more than 60 left), a spark crosses the whole fuse but the fuse stays full behind it: time is passing, and there's still invincibility after this. On the second (60 or fewer left), it burns away as usual. The pass and the spark's place both come from the frames left, so there's still nothing to save. It starts when the countdown does, not while the character waits on the platform.
 - **During a move on the first pass**, the full fuse still starts at the recovery fuse's spark, and its own spark crosses it. Its end isn't when the invincibility ends until the second pass.

@@ -9,11 +9,16 @@
  * you can see the next one coming. The rest of the cast's recoveries, and what
  * this needs for them, are in notes/RECOVERY-PUNISH-TODO.md.
  *
+ * Every character also has an invincibility fuse (T14), cyan, just above where
+ * the recovery's goes: what's left of the invincibility the game counts down
+ * after grabbing the ledge or respawning.
+ *
  * Training Mode's global setting (TM_FLAG_RECOVERY_PUNISH: the tint in
- * action_cues_game.c's Cue_Draw, the fuse in recovery_punish_game.c) and the
- * Fox Up-B Fuse Gecko code (slippi-gecko-codes/fox-up-b-fuse) both include
- * this, so they show the same windows and draw the same fuse. Every Fox in the
- * match, humans' and CPUs'.
+ * action_cues_game.c's Cue_Draw, the fuses in recovery_punish_game.c) and the
+ * Recovery Punish Timing Gecko code (slippi-gecko-codes/recovery-punish-timing)
+ * both include this, so they show the same windows and draw the same fuses.
+ * The Fox Up-B Fuse code (slippi-gecko-codes/fox-up-b-fuse) has Fox's part
+ * alone. Every fighter in the match, humans' and CPUs'.
  *
  * It only reads the fighter as the game has it, so it keeps nothing between
  * frames: hitlag freezes it, and a savestate or a rollback needs nothing done.
@@ -55,15 +60,30 @@
  * window, and the spark. */
 #define FUSE_MAX_VERTICES ((3 + 3 + 1) * 4)
 
+/* The invincibility fuse: the same units a frame, its spark clear of the
+ * recovery fuse's. The ledge's 30 frames (PlCo 0x49C) fit INV_LEDGE_FRAMES.
+ * The respawn's 120 (PlCo 0x5D8) burn through INV_FRAMES twice. */
+#define INV_LIFT 21.f
+#define INV_SPARK_HALF_H 1.f
+#define INV_LEDGE_FRAMES 30
+#define INV_FRAMES 60
+/* A throw gives its thrower 8 frames (PlCo 0x348) on the respawn timer. */
+#define INV_THROW_FRAMES 8
+#define INV_THROW_FIRST 219 /* ThrowF, ThrowB, ThrowHi, ThrowLw */
+#define INV_THROW_LAST 222
+/* The backing, the fuse and the spark. */
+#define INV_MAX_VERTICES (3 * 4)
+
 /* The line colors' Green (141 255 110) and Magenta (255 80 255), and the
  * timing colors' cyan (0 255 255): the tint at the Invincibility Stoplight's
- * alpha, and the fuse at the lines' alpha 230, premultiplied like theirs. */
+ * alpha, and the fuses at the lines' alpha 230, premultiplied like theirs. */
 #define FUSE_TINT_ALPHA 150
 static const GXColor fuse_safe_tint = {141, 255, 110, FUSE_TINT_ALPHA};
 static const GXColor fuse_fire_tint = {255, 80, 255, FUSE_TINT_ALPHA};
 static const GXColor fuse_invulnerable_tint = {0, 255, 255, FUSE_TINT_ALPHA};
 static const GXColor fuse_safe_color = {127, 230, 99, 230};
 static const GXColor fuse_fire_color = {230, 72, 230, 230};
+static const GXColor fuse_invulnerable_color = {0, 230, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
 static const GXColor fuse_spark = {255, 250, 200, 255};
 
@@ -85,6 +105,31 @@ static inline int FoxFuse_Fire(int frame) { return frame >= FUSE_FIRE_START && f
  * left him. */
 static inline GXColor FoxFuse_Tint(int frame, int invulnerable) {
     return FoxFuse_Fire(frame) ? fuse_fire_tint : invulnerable ? fuse_invulnerable_tint : fuse_safe_tint;
+}
+
+/* What's left of the invincibility the game counts down, counting this frame,
+ * and how many frames wide its fuse is by itself. */
+typedef struct InvFuse { int left, width; } InvFuse;
+/* The longer of the ledge's timer (0x1990) and the respawn's (0x1994). They
+ * run every frame, hitlag included, and other things set them too, like a
+ * walljump (14, the ledge's). Without a countdown (standing on the respawn
+ * platform), left is 0. A move's own invincibility isn't on either: that's the
+ * recovery fuse's.
+ *
+ * A throw's 8 frames don't count, but a longer timer running through a throw
+ * does. The throw starts its 8 on its first frame, so by its nth it can't have
+ * put more than 8 - n there. */
+static inline InvFuse InvFuse_Left(FighterData *ft) {
+    int ledge = ft->hurt.intang_frames.ledge, respawn = ft->hurt.intang_frames.respawn;
+    if (ft->flags.dead || ft->flags.sleep || ft->flags.invisible) return (InvFuse){0, 0};
+    if (ft->state_id >= INV_THROW_FIRST && ft->state_id <= INV_THROW_LAST) {
+        float rate = ft->state.rate, frame = ft->state.frame;
+        int since = rate > 0 && frame > 0 ? (int)(frame / rate + 0.5f) : 0;
+        if (respawn <= INV_THROW_FRAMES - since) respawn = 0;
+    }
+    if (ledge > 0 && ledge >= respawn)
+        return (InvFuse){ledge, ledge > INV_LEDGE_FRAMES ? INV_FRAMES : INV_LEDGE_FRAMES};
+    return respawn > 0 ? (InvFuse){respawn, INV_FRAMES} : (InvFuse){0, 0};
 }
 
 #ifdef FUSE_BEGIN
@@ -133,6 +178,33 @@ static void FoxFuse_Draw(FighterData *ft, int frame) {
     }
     float x = left + frame * FUSE_UNIT;
     FoxFuse_Quad(x - FUSE_SPARK_HALF_W, y - FUSE_SPARK_HALF_H, x + FUSE_SPARK_HALF_W, y + FUSE_SPARK_HALF_H, z,
+                 fuse_spark);
+}
+
+/* The invincibility fuse, one batch: its backing, what's left of it, and its
+ * spark. frame is FoxFuse_Frame's, -1 without a recovery.
+ *
+ * By itself it's centered over the character and burns to its right end.
+ * During a recovery it starts at the recovery fuse's spark instead, so its end
+ * is over the frame of the move they can be hit again on.
+ *
+ * With more than INV_FRAMES left, only the spark crosses it and it stays full:
+ * there's another pass after this one. */
+static void InvFuse_Draw(FighterData *ft, InvFuse inv, int frame) {
+    int more = inv.left > INV_FRAMES;
+    int pass = (inv.left - 1) % INV_FRAMES + 1; /* What's left of this pass. */
+    float x = ft->phys.pos.X, y = ft->phys.pos.Y + INV_LIFT, z = ft->phys.pos.Z;
+    float start = x - inv.width * FUSE_UNIT / 2, end = x + inv.width * FUSE_UNIT / 2;
+    if (frame >= 0) {
+        start = x - FUSE_FRAMES * FUSE_UNIT / 2 + frame * FUSE_UNIT;
+        end = start + (more ? INV_FRAMES : pass) * FUSE_UNIT;
+    }
+    float spark = end - pass * FUSE_UNIT;
+    FUSE_BEGIN(INV_MAX_VERTICES);
+    FoxFuse_Quad(start - FUSE_PAD, y - FUSE_SAFE_HALF - FUSE_PAD, end + FUSE_PAD, y + FUSE_SAFE_HALF + FUSE_PAD, z,
+                 fuse_backing);
+    FoxFuse_Quad(more ? start : spark, y - FUSE_SAFE_HALF, end, y + FUSE_SAFE_HALF, z, fuse_invulnerable_color);
+    FoxFuse_Quad(spark - FUSE_SPARK_HALF_W, y - INV_SPARK_HALF_H, spark + FUSE_SPARK_HALF_W, y + INV_SPARK_HALF_H, z,
                  fuse_spark);
 }
 #endif

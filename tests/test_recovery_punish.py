@@ -1,10 +1,11 @@
-"""Execute the production Recovery Punish Timing fuse in a PowerPC emulator.
+"""Execute the production Recovery Punish Timing fuses in a PowerPC emulator.
 
 python tests/test_recovery_punish.py -v
 Builds tests/recovery_punish_probe.c, which includes the production src/recovery_punish_game.c (and
 src/recovery_punish.h through it), and runs its GX callback with fixture fighters, recording the GX
-FIFO writes. The fuse must be the Fox Up-B Fuse Gecko code's, vertex for vertex: both include the
-same header, and tests/test_fox_up_b_fuse_gecko.py's expected_fuse models it. The tint is Cue_Draw's,
+FIFO writes. The fuses must be the Recovery Punish Timing Gecko code's, vertex for vertex: both include
+the same header, and tests/test_fox_up_b_fuse_gecko.py's expected_fuse and expected_invincibility model
+them. The tint is Cue_Draw's,
 which tests/test_settings.py covers (RecoveryPunishTintTests). Needs Unicorn in build/test-deps and
 build/Start.dol.
 """
@@ -19,12 +20,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import UC_HOOK_MEM_WRITE
 from test_score_storage import NativeMachine
-from test_fox_up_b_fuse_gecko import expected_fuse, FTKIND_FOX, FTKIND_FALCO, HOLD, HOLD_AIR, LAUNCH, WAIT
+from test_fox_up_b_fuse_gecko import expected_fuse, expected_invincibility, FTKIND_FOX, FTKIND_FALCO, HOLD, HOLD_AIR, LAUNCH, WAIT
 
 ELF = ROOT / "build/recovery-punish-test.elf"
 FIFO, CAMERA_FLAG = 0xCC008000, 0x80031060
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, GX_QUADS, FLAG, MAX_VERTICES, OFF_KIND, OFF_STATE,
- OFF_FRAME, OFF_POS) = range(12)
+ OFF_FRAME, OFF_POS, INV_MAX_VERTICES, OFF_LEDGE, OFF_RESPAWN, OFF_RATE) = range(16)
 PRESENT, DEAD, ASLEEP, INVISIBLE = 1, 2, 4, 8
 AT = (10.0, 20.0, 0.0)
 
@@ -87,6 +88,9 @@ class Machine(NativeMachine):
     def fighter(self, ply=0, ms=0, kind=FTKIND_FOX, state=HOLD_AIR, frame=0.0, how=PRESENT, at=AT):
         self.fn("TestFighter", ply * 2 + ms, kind, state, how, bits(frame), *(bits(v) for v in at))
 
+    def timers(self, ledge=0, respawn=0, ply=0, ms=0, rate=1.0):
+        self.fn("TestTimers", ply * 2 + ms, ledge, respawn, bits(rate))
+
     def draw(self, render_pass=None):
         """[(vertex count, shape, size, no_depth, [(x, y, z, rgba)])] of one GX callback."""
         self.fifo = []
@@ -116,10 +120,16 @@ class RecoveryPunishTimingTest(unittest.TestCase):
 
     def assertFuse(self, batch, frame, at=AT):
         """One batch of quads with no depth test: the Gecko code's fuse on this frame."""
+        self.assertBatch(batch, expected_fuse(*at, frame), self.m.info(MAX_VERTICES))
+
+    def assertInvincibility(self, batch, left, width, frame=None, at=AT):
+        self.assertBatch(batch, expected_invincibility(*at, left, width, frame), self.m.info(INV_MAX_VERTICES))
+
+    def assertBatch(self, batch, quads, most):
         count, shape, size, no_depth, vertices = batch
-        want = [vertex for quad in expected_fuse(*at, frame) for vertex in quad]
+        want = [vertex for quad in quads for vertex in quad]
         self.assertEqual((count, shape, no_depth), (len(want), self.m.info(GX_QUADS), 1))
-        self.assertLessEqual(count, self.m.info(MAX_VERTICES))
+        self.assertLessEqual(count, most)
         for got, (x, y, z, color) in zip(vertices, want):
             self.assertEqual(got[3], color)
             for a, b in zip(got[:3], (x, y, z)):
@@ -139,6 +149,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         # Vanilla's FighterData: the Gecko code reads the same offsets.
         m = self.m
         self.assertEqual([m.info(w) for w in (OFF_KIND, OFF_STATE, OFF_FRAME, OFF_POS)], [4, 0x10, 0x894, 0xB0])
+        self.assertEqual([m.info(w) for w in (OFF_LEDGE, OFF_RESPAWN, OFF_RATE)], [0x1990, 0x1994, 0x89C])
         self.assertEqual(m.info(FLAG), 37)  # TM_FLAG_RECOVERY_PUNISH, the flag field's index.
 
     def test_every_frame_of_the_charge_draws_the_gecko_codes_fuse(self):
@@ -192,11 +203,114 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         m.fighter(ply=0, frame=3.0, at=(0.0, 0.0, 0.0))
         m.fighter(ply=3, state=HOLD, frame=30.0, at=(50.0, 10.0, 0.0))
         m.fighter(ply=5, kind=FTKIND_FALCO, frame=30.0)
-        m.fighter(ply=1, ms=1, frame=10.0)  # A partner's slot: only Nana's, never a Fox.
         batches = m.draw()
         self.assertEqual(len(batches), 2)
         self.assertFuse(batches[0], 3, at=(0.0, 0.0, 0.0))
         self.assertFuse(batches[1], 30, at=(50.0, 10.0, 0.0))
+
+    def test_ledge_invincibility_burns_a_30_frame_fuse_for_any_character(self):
+        m = self.m
+        for kind in range(33):  # Every fighter kind, Nana's included.
+            m.fighter(kind=kind, state=WAIT)
+            m.timers(ledge=17)
+            batches = m.draw()
+            self.assertEqual(len(batches), 1)
+            self.assertInvincibility(batches[0], 17, 30)
+        for left in range(30, 0, -1):
+            m.timers(ledge=left)
+            self.assertInvincibility(m.draw()[0], left, 30)
+        m.timers()
+        self.assertEqual(m.draw(), [])
+
+    def test_respawn_invincibility_crosses_a_full_fuse_and_then_burns_it(self):
+        m = self.m
+        m.fighter(kind=FTKIND_FALCO, state=WAIT)
+        ends, sparks, lit = [], [], []
+        for left in range(120, 0, -1):
+            m.timers(respawn=left)
+            batch, = m.draw()
+            self.assertInvincibility(batch, left, 60)
+            fuse, spark = batch[4][4:8], batch[4][8:12]
+            lit.append(round((fuse[1][0] - fuse[0][0]) / 0.4))
+            ends.append(round(fuse[1][0], 3))
+            sparks.append(round((spark[0][0] + spark[1][0]) / 2, 3))
+        self.assertEqual(lit, [60] * 60 + list(range(60, 0, -1)))  # Full for a pass, then burning away.
+        self.assertEqual(set(ends), {22.0})
+        self.assertEqual(sparks[:60], sparks[60:])  # The same two passes, left to right.
+        self.assertEqual(sparks[:60], sorted(sparks[:60]))
+
+    def test_the_longer_timer_wins_and_a_long_ledge_timer_is_60_wide(self):
+        m = self.m
+        m.fighter(state=WAIT)
+        for ledge, respawn, left, width in ((30, 90, 90, 60), (30, 10, 30, 30), (12, 12, 12, 30), (5, 6, 6, 60),
+                                            (14, 0, 14, 30), (31, 0, 31, 60), (90, 0, 90, 60)):
+            with self.subTest(ledge=ledge, respawn=respawn):
+                m.timers(ledge, respawn)
+                self.assertInvincibility(m.draw()[0], left, width)
+
+    def test_during_a_recovery_it_starts_at_the_spark_and_ends_where_he_can_be_hit(self):
+        m = self.m
+        for start, timers in ((0, dict(ledge=30)), (9, dict(ledge=12)), (0, dict(respawn=100))):
+            total = max(timers.values())
+            for frame in range(start, 43):
+                left = total - (frame - start)
+                m.fighter(frame=float(frame))
+                m.timers(**{name: max(left, 0) for name in timers})
+                batches = m.draw()
+                self.assertFuse(batches[0], frame)
+                self.assertEqual(len(batches), 2 if left > 0 else 1)
+                if left > 0:
+                    self.assertInvincibility(batches[1], left, 60, frame)
+                if 0 < left <= 60:  # Its end stays over one frame of the move: the first he can be hit on.
+                    end = batches[1][4][5][0]
+                    self.assertAlmostEqual(end, AT[0] - 43 * 0.2 + (start + total) * 0.4, places=4)
+                    # The two sparks are in line, with a gap between them.
+                    self.assertAlmostEqual(batches[0][4][-4][0], batches[1][4][-4][0], places=4)
+                    self.assertLess(batches[0][4][-2][1], batches[1][4][-4][1])
+
+    def test_a_throws_8_frames_show_nothing_but_a_longer_timer_does(self):
+        m = self.m
+        for state in (219, 220, 221, 222):
+            for rate in (0.5, 0.83, 1.0, 1.37):  # A throw's speed follows the victim's weight.
+                for count in range(12):
+                    m.fighter(state=state, frame=count * rate)
+                    m.timers(respawn=max(8 - count, 0), rate=rate)
+                    self.assertEqual(m.draw(), [], (state, rate, count))
+                    for left in (100 - count, 9 - count):  # What was left when it started.
+                        m.timers(respawn=max(left, 0), rate=rate)
+                        batches = m.draw()
+                        self.assertEqual(len(batches), int(left > 0), (state, rate, count, left))
+                        if left > 0:
+                            self.assertInvincibility(batches[0], left, 60)
+            m.fighter(state=state, frame=3.0)
+            m.timers(ledge=4, respawn=5)  # The ledge's timer isn't the throw's.
+            self.assertInvincibility(m.draw()[0], 4, 30)
+        for state in (218, 223):
+            m.fighter(state=state)
+            m.timers(respawn=8)
+            self.assertInvincibility(m.draw()[0], 8, 60)
+
+    def test_no_invincibility_fuse_for_a_fighter_it_cant_show_or_with_the_setting_off(self):
+        m = self.m
+        m.timers(ledge=20, respawn=20)
+        for how in (0, PRESENT | DEAD, PRESENT | ASLEEP, PRESENT | INVISIBLE):
+            m.fighter(state=WAIT, how=how)
+            self.assertEqual(m.draw(), [])
+        m.fighter(state=WAIT)
+        self.assertEqual(len(m.draw()), 1)
+        m.fn("TestOn", 0)
+        self.assertEqual(m.draw(), [])
+
+    def test_nana_has_her_own(self):
+        m = self.m
+        m.fighter(ply=2, kind=10, state=WAIT, at=(0.0, 0.0, 0.0))
+        m.fighter(ply=2, ms=1, kind=11, state=WAIT, at=(-30.0, 5.0, 0.0))
+        m.timers(respawn=90, ply=2)
+        m.timers(ledge=25, ply=2, ms=1)
+        batches = m.draw()
+        self.assertEqual(len(batches), 2)
+        self.assertInvincibility(batches[0], 90, 60, at=(0.0, 0.0, 0.0))
+        self.assertInvincibility(batches[1], 25, 30, at=(-30.0, 5.0, 0.0))
 
 
 if __name__ == "__main__":

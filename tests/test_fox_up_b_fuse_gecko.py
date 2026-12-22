@@ -39,6 +39,8 @@ SEGMENTS = [(0, 20), (20, 33), (33, 43)]
 UNIT, LIFT, SAFE_HALF, FIRE_HALF, PAD, SPARK_W, SPARK_H = .4, 18, .5, 1, .3, .3, 1.6
 SAFE_COLOR, FIRE_COLOR = (127, 230, 99, 230), (230, 72, 230, 230)
 BACKING, SPARK = (14, 14, 14, 180), (255, 250, 200, 255)
+# The invincibility fuse, which Recovery Punish Timing adds just above it.
+INV_LIFT, INV_SPARK_H, INV_COLOR = 21.0, 1.0, (0, 230, 230, 230)
 GX_QUADS = 0x80
 NATIVES = {
     0x8036C244: 'HSD_ClearVtxDesc', 0x80341510: 'GXSetCurrentMtx', 0x8036A288: 'COBJ_GetCurrent',
@@ -183,6 +185,23 @@ class Machine(OverlayMachine):
         return result
 
 
+def expected_invincibility(x, y, z, left, width, frame=None):
+    """The invincibility fuse's quads: the backing, what's left, the spark. width is its frames by
+    itself, frame the recovery's when there is one. Over 60 left, the spark crosses a full fuse."""
+    cy = y + INV_LIFT
+    this_pass = left if left <= 60 else (left - 1) % 60 + 1
+    if frame is None:
+        start, end = x - width * UNIT / 2, x + width * UNIT / 2
+    else:
+        start = x - 43 * UNIT / 2 + frame * UNIT
+        end = start + min(left, 60) * UNIT
+    spark = end - this_pass * UNIT
+    quads = [(start - PAD, cy - SAFE_HALF - PAD, end + PAD, cy + SAFE_HALF + PAD, BACKING),
+             (start if left > 60 else spark, cy - SAFE_HALF, end, cy + SAFE_HALF, INV_COLOR),
+             (spark - SPARK_W, cy - INV_SPARK_H, spark + SPARK_W, cy + INV_SPARK_H, SPARK)]
+    return [[(x0, y0, z, c), (x1, y0, z, c), (x1, y1, z, c), (x0, y1, z, c)] for x0, y0, x1, y1, c in quads]
+
+
 class HookTests(unittest.TestCase):
     def test_one_c2_at_the_callbacks_third_instruction(self):
         code = GCT.read_bytes()
@@ -200,7 +219,8 @@ class HookTests(unittest.TestCase):
     def test_the_hook_is_no_other_codes(self):
         taken = set()
         for text in CODES.rglob('*.txt'):
-            if text.parent == FOLDER:
+            # Recovery Punish Timing is this code and more, so it replaces it at the same hook.
+            if text.parent in (FOLDER, CODES / "recovery-punish-timing"):
                 continue
             for line in text.read_text().splitlines():
                 if re.fullmatch(r'C[23][0-9A-F]{6} [0-9A-F]{8}', line):

@@ -5,11 +5,11 @@
 
 /* Global Recovery Punish Timing (T13, recovery_punish.h):
  * TM_FLAG_RECOVERY_PUNISH, an On/Off, Global Overlays & Gameplay's last left
- * row and Edgeguard's row. Every Fox charging his up-B, humans' and CPUs',
- * each port's: the tint is Cue_Draw's (action_cues_game.c), and this draws
- * the fuse over him.
+ * row and Edgeguard's row. Every fighter, humans' and CPUs', Nana included: the
+ * tint is Cue_Draw's (action_cues_game.c), and this draws the recovery fuse
+ * (Fox's up-B charge) and the ledge and respawn invincibility's, just above.
  *
- * The fuse is off the character, so it draws behind the fighters and items,
+ * The fuses are off the character, so they draw behind the fighters and items,
  * from a GObj on LINES_GX_LINK's LINES_GX_PASS (laser_lines.h) made at each
  * match start, with no depth test, so the stage never hides it. The camera
  * calls the link for that pass twice a frame, so it draws on the call with the
@@ -23,11 +23,15 @@ static GOBJ *drawer;
 static void RecoveryPunish_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS || FUSE_CameraFlag() != 0 || !Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH))
         return;
-    for (int ply = 0; ply < PORTS; ++ply) {
-        GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0); /* Fox has no partner fighter. */
+    for (int slot = 0; slot < PORTS * 2; ++slot) {
+        /* The second is Nana, or the asleep one of Zelda and Sheik, which shows nothing. */
+        GOBJ *fighter = Fighter_GetSubcharGObj(slot / 2, slot % 2);
         FighterData *ft = fighter ? fighter->userdata : 0;
-        int frame = ft ? FoxFuse_Frame(ft) : -1;
+        if (!ft) continue;
+        int frame = FoxFuse_Frame(ft);
+        InvFuse inv = InvFuse_Left(ft);
         if (frame >= 0) FoxFuse_Draw(ft, frame);
+        if (inv.left > 0) InvFuse_Draw(ft, inv, frame);
     }
 }
 void RecoveryPunish_SceneChange(void) { drawer = 0; /* Native scene cleanup owns the old GObj. */ }

@@ -775,14 +775,15 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertEqual(m.call('TestRecoveryPunishRow', 0), 1)
         self.assertEqual([m.call('TestReadPreference', i) for i in own], preferences)
 
-    def test_recovery_punish_timing_is_greyed_out_with_no_fox(self):
+    def test_recovery_punish_timing_is_never_greyed_out(self):
+        # Every character has its invincibility fuse.
         for player, cpu in ((self.FOX, self.FALCON), (self.MARIO, self.FOX), (self.FOX, self.FOX),
                             (self.SHEIK, self.FALCON), (self.POPO, self.YOSHI)):
             with self.subTest(player=player, cpu=cpu):
                 self.fighter(self.PLAYER, player)
                 self.fighter(self.CPU, cpu)
                 self.m.call('TestOverlayDisable')
-                self.assertEqual(self.m.call('TestRecoveryPunishRow', 2), int(self.FOX not in (player, cpu)))
+                self.assertEqual(self.m.call('TestRecoveryPunishRow', 2), 0)
 
     def test_the_standing_ecbs_are_the_gecko_codes(self):
         for slug, _, kind, *_, ecb in numbers.CHARACTERS:

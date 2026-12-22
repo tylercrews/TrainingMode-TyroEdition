@@ -146,7 +146,9 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it's growing from Fox's up-B to every character's recoveries ([the list](notes/RECOVERY-PUNISH-TODO.md)).
+        - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
+        - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

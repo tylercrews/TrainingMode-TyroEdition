@@ -1,13 +1,61 @@
 # Recovery Punish Timing (Slippi Gecko code)
 
-**Not built yet.** This is where the Slippi Gecko code for every character's recovery will go. For now, the [Fox Up-B Fuse](../fox-up-b-fuse/README.md) covers Fox's up-B charge.
+A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi netplay and replays: [recovery-punish-timing.txt](recovery-punish-timing.txt) (**Recovery Punish Timing**). It's for learning when you can hit a character out of its recovery without getting hit back. It's Training Mode's global [Recovery Punish Timing](../../docs/RECOVERY-PUNISH-TIMING.md), and both draw from the same code, [src/recovery_punish.h](../../src/recovery_punish.h).
 
-It will do what Training Mode's global [Recovery Punish Timing](../../docs/RECOVERY-PUNISH-TIMING.md) does, in any match, netplay and replays included. While a character recovers, it's:
+It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
+
+**It's growing.** So far it has Fox's up-B and every character's invincibility fuse. The rest of the recoveries, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
+
+## What it shows
+
+While a character recovers, it's:
 
 - **Green** while it's safe to hit
 - **Magenta** while a hitbox is out that would hit you back
-- **Cyan** while it can't be hit: invincible, intangible or armored
+- **Cyan** while it can't be hit
 
-A fuse over it burns through the windows, so you can see the next one coming. Any character with ledge or respawn invincibility left gets a second, cyan fuse just above that one, so you can see where in the move it runs out.
+A fuse over it burns through the windows, so you can see the next one coming. Fox's up-B charge is the only one so far, just as the [Fox Up-B Fuse](../fox-up-b-fuse/README.md) shows it.
 
-The moves it will cover, with their frames and which are done, are in [notes/RECOVERY-PUNISH-TODO.md](../../notes/RECOVERY-PUNISH-TODO.md).
+**The invincibility fuse** is cyan, just above that one, for every character with ledge or respawn invincibility left, Nana included:
+
+- By itself, it's centered over the character and burns from left to right: 30 frames wide for the ledge, 60 for the respawn. The respawn's 120 frames burn through it twice. The first time, a spark crosses it but it stays full, since there's another pass to come.
+- During a recovery, it starts at the recovery fuse's spark, so its end sits over the point in the move where they can be hit again.
+- Walljumps and the like, on the same timers, show too. A throw's 8 frames don't.
+- It doesn't tint the character, so the [Invincibility Overlay](../invincibility-overlay/README.md)'s and [Stoplight](../invincibility-stoplight/README.md)'s colors still show.
+
+The fuses draw behind the character they're for, with no depth test, so the stage never hides them.
+
+## Install
+
+1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
+2. Paste all of [recovery-punish-timing.txt](recovery-punish-timing.txt) into the box, its `$` title line included, and click Add.
+3. **Turn off the Fox Up-B Fuse if you have it.** This does everything it does, and they hook the same place, so only one of them would run.
+4. Keep Slippi's standard required codes enabled and restart the game.
+5. When the code changes, the version after its name goes up. To update, add the new one and remove the old one.
+
+It hooks `80080E20`, one instruction after the Invincibility Stoplight's, so it runs alongside every other code here but the Fox Up-B Fuse.
+
+## How it works
+
+It's the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works)'s source with every fighter's part turned on (`INVINCIBILITY_FUSE`), so its hook, tint and drawing are explained there.
+
+- **Timers:** the game counts down `0x1990` (the ledge, from 30) and `0x1994` (the respawn, from 120) every frame, hitlag included. The fuse is the longer one, read from the fighter each frame, so there's nothing to save and a rollback can't throw it off.
+- **Two passes:** with more than 60 frames left the fuse stays full, and the spark is at what's left of the current 60.
+- **Throws** put 8 frames on the respawn timer as they start. In a throw (states 219-222), the timer counts only if it's more than the throw could have left there by that frame.
+
+## Rebuild the text code
+
+```sh
+python scripts/build_recovery_punish_gecko.py
+```
+
+It writes `recovery-punish-timing.txt` and `.gct`. A change to [src/recovery_punish.h](../../src/recovery_punish.h) or the Fox Up-B Fuse's [overlay.c](../fox-up-b-fuse/overlay.c) changes this one too, so run both build scripts.
+
+## Tests
+
+[tests/test_recovery_punish_gecko.py](../../tests/test_recovery_punish_gecko.py) runs all of the Fox Up-B Fuse's tint and fuse tests on this code. It also checks every frame of both timers vertex by vertex, both fuses together through a whole charge, throws, and that the Overlay's and Stoplight's colors still show.
+
+## Known limits
+
+- **It hasn't been checked in Dolphin yet.** It passes the emulator tests.
+- **The fuses' heights** (18 and 21 units over their feet) are guesses that fit Fox. They're `FUSE_LIFT` and `INV_LIFT` in [src/recovery_punish.h](../../src/recovery_punish.h).

@@ -606,9 +606,6 @@ static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
 static void DisableUpBOverlays(FighterData *hmn_data, FighterData *cpu_data) {
     Options_Main[OPT_MAIN_UPB_PLAYER].disable = !UpB_HasGuide(hmn_data);
     Options_Main[OPT_MAIN_UPB_CPU].disable = !UpB_HasGuide(cpu_data);
-    /* Recovery Punish Timing covers only Fox's up-B so far, so with no
-     * Fox it shows nothing here. */
-    Options_Main[OPT_MAIN_RECOVERY_PUNISH].disable = hmn_data->kind != FTKIND_FOX && cpu_data->kind != FTKIND_FOX;
 }
 
 static void WriteCustomKBValues(void) {

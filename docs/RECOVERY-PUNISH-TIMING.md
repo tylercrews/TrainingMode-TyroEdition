@@ -2,7 +2,7 @@
 
 **Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, the left column's last row, under Knockback Trajectory. Edgeguard Training has a row for it too, under CPU Up-B Overlay, and both set the same saved setting. It's Off by default.
 
-It's for learning when you can hit a character out of its recovery without its recovery hitting you back. So far it covers one recovery, Fox's up-B, the move the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) Slippi Gecko code shows in any match. Both draw the same thing, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)).
+It's for learning when you can hit a character out of its recovery without its recovery hitting you back. So far it covers one recovery, Fox's up-B, and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
 
 ## Fox's up-B
 
@@ -19,15 +19,28 @@ On frame 43 he launches, and it's gone.
 - **The tint** colors Fox himself: green while hitting him is safe, magenta while his fire would hit you back, cyan while he can't be hit. The gaps between the fire's hits are a frame each, too short to time, so it's one magenta window.
 - **The fuse** floats over his head and shows the whole charge at once: the three windows side by side, each as long as it lasts, burning down from the left. A bright spark marks where it's burning now, and what's left of each window stays lit in its color. A dark backing shows the whole charge, so the burnt part still reads as a timeline. You can see how close the next window is before it starts, which a countdown can't show: a number that changes every frame is too fast to read, and by the time you react to the tint changing, the 10-frame end window is mostly gone.
 - **Colorblind**: green and magenta, not green and red, so red-green colorblindness can still tell them apart. The windows also read without color: the fire's part of the fuse is twice as thick as the rest.
-- **Invincible Fox**: while he's invincible or intangible (respawn invincibility, or ledge invincibility left after dropping from the ledge), he can't be hit, so he's cyan instead of green. His fire is still magenta, since it would still hit you. Both show over the Invincibility Overlay's and Invincibility Stoplight's colors, if they're on. The fuse stays green there, since it shows the charge's own windows.
+- **Invincible Fox**: while he's invincible or intangible (respawn invincibility, or ledge invincibility left after dropping from the ledge), he can't be hit, so he's cyan instead of green. His fire is still magenta, since it would still hit you. Both show over the Invincibility Overlay's and Invincibility Stoplight's colors, if they're on. His fuse stays green there, since it shows the charge's own windows, and the [invincibility fuse](#the-invincibility-fuse) above it shows when he can be hit again.
 
 It's every Fox in the match, humans' and CPUs'. The fuse draws behind the fighters and items, so it never covers a character, with no depth test, so the stage never hides it. An invisible Fox (Techchase Training's Tech Invisibility) shows nothing. It's read from Fox's animation frame every frame, so hitlag freezes it and a savestate load needs nothing done. Falco's up-B charge has no hitbox at all, so it isn't covered.
 
 An event's own tint for a fighter, like Highlight Dropped Invincibility's red or an escape or grab event's timing color, still shows over it.
 
+## The invincibility fuse
+
+Every character, Nana included, gets a cyan fuse for the invincibility they have left after grabbing the ledge or respawning. It floats just above where the recovery fuse goes, so using a recovery move partway through doesn't cut either one short.
+
+- **By itself**, it's centered over the character and burns from left to right. The ledge's is 30 frames wide, the whole of its invincibility.
+- **The respawn's** is 120 frames, so it burns through a 60-frame fuse twice. The first time, a spark crosses the fuse but it stays full: time is passing, and there's another pass to come. The second time it burns away, and they can be hit when it's gone. It starts when they leave the platform, since nothing counts down while they stand on it.
+- **During a recovery**, it starts at the recovery fuse's spark, with the same width a frame, so its end sits right over the point in the move where they can be hit again. On the respawn's first pass, the end isn't that point yet.
+- **Other invincibility** on the same two timers shows too, like a walljump's 14 frames. A throw's 8 don't, since it would flash on every throw. The Invincibility Overlay still shows those.
+- **No tint of its own**: without a recovery move only the fuse shows, so the Invincibility Overlay's and Invincibility Stoplight's colors stay visible.
+
+A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's read from the game's two timers every frame, so a savestate load needs nothing done. They keep running in hitlag, so the fuse does too.
+
 ## Known limits
 
-- **The cyan tint (T14) hasn't been checked in Dolphin yet.** It passes the emulator tests.
+- **The cyan tint and the invincibility fuse (T14) haven't been checked in Dolphin yet.** They pass the emulator tests.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
-- **Only Fox's up-B** so far. The rest of the cast's recoveries, with their frames, are being worked through in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
+- **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
+- **Only Fox's up-B** so far, besides the invincibility. The rest of the cast's recoveries, with their frames, are being worked through in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
