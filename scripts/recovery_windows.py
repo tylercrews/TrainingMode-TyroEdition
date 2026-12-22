@@ -228,6 +228,9 @@ class Fighter:
                 boxes.discard(low)
             elif op == 16:
                 boxes.clear()
+            elif op == 7:
+                p = f.u32(self.body, p + 4)
+                continue
             elif op == 0:
                 assert frames or not boxes, 'every hitbox cleared'
                 return out | set(range(frame, frames)) if boxes else out

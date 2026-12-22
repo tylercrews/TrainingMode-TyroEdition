@@ -446,7 +446,14 @@ class TableTest(unittest.TestCase):
     # A state its code ends when the script sets a flag: (which, value).
     # Popo's throw ends as Nana pulls him up.
     FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2),
-                 (348, model.KINDS["FTKIND_POPO"]): (1, 1), (353, model.KINDS["FTKIND_POPO"]): (1, 1)}
+                 (348, model.KINDS["FTKIND_POPO"]): (1, 1), (353, model.KINDS["FTKIND_POPO"]): (1, 1),
+                 (360, model.KINDS["FTKIND_PEACH"]): (3, 1)}
+    # A shorter startup that joins its move partway, to end where the longer one does: Peach's side-B
+    # on the ground.
+    JOINS = {(354, model.KINDS["FTKIND_PEACH"])}
+    # A state whose code makes an item that hits as it starts, in either of its states: Peach's
+    # explosion (it_802BD158), whose second is for a smashed side-B.
+    EXPLOSIONS = {(359, model.KINDS["FTKIND_PEACH"]): 0}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
     # Side-Bs whose launch turns into the flight when its script sets flag 0, on the same frame and keeping
     # its hitbox (Ft_MF_SkipHit). From then on it's the flight's script that runs: (the flight, its launches).
@@ -491,7 +498,14 @@ class TableTest(unittest.TestCase):
                 if kind not in fighters:
                     fighters[kind] = disc.Fighter(iso, word, kind)
         for name, (frames, windows) in model.MOVES.items():
-            starts = sorted({start for _, _, move, start in model.STATES if move == name})
+            starts = sorted({start for state, kind, move, start in model.STATES
+                             if move == name and (state, kind) not in self.JOINS})
+            for state, kind, move, start in model.STATES:
+                if move == name and (state, kind) in self.JOINS:
+                    action = fighters[kind].states[state]
+                    self.assertIn(start + fighters[kind].length(action), starts)
+                    script = fighters[kind].windows(action)
+                    self.assertFalse(script["hit"] | script["grab"] | script["touch"] | script["inv"])
             # Every way through the move, like on the ground and in the air, has to match.
             for kind in {kind for _, kind, move, _ in model.STATES if move == name}:
                 parts = [[state for state, k, move, at in model.STATES if (k, move, at) == (kind, name, start)]
@@ -542,6 +556,10 @@ class TableTest(unittest.TestCase):
                             self.assertTrue(set(range(on, off)) <= script["touch"])
                             script["touch"] = set(range(on, off))
                         hits |= {start + n for key in ("hit", "grab", "touch") for n in script[key] if n >= first}
+                        if (state, kind) in self.EXPLOSIONS:
+                            normal, smash = (fighters[kind].item_hits(self.EXPLOSIONS[state, kind], n) for n in (0, 1))
+                            self.assertEqual(normal, smash)
+                            hits |= {start + n for n in normal}
                         invulnerable |= {start + n for n in script["inv"] if n >= first}
                         for at, flag, value in script["flags"]:
                             if kind in self.ILLUSIONS and (flag, value) == (2, 1):

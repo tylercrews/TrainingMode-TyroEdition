@@ -66,6 +66,7 @@ enum {
     MOVE_JIGGLYPUFF_ROLLOUT, MOVE_JIGGLYPUFF_ROLLOUT_END,
     MOVE_FALCON_SIDE_B, MOVE_FALCON_SIDE_B_PUNCH,
     MOVE_SKULL_BASH_CHARGE, MOVE_SKULL_BASH, MOVE_PIKACHU_SKULL_BASH_LANDING, MOVE_PICHU_SKULL_BASH_LANDING,
+    MOVE_PEACH_BOMBER, MOVE_PEACH_BOMBER_HIT, MOVE_PEACH_BOMBER_LANDING,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -171,6 +172,11 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_SKULL_BASH] = {70, {{4, 40, RECOVERY_HIT}}},
     [MOVE_PIKACHU_SKULL_BASH_LANDING] = {45, {{0}}},
     [MOVE_PICHU_SKULL_BASH_LANDING] = {30, {{0}}},
+    /* Peach's. Touching you in the first 10 frames of the flight, or a wall at
+     * any point in it, sets off an explosion on her that hits for 2 frames. */
+    [MOVE_PEACH_BOMBER] = {85, {{32, 42, RECOVERY_HIT}}},
+    [MOVE_PEACH_BOMBER_HIT] = {28, {{0, 2, RECOVERY_HIT}}},
+    [MOVE_PEACH_BOMBER_LANDING] = {33, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -398,6 +404,15 @@ static const RecoveryState recovery_states[] = {
     {350, FTKIND_PICHU, MOVE_SKULL_BASH, 0},
     {351, FTKIND_PICHU, MOVE_SKULL_BASH, 40},
     {346, FTKIND_PICHU, MOVE_PICHU_SKULL_BASH_LANDING, 0},
+    /* SpecialAirSStart, then SpecialSStart, which is 10 frames shorter and so
+     * joins the fuse 10 in, AirSJump (the flight), AirSEnd_0 (a miss),
+     * AirSEnd_1 (the explosion) and SEnd. */
+    {357, FTKIND_PEACH, MOVE_PEACH_BOMBER, 0},
+    {354, FTKIND_PEACH, MOVE_PEACH_BOMBER, 10},
+    {360, FTKIND_PEACH, MOVE_PEACH_BOMBER, 32},
+    {358, FTKIND_PEACH, MOVE_PEACH_BOMBER, 57},
+    {359, FTKIND_PEACH, MOVE_PEACH_BOMBER_HIT, 0},
+    {355, FTKIND_PEACH, MOVE_PEACH_BOMBER_LANDING, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
