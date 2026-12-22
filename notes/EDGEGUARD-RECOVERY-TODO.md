@@ -56,9 +56,9 @@ The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 
 
 ## 5. More ways back for the CPUs that are here
 
-None of these CPUs try these yet. Each one is a new row, except where it says otherwise.
+The CPUs don't go for these yet. Each one is a new row, except where it says otherwise.
 
-- [ ] **Air dodge to the ledge**, for everyone but Yoshi, who has it. They can't be hit on frames 4 to 29, then they're open. The lowest each makes it from:
+- [ ] **Air dodge to the ledge**, for everyone but Yoshi, who has it. They can't be hit on frames 4 to 29 (Peach's 4 to 19), then they're open. The lowest each makes it from:
 
     | | Straight in | Halfway up (45 degrees) | Straight up |
     | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ None of these CPUs try these yet. Each one is a new row, except where it says ot
     | Falco | 18 over | 3 under | 12 under |
     | Fox | 23 over | 3 over | 6 under |
 
-- [ ] **Double jump right to the ledge** from DJ Sweetspot's line, saving the up-B. Part of the Double Jump rows, so it needs no new row.
+- [ ] **Double jump right to the ledge** from DJ Sweetspot's line, saving the up-B. Captain Falcon sometimes does. Part of the Double Jump rows, so it needs no new row.
 - [ ] **Captain Falcon's Raptor Boost**, from 58 to 71 out and 41 over. It's open for its last 45 frames if it misses.
 - [ ] **Samus's grapple from farther out**: it reaches from 69 out, and she never tries past 40. No new row.
 - [ ] **Belay from lower**: Nana pulls Popo up about 140, and he never tries from lower than 66 under. No new row.
