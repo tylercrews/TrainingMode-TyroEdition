@@ -216,6 +216,20 @@ class RecoveryPunishTimingTest(unittest.TestCase):
         self.assertFuse(m.draw()[0], 25)
         self.assertEqual(m.fn("TestCasts"), 0)
 
+    def test_yoshis_double_jump_is_only_his_and_shows_over_the_stage(self):
+        m, jump = self.m, model.MOVES["MOVE_YOSHI_DOUBLE_JUMP"]
+        self.assertEqual(jump, (70, [(0, 70, model.INVULNERABLE)]))
+        m.fn("TestFloor", 1, *(bits(v) for v in (-85.0, 85.0, 0.0)))
+        for kind in model.PLAYABLE:
+            m.fighter(kind=kind, state=27, frame=11.0)
+            batches = m.draw()
+            self.assertEqual(len(batches), int(kind == model.KINDS["FTKIND_YOSHI"]))
+            if batches:
+                self.assertBatch(batches[0], model.expected_move(*AT, *jump, 11), m.info(MAX_VERTICES))
+        for state in (25, 26, 28, 65):  # His first jump, the jump back he never uses, and a neutral air out of it.
+            m.fighter(kind=model.KINDS["FTKIND_YOSHI"], state=state, frame=11.0)
+            self.assertEqual(m.draw(), [])
+
     def test_a_character_vanished_in_its_move_keeps_its_fuses(self):
         m = self.m
         for state, kind, name, start in model.STATES:
@@ -491,6 +505,8 @@ class TableTest(unittest.TestCase):
                model.KINDS["FTKIND_PIKACHU"]: (350, (347, 352)), model.KINDS["FTKIND_PICHU"]: (350, (347, 352))}
     # Touching someone only starts Falcon's and Ganondorf's punch while flag 0 is on (ftCa_SpecialS_OnDetect).
     DETECTS = {(351, model.KINDS["FTKIND_FALCON"]), (351, model.KINDS["FTKIND_GANONDORF"])}
+    # Armor its code sets for the whole state (ftYs_JumpAerial_Enter), from one of his attributes.
+    ARMOR = {(27, model.KINDS["FTKIND_YOSHI"]): 0x8}
     # The states of a move with no set end that make its hitbox: Rollout's rolls, which her code turns off
     # under the speed at 0xCC of her attributes, and Yoshi's roll and bounce.
     ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)} | \
@@ -528,7 +544,8 @@ class TableTest(unittest.TestCase):
             for _, kind, _, _ in model.STATES:
                 if kind not in discs:
                     discs[kind] = disc.Fighter(iso, word, kind)
-                    discs[kind].states[model.AIR_DODGE] = disc.Fighter.common(word, model.AIR_DODGE)
+                    for state in {state for state, *_ in model.STATES if state < disc.FIRST_SPECIAL}:
+                        discs[kind].states[state] = disc.Fighter.common(word, state)
         popo, nana = model.KINDS["FTKIND_POPO"], model.KINDS["FTKIND_NANA"]
         self.assertEqual({kind for state, kind, *_ in model.STATES if state == model.AIR_DODGE}, set(model.PLAYABLE))
         for name, (frames, windows) in model.MOVES.items():
@@ -601,6 +618,9 @@ class TableTest(unittest.TestCase):
                             self.assertEqual(normal, smash)
                             hits |= {start + n for n in normal}
                         invulnerable |= {start + n for n in script["inv"] if n >= first}
+                        if (state, kind) in self.ARMOR:
+                            self.assertEqual(fighters[kind].attribute(self.ARMOR[state, kind], disc.f.f32), 120.0)
+                            invulnerable |= set(range(start, start + fighters[kind].length(action)))
                         for at, flag, value in script["flags"]:
                             if kind in self.ILLUSIONS and (flag, value) == (2, 1):
                                 item = self.ILLUSIONS[kind]

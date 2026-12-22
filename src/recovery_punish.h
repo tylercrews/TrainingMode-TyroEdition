@@ -6,8 +6,8 @@
  * can't be hit (invincible or intangible, T14). Hitting back wins over
  * invulnerable, since that's when to stay away. A fuse over the character's
  * head burns through the move's windows, so you can see the next one coming.
- * The moves are in the tables below. The rest of the cast's recoveries are
- * being added from notes/RECOVERY-PUNISH-TODO.md.
+ * The moves are in the tables below. notes/RECOVERY-PUNISH-TODO.md has how each
+ * was worked out, and what's left out.
  *
  * Every character also has an invincibility fuse (T14), cyan, just above where
  * the recovery's goes: what's left of the invincibility the game counts down
@@ -71,6 +71,7 @@ enum {
     MOVE_PEACH_BOMBER, MOVE_PEACH_BOMBER_HIT, MOVE_PEACH_BOMBER_LANDING,
     MOVE_YOSHI_EGG_ROLL, MOVE_YOSHI_EGG_ROLL_END,
     MOVE_AIR_DODGE, MOVE_AIR_DODGE_49, MOVE_AIR_DODGE_SHORT, MOVE_AIR_DODGE_BOWSER, MOVE_AIR_DODGE_MEWTWO,
+    MOVE_YOSHI_DOUBLE_JUMP,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -192,6 +193,10 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_AIR_DODGE_SHORT] = {50, {{4, 20, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_BOWSER] = {50, {{3, 30, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_MEWTWO] = {40, {{4, 30, RECOVERY_INVULNERABLE}}},
+    /* Knockback armor (0x18B4, 120 units) rather than invincibility, but shown
+     * the same. The jump's code sets it, and any change of state clears it, so
+     * an attack out of the jump ends both. Over the stage too. */
+    [MOVE_YOSHI_DOUBLE_JUMP] = {70, {{0, 70, RECOVERY_INVULNERABLE}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -454,6 +459,8 @@ static const RecoveryState recovery_states[] = {
     {236, FTKIND_BOWSER, MOVE_AIR_DODGE_BOWSER, 0},
     {236, FTKIND_MEWTWO, MOVE_AIR_DODGE_MEWTWO, 0},
     {236, FTKIND_ANY, MOVE_AIR_DODGE, 0},
+    /* JumpAerialF. He never uses JumpAerialB. */
+    {27, FTKIND_YOSHI, MOVE_YOSHI_DOUBLE_JUMP, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

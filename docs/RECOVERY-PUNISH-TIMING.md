@@ -2,7 +2,7 @@
 
 **Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, the left column's last row, under Knockback Trajectory. Edgeguard Training has a row for it too, under CPU Up-B Overlay, and both set the same saved setting. It's Off by default.
 
-It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves) so far, and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
+It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves), and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
 
 ## The moves
 
@@ -72,6 +72,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Peach's and Zelda's air dodge | | 4-19 | 50 |
 | Bowser's air dodge | | 3-29 | 50 |
 | Mewtwo's air dodge | | 4-29 | 40 |
+| Yoshi's double jump | | the whole jump | 70 |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
 - **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
@@ -92,6 +93,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Peach's side-B** is magenta for the first 10 frames of the flight, when touching you sets off the explosion. After that she only explodes on a wall, which can still hit you if you're right there. The explosion has its own fuse, since it starts whenever she touches something, and only hits for 2 frames. The startup is 10 frames shorter on the ground, so the fuse starts with those already burned and the rest is the same.
 - **Peach's up-B fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
 - **Air dodges** only show while there's no floor under the character, at any distance, since every wavedash and waveland is an air dodge and would flash. Platforms and Randall count as floor. An air dodge from off the stage loses its fuse once it's over the stage, and the fuse ends when they fall helpless.
+- **Yoshi's double jump** is armor, not invincibility: he still takes damage, and a strong enough hit goes through. It's cyan anyway, since most hits won't stop him. He has it for as long as he's in the jump, so attacking, air dodging or landing ends it and the fuse. It shows over the stage as well as off it, since the armor is there either way.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
@@ -130,8 +132,8 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs and air dodges (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges and Yoshi's double jump (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.
-- **Only these moves** so far. The rest of the cast's recoveries, with their frames, are being worked through in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).
+- **Only these moves.** The down-Bs that recover (the Marios', Luigi's, Falcon's and Ganondorf's) and the grapples might be added. They're in [notes/RECOVERY-PUNISH-TODO.md](../notes/RECOVERY-PUNISH-TODO.md).

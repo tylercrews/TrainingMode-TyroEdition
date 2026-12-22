@@ -79,7 +79,6 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
-- expand fox up-b armada shine timer into a timer that works for all recovery moves - ics side b was the one that inspired me, but I feel like a lot of recovery moves are like this. sheik up b, samus up b, peach up b, a lot of things could use timers for the recovery startup. (In progress in T14: [the list of moves](notes/RECOVERY-PUNISH-TODO.md).)
 - slalom crouch on the target spot mode?
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
@@ -148,7 +147,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 ### T14 (V1.4.1T14) - *2026-12-22*
 
 - **Globals and all events**
-    - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it's growing from Fox's up-B to every character's recoveries ([the list](notes/RECOVERY-PUNISH-TODO.md)). New so far:
+    - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:
         - Fox's up-B flight and both his and Falco's side-Bs, plus Falco's up-B, which is green while he charges since his has no fire that hits.
         - Sheik's, Zelda's and Mewtwo's up-Bs, with one fuse from startup through vanishing to the end, so you know when they come back.
         - The up-Bs of Mario, Dr. Mario, Luigi, Marth, Roy, Samus, Mr. Game & Watch, Bowser, Donkey Kong, Link, Young Link, Captain Falcon and Ganondorf. Falcon's and Ganondorf's grab counts as hitting you back.
@@ -165,6 +164,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Peach's side-B: magenta while touching you would set off the explosion, and a fuse of its own once it does.
         - Yoshi's side-B: magenta while the egg rolls or bounces, then a fuse for the ending.
         - Everyone's air dodge: cyan while it can't be hit, then green. Only with no floor under them, since every wavedash is an air dodge and would flash.
+        - Yoshi's double jump: cyan for as long as he's in it, since that's how long his armor lasts.
         - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.
