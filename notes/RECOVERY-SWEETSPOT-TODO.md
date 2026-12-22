@@ -81,8 +81,8 @@ Marks are relative to the ledge: out from the stage, and up. `scripts/recovery_s
 - [x] **Captain Falcon** (58.2 to 71.3 out, 41.2 over), **Ganondorf** (48.6 to 63.3 out, 41.2 over).
 - [x] **Peach** (30.3 to 42.3 out, 32.8 over), **Luigi** (61.0 to 75.3 out, 34.1 over), **Pikachu** (59.2 to 70.2 out, 39.2 over), **Pichu** (59.2 to 70.2 out, 48.4 over). These are with the stick smashed. The dim bar is for tilting it, which is shorter.
     - **No bars for the full charge.** Charging falls so far that they'd start 156 (Luigi), 192 (Pikachu) and 377 (Pichu) over the ledge, off the screen.
-    - An uncharged Green Missile goes 46 when tilted, not the 65 in EDGEGUARD-NEW-CHARACTERS.md: the launch out of an uncharged one has a script of its own that slows him from frame 24. Luigi's Edgeguard AI may be built on the 65 (not changed).
-- [x] **Popo**, mashed at 10 presses a second (96.7 to 110.7 out, 9.4 under). By himself or with Nana.
+    - An uncharged Green Missile goes 46 when tilted, not the 65 in EDGEGUARD-NEW-CHARACTERS.md: the launch out of an uncharged one has a script of its own that slows him from frame 24. Luigi's Edgeguard AI is built on the 65 ([to fix](EDGEGUARD-RECOVERY-TODO.md#2-what-the-cpus-get-wrong)).
+- [x] **Popo**, mashed at 10 presses a second (96.7 to 110.7 out, 9.4 under), by himself. With Nana he rises over 80 (this said it was the same until it was flown with her too), so he'd start 98 under, 81.5 to 95.5 out.
 - [x] **Jigglypuff**, Pound aimed up (29.7 to 40.7 out, 15.5 under).
 - [x] **Mario** (0 to 14.2 out, 23.9 under), **Marth** (0 to 14.0, 25.4 under), **Roy** (0 to 14.2, 22.5 under): they stall more than they travel, so these are for right by the ledge.
 - Left out, since they gain no distance or height: Donkey Kong, Kirby, Mewtwo, Link, Young Link, Yoshi and Dr. Mario. Bowser, Ness, Samus, Sheik, Zelda and Mr. Game & Watch use theirs to attack.

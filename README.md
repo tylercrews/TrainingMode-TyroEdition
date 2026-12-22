@@ -137,7 +137,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - hints section of grabs-ercise where you talk about different ways you can grab like how you can shield grab (L+A) out of crouch instead of waiting out the standup animation to push Z. 
 - some kind of overlay that tells you if someone has used their double jump - there's no way to tell this in game though so I feel like this one is almost too cheatery, but theoretically you can keep track of it. maybe would help people keep track of how characters have to jump to move around the stages.
 - make recovery punish timers for the tech options too, similar to the ones for recoveries.
-- update the edgeguarding training event with what we learned from the recovery research: when each recovery hits, can't be hit or is open ([the frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)), and the ones worked out since, like the down-bs and how long the grapples can hang.
+- update the edgeguarding training event with what we learned from the recovery research: when each recovery hits, can't be hit or is open ([the frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)), and the ones worked out since, like the down-bs and how long the grapples can hang. The [checklist](notes/EDGEGUARD-RECOVERY-TODO.md) has it broken into pieces, with what the CPUs get wrong now.
 
 ## Tyro branch changelog
 

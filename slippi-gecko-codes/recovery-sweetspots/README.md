@@ -70,7 +70,7 @@ The [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code
 | Yoshi | [yoshi-recovery-sweetspots.txt](yoshi-recovery-sweetspots.txt) | `800306A8` |
 | Jigglypuff | [jigglypuff-recovery-sweetspots.txt](jigglypuff-recovery-sweetspots.txt) | `80030718` |
 
-Ice Climbers' is Popo's: his up-B mark is for when he's alone, since with Nana it goes from under the blast zone on most stages.
+Ice Climbers' is Popo's: his up-B and side-B marks are for when he's alone. With Nana, the up-B goes from under the blast zone on most stages, and the side-B from about 98 under the ledge.
 
 ## Install
 
