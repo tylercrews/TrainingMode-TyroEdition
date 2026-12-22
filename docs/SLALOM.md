@@ -16,8 +16,8 @@ The pause menu contains:
 Both sets are for turning a full run around by crouching out of it. They sit in the middle of the screen, where Low Laser Puff Practice has its OSDs, a little farther apart for their longer names, and they're hidden while paused. Changing the row clears what they show.
 
 - **Run-Crouch-Dash-Turnaround:** crouch out of the run, dash forward out of the crouch, then dash back.
-  - **Crouch Frames:** every frame from the run's brake until you move again, whether you dash or walk. If you let the crouch go and stand first, those frames count too. It shows when you start moving.
-  - **Dashback Frames:** every frame from the end of the crouch until you start to dash back, whatever you did in between. Under it is the state you dashed back from: **From Dash**, **From Walk**, **From Standing**, **From Slow Turn** (a turn that wasn't a smash, then dashed), or **From Crouch** (straight back out of the crouch, 0f).
+  - **Crouch Frames:** every frame from the run's brake until you move again, whether you dash or walk. If you let the crouch go and stand first, those frames count too. It shows when you start moving, with what you went into on the line above it: **To Dash**, **To Walk**, or **To Dashback** if you dashed back without moving forward first.
+  - **Dashback Frames:** every frame from the end of the crouch until you start to dash back, whatever you did in between. On the line above it is the state you dashed back from: **From Dash**, **From Walk**, **From Standing**, **From Slow Turn** (a turn that wasn't a smash, then dashed), or **From Crouch** (straight back out of the crouch, 0f).
   - Frames spent standing up are after the crouch and before you move, so they count in both.
   - Both clear to `-` when a crouch ends, or when a brake ends without one, so an old count never stays up looking like a new one. Running on before you dash back leaves Dashback Frames at `-`. That isn't a fail.
 - **Crouch Dashback:** crouch out of the run, then dash straight back out of the crouch.
@@ -107,4 +107,4 @@ What still needs Dolphin:
 
 - how it looks: the OSDs row's long value, squeezed to fit, and the reason line's spacing at 0.45 scale;
 - SquatWait Yellow>Green's flash on every crouch, with Actionable Yellow>Green off and on, and that it's gone in other events;
-- Early, the state under Dashback Frames, Success and each Fail reason on a controller, with and without UCF.
+- Early, the To and From lines, Success and each Fail reason on a controller, with and without UCF.

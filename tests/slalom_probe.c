@@ -11,12 +11,14 @@ static GXColor *label_color;
 static const char *label_format;
 static int text_count, free_practice, flag_writes, saves, retries, ended, stored = -1, played = -1, best;
 /* The OSDs' two saved flags, and each OSD row's last text: its format and first number. */
-static int rcdt, crouch_dashback, osd_writes, paused, osd_values[2][3];
+static int rcdt, crouch_dashback, osd_writes, paused, osd_values[2][4];
 /* SquatWait Yellow>Green's saved flag, its writes, and the option lent to TM's cue. */
 static int squat_cue, squat_cue_writes, squat_cue_sets;
 static const s16 *squat_cue_option;
-static const char *osd_formats[2][3];
-static u32 osd_colors[2], crouch_note_color;
+static const char *osd_formats[2][4];
+static u32 osd_colors[2][4];
+/* The line an OSD's count is on, under the state in Run-Crouch-Dash-Turnaround. */
+#define VALUE_ROW (rcdt ? 2 : 1)
 static unsigned serial;
 /* TM's timing observer, as the event sets it. */
 static void (*observer_timing)(FighterData *, int, int);
@@ -61,12 +63,11 @@ Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % 4]; }
 int Text_AddSubtext(Text *text, float x, float y, char *fmt, ...) { return 0; }
 void Text_SetColor(Text *text, int row, GXColor *color) {
     if (text == &texts[1]) label_color = color;
-    if (text == &texts[2] && row == 2) crouch_note_color = *(u32 *)color;
-    if (text >= &texts[2] && row == 1) osd_colors[text - &texts[2]] = *(u32 *)color;
+    if (text >= &texts[2] && row <= 3) osd_colors[text - &texts[2]][row] = *(u32 *)color;
 }
 void Text_SetText(Text *text, int row, const char *fmt, ...) {
     if (text == &texts[1]) label_format = fmt;
-    if (text >= &texts[2] && row <= 2) {
+    if (text >= &texts[2] && row <= 3) {
         va_list args; va_start(args, fmt);
         int osd = text - &texts[2], number = 0;
         for (const char *c = fmt; *c; ++c)
@@ -164,19 +165,19 @@ int TestSlalomInfo(int key) {
     case 18: return Options_Main[OPT_OSDS].kind == OPTKIND_STRING;
     case 19: return Options_Main[OPT_OSDS].val;
     case 20: return Options_Main[OPT_OSDS].val_prev;
-    case 21: return (int)osd_formats[0][1];
-    case 22: return (int)osd_formats[1][1];
-    case 23: return osd_colors[0];
-    case 24: return osd_colors[1];
+    case 21: return (int)osd_formats[0][VALUE_ROW];
+    case 22: return (int)osd_formats[1][VALUE_ROW];
+    case 23: return osd_colors[0][VALUE_ROW];
+    case 24: return osd_colors[1][VALUE_ROW];
     case 25: return texts[2].hidden;
     case 26: return texts[3].hidden;
     case 27: return (int)texts[2].trans.X;
     case 28: return (int)texts[3].trans.X;
     case 29: return (int)texts[2].trans.Y;
     case 30: return (int)(texts[2].scale.X * 100 + .5f);
-    case 31: return osd_values[0][1];
-    case 32: return osd_values[1][1];
-    case 33: return (int)osd_formats[1][2];
+    case 31: return osd_values[0][VALUE_ROW];
+    case 32: return osd_values[1][VALUE_ROW];
+    case 33: return (int)osd_formats[1][3 - VALUE_ROW];
     case 34: return (int)osd_formats[1][0];
     case 35: return rcdt;
     case 36: return crouch_dashback;
@@ -191,12 +192,17 @@ int TestSlalomInfo(int key) {
     case 44: return Options_Main[OPT_SQUATCUE].val;
     case 45: return Options_Main[OPT_SQUATCUE].val_prev;
     case 46: return Options_Main[OPT_SQUATCUE].kind == OPTKIND_TOGGLE;
-    case 47: return (int)osd_formats[0][2];
-    case 48: return osd_values[0][2];
-    case 49: return crouch_note_color;
+    case 47: return (int)osd_formats[0][3];
+    case 48: return osd_values[0][3];
+    case 49: return osd_colors[0][3];
+    case 50: return (int)osd_formats[0][3 - VALUE_ROW];
+    case 51: return osd_colors[0][3 - VALUE_ROW];
+    case 52: return osd_colors[1][3 - VALUE_ROW];
     }
     return -1;
 }
 unsigned TestSlalomName(int row) { return (unsigned)Options_Main[row].name; }
+/* An OSD's line as drawn, whichever set is on. */
+unsigned TestSlalomLine(int osd, int row) { return (unsigned)osd_formats[osd][row]; }
 unsigned TestSlalomLabel(void) { return (unsigned)label_format; }
 void TestSlalomChange(int row, int value) { Options_Main[row].val = value; Options_Main[row].OnChange(&menu, value); }

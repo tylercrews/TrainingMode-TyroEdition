@@ -20,7 +20,8 @@ FLAG, FLAG_WRITES, TIMER, SECONDS, MS, ROW_DISABLED, RETRIES, RETRY_END, SAVES, 
 # reads (1 the row, 0 nothing), the row's val and val_prev, and whether it's a toggle.
 SQUAT_CUE_FLAG, SQUAT_CUE_WRITES, SQUAT_CUE_SETS, SQUAT_CUE_LENT, SQUAT_CUE_VAL, SQUAT_CUE_VAL_PREV, \
     SQUAT_CUE_IS_TOGGLE = range(40, 47)
-DROPPED_FORMAT, DROPPED_NUMBER, DROPPED_COLOR = range(47, 50)  # Crouch Frames' third line.
+DROPPED_FORMAT, DROPPED_NUMBER, DROPPED_COLOR = range(47, 50)  # Crouch Frames' fourth line.
+TO_FORMAT, TO_COLOR, FROM_COLOR = range(50, 53)  # The states' lines (the Dashback one's text is WHY_FORMAT).
 ROWS = ('Retry', 'Enable Free Practice', 'OSDs', 'SquatWait Yellow>Green', 'Reset Event Settings', 'Exit')
 RETRY, FREE_PRACTICE, OSDS_ROW, SQUAT_CUE_ROW, RESET, EXIT = range(6)
 OSDS_OFF, OSDS_RCDT, OSDS_DASHBACK = range(3)  # The OSDs row's values.
@@ -361,9 +362,12 @@ class CrouchOSDTests(unittest.TestCase):
 
     def results(self): return self.shown(0) + self.shown(1)
     def dropped(self):
-        """Crouch Frames' third line: the dash input the crouch dropped."""
+        """Crouch Frames' fourth line: the dash input the crouch dropped."""
         fmt, number = self.info(DROPPED_FORMAT, DROPPED_NUMBER)
         return self.string(fmt).replace('%d', str(number))
+    def to(self): return self.string(self.info(TO_FORMAT)[0])
+    def lines(self, osd):
+        return [self.string(self.m.call('TestSlalomLine', osd, row)) for row in range(4 if osd == 0 else 3)]
     def why(self): return self.string(self.info(WHY_FORMAT)[0])
     def label(self): return self.string(self.info(DASHBACK_LABEL)[0])
 
@@ -388,7 +392,7 @@ class CrouchOSDTests(unittest.TestCase):
             return self.crouch(FORWARD, 6)(f)
         self.until(mash, TURN)
         self.assertEqual(self.results(), ('7f', CYAN, '4f', CYAN))
-        self.assertEqual((self.why(), self.dropped()), ('From Dash', ''))
+        self.assertEqual((self.to(), self.why(), self.dropped()), ('To Dash', 'From Dash', ''))
 
     def test_a_dashback_the_dash_cant_take_yet_waits_for_its_4th_count(self):
         # Back on the dash's 2nd count is dropped; held there, it's no smash by the 4th.
@@ -486,7 +490,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: STILL_BACK(f) if f.state == TURN else self.crouch(BACK, 7)(f), DASH)
         self.assertEqual([state for state, _ in self.fighter.prev[:2]], [TURN, SQUATWAIT])
         self.assertEqual(self.results(), ('7f', CYAN, '0f', CYAN))
-        self.assertEqual(self.why(), 'From Crouch')
+        self.assertEqual((self.to(), self.why()), ('To Dashback', 'From Crouch'))
 
     def stand_up(self):
         """Out of a run, down, then let go on SquatWait's first frame: standing up on the 8th."""
@@ -509,7 +513,7 @@ class CrouchOSDTests(unittest.TestCase):
                 self.frame(BACK)
                 self.assertEqual(self.fighter.state, TURN)
                 self.assertEqual(self.results(), ('9f', GREEN, dashback, color))
-                self.assertEqual(self.why(), 'From Walk')
+                self.assertEqual((self.to(), self.why()), ('To Walk', 'From Walk'))
                 self.until(STILL_BACK, DASH)
                 self.assertEqual(self.shown(1), (dashback, color))
 
@@ -523,6 +527,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.frame(BACK)
         self.assertEqual(self.fighter.state, TURN)
         self.assertEqual((self.shown(1), self.why()), (('6f', YELLOW), 'From Dash'))
+        self.assertEqual(self.to(), 'To Walk')  # What the crouch went to, not the dash after.
 
     def test_standing_counts_in_the_crouch_until_you_move(self):
         self.stand_up()
@@ -539,6 +544,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.play(lambda f: NEUTRAL, 4)
         self.frame(BACK)
         self.assertEqual((self.shown(1), self.why()), ((f'{up + 1 + 5}f', RED), 'From Dash'))
+        self.assertEqual(self.to(), 'To Dash')
 
     def test_dashing_back_out_of_standing(self):
         self.stand_up()
@@ -547,7 +553,7 @@ class CrouchOSDTests(unittest.TestCase):
         self.frame(BACK)
         self.assertEqual(self.fighter.state, TURN)
         self.assertEqual(self.results(), (f'{8 + up + 1}f', RED, f'{up + 1}f', RED))
-        self.assertEqual(self.why(), 'From Standing')
+        self.assertEqual((self.to(), self.why()), ('To Dashback', 'From Standing'))
 
     def slow_turn(self):
         self.stand_up()
@@ -767,6 +773,26 @@ class CrouchOSDTests(unittest.TestCase):
         self.until(lambda f: BACK(f) if f.anim >= 4 else NEUTRAL, TURN)  # Off: the dashback isn't seen.
         self.assertEqual(self.info(CROUCH_HIDDEN, DASHBACK_HIDDEN, RCDT_FLAG, CROUCH_DASHBACK_FLAG), (1, 1, 0, 0))
         self.assertEqual(self.results(), ('-', WHITE_RGBA, '-', WHITE_RGBA))
+
+    def test_the_state_is_on_the_middle_line_and_the_count_on_the_third(self):
+        self.play(lambda f: NEUTRAL, 1)
+        self.assertEqual((self.lines(0), self.lines(1)), (['Crouch Frames', '', '-', ''], ['Dashback Frames', '', '-']))
+        self.until(self.crouch(FORWARD, 7), DASH)
+        self.play(FORWARD, 3)
+        self.until(BACK, TURN)
+        self.assertEqual(self.lines(0), ['Crouch Frames', 'To Dash', '%df', ''])
+        self.assertEqual(self.lines(1), ['Dashback Frames', 'From Dash', '%df'])
+        self.assertEqual(self.info(TO_COLOR, FROM_COLOR), self.info(TO_COLOR, TO_COLOR))
+        self.assertEqual(self.info(TO_COLOR)[0] & 0xFFFFFFFF, WHITE_RGBA)
+
+    def test_crouch_dashback_keeps_its_result_on_the_middle_line(self):
+        self.until(self.crouch(FORWARD, 4), SQUATRV)  # Early on the other set's fourth line.
+        self.assertEqual(self.lines(0)[3], 'Early %df')
+        self.m.call('TestSlalomChange', self.m.call('TestSlalomRow', OSDS_ROW), OSDS_DASHBACK)
+        self.until(lambda f: NEUTRAL, WAIT)
+        self.until(self.crouch(BACK, 3), SQUATRV)
+        self.assertEqual(self.lines(0), ['Crouch Frames', 'Early %df', '', ''])
+        self.assertEqual(self.lines(1), ['Dashback', 'Fail', 'Too Early'])
 
     def test_the_osds_sit_in_low_lasers_middle_spots_a_little_farther_apart(self):
         # Low Laser's pair is at 255 and 385, 100 down at .45 scale.
