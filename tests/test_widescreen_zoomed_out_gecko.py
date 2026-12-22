@@ -35,6 +35,7 @@ SET_EYE, SET_INTEREST, GET_EYE, GET_INTEREST, GET_VECTOR = (
 VANILLA_ASPECT = struct.unpack('>f', bytes.fromhex('3F9BD194'))[0]
 WIDE = 320 / 219
 STAGES = {'Fountain': 12, 'Stadium': 16, 'Yoshi': 11, 'Dream Land': 29, 'Battlefield': 36, 'FD': 37, 'Onett': 20}
+STAGE_FOVS = (10.0, 15.0, 18.0, 20.0, 22.0, 25.0, 30.0, 35.0)  # Every one in the stages' grGroundParam.
 EYE, INTEREST = (12.0, 30.0, 260.0), (4.0, 20.0, 0.0)
 
 
@@ -175,11 +176,12 @@ class Machine:
 
 
 class CameraTests:
-    percent = None  # Each code's class below runs these on it.
+    """Run on each code, by the classes made below."""
+    percent = None
 
     def test_shows_the_percent_more_than_widescreen_every_way(self):
         zoomed, wide, vanilla = Machine(ZOOMED[self.percent]), Machine(WIDESCREEN), Machine()
-        for fov in (20.0, 25.0, 30.0, 38.0, 45.0):
+        for fov in STAGE_FOVS:
             with self.subTest(fov=fov):
                 views = []
                 for machine in (zoomed, wide, vanilla):
@@ -238,19 +240,13 @@ class CameraTests:
                         self.assertGreater(abs(zr - zl), abs(wr - wl))
 
 
-@unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')
-class Zoom35Tests(CameraTests, unittest.TestCase):
-    percent = 35
-
-
-@unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')
-class Zoom50Tests(CameraTests, unittest.TestCase):
-    percent = 50
+for _percent in build.CODES:
+    globals()[f'Zoom{_percent}Tests'] = unittest.skipUnless(DOL.exists(), 'needs build/Start.dol')(
+        type(f'Zoom{_percent}Tests', (CameraTests, unittest.TestCase), {'percent': _percent}))
 
 
 class CodeTests(unittest.TestCase):
-    def test_every_code_is_tested(self):
-        self.assertEqual({c.percent for c in CameraTests.__subclasses__()}, set(build.CODES))
+    def test_the_folder_holds_just_these_codes(self):
         self.assertEqual(sorted(p.name for p in build.FOLDER.glob('*.txt')), sorted(build.CODES.values()))
 
     def test_slippis_code_comes_first_unchanged(self):

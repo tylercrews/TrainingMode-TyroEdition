@@ -101,6 +101,9 @@
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
   "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 10, "sha256": "f29bdf6bd69c425f"},
+  "widescreen-zoomed-out/widescreen-zoomed-out-100.txt": {"version": 1, "sha256": "804b73e09d4c5dc1"},
+  "widescreen-zoomed-out/widescreen-zoomed-out-25.txt": {"version": 1, "sha256": "a473e82b09cf28ff"},
   "widescreen-zoomed-out/widescreen-zoomed-out-50.txt": {"version": 1, "sha256": "f699b8fb1cbf306d"},
+  "widescreen-zoomed-out/widescreen-zoomed-out-75.txt": {"version": 1, "sha256": "d60b3efbfb133c05"},
   "widescreen-zoomed-out/widescreen-zoomed-out.txt": {"version": 4, "sha256": "e64c253eb0aa6dec"}
 }
