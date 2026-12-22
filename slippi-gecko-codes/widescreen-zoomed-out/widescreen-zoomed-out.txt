@@ -1,5 +1,5 @@
-$Widescreen 16:9 Zoomed Out (20%) v2 (Slippi NTSC 1.02) [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]
-*Slippi's Widescreen 16:9, zoomed out to show 20% more in every direction.
+$Widescreen 16:9 Zoomed Out (30%) v3 (Slippi NTSC 1.02) [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]
+*Slippi's Widescreen 16:9, zoomed out to show 30% more in every direction.
 *Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.
 *Visual only: only the camera the game draws with changes.
 043BB05C 3EB00000
@@ -27,7 +27,7 @@ C0030000 4800000C
 60000000 00000000
 044DDB84 3E89FEFA
 C202A74C 00000005
-48000009 3F981A7D
+48000009 3FA3E1E1
 7C6802A6 C0030000
 C03E0040 EC210032
 D03E0040 8001003C
