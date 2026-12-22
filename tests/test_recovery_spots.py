@@ -2,10 +2,15 @@
 
 python tests/test_recovery_spots.py -v
 Runs scripts/move_sim.py against moves whose path is known another way (root motion read from the disc, and
-arithmetic on the special attributes), then checks that src/recovery_spots.h's table is what
-scripts/recovery_spots.py measures now. It needs melee.iso at the repo root and unicorn in build/test-deps.
+arithmetic on the special attributes), then checks that src/recovery_spots.h's table and
+src/upb_guides.h's up-B paths are what scripts/recovery_spots.py measures now. tests/recovery_spots_probe.c
+then draws every character's with the production code, as PowerPC. It needs melee.iso at the repo root, build/Start.dol,
+and unicorn in build/test-deps.
 """
 from pathlib import Path
+import re
+import struct
+import subprocess
 import sys
 import unittest
 
@@ -15,14 +20,32 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import fighter_move_data as f  # noqa: E402
 import move_sim as sim  # noqa: E402
 import recovery_spots as spots  # noqa: E402
+from test_score_storage import NativeMachine  # noqa: E402
+from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 
 ISO = ROOT / 'melee.iso'
+ELF = ROOT / 'build/recovery-spots-test.elf'
+FIFO = 0xCC008000
+MOVES = spots.MOVES + ['RING']
+UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING = range(7)
+COLORS = {UP_B: 0x30C8FFFF, SIDE_B: 0xFFE000FF, DOUBLE_JUMP: 0xFF8C8CFF, AIR_DODGE: 0x8DFF6EFF,
+          GRAPPLE: 0xC8A0FFFF, DOWN_B: 0xFF8C00FF}
+WHITE, PORT, GUIDE_DIM = 0xFFFFFFFF, 0x508CFFFF, 0x1C6C94FF
+FOX, FALCON, DK, SAMUS, YOSHI, NESS, MARIO, NANA = 1, 2, 3, 13, 14, 8, 0, 11
+MARKS = {}
 CENTER = lambda n: (0, 0)  # noqa: E731
 
 
 def fighter(prefix):
     with open(ISO, 'rb') as iso:
         return sim.Sim(iso, prefix)
+
+
+def measured():
+    """Every character's marks (scripts/recovery_spots.py), measured once."""
+    if not MARKS:
+        MARKS.update(spots.measure(ISO))
+    return MARKS
 
 
 def peak(path):
@@ -72,11 +95,30 @@ class SimTest(unittest.TestCase):
 class TableTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.marks = spots.measure(ISO)
+        cls.marks = measured()
 
     def test_header_is_current(self):
         text = spots.HEADER.read_text(encoding='utf-8')
         self.assertIn(spots.table(self.marks), text, 'run python scripts/recovery_spots.py --write')
+
+    def test_up_b_paths_are_current(self):
+        """UpB_Info's rise and forward at the peak and at the end, up and toward the stage."""
+        names = {'MARIO': 'Mr', 'DRMARIO': 'Dr', 'LUIGI': 'Lg', 'MARTH': 'Ms', 'ROY': 'Fe', 'FALCON': 'Ca',
+                 'GANONDORF': 'Gn', 'PEACH': 'Pe', 'KIRBY': 'Kb', 'SAMUS': 'Ss', 'GAW': 'Gw'}
+        text = (ROOT / 'src/upb_guides.h').read_text(encoding='utf-8')
+        rows = re.findall(r'\[FTKIND_(\w+)\]\s*= \{ \d+, \d+, GUIDE_PATH, 0, \{([^}]*)\}(?:, \{([^}]*)\})? \}', text)
+        self.assertEqual(sorted(name for name, *_ in rows), sorted(names))
+        for name, *paths in rows:
+            for path, flown in zip(paths, spots.up_b_paths(fighter(names[name]))):
+                with self.subTest(name=name, toward=path is paths[1]):
+                    self.assertEqual(bool(path), flown is not None)
+                    if not flown:
+                        continue
+                    x, y = peak(flown)
+                    end_x, end_y, _ = flown[-1]
+                    numbers = [float(v.strip().rstrip('f')) for v in path.split(',')]
+                    for got, want in zip(numbers, (y, x, end_y, end_x)):
+                        self.assertAlmostEqual(got, want, delta=.0501)
 
     def test_everyone_but_nana(self):
         self.assertEqual(sorted(self.marks), [k for k in range(27) if k != 11])
@@ -101,6 +143,159 @@ class TableTest(unittest.TestCase):
             for step in steps:
                 self.assertAlmostEqual(step, steps[0], places=3)
             self.assertEqual(len({m[3] for m in bars}), 1)
+
+
+def build():
+    compiler = Path('C:/devkitPro/devkitPPC/bin/powerpc-eabi-gcc.exe')
+    subprocess.run([
+        str(compiler) if compiler.exists() else 'powerpc-eabi-gcc', '-O2', '-w',
+        '-ffreestanding', '-fno-builtin', '-msdata=none', '-mcpu=750', '-nostdlib',
+        '-Wl,-Ttext=0x80600000,-e,TestInit,--unresolved-symbols=ignore-all',
+        'tests/recovery_spots_probe.c', '-o', str(ELF)
+    ], cwd=ROOT, check=True)
+
+
+FIXTURES = {}
+
+
+def fixtures():
+    """{internal kind: (its special attributes, its ledge-grab box's width, y offset and height)}, read once."""
+    if not FIXTURES:
+        for kind, (prefix, _) in enumerate(spots.r.CAST):
+            if prefix != 'Nn':
+                ft = fighter(prefix).ft
+                data = next(at for name, at in f.archive(ft.archive)[1].items() if name.startswith('ftData'))
+                special, coll = (struct.unpack_from('>I', ft.body, data + at)[0] for at in (4, 0x44))
+                FIXTURES[kind] = ft.body[special:special + 0x200], struct.unpack_from('>3f', ft.body, coll + 0x10)
+    return FIXTURES
+
+
+class Machine(NativeMachine):
+    def __init__(self):
+        super().__init__()
+        elf = ELF.read_bytes()
+        offset = struct.unpack_from('>I', elf, 0x20)[0]
+        stride, count = struct.unpack_from('>HH', elf, 0x2E)
+        sections = [struct.unpack_from('>10I', elf, offset + i * stride) for i in range(count)]
+        self.symbols = {}
+        for _, kind, flags, address, at, size, link, _, _, entry in sections:
+            if flags & 2 and size and kind != 8:
+                self.cpu.mem_write(address, elf[at:at + size])
+            if kind == 2:
+                strings = sections[link]
+                names = elf[strings[4]:strings[4] + strings[5]]
+                for index in range(0, size, entry):
+                    name, value, *_ = struct.unpack_from('>IIIBBH', elf, at + index)
+                    self.symbols[names[name:].split(b'\0', 1)[0].decode()] = value
+        self.writes = []
+        self.cpu.mem_map(FIFO & ~0xFFF, 0x1000)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, at, size, value, data: self.writes.append(
+            value & ((1 << size * 8) - 1)), begin=FIFO, end=FIFO + 3)
+        self.fn('TestInit')
+        for kind, (attributes, box) in fixtures().items():
+            self.cpu.mem_write(self.fn('TestAttributes', kind), attributes)
+            self.cpu.mem_write(self.fn('TestBox', kind), struct.pack('>3f', *box))
+
+    def fn(self, name, *args):
+        return self.call(self.symbols[name], *args, count=4000000)
+
+    def draw(self, kind, outward=1, one=False, skip=0):
+        """One character's marks at a ledge at (100, 0) (or (-100, 0)), as (vertices, shape, width, no_depth) a batch,
+        each vertex (x out from the ledge, y, color)."""
+        self.writes.clear()
+        count = self.fn('TestDraw', kind, outward & 0xFFFFFFFF, one, skip)
+        batches, at = [], 0
+        for i in range(count):
+            size, shape, width, on_top = (self.fn('TestStart', i, what) for what in range(4))
+            vertices = []
+            for _ in range(size):
+                x, y, z, *color = self.writes[at:at + 7]
+                x, y = (struct.unpack('>f', struct.pack('>I', v))[0] for v in (x, y))
+                vertices.append(((x - 100 * outward) * outward, y, int.from_bytes(bytes(color), 'big')))
+                at += 7
+            batches.append((vertices, shape, width, on_top))
+        assert at == len(self.writes), 'a batch had more or fewer vertices than it said'
+        return batches
+
+
+@unittest.skipUnless(ISO.exists(), 'needs melee.iso')
+class DrawTest(unittest.TestCase):
+    """RecoverySpots_Draw, with every character's grab box and attributes from the disc."""
+    @classmethod
+    def setUpClass(cls):
+        build()
+        cls.marks = measured()
+
+    def setUp(self):
+        self.m = Machine()
+
+    def rows(self, kind):
+        return [(MOVES.index(m), dim, *(round(v * 10) / 10 for v in at)) for m, dim, *at in self.marks[kind]]
+
+    def test_every_mark_of_the_table_is_drawn_where_it_says(self):
+        for kind in self.marks:
+            batches = self.m.draw(kind)
+            for move, dim, x0, y0, x1, y1 in self.rows(kind):
+                if move == RING:
+                    continue
+                color = COLORS[move]
+                if dim:
+                    color = GUIDE_DIM if move == UP_B else int.from_bytes(
+                        bytes(c * 9 // 16 for c in color.to_bytes(4, 'big')[:3]) + b'\xff', 'big')
+                with self.subTest(kind=kind, move=MOVES[move], dim=dim):
+                    found = False
+                    for vertices, shape, *_ in batches:
+                        if len(vertices) < 2 or {c for *_, c in vertices} != {color}:
+                            continue
+                        (ax, ay, _), (bx, by, _) = vertices[0], vertices[-1]
+                        apart = .5 if move == DOWN_B else 0
+                        ends = sorted(((ax, ay), (bx, by)))
+                        want = sorted(((x0, y0), (x1, y1)))
+                        # upb_guides.h's paths and X are each rounded, so theirs are within a tenth and a bit.
+                        if all(abs(g - w) < (.16 if move == UP_B else .02) + (apart if i else 0) for got, at in zip(ends, want)
+                               for i, (g, w) in enumerate(zip(got, at))):
+                            found = True
+                    self.assertTrue(found, (x0, y0, x1, y1))
+
+    def test_both_ledges_mirror(self):
+        for kind in self.marks:
+            right, left = self.m.draw(kind, 1), self.m.draw(kind, -1)
+            key = lambda batches: sorted((round(x, 1), round(y, 1), c) for b in batches for x, y, c in b[0])  # noqa: E731
+            with self.subTest(kind=kind):
+                for a, b in zip(key(right), key(left)):
+                    self.assertAlmostEqual(a[0], b[0], delta=.11)
+                self.assertEqual(len(key(right)), len(key(left)))
+
+    def test_one_color_leaves_out_the_dim_marks_and_the_x(self):
+        for kind in self.marks:
+            with self.subTest(kind=kind):
+                batches = self.m.draw(kind, one=True)
+                self.assertTrue(batches)
+                self.assertEqual({c for b in batches for *_, c in b[0]}, {PORT})
+                full = self.m.draw(kind)
+                self.assertLessEqual(len(batches), len(full))
+                self.assertTrue(any(c != PORT for b in full for *_, c in b[0]))
+
+    def test_the_x_shows_once_for_every_up_b_with_a_mark(self):
+        for kind in self.marks:
+            crosses = [b for b in self.m.draw(kind) if len(b[0]) == 4 and {c for *_, c in b[0]} == {WHITE}]
+            with self.subTest(kind=kind):
+                self.assertEqual(len(crosses), 0 if kind in (YOSHI, 15) else 1)  # Yoshi and Jigglypuff have none.
+
+    def test_skipping_a_move(self):
+        for move in (DOUBLE_JUMP, AIR_DODGE):
+            batches = self.m.draw(YOSHI, skip=1 << move)
+            self.assertNotIn(COLORS[move], {c for b in batches for *_, c in b[0]})
+            self.assertEqual(len(batches), len(self.m.draw(YOSHI)) - 1)
+
+    def test_nobody_past_the_cast(self):
+        for kind in (27, 0xFFFFFFFF):
+            self.assertEqual(self.m.draw(kind), [])
+
+    def test_cost(self):
+        """The most batches and vertices a character's two ledges take."""
+        most = max((sum(len(b[0]) for b in self.m.draw(kind)), kind) for kind in self.marks)
+        self.assertLess(most[0], 900, most)
 
 
 if __name__ == '__main__':

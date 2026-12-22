@@ -26,7 +26,7 @@ EDITOR = [
     # (Team) (53) and (Opps) (41), Techchase Distances (52), Knockback
     # Trajectory (59) and Recovery Punish Timing (60), which fills the
     # column. The right column, after the column break, has your own
-    # overlays, Hop Peak Lines (You) (50), Up-B Overlay (You) (51) and DJ
+    # overlays, Hop Peak Lines (You) (50), Recovery Sweetspots (51) and DJ
     # Sweetspot (You) (61), then after a gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
     # Minimap 38), then after another the gameplay rows, Infinite Shields (23),
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
@@ -3739,7 +3739,7 @@ class OSDEditorTests(unittest.TestCase):
                            (9, "Threat Lines (You)"), (10, "Threat Lines (Team)"), (11, "Threat Lines (Opps)"),
                            (12, "Techchase Distances"), (13, "Knockback Trajectory"),
                            (14, "Recovery Punish Timing"), (15, "Hop Peak Lines (You)"),
-                           (16, "Up-B Overlay (You)"), (17, "DJ Sweetspot (You)"), (19, "Blast Zone Overlay"),
+                           (16, "Recovery Sweetspots"), (17, "DJ Sweetspot (You)"), (19, "Blast Zone Overlay"),
                            (20, "Randall Overlay"), (21, "Randall Timer Minimap"), (23, "Infinite Shields"),
                            (24, "Full Charge B Moves"), (25, "Don't Reset Timers"), (26, "Disable Dev Debug Menu")):
             self.assertEqual(self.label(m, row, len(label)), label)
@@ -3809,12 +3809,12 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
         # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, then TM_FLAG_HOP_LINES_YOU and
-        # TM_FLAG_UPB_OVERLAY_YOU: bits 6 and 7, the rows under Invincibility Stoplight.
+        # TM_FLAG_RECOVERY_SPOTS: bits 6 and 7, the rows under Invincibility Stoplight.
         rows = ((41, 18, 0x01, "Threat Lines (Opps)"), (42, 19, 0x02, "Threat Lines (You)"),
-                (50, 24, 0x40, "Hop Peak Lines (You)"), (51, 25, 0x80, "Up-B Overlay (You)"))
+                (50, 24, 0x40, "Hop Peak Lines (You)"), (51, 25, 0x80, "Recovery Sweetspots"))
         # Threat Lines (You), then (Team) (53, the second global word's: its own test) and
         # (Opps), then Techchase Distances (52) and Knockback Trajectory (59, its own test); Hop Peak
-        # Lines (You) and Up-B Overlay (You) top the right column.
+        # Lines (You) and Recovery Sweetspots top the right column.
         self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + i) for i in (3, 1)] + [(1, 15), (1, 16)])
         self.assertEqual([editor_row(53), editor_row(52), editor_row(59)],
                          [(1, editor_row(36)[1] + i) for i in (2, 4, 5)])
@@ -3833,7 +3833,7 @@ class OSDEditorTests(unittest.TestCase):
                 record = bytes(m.cpu.mem_read(extension, 92))
                 self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
                 m.call("TestEditorInput", MENU_A, row)
-                self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (1, "On"))
+                self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (1, "You" if id == 51 else "On"))
                 self.assertEqual(m.cpu.mem_read(flags, 1)[0], bit)
                 for other in others:  # The other rows' bits stay Off.
                     self.assertEqual(m.call("Settings_Get", 11, other), 0)
@@ -3848,6 +3848,30 @@ class OSDEditorTests(unittest.TestCase):
                 m.call("TestEditorInput", MENU_B, row)
                 self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (0, "Off"))
                 self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+
+    def test_recovery_sweetspots_row_goes_off_you_everyone_in_its_two_flags(self):
+        SPOTS, EVERYONE = 25, 39  # TM_FLAG_RECOVERY_SPOTS and _ALL.
+        m = self.m
+        open_editor(m, 1)
+        row = editor_row(51)[1]
+        state = lambda: (self.choice(m, row), m.call("Settings_Get", 11, SPOTS), m.call("Settings_Get", 11, EVERYONE),
+                         m.call("TestEditorCache", row))
+        order = [("Off", 0, 0, 0), ("You", 1, 0, 1), ("Everyone", 1, 1, 1)]
+        self.assertEqual(state()[:3], order[0][:3])
+        m.call("TestEditorInput", 0, 0)
+        self.assertEqual(m.call("TestEditorBoxHidden", row), 1)  # Three choices, not an On/Off.
+        for button, steps in ((MENU_A, (1, 2, 0, 1)), (MENU_B, (0, 2, 1, 0))):
+            for step in steps:
+                self.assertEqual(m.call("TestEditorInput", button, row), 1)
+                m.call("TestEditorAnimate", row)
+                self.assertEqual(state(), order[step])
+                # The native exit save writes the row's Boolean back, which changes nothing.
+                m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+                self.assertEqual(state(), order[step])
+        # An Up-B Overlay (You) saved On before T14 reads You.
+        m.call("Settings_Set", 11, SPOTS, 1)
+        open_editor(m, 1)
+        self.assertEqual(state()[:3], order[1][:3])
 
     def test_translucent_row_sits_under_the_trail_rows(self):
         self.assertEqual([editor_row(id) for id in TRAIL_ROWS], [(1, 0), (1, 1), (1, 2)])

@@ -11,8 +11,8 @@ typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_S
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
  * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), Hitbox
- * Trails Behind, Full Charge B Moves, Hop Peak Lines (You), Up-B Overlay
- * (You) and Threat Lines (Team) (T13). */
+ * Trails Behind, Full Charge B Moves, Hop Peak Lines (You), Recovery
+ * Sweetspots and Threat Lines (Team) (T13). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&
@@ -20,8 +20,8 @@ typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO
     LABOSD_TRAILS_BEHIND == LABOSD_THREAT_LINES_YOU + 1 &&
     LABOSD_FULL_CHARGE == LABOSD_TRAILS_BEHIND + 1 &&
     LABOSD_HOP_LINES_YOU == LABOSD_FULL_CHARGE + 1 &&
-    LABOSD_UPB_OVERLAY_YOU == LABOSD_HOP_LINES_YOU + 1 &&
-    LABOSD_THREAT_LINES_TEAM == LABOSD_UPB_OVERLAY_YOU + 1 &&
+    LABOSD_RECOVERY_SPOTS == LABOSD_HOP_LINES_YOU + 1 &&
+    LABOSD_THREAT_LINES_TEAM == LABOSD_RECOVERY_SPOTS + 1 &&
     countof(LabOptions_OSDs) == LABOSD_THREAT_LINES_TEAM + 1) ? 1 : -1];
 
 // Static Variables
@@ -533,7 +533,7 @@ static const struct { unsigned char row, flag; } global_cues[] = {
     {TM_SETTINGS_OSDS + 9, TM_FLAG_INVINCIBILITY}, {LABOSD_INVINCIBILITY_ENDING, TM_FLAG_INVINCIBILITY_ENDING},
     {LABOSD_THREAT_LINES, TM_FLAG_THREAT_LINES}, {LABOSD_THREAT_LINES_YOU, TM_FLAG_THREAT_LINES_YOU},
     {LABOSD_FULL_CHARGE, TM_FLAG_FULL_CHARGE},
-    {LABOSD_HOP_LINES_YOU, TM_FLAG_HOP_LINES_YOU}, {LABOSD_UPB_OVERLAY_YOU, TM_FLAG_UPB_OVERLAY_YOU},
+    {LABOSD_HOP_LINES_YOU, TM_FLAG_HOP_LINES_YOU},
     {LABOSD_THREAT_LINES_TEAM, TM_FLAG_THREAT_LINES_TEAM},
 };
 static void Lab_ChangeOSDDisplay(GOBJ *menu, int value) {
@@ -548,6 +548,18 @@ static void Lab_RefreshShieldOverride(void) {
     LabOptions_CPU[OPTCPU_SHIELD].desc[2] = status;
     LabOptions_CPU[OPTCPU_SHIELDHEALTH].desc[2] = status;
 }
+/* Recovery Sweetspots (T14): Off, You or Everyone, in its two flags, as the
+ * Global Overlays page's row has them. */
+static void Lab_LoadRecoverySpots(void) {
+    LabOptions_OSDs[LABOSD_RECOVERY_SPOTS].val = !TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS) ? 0 :
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL) ? 2 : 1;
+}
+void Lab_ChangeRecoverySpots(GOBJ *menu_gobj, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS, value > 0);
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL, value > 1);
+    Lab_LoadRecoverySpots();
+    Memcard_SaveIfChanged();
+}
 void Lab_ChangeGlobalCue(GOBJ *menu_gobj, int value) {
     MenuData *menu = menu_gobj->userdata;
     EventOption *selected = EventMenu_SelectedOption(menu);
@@ -558,6 +570,7 @@ void Lab_ChangeGlobalCue(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_FLAG, global_cues[cue].flag, value);
     for (unsigned i = 0; i < countof(global_cues); ++i)
         LabOptions_OSDs[global_cues[i].row].val = TM_GetSetting(TM_SETTING_FLAG, global_cues[i].flag);
+    Lab_LoadRecoverySpots();
     Lab_RefreshShieldOverride();
     Memcard_SaveIfChanged();
 }

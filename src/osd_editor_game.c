@@ -6,8 +6,8 @@ static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 /* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
-    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
-    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1 &&
+    TM_GLOBAL_RECOVERY_SPOTS_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
+    TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_RECOVERY_SPOTS_ROW + 1 &&
     TM_GLOBAL_THREAT_LINES_TEAM_ROW == TM_GLOBAL_TECHCHASE_DISTANCES_ROW + 1) ? 1 : -1];
 /* The Threat Range Lines' On/Off rows, one per line, in TM_FLAG_THREAT_DASH's order. */
 typedef char editor_threat_line_rows[(TM_GLOBAL_THREAT_DASH_ROW == TM_GLOBAL_THREAT_LINES_TEAM_ROW + 1 &&
@@ -51,7 +51,7 @@ static const char *row_names[TM_GLOBAL_DJ_SWEETSPOT_ROW + 1] = {
     [TM_GLOBAL_THREAT_LINES_YOU_ROW] = TM_GLOBAL_THREAT_LINES_YOU_NAME,
     [TM_GLOBAL_THREAT_LINES_TEAM_ROW] = TM_GLOBAL_THREAT_LINES_TEAM_NAME,
     [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
-    [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
+    [TM_GLOBAL_RECOVERY_SPOTS_ROW] = TM_GLOBAL_RECOVERY_SPOTS_NAME,
     [TM_GLOBAL_TECHCHASE_DISTANCES_ROW] = TM_GLOBAL_TECHCHASE_DISTANCES_NAME,
     [TM_GLOBAL_KB_TRAJECTORY_ROW] = TM_GLOBAL_KB_TRAJECTORY_NAME,
     [TM_GLOBAL_RECOVERY_PUNISH_ROW] = TM_GLOBAL_RECOVERY_PUNISH_NAME,
@@ -94,6 +94,13 @@ static int row_line(unsigned row) {
 }
 /* Techchase Distances' row: Off or a color, like an OSD's, but its own setting. */
 static int row_distances(unsigned row) { return row_id(row) == TM_GLOBAL_TECHCHASE_DISTANCES_ROW; }
+/* Recovery Sweetspots' row (T14): Off, You or Everyone, from its two flags. */
+static int row_spots(unsigned row) { return row_id(row) == TM_GLOBAL_RECOVERY_SPOTS_ROW; }
+static const char *spots_names[TM_RECOVERY_SPOTS_COUNT] = { TM_RECOVERY_SPOTS_CHOICES };
+static unsigned spots_choice(void) {
+    return !Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS) ? 0 :
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL) ? 2 : 1;
+}
 static const char *row_name(unsigned row) {
     unsigned id = row_id(row);
     if (row_line(row) >= 0) return line_names[row_line(row)];
@@ -155,9 +162,10 @@ static void hide_gaps(void *data) {
     for (unsigned row = 0; row < TM_EDITOR_ROWS; ++row) {
         JOBJ *joint = row_joint(data, row), *box = 0;
         if (!row_name(row)) { if (joint) hide_tree(joint); continue; }
-        /* Reset All is an action, and a line color row and Techchase Distances
-         * a color, not an On/Off row: hide only its checkbox. */
-        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_distances(row))) {
+        /* Reset All is an action, a line color row and Techchase Distances a
+         * color, and Recovery Sweetspots three choices, not an On/Off row: hide
+         * only its checkbox. */
+        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_distances(row) || row_spots(row))) {
             JOBJ_GetChild(joint, &box, 2, -1);
             if (box) hide_tree(box);
         }
@@ -208,6 +216,7 @@ static void refresh_row(void *data, unsigned row) {
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
     const char *choice = flag < 0 ? color_names[value < TM_COLOR_COUNT ? value : 0] : (value ? "On" : "Off");
+    if (row_spots(row)) choice = spots_names[spots_choice()];
     uint32_t rgba = value ? (flag < 0 ? row_color(value) : 0x8DFF6EFF) : 0xB4B4B4FF;
     if (grid_page()) {
         /* Positions page: the row keeps its OSD's color (grey when Off) and shows its cell. */
@@ -330,6 +339,16 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
         Settings_Set(TM_SETTING_TECHCHASE_DISTANCES, 0, value);
         refresh_row(data, row);
         RSS_SELECTED = ((uint8_t *)data)[row + 2];
+        return 1;
+    }
+    if (row_spots(row)) {
+        /* The row's Boolean, which leaving the page saves as the On flag, goes
+         * with it, and the checkbox it would animate is hidden. */
+        unsigned value = (spots_choice() + ((buttons & MENU_A) ? 1 : TM_RECOVERY_SPOTS_COUNT - 1)) % TM_RECOVERY_SPOTS_COUNT;
+        Settings_Set(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS, value > 0);
+        Settings_Set(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL, value > 1);
+        refresh_row(data, row);
+        RSS_SELECTED = ((uint8_t *)data)[row + 2] = value > 0;
         return 1;
     }
     int line = row_line(row);

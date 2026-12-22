@@ -110,9 +110,10 @@ typedef struct EventDesc
     u8 force_sopo : 1;
     u8 tyro_edited : 1; // event-specific Tyro changes; ESS reads byte 0x14, mask 0x20
     u8 tyro_muted : 1; // muted cyan legacy events; ESS reads byte 0x14, mask 0x10
-    /* The event draws Hop Peak Lines or the Up-B Overlay itself (mask 0x08
-     * and 0x04), so the global (You) ones leave it alone and the event draws
-     * them while its row or the global one is On (player_overlays_game.c). */
+    /* The event draws Hop Peak Lines or its up-B guides itself (mask 0x08
+     * and 0x04), so the global ones leave it alone: it draws its lines while its
+     * row or Hop Peak Lines (You) is On, and its guides instead of Recovery
+     * Sweetspots (player_overlays_game.c). */
     u8 own_hop_lines : 1;
     u8 own_upb_overlay : 1;
     u8 CSSType;
@@ -500,8 +501,8 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
-/* Global Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You),
- * TM_FLAG_HOP_LINES_YOU, TM_FLAG_UPB_OVERLAY_YOU and TM_FLAG_DJ_SWEETSPOT
+/* Global Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You),
+ * TM_FLAG_HOP_LINES_YOU, TM_FLAG_RECOVERY_SPOTS and TM_FLAG_DJ_SWEETSPOT
  * (player_overlays_game.c): a GX callback made at each match start, behind
  * the fighters. */
 void PlayerOverlays_MatchStart(void);

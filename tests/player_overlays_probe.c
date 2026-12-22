@@ -1,21 +1,22 @@
-/* Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You) from the
+/* Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You) from the
  * production src/player_overlays_game.c: whose overlays it draws, where and
- * when. jump_lines.h, upb_guides.h and dj_sweetspot.h, which draw them, have
- * their own tests (test_targets.py, test_grabercise.py, test_edgeguard.py,
+ * when. jump_lines.h, recovery_spots.h and dj_sweetspot.h, which draw them, have
+ * their own tests (test_targets.py, test_grabercise.py, test_recovery_spots.py,
  * test_dj_sweetspot.py), so here they're stand-ins that record each call;
  * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
  * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
-#define TM_UPB_GUIDES_H
+#define TM_RECOVERY_SPOTS_H
 #define TM_DJ_SWEETSPOT_H
 #include "../src/laser_lines.h"
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
-typedef struct UpBColors { int id; } UpBColors;
-static const UpBColors UpB_Colors = {1};
+enum { SPOT_DOUBLE_JUMP = 2 };
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
- * the lines), and three values. */
+ * the lines), and three values. Recovery Sweetspots' third is its one color
+ * (0 for each move's own), or a bit for each move it leaves out when it has
+ * none. */
 enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
@@ -39,8 +40,10 @@ static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     TestRecord(CALL_HOPS, lines - test_lines_base, short_color, full_color, dj_color);
 }
-static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
-    TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, colors->id);
+static int test_skip;
+static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip) {
+    test_skip = skip;
+    TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, one ? one->r << 16 | one->g << 8 | one->b : skip);
 }
 /* DJ Sweetspot's: the stage has test_ledge_count ledges (the first's x its
  * search count), and a fighter's next jump is its jumps used. */
@@ -140,7 +143,7 @@ int TestInfo(int what) {
         case 3: return LINES_GX_LINK;
         case 4: return LINES_GX_PASS;
         case 5: return TM_FLAG_HOP_LINES_YOU;
-        case 6: return TM_FLAG_UPB_OVERLAY_YOU;
+        case 6: return TM_FLAG_RECOVERY_SPOTS;
         case 7: return MJRKIND_EVENT;
         case 8: return TM_LINE_SHORT_HOP;
         case 9: return TM_LINE_FULL_HOP;
@@ -150,6 +153,8 @@ int TestInfo(int what) {
         case 13: return FTKIND_ROY;
         case 14: return TM_FLAG_DJ_SWEETSPOT;
         case 15: return FTKIND_KIRBY;
+        case 16: return TM_FLAG_RECOVERY_SPOTS_ALL;
+        case 17: return test_skip;
     }
     return -1;
 }

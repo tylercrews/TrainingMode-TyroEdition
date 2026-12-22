@@ -989,8 +989,10 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_TRAILS_BEHIND (TM_SETTINGS_OSDS + 16)
 #define LABOSD_FULL_CHARGE (TM_SETTINGS_OSDS + 17)
 #define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 18)
-#define LABOSD_UPB_OVERLAY_YOU (TM_SETTINGS_OSDS + 19)
+#define LABOSD_RECOVERY_SPOTS (TM_SETTINGS_OSDS + 19)
 #define LABOSD_THREAT_LINES_TEAM (TM_SETTINGS_OSDS + 20)
+static const char *LabOptions_RecoverySpots[] = { TM_RECOVERY_SPOTS_CHOICES };
+void Lab_ChangeRecoverySpots(GOBJ *menu_gobj, int value);
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1247,12 +1249,14 @@ static EventOption LabOptions_OSDs[] = {
         .OnChange = Lab_ChangeGlobalCue,
     },
     {
-        .kind = OPTKIND_TOGGLE,
-        .name = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
-        .desc = {"Your up-B's sweetspots at both ledges, as in Up-B",
-                 "Sweetspot: up-B from the blue ring or dot and you grab",
-                 "the ledge at the white X. Legal stages only."},
-        .OnChange = Lab_ChangeGlobalCue,
+        .kind = OPTKIND_STRING,
+        .value_num = TM_RECOVERY_SPOTS_COUNT,
+        .name = TM_GLOBAL_RECOVERY_SPOTS_NAME,
+        .desc = {"Where to start each recovery from to grab the ledge: up-B,",
+                 "side-B, double jump, air dodge, grapple and down-B. Yours,",
+                 "or everyone's in their port's color. Legal stages only."},
+        .values = LabOptions_RecoverySpots,
+        .OnChange = Lab_ChangeRecoverySpots,
     },
     {
         .kind = OPTKIND_TOGGLE,

@@ -19,7 +19,7 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * (T13: Team came between them), then Techchase Distances and Knockback
  * Trajectory (T13), everyone's landings, and Recovery Punish Timing
  * (T13), the column's last row). The right column has your own
- * overlays (Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You)
+ * overlays (Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You)
  * (T13)), then after a blank
  * row the stage overlays (Blast Zones, Randall, Randall Timer Minimap under
  * Randall Overlay), then after another the gameplay section (Infinite
@@ -43,7 +43,7 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
       TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_THREAT_LINES_TEAM_ROW,TM_GLOBAL_THREAT_LINES_ROW,
       TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,TM_GLOBAL_RECOVERY_PUNISH_ROW,
-      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_UPB_OVERLAY_YOU_ROW,TM_GLOBAL_DJ_SWEETSPOT_ROW,255,
+      TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_RECOVERY_SPOTS_ROW,TM_GLOBAL_DJ_SWEETSPOT_ROW,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
       TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255, },
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
@@ -89,7 +89,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_THREAT_LINES_YOU_ROW: return TM_FLAG_THREAT_LINES_YOU;
     case TM_GLOBAL_FULL_CHARGE_ROW: return TM_FLAG_FULL_CHARGE;
     case TM_GLOBAL_HOP_LINES_YOU_ROW: return TM_FLAG_HOP_LINES_YOU;
-    case TM_GLOBAL_UPB_OVERLAY_YOU_ROW: return TM_FLAG_UPB_OVERLAY_YOU;
+    case TM_GLOBAL_RECOVERY_SPOTS_ROW: return TM_FLAG_RECOVERY_SPOTS;
     case TM_GLOBAL_THREAT_LINES_TEAM_ROW: return TM_FLAG_THREAT_LINES_TEAM;
     case TM_GLOBAL_THREAT_DASH_ROW: return TM_FLAG_THREAT_DASH;
     case TM_GLOBAL_THREAT_SHORT_HOP_ROW: return TM_FLAG_THREAT_SHORT_HOP;

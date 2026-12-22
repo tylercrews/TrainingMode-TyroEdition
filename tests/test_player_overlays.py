@@ -1,12 +1,13 @@
-"""Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You): the global overlays that
-draw Target Practice's and Grabs-ercise's Hop Peak Lines, Edgeguard's Player Up-B Overlay and,
-under every ledge, where a double jump grabs it at its peak, for every human player.
+"""Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You): the global overlays that
+draw Target Practice's and Grabs-ercise's Hop Peak Lines, where to start every recovery from and,
+under every ledge, where a double jump grabs it at its peak, for every human player (Recovery
+Sweetspots for everyone too).
 
 python tests/test_player_overlays.py -v
 Builds tests/player_overlays_probe.c, which includes the production
 src/player_overlays_game.c, and runs it as PowerPC code. The lines and the overlays are
 stand-ins that record each call (their drawing has its own tests), so this checks whose
-overlays draw, where and when: humans only, each character's lines once, both ledges of
+overlays draw, where and when: humans only (or everyone), each character's lines once, both ledges of
 the legal stages only (DJ Sweetspot's on any stage), behind the fighters, and never in an
 event that draws its own. It needs build/Start.dol.
 """
@@ -26,7 +27,8 @@ MEASURE, HOPS, UPB, DJ = range(4)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
- LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY) = range(16)
+ LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED) = range(18)
+PORTS = (0xFF4646, 0x508CFF, 0xFFD228, 0x46D25A, 0xB4B4B4, 0xB4B4B4)  # Everyone's colors.
 
 
 def build():
@@ -147,7 +149,7 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.on(FLAG_HOPS)
         self.assertEqual(self.m.draw(), [])
 
-    def test_up_b_overlay_at_both_ledges_of_each_legal_stage_for_each_human(self):
+    def test_recovery_sweetspots_at_both_ledges_of_each_legal_stage_for_each_human(self):
         lines = ledge_lines()
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.fn("TestPort", 1, CPU, MARIO)
@@ -158,12 +160,48 @@ class PlayerOverlaysTest(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
                 left, right = lines[stage]  # Up-B Sweetspot's ledges, at x = -100 - ID and 100 + ID.
-                ledges = [(-100 - left, -1, 1), (100 + right, 1, 1)]  # x, outward, UpB_Colors.
+                ledges = [(-100 - left, -1, 0), (100 + right, 1, 0)]  # x, outward, each move's own color.
                 self.assertEqual(self.m.draw(), [(UPB, ply, *ledge) for ply in (0, 4) for ledge in ledges])
         for stage in set(range(len(lines))) - set(stages):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
                 self.assertEqual(self.m.draw(), [])
+
+    def test_recovery_sweetspots_for_everyone_in_their_port_colors(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.fn("TestPort", 1, CPU, MARIO)
+        self.m.fn("TestPort", 3, CPU, self.m.info(ZELDA))
+        self.m.on(FLAG_ALL)  # Only counts with the setting On.
+        self.assertEqual(self.m.draw(), [])
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        drawn = lambda: [(ply, out, color) for _, ply, _, out, color in self.m.draw()]
+        self.assertEqual(drawn(), [(ply, out, PORTS[ply]) for ply in (0, 1, 3) for out in (-1, 1)])
+        self.m.fn("TestPort", 3, CPU, self.m.info(SHEIK))  # She transforms.
+        self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1, 3, 3])
+        self.m.fn("TestPort", 3, ABSENT, self.m.info(SHEIK))
+        self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1])
+        self.m.fn("TestPort", 1, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
+        self.assertEqual([ply for ply, *_ in drawn()], [0, 0])
+
+    def test_recovery_sweetspots_once_per_character(self):
+        """Two on one character share a set, in the first's color: their marks are the same."""
+        for ply, slot, kind in ((0, CPU, FOX), (1, HUMAN, FOX), (2, HUMAN, MARIO), (3, HUMAN, FOX)):
+            self.m.fn("TestPort", ply, slot, kind)
+        self.m.on(FLAG_UPB)
+        self.assertEqual([call[1] for call in self.m.draw()], [1, 1, 2, 2])
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        self.assertEqual([(call[1], call[4]) for call in self.m.draw()], [(0, PORTS[0])] * 2 + [(2, PORTS[2])] * 2)
+
+    def test_recovery_sweetspots_leave_the_double_jump_to_dj_sweetspot(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_UPB, FLAG_DJ)
+        self.assertEqual([call[4] for call in self.m.draw() if call[0] == UPB], [1 << 2] * 2)  # SPOT_DOUBLE_JUMP.
+        self.m.on(FLAG_UPB, FLAG_DJ, FLAG_ALL)
+        self.m.draw()
+        self.assertEqual(self.m.info(SKIPPED), 1 << 2)
+        self.m.fn("TestPort", 1, CPU, MARIO)  # A CPU has no DJ Sweetspot (You), so its jump stays.
+        self.m.draw()
+        self.assertEqual(self.m.info(SKIPPED), 0)
 
     def test_hop_lines_on_the_legal_stages_only(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)
@@ -238,7 +276,7 @@ class PlayerOverlaysTest(unittest.TestCase):
         event = self.m.info(EVENT)
         self.m.fn("TestEvent", event, 1, 0)  # Target Practice, Grabs-ercise.
         self.assertEqual({call[0] for call in self.m.draw()}, {UPB})
-        self.m.fn("TestEvent", event, 0, 1)  # Edgeguard, Up-B Sweetspot.
+        self.m.fn("TestEvent", event, 0, 1)  # Up-B Sweetspot.
         self.assertEqual({call[0] for call in self.m.draw()}, {MEASURE, HOPS})
         self.m.fn("TestEvent", event, 0, 0)  # Any other event (Fox's lines are measured now).
         self.assertEqual({call[0] for call in self.m.draw()}, {HOPS, UPB})

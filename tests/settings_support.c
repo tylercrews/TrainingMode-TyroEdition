@@ -287,10 +287,13 @@ int TestEditorInput(unsigned buttons, unsigned row) {
     *(volatile uint16_t *)0x804A04F2 = row; /* Native input always applies to the cursor row. */
     return OSD_EditorInput(editor_data, buttons, row);
 }
+static void ClearEditorHidden(void);
 /* Native "entry finished" pass after a page switch: Texts are recreated, then init. */
 void TestEditorReload(void) {
-    /* Native end-of-entry clears HIDDEN on both columns; the next input re-hides gaps. */
-    for (unsigned i = 0; i < 29; ++i) editor_joints[i].flags &= ~JOBJ_HIDDEN;
+    /* Native end-of-entry clears HIDDEN all the way down both columns
+     * (HSD_JObjClearFlagsAll at 80236B50), checkboxes included; the next input
+     * re-hides the gaps and the rows without one. */
+    ClearEditorHidden();
     *(Text **)(editor_data + 0x40) = &editor_left;
     *(Text **)(editor_data + 0x44) = &editor_right;
     OSD_EditorInit(editor_data);
@@ -687,6 +690,12 @@ void JOBJ_ReqAnimAll(JOBJ *joint, float frame) {
 }
 void JOBJ_AnimAll(JOBJ *joint) {}
 int TestEditorBoxFrame(unsigned row) { return row < 29 ? (int)editor_box_frames[row] : -1; }
+static void ClearEditorHidden(void) {
+    for (unsigned i = 0; i < 29; ++i) {
+        editor_joints[i].flags &= ~JOBJ_HIDDEN;
+        editor_boxes[i].flags &= ~JOBJ_HIDDEN;
+    }
+}
 unsigned TestEditorBoxHidden(unsigned row) { return row < 29 && !!(editor_boxes[row].flags & JOBJ_HIDDEN); }
 void Message_FreeObject(GOBJ *object) {
     ++layout_freed;

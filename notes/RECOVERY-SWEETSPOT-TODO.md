@@ -23,11 +23,11 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 
 - [x] 1. This checklist, and the numbers.
 - [x] 2. The shifting is gone from Fox's and Falco's up-B rings.
-- [ ] 3. Up-Bs: the 17 guides there were, then Donkey Kong, Bowser, Link, Young Link, Popo and Ness.
-- [ ] 4. Double jumps and air dodges.
-- [ ] 5. Side-Bs.
-- [ ] 6. Grapples, and the down-Bs that rise.
-- [ ] 7. The on-screen Gecko code, then one per character.
+- [x] 3. Up-Bs: the 18 guides there were, then Donkey Kong, Bowser, Link, Young Link, Popo and Ness.
+- [x] 4. Double jumps and air dodges.
+- [x] 5. Side-Bs.
+- [x] 6. Grapples, and the down-Bs that rise.
+- [ ] 7. The on-screen Gecko code, then one per character. The moves below get their ticks once these have them too.
 
 ## To check in Dolphin
 
@@ -40,6 +40,8 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **The grapples**: does the head reach the wall from the line, and does the reel end on the ledge from its top and its bottom? The Links' reach is the least certain.
 - [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
+- [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
+- [ ] **Everyone**: each port's color, CPUs too, and Zelda's switches to Sheik's as she transforms.
 - [ ] Is it too much at once with 4 characters? Air dodges go first if so.
 
 ## Where the numbers come from

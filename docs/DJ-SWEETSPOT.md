@@ -4,7 +4,7 @@
 
 It's one setting with three rows, which all turn it on and off:
 
-- **DJ Sweetspot (You)** on the Global Overlays & Gameplay page, in the right column under Up-B Overlay (You).
+- **DJ Sweetspot (You)** on the Global Overlays & Gameplay page, in the right column under Recovery Sweetspots.
 - **Double Jump Sweetspot** in Ledgedash Training, under Hitbox Trails. Reset Event Settings leaves it as it is.
 - **Double Jump Sweetspot** in Under Fire, under Remove Fleshy Pillars.
 
@@ -100,7 +100,7 @@ That's both ledges of every legal stage and of Brinstar (Under Fire's stage), ea
 
 - `src/dj_sweetspot.h`: the jumps' table (`DJSweetspot_Jumps`, `DJSweetspot_MultiJumps`), each jump's path out from under the stage (`DJSweetspot_Backs`, `DJSweetspot_MultiBacks`) and how far in it can start (`DJSweetspot_Inside`), the ledge search (`DJSweetspot_Ledges`), the line under each (`DJSweetspot_Span`), the mark at it (`DJSweetspot_Mark`) and the drawing (`DJSweetspot_Draw`, with `jump_lines.h`'s `JumpLines_DrawSpans`).
 - `scripts/dj_sweetspot.py` measures the tables from the ISO, moving each jump as `scripts/jump_reach.py` does.
-- `src/player_overlays_game.c` draws it for each human player, beside Hop Peak Lines (You) and Up-B Overlay (You), behind the fighters (`LINES_GX_LINK`'s `LINES_GX_PASS`).
+- `src/player_overlays_game.c` draws it for each human player, beside Hop Peak Lines (You) and Recovery Sweetspots, behind the fighters (`LINES_GX_LINK`'s `LINES_GX_PASS`).
 - `slippi-gecko-codes/double-jump-ledge-sweetspot/overlay.c` draws it in the Gecko code, from the same header.
 - `TM_FLAG_DJ_SWEETSPOT` saves it in the global flags word's byte 3 bit 7 ([the save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf)).
 - Tests: `tests/test_dj_sweetspot.py` (the tables against the ISO, the ledges of every legal stage, each Stadium form and Brinstar, how far in under each of them every character can start against a frame-by-frame check, the lines, the marks against Double Jump Height's own line, and their dots), `tests/test_player_overlays.py` (whose lines draw and when), `tests/test_settings.py` and `tests/test_settings_extension.py` (the row and the bit), `tests/test_event_trails.py` (Ledgedash's row), `tests/test_under_fire.py` (Under Fire's) and `tests/test_double_jump_ledge_sweetspot_gecko.py` (the Gecko code draws the same).

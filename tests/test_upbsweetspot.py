@@ -337,9 +337,9 @@ class UpBLineTests(unittest.TestCase):
         self.m.call('TestUpBGameAndWatch')
         fast, slow, dot = self.drawn(DIM_BLUE)[:3]
         self.assertEqual(fast, dot)
-        # 22.5 degrees past the path: 0.75 of the 30 per unit of stick past 0.25.
-        self.assertAlmostEqual(fast[0], -85 - (9.1 * 0.92388 + 75.6 * 0.38268), 1)
-        self.assertAlmostEqual(fast[1], -(75.6 * 0.92388 - 9.1 * 0.38268), 1)
+        # Held toward the stage, with the game's own code (test_recovery_spots.py).
+        self.assertAlmostEqual(fast[0], -85 - 31.6, 1)
+        self.assertAlmostEqual(fast[1], -69.2, 1)
 
     def assert_at(self, vertices, points):
         self.assertEqual(len(vertices), len(points))

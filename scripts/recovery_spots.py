@@ -101,6 +101,19 @@ def path_marks(box, path, dim=0, points=1, last=None):
     return [('UP_B', dim, *a, *b) for a, b in zip(spots, spots[1:])]
 
 
+def up_b_paths(fighter):
+    """The up and toward-the-stage flights of an up-B whose guide in upb_guides.h is a path (toward None when the
+    stick can't turn it), each to its last useful frame."""
+    p = fighter.prefix
+    path = fighter.fly('Hi', 250, lambda n: (0, 0) if p in ('Ca', 'Gn', 'Pe', 'Pp', 'Ss') else UP(n))
+    if p == 'Kb':  # The drop goes on until it lands: back to where it started.
+        top = max(range(len(path)), key=lambda n: path[n][1])
+        return path[:next(n for n in range(top, len(path)) if path[n][1] <= 0) + 1], None
+    count = len([n for n in range(len(path)) if path[n][2] == path[0][2] or p != 'Pe'])  # Peach's jump, not her float.
+    turns = p in ('Mr', 'Dr', 'Ms', 'Fe', 'Pe', 'Gw')  # Holding toward the stage turns these.
+    return path[:count], fighter.fly('Hi', count, TOWARD) if turns else None
+
+
 def up_b(fighter, box):
     p = fighter.prefix
     if p in RINGS or p in ('Ys', 'Pr'):  # Rings, or no recovery up-B.

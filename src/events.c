@@ -804,7 +804,6 @@ EventDesc Edgeguard = {
     .eventFile = "edgeguard",
     .jumpTableIndex = -1,
     .tyro_edited = true,
-    .own_upb_overlay = true, // Player Up-B Overlay.
     .CSSType = SLCHRKIND_TRAINING,
     .allowed_characters = {
         .hmn = -1,

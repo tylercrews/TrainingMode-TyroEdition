@@ -582,14 +582,15 @@ static void DrawUpBOverlay(GOBJ *fighter, const UpBColors *colors) {
 }
 
 /* The Player and CPU Up-B Overlays, in world space with the match camera, the
- * CPU's first so yours draws over it. Shown behind the pause menu too. Yours
- * also shows while the global Up-B Overlay (You) is On, which leaves this
- * event to draw it (EventDesc's own_upb_overlay). */
+ * CPU's first so yours draws over it. Shown behind the pause menu too. The
+ * global Recovery Sweetspots draws the same up-B among the rest
+ * (player_overlays_game.c), so a fighter it's drawing for isn't drawn twice. */
 static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
     if (pass != 2)
         return;
-    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_UPB_OVERLAY_YOU);
-    bool cpu = Options_Main[OPT_MAIN_UPB_CPU].val;
+    bool global = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS);
+    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val && !global;
+    bool cpu = Options_Main[OPT_MAIN_UPB_CPU].val && !(global && TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL));
     if (!player && !cpu)
         return;
     COBJ *cur_cam = COBJ_GetCurrent();

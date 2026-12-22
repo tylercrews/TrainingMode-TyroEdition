@@ -12,6 +12,12 @@
  * (slippi-gecko-codes/up-b-overlay) draw the same shapes. */
 #include "events.h"
 
+/* Every shape here starts with this. The Slippi Gecko codes, which have no
+ * event_vars, define their own. */
+#ifndef GUIDE_START
+#define GUIDE_START(count, ...) event_vars->GFX_Start(count, __VA_ARGS__)
+#endif
+
 enum guide {
     GUIDE_NONE,  // The ledge target only.
     GUIDE_AIMED, // A ring at the travel distance, and the angle you're holding.
@@ -19,41 +25,44 @@ enum guide {
 };
 
 /* Each fighter's up-B. States are its action states from the decompilation,
- * grounded and aerial; clones share their original's numbers. Path numbers
- * are the root motion in the ISO (scripts/fighter_move_data.py) at normal
- * size: the rise and forward movement at the peak, the fastest grab, and at
- * the end of the animation, a slower grab falling back to the ledge. Samus's
- * air Screw Attack is physics instead: 2.5 up against 0.066 gravity.
- * tilt_attr is the special attribute holding how many degrees holding toward
- * the stage turns the move before it locks; FullTilt has Game & Watch's. */
+ * grounded and aerial. Path numbers are the air version flown with the game's
+ * own code at normal size (scripts/recovery_spots.py, which
+ * tests/test_recovery_spots.py checks them against): the rise and forward
+ * movement at the peak, the fastest grab, and at the end, a slower grab falling
+ * back to the ledge. toward is the same with the stick held toward the stage,
+ * for the up-Bs that turns, and 0 for the rest. They were the animations' whole
+ * motion until T14, which most don't get in the air. */
+typedef struct UpBPath {
+    float rise, forward;
+    float end_rise, end_forward;
+} UpBPath;
+
 typedef struct UpBInfo {
     u16 first, last;
     u8 guide;
-    u8 tilt_attr;          // GUIDE_PATH; 0 for none.
-    u16 charge;            // GUIDE_AIMED: the aerial start-up, which reads the stick as it ends.
-    float rise, forward;   // GUIDE_PATH
-    float end_rise, end_forward;
+    u16 charge;           // GUIDE_AIMED: the aerial start-up, which reads the stick as it ends.
+    UpBPath path, toward; // GUIDE_PATH
 } UpBInfo;
 
 static const UpBInfo UpB_Info[FTKIND_ROY + 1] = {
-    [FTKIND_MARIO]     = { 347, 348, GUIDE_PATH, 0x28, 0, 40.4f, 17.6f, 33.3f, 20.9f },
-    [FTKIND_DRMARIO]   = { 347, 348, GUIDE_PATH, 0x28, 0, 40.4f, 17.6f, 33.3f, 20.9f },
-    [FTKIND_LUIGI]     = { 355, 356, GUIDE_PATH, 0, 0, 45.9f, 0, 37.9f, 0 },
-    [FTKIND_MARTH]     = { 367, 368, GUIDE_PATH, 0x38, 0, 47.3f, 10.2f, 34.5f, 11.5f },
-    [FTKIND_ROY]       = { 367, 368, GUIDE_PATH, 0x38, 0, 44.5f, 12.3f, 32.4f, 13.0f },
-    [FTKIND_FALCON]    = { 353, 356, GUIDE_PATH, 0, 0, 37.6f, 11.9f, 13.1f, 20.2f },
-    [FTKIND_GANONDORF] = { 353, 356, GUIDE_PATH, 0, 0, 41.9f, 13.2f, 14.6f, 22.5f },
-    [FTKIND_PEACH]     = { 361, 364, GUIDE_PATH, 0, 0, 36.8f, 3.4f, 34.4f, 4.1f },
-    [FTKIND_KIRBY]     = { 385, 392, GUIDE_PATH, 0, 0, 52.2f, 0, 0.3f, 0 },
-    [FTKIND_SAMUS]     = { 353, 354, GUIDE_PATH, 0, 0, 47.3f, 0, 44.0f, 0 },
-    [FTKIND_GAW]       = { 373, 374, GUIDE_PATH, 0, 0, 75.6f, 9.1f, 65.8f, 11.9f },
-    [FTKIND_FOX]       = { 353, 359, GUIDE_AIMED, 0, 354 },
-    [FTKIND_FALCO]     = { 353, 359, GUIDE_AIMED, 0, 354 },
-    [FTKIND_SHEIK]     = { 355, 360, GUIDE_AIMED, 0, 358 },
-    [FTKIND_ZELDA]     = { 349, 354, GUIDE_AIMED, 0, 352 },
-    [FTKIND_MEWTWO]    = { 353, 358, GUIDE_AIMED, 0, 356 },
-    [FTKIND_PIKACHU]   = { 353, 358, GUIDE_AIMED, 0, 356 },
-    [FTKIND_PICHU]     = { 353, 358, GUIDE_AIMED, 0, 356 },
+    [FTKIND_MARIO]     = { 347, 348, GUIDE_PATH, 0, { 30.3f, 16.7f, 24.7f, 19.7f }, { 25.1f, 25.2f, 18.9f, 27.1f } },
+    [FTKIND_DRMARIO]   = { 347, 348, GUIDE_PATH, 0, { 35.4f, 16.7f, 29.8f, 19.7f }, { 30.2f, 25.2f, 24.0f, 27.1f } },
+    [FTKIND_LUIGI]     = { 355, 356, GUIDE_PATH, 0, { 41.8f, 0, 35.5f, 0 } },
+    [FTKIND_MARTH]     = { 367, 368, GUIDE_PATH, 0, { 50.7f, 7.7f, 41.5f, 10.9f }, { 46.7f, 21.2f, 36.4f, 27.0f } },
+    [FTKIND_ROY]       = { 367, 368, GUIDE_PATH, 0, { 43.8f, 10.2f, 33.8f, 12.1f }, { 31.4f, 33.8f, 20.0f, 38.9f } },
+    [FTKIND_FALCON]    = { 353, 356, GUIDE_PATH, 0, { 37.6f, 11.9f, 14.4f, 19.8f } },
+    [FTKIND_GANONDORF] = { 353, 356, GUIDE_PATH, 0, { 41.9f, 13.2f, 16.0f, 22.1f } },
+    [FTKIND_PEACH]     = { 361, 364, GUIDE_PATH, 0, { 29.0f, 3.3f, 26.7f, 3.9f }, { 27.1f, 11.7f, 24.8f, 11.8f } },
+    [FTKIND_KIRBY]     = { 385, 392, GUIDE_PATH, 0, { 45.5f, 0, -2.7f, 0 } },
+    [FTKIND_SAMUS]     = { 353, 354, GUIDE_PATH, 0, { 46.1f, 0, 43.1f, 0 } },
+    [FTKIND_GAW]       = { 373, 374, GUIDE_PATH, 0, { 75.6f, 9.1f, 65.8f, 11.9f }, { 69.2f, 31.6f, 59.1f, 31.3f } },
+    [FTKIND_FOX]       = { 353, 359, GUIDE_AIMED, 354 },
+    [FTKIND_FALCO]     = { 353, 359, GUIDE_AIMED, 354 },
+    [FTKIND_SHEIK]     = { 355, 360, GUIDE_AIMED, 358 },
+    [FTKIND_ZELDA]     = { 349, 354, GUIDE_AIMED, 352 },
+    [FTKIND_MEWTWO]    = { 353, 358, GUIDE_AIMED, 356 },
+    [FTKIND_PIKACHU]   = { 353, 358, GUIDE_AIMED, 356 },
+    [FTKIND_PICHU]     = { 353, 358, GUIDE_AIMED, 356 },
     [FTKIND_DK]        = { 381, 382, GUIDE_NONE },
     [FTKIND_BOWSER]    = { 359, 360, GUIDE_NONE },
     [FTKIND_LINK]      = { 356, 357, GUIDE_NONE },
@@ -82,14 +91,6 @@ static inline bool IsSpacie(FighterData *ft) {
 
 #define ATTR_F(ft, offset) (((float *)(ft)->special_attributes)[(offset) / 4])
 #define ATTR_I(ft, offset) (((int *)(ft)->special_attributes)[(offset) / 4])
-
-// Degrees a full stick toward the stage turns a path, or 0 if it can't. Game &
-// Watch's attribute is radians per unit of stick past 0x58, not a top angle.
-static inline float FullTilt(FighterData *ft, const UpBInfo *info) {
-    if (ft->kind == FTKIND_GAW)
-        return (1 - ATTR_F(ft, 0x58)) * ATTR_F(ft, 0x5C) / M_1DEGREE;
-    return info->tilt_attr ? ATTR_F(ft, info->tilt_attr) : 0;
-}
 
 /* The least stick the aimed up-Bs take before they go straight up. Fox and
  * Falco add the two axes (|x| + |y|); the rest use the stick's length. */
@@ -226,8 +227,8 @@ static const GXColor DimBlue = { 0x1c, 0x6c, 0x94, 0xff };
 
 /* A guide's colors: the ring at the full travel and the fastest path, the
  * least-tilt edge and the path for holding toward the stage, the X, the bar
- * and the straight marks, and Fox's and Falco's gap fill (none when its alpha
- * is 0). The overlays blend premultiplied (GFX_Start's render mode, like the
+ * and the straight marks, and Fox's and Falco's gap fill. Any of the last three
+ * isn't drawn when its alpha is 0. The overlays blend premultiplied (GFX_Start's render mode, like the
  * Blast Zone Overlay's glow), so the fill's red is scaled by its alpha. */
 typedef struct UpBColors {
     GXColor full, dim, mark, gap;
@@ -239,18 +240,18 @@ static const UpBColors UpB_Colors = {
 /* on_top draws over the stage, which is what Fox's and Falco's marks need to be
  * seen from under it. */
 static inline void DrawLine(Vec2 a, Vec2 b, GXColor color, int width, bool on_top) {
-    event_vars->GFX_Start(2, (GFX_Params) { .shape = GX_LINES, .size = width, .no_depth = on_top });
+    GUIDE_START(2, (GFX_Params) { .shape = GX_LINES, .size = width, .no_depth = on_top });
     GFX_AddVtx(a.X, a.Y, 0, color);
     GFX_AddVtx(b.X, b.Y, 0, color);
 }
 
 static inline void DrawDot(Vec2 at, GXColor color, bool on_top) {
-    event_vars->GFX_Start(1, (GFX_Params) { .shape = GX_POINTS, .size = 42, .no_depth = on_top });
+    GUIDE_START(1, (GFX_Params) { .shape = GX_POINTS, .size = 42, .no_depth = on_top });
     GFX_AddVtx(at.X, at.Y, 0, color);
 }
 
 static inline void DrawCross(Vec2 at, float size, GXColor color) {
-    event_vars->GFX_Start(4, (GFX_Params) { .shape = GX_LINES, .size = 12 });
+    GUIDE_START(4, (GFX_Params) { .shape = GX_LINES, .size = 12 });
     GFX_AddVtx(at.X - size, at.Y - size, 0, color);
     GFX_AddVtx(at.X + size, at.Y + size, 0, color);
     GFX_AddVtx(at.X - size, at.Y + size, 0, color);
@@ -338,7 +339,7 @@ static inline void DrawRingArc(FighterData *ft, const Stick *stick, Vec2 center,
     int steps = (int)((from - to) / ARC_STEP) + 1;
     if (least)
         steps *= 2; // It curves fastest at the ends.
-    event_vars->GFX_Start(steps + 1, (GFX_Params) { .shape = GX_LINESTRIP, .size = 10, .no_depth = on_top });
+    GUIDE_START(steps + 1, (GFX_Params) { .shape = GX_LINESTRIP, .size = 10, .no_depth = on_top });
     for (int i = 0; i <= steps; i++) {
         float angle = from - (from - to) * i / steps;
         if (least)
@@ -393,7 +394,7 @@ static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, const
     int quads = GapFill(stick, target, snap, ring, travel, outward, color, false);
     if (!quads)
         return;
-    event_vars->GFX_Start(quads * 4, (GFX_Params) { .shape = GX_QUADS });
+    GUIDE_START(quads * 4, (GFX_Params) { .shape = GX_QUADS });
     GapFill(stick, target, snap, ring, travel, outward, color, true);
 }
 
@@ -415,7 +416,7 @@ static inline void UpB_DrawRing(FighterData *ft, Vec2 target, Vec2 snap, float o
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
         DrawGapFill(&stick, target, snap, ring, travel, outward, colors->gap);
-    for (int full = spacie; full < 2; full++) {
+    for (int full = spacie || !colors->dim.a; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 180; top > ring->bottom; top -= 90)
             if (Quarter(&stick, top, ring, &from, &to))
@@ -424,12 +425,14 @@ static inline void UpB_DrawRing(FighterData *ft, Vec2 target, Vec2 snap, float o
             DrawRingArc(ft, &stick, straight == 90 ? snap : target, straight + STRAIGHT_ARC,
                         straight - STRAIGHT_ARC, full ? travel : least, false, color, on_top, outward);
     }
+    if (!colors->mark.a)
+        return;
     float inner = spacie ? travel - LEVEL_TICK : least;
     float outer = spacie ? travel + LEVEL_TICK : travel;
     int marks = 0;
     for (int straight = 90; straight >= ring->bottom; straight -= 90)
         marks++;
-    event_vars->GFX_Start(marks * 2, (GFX_Params) { .shape = GX_LINES, .size = 12, .no_depth = on_top });
+    GUIDE_START(marks * 2, (GFX_Params) { .shape = GX_LINES, .size = 12, .no_depth = on_top });
     for (int straight = 90; straight >= ring->bottom; straight -= 90) {
         float a = straight * M_1DEGREE, x = outward * cos(a), y = sin(a);
         Vec2 center = straight == 90 ? snap : target;
@@ -443,14 +446,11 @@ static inline void DrawSnapBar(Vec2 snap, GXColor color) {
     DrawLine((Vec2) { snap.X - TARGET_SIZE, snap.Y }, (Vec2) { snap.X + TARGET_SIZE, snap.Y }, color, 12, false);
 }
 
-// Where to start, with the path turned `tilt` degrees toward the stage.
-static inline void DrawPathStart(const UpBInfo *info, Vec2 target, float scale, float tilt, GXColor color,
-                                 float outward) {
-    float a = tilt * M_1DEGREE, c = cos(a), s = sin(a), out = outward * scale;
-    Vec2 fast = { target.X + out * (info->forward * c + info->rise * s),
-                  target.Y - scale * (info->rise * c - info->forward * s) };
-    Vec2 slow = { target.X + out * (info->end_forward * c + info->end_rise * s),
-                  target.Y - scale * (info->end_rise * c - info->end_forward * s) };
+// Where to start a path from.
+static inline void DrawPathStart(const UpBPath *path, Vec2 target, float scale, GXColor color, float outward) {
+    float out = outward * scale;
+    Vec2 fast = { target.X + out * path->forward, target.Y - scale * path->rise };
+    Vec2 slow = { target.X + out * path->end_forward, target.Y - scale * path->end_rise };
     DrawLine(fast, slow, color, 12, false);
     DrawDot(fast, color, false);
 }
@@ -459,15 +459,17 @@ static inline void DrawPathStart(const UpBInfo *info, Vec2 target, float scale, 
  * turns that way, then the blue one with the stick held up. */
 static inline void DrawPathStarts(FighterData *ft, const UpBInfo *info, Vec2 target, float outward,
                                   const UpBColors *colors) {
-    float scale = ft->scale.Y, tilt = FullTilt(ft, info);
-    if (tilt)
-        DrawPathStart(info, target, scale, tilt, colors->dim, outward);
-    DrawPathStart(info, target, scale, 0, colors->full, outward);
+    float scale = ft->scale.Y;
+    if (info->toward.rise && colors->dim.a)
+        DrawPathStart(&info->toward, target, scale, colors->dim, outward);
+    DrawPathStart(&info->path, target, scale, colors->full, outward);
 }
 
 /* The whole guide at one ledge, as the Slippi Up-B Overlay codes draw it: the
  * ring and the bar over the X for an aimed up-B, or the path starts, then the
  * X, all from the fighter's standing ECB. Fighters without a guide get nothing.
+ * With no mark color (its alpha 0), the X, the bar and the straight marks stay
+ * out, for a set of guides that would be too busy with them.
  * Draw with the match camera current. */
 static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, const UpBColors *colors) {
     const UpBInfo *info = GetUpBInfo(ft);
@@ -476,11 +478,13 @@ static inline void UpB_DrawOverlay(FighterData *ft, Vec2 ledge, float outward, c
     UpBTargets t = UpB_GetTargets(ft, ledge, outward, UpB_StandingECBFront(ft));
     if (info->guide == GUIDE_AIMED) {
         UpB_DrawRing(ft, t.target, t.snap, outward, colors);
-        DrawSnapBar(t.snap, colors->mark);
+        if (colors->mark.a)
+            DrawSnapBar(t.snap, colors->mark);
     } else {
         DrawPathStarts(ft, info, t.target, outward, colors);
     }
-    DrawCross(t.target, TARGET_SIZE, colors->mark);
+    if (colors->mark.a)
+        DrawCross(t.target, TARGET_SIZE, colors->mark);
 }
 
 #endif

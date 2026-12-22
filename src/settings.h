@@ -83,11 +83,15 @@
 #define TM_GLOBAL_FULL_CHARGE_NAME "Full Charge B Moves"
 #define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
 /* Editor-only logical rows 50 and 51, after Full Charge B Moves: Hop Peak
- * Lines and the Up-B Overlay for human players' fighters. */
+ * Lines and Recovery Sweetspots, for human players' fighters (everyone's too). */
 #define TM_GLOBAL_HOP_LINES_YOU_ROW 50
 #define TM_GLOBAL_HOP_LINES_YOU_NAME "Hop Peak Lines (You)"
-#define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 51
-#define TM_GLOBAL_UPB_OVERLAY_YOU_NAME "Up-B Overlay (You)"
+#define TM_GLOBAL_RECOVERY_SPOTS_ROW 51
+#define TM_GLOBAL_RECOVERY_SPOTS_NAME "Recovery Sweetspots"
+/* Its choices (T14): the two flags below, On and for everyone. Until T14 it was
+ * Up-B Overlay (You), On or Off, whose On reads as You. */
+#define TM_RECOVERY_SPOTS_CHOICES "Off", "You", "Everyone"
+#define TM_RECOVERY_SPOTS_COUNT 3
 /* Editor-only logical row 52 (T13): Techchase Distances, a color row (Off or
  * a color, TM_SETTING_TECHCHASE_DISTANCES) under the Threat Lines. */
 #define TM_GLOBAL_TECHCHASE_DISTANCES_ROW 52
@@ -113,8 +117,8 @@
  * Knockback Trajectory, the left column's last row. */
 #define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
 #define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing"
-/* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Up-B Overlay
- * (You) with your own overlays. */
+/* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Recovery
+ * Sweetspots with your own overlays. */
 #define TM_GLOBAL_DJ_SWEETSPOT_ROW 61
 #define TM_GLOBAL_DJ_SWEETSPOT_NAME "DJ Sweetspot (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
@@ -204,10 +208,11 @@ enum TMSettingsFlag {
      * every charge move fully charged every time (src/full_charge_game.c). */
     TM_FLAG_FULL_CHARGE,
     /* Global flags word bits 6 and 7 (T11, no version bump): Target Practice's
-     * and Grabs-ercise's Hop Peak Lines, and Edgeguard's Up-B Overlay, for
-     * every human player's fighter in any match (src/player_overlays_game.c). */
+     * and Grabs-ercise's Hop Peak Lines, and Recovery Sweetspots (Up-B Overlay
+     * (You) until T14), for every human player's fighter in any match
+     * (src/player_overlays_game.c). */
     TM_FLAG_HOP_LINES_YOU,
-    TM_FLAG_UPB_OVERLAY_YOU,
+    TM_FLAG_RECOVERY_SPOTS,
     /* Second global word byte 2 (T13, no version bump): Threat Lines
      * (Team), the Threat Range Lines of your teammates in a teams match
      * (bit 5, Off as 0), and each of the lines' On/Off, the Line Colors &
@@ -248,8 +253,12 @@ enum TMSettingsFlag {
     /* Global flags word byte 3 bit 7 (T13, no version bump), its last free
      * bit: DJ Sweetspot (You), under every ledge where each human player's
      * double jump grabs it at its peak (src/dj_sweetspot.h). Off as 0. Beside
-     * Hop Peak Lines (You) and Up-B Overlay (You), your other overlays. */
+     * Hop Peak Lines (You) and Recovery Sweetspots, your other overlays. */
     TM_FLAG_DJ_SWEETSPOT,
+    /* Second global word byte 3 bit 4 (T14, no version bump): Recovery
+     * Sweetspots for everyone in the match, not just you. Off as 0, and it
+     * only counts while TM_FLAG_RECOVERY_SPOTS is On. */
+    TM_FLAG_RECOVERY_SPOTS_ALL,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -258,10 +267,10 @@ enum TMSettingsFlag {
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_RECOVERY_SPOTS || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
     (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
-    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT)
+    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

@@ -46,8 +46,8 @@ FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EV
 # the powershield events' Strict Powershield OSD (TM_FLAG_STRICT_POWERSHIELD_OSD,
 # T11, no version bump) bit 3, Hitbox Trails Behind (TM_FLAG_TRAILS_BEHIND,
 # T11, no version bump) bit 4, Full Charge B Moves (TM_FLAG_FULL_CHARGE, T11,
-# no version bump) bit 5, and Hop Peak Lines (You) and Up-B Overlay (You)
-# (TM_FLAG_HOP_LINES_YOU, TM_FLAG_UPB_OVERLAY_YOU, T11, no version bump) bits 6 and 7.
+# no version bump) bit 5, and Hop Peak Lines (You) and Recovery Sweetspots
+# (TM_FLAG_HOP_LINES_YOU, TM_FLAG_RECOVERY_SPOTS, T11, no version bump) bits 6 and 7.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD = 4, 18, 19, 20, 21
 TRAILS_BEHIND, FULL_CHARGE = 22, 23
 # The second global word (T11, version 29): the 4 bytes below the global flags, score slot
@@ -63,8 +63,8 @@ GLOBALS2, PS_CPU_LINES, PS_CPU_LINES_COUNT = 4, 13, 16
 PS_CPU_VULN, PS_CPU_VULN_COUNT = 14, 4
 PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 BELOW = COLORS + GLOBALS + GLOBALS2
-HOP_LINES_YOU, UPB_OVERLAY_YOU = 24, 25
-HOP_LINES_YOU_ROW, UPB_OVERLAY_YOU_ROW = 50, 51  # Their logical editor rows.
+HOP_LINES_YOU, RECOVERY_SPOTS = 24, 25
+HOP_LINES_YOU_ROW, RECOVERY_SPOTS_ROW = 50, 51  # Their logical editor rows.
 # The line colors (TM_SETTING_LINE_COLOR, T11), by TMLine: the double jump's, the dash's, the
 # wavedash's and the platform drop's in the global flags word's byte 1 low nibble, byte 1 high
 # nibble, byte 2 low nibble and byte 2 high nibble, each its distance from its default; the hops'
@@ -103,6 +103,8 @@ DJ_SWEETSPOT, DJ_SWEETSPOT_ROW = 38, 61
 SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK = 34, 35
 # Slalom's SquatWait Yellow>Green (TM_FLAG_SLALOM_SQUAT_CUE), the same byte's bit 3. Off as 0.
 SLALOM_SQUAT_CUE = 36
+# Recovery Sweetspots' Everyone (TM_FLAG_RECOVERY_SPOTS_ALL, T14), the same byte's bit 4. Off as 0.
+RECOVERY_SPOTS_ALL = 39
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -4111,6 +4113,50 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, SLALOM_SQUAT_CUE), 0)
 
+    def test_recovery_sweetspots_everyone_takes_the_second_global_words_byte_3_bit_4(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        get = lambda index: m.call('Settings_Get', 11, index)
+        everyone = lambda: get(RECOVERY_SPOTS_ALL)
+        self.assertEqual(everyone(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[3], everyone()), (0, 0))  # The word's zeros read Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, 1)
+        self.assertEqual((m.call('TestDirty'), everyone(), get(RECOVERY_SPOTS), get(SLALOM_SQUAT_CUE)), (1, 1, 0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before[:3] + b'\x10')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, value)
+        self.assertEqual((m.call('TestDirty'), everyone()), (0, 1))
+        # Slalom's four, in the same byte, and the setting's other bit, the first word's, keep theirs.
+        for index in (SLALOM_FREE_PRACTICE, SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK, SLALOM_SQUAT_CUE, RECOVERY_SPOTS):
+            m.call('Settings_Set', 11, index, 1)
+        self.assertEqual((everyone(), m.cpu.mem_read(word + 3, 1)[0]), (1, 0x1F))
+        m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, 0)
+        self.assertEqual((everyone(), get(SLALOM_CROUCH_DASHBACK), m.cpu.mem_read(word + 3, 1)[0]), (0, 1, 0x0F))
+        for index in (SLALOM_FREE_PRACTICE, SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK, SLALOM_SQUAT_CUE, RECOVERY_SPOTS):
+            m.call('Settings_Set', 11, index, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before)
+        # Nothing else moves: the record, the global flags, slot 17 or the core record.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
+                         (record, flags))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 3, b'\xEF')
+        self.assertEqual(everyone(), 0)
+        m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, 1)
+        self.assertEqual(m.cpu.mem_read(word + 3, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, RECOVERY_SPOTS_ALL), 0)
+
     def test_knockback_trajectory_takes_the_second_global_words_byte_2_bit_6(self):
         m = self.m
         EventColorTests.card_ready(m)
@@ -4399,7 +4445,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', 11, FULL_CHARGE, 1)
         self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, FULL_CHARGE)), (1, 1))
         self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes((0x20,)) + bytes(GLOBALS - 1))
-        for other in others + (HOP_LINES_YOU, UPB_OVERLAY_YOU):  # Each its own bit.
+        for other in others + (HOP_LINES_YOU, RECOVERY_SPOTS):  # Each its own bit.
             self.assertEqual(m.call('Settings_Get', 11, other), 0)
         for other in others:
             m.call('Settings_Set', 11, other, 1)
@@ -4418,14 +4464,14 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, FULL_CHARGE), 0)
 
-    def test_hop_lines_and_up_b_overlay_you_take_the_global_flags_byte_0_bits_6_and_7(self):
+    def test_hop_lines_and_recovery_sweetspots_take_the_global_flags_byte_0_bits_6_and_7(self):
         m = self.m
         EventColorTests.card_ready(m)
         m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
         flags = EXT - COLORS - GLOBALS
         record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         older = (THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD, TRAILS_BEHIND, FULL_CHARGE)
-        for flag, bit, row in ((HOP_LINES_YOU, 0x40, HOP_LINES_YOU_ROW), (UPB_OVERLAY_YOU, 0x80, UPB_OVERLAY_YOU_ROW)):
+        for flag, bit, row in ((HOP_LINES_YOU, 0x40, HOP_LINES_YOU_ROW), (RECOVERY_SPOTS, 0x80, RECOVERY_SPOTS_ROW)):
             with self.subTest(flag=flag):
                 m.cpu.mem_write(flags, bytes(GLOBALS))
                 self.assertEqual(m.call('Settings_Get', 11, flag), 0)  # Default Off.
@@ -4433,7 +4479,7 @@ class ExtensionTests(unittest.TestCase):
                 m.call('Settings_Set', 11, flag, 1)
                 self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, flag)), (1, 1))
                 self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes((bit,)) + bytes(GLOBALS - 1))
-                for other in older + (HOP_LINES_YOU + UPB_OVERLAY_YOU - flag,):  # Each its own bit.
+                for other in older + (HOP_LINES_YOU + RECOVERY_SPOTS - flag,):  # Each its own bit.
                     self.assertEqual(m.call('Settings_Get', 11, other), 0)
                 for other in older:
                     m.call('Settings_Set', 11, other, 1)
@@ -4461,7 +4507,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(dj(), 0)  # No record: Off.
         m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
         # Its neighbors in byte 3: Handoff Precision, Edgeguard's Camera's top bit and the target
-        # sizes; byte 0's Hop Peak Lines (You) and Up-B Overlay (You), and the second word's
+        # sizes; byte 0's Hop Peak Lines (You) and Recovery Sweetspots, and the second word's
         # Recovery Punish Timing.
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_HALF)
@@ -4485,15 +4531,15 @@ class ExtensionTests(unittest.TestCase):
         # Its neighbors keep their values, and it keeps its own when they change.
         self.assertEqual((m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), m.call('Settings_Get', EDGEGUARD, EG_CAMERA),
                           m.call('Settings_Get', TARGETS, TARGETS_SIZE), m.call('Settings_Get', 11, HOP_LINES_YOU),
-                          m.call('Settings_Get', 11, UPB_OVERLAY_YOU), m.call('Settings_Get', 11, RECOVERY_PUNISH)),
+                          m.call('Settings_Get', 11, RECOVERY_SPOTS), m.call('Settings_Get', 11, RECOVERY_PUNISH)),
                          (3, EG_CAMERA_HALF, 2, 1, 0, 1))
         m.call('Settings_Set', TARGETS, TARGETS_SIZE, 0)
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
-        m.call('Settings_Set', 11, UPB_OVERLAY_YOU, 1)
+        m.call('Settings_Set', 11, RECOVERY_SPOTS, 1)
         self.assertEqual(dj(), 1)
         m.call('Settings_Set', TARGETS, TARGETS_SIZE, 2)
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
-        m.call('Settings_Set', 11, UPB_OVERLAY_YOU, 0)
+        m.call('Settings_Set', 11, RECOVERY_SPOTS, 0)
         m.call('Settings_Set', 16, DJ_SWEETSPOT_ROW, 0)  # The editor row turns it Off.
         self.assertEqual((dj(), bytes(m.cpu.mem_read(flags, GLOBALS))), (0, before))
         # Nothing else moves: the record, the second word or the core record.

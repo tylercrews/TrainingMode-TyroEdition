@@ -764,9 +764,8 @@ static void TrackAim(FighterData *ft, const UpBInfo *info) {
 
 /* The angle the up-B set out at, taken once from where it started, and then left
  * alone however the rest of the path curves or drifts. It's measured because a
- * stick tilt locks early in lstick_angle, the air up-Bs don't follow UpB_Info's
- * numbers exactly (see the notes), and drift, all that steers Falcon and
- * Ganondorf, can't be known ahead of time. Mario and Peach drop before they rise,
+ * stick tilt in between locks early in lstick_angle, and drift, all that steers
+ * Falcon and Ganondorf, can't be known ahead of time. Mario and Peach drop before they rise,
  * so only rising counts. */
 static void TrackPathAngle(FighterData *ft, const UpBInfo *info) {
     int state = ft->state_id;
@@ -776,7 +775,7 @@ static void TrackPathAngle(FighterData *ft, const UpBInfo *info) {
     if (y < PATH_ANGLE_RISE)
         return;
     float travelled = sqrtf(x * x + y * y);
-    float length = sqrtf(info->rise * info->rise + info->forward * info->forward) * ft->scale.Y;
+    float length = sqrtf(info->path.rise * info->path.rise + info->path.forward * info->path.forward) * ft->scale.Y;
     upb.path_set = true;
     upb.path_end = (Vec2) { upb.start.X + x / travelled * length, upb.start.Y + y / travelled * length };
 }

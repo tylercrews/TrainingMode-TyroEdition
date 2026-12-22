@@ -437,11 +437,11 @@ A cancelled up-B has no knockback left, and the plain ring is exact. It only wor
 
 ## Air up-Bs and the animation numbers
 
-`UpB_Info`'s rise and forward are the animation's whole root motion, and the air versions don't all follow it. Mario, Dr. Mario, Luigi, Marth, Roy and Peach only apply root motion once `cmd_var0` sets. Before that they fall (Mario, Dr. Mario and Peach at 0.5 a frame) and the root motion is lost, and after it the speed is scaled (0.95, or 1.1 for Marth and Roy). Falcon, Ganondorf and Game & Watch apply it from frame 1, unscaled, so their numbers are right.
+`UpB_Info`'s rise and forward were the animation's whole root motion until T14, and the air versions don't all follow it. Mario, Dr. Mario, Luigi, Marth, Roy and Peach only apply root motion once `cmd_var0` sets. Before that they fall (Mario, Dr. Mario and Peach at 0.5 a frame) and the root motion is lost, and after it the speed is scaled (0.95, or 1.1 for Marth and Roy). Falcon, Ganondorf and Game & Watch apply it from frame 1, unscaled, so their numbers are right.
 
-Simulated from the ISO's attributes and root motion, with no Dolphin check yet:
+Simulated from the ISO's attributes and root motion, with no Dolphin check yet. Flying them with the game's own code in T14 (`scripts/move_sim.py`) gave the same numbers:
 
-| Fighter | Table rise, forward | Simulated rise, forward |
+| Fighter | Old rise, forward | Simulated rise, forward |
 | --- | --- | --- |
 | Mario | 40.4, 17.6 | 30.3, 16.7 |
 | Dr. Mario | 40.4, 17.6 | 35.4, 16.7 |
@@ -450,7 +450,7 @@ Simulated from the ISO's attributes and root motion, with no Dolphin check yet:
 | Roy | 44.5, 12.3 | 43.8, 10.2 |
 | Peach | 36.8, 3.4 | 29.0, 3.3 |
 
-If Dolphin agrees, those characters' blue dots, and their Gecko codes, sit up to 10 units from where the up-B really reaches the X. Mario's and Peach's would be too low to reach it. This hasn't been changed.
+So those characters' blue dots sat up to 10 units from where the up-B really reaches the X, and Mario's and Peach's were too low to reach it. T14 took the simulated numbers, for the stick held up and held toward the stage, which isn't a plain turn of the same path either: the stick turns the speed, and only once the move reads it.
 
 ## Zelda and Sheik
 
@@ -509,7 +509,7 @@ Most characters are at the 2 minimum. Since the X is half of (ECB front + ledge 
 18. [The landing line](#the-landing-line-t10): Fox and Falco, from a little above the pink line, aimed just over the ledge, land on the stage without touching its side; from a little below, they hit the corner or the wall. Check a steep angle (Mod Y up) as well as a shallow one, and straight across from the tick. If the line is a couple of units low everywhere, the travel's leftover speed is helping more than counted; if it's off only at steep angles, check `side_y`.
 19. The Landing Line codes' hooks, `8016E754` and `8016E758`, run right after Slippi's two and the Randall Timer Minimap's (`8016E750`), earlier than any other Up-B code: check one shows.
 20. [Edgeguard's Up-B Overlays](#edgeguards-up-b-overlays-t10): both show at both ledges on every legal stage, on Normal and Zoomed Out, and behind the pause menu. Yours is blue over the CPU's orange. The X should match this event's for the same character, and an up-B from the ring or dot should grab there. The rows are greyed out for the Ice Climbers, Yoshi and Jigglypuff, and Zelda's switches to Sheik's when she transforms.
-21. Nothing moves (T14): in Edgeguard with both Up-B Overlays on and two Foxes, knock the CPU off: both rings should stay exactly where they are, with no faint copy, through hitstun and after. The same for Up-B Overlay (You) and Fox's All-in-One Gecko code.
+21. Nothing moves (T14): in Edgeguard with both Up-B Overlays on and two Foxes, knock the CPU off: both rings should stay exactly where they are, with no faint copy, through hitstun and after. The same for Recovery Sweetspots and Fox's All-in-One Gecko code.
 22. [The Knockback rows](#the-knockback-rows-t11): as Fox, with Knockback 100 and Down, leave the platform and up-B at once from the ring: you should come up about 9.5 short, and grab from 9.5 higher. During the charge, the live line should start where the travel does. Change Stage should keep both rows.
 23. [The gap fill](#the-sticks-dead-zones-and-b0xx-angles-t10): Fox's and Falco's gaps should be a faint red band along the ring, as wide as the ticks are long, you can see the background through, behind fighters, items and the stage's front (a Fox or a Shy Guy in it should show in full), its edges where the ring stops, with each straight direction (straight up from under the X included) left clear. The ring should go on over the stage past straight up, with the gap after straight up filled too, and stop short of the 45 degree diagonal. Up-B from its far end, down and back toward the ledge: it should pass over the corner and grab. Up-B from the middle of a gap with the stick held a little off straight: Held should read straight, and the live line miss the X.
 24. The All-in-One Gecko codes: with Fox's on and his regular and Landing Line codes off, the ring and Landing Line should show, and his B0XX code should add its dots on top. Falco's hooks `8016E778`, in StartMelee's float math: check that matches start and run at normal speed: StartMelee scales the bus clock (`0x800000F8`) by the `f1` it keeps and converts that to a tick count (`__cvt_dbl_usll` at `8016E7A8`).

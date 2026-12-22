@@ -1,12 +1,13 @@
 #include "events.h"
 #include "jump_lines.h"
 #include "dj_sweetspot.h"
-#include "upb_guides.h"
+#include "recovery_spots.h"
 
-/* Global Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You):
- * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and
- * Edgeguard's Player Up-B Overlay (upb_guides.h), for every human player's
- * fighter, in any match on the six legal stages, and since T13 where a double
+/* Global Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You):
+ * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and where
+ * to start every recovery from (recovery_spots.h, T14, which was only the up-Bs
+ * as Up-B Overlay (You)), for every human player's fighter, in any match on the
+ * six legal stages, and since T13 where a double
  * jump grabs each ledge at its peak (dj_sweetspot.h), under every ledge of any
  * stage. "You" is each port the game says is human
  * (Fighter_GetSlotType 0), so in a VS match with two humans both get theirs,
@@ -19,11 +20,14 @@
  * LINES_GX_LINK's LINES_GX_PASS (laser_lines.h), made at each match start
  * beside the stage overlays' (PlayerOverlays_MatchStart).
  *
+ * Recovery Sweetspots can be for everyone in the match instead: then each
+ * port's are in its color, CPUs' included.
+ *
  * An event that draws one of them itself (EventDesc's own_hop_lines,
  * own_upb_overlay) is left alone: Target Practice and Grabs-ercise draw their
- * Hop Peak Lines while their row or Hop Peak Lines (You) is On, Edgeguard its
- * Player Up-B Overlay while its row or Up-B Overlay (You) is, and Up-B
- * Sweetspot keeps only its own guides. No event draws DJ Sweetspot itself:
+ * Hop Peak Lines while their row or Hop Peak Lines (You) is On, and Up-B
+ * Sweetspot keeps only its own guides. Edgeguard's Up-B Overlay rows leave a
+ * fighter to this when it's drawing for them. No event draws DJ Sweetspot itself:
  * Ledgedash Training's and Under Fire's rows turn on this setting. */
 
 #define PORTS 6
@@ -85,16 +89,28 @@ static void DrawHopLines(void) {
     }
 }
 
-/* Each human player's up-B guide at both ledges, in Edgeguard's Player Up-B
- * Overlay's blue (UpB_DrawOverlay): nothing for a fighter with no guide. */
-static void DrawUpBOverlays(void) {
+/* Recovery Sweetspots at both ledges (RecoverySpots_Draw): each human player's,
+ * a color for each move, or everyone's in their port's color, the game's own
+ * four and gray past them. Once per character: two on one share a set, in the
+ * first's color. The double jump's stays out for a fighter whose DJ Sweetspot
+ * (You) is drawn, since it's the same line. */
+static void DrawRecoverySpots(bool everyone) {
+    static const GXColor ports[PORTS] = {
+        { 0xff, 0x46, 0x46, 0xff }, { 0x50, 0x8c, 0xff, 0xff }, { 0xff, 0xd2, 0x28, 0xff },
+        { 0x46, 0xd2, 0x5a, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff },
+    };
     Vec2 ledges[2];
     if (!LegalLedges(ledges)) return;
+    bool dj = Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
+    u32 drawn = 0;
     for (int ply = 0; ply < PORTS; ++ply) {
-        FighterData *ft = Yours(ply);
-        if (!ft) continue;
+        GOBJ *fighter = Fighter_GetGObj(ply);
+        FighterData *yours = Yours(ply), *ft = everyone && fighter ? fighter->userdata : yours;
+        if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn & (1u << ft->kind)) continue;
+        drawn |= 1u << ft->kind;
         for (int side = 0; side < 2; ++side)
-            UpB_DrawOverlay(ft, ledges[side], side * 2 - 1, &UpB_Colors);
+            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, everyone ? &ports[ply] : 0,
+                               dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0);
     }
 }
 
@@ -123,8 +139,8 @@ static void PlayerOverlays_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS) return;
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU) && LegalStage() && !EventDraws(true))
         DrawHopLines();
-    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_UPB_OVERLAY_YOU) && !EventDraws(false))
-        DrawUpBOverlays();
+    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS) && !EventDraws(false))
+        DrawRecoverySpots(Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL));
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT)) DrawDJSweetspots();
 }
 void PlayerOverlays_SceneChange(void) {

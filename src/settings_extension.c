@@ -615,7 +615,7 @@ static unsigned favorite_bit(unsigned index) { return 1u<<((TM_EVENT_FAVORITE_FI
  * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
  * bit 1, Escape ICs Grab's Escape DI bit 2, the powershield events' Strict
  * Powershield OSD bit 3, Hitbox Trails Behind bit 4, Full Charge B Moves bit
- * 5, and Hop Peak Lines (You) and Up-B Overlay (You) bits 6 and 7 (T11, none
+ * 5, and Hop Peak Lines (You) and Recovery Sweetspots bits 6 and 7 (T11, none
  * with a version bump: every record that owns the word zeroed it), each Off
  * as 0. The double
  * jump's, the dash's, the wavedash's and the platform drop's line colors (T11,
@@ -659,7 +659,8 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * (SLALOM_RCDT_OSDS_BIT), and its bit 2 (T13, no version bump) the same
  * row's Crouch Dashback, Off as 0 (SLALOM_CROUCH_DASHBACK_BIT), and its bit 3
  * (T13, no version bump) SquatWait Yellow>Green, Off as 0
- * (SLALOM_SQUAT_CUE_BIT). Byte 3's bits 4..7 are free. */
+ * (SLALOM_SQUAT_CUE_BIT). Bit 4 is Recovery Sweetspots' Everyone (T14,
+ * RECOVERY_SPOTS_ALL_BIT). Byte 3's bits 5..7 are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -670,6 +671,7 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define SLALOM_RCDT_OSDS_BIT 0x02u
 #define SLALOM_CROUCH_DASHBACK_BIT 0x04u
 #define SLALOM_SQUAT_CUE_BIT 0x08u
+#define RECOVERY_SPOTS_ALL_BIT 0x10u
 /* Five lines in bits 0..4, under Team's bit, Knockback Trajectory's and
  * Recovery Punish Timing's, past byte 0 and 1's rows. */
 typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4 && THREAT_BYTE==2 &&
@@ -677,7 +679,8 @@ typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4
     !(RECOVERY_PUNISH_BIT&(0x1Fu|THREAT_TEAM_BIT|KB_TRAJECTORY_BIT)) &&
     SLALOM_BYTE!=THREAT_BYTE && SLALOM_BYTE<TM_GLOBALS2_SIZE && !(SLALOM_RCDT_OSDS_BIT&SLALOM_FREE_PRACTICE_BIT) &&
     !(SLALOM_CROUCH_DASHBACK_BIT&(SLALOM_FREE_PRACTICE_BIT|SLALOM_RCDT_OSDS_BIT)) &&
-    !(SLALOM_SQUAT_CUE_BIT&(SLALOM_FREE_PRACTICE_BIT|SLALOM_RCDT_OSDS_BIT|SLALOM_CROUCH_DASHBACK_BIT))) ? 1 : -1];
+    !(SLALOM_SQUAT_CUE_BIT&(SLALOM_FREE_PRACTICE_BIT|SLALOM_RCDT_OSDS_BIT|SLALOM_CROUCH_DASHBACK_BIT)) &&
+    RECOVERY_SPOTS_ALL_BIT==SLALOM_SQUAT_CUE_BIT<<1) ? 1 : -1];
 /* A flag kept in the second word, its bit in its byte (global2_byte), or 0
  * for any other setting: a Threat Range Lines flag, Knockback Trajectory and
  * Recovery Punish Timing in byte 2, where a line's bit is set when it's Off,
@@ -692,11 +695,13 @@ static unsigned global2_bit(unsigned field,unsigned index) {
     if(index==TM_FLAG_SLALOM_RCDT_OSDS) return SLALOM_RCDT_OSDS_BIT;
     if(index==TM_FLAG_SLALOM_CROUCH_DASHBACK) return SLALOM_CROUCH_DASHBACK_BIT;
     if(index==TM_FLAG_SLALOM_SQUAT_CUE) return SLALOM_SQUAT_CUE_BIT;
+    if(index==TM_FLAG_RECOVERY_SPOTS_ALL) return RECOVERY_SPOTS_ALL_BIT;
     return TM_THREAT_LINE_FLAG(index)?1u<<(index-TM_FLAG_THREAT_DASH):0;
 }
 static unsigned global2_byte(unsigned index) {
     return index==TM_FLAG_SLALOM_FREE_PRACTICE || index==TM_FLAG_SLALOM_RCDT_OSDS ||
-        index==TM_FLAG_SLALOM_CROUCH_DASHBACK || index==TM_FLAG_SLALOM_SQUAT_CUE?SLALOM_BYTE:THREAT_BYTE;
+        index==TM_FLAG_SLALOM_CROUCH_DASHBACK || index==TM_FLAG_SLALOM_SQUAT_CUE ||
+        index==TM_FLAG_RECOVERY_SPOTS_ALL?SLALOM_BYTE:THREAT_BYTE;
 }
 #define PS_CPU_LINES_MASK 15u
 #define PS_CPU_VULN_SHIFT 4
@@ -739,7 +744,7 @@ static int global_tc_face(unsigned field,unsigned index) { return field==TM_SETT
 #define TRAILS_BEHIND_BIT 0x10u
 #define FULL_CHARGE_BIT 0x20u
 #define HOP_LINES_YOU_BIT 0x40u
-#define UPB_OVERLAY_YOU_BIT 0x80u
+#define RECOVERY_SPOTS_BIT 0x80u
 #define ESCAPE_IC_PRECISION_BYTE 3
 #define ESCAPE_IC_PRECISION_MASK 3u
 /* Edgeguard's Camera was Normal / Zoomed Out, word 56's bit 30. Half Zoomed
@@ -797,7 +802,7 @@ static unsigned global_bit(unsigned field,unsigned index) {
         index==TM_FLAG_STRICT_POWERSHIELD_OSD?STRICT_POWERSHIELD_OSD_BIT:
         index==TM_FLAG_TRAILS_BEHIND?TRAILS_BEHIND_BIT:
         index==TM_FLAG_FULL_CHARGE?FULL_CHARGE_BIT:
-        index==TM_FLAG_HOP_LINES_YOU?HOP_LINES_YOU_BIT:index==TM_FLAG_UPB_OVERLAY_YOU?UPB_OVERLAY_YOU_BIT:
+        index==TM_FLAG_HOP_LINES_YOU?HOP_LINES_YOU_BIT:index==TM_FLAG_RECOVERY_SPOTS?RECOVERY_SPOTS_BIT:
         index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BIT:0;
 }
 static unsigned global_byte(unsigned index) { return index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BYTE:0; }

@@ -7,7 +7,7 @@ static FighterData fighters[2];
 static ftCommonData common;
 static float attributes[48];
 static u32 preferences[TM_EG_PREF_COUNT];
-#define FLAGS (TM_FLAG_RECOVERY_PUNISH + 1)
+#define FLAGS (TM_FLAG_RECOVERY_SPOTS_ALL + 1)
 static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
 static int flag_writes;
 static float rand_float;
@@ -366,8 +366,8 @@ void TestOverlayInit(void) {
 }
 /* Fighter `ply` (0 you, 1 the CPU) as `kind`, with a ledge-grab box in tenths
  * (Fox's is 110, 130, 90) and the Up-B Sweetspot probe's attributes: Firefox's
- * 81.6 for any stick past 0.5 of |x| + |y|, Sheik's 20 * (tilt + 1) past a 0.5
- * tilt, and Mario's 18 degrees toward the stage. */
+ * 81.6 for any stick past 0.5 of |x| + |y|, and Sheik's 20 * (tilt + 1) past a
+ * 0.5 tilt. */
 void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) {
     FighterData *ft = &fighters[ply];
     float *a = overlay_attributes[ply];
@@ -382,8 +382,6 @@ void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) 
         a[0x40 / 4] = .5f;
         a[0x44 / 4] = 1;
         a[0x48 / 4] = 1;
-    } else if (kind == FTKIND_MARIO) {
-        a[0x28 / 4] = 18;
     }
     ft->kind = kind;
     ft->special_attributes = a;
@@ -404,7 +402,7 @@ void TestOverlayRows(int player, int cpu) {
     Options_Main[OPT_MAIN_UPB_CPU].val = cpu;
 }
 void TestFlag(int index, int value) { flags[index] = value; }
-int TestUpBOverlayYouFlag(void) { return TM_FLAG_UPB_OVERLAY_YOU; }
+int TestRecoverySpotsFlag(int everyone) { return everyone ? TM_FLAG_RECOVERY_SPOTS_ALL : TM_FLAG_RECOVERY_SPOTS; }
 void TestOverlayDraw(int pass) {
     on_top_vertices = 0;
     Draw_UpBOverlays(0, pass);

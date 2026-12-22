@@ -558,6 +558,8 @@ class UpBOverlayTests(unittest.TestCase):
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100)}
     SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario'}
+    # UpB_Info's, up and toward the stage (test_recovery_spots.py checks them against the game's own code).
+    PATHS = {FALCON: ((37.6, 11.9, 14.4, 19.8), None), MARIO: ((30.3, 16.7, 24.7, 19.7), (25.1, 25.2, 18.9, 27.1))}
     # Both fill Fox's and Falco's gaps the same faint red (premultiplied).
     YOURS = {numbers.BLUE: (0x30, 0xc8, 0xff, 0xff), numbers.DIM_BLUE: (0x1c, 0x6c, 0x94, 0xff),
              numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
@@ -608,11 +610,15 @@ class UpBOverlayTests(unittest.TestCase):
             distance = (lambda tilt: 81.6) if kind == self.FOX else (lambda tilt: 20 * (tilt + 1))
             n.update(distance=distance, threshold=.5, stick=numbers.stick(.28, .28), rings=[distance(1)])
         else:
-            rise, forward, end_rise, end_forward, tilt = numbers.PATHS[slug]
-            n.update(path=(rise, forward, end_rise, end_forward), tilt=18.0 if tilt else 0.0)
+            up, toward = self.PATHS[kind]
+            n.update(path=up, tilt=0.0)
+        marks = numbers.shapes(slug, n)
+        if 'path' in n and toward:  # The path held toward the stage, a line and its dot, goes first and dim.
+            marks = [(shape, width, numbers.DIM_BLUE, points, comment)
+                     for shape, width, _, points, comment in numbers.shapes(slug, dict(n, path=toward))[:2]] + marks
         shapes = []
         for ledge, out in ((-85, -1), (85, 1)):
-            for _, _, color, points, comment in numbers.shapes(slug, n):
+            for _, _, color, points, comment in marks:
                 shapes.append(([(ledge + out * x, y) for x, y in points], colors[color], comment in self.SYMMETRIC))
         return shapes
 
@@ -668,19 +674,21 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
         self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
 
-    def test_the_global_up_b_overlay_you_draws_yours_with_its_row_off(self):
-        """The global Up-B Overlay (You) leaves Edgeguard to draw it (own_upb_overlay), so it
-        draws yours as its row does, on top as before, and never the CPU's."""
+    def test_the_rows_leave_a_fighter_to_recovery_sweetspots(self):
+        """The global Recovery Sweetspots draws the same up-B itself, so yours stops while it's On, and
+        the CPU's only while it's for everyone."""
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FALCON)
-        self.m.call('TestOverlayRows', 1, 0)
-        row = self.drawn()
-        self.m.call('TestOverlayRows', 0, 0)
-        self.m.call('TestFlag', self.m.call('TestUpBOverlayYouFlag'), 1)
-        self.assertEqual(self.drawn(), row)
-        self.assertEqual(self.drawn(0) + self.drawn(1), [])
-        self.m.call('TestOverlayRows', 0, 1)
+        you, everyone = (self.m.call('TestRecoverySpotsFlag', i) for i in range(2))
+        self.m.call('TestOverlayRows', 1, 1)
+        self.m.call('TestFlag', everyone, 1)  # Nothing without the setting itself.
         self.assert_draws(self.drawn(), (self.FALCON, self.CPUS), (self.FOX, self.YOURS))
+        self.m.call('TestFlag', you, 1)
+        self.assertEqual(self.drawn(), [])
+        self.m.call('TestFlag', everyone, 0)
+        self.assert_draws(self.drawn(), (self.FALCON, self.CPUS))
+        self.m.call('TestOverlayRows', 0, 0)
+        self.assertEqual(self.drawn(), [])
 
     def test_knockback_never_moves_either_overlay(self):
         self.fighter(self.PLAYER, self.FOX)
