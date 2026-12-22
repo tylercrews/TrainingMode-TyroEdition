@@ -140,6 +140,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - get rid of the shifting of the up-b overlay it's just too distracting and the knockback never lasts long enough for it to matter.
 - change the up-b overlay into recovery overlays that include side b sweet spots where applicable, and also include all characters' recoveries that are on screen. Once we get rid of the shifting they won't matter as much. Not sure how congested this will get with 4 people in doubles, but should be good at least in singles to see each characters' optimal recovery spots.
 - make recovery punish timers for the tech options too, similar to the ones for recoveries.
+- update the edgeguarding training event with what we learned from the recovery research: when each recovery hits, can't be hit or is open ([the frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)), and the ones worked out since, like the down-bs and how long the grapples can hang.
 
 ## Tyro branch changelog
 
