@@ -194,7 +194,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - At the end of each version, the [end-version](.claude/skills/end-version/SKILL.md) skill copies my save file into the repo root as `Tyro-Personal-TMTE-Save-File-<date>.gci`, replacing the last version's, so the repo has the settings I play with ([how to use it](#my-settings)). [scripts/copy-personal-save.sh](scripts/copy-personal-save.sh) does the copy and reads the save's path from `personal_save_file.txt` (gitignored) in the repo root, and checks it's a Tyro save so a path to another game's save can't slip in.
     - Debug builds optimize `eventMenu.dat` and the CSS modules like a release does, since T13's new global overlays had grown the menu module until the Training Lab's CSS ran out of memory and crashed (`assertion "adr" failed in memory.c`). The Lab's CSS also writes how much memory it has left to Dolphin's log ([details](DEVELOPMENT.md#memory-at-the-css)).
 
-For T13 I'm using Claude Opus 5.5 on Extra High.
+For T13 I used Claude Opus 5.5 on Extra High until 12/21 and then Claude Opus 5.6 on High. When switching to Opus 5.6 I stopped using the VS Code extension and started using the CLI
 
 ### T12 (V1.4.1T12) - *2026-12-15 - 2026-12-17*
 
