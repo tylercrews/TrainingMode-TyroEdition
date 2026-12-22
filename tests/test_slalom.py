@@ -245,6 +245,13 @@ class SlalomFreePracticeTests(unittest.TestCase):
         self.assertNotEqual(self.info(PLAYED), (-1,))
         self.assertEqual(self.info(FLAG_WRITES), (0,))  # A timed run never touches the setting.
 
+    def test_the_score_is_in_eggs_ercises_bottom_left_spot(self):
+        self.start()
+        self.assertEqual(self.info(*range(53, 58)), (50, 408, 50, 423, 0))
+        eggs = (ROOT / 'src/eggs.c').read_text(encoding='utf-8')
+        self.assertIn('[TM_EGGS_COUNTER_BOTTOM_LEFT] = {50, 408, 0},', eggs)
+        self.assertIn('#define COUNTER_LABEL_Y 15\n', eggs)
+
     def test_a_timed_run_with_no_best_shows_no_label(self):
         self.start()
         self.think()

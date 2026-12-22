@@ -198,6 +198,12 @@ int TestSlalomInfo(int key) {
     case 50: return (int)osd_formats[0][3 - VALUE_ROW];
     case 51: return osd_colors[0][3 - VALUE_ROW];
     case 52: return osd_colors[1][3 - VALUE_ROW];
+    /* The score's and its label's spots. */
+    case 53: return (int)texts[0].trans.X;
+    case 54: return (int)texts[0].trans.Y;
+    case 55: return (int)texts[1].trans.X;
+    case 56: return (int)texts[1].trans.Y;
+    case 57: return texts[0].align | texts[1].align;
     }
     return -1;
 }

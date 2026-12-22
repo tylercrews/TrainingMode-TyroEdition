@@ -1,6 +1,6 @@
 # Slalom
 
-Select **Minigames → Slalom**. Dash dance around poles on Final Destination: each pole you pass counts, and a timed run lasts one minute and saves your best.
+Select **Minigames → Slalom**. Dash dance around poles on Final Destination: each pole you pass counts, and a timed run lasts one minute and saves your best. The score is in the bottom left corner, in the same spot as Eggs-ercise's Bottom Left egg counter, with your best (or Free Practice) under it.
 
 The pause menu contains:
 

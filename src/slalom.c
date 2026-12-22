@@ -677,13 +677,14 @@ void Event_Init(GOBJ *gobj) {
 
     int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
 
-    // Create text objects
+    /* The score, in the bottom left corner: Eggs-ercise's Bottom Left counter
+     * spot, with the label 15 under the count. */
     hud_score_text = Text_CreateText(2, canvas);
     hud_score_text->kerning = 1;
     hud_score_text->align = 0;
     hud_score_text->use_aspect = 1;
     hud_score_text->trans.X = 50;
-    hud_score_text->trans.Y = 25;
+    hud_score_text->trans.Y = 408;
     hud_score_text->viewport_scale.X = 1;
     hud_score_text->viewport_scale.Y = 1;
     
@@ -692,7 +693,7 @@ void Event_Init(GOBJ *gobj) {
     hud_best_text->align = 0;
     hud_best_text->use_aspect = 1;
     hud_best_text->trans.X = 50;
-    hud_best_text->trans.Y = 40;
+    hud_best_text->trans.Y = 408 + 15;
     hud_best_text->scale.X = 0.35;
     hud_best_text->scale.Y = 0.35;
     hud_best_text->viewport_scale.X = 1;
