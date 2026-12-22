@@ -10,6 +10,8 @@ It's one setting with three rows, which all turn it on and off:
 
 It works in any match on any stage, not just in those events.
 
+A [Slippi Gecko code](../slippi-gecko-codes/double-jump-ledge-sweetspot/README.md), Double Jump Ledge Sweetspot, draws the same in any match outside Training Mode, netplay and replays included.
+
 ## Reading the line
 
 - Face the ledge and double jump so the rings land on the line. You grab the ledge on the first frame after the jump's peak that you fall.
@@ -88,8 +90,9 @@ That's both ledges of every legal stage and of Brinstar (Under Fire's stage), ea
 - `src/dj_sweetspot.h`: the jumps' table (`DJSweetspot_Jumps`, `DJSweetspot_MultiJumps`), each jump's path out from under the stage (`DJSweetspot_Backs`, `DJSweetspot_MultiBacks`) and how far in it can start (`DJSweetspot_Inside`), the ledge search (`DJSweetspot_Ledges`), the line under each (`DJSweetspot_Span`) and the drawing (`DJSweetspot_Draw`, with `jump_lines.h`'s `JumpLines_DrawSpans`).
 - `scripts/dj_sweetspot.py` measures the tables from the ISO, moving each jump as `scripts/jump_reach.py` does.
 - `src/player_overlays_game.c` draws it for each human player, beside Hop Peak Lines (You) and Up-B Overlay (You), behind the fighters (`LINES_GX_LINK`'s `LINES_GX_PASS`).
+- `slippi-gecko-codes/double-jump-ledge-sweetspot/overlay.c` draws it in the Gecko code, from the same header.
 - `TM_FLAG_DJ_SWEETSPOT` saves it in the global flags word's byte 3 bit 7 ([the save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf)).
-- Tests: `tests/test_dj_sweetspot.py` (the tables against the ISO, the ledges of every legal stage, each Stadium form and Brinstar, how far in under each of them every character can start against a frame-by-frame check, the lines and their dots), `tests/test_player_overlays.py` (whose lines draw and when), `tests/test_settings.py` and `tests/test_settings_extension.py` (the row and the bit), `tests/test_event_trails.py` (Ledgedash's row) and `tests/test_under_fire.py` (Under Fire's).
+- Tests: `tests/test_dj_sweetspot.py` (the tables against the ISO, the ledges of every legal stage, each Stadium form and Brinstar, how far in under each of them every character can start against a frame-by-frame check, the lines and their dots), `tests/test_player_overlays.py` (whose lines draw and when), `tests/test_settings.py` and `tests/test_settings_extension.py` (the row and the bit), `tests/test_event_trails.py` (Ledgedash's row), `tests/test_under_fire.py` (Under Fire's) and `tests/test_double_jump_ledge_sweetspot_gecko.py` (the Gecko code draws the same).
 
 ## Checking it in Dolphin
 
