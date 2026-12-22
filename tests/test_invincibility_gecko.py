@@ -31,6 +31,11 @@ SHADES = {0: [RED, 0xFF701E70, 0xFF82D270],         # Red, Orange, Pink
 HURT_STATUS = bytes.fromhex(
     "8083002C 8804221D 5400FFFF 4182000C 38600001 48000008 38600000 80041988"
     "7C001800 40810008 7C030378 8004198C 7C001800 4C810020 7C030378 4E800020")
+# Native 0x8007B7A4: starts the 0x1994 timer, which a throw sets to 8 frames as it begins.
+TIMER_START = bytes.fromhex(
+    "7C0802A6 90010004 9421FFF8 8063002C 80031994 7C040000 40810008 90831994"
+    "80031990 2C000000 4182000C 38000002 48000008 38000001 9003198C 38800009"
+    "38A00000 480447E9 8001000C 38210008 7C0803A6 4E800020")
 # The rest of the fighter GX callback, reduced to its 0x800805C8 renderer call.
 GX_REST = bytes.fromhex("90010004 9421FFF0 38A00001 4BFFF7A1 80010014 38210010 7C0803A6 4E800020")
 
@@ -244,6 +249,23 @@ class InvincibilityGeckoTests(unittest.TestCase):
         m.w(FT + 0x11A0 + 0x4C, 0)
         self.assertEqual(m.draw(), 0)
 
+    def test_a_throws_native_invincibility_shows(self):
+        m = Machine()
+        m.player(0, accent=1)
+        m.fighter(0)
+        m.cpu.mem_write(0x8007B7A4, TIMER_START)
+        m.cpu.mem_write(0x800BFFD0, bytes.fromhex("4E800020"))  # The native flash it asks for.
+        for state in (219, 220, 221, 222):  # ThrowF, ThrowB, ThrowHi, ThrowLw.
+            m.w(FT + 0x10, state)
+            m.w(FT + 0x1994, 0)
+            m.protect()
+            self.assertEqual(m.draw(), 0)
+            m.cpu.reg_write(gpr(3), OBJ)
+            m.cpu.reg_write(gpr(4), 8)
+            m.run(0x8007B7A4)
+            self.assertEqual(struct.unpack(">I", m.cpu.mem_read(FT + 0x1994, 4))[0], 8)
+            self.assertEqual(m.draw(), BLUE)
+
     def test_dead_sleeping_and_bad_ports_draw_natively(self):
         m = Machine()
         m.player(0, accent=1)
@@ -335,6 +357,8 @@ class InvincibilityGeckoTests(unittest.TestCase):
         with (ROOT / "melee.iso").open("rb") as iso:
             self.assertEqual(iso.read(8), b"GALE01\x00\x02")
             self.assertEqual(read(iso, 0x8007B868, len(HURT_STATUS)), HURT_STATUS)
+            self.assertEqual(read(iso, 0x8007B7A4, len(TIMER_START)), TIMER_START)
+            self.assertEqual(read(iso, 0x800DD484, 8), bytes.fromhex("80840348 4BF9E31D"))  # A throw's call.
             # The hook's displaced instruction, and the renderer call made inside.
             self.assertEqual(read(iso, HOOK, 8), bytes.fromhex("7C0802A6 90010004"))
             self.assertEqual(read(iso, 0x80081100, 4), bytes.fromhex("4BFFF4C9"))  # bl 0x800805C8

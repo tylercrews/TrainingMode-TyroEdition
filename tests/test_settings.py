@@ -5674,6 +5674,36 @@ class ActionCueTests(unittest.TestCase):
         m.call("TestCueDraw", 11)
         self.assertEqual(m.call("TestCueDrawColor", 11), palette[4])
 
+    def test_protection_overlay_shows_a_throws_native_invincibility_on_all_8_frames(self):
+        """All four throws of every character start with 0x8007B7A4(obj, PlCo 0x348 = 8)."""
+        m = self.m
+        m.call("Settings_Set", 11, 7, 1)
+        m.call("TestCuePlayer", 5, 1, 0)
+        dol = (ROOT / "build/Start.dol").read_bytes()
+        address, end = 0x8007B7A4, 0x8007B7FC
+        for section in range(18):
+            offset, base, length = [struct.unpack_from(">I", dol, at + section * 4)[0] for at in (0, 0x48, 0x90)]
+            if base <= address and end <= base + length:
+                m.cpu.mem_write(address, dol[offset + address - base:offset + end - base])
+                break
+        else:
+            self.fail("Native timer setter missing")
+        m.cpu.mem_write(0x800BFFD0, bytes.fromhex("4e800020"))  # The native flash it asks for.
+        m.symbols["NativeRespawnTimer"] = address
+        obj, data = m.call("TestCueObject", 11), m.call("TestCueData", 11)
+        for state in (219, 220, 221, 222):  # ThrowF, ThrowB, ThrowHi, ThrowLw.
+            m.call("TestCueProtection", 11, 0, 0, 0)
+            m.call("TestCueState", 11, state, 0, 40, 100)
+            m.call("TestCueTick", state)
+            m.call("NativeRespawnTimer", obj, 8)
+            self.assertEqual(struct.unpack(">I", m.cpu.mem_read(data + 0x1994, 4))[0], 8)
+            for left in range(8, -1, -1):  # The game counts it down, then clears the status at 0.
+                m.cpu.mem_write(data + 0x1994, struct.pack(">I", left))
+                if not left:
+                    m.cpu.mem_write(data + 0x198C, bytes(4))
+                m.call("TestCueDraw", 11)
+                self.assertEqual(m.call("TestCueDrawColor", 11), 0x4691FF70 if left else 0, (state, left))
+
     def test_protection_overlay_gives_each_teammate_its_own_shade(self):
         m = self.m
         m.call("Settings_Set", 11, 7, 1)
