@@ -10,6 +10,8 @@ Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out furth
 | [Widescreen 16:9 Zoomed Out (75%)](widescreen-zoomed-out-75.txt) | 75% more in every direction | About 43% smaller |
 | [Widescreen 16:9 Zoomed Out (100%)](widescreen-zoomed-out-100.txt) | 100% more in every direction (twice as much) | Half the size |
 
+75% is my favorite right now, for seeing the blast zones better on recoveries and while edgeguarding.
+
 They work in any match, netplay and replays included.
 
 They're visual only and your opponent doesn't need them. See [Are they safe online?](#are-they-safe-online)
@@ -64,5 +66,5 @@ python tests/test_widescreen_zoomed_out_gecko.py -v
 
 ## Known limits
 
-- **Not checked everywhere.** 35% was picked by playing with it, and the others haven't been tried in the real game yet. None has been checked on every stage, or for desyncs in a real online match.
+- **Not checked everywhere.** All five have been tried in the real game, but not checked on every stage, or for desyncs in a real online match.
 - **Backgrounds.** The view reaches past what Slippi's Widescreen shows, so a stage's background could end before the edge of the screen when the camera is far out. The further the zoom, the likelier that is, and the more the wide angle stretches things near the edges.
