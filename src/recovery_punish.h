@@ -48,6 +48,10 @@ enum {
     MOVE_SHEIK_VANISH,
     MOVE_ZELDA_FARORE, MOVE_ZELDA_FARORE_AIR,
     MOVE_MEWTWO_TELEPORT, MOVE_MEWTWO_TELEPORT_AIR,
+    MOVE_MARIO_UPB, MOVE_DRMARIO_UPB, MOVE_LUIGI_UPB, MOVE_MARTH_UPB,
+    MOVE_ROY_UPB, MOVE_SAMUS_UPB, MOVE_SAMUS_UPB_AIR, MOVE_GAW_UPB,
+    MOVE_BOWSER_UPB, MOVE_BOWSER_UPB_AIR, MOVE_DK_UPB, MOVE_DK_UPB_AIR,
+    MOVE_LINK_UPB, MOVE_YOUNGLINK_UPB, MOVE_LINKS_UPB_AIR, MOVE_FALCON_UPB,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -71,6 +75,26 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_ZELDA_FARORE_AIR] = {116, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 56, RECOVERY_HIT}}},
     [MOVE_MEWTWO_TELEPORT] = {48, {{8, 18, RECOVERY_INVULNERABLE}}},
     [MOVE_MEWTWO_TELEPORT_AIR] = {34, {{8, 18, RECOVERY_INVULNERABLE}}},
+    /* Up-Bs that are one state. An invulnerable frame that hits too is a hit.
+     * They're the same on the ground and in the air, but for the _AIR ones. */
+    [MOVE_MARIO_UPB] = {38, {{3, 25, RECOVERY_HIT}}},
+    [MOVE_DRMARIO_UPB] = {38, {{3, 22, RECOVERY_HIT}}},
+    [MOVE_LUIGI_UPB] = {40, {{5, 24, RECOVERY_HIT}}},
+    [MOVE_MARTH_UPB] = {40, {{5, 11, RECOVERY_HIT}}},
+    [MOVE_ROY_UPB] = {49, {{9, 22, RECOVERY_HIT}}},
+    [MOVE_SAMUS_UPB] = {50, {{0, 4, RECOVERY_INVULNERABLE}, {4, 30, RECOVERY_HIT}}},
+    [MOVE_SAMUS_UPB_AIR] = {48, {{0, 4, RECOVERY_INVULNERABLE}, {4, 28, RECOVERY_HIT}}},
+    [MOVE_GAW_UPB] = {40, {{0, 38, RECOVERY_HIT}}},
+    [MOVE_BOWSER_UPB] = {80, {{0, 5, RECOVERY_INVULNERABLE}, {5, 47, RECOVERY_HIT}}},
+    /* His code drops him into the fall on frame 50, not at the animation's end. */
+    [MOVE_BOWSER_UPB_AIR] = {50, {{5, 47, RECOVERY_HIT}}},
+    [MOVE_DK_UPB] = {85, {{3, 6, RECOVERY_HIT}, {19, 59, RECOVERY_HIT}}},
+    [MOVE_DK_UPB_AIR] = {85, {{3, 6, RECOVERY_HIT}, {11, 67, RECOVERY_HIT}}},
+    [MOVE_LINK_UPB] = {80, {{8, 42, RECOVERY_HIT}}},
+    [MOVE_YOUNGLINK_UPB] = {80, {{8, 45, RECOVERY_HIT}}},
+    [MOVE_LINKS_UPB_AIR] = {80, {{8, 38, RECOVERY_HIT}, {46, 51, RECOVERY_HIT}}},
+    /* Ganondorf's too. The grab counts as a hit: touch him and you're caught. */
+    [MOVE_FALCON_UPB] = {65, {{13, 34, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -136,6 +160,33 @@ static const RecoveryState recovery_states[] = {
     {356, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 0},
     {357, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 8, 10, 0},
     {358, FTKIND_MEWTWO, MOVE_MEWTWO_TELEPORT_AIR, 18},
+    /* Up-Bs that are one state: SpecialHi, then SpecialAirHi. */
+    {347, FTKIND_MARIO, MOVE_MARIO_UPB, 0},
+    {348, FTKIND_MARIO, MOVE_MARIO_UPB, 0},
+    {347, FTKIND_DRMARIO, MOVE_DRMARIO_UPB, 0},
+    {348, FTKIND_DRMARIO, MOVE_DRMARIO_UPB, 0},
+    {355, FTKIND_LUIGI, MOVE_LUIGI_UPB, 0},
+    {356, FTKIND_LUIGI, MOVE_LUIGI_UPB, 0},
+    {367, FTKIND_MARTH, MOVE_MARTH_UPB, 0},
+    {368, FTKIND_MARTH, MOVE_MARTH_UPB, 0},
+    {367, FTKIND_ROY, MOVE_ROY_UPB, 0},
+    {368, FTKIND_ROY, MOVE_ROY_UPB, 0},
+    {353, FTKIND_SAMUS, MOVE_SAMUS_UPB, 0},
+    {354, FTKIND_SAMUS, MOVE_SAMUS_UPB_AIR, 0},
+    {373, FTKIND_GAW, MOVE_GAW_UPB, 0},
+    {374, FTKIND_GAW, MOVE_GAW_UPB, 0},
+    {359, FTKIND_BOWSER, MOVE_BOWSER_UPB, 0},
+    {360, FTKIND_BOWSER, MOVE_BOWSER_UPB_AIR, 0},
+    {381, FTKIND_DK, MOVE_DK_UPB, 0},
+    {382, FTKIND_DK, MOVE_DK_UPB_AIR, 0},
+    {356, FTKIND_LINK, MOVE_LINK_UPB, 0},
+    {356, FTKIND_YOUNGLINK, MOVE_YOUNGLINK_UPB, 0},
+    {357, FTKIND_LINK, MOVE_LINKS_UPB_AIR, 0},
+    {357, FTKIND_YOUNGLINK, MOVE_LINKS_UPB_AIR, 0},
+    {353, FTKIND_FALCON, MOVE_FALCON_UPB, 0},
+    {354, FTKIND_FALCON, MOVE_FALCON_UPB, 0},
+    {353, FTKIND_GANONDORF, MOVE_FALCON_UPB, 0},
+    {354, FTKIND_GANONDORF, MOVE_FALCON_UPB, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),

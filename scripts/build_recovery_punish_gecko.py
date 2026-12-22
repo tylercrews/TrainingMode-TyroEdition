@@ -20,7 +20,8 @@ def build():
         "$Recovery Punish Timing (Slippi NTSC 1.02) [Tyro]",
         "*Recoveries: green while they can be hit, magenta while they'd",
         "*hit you, cyan while invincible, with a fuse. So far Fox's and",
-        "*Falco's up-B and side-B, and Sheik's, Zelda's and Mewtwo's up-B.",
+        "*Falco's side-B, and every up-B but Peach, Ness, Pikachu, Pichu,",
+        "*Kirby and Ice Climbers.",
         "*Everyone: a cyan fuse for ledge and respawn invincibility.",
         "*Visual only. Replaces Fox Up-B Fuse: don't use both."], "recovery-punish-timing", None)
 

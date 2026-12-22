@@ -23,6 +23,8 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] Any other character grabbing the ledge, and a walljump: the cyan fuse alone, over their head. Is it a good height for tall ones like Ganondorf and short ones like Pichu?
 - [ ] A throw: no fuse.
 - [ ] Fox's and Falco's up-B: a new magenta fuse starts on the launch and turns green as the flight ends. Their side-Bs: magenta while the illusion is out behind them.
+- [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).
+- [ ] Is the fuse clear of the big ones, like Bowser, Donkey Kong and Link's spin? It's 18 units over their feet.
 - [ ] Sheik's, Zelda's and Mewtwo's up-Bs: cyan from the right frame, and the fuse stays with them while they're gone. Does Sheik's explosion start on frame 36? Are Sheik's and Zelda's fuses too wide (38 and 46 units)?
 
 ## Reading the frames
@@ -71,22 +73,22 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 | | Move | States | Hits | Invulnerable | Length |
 |---|---|---|---|---|---|
-| [ ] | Mario | 347, 348 | 3-24 | 3-6 | 38 |
-| [ ] | Dr. Mario | 347, 348 | 3-21 | 3 | 38 |
-| [ ] | Luigi | 355, 356 | 5-23 | 5-8 | 40 |
-| [ ] | Marth | 367, 368 | 5-10 | 5 | 40 |
-| [ ] | Roy | 367, 368 | 9-21 | 9 | 49 |
-| [ ] | Samus, in the air | 354 | 4-27 | up to 3 | 48 |
-| [ ] | Samus, on the ground | 353 | 4-29 | up to 5 | 50 |
-| [ ] | Mr. Game & Watch | 373, 374 | up to 37 | none | 40 |
-| [ ] | Bowser, in the air | 360 | 5-46 | none | 80 |
-| [ ] | Bowser, on the ground | 359 | 5-46 | up to 4 | 80 |
-| [ ] | Donkey Kong, in the air | 382 | 3-5, 11-66 | 3-5 (some hurtboxes 11-42) | 85 |
-| [ ] | Donkey Kong, on the ground | 381 | 3-5, 19-58 | 3-5 | 85 |
-| [ ] | Link and Young Link, in the air | 357 | 8-13, 16-20, 22-27, 31-37, 46-50 | none | 80 |
-| [ ] | Link, on the ground | 356 | 8-41 | none | 80 |
-| [ ] | Young Link, on the ground | 356 | 8-44 | none | 80 |
-| [ ] | Captain Falcon and Ganondorf | 353, 354 | 13-33, a grab | none | 65 |
+| [x] | Mario | 347, 348 | 3-24 | 3-6 | 38 |
+| [x] | Dr. Mario | 347, 348 | 3-21 | 3 | 38 |
+| [x] | Luigi | 355, 356 | 5-23 | 5-8 | 40 |
+| [x] | Marth | 367, 368 | 5-10 | 5 | 40 |
+| [x] | Roy | 367, 368 | 9-21 | 9 | 49 |
+| [x] | Samus, in the air | 354 | 4-27 | up to 3 | 48 |
+| [x] | Samus, on the ground | 353 | 4-29 | up to 5 | 50 |
+| [x] | Mr. Game & Watch | 373, 374 | up to 37 | none | 40 |
+| [x] | Bowser, in the air | 360 | 5-46 | none | 50, when his code drops him **(code)** |
+| [x] | Bowser, on the ground | 359 | 5-46 | up to 4 | 80 |
+| [x] | Donkey Kong, in the air | 382 | 3-5, 11-66 | 3-5 (some hurtboxes 11-42) | 85 |
+| [x] | Donkey Kong, on the ground | 381 | 3-5, 19-58 | 3-5 | 85 |
+| [x] | Link and Young Link, in the air | 357 | 8-13, 16-20, 22-27, 31-37, 46-50 | none | 80 |
+| [x] | Link, on the ground | 356 | 8-41 | none | 80 |
+| [x] | Young Link, on the ground | 356 | 8-44 | none | 80 |
+| [x] | Captain Falcon and Ganondorf | 353, 354 | 13-33, a grab | none | 65 |
 | [ ] | Peach, rising | 361, 363 | 6-29 | 3 | 41, then 9 |
 
 - **Peach:** the timer keeps going after the rise until she's able to put the parasol down, and stops there, without the float. Find the frame that starts in the parasol code. The parasol is an item, so check whether it has a hitbox of its own.

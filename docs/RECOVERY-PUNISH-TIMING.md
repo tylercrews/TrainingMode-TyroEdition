@@ -20,11 +20,26 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Sheik's up-B | 36-49, the explosion where she vanished | 18-35, 50-55 | 96 |
 | Zelda's up-B | 10-11, 54-55 | 33-53 | 116 in the air, 76 on the ground |
 | Mewtwo's up-B | | 8-17 | 34 in the air, 48 on the ground |
+| Mario's up-B | 3-24 | | 38 |
+| Dr. Mario's up-B | 3-21 | | 38 |
+| Luigi's up-B | 5-23 | | 40 |
+| Marth's up-B | 5-10 | | 40 |
+| Roy's up-B | 9-21 | | 49 |
+| Samus's up-B | 4-27 in the air, 4-29 on the ground | up to 3 | 48 in the air, 50 on the ground |
+| Mr. Game & Watch's up-B | up to 37 | | 40 |
+| Bowser's up-B | 5-46 | up to 4, on the ground | 50 in the air, 80 on the ground |
+| Donkey Kong's up-B | 3-5 and 11-66 in the air, 3-5 and 19-58 on the ground | | 85 |
+| Link's up-B | 8-37 and 46-50 in the air, 8-41 on the ground | | 80 |
+| Young Link's up-B | 8-37 and 46-50 in the air, 8-44 on the ground | | 80 |
+| Captain Falcon's and Ganondorf's up-B | 13-33, the grab | | 65 |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
 - **Their side-Bs** hit with the illusion that trails them. It appears 2 frames into the dash and hits for 4, so it's still hitting for the first 2 frames after the dash. A side-B shortened with B jumps ahead to the ending, but the illusion still hits for its 4 frames, so it can hit you for up to 4 frames after the fuse turns green.
 - **The teleports** are one fuse from the first frame to the end: starting up, gone, and back. Being gone is cyan. Zelda's and Mewtwo's ends are shorter or longer on the ground, so their fuse changes length when they land in the middle of it.
 - **While they're gone** you can't see them, but Training Mode keeps the fuse where they are, so you can learn where they come out and when to hit them. The Gecko code hides it, since online that would show where your opponent is going.
+- **Invincible and hitting at once** is magenta. Most of these up-Bs start with a few frames like that (Mario's 3-6, Luigi's 5-8), so they show no cyan.
+- **Links' and Donkey Kong's gaps**: in the air, the Links' spin has gaps of 1 to 3 frames in its first part, too short to use, so it's one magenta window up to 37. The 8 frames after it and Donkey Kong's gap after his first hit are real openings, so they're green.
+- **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
 ## Fox's up-B charge
@@ -62,7 +77,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, and Fox's and Falco's flights and side-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, and the single-move up-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.

@@ -381,6 +381,8 @@ class TableTest(unittest.TestCase):
     # Fox's and Falco's travel counts down from a float. Their side-Bs make the illusion (it_8029CEB4)
     # when the script sets flag 2, and it counts its life down from that same frame.
     TRAVEL = {FTKIND_FOX: 0x68, FTKIND_FALCO: 0x68}
+    # A state its code ends when the script sets a flag: (which, value).
+    FLAG_ENDS = {(360, model.KINDS["FTKIND_BOWSER"]): (2, 2)}
     ILLUSIONS = {FTKIND_FOX: 2, FTKIND_FALCO: 3}
 
     def test_the_rows_make_sense(self):
@@ -441,6 +443,9 @@ class TableTest(unittest.TestCase):
                                 life = int(fighters[kind].item_life(item)) - 1
                                 hits |= {start + at + n for n in fighters[kind].item_hits(item, frames=life)}
                         end = start + fighters[kind].length(action)
+                        if (state, kind) in self.FLAG_ENDS:
+                            end = start + next(at for at, *flag in script["flags"]
+                                               if tuple(flag) == self.FLAG_ENDS[state, kind])
                     with self.subTest(move=name, kind=kind, way=way):
                         self.assertEqual((frames, windows), (end, model.windows_of(hits, invulnerable)))
 
