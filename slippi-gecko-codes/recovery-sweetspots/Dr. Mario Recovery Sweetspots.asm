@@ -11,10 +11,10 @@
     # mirrors them.
     .macro character_data
     shape GX_LINES, 12, 2, 0x1C6C94FF
-    point 32.2700, -45.2000
-    point 34.1700, -39.0000
+    point 33.9700, -43.5000
+    point 35.8700, -37.1000
     shape GX_POINTS, 42, 1, 0x1C6C94FF
-    point 32.2700, -45.2000
+    point 33.9700, -43.5000
     shape GX_LINES, 12, 2, 0x30C8FFFF
     point 23.7700, -50.4000
     point 26.7700, -44.8000

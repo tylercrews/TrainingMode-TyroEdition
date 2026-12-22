@@ -1,4 +1,4 @@
-$Marth Recovery Sweetspots v1 (Slippi NTSC 1.02)
+$Marth Recovery Sweetspots v2 (Slippi NTSC 1.02)
 *Where to start Marth's recoveries from to grab the ledge.
 *Blue: up-B. Yellow: side-B. Light red dots: double jump. Green: air dodge.
 *Legal stages, while this character is in the match. Visual only.
@@ -117,11 +117,11 @@ BF800000 3F800000
 03333600 08020600
 1C030500 1F000500
 20000200 A80C0200
-1C6C94FF 41E1999A
-C27ECCCD 42080000
-C255999A B82A0100
-1C6C94FF 41E1999A
-C27ECCCD A80C0200
+1C6C94FF 41FE6666
+C2780000 42160000
+C24D999A B82A0100
+1C6C94FF 41FE6666
+C2780000 A80C0200
 30C8FFFF 416B3333
 C2876666 418F3333
 C26A0000 B82A0100

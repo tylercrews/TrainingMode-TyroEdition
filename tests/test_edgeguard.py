@@ -559,7 +559,7 @@ class UpBOverlayTests(unittest.TestCase):
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100)}
     SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario'}
     # UpB_Info's, up and toward the stage (test_recovery_spots.py checks them against the game's own code).
-    PATHS = {FALCON: ((37.6, 11.9, 14.4, 19.8), None), MARIO: ((30.3, 16.7, 24.7, 19.7), (25.1, 25.2, 18.9, 27.1))}
+    PATHS = {FALCON: ((37.6, 11.9, 14.4, 19.8), None), MARIO: ((30.3, 16.7, 24.7, 19.7), (23.4, 26.9, 17.0, 28.9))}
     # Both fill Fox's and Falco's gaps the same faint red (premultiplied).
     YOURS = {numbers.BLUE: (0x30, 0xc8, 0xff, 0xff), numbers.DIM_BLUE: (0x1c, 0x6c, 0x94, 0xff),
              numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}

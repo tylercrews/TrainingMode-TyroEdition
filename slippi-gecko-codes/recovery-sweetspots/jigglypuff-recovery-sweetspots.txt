@@ -1,4 +1,4 @@
-$Jigglypuff Recovery Sweetspots v1 (Slippi NTSC 1.02)
+$Jigglypuff Recovery Sweetspots v2 (Slippi NTSC 1.02)
 *Where to start Jigglypuff's recoveries from to grab the ledge.
 *Yellow: side-B. Light red dots: double jump. Green: air dodge.
 *Legal stages, while this character is in the match. Visual only.
@@ -193,9 +193,9 @@ C20B999A 42060000
 C20B999A 420A0000
 C20B999A 420C0000
 C20B999A A8180200
-FFE000FF 41ED999A
-C1780000 4222CCCD
-C1780000 00000000
+FFE000FF 41E8CCCD
+C189999A 42206666
+C189999A 00000000
 7C8802A6 38A00004
 38C00000 3D808039
 618C069C 7D8903A6

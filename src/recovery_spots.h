@@ -95,7 +95,7 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_DOUBLE_JUMP, 0, 0, -694, 742, -694},
     {SPOT_AIR_DODGE, 0, 0, -11, 619, -11}, // Jigglypuff
     {SPOT_DOUBLE_JUMP, 0, 0, -349, 350, -349},
-    {SPOT_SIDE_B, 0, 297, -155, 407, -155},
+    {SPOT_SIDE_B, 0, 291, -172, 401, -172},
     {SPOT_AIR_DODGE, 0, 0, -155, 425, -155}, // Mewtwo
     {SPOT_DOUBLE_JUMP, 0, 0, -790, 621, -790},
     {SPOT_AIR_DODGE, 0, 0, -69, 489, -69}, // Luigi

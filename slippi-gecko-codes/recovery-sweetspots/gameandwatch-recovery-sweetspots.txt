@@ -1,4 +1,4 @@
-$Mr. Game & Watch Recovery Sweetspots v1 (Slippi NTSC 1.02)
+$Mr. Game & Watch Recovery Sweetspots v2 (Slippi NTSC 1.02)
 *Where to start Mr. Game & Watch's recoveries from to grab the ledge.
 *Blue: up-B. Light red dots: double jump. Green: air dodge.
 *Legal stages, while this character is in the match. Visual only.
@@ -117,11 +117,11 @@ BF800000 3F800000
 03333600 08020600
 1C030500 1F000500
 20000200 A80C0200
-1C6C94FF 421AC28F
-C2A86666 42198F5C
-C2943333 B82A0100
-1C6C94FF 421AC28F
-C2A86666 A80C0200
+1C6C94FF 4231F5C3
+C2A2999A 422D28F6
+C28E6666 B82A0100
+1C6C94FF 4231F5C3
+C2A2999A A80C0200
 30C8FFFF 4181851F
 C2B53333 4197EB85
 C2A1999A B82A0100

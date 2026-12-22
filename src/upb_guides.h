@@ -45,17 +45,17 @@ typedef struct UpBInfo {
 } UpBInfo;
 
 static const UpBInfo UpB_Info[FTKIND_ROY + 1] = {
-    [FTKIND_MARIO]     = { 347, 348, GUIDE_PATH, 0, { 30.3f, 16.7f, 24.7f, 19.7f }, { 25.1f, 25.2f, 18.9f, 27.1f } },
-    [FTKIND_DRMARIO]   = { 347, 348, GUIDE_PATH, 0, { 35.4f, 16.7f, 29.8f, 19.7f }, { 30.2f, 25.2f, 24.0f, 27.1f } },
+    [FTKIND_MARIO]     = { 347, 348, GUIDE_PATH, 0, { 30.3f, 16.7f, 24.7f, 19.7f }, { 23.4f, 26.9f, 17.0f, 28.9f } },
+    [FTKIND_DRMARIO]   = { 347, 348, GUIDE_PATH, 0, { 35.4f, 16.7f, 29.8f, 19.7f }, { 28.5f, 26.9f, 22.1f, 28.8f } },
     [FTKIND_LUIGI]     = { 355, 356, GUIDE_PATH, 0, { 41.8f, 0, 35.5f, 0 } },
-    [FTKIND_MARTH]     = { 367, 368, GUIDE_PATH, 0, { 50.7f, 7.7f, 41.5f, 10.9f }, { 46.7f, 21.2f, 36.4f, 27.0f } },
-    [FTKIND_ROY]       = { 367, 368, GUIDE_PATH, 0, { 43.8f, 10.2f, 33.8f, 12.1f }, { 31.4f, 33.8f, 20.0f, 38.9f } },
+    [FTKIND_MARTH]     = { 367, 368, GUIDE_PATH, 0, { 50.7f, 7.7f, 41.5f, 10.9f }, { 45.0f, 24.8f, 34.4f, 30.5f } },
+    [FTKIND_ROY]       = { 367, 368, GUIDE_PATH, 0, { 43.8f, 10.2f, 33.8f, 12.1f }, { 26.0f, 38.6f, 14.3f, 43.6f } },
     [FTKIND_FALCON]    = { 353, 356, GUIDE_PATH, 0, { 37.6f, 11.9f, 14.4f, 19.8f } },
     [FTKIND_GANONDORF] = { 353, 356, GUIDE_PATH, 0, { 41.9f, 13.2f, 16.0f, 22.1f } },
-    [FTKIND_PEACH]     = { 361, 364, GUIDE_PATH, 0, { 29.0f, 3.3f, 26.7f, 3.9f }, { 27.1f, 11.7f, 24.8f, 11.8f } },
+    [FTKIND_PEACH]     = { 361, 364, GUIDE_PATH, 0, { 29.0f, 3.3f, 26.7f, 3.9f }, { 26.2f, 13.9f, 23.9f, 13.9f } },
     [FTKIND_KIRBY]     = { 385, 392, GUIDE_PATH, 0, { 45.5f, 0, -2.7f, 0 } },
     [FTKIND_SAMUS]     = { 353, 354, GUIDE_PATH, 0, { 46.1f, 0, 43.1f, 0 } },
-    [FTKIND_GAW]       = { 373, 374, GUIDE_PATH, 0, { 75.6f, 9.1f, 65.8f, 11.9f }, { 69.2f, 31.6f, 59.1f, 31.3f } },
+    [FTKIND_GAW]       = { 373, 374, GUIDE_PATH, 0, { 75.6f, 9.1f, 65.8f, 11.9f }, { 66.3f, 37.4f, 56.2f, 36.2f } },
     [FTKIND_FOX]       = { 353, 359, GUIDE_AIMED, 354 },
     [FTKIND_FALCO]     = { 353, 359, GUIDE_AIMED, 354 },
     [FTKIND_SHEIK]     = { 355, 360, GUIDE_AIMED, 358 },

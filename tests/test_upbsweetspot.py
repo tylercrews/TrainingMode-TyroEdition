@@ -338,8 +338,8 @@ class UpBLineTests(unittest.TestCase):
         fast, slow, dot = self.drawn(DIM_BLUE)[:3]
         self.assertEqual(fast, dot)
         # Held toward the stage, with the game's own code (test_recovery_spots.py).
-        self.assertAlmostEqual(fast[0], -85 - 31.6, 1)
-        self.assertAlmostEqual(fast[1], -69.2, 1)
+        self.assertAlmostEqual(fast[0], -85 - 37.4, 1)
+        self.assertAlmostEqual(fast[1], -66.3, 1)
 
     def assert_at(self, vertices, points):
         self.assertEqual(len(vertices), len(points))

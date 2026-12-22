@@ -7,6 +7,7 @@ src/upb_guides.h's up-B paths are what scripts/recovery_spots.py measures now. t
 then draws every character's with the production code, as PowerPC. It needs melee.iso at the repo root, build/Start.dol,
 and unicorn in build/test-deps.
 """
+import math
 from pathlib import Path
 import re
 import struct
@@ -62,6 +63,23 @@ class SimTest(unittest.TestCase):
                 x, y = peak(fighter(prefix).fly('Hi', 250, CENTER))
                 self.assertAlmostEqual(x, forward, delta=.06)
                 self.assertAlmostEqual(y, rise, delta=.06)
+
+    def test_sine_and_cosine(self):
+        """The game's own, which need the constants it copies as it starts. Without them they were off by up to a
+        third, and every move at an angle flew wrong."""
+        gaw = fighter('Gw')
+        up = peak(gaw.fly('Hi', 250, CENTER))
+        for degrees in range(-180, 181, 15):
+            for address, exact in ((0x803263D4, math.sin), (0x80326240, math.cos)):
+                gaw.uc.reg_write(sim.UC_PPC_REG_FPR0 + 1, struct.unpack('>Q', struct.pack('>d', math.radians(degrees)))[0])
+                gaw.call(address)
+                got, = struct.unpack('>d', struct.pack('>Q', gaw.uc.reg_read(sim.UC_PPC_REG_FPR0 + 1)))
+                self.assertAlmostEqual(got, exact(math.radians(degrees)), places=5)
+        # So Game & Watch's up-B held in is his straight one, turned the 22.5 degrees it locks at.
+        turn = math.radians(22.5)
+        x, y = peak(gaw.fly('Hi', 250, spots.TOWARD))
+        self.assertAlmostEqual(x, up[0] * math.cos(turn) + up[1] * math.sin(turn), delta=.1)
+        self.assertAlmostEqual(y, up[1] * math.cos(turn) - up[0] * math.sin(turn), delta=.1)
 
     def test_screw_attack(self):
         """Samus's is physics alone: a launch speed against her gravity, so its rise is their arithmetic."""

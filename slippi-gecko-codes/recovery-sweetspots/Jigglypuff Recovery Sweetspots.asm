@@ -87,8 +87,8 @@
     point 34.5000, -34.9000
     point 35.0000, -34.9000
     shape GX_LINES, 24, 2, 0xFFE000FF
-    point 29.7000, -15.5000
-    point 40.7000, -15.5000
+    point 29.1000, -17.2000
+    point 40.1000, -17.2000
     .long 0                          # end
     .endm
 

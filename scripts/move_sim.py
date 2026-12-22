@@ -37,8 +37,11 @@ ENDS = (0x80096900, 0x800969D8, 0x800CC730)  # The helpless fall's two entries, 
 ENTER = {'S': 0x803C1574, 'Hi': 0x803C146C, 'Lw': 0x803C14F0, 'N': 0x803C15F8}  # Each kind's air special (ftData).
 # What runs: the shared fighter physics, the vector and math helpers and every character's own code.
 ALLOWED = [(0x8007C930, 0x8007E0E4), (0x80084A18, 0x800865CC), (0x800D7000, 0x800D7100),
-           (0x800DEAE8, 0x80150000), (0x8000D008, 0x8000E000), (0x80022B00, 0x80022F00),
+           (0x800DEAE8, 0x80150000), (0x8000D008, 0x8000E000), (0x80022B00, 0x80023100),
            (0x80322000, 0x80329000), (0x80342000, 0x80343000)]
+# sinf and cosf's 4/pi - 1, in four parts, which the game copies here from its constants as it starts. Without
+# it they're off by up to a third, and so is every move at an angle.
+TRIG, TRIG_CONSTANTS = 0x80400778, 0x803B8F40
 ROOT_JOINT = {'Gw': 2}  # The joint whose motion moves the fighter: TransN, the second, for everyone else.
 KEEP_SCRIPT = 0x80  # Ft_MF_UpdateCmd: carry on in the script without running what's behind.
 B, A, Z, L, R = 0x200, 0x100, 0x10, 0x40, 0x20
@@ -108,6 +111,7 @@ class Sim:
         self.uc.mem_map(0x80000000, 0x1800000, UC_PROT_ALL)
         for address, data in sections(iso):
             self.uc.mem_write(address, data)
+        self.uc.mem_write(TRIG, bytes(self.uc.mem_read(TRIG_CONSTANTS, 16)))
         self.uc.hook_add(UC_HOOK_BLOCK, self.block)
         plco = f.read_file(iso, 'PlCo.dat')
         body, roots = f.archive(plco)
