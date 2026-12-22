@@ -60,6 +60,7 @@ The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py me
 - [x] **The invincibility fuse**, for every character (Nana too), in place of handling it just for Fox: a cyan fuse for what's left of ledge or respawn invincibility. See [Two fuses at once](#two-fuses-at-once). The Gecko code (v1) is the Fox Up-B Fuse's source with `INVINCIBILITY_FUSE` defined, 4 KB.
 - [x] A table in place of the Fox-only code in `src/recovery_punish.h`: each move's length and windows, and the states that show it. Both the fuse and the tint read it, and the tests check every row against the disc. The Fox Up-B Fuse code has a copy of its own now, so it stays v2 while this grows. How to add a move: [DEVELOPMENT.md](../DEVELOPMENT.md#recovery-punish-timing-and-the-fox-up-b-fuse-t13).
 - [x] Moves made of several states (Sheik's vanish is 3) have one fuse across all of them: the table has where each state starts in the whole move, and what a state counts down from when a timer ends it instead of its animation.
+- [x] **A script's first plain wait is a frame short.** `ftAction_80073240` takes a frame off its timer before it runs frame 0, so "wait 3" at the top of a script is over on frame 2, while "wait until 3" is frame 3. `scripts/recovery_windows.py` had it a frame late, which moved Donkey Kong's first hit in the air, the end of PK Thunder 2's, Falcon Kick's landing, and Zelda's reappearing hit, which turned out never to come out (fixed in v23).
 - [x] Every fighter, Nana included, in `RecoveryPunish_GX` (done with the invincibility fuse).
 - [x] Edgeguard's row was greyed out without a Fox. The invincibility fuse is for everyone, so it never is now.
 - [x] See how big the Gecko code gets with the whole table. A move is 10 bytes and a state 8, so the rest of the list adds 1 to 2 KB to the 5.4 KB it is with Fox, Falco and the teleports. Techchase Distances is 15 KB and loads fine, so it stays one code.
@@ -100,7 +101,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 | [x] | Mr. Game & Watch | 373, 374 | up to 37 | none | 40 |
 | [x] | Bowser, in the air | 360 | 5-46 | none | 50, when his code drops him **(code)** |
 | [x] | Bowser, on the ground | 359 | 5-46 | up to 4 | 80 |
-| [x] | Donkey Kong, in the air | 382 | 3-5, 11-66 | 3-5 (some hurtboxes 11-42) | 85 |
+| [x] | Donkey Kong, in the air | 382 | 2-5, 11-66 | 2-5 (some hurtboxes 11-42) | 85 |
 | [x] | Donkey Kong, on the ground | 381 | 3-5, 19-58 | 3-5 | 85 |
 | [x] | Link and Young Link, in the air | 357 | 8-13, 16-20, 22-27, 31-37, 46-50 | none | 80 |
 | [x] | Link, on the ground | 356 | 8-41 | none | 80 |
@@ -114,9 +115,9 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 ## 3. Up-Bs in several parts
 
 - [x] **Sheik**: startup (358) 36 frames, invulnerable from 18. Vanished (359) 20 frames, invulnerable the whole time **(code)**. Reappearing (360) 40 frames, nothing. The explosion where she vanished is an item (`it_802B1C60`) with a hitbox for its first 14 frames, taken as 36-49 of the move.
-- [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first frame: its script says 2, but it starts a frame in.
+- [x] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) never hits: its script makes a hitbox and removes it after a plain wait of 2, which is over on frame 1, the frame it starts on.
 - [x] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
-- [x] **Ness PK Thunder 2** (361, 365): hits up to 36, invulnerable up to 9, 70 frames. While he steers the thunder (358, 359, 362, 363) he's green with no set end, so tint without a fuse. If the thunder ends without hitting him (360, 364) it's 30 frames of green, and bouncing off a wall (366) is 25.
+- [x] **Ness PK Thunder 2** (361, 365): hits up to 35, invulnerable up to 8, 70 frames. While he steers the thunder (358, 359, 362, 363) he's green with no set end, so tint without a fuse. If the thunder ends without hitting him (360, 364) it's 30 frames of green, and bouncing off a wall (366) is 25.
 - [x] **Pikachu**: startup (356) 14 frames, hitting on its last (13). Each zip (357) hits for its 5 frames. The ending (358) is 50 frames with nothing, and a second zip leaves it on its frame 9.
 - [x] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
 - [x] **Kirby**: startup (389) 23 frames, the rise (390) hits on its first 2 frames and 24-33, then the drop (391) until he lands (392), 34 frames. The wave he lands with is an item **(code)**, a projectile that goes 4 units a frame for 25 frames, so it isn't shown.
@@ -147,7 +148,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 - [x] **Down-Bs that recover**, only in the air (the user asked for them):
     - Mario (state 350, 80 frames): hits 8-28 with 2-frame gaps, then 38-39. Dr. Mario (350, 80): 8, 14, 21, 28-29 and 38-39. Luigi (358, 80): 6-29 and 43.
-    - Falcon and Ganondorf: 359 (30 frames, hits 15-29), then 361 if they're still in the air (29 more, nothing). 360 is the landing, from either (45 frames, hits 1-2). Its rate is attribute 0x80: 1 for Falcon, 0.8 for Ganondorf.
+    - Falcon and Ganondorf: 359 (30 frames, hits 15-29), then 361 if they're still in the air (29 more, nothing). 360 is the landing, from either (45 frames, hits 0-1). Its rate is attribute 0x80: 1 for Falcon, 0.8 for Ganondorf.
 - [x] **Grapples**: Samus, Link and Young Link in the air (the user asked for them, with how long they can hang).
     - AirCatch is 357 for Samus and 360 for the Links, 60 frames, hitting 9-27 and 10-17. A miss ends helpless. AirCatchHit (358 and 361) is latched on, and its animation doesn't end it: the chain does, an item with a state of its own **(code)**.
     - The chain swings them out (item state 6), hangs them (8) or pulls them in once A is pressed (7), which ends in a ledge grab or a hop up. Hitting the stage while swinging drops them too.

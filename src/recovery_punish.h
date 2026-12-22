@@ -93,8 +93,8 @@ static const RecoveryMove recovery_moves[] = {
      * Sheik leaves an explosion where she vanished, an item whose hitbox is out
      * for its first 14 frames. */
     [MOVE_SHEIK_VANISH] = {95, {{18, 36, RECOVERY_INVULNERABLE}, {36, 50, RECOVERY_HIT}, {50, 56, RECOVERY_INVULNERABLE}}},
-    [MOVE_ZELDA_FARORE] = {75, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 55, RECOVERY_HIT}}},
-    [MOVE_ZELDA_FARORE_AIR] = {115, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}, {54, 55, RECOVERY_HIT}}},
+    [MOVE_ZELDA_FARORE] = {75, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}}},
+    [MOVE_ZELDA_FARORE_AIR] = {115, {{10, 12, RECOVERY_HIT}, {33, 54, RECOVERY_INVULNERABLE}}},
     [MOVE_MEWTWO_TELEPORT] = {47, {{8, 18, RECOVERY_INVULNERABLE}}},
     [MOVE_MEWTWO_TELEPORT_AIR] = {33, {{8, 18, RECOVERY_INVULNERABLE}}},
     /* Up-Bs that are one state. An invulnerable frame that hits too is a hit.
@@ -111,7 +111,7 @@ static const RecoveryMove recovery_moves[] = {
     /* His code drops him into the fall on frame 50, not at the animation's end. */
     [MOVE_BOWSER_UPB_AIR] = {50, {{5, 47, RECOVERY_HIT}}},
     [MOVE_DK_UPB] = {85, {{3, 6, RECOVERY_HIT}, {19, 59, RECOVERY_HIT}}},
-    [MOVE_DK_UPB_AIR] = {85, {{3, 6, RECOVERY_HIT}, {11, 67, RECOVERY_HIT}}},
+    [MOVE_DK_UPB_AIR] = {85, {{2, 6, RECOVERY_HIT}, {11, 67, RECOVERY_HIT}}},
     [MOVE_LINK_UPB] = {80, {{8, 42, RECOVERY_HIT}}},
     [MOVE_YOUNGLINK_UPB] = {80, {{8, 45, RECOVERY_HIT}}},
     [MOVE_LINKS_UPB_AIR] = {80, {{8, 38, RECOVERY_HIT}, {46, 51, RECOVERY_HIT}}},
@@ -124,7 +124,7 @@ static const RecoveryMove recovery_moves[] = {
      * him (PK Thunder 2, invulnerable up to 9 but hitting) or it ends. */
     [MOVE_NESS_THUNDER] = {0, {{0}}},
     [MOVE_NESS_THUNDER_END] = {30, {{0}}},
-    [MOVE_NESS_THUNDER_2] = {70, {{0, 37, RECOVERY_HIT}}},
+    [MOVE_NESS_THUNDER_2] = {70, {{0, 36, RECOVERY_HIT}}},
     [MOVE_NESS_THUNDER_2_BOUNCE] = {25, {{0}}}, /* Off a wall, floor or ceiling. */
     /* Startup, a zip (5 frames, Pichu's 8) and the ending. The startup's last
      * frame makes the hitbox and the zip keeps it. A second zip comes 9 frames
@@ -208,7 +208,7 @@ static const RecoveryMove recovery_moves[] = {
                                    {28, 30, RECOVERY_HIT}, {38, 40, RECOVERY_HIT}}},
     [MOVE_LUIGI_CYCLONE] = {80, {{6, 30, RECOVERY_HIT}, {43, 44, RECOVERY_HIT}}},
     [MOVE_FALCON_KICK] = {59, {{15, 30, RECOVERY_HIT}}},
-    [MOVE_FALCON_KICK_LANDING] = {45, {{1, 3, RECOVERY_HIT}}},
+    [MOVE_FALCON_KICK_LANDING] = {45, {{0, 2, RECOVERY_HIT}}},
     /* Samus's and the Links' grapples: firing one, which ends helpless on a
      * miss, then latched onto a wall. Latched, they can be hit the whole time.
      * They swing out until the chain is taut, hang, and get pulled in when A is

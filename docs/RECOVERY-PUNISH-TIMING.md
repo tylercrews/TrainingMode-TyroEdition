@@ -18,7 +18,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Fox's side-B | 22-25 | | 64 |
 | Falco's side-B | 18-21 | | 60 |
 | Sheik's up-B | 36-49, the explosion where she vanished | 18-35, 50-55 | 95 |
-| Zelda's up-B | 10-11, 54 | 33-53 | 115 in the air, 75 on the ground |
+| Zelda's up-B | 10-11 | 33-53 | 115 in the air, 75 on the ground |
 | Mewtwo's up-B | | 8-17 | 33 in the air, 47 on the ground |
 | Mario's up-B | 3-24 | | 38 |
 | Dr. Mario's up-B | 3-21 | | 38 |
@@ -28,13 +28,13 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Samus's up-B | 4-27 in the air, 4-29 on the ground | up to 3 | 48 in the air, 50 on the ground |
 | Mr. Game & Watch's up-B | up to 37 | | 40 |
 | Bowser's up-B | 5-46 | up to 4, on the ground | 50 in the air, 80 on the ground |
-| Donkey Kong's up-B | 3-5 and 11-66 in the air, 3-5 and 19-58 on the ground | | 85 |
+| Donkey Kong's up-B | 2-5 and 11-66 in the air, 3-5 and 19-58 on the ground | | 85 |
 | Link's up-B | 8-37 and 46-50 in the air, 8-41 on the ground | | 80 |
 | Young Link's up-B | 8-37 and 46-50 in the air, 8-44 on the ground | | 80 |
 | Captain Falcon's and Ganondorf's up-B | 13-33, the grab | | 65 |
 | Ness's up-B, steering the thunder | | | no set end, so no fuse |
 | Ness's up-B, the thunder ending | | | 30 |
-| Ness's PK Thunder 2 | 0-36 | | 70 |
+| Ness's PK Thunder 2 | 0-35 | | 70 |
 | Ness's PK Thunder 2, bouncing off a wall | | | 25 |
 | Pikachu's up-B | 13-18, the zip | | 69 |
 | Pichu's up-B | | | 72 |
@@ -77,7 +77,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Dr. Mario's down-B in the air | 8, 14, 21, 28-29, 38-39 | | 80 |
 | Luigi's down-B in the air | 6-29, 43 | | 80 |
 | Falcon's and Ganondorf's down-B in the air | 15-29 | | 59 |
-| Falcon's and Ganondorf's down-B, landing | 1-2 | | 45 (56 for Ganondorf) |
+| Falcon's and Ganondorf's down-B, landing | 0-1 | | 45 (56 for Ganondorf) |
 | Samus's grapple, off the stage | 9-27 | | 60 |
 | Link's and Young Link's grapple, off the stage | 10-17 | | 60 |
 | Latched on, swinging out or being pulled in | | | no set end, so no fuse |

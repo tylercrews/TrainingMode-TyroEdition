@@ -83,8 +83,9 @@ def spans(frames):
 
 
 def walk(body, p, length):
-    """The script's windows over animation frames 0 to length - 1."""
-    frame, loops, calls = 0.0, [], []
+    """The script's windows over animation frames 0 to length - 1. ftAction_80073240 takes a frame off its timer
+    before it runs frame 0, so a plain wait (1) lands a frame early until the first wait to a frame (2)."""
+    frame, loops, calls, early = 0.0, [], [], 1
     boxes, whole, capsules, parts, iasa = {}, 0, 0, {}, None
     out = {'hit': set(), 'grab': set(), 'touch': set(), 'inv': set(), 'part': set(), 'flags': []}
 
@@ -107,9 +108,11 @@ def walk(body, p, length):
         if op == 0:
             break
         if op == 1:
-            advance(frame + low)
+            advance(max(frame + low - early, frame))
+            early = 0 if low else early
         elif op == 2:
             advance(max(frame, low))
+            early = 0
         elif op == 3:
             loops.append([low, p + 4])
         elif op == 4:
