@@ -1,4 +1,4 @@
-"""Execute the production Recovery Punish Timing (Beta) fuse in a PowerPC emulator.
+"""Execute the production Recovery Punish Timing fuse in a PowerPC emulator.
 
 python tests/test_recovery_punish.py -v
 Builds tests/recovery_punish_probe.c, which includes the production src/recovery_punish_game.c (and

@@ -442,7 +442,7 @@ void TestOverlayDraw(int pass) {
 }
 int TestOverlayOnTop(void) { return on_top_vertices; }
 void TestOverlayDisable(void) { DisableUpBOverlays(&fighters[0], &fighters[1]); }
-/* Recovery Punish Timing (Beta)'s row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */
+/* Recovery Punish Timing's row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */
 int TestRecoveryPunishRow(int key) {
     EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];
     return key == 0 ? option->val : key == 1 ? option->val_prev : option->disable;

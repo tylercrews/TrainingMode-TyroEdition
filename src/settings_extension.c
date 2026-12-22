@@ -651,7 +651,7 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * the dash first), each stored as Off, so the zeros read On, and bit 5 Threat
  * Lines (Team), Off as 0 (THREAT_TEAM_BIT); its bit 6 (T13, no version
  * bump) is Knockback Trajectory, Off as 0 (KB_TRAJECTORY_BIT), and its bit 7
- * (T13, no version bump) Recovery Punish Timing (Beta), Off as 0
+ * (T13, no version bump) Recovery Punish Timing, Off as 0
  * (RECOVERY_PUNISH_BIT), which fills byte 2. Byte 3's bit 0
  * (T13, no version bump) is Slalom's Free Practice, Off as 0
  * (SLALOM_FREE_PRACTICE_BIT), the first of Slalom's byte, its bit 1 (T13,

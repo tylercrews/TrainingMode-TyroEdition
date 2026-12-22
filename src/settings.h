@@ -109,10 +109,10 @@
  * Distances. */
 #define TM_GLOBAL_KB_TRAJECTORY_ROW 59
 #define TM_GLOBAL_KB_TRAJECTORY_NAME "Knockback Trajectory"
-/* Editor-only logical row 60 (T13): Recovery Punish Timing (Beta), under
+/* Editor-only logical row 60 (T13): Recovery Punish Timing, under
  * Knockback Trajectory, the left column's last row. */
 #define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
-#define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing (Beta)"
+#define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing"
 /* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Up-B Overlay
  * (You) with your own overlays. */
 #define TM_GLOBAL_DJ_SWEETSPOT_ROW 61

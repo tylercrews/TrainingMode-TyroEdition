@@ -1,10 +1,13 @@
 #ifndef TM_RECOVERY_PUNISH_H
 #define TM_RECOVERY_PUNISH_H
-/* Recovery Punish Timing (Beta, T13): when you can hit a character out of its
- * recovery without its recovery hitting you back. So far, Fox's up-B charge:
- * he's green while he can be hit and magenta while his fire would hit back,
- * and a fuse over his head burns through the charge's three windows, so you
- * can see the next one coming.
+/* Recovery Punish Timing (T13): when you can hit a character out of its
+ * recovery without its recovery hitting you back. The character is green while
+ * it can be hit, magenta while its hitboxes would hit back, and cyan while it
+ * can't be hit (invincible or intangible, T14). Hitting back wins over
+ * invulnerable, since that's when to stay away. So far it's Fox's up-B charge,
+ * with a fuse over his head that burns through the charge's three windows, so
+ * you can see the next one coming. The rest of the cast's recoveries, and what
+ * this needs for them, are in notes/RECOVERY-PUNISH-TODO.md.
  *
  * Training Mode's global setting (TM_FLAG_RECOVERY_PUNISH: the tint in
  * action_cues_game.c's Cue_Draw, the fuse in recovery_punish_game.c) and the
@@ -22,9 +25,10 @@
  * (SpecialHiHoldAir). Both run PlFx.dat's same script: from script frame 20,
  * seven times a one-frame hitbox and a frame without, then nothing more until
  * the 43-frame animation ends and he launches. A script event at frame F is in
- * effect from animation frame F (the move's frame F + 1), and the charge shows
- * animation frames 0-42, so it's 20 frames without a hitbox, 13 of fire (a
- * hitbox on every other one, 20 to 32) and 10 without. */
+ * effect from animation frame F, which is also the move's frame, since the
+ * charge runs its first animation frame as it starts: no hitbox up to 19, fire
+ * on 20 to 32 (a hitbox on every other one), none on 33 to 42, and he launches
+ * on 43. The fuse counts from frame 0. */
 #define FUSE_STATE_GROUND 353
 #define FUSE_STATE_AIR 354
 #define FUSE_FIRE_START 20
@@ -51,12 +55,13 @@
  * window, and the spark. */
 #define FUSE_MAX_VERTICES ((3 + 3 + 1) * 4)
 
-/* The line colors' Green (141 255 110) and Magenta (255 80 255): the tint at
- * the Invincibility Stoplight's alpha, and the fuse at the lines' alpha 230,
- * premultiplied like theirs. */
+/* The line colors' Green (141 255 110) and Magenta (255 80 255), and the
+ * timing colors' cyan (0 255 255): the tint at the Invincibility Stoplight's
+ * alpha, and the fuse at the lines' alpha 230, premultiplied like theirs. */
 #define FUSE_TINT_ALPHA 150
 static const GXColor fuse_safe_tint = {141, 255, 110, FUSE_TINT_ALPHA};
 static const GXColor fuse_fire_tint = {255, 80, 255, FUSE_TINT_ALPHA};
+static const GXColor fuse_invulnerable_tint = {0, 255, 255, FUSE_TINT_ALPHA};
 static const GXColor fuse_safe_color = {127, 230, 99, 230};
 static const GXColor fuse_fire_color = {230, 72, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
@@ -75,6 +80,12 @@ static inline int FoxFuse_Frame(FighterData *ft) {
 /* Whether the fire's hitboxes are out on this frame of the charge. The gaps
  * between its hits are a frame each, too short to time, so it's one window. */
 static inline int FoxFuse_Fire(int frame) { return frame >= FUSE_FIRE_START && frame < FUSE_FIRE_END; }
+/* Fox's tint on this frame of the charge. The charge itself is never
+ * invulnerable, so invulnerable is what respawning or dropping from the ledge
+ * left him. */
+static inline GXColor FoxFuse_Tint(int frame, int invulnerable) {
+    return FoxFuse_Fire(frame) ? fuse_fire_tint : invulnerable ? fuse_invulnerable_tint : fuse_safe_tint;
+}
 
 #ifdef FUSE_BEGIN
 static void FoxFuse_Vertex(float x, float y, float z, GXColor color) {

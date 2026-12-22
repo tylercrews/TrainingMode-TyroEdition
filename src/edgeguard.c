@@ -555,7 +555,7 @@ static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_CPU, value);
 }
 
-/* The global Recovery Punish Timing (Beta): eventMenu.dat tints and draws it
+/* The global Recovery Punish Timing: eventMenu.dat tints and draws it
  * (recovery_punish_game.c), so this row only sets the shared flag. */
 static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH, value);
@@ -606,7 +606,7 @@ static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
 static void DisableUpBOverlays(FighterData *hmn_data, FighterData *cpu_data) {
     Options_Main[OPT_MAIN_UPB_PLAYER].disable = !UpB_HasGuide(hmn_data);
     Options_Main[OPT_MAIN_UPB_CPU].disable = !UpB_HasGuide(cpu_data);
-    /* Recovery Punish Timing (Beta) covers only Fox's up-B so far, so with no
+    /* Recovery Punish Timing covers only Fox's up-B so far, so with no
      * Fox it shows nothing here. */
     Options_Main[OPT_MAIN_RECOVERY_PUNISH].disable = hmn_data->kind != FTKIND_FOX && cpu_data->kind != FTKIND_FOX;
 }

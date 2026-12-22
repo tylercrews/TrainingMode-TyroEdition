@@ -3,7 +3,7 @@
 #define FUSE_BEGIN(count) event_vars->GFX_Start(count, (GFX_Params){.shape = GX_QUADS, .no_depth = true})
 #include "recovery_punish.h"
 
-/* Global Recovery Punish Timing (Beta, T13, recovery_punish.h):
+/* Global Recovery Punish Timing (T13, recovery_punish.h):
  * TM_FLAG_RECOVERY_PUNISH, an On/Off, Global Overlays & Gameplay's last left
  * row and Edgeguard's row. Every Fox charging his up-B, humans' and CPUs',
  * each port's: the tint is Cue_Draw's (action_cues_game.c), and this draws

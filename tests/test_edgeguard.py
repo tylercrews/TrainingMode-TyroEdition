@@ -749,7 +749,7 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertEqual(self.drawn(), [])
 
     def test_recovery_punish_timing_row_loads_and_sets_the_global_flag(self):
-        """Recovery Punish Timing (Beta) is the global setting: the row loads it and its changes
+        """Recovery Punish Timing is the global setting: the row loads it and its changes
         write it, and nothing of Edgeguard's own."""
         m = self.m
         flag = m.call('TestRecoveryPunishFlag')
@@ -757,7 +757,7 @@ class UpBOverlayTests(unittest.TestCase):
         # A toggle under CPU Up-B Overlay, with the other overlays.
         self.assertEqual([m.call('TestRecoveryPunishInfo', what) for what in (0, 1, 3)], [1, 1, 1])
         name = m.call('TestRecoveryPunishInfo', 2)
-        self.assertEqual(bytes(m.cpu.mem_read(name, 30)).split(b'\0')[0], b'Recovery Punish Timing (Beta)')
+        self.assertEqual(bytes(m.cpu.mem_read(name, 30)).split(b'\0')[0], b'Recovery Punish Timing')
         m.call('TestLoadSettings')
         self.assertEqual([m.call('TestRecoveryPunishRow', key) for key in (0, 1)], [0, 0])
         m.call('TestFlag', flag, 1)

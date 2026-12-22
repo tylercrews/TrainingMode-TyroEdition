@@ -454,14 +454,11 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     int ending = live && !data->flags.dead && ActionCues_IsProtected(gobj) &&
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING) ? ActionCues_ProtectionLeft(gobj) : 0;
     if (ending < 1 || ending > TM_CUE_ENDING_FRAMES) ending = 0;
-    /* Recovery Punish Timing (Beta, recovery_punish.h): a Fox charging his
-     * up-B, green while he can be hit and magenta while his fire would hit
-     * back. Protected, he can't be hit, so no green: the protection's colors
-     * show instead, as with the Gecko code. */
+    /* Recovery Punish Timing (recovery_punish.h): a Fox charging his up-B,
+     * green while he can be hit, magenta while his fire would hit back and
+     * cyan while he's protected, as with the Gecko code. */
     int fuse = live && !data->flags.dead && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH) ?
         FoxFuse_Frame(data) : -1;
-    int fire = fuse >= 0 && FoxFuse_Fire(fuse);
-    if (fuse >= 0 && !fire && ActionCues_IsProtected(gobj)) fuse = -1;
     if (!cue && !protected && !local && !tangible && !timing_local && !ending && fuse < 0) {
         entry->draw(gobj, pass); return;
     }
@@ -489,7 +486,7 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     }
     /* Over the protection tint and the Stoplight, as the Gecko code's wrapper
      * is inside theirs; an event's own tints below still win. */
-    if (fuse >= 0) color = fire ? fuse_fire_tint : fuse_safe_tint;
+    if (fuse >= 0) color = FoxFuse_Tint(fuse, ActionCues_IsProtected(gobj));
     /* Dropped invincibility must remain visible even over timing/local tints. */
     if (tangible) {
         color = colors[TM_CUE_RED];

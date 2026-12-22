@@ -16,7 +16,7 @@ static const char *threat_line_names[] = { TM_GLOBAL_THREAT_LINE_NAMES };
 typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_THREAT_DROP_ROW - TM_GLOBAL_THREAT_DASH_ROW + 1) ? 1 : -1];
 /* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
 typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
-/* Recovery Punish Timing (Beta) (T13) came after Knockback Trajectory, and DJ
+/* Recovery Punish Timing (T13) came after Knockback Trajectory, and DJ
  * Sweetspot (You) (T13) after it. */
 typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1 &&
     TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1) ? 1 : -1];
@@ -218,12 +218,10 @@ static void refresh_row(void *data, unsigned row) {
     /* Fit long names plus the palette value into the existing two-column layout.
      * The debug menu's row sits in the narrower right column, so it is 0.9 times
      * the usual size both ways; even so, "Disable Dev Debug Menu L/R+Z: On" ran
-     * past the box, which is why the name drops "L/R+Z". Recovery Punish
-     * Timing (Beta) keeps its whole name, the longest row's, in the left
-     * column, narrower still: about as wide as "Hitbox Trails Very Fast: Off"
-     * (T11's "Threat Lines (Opponents): Off" ran past its row at the usual size). */
+     * past the box, which is why the name drops "L/R+Z". The longest name at
+     * the usual size is "Hitbox Trails Very Fast"; T11's "Threat Lines
+     * (Opponents): Off" ran past its row. */
     if (id == TM_GLOBAL_DEBUG_CONSOLE_OFF_ROW) Text_SetScale(text, subtext, 0.7f, 0.9f);
-    else if (id == TM_GLOBAL_RECOVERY_PUNISH_ROW) Text_SetScale(text, subtext, 0.62f, 0.9f);
     else Text_SetScale(text, subtext, 0.78f, 1.0f);
     GXColor color = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
     Text_SetColor(text, subtext, &color);

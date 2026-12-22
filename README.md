@@ -79,7 +79,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
-- expand fox up-b armada shine timer into a timer that works for all recovery moves - ics side b was the one that inspired me, but I feel like a lot of recovery moves are like this. sheik up b, samus up b, peach up b, a lot of things could use timers for the recovery startup. 
+- expand fox up-b armada shine timer into a timer that works for all recovery moves - ics side b was the one that inspired me, but I feel like a lot of recovery moves are like this. sheik up b, samus up b, peach up b, a lot of things could use timers for the recovery startup. (In progress in T14: [the list of moves](notes/RECOVERY-PUNISH-TODO.md).)
 - slalom crouch on the target spot mode?
 - time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
@@ -143,6 +143,10 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 This section summarizes implemented Tyro-specific changes, newest version first. Keep one concise bullet per major feature within each version, updating that bullet for related adjustments. Changes to an earlier feature may receive a new bullet in a later version. Proposed changes stay in the relevant [OSD investigation](notes/OSD-GLOBAL-SETTINGS-INVESTIGATION.md) or [Training Lab menu investigation](notes/TRAINING-LAB-MENU-INVESTIGATION.md) until implemented.
 
 ### T14 (V1.4.1T14) - *2026-12-22*
+
+- **Globals and all events**
+    - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it's growing from Fox's up-B to every character's recoveries ([the list](notes/RECOVERY-PUNISH-TODO.md)).
+        - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

@@ -17,7 +17,7 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * Threat Range Lines' three rows, yours, your teammates' and your opponents'
  * (T13: Team came between them), then Techchase Distances and Knockback
- * Trajectory (T13), everyone's landings, and Recovery Punish Timing (Beta)
+ * Trajectory (T13), everyone's landings, and Recovery Punish Timing
  * (T13), the column's last row). The right column has your own
  * overlays (Hop Peak Lines (You), Up-B Overlay (You) and DJ Sweetspot (You)
  * (T13)), then after a blank

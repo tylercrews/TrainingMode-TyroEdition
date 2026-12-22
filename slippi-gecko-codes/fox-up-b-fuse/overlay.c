@@ -1,7 +1,7 @@
 /* Standalone Slippi NTSC 1.02 Fox Up-B Fuse: Training Mode's global Recovery
- * Punish Timing (Beta). While any Fox charges his up-B, he's green while he
- * can be hit without his fire hitting back and magenta while it can, and a
- * fuse over his head burns through the charge's three windows, so you can see
+ * Punish Timing. While any Fox charges his up-B, he's green while he can be
+ * hit without his fire hitting back, magenta while it can and cyan while he's
+ * invincible or intangible, and a fuse over his head burns through the charge's three windows, so you can see
  * the next one coming. src/recovery_punish.h, which Training Mode draws it
  * with, has the windows and the fuse. It only reads game state and draws. No
  * Training Mode exports or heap use. */
@@ -60,9 +60,6 @@ void gecko_draw(GOBJ *obj, int pass) {
     /* Before Fox's own model, so he draws over it. The game draws the model
      * only on the calls with the camera's flag at 0, so this is once a frame. */
     if (pass == FUSE_GX_PASS && FUSE_CameraFlag() == 0) FoxFuse_Draw(ft, frame);
-    int fire = FoxFuse_Fire(frame);
-    /* Invincible, he can't be hit: no green, so the invincibility codes' colors show. */
-    if (!fire && protected(obj)) { native_draw(obj, pass); return; }
     /* The Invincibility Stoplight's composition: replace the selected tint for
      * this draw only, then restore all three native color structures, so
      * whatever another code set is what gets restored. */
@@ -70,7 +67,7 @@ void gecko_draw(GOBJ *obj, int pass) {
     __builtin_memcpy(saved, ft->color, sizeof(saved));
     unsigned selected = ft->color[0].colanim ? 0 : 1;
     for (unsigned i = 0; i < 3; ++i) ft->color[i].color_enable = 0;
-    ft->color[selected].hex = fire ? fuse_fire_tint : fuse_safe_tint;
+    ft->color[selected].hex = FoxFuse_Tint(frame, protected(obj));
     ft->color[selected].color_enable = 1;
     native_draw(obj, pass);
     __builtin_memcpy(ft->color, saved, sizeof(saved));

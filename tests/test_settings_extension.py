@@ -90,7 +90,7 @@ SLALOM_FREE_PRACTICE = 32
 # Knockback Trajectory (TM_FLAG_KB_TRAJECTORY, T13), a global On/Off: the second global word's
 # byte 2 bit 6, above Threat Lines (Team), Off as 0.
 KB_TRAJECTORY, KB_TRAJECTORY_ROW = 33, 59
-# Recovery Punish Timing (Beta) (TM_FLAG_RECOVERY_PUNISH, T13), a global On/Off: the second global
+# Recovery Punish Timing (TM_FLAG_RECOVERY_PUNISH, T13), a global On/Off: the second global
 # word's byte 2 bit 7, above Knockback Trajectory, Off as 0. It fills byte 2.
 RECOVERY_PUNISH, RECOVERY_PUNISH_ROW = 37, 60
 # DJ Sweetspot (You) (TM_FLAG_DJ_SWEETSPOT, T13), a global On/Off: the global flags word's byte 3

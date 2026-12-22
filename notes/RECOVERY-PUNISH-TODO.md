@@ -1,0 +1,105 @@
+# Recovery Punish Timing: every recovery (T14)
+
+The working list for turning Fox's up-B fuse into a timer for every recovery move. Tick a move when Training Mode and the Gecko code both show it, and add anything learned under it. What's in the game now: [docs/RECOVERY-PUNISH-TIMING.md](../docs/RECOVERY-PUNISH-TIMING.md).
+
+**Colors:** green is safe to hit, magenta is an active hitbox, cyan is can't be hit (invincible, intangible or Yoshi's armor). When a move hits and is invulnerable at once, it's magenta, since that's when to stay away.
+
+## Reading the frames
+
+The numbers come from the vanilla ISO: `python -I scripts/recovery_windows.py melee.iso [Pl??]` prints them from every state's script. Three things to know:
+
+- They're the **animation's frames**, which is what the overlay reads. For a move's first state that's also the move's frame, since it runs its first animation frame as it starts (Fox's shine reads 1 and his nair 4). A later state in the move counts from its own start.
+- Some things are in the move's code, not its script, so the script can't print them. They're marked **(code)**, from the Melee decomp.
+- None of the moves but Fox's have been watched in Dolphin yet. Check each against frame advance as it's built.
+
+## 0. Groundwork
+
+- [x] Rename the setting to Recovery Punish Timing, without the (Beta).
+- [x] Cyan for invulnerable, on Fox's charge in Training Mode and in the Fox Up-B Fuse code.
+- [x] The [recovery-punish-timing](../slippi-gecko-codes/recovery-punish-timing/README.md) folder for the Gecko code with every recovery (a stub so far).
+- [ ] Replace the Fox-only code in `src/recovery_punish.h` with a table: character, state, and the windows in it (start, end, color). Both the fuse and the tint read it.
+- [ ] Moves made of several states (Sheik's vanish is 3) need one fuse across all of them: where each state starts in the whole move, and a length for the ones a timer ends instead of an animation.
+- [ ] Every fighter, Nana included. `RecoveryPunish_GX` only draws each port's main fighter.
+- [ ] Edgeguard's row is greyed out without a Fox. Widen it as characters are added.
+- [ ] See how big the Gecko code gets with the whole table. If it's too big, split it.
+
+## 1. Fox and Falco
+
+- [x] **Fox up-B charge** (353, 354): hits 20-32 (every other frame), launches on 43.
+- [ ] **Fox up-B travel** (355, 356): hits for all 30 frames. Then the fall (358) and the bounce (359) have nothing, so green.
+- [ ] **Falco up-B**: the charge (353, 354) has no hitbox, so 42 frames of green. The travel (355, 356) hits all the way, up to 30 frames; `UPB-SWEETSPOT-RESEARCH.md` has it ending after 22.
+- [ ] **Fox side-B** (350-352): 20 frames of startup, 4 of travel, 40 of ending, none with a hitbox of its own. The hitbox is on the illusion, an item that follows him **(code)**, so read the item for when it's out.
+- [ ] **Falco side-B** (350-352): the same with 16 frames of startup.
+
+## 2. Up-Bs that are one move
+
+| | Move | States | Hits | Invulnerable | Length |
+|---|---|---|---|---|---|
+| [ ] | Mario | 347, 348 | 3-24 | 3-6 | 38 |
+| [ ] | Dr. Mario | 347, 348 | 3-21 | 3 | 38 |
+| [ ] | Luigi | 355, 356 | 5-23 | 5-8 | 40 |
+| [ ] | Marth | 367, 368 | 5-10 | 5 | 40 |
+| [ ] | Roy | 367, 368 | 9-21 | 9 | 49 |
+| [ ] | Samus, in the air | 354 | 4-27 | up to 3 | 48 |
+| [ ] | Samus, on the ground | 353 | 4-29 | up to 5 | 50 |
+| [ ] | Mr. Game & Watch | 373, 374 | up to 37 | none | 40 |
+| [ ] | Bowser, in the air | 360 | 5-46 | none | 80 |
+| [ ] | Bowser, on the ground | 359 | 5-46 | up to 4 | 80 |
+| [ ] | Donkey Kong, in the air | 382 | 3-5, 11-66 | 3-5 (some hurtboxes 11-42) | 85 |
+| [ ] | Donkey Kong, on the ground | 381 | 3-5, 19-58 | 3-5 | 85 |
+| [ ] | Link and Young Link, in the air | 357 | 8-13, 16-20, 22-27, 31-37, 46-50 | none | 80 |
+| [ ] | Link, on the ground | 356 | 8-41 | none | 80 |
+| [ ] | Young Link, on the ground | 356 | 8-44 | none | 80 |
+| [ ] | Captain Falcon and Ganondorf | 353, 354 | 13-33, a grab | none | 65 |
+| [ ] | Peach, rising | 361, 363 | 6-29 | 3 | 41, then 9 |
+
+- **Peach:** the timer keeps going after the rise until she's able to put the parasol down, and stops there, without the float. Find the frame that starts in the parasol code. The parasol is an item, so check whether it has a hitbox of its own.
+- **Falcon and Ganondorf:** touching them is getting grabbed, so the grab counts as magenta.
+
+## 3. Up-Bs in several parts
+
+- [ ] **Sheik**: startup (358) 36 frames, invulnerable from 18. Vanished (359) 20 frames, invulnerable the whole time **(code)**. Reappearing (360) 40 frames, nothing. The explosion where she vanished isn't in her script, so find its hitbox in the code.
+- [ ] **Zelda**: startup (352) 34 frames, hits 10-11, invulnerable on 33. Gone (353) 20 frames, invulnerable **(code)**. Reappearing (354) hits on its first 2 frames.
+- [ ] **Mewtwo**: startup (356) 8 frames, nothing. Gone (357) 10 frames, invulnerable **(code)**. Reappearing (358) nothing.
+- [ ] **Ness PK Thunder 2** (361, 365): hits up to 36, invulnerable up to 9, 70 frames. While he steers the thunder (362, 363) he's green with no set end, so tint without a fuse.
+- [ ] **Pikachu**: startup (356) 14 frames. Each zip (357) hits for its 5 frames. The ending (358) has nothing.
+- [ ] **Pichu**: the same with 8-frame zips and no hitbox at all, so all green.
+- [ ] **Kirby**: startup (389) 23 frames, the rise (390) hits on its first 2 frames and 24-33, then the drop (391). Its landing wave is an item **(code)**.
+- [ ] **Ice Climbers, with Nana**: separate timers for each.
+    - **Nana**: invulnerable for the 13 frames of her windup (364), then invulnerable and hitting for the 43 frames she's thrown (365), then nothing (366).
+    - **Popo**: no hitbox and nothing invulnerable in his scripts (352-356), so green throughout. Watch this one in Dolphin, since it's the surprising one.
+- [ ] **Ice Climbers, Popo alone** (352, 353): nothing, so green.
+
+## 4. Side-Bs
+
+- [ ] **Marth and Roy, first hit** (358 in the air): hits 6-8 of 30. Only the first, not the rest of the dance.
+- [ ] **Luigi**: startup (349) 18 frames and the charge (350) have nothing. The flight, normal and misfire (353, 354), hits from 4 until it ends. The charge ends when he lets go (90 at most), so tint without a fuse until he launches. The ending (352) is green.
+- [ ] **Ice Climbers**: Popo alone (345) hits 12-55 of 90 in 11 short bursts. With Nana (346, and hers 360) it's 10-52 of 70 in 8.
+- [ ] **Jigglypuff Pound** (364): hits 12-27 of 46.
+- [ ] **Jigglypuff Rollout** (neutral-B): yes, it can work. The startup and charge have no hitbox, so green, and the roll (350, 358) hits the whole time. She holds the charge as long as she likes and the roll ends by speed, so it's a tint without a fuse. The turn states (351, 359) and the ending are green.
+- [ ] **Captain Falcon and Ganondorf** (351 in the air): running into them from 18 on sets off the punch (352), which hits 3-7. So magenta from 18.
+- [ ] **Pikachu and Pichu**: startup 14, a held charge, then the flight (352) hits 4-29 for Pikachu and 4-39 for Pichu. Like Luigi's, no fuse while charging.
+- [ ] **Peach**: 32 frames of startup in the air (357), then the flight (360) checks for a hit on its first 10 frames. The hit itself is in the code or an item.
+- [ ] **Yoshi**: the egg roll (362) hits the whole time.
+- [ ] **Donkey Kong, Mario, Dr. Mario and Kirby**: they only stall, but all have short windows: Donkey Kong 20-21 of 60, Mario and Dr. Mario 12-14 of 36, Kirby 7-46 of 70 in the air.
+
+## 5. Everyone, and Yoshi
+
+- [ ] **Air dodge** (the common EscapeAir state): cyan 4-29, then green to the end. Exceptions: Peach and Zelda only 4-19, and Bowser 3-29. The animation is 50 frames, 49 for some characters and 40 for Mewtwo.
+- [ ] **Yoshi's double jump** (JumpAerialF, 70 frames): armor for as long as he's in the jump **(code)**. The game takes it away as soon as the state changes, so an aerial, an air dodge or landing ends the timer by itself. It's knockback armor (120 units), not invincibility: he still takes damage, and a strong enough hit goes through.
+
+## 6. Maybe
+
+- [ ] **Down-Bs that recover**: Mario's tornado (8-39 in bursts), Dr. Mario's, Luigi's (6-29 and 43), and Falcon's and Ganondorf's (15-29 in the air).
+- [ ] **Grapples**: Samus, Link and Young Link in the air.
+- Left out: Yoshi's and Jigglypuff's up-Bs, which don't recover, and Zelda's, Sheik's, Ness's, Samus's, the Links', Bowser's, Mewtwo's and Mr. Game & Watch's side-Bs.
+
+## To decide
+
+Each has the choice I'd start with, so none of them hold up the work.
+
+- **Short gaps between hits.** Fox's are 1 frame and shown as one magenta window. The same rule would treat gaps under 4 frames as magenta, which covers the tornadoes and Link's 2 to 3 frame gaps, and leave longer ones green.
+- **Air dodges near the ground.** Every wavedash is an air dodge, so the timer would flash on each one. Start with only showing it when there's no floor under the character.
+- **Some hurtboxes intangible** (Donkey Kong's arms): still green, since he can be hit.
+- **After the move**, while falling helpless: nothing is drawn, as with Fox now.
+- **The Fox Up-B Fuse code**: keep it beside the new one, or retire it once the new one covers him. Both hook the same instruction, so only one can be on.

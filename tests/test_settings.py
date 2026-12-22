@@ -24,7 +24,7 @@ EDITOR = [
     # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes,
     # Invincibility Overlay (25) and Stoplight (36), Threat Lines (You) (42),
     # (Team) (53) and (Opps) (41), Techchase Distances (52), Knockback
-    # Trajectory (59) and Recovery Punish Timing (Beta) (60), which fills the
+    # Trajectory (59) and Recovery Punish Timing (60), which fills the
     # column. The right column, after the column break, has your own
     # overlays, Hop Peak Lines (You) (50), Up-B Overlay (You) (51) and DJ
     # Sweetspot (You) (61), then after a gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
@@ -3725,7 +3725,7 @@ class OSDEditorTests(unittest.TestCase):
         yours, gameplay, stage = [50, 51, 61], [23, 49, 34, 37], [35, 31, 38]
         # Techchase Distances (T13) outgrew the left column, so the gameplay rows moved right, and
         # Knockback Trajectory (T13) moved your own overlays to the right column's top. Recovery
-        # Punish Timing (Beta) (T13) fills the left column's last row, and DJ Sweetspot (You) (T13)
+        # Punish Timing (T13) fills the left column's last row, and DJ Sweetspot (You) (T13)
         # joins your own overlays.
         self.assertEqual(EDITOR[1][:15], character)
         # The column break separates sections, so the right column starts with one. The line
@@ -3738,7 +3738,7 @@ class OSDEditorTests(unittest.TestCase):
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
                            (9, "Threat Lines (You)"), (10, "Threat Lines (Team)"), (11, "Threat Lines (Opps)"),
                            (12, "Techchase Distances"), (13, "Knockback Trajectory"),
-                           (14, "Recovery Punish Timing (Beta)"), (15, "Hop Peak Lines (You)"),
+                           (14, "Recovery Punish Timing"), (15, "Hop Peak Lines (You)"),
                            (16, "Up-B Overlay (You)"), (17, "DJ Sweetspot (You)"), (19, "Blast Zone Overlay"),
                            (20, "Randall Overlay"), (21, "Randall Timer Minimap"), (23, "Infinite Shields"),
                            (24, "Full Charge B Moves"), (25, "Don't Reset Timers"), (26, "Disable Dev Debug Menu")):
@@ -4282,11 +4282,12 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(editor_row(60), (1, 14))  # The left column's last row.
         open_editor(m, 1)
         row = editor_row(60)[1]
-        label = "Recovery Punish Timing (Beta)"
+        label = "Recovery Punish Timing"
         self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
         self.assertEqual(self.choice(m, row), "Off")
-        # The whole name, the longest row's, narrower than the others so it fits the column.
-        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [62, 90])
+        # The usual size, since the name without T13's "(Beta)" is no longer than Hitbox Trails Very Fast.
+        self.assertLessEqual(len(label), len("Hitbox Trails Very Fast"))
+        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
         self.assertEqual([m.call("TestEditorScale100", row - 1, axis) for axis in (0, 1)], [78, 100])
         m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
         core = m.record()
@@ -6309,12 +6310,11 @@ class InvincibilityStoplightTests(unittest.TestCase):
 
 
 class RecoveryPunishTintTests(unittest.TestCase):
-    """Recovery Punish Timing (Beta)'s tint, Cue_Draw's: a Fox charging his up-B is green while he
-    can be hit and magenta while his fire's out, as the Fox Up-B Fuse Gecko code tints him. The fuse
+    """Recovery Punish Timing's tint, Cue_Draw's: a Fox charging his up-B is green while he
+    can be hit, magenta while his fire's out and cyan while he's invulnerable, as the Fox Up-B Fuse Gecko code tints him. The fuse
     over him is tests/test_recovery_punish.py's."""
     GREEN, MAGENTA = 0x8DFF6E96, 0xFF50FF96  # The line colors' Green and Magenta at the Stoplight's alpha.
-    BLUE = 0x4691FF70  # The Invincibility Overlay: P1's Blue accent.
-    RED = 0xFF282896  # The Stoplight's.
+    CYAN = 0x00FFFF96
     FLAG, OVERLAY, STOPLIGHT = 37, 7, 12  # TM_FLAG_RECOVERY_PUNISH, _INVINCIBILITY, _INVINCIBILITY_ENDING.
     FOX, FALCO = 1, 22
     HOLD, HOLD_AIR, LAUNCH, WAIT = 353, 354, 355, 14
@@ -6361,22 +6361,22 @@ class RecoveryPunishTintTests(unittest.TestCase):
         m.call("TestCueSpawn", 0, 0, 1)
         self.assertEqual(self.charge(25), 0)
 
-    def test_an_invincible_fox_isnt_green_but_his_fire_is_still_magenta(self):
+    def test_an_invincible_fox_is_cyan_but_his_fire_is_still_magenta(self):
         m = self.m
         m.call("TestCueProtection", 0, 0, 1, 0)  # Respawn-style invincibility, no timer.
-        self.assertEqual([self.charge(frame) for frame in (5, 25, 38)], [0, self.MAGENTA, 0])
-        m.call("Settings_Set", 11, self.OVERLAY, 1)  # The Invincibility Overlay's color shows instead.
-        self.assertEqual([self.charge(frame) for frame in (5, 25, 38)], [self.BLUE, self.MAGENTA, self.BLUE])
+        for overlay in (0, 1):  # Over the Invincibility Overlay's color too.
+            m.call("Settings_Set", 11, self.OVERLAY, overlay)
+            self.assertEqual([self.charge(frame) for frame in (5, 25, 38)], [self.CYAN, self.MAGENTA, self.CYAN])
         m.call("TestCueProtection", 0, 0, 0, 0)
         self.assertEqual([self.charge(frame) for frame in (5, 25)], [self.GREEN, self.MAGENTA])
         # Intangible all over (SetAllHurtCapsules) counts as well.
         m.call("TestCueCapsules", 0, 3, 2)
-        self.assertEqual([self.charge(frame) for frame in (5, 25)], [self.BLUE, self.MAGENTA])
+        self.assertEqual([self.charge(frame) for frame in (5, 25)], [self.CYAN, self.MAGENTA])
 
-    def test_the_stoplight_shows_over_green_and_magenta_over_the_stoplight(self):
+    def test_cyan_and_magenta_show_over_the_stoplight(self):
         m = self.m
         m.call("Settings_Set", 11, self.STOPLIGHT, 1)
-        for frame, color in ((5, self.RED), (25, self.MAGENTA)):
+        for frame, color in ((5, self.CYAN), (25, self.MAGENTA)):
             with self.subTest(frame=frame):
                 # Ledge invincibility counting down to its last eight frames: 7, then 6 left.
                 m.call("TestCueProtection", 0, 0, 2, 0)

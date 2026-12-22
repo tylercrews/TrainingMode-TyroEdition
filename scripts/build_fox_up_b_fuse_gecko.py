@@ -20,7 +20,8 @@ def build():
     build_code(SOURCE, BUILD, HOOK, [
         "$Fox Up-B Fuse (Slippi NTSC 1.02) [Tyro]",
         "*Fox's up-B charge: green while he can be hit, magenta while its",
-        "*fire can hit you, and a fuse over him burning through all three.",
+        "*fire can hit you, cyan while he's invincible, and a fuse over him",
+        "*burning through the windows.",
         "*Any Fox, any match. Visual only."], "fox-up-b-fuse", None)
 
 

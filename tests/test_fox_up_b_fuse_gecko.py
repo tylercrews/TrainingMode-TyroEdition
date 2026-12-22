@@ -17,7 +17,7 @@ import struct
 import sys
 import unittest
 
-from test_invincibility_gecko import (BLUE, FT, HURT_STATUS, OBJ, ROOT, Machine as OverlayMachine, Uc,
+from test_invincibility_gecko import (FT, HURT_STATUS, OBJ, ROOT, Machine as OverlayMachine, Uc,
                                       UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE, gpr,
                                       install, reg)
 from unicorn import UC_HOOK_MEM_WRITE
@@ -33,7 +33,7 @@ CALLBACK_STUB = bytes.fromhex("7C0802A6 90010004 9421FF60 38A00001 4BFFF7A1 8001
 FTKIND_FOX, FTKIND_FALCO = 1, 22
 HOLD, HOLD_AIR, LAUNCH, WAIT = 353, 354, 355, 14
 GREEN, MAGENTA = 0x8DFF6E96, 0xFF50FF96  # The line colors' Green and Magenta at alpha 150.
-STOPLIGHT_RED = 0xFF282896
+CYAN = 0x00FFFF96  # Invincible or intangible.
 # The fuse: its windows, its size and its colors (premultiplied at alpha 230).
 SEGMENTS = [(0, 20), (20, 33), (33, 43)]
 UNIT, LIFT, SAFE_HALF, FIRE_HALF, PAD, SPARK_W, SPARK_H = .4, 18, .5, 1, .3, .3, 1.6
@@ -261,21 +261,21 @@ class TintTests(unittest.TestCase):
                 m.b(FT + at, 0)
         self.assertEqual(m.draw(), MAGENTA)
 
-    def test_invincible_fox_gets_no_green_but_his_fire_is_still_magenta(self):
+    def test_an_invincible_fox_is_cyan_but_his_fire_is_still_magenta(self):
         m = Machine()
         for kwargs in [dict(game=1), dict(game=2), dict(script=2)]:
             with self.subTest(**kwargs):
                 m.protect(**kwargs)
                 m.fox(frame=5)
-                self.assertEqual(m.draw(), 0)
+                self.assertEqual(m.draw(), CYAN)
                 m.fox(frame=38)
-                self.assertEqual(m.draw(), 0)
+                self.assertEqual(m.draw(), CYAN)
                 m.fox(frame=25)
                 self.assertEqual(m.draw(), MAGENTA)
         m.protect()
         m.capsules(15, 2)  # Every capsule intangible, without the status.
         m.fox(frame=5)
-        self.assertEqual(m.draw(), 0)
+        self.assertEqual(m.draw(), CYAN)
         m.capsules(15, 0)
         self.assertEqual(m.draw(), GREEN)
 
@@ -317,13 +317,13 @@ class TintTests(unittest.TestCase):
         m = Machine(overlay=True, stoplight=True, actionable=True)
         self.assertEqual(sorted(m.allocations), [0x8006D9EC, RENDERER, OVERLAY_HOOK, STOPLIGHT_HOOK, HOOK])
         self.assertEqual(self.charge(m), [GREEN] * 20 + [MAGENTA] * 13 + [GREEN] * 10)
-        # Respawn invincibility: the Overlay's color, then the Stoplight's red, while he
-        # can't be hit, but the fire is magenta either way.
+        # Respawn invincibility: cyan over the Overlay's color and the Stoplight's red, while
+        # he can't be hit, but the fire is magenta either way.
         m.ledge(0, respawn=20)
         m.fox(frame=5)
-        self.assertEqual(m.draw(), BLUE)
+        self.assertEqual(m.draw(), CYAN)
         m.ledge(0, respawn=6)
-        self.assertEqual(m.draw(), STOPLIGHT_RED)
+        self.assertEqual(m.draw(), CYAN)
         m.fox(frame=25)
         self.assertEqual(m.draw(), MAGENTA)
         m.ledge(0)
