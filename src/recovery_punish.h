@@ -39,7 +39,9 @@ typedef struct RecoveryWindow { u8 start, end, what; } RecoveryWindow;
 /* A move, or as much of one as shares a fuse: its frames and its windows in
  * order, the unused ones empty. Hits with gaps under RECOVERY_GAP frames
  * between them are one window, since the gaps are too short to time. A move of
- * 0 frames has no set end, so it tints the character without a fuse. */
+ * 0 frames has no set end, so it tints the character without a fuse. It's on
+ * frame 0 while the character's first hitbox is out and 1 while it isn't, so
+ * a window of 0 to 1 is for a hit its code turns on and off. */
 #define RECOVERY_WINDOWS 6
 #define RECOVERY_GAP 4
 typedef struct RecoveryMove { u8 frames; RecoveryWindow windows[RECOVERY_WINDOWS]; } RecoveryMove;
@@ -61,6 +63,7 @@ enum {
     MOVE_MARTH_ROY_SIDE_B, MOVE_JIGGLYPUFF_POUND, MOVE_DK_HEADBUTT, MOVE_MARIOS_CAPE, MOVE_KIRBY_HAMMER,
     MOVE_LUIGI_MISSILE_CHARGE, MOVE_LUIGI_MISSILE, MOVE_LUIGI_MISSILE_LANDING,
     MOVE_SQUALL_ALONE, MOVE_SQUALL, MOVE_SQUALL_AIR,
+    MOVE_JIGGLYPUFF_ROLLOUT, MOVE_JIGGLYPUFF_ROLLOUT_END,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -151,6 +154,10 @@ static const RecoveryMove recovery_moves[] = {
                           {34, 35, RECOVERY_HIT}, {41, 42, RECOVERY_HIT}, {52, 53, RECOVERY_HIT}}},
     [MOVE_SQUALL_AIR] = {70, {{10, 19, RECOVERY_HIT}, {23, 24, RECOVERY_HIT}, {28, 29, RECOVERY_HIT},
                               {35, 36, RECOVERY_HIT}, {42, 43, RECOVERY_HIT}, {52, 53, RECOVERY_HIT}}},
+    /* She charges and rolls for as long as she likes, and under a speed of 2
+     * her code turns the roll's hitbox off (8013D8E4). */
+    [MOVE_JIGGLYPUFF_ROLLOUT] = {0, {{0, 1, RECOVERY_HIT}}},
+    [MOVE_JIGGLYPUFF_ROLLOUT_END] = {32, {{0}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -332,6 +339,26 @@ static const RecoveryState recovery_states[] = {
     {346, FTKIND_POPO, MOVE_SQUALL_AIR, 0},
     {359, FTKIND_NANA, MOVE_SQUALL, 0},
     {360, FTKIND_NANA, MOVE_SQUALL_AIR, 0},
+    /* SpecialNStartR and L, Loop, Full, Release (the roll) and Turn, on the
+     * ground and in the air, then NHit (bouncing off what she hit) and the
+     * four endings. */
+    {346, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {347, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {348, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {349, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {350, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {351, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {354, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {355, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {356, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {357, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {358, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {359, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {362, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT, 0},
+    {352, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
+    {353, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
+    {360, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
+    {361, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_ROLLOUT_END, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
@@ -405,7 +432,7 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
 #else
         if (ft->flags.invisible) return none;
 #endif
-        if (!move->frames) return (RecoveryNow){move, 0};
+        if (!move->frames) return (RecoveryNow){move, !ft->hitbox[0].active};
         frame += row->start;
         return (RecoveryNow){move, frame < move->frames ? (int)frame : move->frames - 1};
     }

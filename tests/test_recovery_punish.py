@@ -226,7 +226,7 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 self.assertEqual(len(batches), 1)
                 self.assertInvincibility(batches[0], 9, 30)
             m.timers()
-        self.assertEqual(seen, 10)  # Ness's 4, Kirby's 2 and Luigi's 4.
+        self.assertEqual(seen, 23)  # Ness's 4, Kirby's 2, Luigi's 4 and Jigglypuff's 13.
 
     def test_a_counter_past_its_ends_stays_in_its_state(self):
         m = self.m
@@ -450,6 +450,9 @@ class TableTest(unittest.TestCase):
     # Luigi's flight goes on from the launch's frame when its script sets flag 0, and keeps the launch's
     # hitbox (Ft_MF_SkipHit), so its own script has none.
     KEEPS = {(351, model.KINDS["FTKIND_LUIGI"]): 353}
+    # The states of a move with no set end that make the hitbox its code turns off: Rollout's rolls, under
+    # the speed at 0xCC of her attributes.
+    ROLLS = {(state, model.KINDS["FTKIND_JIGGLYPUFF"]) for state in (350, 358)}
 
     def test_the_rows_make_sense(self):
         self.assertEqual(len({row[:2] for row in model.STATES}), len(model.STATES))  # One move a state.
@@ -457,6 +460,9 @@ class TableTest(unittest.TestCase):
             with self.subTest(move=name):
                 self.assertLessEqual(len(windows), model.MAX_WINDOWS)
                 self.assertLess(frames, 256)
+                if not frames:  # Nothing, or a hit its code turns on and off.
+                    self.assertIn(windows, ([], [(0, 1, model.HIT)]))
+                    continue
                 edges = [0] + [edge for start, end, _ in windows for edge in (start, end)] + [frames]
                 self.assertEqual(edges, sorted(edges))
                 self.assertTrue(all(start < end for start, end, _ in windows))
@@ -525,6 +531,10 @@ class TableTest(unittest.TestCase):
                         if (state, kind) in self.FLAG_ENDS:
                             end = start + next(at for at, *flag in script["flags"]
                                                if tuple(flag) == self.FLAG_ENDS[state, kind])
+                    if windows == [(0, 1, model.HIT)] and not frames:
+                        self.assertEqual(fighters[kind].attribute(0xCC, disc.f.f32), 2.0)
+                        self.assertEqual((bool(hits), invulnerable), ((state, kind) in self.ROLLS, set()), (name, state))
+                        continue
                     if not frames:  # No set end: just nothing in its scripts.
                         self.assertEqual((windows, hits, invulnerable), ([], set(), set()), name)
                         continue
