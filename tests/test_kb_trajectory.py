@@ -1,5 +1,6 @@
 """Knockback Trajectory: a launched fighter's flight from the end of hitlag to where its knockback
-runs out, magenta while it can't act and red after, with an X where a tumble lands.
+runs out, magenta while it can't act and red after, with an X where a tumble lands, or a circle
+around a ledge it would grab on the way.
 
 python tests/test_kb_trajectory.py -v
 Builds tests/kb_trajectory_probe.c, which includes the production src/kb_trajectory_game.c (and
@@ -31,7 +32,9 @@ FIFO = 0xCC008000
  NANA_KIND, FRAMES, X_SIZE, PATH_SIZE, CHECK_FLOOR, CHECK_CEILING, CHECK_WALLS, DAMAGEHI1, DAMAGEFLYHI,
  DAMAGEFLYROLL, DAMAGEFALL, FLYREFLECTWALL, FLYREFLECTCEIL, FLAG, DAMAGEAIR3, FALL, FALLAERIALB, OFF_BOUNCE,
  OFF_KEEP, OFF_DECAY, OFF_HITSTUN, OFF_SURFACE, OFF_GRAVITY, OFF_FALL, OFF_FRICTION, OFF_HITLAG, OFF_SELF_VEL,
- OFF_KB, OFF_POS, WAIT, OFF_ECB_TOP, OFF_ECB_BOTTOM, OFF_ECB_LEFT, OFF_ECB_RIGHT, FIGHTER_SIZE) = range(45)
+ OFF_KB, OFF_POS, WAIT, OFF_ECB_TOP, OFF_ECB_BOTTOM, OFF_ECB_LEFT, OFF_ECB_RIGHT, FIGHTER_SIZE, CIRCLE,
+ CEILING_FRAMES, SEARCHES_RIGHT, SEARCHES_LEFT, OFF_FACING, OFF_FRAME, OFF_RATE, OFF_COOLDOWN, OFF_STATE_VAR,
+ OFF_CUR, OFF_PREV, OFF_BOX, OFF_COLL, COLL_SIZE) = range(59)
 FOX, POPO, NANA = 1, 10, 11
 FLOOR, CEILING, WALL = 1, 2, 4  # LINECHECK_ kinds; walls are 0xC.
 NONE, LEFT_WALL, RIGHT_WALL, CEILING_SURFACE = range(4)  # The damage state's last bounce.
@@ -43,6 +46,11 @@ FOX_AIR = (0.23, 2.8, 0.02)
 ECB = ((0.0, 12.0), (0.0, 2.0), (-4.0, 7.0), (4.0, 7.0))
 # A floor from -100 to 100 at 0, crossed going down.
 GROUND = [(FLOOR, (-100.0, 0.0, 100.0, 0.0), (0.0, 1.0))]
+# A stage 120 wide at 0, with walls under its ledges, and the ledges: (x, y, whether it's a left end).
+STAGE = [(FLOOR, (-60.0, 0.0, 60.0, 0.0), (0.0, 1.0)), (WALL, (-60.0, 0.0, -60.0, -50.0), (-1.0, 0.0)),
+         (WALL, (60.0, 0.0, 60.0, -50.0), (1.0, 0.0))]
+LEDGES = [(-60.0, 0.0, True), (60.0, 0.0, False)]
+BOX = (11.0, 13.0, 9.0)  # Fox's grab box: its reach past the ECB's side, its middle's height, and its height.
 
 
 def build():
@@ -73,9 +81,10 @@ class Fighter:
     whether its flag is on) and the surface it last bounced off."""
 
     def __init__(self, state, pos, kb, speed=(0.0, 0.0), air=FOX_AIR, ecb=ECB, hitstun=0.0, stunned=None,
-                 surface=NONE, kind=FOX):
+                 surface=NONE, kind=FOX, facing=1, anim=(0.0, 1.0, 29.0), cooldown=0, box=BOX, held=-1):
         self.state, self.pos, self.kb, self.speed, self.air, self.ecb = state, pos, kb, speed, air, ecb
         self.hitstun, self.surface, self.kind = hitstun, surface, kind
+        self.facing, self.anim, self.cooldown, self.box, self.held = facing, anim, cooldown, box, held
         self.stunned = hitstun > 0 if stunned is None else stunned
 
 
@@ -98,9 +107,27 @@ def crossing(lines, x0, y0, x1, y1, checks):
     return best
 
 
-def fly(m, f, lines=(), blast=BLAST):
+def search(ledges, was, now, ecb, box, left):
+    """The game's ledge search (mpColl_80044164, or its mirror for a right ledge): the index of the
+    ledge in the box swept from was to now, or None."""
+    _, bottom, side_left, side_right = ecb
+    width, middle, height = box
+    sign = 1 if left else -1
+    side = side_right[0] if left else -side_left[0]
+    near, far = sorted((was[0] * sign, now[0] * sign))
+    low, high = sorted((was[1], now[1]))
+    for i, (x, y, is_left) in enumerate(ledges):
+        if is_left == left and near <= x * sign <= far + side + width and \
+                low + middle - height / 2 <= y <= high + middle + height / 2 and \
+                (now[0] + bottom[0]) * sign < x * sign and now[1] + bottom[1] < y:
+            return i
+    return None
+
+
+def fly(m, f, lines=(), blast=BLAST, ledges=(), taken=()):
     """The game's frames with no input, from the fighter as it is (kb_trajectory.h's comment):
-    (points of the ECB bottom, stun segments, whether it ends in a knockdown)."""
+    (points of the ECB bottom, stun segments, whether it ends in a knockdown, the ledge it grabs or
+    None). taken: the ledges others hang from."""
     tumbles = m.info(DAMAGEFLYHI) <= f.state <= m.info(DAMAGEFLYROLL) or f.state in (
         m.info(DAMAGEFALL), m.info(FLYREFLECTWALL), m.info(FLYREFLECTCEIL))
     bounces = tumbles and f.state != m.info(DAMAGEFALL)
@@ -113,8 +140,16 @@ def fly(m, f, lines=(), blast=BLAST):
     top, bottom, left, right = f.ecb
     (px, py), (vx, vy), (kx, ky) = f.pos, f.speed, f.kb
     points = [(px + bottom[0], py + bottom[1])]
-    knockdown = False
-    for _ in range(m.info(FRAMES)):
+    knockdown, ledge, stopped = False, None, 0
+    # The frame it goes to DamageFall or Fall, the states that look for ledges.
+    now, rate, length_ = f.anim
+    grab = 1
+    if damage:
+        grab = max(act, 1)
+        if f.state != m.info(DAMAGEFLYROLL):
+            grab = max(grab, math.ceil((length_ - now) / rate) if rate > 0 else 10000)
+    facing = f.facing
+    for frame in range(1, m.info(FRAMES) + 1):
         vy = max(vy - gravity, -fall)
         vx = 0.0 if abs(vx) <= friction else vx - math.copysign(friction, vx)
         speed = math.hypot(kx, ky)
@@ -122,6 +157,10 @@ def fly(m, f, lines=(), blast=BLAST):
             break
         kx, ky = kx - DECAY * kx / speed, ky - DECAY * ky / speed
         dx, dy = vx + kx, vy + ky
+        if stopped:
+            if dy >= 0:
+                break
+            dx = 0.0
         length = math.hypot(dx, dy)
         if length <= 0:
             points.append(points[-1])
@@ -147,6 +186,7 @@ def fly(m, f, lines=(), blast=BLAST):
         if ko:
             t = out
         t = min(t, 1.0)
+        was = px, py
         px, py = px + dx * t, py + dy * t
         points.append((px + bottom[0], py + bottom[1]))
         if ko:
@@ -154,17 +194,31 @@ def fly(m, f, lines=(), blast=BLAST):
         if floor:
             knockdown = tumbles
             break
+        if frame >= max(grab, f.cooldown) and py < was[1]:
+            i = search(ledges, was, (px, py), f.ecb, f.box, facing > 0)
+            if i is not None and i not in taken:
+                ledge = ledges[i][:2]
+                break
         if hit == NONE:
             continue
         into = ky > BOUNCE if hit == CEILING_SURFACE else kx < -BOUNCE if hit == LEFT_WALL else kx > BOUNCE
-        if not bounces or not into or surface == hit:
-            break
+        if not bounces or frame >= grab or not into or surface == hit:
+            if hit == CEILING_SURFACE:
+                break
+            stopped = len(points)
+            continue
         sx, sy = vx + kx, vy + ky
         mirror = -2 * (normal[0] * sx + normal[1] * sy)
         kx, ky = (sx + normal[0] * mirror) * KEEP, (sy + normal[1] * mirror) * KEEP
         vx = vy = 0.0
         surface = hit
-    return points, stun, knockdown
+        facing = -1 if kx < 0 else 1
+        # The bounce's own animation, from the frame after it.
+        grab = max(act, frame + 1 + (m.info(CEILING_FRAMES) if hit == CEILING_SURFACE
+                                     else m.fn("TestWallFrames", f.kind)))
+    if stopped and not ledge:
+        points, knockdown = points[:stopped], False
+    return points, stun, knockdown, ledge
 
 
 class Machine(NativeMachine):
@@ -203,6 +257,11 @@ class Machine(NativeMachine):
             self.fn("TestLine", i, kind, *(bits(v) for v in (x0, y0, x1, y1, nx, ny)))
         self.fn("TestSet", 1, len(stage))
 
+    def ledges(self, ledges):
+        for i, (x, y, left) in enumerate(ledges):
+            self.fn("TestLedge", i, int(left), bits(x), bits(y))
+        self.fn("TestSet", 7, len(ledges))
+
     def blast(self, left, right, top, bottom):
         for what, value in zip((3, 4, 5, 6), (left, right, top, bottom)):
             self.fn("TestSet", what, bits(value))
@@ -215,17 +274,21 @@ class Machine(NativeMachine):
         self.fn("TestFighterSpeed", ply, ms, *(bits(v) for v in (*f.speed, *f.kb)))
         self.fn("TestFighterMore", ply, ms, *(bits(v) for v in f.air), bits(f.hitstun), f.surface,
                 bits(hitlag_frames))
+        self.fn("TestFighterLedge", ply, ms, f.facing, *(bits(v) for v in f.anim), f.cooldown, f.held)
+        self.fn("TestFighterBox", ply, ms, *(bits(v) for v in f.box))
         for which, (x, y) in enumerate(f.ecb):
             self.fn("TestFighterECB", ply, ms, which, bits(x), bits(y))
 
     def plan(self, ply=0, ms=0):
-        """The probe's KBT_Plan: (points, stun segments, knockdown), or None."""
+        """The probe's KBT_Plan: (points, stun segments, knockdown, ledge), or None."""
         if not self.fn("TestPlan", ply, ms, -1):
             return None
         count = self.fn("TestPlan", ply, ms, -2)
         points = [(f32(self.fn("TestPlan", ply, ms, 2 * i)), f32(self.fn("TestPlan", ply, ms, 2 * i + 1)))
                   for i in range(count)]
-        return points, self.fn("TestPlan", ply, ms, -3), bool(self.fn("TestPlan", ply, ms, -4))
+        ledge = (f32(self.fn("TestPlan", ply, ms, -6)), f32(self.fn("TestPlan", ply, ms, -7)))
+        return (points, self.fn("TestPlan", ply, ms, -3), bool(self.fn("TestPlan", ply, ms, -4)),
+                ledge if self.fn("TestPlan", ply, ms, -5) else None)
 
     def draw(self, render_pass=None):
         """[(vertex count, shape, size, no_depth, [(x, y, z, rgba)])] of one GX callback."""
@@ -262,20 +325,21 @@ class KnockbackTrajectoryTest(unittest.TestCase):
         return Fighter(self.m.info(DAMAGEFLYHI) + 1, **kw)  # DamageFlyN.
 
     def assertPath(self, got, want, places=2):
-        points, stun, knockdown = got
-        self.assertEqual((len(points), stun, knockdown), (len(want[0]), want[1], want[2]))
+        points, stun, knockdown, ledge = got
+        self.assertEqual((len(points), stun, knockdown, ledge), (len(want[0]), *want[1:]))
         for (x, y), (wx, wy) in zip(points, want[0]):
             self.assertAlmostEqual(x, wx, places=places)
             self.assertAlmostEqual(y, wy, places=places)
 
     def assertDrawn(self, batch, path):
         """The batch is the path: each frame's move, magenta while it can't act and red after, then
-        the X, at the line's width and alpha, with no depth test, behind the fighters."""
-        points, stun, knockdown = path
+        the X or the ledge's circle, at the line's width and alpha, with no depth test, behind the fighters."""
+        points, stun, knockdown, ledge = path
         m = self.m
         count, shape, size, no_depth, vertices = batch
         self.assertEqual((shape, size, no_depth), (m.info(GX_LINES), m.info(LINE_WIDTH), 1))
-        self.assertEqual(count, 2 * (len(points) - 1) + 4 * knockdown)
+        sides = m.info(CIRCLE)
+        self.assertEqual(count, 2 * (len(points) - 1) + 4 * knockdown + 2 * sides * (ledge is not None))
         magenta, red = m.color(m.info(MAGENTA)), m.color(m.info(RED))
         for i in range(len(points) - 1):
             for end, (x, y, z, rgba) in enumerate(vertices[2 * i:2 * i + 2]):
@@ -288,6 +352,14 @@ class KnockbackTrajectoryTest(unittest.TestCase):
             corners = [(single(x + a), single(y + b)) for a, b in ((-r, -r), (r, r), (-r, r), (r, -r))]
             self.assertEqual([v[:2] for v in vertices[-4:]], corners)
             self.assertEqual({v[3] for v in vertices[-4:]}, {color})
+        if ledge:
+            r = f32(m.info(X_SIZE))
+            ring = vertices[-2 * sides:]
+            for i, (x, y, z, rgba) in enumerate(ring):
+                angle = 2 * math.pi * ((i + 1) // 2) / sides
+                self.assertAlmostEqual(x, ledge[0] + r * math.cos(angle), places=4)
+                self.assertAlmostEqual(y, ledge[1] + r * math.sin(angle), places=4)
+                self.assertEqual((z, rgba), (0.0, magenta if len(points) - 2 < stun else red))
 
     def test_the_colors_are_the_palettes_magenta_and_red(self):
         m = self.m
@@ -302,6 +374,10 @@ class KnockbackTrajectoryTest(unittest.TestCase):
         self.assertEqual([m.info(w) for w in range(OFF_BOUNCE, OFF_POS + 1)],
                          [0x1B0, 0x1BC, 0x204, 0x2340, 0x2359, 0x16C, 0x170, 0x180, 0x195C, 0x80, 0x8C, 0xB0])
         self.assertEqual(m.info(FLAG), 33)  # TM_FLAG_KB_TRAJECTORY, the second global word's.
+        # facing_dir, cur_anim_frame, frame_speed_mul, x2064_ledgeCooldown and mv; CollData in the
+        # fighter, its cur_pos and the prev_pos the ledge search sweeps from, ledge_snap_x, its size.
+        self.assertEqual([m.info(w) for w in range(OFF_FACING, COLL_SIZE + 1)],
+                         [0x2C, 0x894, 0x89C, 0x2064, 0x2340, 0x4, 0x10, 0x54, 0x6F0, 0x1A0])
         self.assertLessEqual(m.info(PATH_SIZE), 2500)  # On the stack, under the Gecko code's budget.
 
     @unittest.skipUnless(ISO.exists(), "needs melee.iso")
@@ -311,6 +387,22 @@ class KnockbackTrajectoryTest(unittest.TestCase):
             body, roots = tcd.f.archive(tcd.f.read_file(iso, "PlCo.dat"))
         at = tcd.f.u32(body, roots["ftLoadCommonData"])
         self.assertEqual([round(tcd.f.f32(body, at + o), 6) for o in (0x204, 0x1B0, 0x1BC)], [DECAY, BOUNCE, KEEP])
+
+    @unittest.skipUnless(ISO.exists(), "needs melee.iso")
+    def test_the_bounces_animations_are_the_discs(self):
+        import recovery_windows as w
+        with open(ISO, "rb") as iso:
+            word = w.read_dol(iso)
+            for kind in range(27):
+                if kind == NANA:  # Hers are Popo's.
+                    continue
+                f = w.Fighter(iso, word, kind)
+                with self.subTest(fighter=f.name):
+                    self.assertEqual(self.m.fn("TestWallFrames", kind),
+                                     f.length(f.common(word, self.m.info(FLYREFLECTWALL))))
+                    self.assertLessEqual(f.length(f.common(word, self.m.info(FLYREFLECTCEIL))),
+                                         self.m.info(CEILING_FRAMES))
+        self.assertEqual(self.m.fn("TestWallFrames", NANA), self.m.fn("TestWallFrames", POPO))
 
     def test_the_drawer_is_made_once_a_match_behind_the_fighters(self):
         m = self.m
@@ -516,6 +608,117 @@ class KnockbackTrajectoryTest(unittest.TestCase):
         # every line of the stage (no joint left out).
         self.assertEqual([m.fn("TestCasts", w) for w in (-1, 0, 1, 2, 3, 4)],
                          [2 * moves, moves, 0, moves, moves, 2 * moves])
+
+    def off_the_left(self, **kw):
+        """A fighter coming down past the stage's left ledge, facing the stage."""
+        kw = {'pos': (-75.0, 20.0), 'kb': (0.2, -1.9), 'speed': (0.0, 0.0), 'hitstun': 0.0, **kw}
+        return Fighter(kw.pop('state', self.m.info(DAMAGEFALL)), **kw)
+
+    def grabs(self, f, ledge, label='', **others):
+        """Its plan, drawn, is the model's, ending at that ledge (or no ledge for None)."""
+        m = self.m
+        m.fighter(f)
+        want = fly(m, f, STAGE, ledges=LEDGES, **others)
+        self.assertEqual(want[3], ledge, label)
+        got = m.plan()
+        self.assertPath(got, want)
+        self.assertDrawn(m.draw()[0], got)
+        return got
+
+    def test_a_fall_past_a_ledge_grabs_it_under_a_circle(self):
+        m = self.m
+        m.lines(STAGE)
+        m.ledges(LEDGES)
+        left, right = LEDGES[0][:2], LEDGES[1][:2]
+        path = self.grabs(self.off_the_left(), left)
+        # On the first frame its position is 8.5 under the ledge or more, not later.
+        ys = [y - ECB[1][1] for _, y in path[0]]
+        self.assertLessEqual(ys[-1], -8.5)
+        self.assertGreater(ys[-2], -8.5)
+        self.assertFalse(path[2])
+        # The mirror at the right ledge, and Fall as well as DamageFall.
+        self.grabs(self.off_the_left(pos=(75.0, 20.0), kb=(-0.2, -1.9), facing=-1), right)
+        self.grabs(self.off_the_left(state=m.info(FALL)), left)
+        # Facing away it doesn't, nor too far out, nor rising past it.
+        self.grabs(self.off_the_left(facing=-1), None)
+        self.grabs(self.off_the_left(pos=(-80.0, 20.0), kb=(-0.2, -1.9)), None)
+        self.grabs(self.off_the_left(pos=(-75.0, -40.0), kb=(0.0, 2.9), air=(0.0, 2.8, 0.02)), None)
+
+    def test_the_damage_states_grab_only_once_hitstun_and_the_animation_end(self):
+        m = self.m
+        m.lines(STAGE)
+        m.ledges(LEDGES)
+        left = LEDGES[0][:2]
+        fly_n, roll, weak = m.info(DAMAGEFLYHI) + 1, m.info(DAMAGEFLYROLL), m.info(DAMAGEHI1) + 4
+        # It's in reach of the ledge from frame 14 to 17 or so.
+        for state in (fly_n, weak):
+            self.grabs(self.off_the_left(state=state, hitstun=5.0, anim=(20.0, 1.0, 29.0)), left)
+            self.grabs(self.off_the_left(state=state, hitstun=5.0, anim=(2.0, 1.0, 60.0)), None)  # Still animating.
+            self.grabs(self.off_the_left(state=state, hitstun=40.0, anim=(29.0, 1.0, 29.0)), None)  # Still in hitstun.
+            self.grabs(self.off_the_left(state=state, hitstun=5.0, anim=(0.0, 0.0, 29.0)), None)  # Frozen animation.
+        # DamageFlyRoll waits for hitstun only.
+        self.grabs(self.off_the_left(state=roll, hitstun=5.0, anim=(0.0, 1.0, 60.0)), left)
+        self.grabs(self.off_the_left(state=roll, hitstun=40.0, anim=(0.0, 1.0, 16.0)), None)
+        # Right on the frame: grabbing starts on the frame both are over, not the one before.
+        steps = len(self.grabs(self.off_the_left(), left)[0]) - 1
+        for state, ends in ((fly_n, dict(anim=(0.0, 1.0, float(steps)))), (roll, dict(hitstun=float(steps)))):
+            path = self.grabs(self.off_the_left(state=state, **ends), left)
+            self.assertEqual(len(path[0]) - 1, steps)
+
+    def test_a_cooldown_or_someone_on_the_ledge_stops_the_grab(self):
+        m = self.m
+        m.lines(STAGE)
+        m.ledges(LEDGES)
+        left = LEDGES[0][:2]
+        steps = len(self.grabs(self.off_the_left(), left)[0]) - 1
+        self.grabs(self.off_the_left(cooldown=steps), left)
+        self.grabs(self.off_the_left(cooldown=60), None)
+        # Someone hanging from it, facing the stage; hanging from the other one doesn't matter.
+        hanging = Fighter(m.info(WAIT), pos=(-62.0, -10.0), kb=(0.0, 0.0), held=0)
+        m.fighter(hanging, ply=1)
+        self.grabs(self.off_the_left(), None, taken=(0,))
+        m.fighter(Fighter(m.info(WAIT), pos=(62.0, -10.0), kb=(0.0, 0.0), held=1, facing=-1), ply=1)
+        self.grabs(self.off_the_left(), left)
+
+    def test_a_bounce_off_a_wall_turns_it_and_starts_a_new_animation(self):
+        m = self.m
+        lines = STAGE + [(WALL, (-110.0, -50.0, -110.0, 150.0), (1.0, 0.0))]
+        m.lines(lines)
+        m.ledges(LEDGES)
+        # Launched facing away from the stage, it flies off the wall facing it. Kirby's bounce lasts
+        # 30 frames, so he reaches the ledge in DamageFall; Captain Falcon's lasts 50, too long.
+        for kind, ledge in ((4, LEDGES[0][:2]), (2, None)):
+            f = Fighter(m.info(DAMAGEFLYHI) + 1, pos=(-100.0, 4.0), kb=(-2.6, 1.0), hitstun=20.0, facing=-1,
+                        air=(0.08, 1.6, 0.02), kind=kind)
+            m.fighter(f)
+            want = fly(m, f, lines, ledges=LEDGES)
+            self.assertEqual(want[3], ledge)
+            self.assertPath(m.plan(), want)
+            self.assertDrawn(m.draw()[0], m.plan())
+
+    def test_it_can_grab_sliding_down_a_wall(self):
+        m = self.m
+        m.lines(STAGE)
+        m.ledges(LEDGES)
+        # Against the wall before it's low enough: down along it to the grab.
+        f = self.off_the_left(pos=(-65.0, -7.6), kb=(2.0, 0.1))
+        path = self.grabs(f, LEDGES[0][:2])
+        xs = [x for x, _ in path[0]]
+        self.assertAlmostEqual(max(xs), -64.0, places=3)  # Its side on the wall.
+        self.assertEqual(xs[-1], xs[-2])
+        # With nothing to grab, the line stops where it met the wall, as before.
+        f = self.off_the_left(pos=(-65.0, -7.6), kb=(2.0, 0.1), facing=-1)
+        self.assertLess(len(self.grabs(f, None)[0]), len(path[0]))
+
+    def test_it_looks_for_ledges_only_on_the_side_it_faces(self):
+        m = self.m
+        for facing, searches in ((1, (0, 1)), (-1, (1, 0))):
+            m.fighter(self.off_the_left(facing=facing))
+            m.draw()
+            self.assertEqual(tuple(min(m.info(w), 1) for w in (SEARCHES_RIGHT, SEARCHES_LEFT)), searches)
+        m.fighter(self.off_the_left(kb=(0.0, 3.0), air=(0.0, 2.8, 0.02)))  # Rising the whole way.
+        m.draw()
+        self.assertEqual((m.info(SEARCHES_RIGHT), m.info(SEARCHES_LEFT)), (0, 0))
 
 
 if __name__ == "__main__":

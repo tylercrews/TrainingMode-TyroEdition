@@ -5,7 +5,8 @@
 /* Global Knockback Trajectory (T13, kb_trajectory.h): TM_FLAG_KB_TRAJECTORY,
  * an On/Off. Every fighter's, humans' and CPUs', each port's and Nana: from
  * the end of a hit's hitlag, where its knockback carries it, magenta while it
- * can't act and red after, with an X where a tumble lands in a knockdown.
+ * can't act and red after, with an X where a tumble lands in a knockdown, or a
+ * circle around a ledge it would grab on the way.
  *
  * The line is off the character, so it draws behind the fighters and items,
  * from a GObj on LINES_GX_LINK's LINES_GX_PASS (laser_lines.h) made at each

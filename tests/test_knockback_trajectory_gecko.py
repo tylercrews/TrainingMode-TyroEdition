@@ -3,7 +3,7 @@
 python scripts/build_knockback_trajectory_gecko.py
 python tests/test_knockback_trajectory_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported) and build/Start.dol. The
-natives the code calls are stubbed (the line check, mpCheckMultiple, as tests/test_kb_trajectory.py's
+natives the code calls are stubbed (the line check, mpCheckMultiple, and the ledge search as tests/test_kb_trajectory.py's
 probe has it), and the fighters, the common data and the blast zones are laid out in memory where
 the game keeps them; the GX FIFO writes are recorded, so this checks what the code asks the GPU to
 draw, not the picture. Each scenario also runs through Training Mode's Knockback Trajectory
@@ -42,6 +42,9 @@ GX_LINES = 0xA8
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x8039069C: 'GObj_AddGXLink', 0x8003418C: 'Fighter_GetSubcharGObj',
     0x8000D5BC: 'sqrtf', 0x80051EC8: 'GrColl_RaycastMultiple',
+    0x80044164: 'GrColl_SearchLedgeLeft', 0x800443C4: 'GrColl_SearchLedgeRight',
+    0x80053ECC: 'GrColl_GetGroundLineEndLeft', 0x80053DA4: 'GrColl_GetGroundLineEndRight',
+    0x8006F484: 'Fighter_GetCurrentAnimLength',
     0x8036C244: 'HSD_ClearVtxDesc', 0x80341510: 'GXSetCurrentMtx', 0x8036A288: 'COBJ_GetCurrent',
     0x803695F0: 'COBJ_GetViewingMtx', 0x80341494: 'GXLoadPosMtxImm',
     0x80361A74: 'HSD_StateSetLineWidth', 0x8036199C: 'HSD_SetupRenderMode',
@@ -99,7 +102,8 @@ class Machine:
         self.cpu.mem_write(allocation, bytes(body))
         self.cpu.mem_write(HOOK, struct.pack(">I", 0x48000000 | ((allocation - HOOK) & 0x3FFFFFC)))
         self.allocation, self.size = allocation, len(body)
-        self.created, self.fighters, self.stage_lines = GOBJ, {}, []
+        self.created, self.fighters, self.stage_lines, self.ledges = GOBJ, {}, [], []
+        self.lengths = {}
         self.calls, self.fifo, self.native_ran, self.gx = [], [], None, None
         self.w(COMMON_PTR, COMMON)
         for offset, value in ((0x1B0, kbt.BOUNCE), (0x1BC, kbt.KEEP), (0x204, kbt.DECAY)):
@@ -119,8 +123,8 @@ class Machine:
     def blast(self, left, right, top, bottom):
         self.cpu.mem_write(STAGE + 0x74, struct.pack(">4f", left, right, top, bottom))
 
-    def fighter(self, probe, ply=0, ms=0, present=True):
-        """The probe's fighter in that slot, byte for byte."""
+    def fighter(self, probe, ply=0, ms=0, present=True, length=29.0):
+        """The probe's fighter in that slot, byte for byte but for its GObj, and its animation's length."""
         if not present:
             self.fighters.pop((ply, ms), None)
             return
@@ -130,6 +134,8 @@ class Machine:
         assert size <= FT_SIZE
         self.cpu.mem_write(data, bytes(probe.cpu.mem_read(probe.fn("TestFighterData", ply, ms), size)))
         self.w(gobj + 0x2C, data)
+        self.w(data, gobj)
+        self.lengths[gobj] = length
         self.fighters[(ply, ms)] = gobj
 
     def native(self, cpu, address, size, _):
@@ -166,6 +172,20 @@ class Machine:
                 if normal:
                     cpu.mem_write(normal, struct.pack(">3f", hit[2], hit[3], 0))
             cpu.reg_write(gpr(3), int(hit is not None))
+        elif name.startswith('GrColl_SearchLedge'):
+            read = lambda at, n: struct.unpack(f">{n}f", cpu.mem_read(args[0] + at, 4 * n))
+            top, bottom, right, left = (read(0x84 + 8 * i, 2) for i in range(4))
+            i = kbt.search(self.ledges, read(0x10, 2), read(4, 2), (top, bottom, left, right), read(0x54, 3),
+                           name.endswith('Left'))
+            if i is not None:
+                self.w(args[1], i)
+            cpu.reg_write(gpr(3), int(i is not None))
+        elif name.startswith('GrColl_GetGroundLineEnd'):
+            x, y, left = self.ledges[args[0]]
+            assert left == name.endswith('Left')
+            cpu.mem_write(args[1], struct.pack(">3f", x, y, 0))
+        elif name == 'Fighter_GetCurrentAnimLength':
+            cpu.reg_write(fpr(1), double_bits(self.lengths[args[0]]))
         elif name == 'COBJ_GetCurrent':
             cpu.reg_write(gpr(3), CAMERA)
         cpu.reg_write(reg.UC_PPC_REG_PC, cpu.reg_read(reg.UC_PPC_REG_LR))
@@ -336,17 +356,18 @@ class SameAsTrainingModeTests(unittest.TestCase):
                 self.assertAlmostEqual(y, wy, delta=1e-3, msg=label)
                 self.assertEqual((z, color), (wz, wcolor), label)
 
-    def same(self, fighters, lines=(), blast=kbt.BLAST, label=''):
+    def same(self, fighters, lines=(), blast=kbt.BLAST, label='', ledges=()):
         """fighters: [(kbt.Fighter, keyword arguments to its fighter())]. Returns the code's draw,
         checked against Training Mode's."""
         tm, gecko = Training.get(), started()
         tm.lines(list(lines))
         tm.blast(*blast)
-        gecko.stage_lines = list(lines)
+        tm.ledges(ledges)
+        gecko.stage_lines, gecko.ledges = list(lines), list(ledges)
         gecko.blast(*blast)
         for f, kw in fighters:
             tm.fighter(f, **kw)
-            gecko.fighter(tm, kw.get('ply', 0), kw.get('ms', 0), kw.get('present', True))
+            gecko.fighter(tm, kw.get('ply', 0), kw.get('ms', 0), kw.get('present', True), f.anim[2])
         draw = gecko.draw()
         self.assertSameDraw(draw, tm.draw(), label)
         return draw
@@ -379,6 +400,32 @@ class SameAsTrainingModeTests(unittest.TestCase):
 
     def test_the_line_ends_at_a_blast_zone(self):
         self.same([(self.tumble(pos=(0.0, 60.0), kb=(0.0, 5.0)), {})], blast=(-250.0, 250.0, 100.0, -150.0))
+
+    def test_a_circle_around_a_ledge_it_grabs(self):
+        tm = Training.get()
+        fall, roll, hanging = tm.info(kbt.DAMAGEFALL), tm.info(kbt.DAMAGEFLYROLL), tm.info(kbt.WAIT)
+
+        def off(state=fall, **kw):
+            return kbt.Fighter(state, **{'pos': (-75.0, 20.0), 'kb': (0.2, -1.9), **kw})
+        sides = 2 * tm.info(kbt.CIRCLE)
+
+        def ring(fighters, lines=kbt.STAGE):
+            (batch,) = self.same(fighters, lines, ledges=kbt.LEDGES)
+            xs, ys = zip(*((v[0], v[1]) for v in batch[4][-sides:]))
+            return round(sum(xs) / sides, 2), round(sum(ys) / sides, 2)
+        left, right = (-60.0, 0.0), (60.0, 0.0)
+        self.assertEqual(ring([(off(), {})]), left)
+        self.assertEqual(ring([(off(pos=(75.0, 20.0), kb=(-0.2, -1.9), facing=-1), {})]), right)
+        self.assertEqual(ring([(off(roll, hitstun=5.0), {})]), left)
+        self.assertEqual(ring([(off(tm.info(kbt.DAMAGEFLYHI) + 1, hitstun=5.0, anim=(20.0, 1.0, 29.0)), {})]), left)
+        self.assertEqual(ring([(off(pos=(-65.0, -7.6), kb=(2.0, 0.1)), {})]), left)  # Down the wall.
+        for label, f in (('facing away', off(facing=-1)), ('cooldown', off(cooldown=60)),
+                         ('hitstun', off(roll, hitstun=40.0)),
+                         ('animating', off(tm.info(kbt.DAMAGEFLYHI) + 1, anim=(0.0, 1.0, 60.0)))):
+            with self.subTest(label):
+                self.assertNotEqual(ring([(f, {})]), left)
+        self.assertNotEqual(ring([(off(), {}), (kbt.Fighter(hanging, (-62.0, -10.0), (0.0, 0.0), held=0),
+                                               {'ply': 1})]), left)
 
     def test_everyones_line_and_nanas(self):
         fighters = [(self.tumble(pos=(ply * 10.0, 50.0), kb=(2.0, 2.5)), {'ply': ply}) for ply in range(6)]

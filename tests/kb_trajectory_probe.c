@@ -13,6 +13,12 @@ float sqrtf(float v) {
     return x;
 }
 
+/* For structure copies. */
+void memcpy(void *to, const void *from, int size) {
+    volatile unsigned char *d = to;
+    for (const unsigned char *s = from; size--;) *d++ = *s++;
+}
+
 static unsigned test_on;
 static EventVars test_event_vars;
 
@@ -96,6 +102,41 @@ int GrColl_RaycastMultiple(float x0, float y0, float x1, float y1, Vec3 *pos, in
     return 1;
 }
 
+/* The stage's ledges: where each is, and 1 for a floor's left end, 0 for its right. */
+#define TEST_LEDGES 4
+static int test_ledge_count, test_ledge_left[TEST_LEDGES], test_searches[2];
+static Vec2 test_ledge[TEST_LEDGES];
+static float test_anim_length[PORTS][2];
+/* mpColl_80044164 and mpColl_800443C4: the grab box, from the fighter to
+ * cliffgrab_width past the side of its ECB, swept from the decomp's prev_pos
+ * (0x10) to its cur_pos (0x4), with the ECB's bottom out past the ledge and
+ * under it. */
+static int TestSearch(CollData *coll, int *line, int left) {
+    ++test_searches[left];
+    float sign = left ? 1 : -1, *was = (float *)((char *)coll + 0x10), *now = (float *)((char *)coll + 4);
+    float side = left ? coll->ecbCurr_right.X : -coll->ecbCurr_left.X;
+    float x0 = was[0] * sign, x1 = now[0] * sign, low = was[1] < now[1] ? was[1] : now[1];
+    float high = was[1] < now[1] ? now[1] : was[1], half = coll->cliffgrab_height * .5f;
+    float near = x0 < x1 ? x0 : x1, far = (x0 < x1 ? x1 : x0) + side + coll->cliffgrab_width;
+    for (int i = 0; i < test_ledge_count; ++i) {
+        float x = test_ledge[i].X * sign, y = test_ledge[i].Y;
+        if (test_ledge_left[i] != left || x < near || x > far) continue;
+        if (y < low + coll->cliffgrab_y_offset - half || y > high + coll->cliffgrab_y_offset + half) continue;
+        if (x1 + coll->ecbCurr_bot.X * sign >= x || now[1] + coll->ecbCurr_bot.Y >= y) continue;
+        *line = i;
+        return 1;
+    }
+    return 0;
+}
+int GrColl_SearchLedgeLeft(CollData *coll, int *line) { return TestSearch(coll, line, 1); }
+int GrColl_SearchLedgeRight(CollData *coll, int *line) { return TestSearch(coll, line, 0); }
+void GrColl_GetGroundLineEndLeft(int line, Vec3 *at) { *at = (Vec3){test_ledge[line].X, test_ledge[line].Y, 0}; }
+void GrColl_GetGroundLineEndRight(int line, Vec3 *at) { *at = (Vec3){test_ledge[line].X, test_ledge[line].Y, 0}; }
+float Fighter_GetCurrentAnimLength(GOBJ *gobj) {
+    int i = gobj - &test_fighters[0][0];
+    return test_anim_length[i / 2][i % 2];
+}
+
 static void TestClear(void *at, unsigned size) {
     for (unsigned i = 0; i < size; ++i) ((volatile unsigned char *)at)[i] = 0;
 }
@@ -108,7 +149,10 @@ int TestInit(void) {
     TestClear(test_data, sizeof(test_data));
     TestClear(test_present, sizeof(test_present));
     for (int ply = 0; ply < PORTS; ++ply)
-        for (int ms = 0; ms < 2; ++ms) test_fighters[ply][ms].userdata = &test_data[ply][ms];
+        for (int ms = 0; ms < 2; ++ms) {
+            test_fighters[ply][ms].userdata = &test_data[ply][ms];
+            test_data[ply][ms].fighter = &test_fighters[ply][ms];
+        }
     TestClear(&test_common, sizeof(test_common));
     test_common.kb_frameDecay = 0.051f;
     test_common.x1b0 = 1.f;
@@ -116,7 +160,7 @@ int TestInit(void) {
     *stc_ftcommon = &test_common;
     stc_stage->blastzoneLeft = -250, stc_stage->blastzoneRight = 250;
     stc_stage->blastzoneTop = 200, stc_stage->blastzoneBottom = -150;
-    test_line_count = 0;
+    test_line_count = test_ledge_count = 0;
     test_links = test_link = test_creates = 0;
     KnockbackTrajectory_SceneChange();
     KnockbackTrajectory_MatchStart();
@@ -131,6 +175,7 @@ void TestSet(int what, uint32_t value) {
     case 4: stc_stage->blastzoneRight = test_float(value); break;
     case 5: stc_stage->blastzoneTop = test_float(value); break;
     case 6: stc_stage->blastzoneBottom = test_float(value); break;
+    case 7: test_ledge_count = value; break;
     }
 }
 /* Line i from (x0, y0) to (x1, y1), its LINECHECK_ kind, crossed against the normal (nx, ny). */
@@ -139,6 +184,30 @@ void TestLine(int i, int kind, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y
     float *l = test_line[i];
     l[0] = test_float(x0), l[1] = test_float(y0), l[2] = test_float(x1), l[3] = test_float(y1);
     l[4] = test_float(nx), l[5] = test_float(ny);
+}
+void TestLedge(int i, int left, uint32_t x, uint32_t y) {
+    test_ledge_left[i] = left;
+    test_ledge[i] = (Vec2){test_float(x), test_float(y)};
+}
+/* What decides its ledge grabs: which way it faces, its animation's frame,
+ * rate and length, the ledge cooldown, and the grab box. held: the ledge it
+ * hangs from, or -1. */
+void TestFighterLedge(int ply, int ms, int facing, uint32_t frame, uint32_t rate, uint32_t length, int cooldown,
+                      int held) {
+    FighterData *ft = &test_data[ply][ms];
+    ft->facing_direction = facing;
+    ft->state.frame = test_float(frame);
+    ft->state.rate = test_float(rate);
+    test_anim_length[ply][ms] = test_float(length);
+    ft->ledge_cooldown = cooldown;
+    ft->flags.x221d_8 = held >= 0;
+    if (held >= 0) ft->state_var.state_var1 = held;
+}
+void TestFighterBox(int ply, int ms, uint32_t width, uint32_t y, uint32_t height) {
+    CollData *coll = &test_data[ply][ms].coll_data;
+    coll->cliffgrab_width = test_float(width);
+    coll->cliffgrab_y_offset = test_float(y);
+    coll->cliffgrab_height = test_float(height);
 }
 /* A port's fighter (ms 0) or Nana (ms 1). Bit 0 of how: present; bit 1: in
  * the air; bit 2: dead; bit 3: invisible; bit 4: frozen; bit 5: in hitlag;
@@ -187,7 +256,7 @@ void TestFighterECB(int ply, int ms, int which, uint32_t x, uint32_t y) {
     *point = (Vec2){test_float(x), test_float(y)};
 }
 void TestGX(int pass) {
-    test_begins = test_casts = 0;
+    test_begins = test_casts = test_searches[0] = test_searches[1] = 0;
     TestClear(test_cast_checks, sizeof(test_cast_checks));
     KnockbackTrajectory_GX(0, pass);
 }
@@ -196,7 +265,8 @@ int TestBegin(int i, int what) { return test_begin[i][what]; }
 int TestCasts(int what) { return what < 0 ? test_casts : test_cast_checks[what]; }
 uint32_t TestPalette(int value) { return OSD_PaletteColor(value); }
 /* A fighter's planned path: -1 whether there is one, -2 its points, -3 its
- * stun segments, -4 whether it ends in a knockdown, else point what / 2's x
+ * stun segments, -4 whether it ends in a knockdown, -5 whether it grabs a
+ * ledge, -6 and -7 the ledge's x and y, else point what / 2's x
  * (even) or y (odd). */
 static KBTPath test_path;
 uint32_t TestPlan(int ply, int ms, int what) {
@@ -204,11 +274,15 @@ uint32_t TestPlan(int ply, int ms, int what) {
     if (what == -2) return test_path.count;
     if (what == -3) return test_path.stun;
     if (what == -4) return test_path.knockdown;
+    if (what == -5) return test_path.ledge;
+    if (what == -6) return test_bits(test_path.ledge_at.X);
+    if (what == -7) return test_bits(test_path.ledge_at.Y);
     Vec2 p = test_path.points[what / 2];
     return test_bits(what & 1 ? p.Y : p.X);
 }
 /* A fixture fighter's FighterData, for tests/test_knockback_trajectory_gecko.py to copy. */
 uint32_t TestFighterData(int ply, int ms) { return (uint32_t)&test_data[ply][ms]; }
+int TestWallFrames(int kind) { return KBT_WallFrames(kind); }
 uint32_t TestInfo(int what) {
     switch (what) {
     case 0: return test_links;
@@ -257,6 +331,20 @@ uint32_t TestInfo(int what) {
     case 42: return __builtin_offsetof(FighterData, coll_data.ecbCurr_left);
     case 43: return __builtin_offsetof(FighterData, coll_data.ecbCurr_right);
     case 44: return sizeof(FighterData);
+    case 45: return KBT_CIRCLE;
+    case 46: return KBT_CEILING_FRAMES;
+    case 47: return test_searches[0];
+    case 48: return test_searches[1];
+    case 49: return __builtin_offsetof(FighterData, facing_direction);
+    case 50: return __builtin_offsetof(FighterData, state.frame);
+    case 51: return __builtin_offsetof(FighterData, state.rate);
+    case 52: return __builtin_offsetof(FighterData, ledge_cooldown);
+    case 53: return __builtin_offsetof(FighterData, state_var);
+    case 54: return __builtin_offsetof(CollData, topN_Curr);
+    case 55: return __builtin_offsetof(CollData, topN_CurrCorrect);
+    case 56: return __builtin_offsetof(CollData, cliffgrab_width);
+    case 57: return __builtin_offsetof(FighterData, coll_data);
+    case 58: return sizeof(CollData);
     }
     return 0;
 }

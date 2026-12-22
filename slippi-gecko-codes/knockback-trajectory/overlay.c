@@ -2,7 +2,8 @@
  * Knockback Trajectory. For every fighter, from the end of a hit's hitlag
  * (when the game has applied the DI): where its knockback carries it, magenta
  * while it can't act and red after, to where the knockback runs out, with an
- * X where a tumble lands in a knockdown. All of it behind the fighters and
+ * X where a tumble lands in a knockdown, or a circle around a ledge it would
+ * grab. All of it behind the fighters and
  * items. src/kb_trajectory.h, which Training Mode draws it with, has the
  * flight and how DI works.
  *
@@ -15,11 +16,16 @@
 #define sqrtf ((float (*)(float))0x8000D5BC)
 #define GrColl_RaycastMultiple \
     ((int (*)(float, float, float, float, Vec3 *, int *, int *, Vec3 *, int, int, int))0x80051EC8) /* mpCheckMultiple */
+#define GrColl_SearchLedgeLeft ((int (*)(CollData *, int *))0x80044164)
+#define GrColl_SearchLedgeRight ((int (*)(CollData *, int *))0x800443C4)
+#define GrColl_GetGroundLineEndLeft ((void (*)(int, Vec3 *))0x80053ECC)
+#define GrColl_GetGroundLineEndRight ((void (*)(int, Vec3 *))0x80053DA4)
+#define Fighter_GetCurrentAnimLength ((float (*)(GOBJ *))0x8006F484)
+#define Fighter_GetSubcharGObj ((GOBJ *(*)(int, int))0x8003418C) /* 1 is Nana */
 #include "../../src/kb_trajectory.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
-#define SubcharGObj ((GOBJ *(*)(int, int))0x8003418C) /* Fighter_GetSubcharGObj: 1 is Nana */
 #define ClearVtxDesc ((void (*)(void))0x8036C244)
 #define SetCurrentMtx ((void (*)(int))0x80341510)
 #define CObjCurrent ((void *(*)(void))0x8036A288)
@@ -84,7 +90,7 @@ static void draw(GOBJ *gobj, int pass) {
     GXColor stun = PREMULTIPLIED(STUN_COLOR), actionable = PREMULTIPLIED(FREE_COLOR);
     for (int ply = 0; ply < PORTS; ++ply)
         for (int ms = 0; ms < 2; ++ms) {
-            GOBJ *fighter = SubcharGObj(ply, ms);
+            GOBJ *fighter = Fighter_GetSubcharGObj(ply, ms);
             FighterData *ft = fighter ? fighter->userdata : 0;
             if (!ft || (ms && ft->kind != FTKIND_NANA) || ft->flags.invisible) continue;
             KBTPath path;

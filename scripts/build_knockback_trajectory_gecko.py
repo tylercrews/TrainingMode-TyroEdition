@@ -21,7 +21,8 @@ def build():
         "$Knockback Trajectory (Slippi NTSC 1.02) [Tyro]",
         "*Lines behind every launched fighter to where its knockback",
         "*ends, from after its DI: magenta in hitstun, red once it can",
-        "*act. An X marks where a tumble lands in a knockdown."],
+        "*act. An X marks where a tumble lands in a knockdown, and a",
+        "*circle goes around a ledge it would grab on the way."],
         "knockback-trajectory", None)
 
 

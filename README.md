@@ -139,7 +139,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - some kind of overlay that tells you if someone has used their double jump - there's no way to tell this in game though so I feel like this one is almost too cheatery, but theoretically you can keep track of it. maybe would help people keep track of how characters have to jump to move around the stages.
 - get rid of the shifting of the up-b overlay it's just too distracting and the knockback never lasts long enough for it to matter.
 - change the up-b overlay into recovery overlays that include side b sweet spots where applicable, and also include all characters' recoveries that are on screen. Once we get rid of the shifting they won't matter as much. Not sure how congested this will get with 4 people in doubles, but should be good at least in singles to see each characters' optimal recovery spots.
-- make the knockback trajectory overlay tell you when a trajectory will make a character grab a ledge during its path, with a little circle around the ledge instead of an x.
 - make recovery punish timers for the tech options too, similar to the ones for recoveries.
 
 ## Tyro branch changelog
@@ -170,6 +169,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Invincibility fuse** for every character: a cyan fuse over them burns down the ledge or respawn invincibility they have left. If they use a recovery move partway through, it lines up above that move's fuse, so you can see where in the move they can be hit again. Edgeguard Training's row for it is no longer greyed out without a Fox. Respawn invincibility burns through it twice and stays full the first time, so you can tell there's still more.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.
+    - **Knockback Trajectory** puts a little circle around a ledge the character would grab on the way, instead of an X, so you can tell when a hit sends them to the ledge. A launched character can only grab one once hitstun and its launch animation are both over, so a lot of lines that go right past a ledge don't get one ([when they can](docs/KNOCKBACK-TRAJECTORY.md#grabbing-a-ledge)). The [Gecko code](slippi-gecko-codes/knockback-trajectory/README.md) does the same.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

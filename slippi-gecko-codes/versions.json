@@ -41,7 +41,7 @@
   "hop-peak-lines/zelda-hop-peak-lines.txt": {"version": 4, "sha256": "27ff7e6b01205a29"},
   "invincibility-overlay/invincibility-overlay.txt": {"version": 1, "sha256": "5055a07cd8bd2649"},
   "invincibility-stoplight/invincibility-stoplight.txt": {"version": 1, "sha256": "147688c2098c04b1"},
-  "knockback-trajectory/knockback-trajectory.txt": {"version": 1, "sha256": "7812857f043aa951"},
+  "knockback-trajectory/knockback-trajectory.txt": {"version": 2, "sha256": "dd766b85f378fd96"},
   "powershield-bubble/powershield-bubble.txt": {"version": 1, "sha256": "0f83349d2c3b5f51"},
   "randall-overlay/randall-overlay.txt": {"version": 1, "sha256": "b48adc7b21e046eb"},
   "randall-timer-minimap/randall-timer-minimap.txt": {"version": 1, "sha256": "2e6ab779df5bc96c"},
