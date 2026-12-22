@@ -84,6 +84,7 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
                 m.fox(state=state, kind=kind, frame=35 if timer else frame - start)
                 if timer:
                     m.w(FT + 0x2340 + var * 4, timer - (frame - start))
+                m.w(FT + 0x914, not frame)  # The first hitbox, which only a move with no set end reads.
                 self.assertEqual(m.draw(), model.tint(windows, frame), (name, state, frame))
                 if not frames:  # No set end: the tint, without a fuse.
                     self.assertEqual(m.fifo, [])

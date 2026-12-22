@@ -46,9 +46,9 @@ assert MOVES and STATES and {row[2] for row in STATES} == set(MOVES)
 
 def state_frames(state, kind, name, start):
     """The move's frames this state shows: up to the state after it, or the move's end. A move with no
-    set end (0 frames) is always on its frame 0."""
+    set end (0 frames) is on its frame 0 with a hitbox out and on 1 without."""
     if not MOVES[name][0]:
-        return range(1)
+        return range(2)
     if (state, kind) in TIMERS:
         return range(start, start + TIMERS[state, kind][0])
     later = [at for _, k, move, at in STATES if (k, move) == (kind, name) and at > start]
