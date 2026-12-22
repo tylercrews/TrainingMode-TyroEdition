@@ -44,6 +44,11 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Popo's up-B, with Nana | | | 89 |
 | Popo's up-B, alone | | | 60 |
 | Nana, in Popo's up-B | 13-55 | 1-12 | 56 |
+| Marth's and Roy's side-B in the air, first hit | 6-8 | | 30 |
+| Jigglypuff's side-B in the air | 12-27 | | 46 |
+| Donkey Kong's side-B in the air | 20-21 | | 60 |
+| Mario's and Dr. Mario's side-B in the air | 12-14 | | 36 |
+| Kirby's side-B in the air | 7-46 | | 70 |
 | Peach's up-B | 6-29, 50-55 as the parasol opens | 3 | 56, when she can put it down |
 
 - **Fox's and Falco's flight** has a fuse of its own, which starts on the launch, so the charge's fuse still ends right when they launch. It's magenta for the whole flight, then 20 frames of green while it ends.
@@ -56,6 +61,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Pikachu and Pichu** can zip a second time, 9 frames into the ending (frame 28 of Pikachu's, 31 of Pichu's). The fuse goes back to the zip and burns from there again, since you can't know whether it's coming. Pichu's up-B never hits, so it's green throughout.
 - **Kirby** drops until he lands, so he's green without a fuse on the way down. The wave he lands with is a projectile that flies forward, so his landing is green too, but it can hit you if you're in front of him.
 - **The Ice Climbers** each get their own color and fuse. Popo can be hit the whole time. Nana can't be hit from the moment he grabs her until her throw ends, and she's magenta for all of the throw since she hits you too. Her move starts on frame 5 of his. If she isn't close enough to join in, Popo's fuse switches to his shorter move on that frame.
+- **Side-Bs that drift or stall** (the five rows above) only show in the air. On the ground they're ordinary attacks, so they'd flash all through neutral. Landing in the middle of one ends the fuse. For Marth and Roy it's only the first hit, not the rest of the dance.
 - **Peach's fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
@@ -95,7 +101,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's and the Ice Climbers' (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers' and the drifting side-Bs (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.

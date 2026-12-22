@@ -270,6 +270,14 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 m.fighter(kind=kind, state=state, how=how, frame=25.0)
                 self.assertEqual(m.draw(), [])
 
+    def test_the_side_bs_that_are_attacks_on_the_ground_only_show_in_the_air(self):
+        for name, ground, air in (("MARTH", 349, 358), ("ROY", 349, 358), ("JIGGLYPUFF", 363, 364), ("DK", 379, 380),
+                                  ("MARIO", 345, 346), ("DRMARIO", 345, 346), ("KIRBY", 383, 384)):
+            with self.subTest(name):
+                for state, fuses in ((ground, 0), (air, 1)):
+                    self.m.fighter(kind=model.KINDS["FTKIND_" + name], state=state, frame=8.0)
+                    self.assertEqual(len(self.m.draw()), fuses)
+
     def test_it_draws_once_a_frame_only_with_the_setting_on(self):
         m = self.m
         m.fighter(frame=25.0)

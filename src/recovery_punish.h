@@ -58,6 +58,7 @@ enum {
     MOVE_PIKACHU_QUICK_ATTACK, MOVE_PICHU_AGILITY,
     MOVE_KIRBY_FINAL_CUTTER, MOVE_KIRBY_FINAL_CUTTER_DROP, MOVE_KIRBY_FINAL_CUTTER_LANDING,
     MOVE_POPO_BELAY, MOVE_POPO_BELAY_ALONE, MOVE_NANA_BELAY,
+    MOVE_MARTH_ROY_SIDE_B, MOVE_JIGGLYPUFF_POUND, MOVE_DK_HEADBUTT, MOVE_MARIOS_CAPE, MOVE_KIRBY_HAMMER,
 };
 static const RecoveryMove recovery_moves[] = {
     /* Seven one-frame hits, on every other frame, then he launches on 43. */
@@ -127,6 +128,13 @@ static const RecoveryMove recovery_moves[] = {
     [MOVE_POPO_BELAY] = {89, {{0}}},
     [MOVE_POPO_BELAY_ALONE] = {60, {{0}}},
     [MOVE_NANA_BELAY] = {56, {{0, 13, RECOVERY_INVULNERABLE}, {13, 56, RECOVERY_HIT}}},
+    /* Side-Bs that drift or stall, in the air. Of Marth's and Roy's dance,
+     * only the first hit, the one they recover with. */
+    [MOVE_MARTH_ROY_SIDE_B] = {30, {{6, 9, RECOVERY_HIT}}},
+    [MOVE_JIGGLYPUFF_POUND] = {46, {{12, 28, RECOVERY_HIT}}},
+    [MOVE_DK_HEADBUTT] = {60, {{20, 22, RECOVERY_HIT}}},
+    [MOVE_MARIOS_CAPE] = {36, {{12, 15, RECOVERY_HIT}}},
+    [MOVE_KIRBY_HAMMER] = {70, {{7, 47, RECOVERY_HIT}}},
 };
 
 /* The action states that show a move, and the move's frame each starts on: a
@@ -276,6 +284,15 @@ static const RecoveryState recovery_states[] = {
     {361, FTKIND_NANA, MOVE_NANA_BELAY, 0},
     {362, FTKIND_NANA, MOVE_NANA_BELAY, 13},
     {365, FTKIND_NANA, MOVE_NANA_BELAY, 13},
+    /* SpecialAirS. Their ground versions are ordinary attacks, so they're
+     * left out. */
+    {358, FTKIND_MARTH, MOVE_MARTH_ROY_SIDE_B, 0},
+    {358, FTKIND_ROY, MOVE_MARTH_ROY_SIDE_B, 0},
+    {364, FTKIND_JIGGLYPUFF, MOVE_JIGGLYPUFF_POUND, 0},
+    {380, FTKIND_DK, MOVE_DK_HEADBUTT, 0},
+    {346, FTKIND_MARIO, MOVE_MARIOS_CAPE, 0},
+    {346, FTKIND_DRMARIO, MOVE_MARIOS_CAPE, 0},
+    {384, FTKIND_KIRBY, MOVE_KIRBY_HAMMER, 0},
 };
 
 /* The fuse, in world units: 0.4 a frame (17.2 across for Fox's charge),
