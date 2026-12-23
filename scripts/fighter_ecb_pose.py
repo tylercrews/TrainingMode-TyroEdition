@@ -19,6 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fighter_move_data as f
 
 
+TRANSN = {'PlGw': 2}  # The joint that's TransN (PlCo's parts table, as jump_tops.py reads it): 1 for everyone else.
+
+
 def mat_identity():
     return [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
 
@@ -65,6 +68,7 @@ class Pose:
                     if name.endswith('_joint') and 'matanim' not in name and 'shapeanim' not in name)
         self.joints = []
         joints(mb, root, -1, self.joints)
+        self.transn = TRANSN.get(char, 1)
         self.needed = set()  # The six joints, and what they hang from.
         for j in self.ids:
             while j >= 0:
@@ -114,7 +118,7 @@ class Pose:
                 return c[min(frame, len(c) - 1)] if c else d
             rr, ss = (g(1, r[0]), g(2, r[1]), g(3, r[2])), (g(8, s[0]), g(9, s[1]), g(10, s[2]))
             tt = [g(5, tv[0]), g(6, tv[1]), g(7, tv[2])]
-            if j == 1:  # TransN: root motion, X and Z here for the few it isn't turned into velocity for.
+            if j == self.transn:  # TransN: root motion, X and Z here for the few it isn't turned into velocity for.
                 tt = [0, 0, 0] if moves else [tv[0], tt[1], tv[2]]
             if j == 0:
                 ss, rr, tt = (self.scale,) * 3, (0, 0, 0), [0, 0, 0]

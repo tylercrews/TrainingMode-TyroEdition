@@ -168,7 +168,7 @@ Score slot 17, Shield Drop Training's until T11, which never wrote it. A `TYEX` 
 | 3 | 0-7 | Edgeguard Training: recovery rows added to the other CPUs' menus since (`TM_EG_RECOVERY_MORE`, bytes 1-3 as one 24-bit number, byte 3 the lowest), a bit each, 0 Off. Air Dodge to Ledge for Fox, Falco, Sheik, Captain Falcon, Marth, Peach, Luigi and Dr. Mario, in that order (`Recovery_MoreRows` in [src/edgeguard.c](../src/edgeguard.c), which only grows at the end) |
 | 2 | 0-2 | The same for the Ice Climbers, Jigglypuff and Samus |
 | 2 | 3 | Captain Falcon's Raptor Boost, the same way. All of Falcon's rows are Ganondorf's too |
-| 2 | 4-7 | Free, for more recovery rows |
+| 2 | 4-7 | Mr. Game & Watch's rows, in menu order: Double Jump (On to start, so 1 is Off), Fire Early, Oil Panic Stall and Air Dodge to Ledge. No version bump: every version 30 record has 0 there, which is his defaults |
 | 1 | 0-7 | Free, for more recovery rows |
 
 - **Ownership.** Every migration to version 30, and every new record, zeroes all 4 bytes. Version 30 has every byte version 29 had, its colors and both its words, so migrating 29 changes only the version byte. Until a record migrates, Pikachu's rows read as their defaults, and `owns_globals2()` says which records own the second word, which version 29 still does. A record this build can't read keeps the card's word untouched, and the session uses a private one.

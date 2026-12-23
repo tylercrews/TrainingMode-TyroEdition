@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy) and [Mario](#mario) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario) and [Mr. Game & Watch](#mr-game--watch) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -27,7 +27,7 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 - **Air Dodge to Ledge (T14):** a row for everyone, last in each menu and Off until it's turned on. Yoshi's own code has his. `AirDodgeHome()` runs before a CPU's `Think_*`: 1 attempt in 3 is one that air dodges when it can (`DodgePlanned`). Then it's Yoshi's search (`Dodges`), 13 angles flown on each frame within 60 out and 45 under, and it goes on a random frame that works or on the last one. In tumble it first lets go of the stick for a frame and taps in, which is how you get out of it (`ftCo_DamageFall_IASA`). In the fall after, it holds in until it's too low to grab (`DodgeSteer`), as the search counts on. Lining up under the ledge there, like the rest of a recovery does, cost Samus 4 of 24. Modeled with Double Jump on, from every Knockback Height and Distance, about 1 attempt in 6 air dodged (Jigglypuff 1 in 24, since she's hardly ever that low), and 494 of 498 made it back.
-- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the eleven CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
+- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
 
 ### Where the heights come from
 
@@ -48,6 +48,7 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Belay | checks Nana within 60 on frame 5 | Only Belay with Nana close |
 | Jigglypuff jumps | next jump allowed from frame 28 of the last | Jump spacing |
 | Pound | angle read on frame 12 | Hold the stick up to frame 12 |
+| Mr. Game & Watch up B (Fire) | rises 75.6 by frame 30, 9.1 forward, or 66.3 and 37.4 held in; ledge only on the way down. His TransN is joint 2, not 1 | How low he can start |
 | Samus Screw Attack | no root motion: 2.5 up against 0.066 gravity, about 48 | Screw Attack range |
 
 ## Mashing within human limits
@@ -241,6 +242,22 @@ Testing him fixed two more things:
 - **The last up B right by the ledge.** From 2 to 4 out and 8 under, the last height his up B makes it from, he used it, though falling 3 more would have grabbed the ledge. On Battlefield and Pokemon Stadium it took him in under the lip. Nobody does now, unless you're holding the ledge (`FallsToLedge`).
 - **Dr. Mario's Cape Stall** counted on a drop of 15, so it could leave him too low.
 
+## Mr. Game & Watch
+
+Added in T14, with his own code (`Think_GameWatch`).
+
+- **Fire** makes it from lower than anyone's up B: straight up, 84 under from 12 to 27 out, then less the farther out he is (52 under from 40, 18 from 60). Tilted in, it goes farther and not as high: 83 under from 38 to 47 out (`gw_reach`, `gw_reach_in`). The stick only counts on its first 8 frames, and holding away then turns him around, so he never does.
+- **When he goes:** anywhere from 20 under the ledge down to the last height it works from. Where both ways work he picks one, and half the time he comes back down to the ledge instead of the stage. He's helpless on the way down either way.
+- **Fire Early** (Off to start) is from up to 22 over the ledge, tilted in onto the stage.
+- **Oil Panic Stall** (Off to start) stops his fall. It's 49 frames with no steering, and he drops 43 instead of 83. He only does it when he can still Fire after it.
+- **Judgment isn't a row,** since it doesn't slow his fall. The move's code would lift him, but its script sets the flag for it on the frame the move starts, and the code that starts it clears the flag again.
+- **How often he makes it:** 100%. He died in none of 5,760 attempts with the default rows, on the six stages.
+
+Testing him found two things:
+
+- **Holding in above the ledge.** Everyone did it, to land on the stage. But he's so thin that coming down right at the edge could slide him in under Battlefield's or Yoshi's Story's lip. Now everyone only holds in when it lands them on the stage (`LandsIn`). It changed nobody else's rate.
+- **His box in the simulator** had his up B's rise in it twice, since his TransN is a different joint (`TRANSN` in [scripts/fighter_ecb_pose.py](../scripts/fighter_ecb_pose.py)). None of the numbers from before used it.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -259,6 +276,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Luigi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Dr. Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Mr. Game & Watch | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |

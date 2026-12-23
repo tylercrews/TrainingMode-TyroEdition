@@ -673,7 +673,7 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
  * Pikachu (T14), stored as what's different from their defaults, so the word's
  * zeros and a record that doesn't own the word read as those. Bytes 1..3 are the
  * rows added to the other CPUs' menus (TM_EG_RECOVERY_MORE, T14, no version
- * bump), byte 3 the first eight, Off as 0. */
+ * bump), byte 3 the first eight, 0 as each row's default. */
 static uint8_t *globals3(uint8_t *r) { return globals2(r)-TM_GLOBALS3_SIZE; }
 #define PIKACHU_BYTE 0
 typedef char TMExtension_PikachuRows[(PIKACHU_BYTE<TM_GLOBALS3_SIZE && TM_EG_PIKACHU_DEFAULT<0x100u &&

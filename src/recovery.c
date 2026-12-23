@@ -18,6 +18,7 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags);
 static void Think_Puff(GOBJ *cpu, u32 opt_flags);
 static void Think_Samus(GOBJ *cpu, u32 opt_flags);
 static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
+static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
 static bool AirDodgeHome(GOBJ *cpu, u32 opt_flags);
@@ -51,7 +52,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_DrMario, // DRMARIO
     Think_Spacies, // FALCO
     Think_Pikachu, // PICHU
-    0, // GAW,
+    Think_GameWatch, // GAW
     Think_Falcon, // GANONDORF
     Think_Marth, // ROY
 };
@@ -322,6 +323,15 @@ enum options_pikachu {
     OPT_PIKACHU_AIRDODGE,
 
     OPT_PIKACHU_COUNT
+};
+
+enum options_gamewatch {
+    OPT_GAW_JUMP,
+    OPT_GAW_FIRE_EARLY,
+    OPT_GAW_PANIC,
+    OPT_GAW_AIRDODGE,
+
+    OPT_GAW_COUNT
 };
  
 // Fox -------------------------------------------------
@@ -1224,6 +1234,42 @@ static EventMenu RecMenu_Pichu = {
     .options = RecOptions_Pikachu,
 };
 
+// Mr. Game & Watch -----------------------------
+
+static EventOption RecOptions_GameWatch[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Mr. Game & Watch to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Fire Early",
+        .desc = {"Allow Mr. Game & Watch to up special onto",
+                 "the stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Oil Panic Stall",
+        .desc = {"Allow Mr. Game & Watch to down special to",
+                 "stop his fall and change the timing."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Mr. Game & Watch to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_GameWatch = {
+    .name = "Mr. Game & Watch Recovery",
+    .option_num = sizeof(RecOptions_GameWatch) / sizeof(EventOption),
+    .options = RecOptions_GameWatch,
+};
+
 EventMenu *RecoveryMenus[] = {
     &RecMenu_Mario,
     &RecMenu_Fox,
@@ -1249,7 +1295,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_DrMario,
     &RecMenu_Falco,
     &RecMenu_Pichu,
-    0, // GAW,
+    &RecMenu_GameWatch,
     &RecMenu_Ganondorf,
     &RecMenu_Roy,
 };
@@ -2023,6 +2069,7 @@ static int DodgeRow(int kind) {
         case FTKIND_SAMUS: return OPT_SAMUS_AIRDODGE;
         case FTKIND_PIKACHU:
         case FTKIND_PICHU: return OPT_PIKACHU_AIRDODGE;
+        case FTKIND_GAW: return OPT_GAW_AIRDODGE;
     }
     return -1;
 }
@@ -3069,6 +3116,8 @@ static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 31}, {12, 38}, {17, 4
 static const UpBReach dr_reach_in[] = { {4, 11}, {8, 18}, {14, 25}, {20, 31}, {26, 37}, {27, 37}, {28, 45}, {43, 45}, {44, 43}, {45, 23}, {48, 11}, {255, 0} };
 static const UpBReach mr_reach[] = { {2, 7}, {5, 17}, {8, 25}, {12, 33}, {17, 39}, {18, 47}, {33, 47}, {36, 35}, {40, 19}, {43, 5}, {255, 0} };
 static const UpBReach mr_reach_in[] = { {4, 7}, {8, 13}, {14, 19}, {20, 25}, {27, 31}, {28, 41}, {42, 41}, {43, 39}, {44, 23}, {47, 7}, {255, 0} };
+static const UpBReach gw_reach[] = { {0, 70}, {4, 70}, {6, 80}, {10, 80}, {12, 84}, {27, 84}, {30, 72}, {34, 64}, {40, 52}, {46, 42}, {50, 35}, {56, 25}, {60, 18}, {66, 8}, {70, 1}, {255, 0} };
+static const UpBReach gw_reach_in[] = { {0, 43}, {4, 49}, {10, 61}, {12, 62}, {29, 62}, {30, 69}, {37, 73}, {38, 83}, {47, 83}, {48, 43}, {50, 40}, {56, 25}, {60, 17}, {66, 6}, {68, 3}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3085,6 +3134,14 @@ static float ReachUnder(const UpBReach *r, float out) {
 }
 
 static bool ReachesFrom(const UpBReach *r, float out, float h) { return -h <= ReachUnder(r, out); }
+
+static SpacieGeo Settled(const SpacieGeo *g);
+
+// Mr. Game & Watch's either way, from where the knockback that's left takes him.
+static bool FireReaches(const UpBReach *r, const SpacieGeo *g) {
+    SpacieGeo s = Settled(g);
+    return ReachesFrom(r, s.out, s.h);
+}
 
 // Marth's and Roy's up special. They can tilt it before this frame, and turn around on it.
 #define MT_UPB_TURN(ft) ((ft)->kind == FTKIND_ROY ? 9 : 5)
@@ -3120,6 +3177,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_DRMARIO: return ReachesFrom(dr_reach, g->out, g->h) || ReachesFrom(dr_reach_in, g->out, g->h);
         case FTKIND_MARIO: return ReachesFrom(mr_reach, g->out, g->h) || ReachesFrom(mr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
+        case FTKIND_GAW: return FireReaches(gw_reach, g) || FireReaches(gw_reach_in, g);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -3128,8 +3186,6 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
 // An actionable frame's last call for the up special: whether it, or a jump first,
 // has to go now. It's also true once it's too low for one, and still falling.
 #define UPB_LINEUP 10.f
-
-static SpacieGeo Settled(const SpacieGeo *g);
 
 // Whether just falling from here grabs the ledge, so there's no last call. Not
 // while you're on it.
@@ -3157,15 +3213,23 @@ static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     return go == GO_NOW || (go == GO_NEVER && g->h < 0.f);
 }
 
-// In, but not under the stage: under the ledge, wait just outside it until he's
-// over it. It goes by where he'd stop, since some hardly slow down on their own.
-static float HomeStick(FighterData *ft, const SpacieGeo *g) {
-    if (g->h > 0.f)
-        return g->dir;
+// Just outside the ledge. It goes by where he'd stop, since some hardly slow down
+// on their own.
+static float WaitStick(FighterData *ft, const SpacieGeo *g) {
     float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
     float stops = g->out - g->vx * fabs(g->vx) / (2.f * accel);
     return stops > 11.f ? g->dir : stops < 8.f ? -g->dir : 0.f;
 }
+
+// Whether holding in from here lands on the stage. Coming down any closer to its edge
+// can end in under its lip instead of at the ledge.
+#define LAND_SPARE 4.f
+static bool LandsIn(FighterData *ft, const SpacieGeo *g) {
+    return g->h > 0.f && SpacieDriftReach(ft, g->vx, SpacieFallFrames(ft, g->h, g->vy, 0.f)) >= g->out + LAND_SPARE;
+}
+
+// In, but not under the stage: wait just outside the ledge until he's over it.
+static float HomeStick(FighterData *ft, const SpacieGeo *g) { return LandsIn(ft, g) ? g->dir : WaitStick(ft, g); }
 
 static void SteerHome(FighterData *ft, const SpacieGeo *g) { SetStick(ft, HomeStick(ft, g), 0.f); }
 
@@ -3225,6 +3289,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_SAMUS, OPT_SAMUS_JUMP, 26.124f, 25.81f },
     { FTKIND_PIKACHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_PICHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
+    { FTKIND_GAW, OPT_GAW_JUMP, 26.7f, 24.95f },
 };
 
 static const LedgeJump *LedgeJumpOf(int kind) {
@@ -3712,8 +3777,8 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 
 // Newer recoveries ---------------------------------------------------------
 //
-// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus and Pikachu.
-// They set every button and stick themselves each frame (Recovery_Think
+// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu
+// and Mr. Game & Watch. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -3763,7 +3828,7 @@ static bool RecoveryAssignsInputs(int kind) {
     return kind == FTKIND_FOX || kind == FTKIND_FALCO
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
-        || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU;
+        || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -4460,6 +4525,113 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
 
     } else {
         DriftHome(ft, &r, DR_UPB_FORWARD);
+    }
+}
+
+// Mr. Game & Watch -----------------------------------------------------
+//
+// His up special, Fire, rises 75.6 and moves 9 forward, or 66 and 37 with the stick
+// held in as it starts. Holding away then turns him around, and he only grabs once
+// he's coming down. Judgment does nothing for him: the game clears the flag that
+// would stop his fall before it's read.
+
+#define GW_GRAB_X 14.f
+#define GW_GRAB_Y 8.f
+#define GW_UPB_AIM_FRAMES 8
+// Oil Panic stops his fall, but it's 49 frames with no steering.
+#define GW_PANIC_DROP 45.f
+#define GW_PANIC_CARRY 25.f // frames' worth of his drift
+
+#define GW_JUMP_CHANCE 25
+#define GW_FIRE_CHANCE 20
+#define GW_FIRE_EARLY_CHANCE 20
+#define GW_FIRE_LEDGE_CHANCE 2 // that he comes back down to the ledge, not the stage
+#define GW_PANIC_CHANCE 30
+
+#define GW_STATE_UPB 374
+#define GW_STATE_PANIC 378
+
+static bool gw_tilt_in; // this Fire's held in as it starts
+static bool gw_to_ledge;
+
+// Either way that makes it, and straight up if neither does.
+static bool FireTiltIn(const SpacieGeo *g) {
+    return FireReaches(gw_reach_in, g) && (!FireReaches(gw_reach, g) || OneIn(2));
+}
+
+static void Fire(FighterData *ft, bool tilt_in, bool to_ledge) {
+    Press(ft, PAD_BUTTON_B);
+    SetStick(ft, 0.f, 1.f);
+    gw_tilt_in = tilt_in;
+    gw_to_ledge = to_ledge;
+}
+
+static void Think_GameWatch(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, GW_GRAB_X, GW_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_GAW_JUMP) && r.can_jump;
+    SpacieGeo panics = g; // where he is after one
+    panics.h -= GW_PANIC_DROP;
+    panics.out -= g.vx * GW_PANIC_CARRY;
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    // FIRE
+    } else if (state == GW_STATE_UPB && ft->TM.state_frame <= GW_UPB_AIM_FRAMES) {
+        SetStick(ft, gw_tilt_in ? r.dir : 0.f, 0.f);
+
+    // OIL PANIC: the stick only turns him around
+    } else if (state == GW_STATE_PANIC) {
+        SetStick(ft, 0.f, 0.f);
+
+    } else if (IsAirActionable(cpu)) {
+        // JUMP
+        if (
+            jump && r.vel.Y < 0.5f
+            && (
+                last_call
+                || (r.to_grab.Y > 5.f && OneIn(GW_JUMP_CHANCE))
+                || (r.out > 70.f && r.to_grab.Y > -20.f && OneIn(GW_JUMP_CHANCE))
+            )
+        ) {
+            JumpHome(ft, &g);
+
+        // OIL PANIC STALL
+        } else if (
+            OptEnabled(OPT_GAW_PANIC) && r.vel.Y < 0.f && r.out > 10.f && !last_call
+            && UpBReaches(ft, opt_flags, &panics) && OneIn(GW_PANIC_CHANCE)
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, -1.f);
+
+        // FIRE from under the ledge, back down to it or onto the stage
+        } else if (
+            !jump && r.vel.Y < 0.f && r.to_grab.Y > 0.f
+            && ((UpBReaches(ft, opt_flags, &g) && r.to_grab.Y > 12.f && OneIn(GW_FIRE_CHANCE)) || last_call)
+        ) {
+            Fire(ft, FireTiltIn(&g), OneIn(GW_FIRE_LEDGE_CHANCE));
+
+        // FIRE EARLY onto the stage
+        } else if (
+            OptEnabled(OPT_GAW_FIRE_EARLY) && r.to_grab.Y > -30.f && r.to_grab.Y <= 0.f
+            && r.out < 30.f && OneIn(GW_FIRE_EARLY_CHANCE)
+        ) {
+            Fire(ft, true, false);
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (state == GW_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
+        SetStick(ft, gw_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
     }
 }
 

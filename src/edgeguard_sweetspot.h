@@ -83,6 +83,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_LUIGI:
         case FTKIND_PIKACHU:
         case FTKIND_PICHU:
+        case FTKIND_GAW:
             moves[n++] = SWEET_UPB;
             break;
     }
@@ -174,6 +175,13 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         case FTKIND_MARIO:
             dr_tilt_in = DrTiltIn(ft, g);
             break;
+        case FTKIND_GAW: {
+            SpacieGeo lower = *g;
+            lower.h -= SWEET_SPARE;
+            gw_tilt_in = !FireReaches(gw_reach, &lower); // Tilted in, it can end up over the stage.
+            gw_to_ledge = true;
+            break;
+        }
         case FTKIND_LUIGI:
             lg_plan = LuigiMakePlan(ft, g, SweetLuigiPlan(opt_flags));
             break;

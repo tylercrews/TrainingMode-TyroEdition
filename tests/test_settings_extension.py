@@ -2317,18 +2317,23 @@ class ExtensionTests(unittest.TestCase):
         enums = {match[1]: [name.strip() for name in re.sub('//.*', '', match[2]).split(',') if name.strip()]
                  for match in re.finditer(r'enum (options_\w+) \{(.*?)\n\};', source, re.S)}
         row_of = {name: i for names in enums.values() for i, name in enumerate(names)}
-        more = {}
-        for menu, name in re.findall(r'\{ &RecMenu_(\w+), (\w+) \}', table):
+        more, more_on = {}, {}
+        for menu, name, default in re.findall(r'\{ &RecMenu_(\w+), (\w+)(, 1)? \}', table):
             more.setdefault(menu, []).append(row_of[name])
+            more_on.setdefault(menu, []).append(bool(default))
         self.assertEqual(sum(map(len, more.values())), table.count('RecMenu_'))
+        # Mr. Game & Watch's are all there, each saved as what's different from its default.
+        body = source.split('static EventOption RecOptions_GameWatch[] = {', 1)[1].split('\n};', 1)[0]
+        on = ['.val = 1' in text for text in body.split('.kind = OPTKIND_TOGGLE')[1:]]
+        self.assertEqual((more['GameWatch'], more_on['GameWatch']), (list(range(len(on))), on))
         for offset, menu in enumerate(menus):
             body = source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1].split('\n};', 1)[0]
             rows = body.split('.kind = OPTKIND_TOGGLE')[1:]
             on = [('.val = 1' in text) for text in rows]
-            # The rows added since T14 are in TM_EG_RECOVERY_MORE, all Off.
+            # The rows added since T14 are in TM_EG_RECOVERY_MORE, Off for these.
             added = more.get(menu, [])
             self.assertEqual(added, list(range(len(rows) - len(added), len(rows))), menu)
-            self.assertFalse(any(on[row] for row in added), menu)
+            self.assertFalse(any(on[row] for row in added) or any(more_on.get(menu, ())), menu)
             rows = rows[:len(rows) - len(added)]
             index = 8 + offset
             masks = [(range(len(rows)), index)]

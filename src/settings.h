@@ -532,7 +532,8 @@ enum TMEdgeguardPreference {
     TM_EG_RECOVERY_MORE, TM_EG_PREF_COUNT
 };
 /* The recovery rows added once a CPU's own mask was full, a bit each (T14). The
- * event has which is whose (Recovery_MoreRows). 0 is Off, their default. */
+ * event has which is whose (Recovery_MoreRows). 0 is the row's default, Off for
+ * all but Mr. Game & Watch's Double Jump. */
 #define TM_EG_RECOVERY_MORE_COUNT 0x1000000u
 /* Double Jump, Skull Bash and Quick Attack's Over the Ledge, Under the Ledge and One Zip. */
 #define TM_EG_PIKACHU_DEFAULT 0x1Fu

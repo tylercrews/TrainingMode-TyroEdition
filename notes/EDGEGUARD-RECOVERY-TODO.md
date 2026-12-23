@@ -43,6 +43,7 @@ How often each one makes it back with its default options and nobody hitting it.
 | Ganondorf | | 82.5 / 82.5 |
 | Roy | | 95.0 / 95.0 |
 | Mario | | 95.0 / 95.0 |
+| Mr. Game & Watch | | 100.0 / 100.0 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -160,7 +161,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - [x] **Ganondorf**, from Captain Falcon ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#ganondorf)): the same rows under his own moves' names, and he shares Falcon's saved options, so no new memory. Falcon and he also turned around on an up-B right by the ledge, and couldn't grab. Fixed.
 - [x] **Roy**, from Marth ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#roy)): the same rows under his own moves' names, sharing Marth's saved options, so no new memory. Peach's Parasol turned her around by the ledge, Marth didn't steer his up-B on the way down, and air dodges didn't count on the knockback that was left. Fixed.
 - [x] **Mario**, from Dr. Mario ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#mario)): the same rows, sharing Dr. Mario's saved options, so no new memory. Nobody uses their last up-B anymore where falling would grab the ledge, and Dr. Mario's Cape Stall counts on its real drop.
-- [ ] **Mr. Game & Watch**: an up-B that rises 75.6. The simplest new one, and already asked for.
+- [x] **Mr. Game & Watch** ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#mr-game--watch)): Double Jump, Fire Early, Oil Panic Stall and Air Dodge to Ledge, in 4 of the free bits. He makes it from up to 84 under. Everyone only holds in above the ledge when it lands them on the stage now.
 - [ ] **Zelda and Mewtwo**, from Sheik's Vanish. Neither one's hits like hers does, and Zelda's goes twice as far.
 - [ ] **Donkey Kong**, already asked for: 64 to 107 out, held toward the stage.
 - [ ] **Link and Young Link**: the grapple, then the up-B.
@@ -173,7 +174,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), and Raptor Boost one more, so 12 are left.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, and Mr. Game & Watch's rows 4, so 8 are left.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
@@ -193,6 +194,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Ganondorf**: does he make it back about as often as you'd expect, and does his Gerudo Dragon (Off to start) fall right to the ledge from High or Very High and Near?
 - **Roy**: does his Blazer get tilted in from farther out, and does he make it about as often as Marth?
 - **Mario**: does his tornado fall right to the ledge like Dr. Mario's?
+- **Mr. Game & Watch**: does Fire go to the ledge about half the time and the stage the rest? Does Oil Panic stop his fall, and does he still have the height for Fire after it?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
