@@ -186,38 +186,43 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                 if frames:
                     self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
 
-    def test_an_air_dodge_only_shows_with_no_floor_under_it(self):
+    def test_an_air_dodge_shows_anywhere_and_ends_when_it_lands(self):
         m, falcon, most = self.m, model.KINDS["FTKIND_FALCON"], self.m.info(MAX_VERTICES)
-        self.assertEqual((m.info(AIR_DODGE), m.info(OFF_ECB)), (model.AIR_DODGE, 0x780))
+        self.assertEqual(m.info(AIR_DODGE), model.AIR_DODGE)
+        frames, windows = model.MOVES["MOVE_AIR_DODGE"]
+        self.assertEqual((frames, [tuple(w)[:2] for w in windows]), (50, [(4, 30)]))  # Startup, invincible, endlag.
+        for height in (0.0, AT[1], AT[1] + 30):  # Over the stage, a wavedash, and under it.
+            m.fn("TestFloor", 1, *(bits(v) for v in (-85.0, 85.0, height)))
+            for frame in (0, 3, 4, 29, 30, 49):
+                m.fighter(kind=falcon, state=model.AIR_DODGE, frame=float(frame))
+                batches = m.draw()
+                self.assertEqual((len(batches), m.fn("TestCasts")), (1, 0))
+                self.assertBatch(batches[0], model.expected_move(*AT, frames, windows, frame), most)
+        m.fighter(kind=falcon, state=43, frame=1.0)  # LandingFallSpecial, the wavedash's landing.
+        self.assertEqual(m.draw(), [])
+
+    def test_a_grapple_only_shows_with_no_floor_under_it_until_it_latches(self):
+        m, most = self.m, self.m.info(MAX_VERTICES)
+        self.assertEqual(m.info(OFF_ECB), 0x780)
         x, y, _ = AT
-        floor = lambda *at: m.fn("TestFloor", 1, *(bits(v) for v in at))
         # The floor's ends and height, how far up the ECB's bottom is, and whether it shows.
         for x0, x1, height, bottom, shows in (
-                (-85.0, 85.0, 0.0, 0.0, False), (-85.0, 85.0, y, 0.0, False),  # Over the stage, and a wavedash.
+                (-85.0, 85.0, 0.0, 0.0, False), (-85.0, 85.0, y, 0.0, False),  # Over the stage.
                 (-85.0, x - 0.5, 0.0, 0.0, True), (x + 0.5, 85.0, 0.0, 0.0, True),  # Past either edge.
                 (-85.0, 85.0, y + 30, 0.0, True), (-85.0, 85.0, y + 5, 0.0, True),  # Under it.
                 (-85.0, 85.0, y + 5, 6.0, False),  # Its feet are under it, but what lands isn't.
                 (-85.0, 85.0, y - 300, 0.0, False)):
             with self.subTest(x0=x0, x1=x1, height=height, bottom=bottom):
-                floor(x0, x1, height)
+                m.fn("TestFloor", 1, *(bits(v) for v in (x0, x1, height)))
                 m.fn("TestECB", 0, bits(bottom))
-                m.fighter(kind=falcon, state=model.AIR_DODGE, frame=12.0)
-                batches = m.draw()
-                self.assertEqual((len(batches), m.fn("TestCasts")), (int(shows), 1))
-                if shows:
-                    self.assertBatch(batches[0], model.expected_move(*AT, *model.MOVES["MOVE_AIR_DODGE"], 12), most)
-        # The invincibility fuse doesn't mind the floor.
-        m.timers(ledge=9)
-        self.assertInvincibility(m.draw()[0], 9, 30)
-        m.timers()
+                m.fighter(kind=model.KINDS["FTKIND_SAMUS"], state=357, frame=12.0)
+                self.assertEqual((len(m.draw()), m.fn("TestCasts")), (int(shows), 1))
+        m.fn("TestECB", 0, bits(0.0))
         # No other recovery looks for one.
-        floor(-85.0, 85.0, 0.0)
+        m.fn("TestFloor", 1, *(bits(v) for v in (-85.0, 85.0, 0.0)))
         m.fighter(frame=25.0)
         self.assertFuse(m.draw()[0], 25)
         self.assertEqual(m.fn("TestCasts"), 0)
-
-    def test_a_grapple_only_shows_with_no_floor_under_it_until_it_latches(self):
-        m, most = self.m, self.m.info(MAX_VERTICES)
         for state, kind, name in ((360, "LINK", "LINKS"), (360, "YOUNGLINK", "LINKS"), (357, "SAMUS", "SAMUS")):
             kind = model.KINDS["FTKIND_" + kind]
             for x0, shows in ((-85.0, False), (AT[0] + 0.5, True)):

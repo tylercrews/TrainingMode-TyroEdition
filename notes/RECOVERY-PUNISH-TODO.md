@@ -29,7 +29,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] Grapples off the stage (Samus, Link, Young Link): magenta while the chain is going out (9-27, the Links' 10-17), and nothing over the stage. Latched on: green, with a fuse from when the chain goes taut that runs out right as they drop. A ends the fuse. Is its slower burn clear, or would 60 frames burned three times be better?
 - [ ] The down-Bs in the air: Mario magenta until 28 and again at 38, Dr. Mario blinking green between swings, Luigi magenta 6-29 with one more flash at 43, and Falcon's and Ganondorf's landing getting a new fuse with 2 magenta frames. Is Dr. Mario's blinking readable?
 - [ ] Yoshi's double jump: cyan with a fuse for the whole jump, gone as soon as he attacks out of it. Is it too much over the stage?
-- [ ] Air dodges: cyan then green off the stage, and nothing for a wavedash or waveland, on platforms and at the edge too. Does it look bad that the fuse goes away when an air dodge from off the stage gets over it?
+- [ ] Air dodges: green, cyan, then green, on and off the stage, ending as soon as they land. Is the short flash on every wavedash and waveland too much?
 - [ ] Yoshi's side-B: green until the egg lands, magenta while it rolls and bounces, green as it turns around, then the ending's fuse.
 - [ ] Peach's side-B: magenta 32-41, and the explosion's new fuse has 2 magenta frames. Check that they match when the explosion can hit you, and that a grounded one starts with a little of the fuse burned.
 - [ ] Pikachu's side-B: magenta until the flight ends. His script reads as if the hitbox stops 10 frames early, so check that the end of the flight still hits.
@@ -141,7 +141,7 @@ The invincibility and the recovery move each keep their own fuse, so using a mov
 
 ## 5. Everyone, and Yoshi
 
-- [x] **Air dodge** (EscapeAir, state 236 for everyone): cyan 4-29, then green to the end. Exceptions: Peach and Zelda only 4-19, and Bowser 3-29. It's 50 frames, 49 for Mario, Dr. Mario, Luigi, Ness, Popo and Nana (who uses Popo's), and 40 for Mewtwo. Only while the game's line check finds no floor straight below, however far down. A table row can be for anyone now (`FTKIND_ANY`), after the ones with a row of their own.
+- [x] **Air dodge** (EscapeAir, state 236 for everyone): cyan 4-29, then green to the end. Exceptions: Peach and Zelda only 4-19, and Bowser 3-29. It's 50 frames, 49 for Mario, Dr. Mario, Luigi, Ness, Popo and Nana (who uses Popo's), and 40 for Mewtwo. It shows over the stage too: startup and endlag can both be punished. Landing changes the state, which ends the fuse. A table row can be for anyone now (`FTKIND_ANY`), after the ones with a row of their own.
 - [x] **Yoshi's double jump** (JumpAerialF, state 27, 70 frames): armor for as long as he's in the jump **(code)**. The game takes it away as soon as the state changes, so an aerial, an air dodge or landing ends the timer by itself. It's knockback armor (120 units), not invincibility: he still takes damage, and a strong enough hit goes through. It's shown in cyan anyway, the same as invincibility, instead of another color (decided).
 
 ## 6. Maybe
@@ -165,10 +165,10 @@ Each has the choice I'd start with, so none of them hold up the work.
 - **A vanished character** (Sheik, Zelda, Mewtwo): Training Mode keeps the fuse on them, for practice. The Gecko code hides it, since online it would show where your opponent is going.
 - **Long moves**: every fuse is 0.4 units a frame, so Zelda's is 46 units wide. If that's too much, the green at the end could stop after 30 frames or so.
 - **Short gaps between hits.** Fox's are 1 frame and shown as one magenta window. The same rule would treat gaps under 4 frames as magenta, which covers the tornadoes and Link's 2 to 3 frame gaps, and leave longer ones green.
-- **Air dodges near the ground.** Every wavedash is an air dodge, so the timer would flash on each one. It only shows when there's no floor under the character, so one from off the stage loses its fuse once it's over the stage.
-- **Yoshi's double jump over the stage**: it shows there too, since he has the armor either way. If it's too much in neutral, it can go by the same rule as air dodges.
+- **Air dodges near the ground.** Decided by the user: they show everywhere, like any other recovery, and landing cuts the fuse short. At first they only showed with no floor under the character, so wavedashes wouldn't flash, but that hid every air dodge over the stage.
+- **Yoshi's double jump over the stage**: it shows there too, since he has the armor either way. If it's too much in neutral, it can go by the same rule as grapples.
 - **Some hurtboxes intangible** (Donkey Kong's arms): still green, since he can be hit.
 - **The invincibility fuse without a move** has no tint of its own, only the fuse. It could tint cyan too, but that would cover the Stoplight's red and yellow.
-- **Grapples over the stage**: only shown with no floor under them, like air dodges, since there they're ordinary attacks.
+- **Grapples over the stage**: only shown with no floor under them, since there they're ordinary attacks.
 - **After the move**, while falling helpless: nothing is drawn, as with Fox now.
 - **The Fox Up-B Fuse code**: keep it beside the new one, or retire it once the new one covers him. Both hook the same instruction, so only one can be on.

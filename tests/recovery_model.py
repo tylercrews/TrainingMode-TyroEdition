@@ -45,7 +45,7 @@ for state, kind, move, start, *_ in ROWS:
         own = {k for s, k, *_ in STATES if s == int(state)}
         STATES += [(int(state), k, move, int(start)) for k in PLAYABLE if k not in own]
 assert all(kind != "FTKIND_ANY" for i, (state, kind, *_) in enumerate(ROWS) if any(row[0] == state for row in ROWS[i + 1:]))
-AIR_DODGE = int(re.search(r"#define AIR_DODGE_STATE (\d+)", HEADER)[1])
+AIR_DODGE = 236  # EscapeAir
 # {(state, fighter kind): (what its code counts down from, which of the move's variables)}
 TIMERS = {(int(state), KINDS[kind]): (int(timer), int(var)) for state, kind, _, _, timer, var in ROWS if timer}
 assert between("recovery_states[] = {", "\n};").count("MOVE_") == len(ROWS)

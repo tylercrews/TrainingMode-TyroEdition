@@ -161,7 +161,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Captain Falcon's and Ganondorf's side-B in the air: magenta while touching you would set off the punch, and the punch gets a fuse of its own.
         - Peach's side-B: magenta while touching you would set off the explosion, and a fuse of its own once it does.
         - Yoshi's side-B: magenta while the egg rolls or bounces, then a fuse for the ending.
-        - Everyone's air dodge: cyan while it can't be hit, then green. Only with no floor under them, since every wavedash is an air dodge and would flash.
+        - Everyone's air dodge, on and off the stage: green for its startup, cyan while it can't be hit, then green for its endlag, since you can punish both ends. Landing ends the fuse with the air dodge, so a wavedash only flashes it.
         - Yoshi's double jump: cyan for as long as he's in it, since that's how long his armor lasts.
         - The down-Bs that recover, in the air: Mario's, Dr. Mario's, Luigi's, Captain Falcon's and Ganondorf's. Falcon's and Ganondorf's landing gets a fuse of its own, since it hits too.
         - Samus's, Link's and Young Link's grapples off the stage, with a fuse for how long they can hang once they latch on. It's not infinite: after 3 seconds they drop into a tumble.

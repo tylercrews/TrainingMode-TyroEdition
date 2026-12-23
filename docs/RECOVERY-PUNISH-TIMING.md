@@ -68,7 +68,7 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 | Yoshi's side-B | while he rolls or bounces | | no set end, so no fuse |
 | Yoshi's side-B, ending | | | 40 |
 | Peach's up-B | 6-29, 50-55 as the parasol opens | 3 | 56, when she can put it down |
-| Air dodge, off the stage | | 4-29 | 50, or 49 for Mario, Dr. Mario, Luigi, Ness and the Ice Climbers |
+| Air dodge | | 4-29 | 50, or 49 for Mario, Dr. Mario, Luigi, Ness and the Ice Climbers |
 | Peach's and Zelda's air dodge | | 4-19 | 50 |
 | Bowser's air dodge | | 3-29 | 50 |
 | Mewtwo's air dodge | | 4-29 | 40 |
@@ -101,11 +101,11 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Yoshi's side-B** is green from the startup until the egg lands, magenta while it rolls or bounces, and green for a moment when it turns around. There's no fuse until the ending, since he can stop it with B whenever he likes. The ending can be hit for 40 frames, on the ground or in the air.
 - **Peach's side-B** is magenta for the first 10 frames of the flight, when touching you sets off the explosion. After that she only explodes on a wall, which can still hit you if you're right there. The explosion has its own fuse, since it starts whenever she touches something, and only hits for 2 frames. The startup is 10 frames shorter on the ground, so the fuse starts with those already burned and the rest is the same.
 - **Peach's up-B fuse** covers the rise and the parasol opening, which hits as well, and ends on the first frame she can put the parasol down. The float after it has no fuse. Opening the parasol again on the way down shows the end of the fuse again, since it hits again.
-- **Air dodges** only show while there's no floor under the character, at any distance, since every wavedash and waveland is an air dodge and would flash. Platforms and Randall count as floor. An air dodge from off the stage loses its fuse once it's over the stage, and the fuse ends when they fall helpless.
+- **Air dodges** show anywhere, on or off the stage: 3 frames of startup you can hit, the invincible part, then the endlag you can hit. Landing ends the air dodge and its fuse, so a wavedash only flashes it for a moment. Otherwise it ends when they fall helpless.
 - **Yoshi's double jump** is armor, not invincibility: he still takes damage, and a strong enough hit goes through. It's cyan anyway, since most hits won't stop him. He has it for as long as he's in the jump, so attacking, air dodging or landing ends it and the fuse. It shows over the stage as well as off it, since the armor is there either way.
 - **The down-Bs** only show in the air too, for the same reason as those side-Bs. Mario's swings are 2 frames apart, too short to use, so they're one magenta window until the gap before the last hit. Dr. Mario's are 5 to 8 frames apart, so you'll see green between them. Landing in the middle of a tornado ends the fuse.
 - **Falcon's and Ganondorf's down-B** hits again as they land, so the landing has its own fuse, whether they land during the kick or after it. Ganondorf's landing plays at 0.8 speed, so his fuse burns slower: its 45 frames take 56.
-- **Grapples** only show while there's no floor under the character, like air dodges, since over the stage they're ordinary attacks. A miss ends helpless.
+- **Grapples** only show while there's no floor under the character, at any distance, since over the stage they're ordinary attacks. Platforms and Randall count as floor. A miss ends helpless.
 - **Hanging from a grapple** has a time limit: 180 frames (3 seconds), the same for Samus, Link and Young Link. Then the chain lets go and they drop into a tumble. After latching on they swing out until the chain is taut, and the 180 frames start there, so that's when the fuse appears. They're green the whole time, since nothing they have out hits you. Pressing A pulls them in at any point, which ends the fuse: they grab the ledge if it's in reach and free, or hop up if not.
 - **The hang's fuse burns at a third of the usual speed**, so its 3 seconds are 24 units wide instead of 72. An invincibility fuse over it shrinks to match, so it still ends over the right point.
 - **Samus's extended grapple**, the one from the secret button code, can hang forever: holding L stops its timer, and the fuse with it.

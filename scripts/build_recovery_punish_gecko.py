@@ -20,8 +20,8 @@ def build():
         "$Recovery Punish Timing (Slippi NTSC 1.02) [Tyro]",
         "*Recoveries: green while they can be hit, magenta while they'd",
         "*hit you, cyan while invincible, with a fuse. Every up-B and",
-        "*side-B that recovers, the down-Bs that do, air dodges off the",
-        "*stage and Yoshi's double jump.",
+        "*side-B that recovers, the down-Bs that do, air dodges and",
+        "*Yoshi's double jump.",
         "*Everyone: a cyan fuse for ledge and respawn invincibility.",
         "*Visual only. Replaces Fox Up-B Fuse: don't use both."], "recovery-punish-timing", None)
 

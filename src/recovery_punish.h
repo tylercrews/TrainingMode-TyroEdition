@@ -188,8 +188,8 @@ static const RecoveryMove recovery_moves[] = {
      * frames, up to 360, and only the roll and its bounces have a hitbox. */
     [MOVE_YOSHI_EGG_ROLL] = {0, {{0, 1, RECOVERY_HIT}}},
     [MOVE_YOSHI_EGG_ROLL_END] = {40, {{0}}},
-    /* Everyone's air dodge, up to falling helpless. Only with no floor under
-     * them: see Recovery_OverFloor. */
+    /* Everyone's air dodge, up to falling helpless. Over the stage too: landing
+     * ends the state, and so the fuse, like a wavedash does. */
     [MOVE_AIR_DODGE] = {50, {{4, 30, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_49] = {49, {{4, 30, RECOVERY_INVULNERABLE}}},
     [MOVE_AIR_DODGE_SHORT] = {50, {{4, 20, RECOVERY_INVULNERABLE}}},
@@ -466,7 +466,7 @@ static const RecoveryState recovery_states[] = {
     {362, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL, 0},
     {359, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
     {363, FTKIND_YOSHI, MOVE_YOSHI_EGG_ROLL_END, 0},
-    /* EscapeAir (AIR_DODGE_STATE), a state everyone has. The first row that
+    /* EscapeAir, a state everyone has. The first row that
      * fits counts, so everyone else's is last. */
     {236, FTKIND_MARIO, MOVE_AIR_DODGE_49, 0},
     {236, FTKIND_NESS, MOVE_AIR_DODGE_49, 0},
@@ -556,12 +556,11 @@ static const GXColor fuse_invulnerable_color = {0, 230, 230, 230};
 static const GXColor fuse_backing = {14, 14, 14, 180};
 static const GXColor fuse_spark = {255, 250, 200, 255};
 
-/* Every wavedash and waveland is an air dodge, and over the stage a grapple is
- * an ordinary attack, so those only count as a recovery with no floor under the
- * character: the game's own line check (mpCheckMultiple) straight down from the
- * bottom of its ECB, which is what lands. Its feet can already be under the
- * floor just before that. Platforms and Randall count. */
-#define AIR_DODGE_STATE 236
+/* Over the stage a grapple is an ordinary attack, so firing one only counts as
+ * a recovery with no floor under the character: the game's own line check
+ * (mpCheckMultiple) straight down from the bottom of its ECB, which is what
+ * lands. Its feet can already be under the floor just before that. Platforms
+ * and Randall count. */
 #define RECOVERY_DROP 500.f
 static inline int Recovery_OverFloor(FighterData *ft) {
     float x = ft->phys.pos.X, y = ft->phys.pos.Y + ft->coll_data.ecbCurr_bot.Y + 1;
@@ -607,7 +606,7 @@ static inline RecoveryNow Recovery_Now(FighterData *ft) {
         if (ft->flags.invisible) return none;
 #endif
         int grapple = row->move == MOVE_LINKS_GRAPPLE || row->move == MOVE_SAMUS_GRAPPLE;
-        if ((row->state == AIR_DODGE_STATE || grapple) && Recovery_OverFloor(ft)) return none;
+        if (grapple && Recovery_OverFloor(ft)) return none;
         if (row->move == MOVE_GRAPPLE_LATCHED) {
             int left = Grapple_HangLeft(ft);
             if (left >= 0) {

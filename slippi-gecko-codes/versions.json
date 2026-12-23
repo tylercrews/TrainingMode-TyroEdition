@@ -45,7 +45,7 @@
   "powershield-bubble/powershield-bubble.txt": {"version": 1, "sha256": "0f83349d2c3b5f51"},
   "randall-overlay/randall-overlay.txt": {"version": 1, "sha256": "b48adc7b21e046eb"},
   "randall-timer-minimap/randall-timer-minimap.txt": {"version": 1, "sha256": "2e6ab779df5bc96c"},
-  "recovery-punish-timing/recovery-punish-timing.txt": {"version": 23, "sha256": "5285050189fb8fc2"},
+  "recovery-punish-timing/recovery-punish-timing.txt": {"version": 24, "sha256": "3cfc3d699f8f81ef"},
   "recovery-sweetspots/bowser-recovery-sweetspots.txt": {"version": 1, "sha256": "d72f59d25b4b62b0"},
   "recovery-sweetspots/dk-recovery-sweetspots.txt": {"version": 1, "sha256": "f5db6241e02455cd"},
   "recovery-sweetspots/drmario-recovery-sweetspots.txt": {"version": 2, "sha256": "470ddbbe59f78a68"},

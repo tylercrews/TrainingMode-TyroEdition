@@ -122,25 +122,34 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
     def test_every_state_in_the_table_5(self): self.every_frame_of(model.STATES[4::6])
     def test_every_state_in_the_table_6(self): self.every_frame_of(model.STATES[5::6])
 
-    def test_an_air_dodge_only_shows_with_no_floor_under_it(self):
+    def test_an_air_dodge_shows_anywhere(self):
         m, falcon = Machine(), model.KINDS["FTKIND_FALCON"]
+        for floor in ((-85, 85, 0), (-85, 85, AT[1]), None):  # Over the stage, a wavedash and off the stage.
+            m.floor = floor
+            for frame, tint in ((2, model.GREEN), (4, model.CYAN), (29, model.CYAN), (30, model.GREEN), (49, model.GREEN)):
+                m.fox(state=model.AIR_DODGE, kind=falcon, frame=frame)
+                self.assertEqual(m.draw(), tint)
+                self.assertBatch(m.batches()[0], model.expected_move(*AT, *model.MOVES["MOVE_AIR_DODGE"], frame))
+                self.assertEqual(m.named("mpCheckMultiple"), [])
+        m.fox(state=43, kind=falcon, frame=1)  # Landing out of it.
+        self.assertEqual((m.draw(), m.fifo), (0, []))
+
+    def test_firing_a_grapple_only_shows_with_no_floor_under_it(self):
+        m, samus = Machine(), model.KINDS["FTKIND_SAMUS"]
         x, y, _ = AT
         for floor, bottom, shows in (((-85, 85, 0), 0, False), ((-85, 85, y), 0, False), ((-85, x - 1, 0), 0, True),
                                      ((-85, 85, y + 5), 0, True), ((-85, 85, y + 5), 6, False), (None, 0, True)):
             with self.subTest(floor=floor, bottom=bottom):
                 m.floor = floor
                 m.w(FT + ECB_BOTTOM, bottom, "f")
-                for frame, tint in ((2, model.GREEN), (4, model.CYAN), (29, model.CYAN), (30, model.GREEN)):
-                    m.fox(state=model.AIR_DODGE, kind=falcon, frame=frame)
-                    self.assertEqual(m.draw(), tint if shows else 0)
-                    self.assertEqual(m.named("mpCheckMultiple"), [(x, y + bottom + 1, y + bottom - 499)])
-                    if shows:
-                        self.assertBatch(m.batches()[0], model.expected_move(*AT, *model.MOVES["MOVE_AIR_DODGE"], frame))
-                    else:
-                        self.assertEqual(m.fifo, [])
+                m.fox(state=357, kind=samus, frame=12)
+                self.assertEqual(m.draw(), model.MAGENTA if shows else 0)
+                self.assertEqual(m.named("mpCheckMultiple"), [(x, y + bottom + 1, y + bottom - 499)])
+                if not shows:
+                    self.assertEqual(m.fifo, [])
         m.fox(frame=25)
         m.draw()
-        self.assertEqual(m.named("mpCheckMultiple"), [])  # Only the air dodge looks.
+        self.assertEqual(m.named("mpCheckMultiple"), [])  # Only the grapples look.
 
     def test_the_grapples_hang(self):
         m, (chain, item) = Machine(), (0x80D80000, 0x80D90000)
