@@ -1,5 +1,6 @@
 #include "edgeguard.h"
 #include "recovery.c"
+#include "threat_lines.h"
 
 // how far inland the cpu starts, and the hmn with Player Position on Close
 #define DISTANCE_FROM_LEDGE 15
@@ -8,6 +9,13 @@
 
 // how far off the ledge a launch starts when it can't start on the stage
 #define LAUNCH_OFF_LEDGE 2
+
+// how many frames after a shine's hitlag the fastest waveland out of it lands:
+// the shine can jump on its 4th frame, then Fox's 3 frame jumpsquat, and the air
+// dodge lands on the frame it starts
+#define SHINE_WAVELAND_FRAMES 6
+// how far inland that waveland stops at the latest
+#define WAVELAND_STOP 2
 
 // how many frames it takes to reset after the cpu dies or successfully recovers
 #define RESET_DELAY 30
@@ -403,6 +411,48 @@ static float PlayerHeight(float x, int side_idx) {
     return 5.f;
 }
 
+/* This attempt's launch is Fox's shine. It doesn't put the heavier CPUs in
+ * tumble, so they can do anything as soon as hitstun's over, like after the real
+ * one. By the time Fox could be out of the shine and in a waveland the CPU's
+ * been flying for launch_frames, so that's where the attempt starts. */
+static bool launch_shined;
+static int launch_frames;
+
+/* How fast a waveland `inland` of the ledge starts sliding at it: as fast as the
+ * shallowest air dodge lands, or if that would go too far, like a steeper one,
+ * so it stops on the stage. */
+static float WavelandSpeed(FighterData *ft, float inland) {
+    ftCommonData *common = *stc_ftcommon;
+    float speed = fmin(common->escapeair_vel * THREAT_WD_COS * common->escapeair_veldecaymult,
+                       ft->attr.grounded_max_horizontal_velocity);
+    for (; speed > 0.f; speed -= 0.02f) {
+        float left = speed;
+        if (ThreatLines_Slide(ft, &left, 60) <= inland - WAVELAND_STOP)
+            return speed;
+    }
+    return 0.f;
+}
+
+/* Fox Shine's start: the waveland out of the shine, facing and sliding at the
+ * ledge, with all its landing lag to go. */
+static void Reset_HMNWaveland(GOBJ *hmn, int side, float distance) {
+    FighterData *ft = hmn->userdata;
+    Vec3 ground, slope;
+    int line, kind;
+    float x = ft->phys.pos.X, y = ledge_positions[side > 0].Y;
+    ft->facing_direction = side;
+    if (GrColl_RaycastGround(&ground, &line, &kind, &slope, -1, -1, -1, 0, x, y + 10, x, y - 20, 0)) {
+        ft->phys.pos = ground;
+        ft->coll_data.ground_index = line;
+    }
+    UpdatePosition(hmn);
+    EnvironmentCollision_WaitLanding(hmn);
+    Fighter_SetGrounded(ft);
+    Fighter_EnterSpecialLanding(hmn, 0, (*stc_ftcommon)->x344);
+    ft->phys.self_vel.X = ft->phys.self_vel_ground.X = WavelandSpeed(ft, distance) * side;
+    Fighter_UpdateStateFrameInfo(hmn);
+}
+
 static void Reset_HMN(GOBJ *hmn, int side_idx, int dmg, float distance) {
     FighterData *hmn_data = hmn->userdata;
 
@@ -419,18 +469,21 @@ static void Reset_HMN(GOBJ *hmn, int side_idx, int dmg, float distance) {
     hmn_data->phys.pos.Y = PlayerHeight(ledge_x, side_idx);
     UpdatePosition(hmn);
     
-    hmn_data->jump.jumps_used = 1;
-    
     // set hmn action state
-    Fighter_EnterAerial(hmn, ASID_ATTACKAIRB);
-    Fighter_ApplyAnimation(hmn, 7, 1, 0);
-    hmn_data->state.frame = 7;
-    hmn_data->script.script_event_timer = 0;
-    Fighter_SubactionFastForward(hmn);
+    if (launch_shined) {
+        Reset_HMNWaveland(hmn, side, distance);
+    } else {
+        hmn_data->jump.jumps_used = 1;
+        Fighter_EnterAerial(hmn, ASID_ATTACKAIRB);
+        Fighter_ApplyAnimation(hmn, 7, 1, 0);
+        hmn_data->state.frame = 7;
+        hmn_data->script.script_event_timer = 0;
+        Fighter_SubactionFastForward(hmn);
 
-    Fighter_UpdateStateFrameInfo(hmn);
-    Fighter_HitboxDisableAll(hmn);
-    hmn_data->script.script_current = 0;
+        Fighter_UpdateStateFrameInfo(hmn);
+        Fighter_HitboxDisableAll(hmn);
+        hmn_data->script.script_current = 0;
+    }
     
     // fix camera
     UpdateCameraBox(hmn);
@@ -445,9 +498,23 @@ static void Reset_HMN(GOBJ *hmn, int side_idx, int dmg, float distance) {
     Fighter_SetHUDDamage(hmn_data->ply, dmg);
 }
 
-/* This attempt's hitstun state. A shine doesn't put the heavier CPUs in tumble,
- * so they can do anything as soon as it's over, like after the real one. */
-static bool launch_shined;
+/* A launch `frames` after it leaves hitlag: how far along the knockback it is,
+ * how far it's fallen, and the speed left of both (as SolveLaunch has them). */
+typedef struct LaunchFlight {
+    float along, speed, fallen, fall_speed;
+} LaunchFlight;
+static LaunchFlight FlyKnockback(FighterData *ft, float kb_mag, int frames) {
+    LaunchFlight f = { .speed = kb_mag * (*stc_ftcommon)->force_applied_to_kb_mag_multiplier };
+    for (int i = 0; i < frames; ++i) {
+        f.speed -= (*stc_ftcommon)->kb_frameDecay;
+        f.along += f.speed;
+        f.fall_speed = fmin(f.fall_speed + ft->attr.gravity, ft->attr.terminal_velocity);
+        f.fallen += f.fall_speed;
+    }
+    return f;
+}
+
+/* This attempt's hitstun state. */
 static int LaunchState(float kb_mag) {
     if (launch_shined && kb_mag * (*stc_ftcommon)->x154 < (*stc_ftcommon)->x160)
         return ASID_DAMAGEAIR3;
@@ -463,14 +530,16 @@ static void Reset_CPU(GOBJ *cpu, int side_idx, int dmg, float kb_mag, float kb_a
     int side = side_idx * 2 - 1;
     cpu_data->facing_direction = -side;
     float ledge_x = ledge_positions[side_idx].X - distance * side;
+    float angle_rad = kb_angle * M_1DEGREE;
+    LaunchFlight flight = FlyKnockback(cpu_data, kb_mag, launch_frames);
     
     // set phys
     cpu_data->phys.kb_vel.X = 0.f;
     cpu_data->phys.kb_vel.Y = 0.f;
     cpu_data->phys.self_vel.X = 0.f;
     cpu_data->phys.self_vel.Y = 0.f;
-    cpu_data->phys.pos.X = ledge_x;
-    cpu_data->phys.pos.Y = 0.f;
+    cpu_data->phys.pos.X = ledge_x + cos(angle_rad) * flight.along * side;
+    cpu_data->phys.pos.Y = sin(angle_rad) * flight.along - flight.fallen;
     UpdatePosition(cpu);
     
     cpu_data->jump.jumps_used = 1;
@@ -478,22 +547,18 @@ static void Reset_CPU(GOBJ *cpu, int side_idx, int dmg, float kb_mag, float kb_a
     // set cpu action state
     int state = LaunchState(kb_mag);
     Fighter_EnterFall(cpu);
-    ActionStateChange(0, 1, 0, cpu, state, 0x40, 0);
+    ActionStateChange(launch_frames, 1, 0, cpu, state, 0x40, 0);
     Fighter_UpdateStateFrameInfo(cpu);
     
     // fix camera
     UpdateCameraBox(cpu);
     
     // give cpu knockback
-    float angle_rad = kb_angle * M_1DEGREE;
+    cpu_data->phys.kb_vel.X = cos(angle_rad) * flight.speed * (float)side;
+    cpu_data->phys.kb_vel.Y = sin(angle_rad) * flight.speed;
+    cpu_data->phys.self_vel.Y = -flight.fall_speed;
 
-    float vel = kb_mag * (*stc_ftcommon)->force_applied_to_kb_mag_multiplier;
-    float vel_x = cos(angle_rad) * vel * (float)side;
-    float vel_y = sin(angle_rad) * vel;
-    cpu_data->phys.kb_vel.X = vel_x;
-    cpu_data->phys.kb_vel.Y = vel_y;
-
-    float kb_frames = (float)(int)((*stc_ftcommon)->x154 * kb_mag);
+    float kb_frames = (float)((int)((*stc_ftcommon)->x154 * kb_mag) - launch_frames);
     memcpy(&cpu_data->state_var.state_var1, &kb_frames, sizeof(float));
     cpu_data->flags.hitstun = 1;
     Fighter_EnableCollUpdate(cpu_data);
@@ -574,6 +639,7 @@ static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *dis
     int height = Options_Main[OPT_MAIN_KB_HEIGHT].val;
     sweet_move = SWEET_NONE;
     launch_shined = false;
+    launch_frames = 0;
     if (height == KB_HEIGHT_CUSTOM) {
         EventOption *custom = Options_CustomKnockback;
         int mag_min = custom[OPT_CUSTOMKB_MAGMIN].val, mag_max = custom[OPT_CUSTOMKB_MAGMAX].val;
@@ -589,6 +655,7 @@ static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *dis
     int percent = KB_PERCENT_MIN + HSD_Randi(KB_PERCENT_MAX - KB_PERCENT_MIN);
     if (spot == KB_DISTANCE_SHINE) {
         launch_shined = true;
+        launch_frames = SHINE_WAVELAND_FRAMES;
         ShineLaunch(ft, distance, mag, angle);
         return percent;
     }
@@ -1051,7 +1118,7 @@ void Event_Think(GOBJ *menu) {
         Reset();
     }
     
-    if (edgeguard_timer < 10) {
+    if (edgeguard_timer < 10 && !launch_shined) {
         // Ensure the player L-cancels the initial bair.
         //
         // We can't set this in reset because most characters need to L-Cancel later than the reset frame.

@@ -123,6 +123,11 @@ int TestLaunchInfo(int key) {
         case 1: return launch_angle * 1000.f;
         case 2: return launch_distance * 1000.f;
         case 4: return LaunchState(launch_mag) * 1000;
+        case 5: return launch_frames * 1000;
+        case 6: return FlyKnockback(&fighters[1], launch_mag, launch_frames).along * 1000.f;
+        case 7: return FlyKnockback(&fighters[1], launch_mag, launch_frames).speed * 1000.f;
+        case 8: return FlyKnockback(&fighters[1], launch_mag, launch_frames).fallen * 1000.f;
+        case 9: return FlyKnockback(&fighters[1], launch_mag, launch_frames).fall_speed * 1000.f;
     }
     return launch_percent * 1000;
 }
@@ -376,6 +381,40 @@ int TestResetCpuClears(int stale) {
     ft->fighter_var.ft_var1 = stale;
     Reset_CPU(&gobjs[1], 1, 60, 100.f, 45.f, 15.f);
     return ft->fighter_var.ft_var1;
+}
+/* The real resets after TestLaunch, with the CPU's attributes for both. Then you
+ * (key 0) or the CPU (1) as it left them, in thousandths. */
+static int entered_state, entered_frame, entered_lag;
+void Fighter_EnterAerial(GOBJ *f, int state) { entered_state = state; }
+void Fighter_ApplyAnimation(GOBJ *f, float frame, float speed, float blend) { entered_frame = frame; }
+void Fighter_SubactionFastForward(GOBJ *f) {}
+void Fighter_HitboxDisableAll(GOBJ *f) {}
+void EnvironmentCollision_WaitLanding(GOBJ *f) {}
+void Fighter_SetGrounded(FighterData *ft) { ft->phys.air_state = 0; }
+void Fighter_EnterSpecialLanding(GOBJ *f, int interrupt, float lag) {
+    entered_state = ASID_LANDINGFALLSPECIAL, entered_frame = 0, entered_lag = lag;
+}
+int GrColl_RaycastGround(Vec3 *at, int *line, int *kind, Vec3 *slope, int a, int b, int c, void *cb, float from_x, float from_y,
+                         float to_x, float to_y, float d) {
+    *at = (Vec3) { from_x, 0.f, 0.f };
+    *line = 3;
+    return 1;
+}
+void TestResets(int side_idx, int inland) {
+    fighters[0].attr = fighters[1].attr;
+    fighters[0].camera_subject = fighters[1].camera_subject = &camera_subject;
+    fighters[0].phys.air_state = 1;
+    Reset_HMN(&gobjs[0], side_idx, 0, inland);
+    Reset_CPU(&gobjs[1], side_idx, launch_percent, launch_mag, launch_angle, launch_distance);
+}
+int TestResetInfo(int ply, int key) {
+    FighterData *ft = &fighters[ply];
+    float hitstun;
+    memcpy(&hitstun, &ft->state_var.state_var1, sizeof(float));
+    float values[] = { ft->phys.pos.X, ft->phys.pos.Y, ft->facing_direction, ft->phys.self_vel_ground.X, ft->phys.kb_vel.X,
+                       ft->phys.kb_vel.Y, ft->phys.self_vel.Y, hitstun, ft->phys.air_state, entered_state, entered_lag,
+                       ft->coll_data.ground_index, ft->dmg.hitlag_frames };
+    return values[key] * 1000.f;
 }
 
 /* The Player and CPU Recovery Sweetspots. Draw_RecoverySpots's vertices go to

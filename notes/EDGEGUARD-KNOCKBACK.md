@@ -72,7 +72,9 @@ A Knockback Distance (T14) that knocks the CPU off the edge the way Fox's shine 
 - **The knockback** is the game's own function (`Fighter_KnockbackCalculate`) with the shine's hitbox from `PlFx.dat`: straight out (angle 0), with a set knockback of 80. A set knockback goes by weight and not percent, so each CPU is sent the same way every time.
 - **The start** is 2 off the ledge, level with the stage, as if the shine hit it right at the edge.
 - **Tumble:** it only tumbles at 85 weight and under. Everyone from Marth up goes into regular hitstun instead (`LaunchState`), so they can do anything as soon as it's over, air dodge included, without tapping out of tumble first. That's the same as in a match, and it's why those are the characters you can waveshine.
-- **Which player:** you still start with your bair, whoever you play, so you can act a little later than you could out of a real shine.
+- **Where it picks up:** in the waveland out of the shine, since that's the edgeguard to practice. You start on the ground in the air dodge's landing, with its whole 10 frames of lag to go, sliding at the ledge and facing it. The CPU's already been flying for 6 frames (`SHINE_WAVELAND_FRAMES`), the fastest Fox can do it: the shine can jump on its 4th frame, his jumpsquat is 3, and the air dodge lands on the frame it starts. That puts the CPU 14 to 18 out and 1 to 5 under when the attempt starts, with 22 to 30 frames of hitstun left (`FlyKnockback`).
+- **The slide** starts at your Player Position, as fast as an air dodge can land unless that would slide you off. Then it's as fast as a steeper one, so you stop 2 from the edge at the latest (`WavelandSpeed`). From Close that's most of the way there.
+- **Which player:** everyone starts in the waveland, with their own friction, but the timing's always Fox's.
 
 | CPU | Hitstun | Where it ends: out, and under the ledge |
 | --- | --- | --- |

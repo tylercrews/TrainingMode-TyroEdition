@@ -187,7 +187,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 - **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, Mr. Game & Watch's rows 4 and Zelda's and Mewtwo's 10. That's 26, so score slot 16 is in use now too (save version 31). Donkey Kong's 4, the Links' 4, Bowser's 4, Kirby's 6 and Ness's 4 fill it. Only its first byte (8 bits) is left, which isn't part of the rows' number.
 - **Which new CPUs matter most: done.** All of section 7 is in, in its order.
-- **Whether you start in a shine with Fox Shine.** You start with your bair for now, like every other distance, so you act a little later than out of a real shine. If you play Fox, starting you in the shine itself would make the timing the same as in a match.
+- **How you start with Fox Shine: decided.** You start in the waveland out of the shine, with the CPU already as far along as it would be by then ([how it works](EDGEGUARD-KNOCKBACK.md#fox-shine)).
 
 ## To check in Dolphin
 
@@ -213,7 +213,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Bowser**: does his Fortress get him back from far out when he's drifting in, and does he grab as he falls? With Bowser Bomb to Ledge on, does it drop past the edge and grab every time, and never land on the stage?
 - **Kirby**: do his jumps come out one after another, and does he save them and go under the ledge about 3 times in 10? Does Final Cutter grab as he drops, right by the ledge too? With Final Cutter Early on, does he land on the stage?
 - **Ness**: does his thunder come back around and hit him every time, and does he fly to the ledge or the stage, not into its side? Does he come in at different angles? Does he finish his double jump first?
-- **Fox Shine**: does the CPU go off the edge like it does after a real shine, with a heavy character and a light one? With Knockback Trajectory On, is it magenta for as long as the CPU's stuck?
+- **Fox Shine**: do you start in a waveland that slides to the ledge and stops on the stage, from each Player Position? Can you act right when its landing lag's over? Does the CPU go off the edge like it does after a real shine, with a heavy character and a light one? With Knockback Trajectory On, is it magenta for as long as the CPU's stuck?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's, Link's and Young Link's grapples**, and on Battlefield: do they latch every time? The chain should run out before it looks like it would.

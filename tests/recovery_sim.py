@@ -303,14 +303,15 @@ class Fighter(sim.Sim):
         self.flags, self.track, self.speed = [], None, 1
 
     def lend_knockback(self):
-        """Give the probe the game's own knockback, the PlCo.dat numbers it goes by, and the constants it loads."""
+        """Give the probe the game's own knockback, the PlCo.dat numbers it and a waveland go by, and the constants it
+        loads."""
         lend = lambda at, size, to=None: self.m.cpu.mem_write(to or at, bytes(self.uc.mem_read(at, size)))  # noqa: E731
         lend(KNOCKBACK, KNOCKBACK_SIZE)
         for word, in struct.iter_unpack('>I', self.uc.mem_read(KNOCKBACK, KNOCKBACK_SIZE)):
             if word >> 26 in (48, 50) and word >> 16 & 31 == 2:  # lfs or lfd from r2
                 lend(sim.R2 + (word & 0x7FFF) - (word & 0x8000), 8)
         common, = struct.unpack('>I', self.m.cpu.mem_read(sim.COMMON_POINTER, 4))
-        for first, last in (0xF4, 0xF8), (0x108, 0x120), (0x158, 0x160):
+        for first, last in (0x6C, 0x6C), (0xF4, 0xF8), (0x108, 0x120), (0x158, 0x160), (0x338, 0x344):
             lend(sim.COMMON + first, last + 4 - first, common + first)
         for register, value in (2, sim.R2), (13, sim.R13):  # The probe itself uses neither.
             self.m.cpu.reg_write(UC_PPC_REG_0 + register, value)
@@ -348,10 +349,13 @@ class Fighter(sim.Sim):
         m.call('TestLaunch', 1, inland)
         m.CALL_LIMIT = limit
         signed = lambda v: (v if v < 0x80000000 else v - 0x100000000) / 1000  # noqa: E731
-        mag, angle, start, state = (signed(m.call('TestLaunchInfo', k)) for k in (0, 1, 2, 4))
-        speed, angle = mag * .03, math.radians(angle)
-        return self.begin(-start, -self.ledge[1], kbx=-speed * math.cos(angle), kby=speed * math.sin(angle),
-                          hitstun=int(.4 * mag), state=int(state))
+        mag, angle, start, state, frames = (signed(m.call('TestLaunchInfo', k)) for k in (0, 1, 2, 4, 5))
+        along, speed, fallen, falling = 0, mag * .03, 0, 0
+        if frames:  # Fox Shine starts it partway along.
+            along, speed, fallen, falling = (signed(m.call('TestLaunchInfo', k)) for k in (6, 7, 8, 9))
+        cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        return self.begin(-start + along * cos, along * sin - fallen - self.ledge[1], vy=-falling, kbx=-speed * cos,
+                          kby=speed * sin, hitstun=int(.4 * mag) - int(frames), state=int(state))
 
     # Where it is and what it did.
     def flag(self, offset, bit, on):

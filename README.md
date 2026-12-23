@@ -207,7 +207,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
             - Popo Belays from as low as Nana can still pull him up from, instead of giving up under 66.
             - Mario and Dr. Mario take their tornadoes right to the ledge, instead of always lining up an up-B after it.
         - **Sweetspot** is a new Knockback Height: the CPU comes out of hitstun right where one of its checked recoveries can just make the ledge, and goes right away. That way you can practice hitting the same windows over and over, instead of waiting for it to drift down to where it has to go ([where each one goes from](notes/EDGEGUARD-KNOCKBACK.md#sweetspot)). Knockback Distance still sets how far out.
-        - **Fox Shine** is a new Knockback Distance: the CPU gets knocked off the edge as if Fox just shined it, so you can practice punishing that distance in particular. It uses the real shine's knockback, which goes by weight, so every character ends up where it would in a match. Falco only makes it back from there with his Double Jump On.
+        - **Fox Shine** is a new Knockback Distance: the CPU gets knocked off the edge as if Fox just shined it, so you can practice punishing that distance in particular. You start in the waveland after the shine, sliding to the ledge, with the CPU already as far out as it would be by then, since you'd never still be in shine at that point. It uses the real shine's knockback, which goes by weight, so every character ends up where it would in a match. Falco only makes it back from there with his Double Jump On.
         - A **Knockback Trajectory** row, the same global setting, so you can see the hitstun: the line is magenta until the CPU can act, then red.
 
 - **Program changes**

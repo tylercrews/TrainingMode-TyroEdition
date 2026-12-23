@@ -1354,6 +1354,24 @@ class SweetspotLaunchTests(ClosedLoop):
             self.assertEqual(cpu.m.call('TestSweetMove') != 0, planned)
 
 
+class Ground(sim.sim.Sim):
+    """A fighter sliding to a stop on a flat floor, by the game's own friction."""
+    FRICTION = 0x80084F3C
+    patches = {0x80084A40: (0x3C608008, 0xC0234A4C, 0x4E800020, 0x3F800000)}  # The floor's multiplier: 1.
+
+    def slides(self, speed):
+        self.state = 0
+        self.put(0xE0, 0, '>I')
+        self.put(0xEC, speed)
+        self.put(0x6F0 + 0x14C + 0xC, 1.0)
+        gone = 0
+        while self.get(0xEC):
+            self.call(self.FRICTION, sim.sim.GOBJ)
+            self.put(0xEC, self.get(0xEC) + self.get(0xE4))
+            gone += self.get(0xEC)
+        return gone
+
+
 class ShineTests(ClosedLoop):
     """Knockback Distance's Fox Shine: everyone's knocked off the edge the way his shine really does it."""
     DAMAGE_AIR, TUMBLES = 86, 88  # DamageAir3 and DamageFlyN
@@ -1391,6 +1409,64 @@ class ShineTests(ClosedLoop):
         launches = {tuple(self.launched(cpu, height, rand)) for height in sim.HEIGHT_ROWS for rand in (0, .5, .999)}
         self.assertEqual(len(launches), 1, launches)
         self.assertEqual(cpu.m.call('TestSweetMove'), 0)
+
+    def resets(self, cpu, side, inland):
+        cpu.m.call('TestResets', side, inland)
+        signed = lambda v: (v if v < 0x80000000 else v - 0x100000000) / 1000  # noqa: E731
+        return [[signed(cpu.m.call('TestResetInfo', ply, key)) for key in range(13)] for ply in (0, 1)]
+
+    def test_the_cpu_starts_where_the_shine_has_it_by_your_waveland(self):
+        """The game's own flight from the hit, 6 frames after hitlag: the shine's 2nd and 3rd, Fox's jumpsquat, and the
+        air dodge, which lands on the frame it starts. The reset puts the CPU there too, with that much less hitstun."""
+        for name in sim.CPUS:
+            cpu = sim.fighter(name, 'Final Destination')
+            mag, *_, state = self.launched(cpu)
+            there = cpu.out, cpu.h, *cpu.velocity, cpu.hitstun
+            cpu.begin(-LAUNCH_OFF_LEDGE, 0, kbx=-mag * .03 / 1000, hitstun=int(.4 * mag / 1000), state=state // 1000)
+            cpu.think = lambda rows, cpu=cpu: cpu.press(0)
+            for _ in range(7 + 6):
+                cpu.step(0)
+            del cpu.think
+            for ours, games in zip(there, (cpu.out, cpu.h, *cpu.velocity, cpu.hitstun)):
+                self.assertAlmostEqual(ours, games, delta=.02, msg=(name, there))
+            self.launched(cpu)
+            for side, way in ((0, -1), (1, 1)):
+                _, (x, y, facing, _, kbx, kby, vy, hitstun, *_, hitlag) = self.resets(cpu, side, 15)
+                ledge = struct.unpack('>f', cpu.m.cpu.mem_read(cpu.m.symbols['ledge_positions'] + 8 * side, 4))[0]
+                self.assertAlmostEqual((x - ledge) * way, there[0], delta=.02, msg=name)
+                self.assertAlmostEqual(y, there[1], delta=.02, msg=name)
+                self.assertAlmostEqual(kbx * way, mag * .03 / 1000 - 6 * .051, delta=.02, msg=name)
+                self.assertEqual((facing, kby, hitstun, hitlag), (-way, 0, there[-1], 7), name)
+
+    def test_you_start_in_a_waveland_that_stops_on_the_stage(self):
+        """Facing the ledge, with the whole landing lag to go, and as fast as an air dodge can land unless that would slide
+        off. The slide is the game's own."""
+        for name, prefix in sim.CPUS.items():
+            cpu = sim.fighter(name, 'Final Destination')
+            self.launched(cpu)
+            with open(ROOT / 'melee.iso', 'rb') as iso:
+                ground = Ground(iso, prefix)
+            ground.fly('N', 1)  # Sets it up.
+            speeds = []
+            for inland in (5, 15, 40, 85):
+                for side, way in ((0, -1), (1, 1)):
+                    you, _ = self.resets(cpu, side, inland)
+                    ledge = struct.unpack('>f', cpu.m.cpu.mem_read(cpu.m.symbols['ledge_positions'] + 8 * side, 4))[0]
+                    self.assertAlmostEqual((ledge - you[0]) * way, inland, delta=.01)
+                    self.assertEqual((you[1], you[2], you[8], you[9], you[10], you[11], you[12]), (0, way, 0, 43, 10, 3, 7), name)
+                    speed = you[3] * way
+                    self.assertGreater(speed, 0, (name, inland))
+                    self.assertLessEqual(ground.slides(speed), inland - 2 + .02, (name, inland))
+                speeds.append(speed)
+            self.assertEqual(speeds, sorted(speeds), name)
+            self.assertLess(speeds[0], speeds[-1], name)
+
+    def test_everything_else_still_starts_with_the_bair(self):
+        cpu = sim.fighter('Fox', 'Final Destination')
+        self.launched(cpu)
+        cpu.launch('Low', 'Near')
+        you, _ = self.resets(cpu, 1, 15)
+        self.assertEqual((you[1], you[2], you[3], you[9]), (5, -1, 0, 67))  # AttackAirB
 
     def test_they_make_it_back_like_from_a_real_one(self):
         """Falco needs his Double Jump, which is Off to start."""
