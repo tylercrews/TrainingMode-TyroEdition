@@ -195,6 +195,9 @@ int TestCarryUp(int kbx, int kby) {
  * stage readers. */
 typedef struct SimOut { int held, stick_x, stick_y, cstick_x, cstick_y, var1; } SimOut;
 SimOut sim_out;
+/* Ness's thunder, while it's out. */
+u8 sim_thunder[0xF10];
+GOBJ sim_thunder_gobj = { .userdata = sim_thunder };
 void *sim_fighter = &fighters[1];
 /* ax, ay, bx, by, then 1 floor, 2 ceiling, 4 right wall, 8 left wall. */
 float sim_segs[64][5];
@@ -285,7 +288,7 @@ static EventMenu *const row_menus[] = {
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
     &RecMenu_Pichu, &RecMenu_Ganondorf, &RecMenu_Roy, &RecMenu_Mario, &RecMenu_GameWatch,
     &RecMenu_Zelda, &RecMenu_Mewtwo, &RecMenu_DK, &RecMenu_Link, &RecMenu_YoungLink,
-    &RecMenu_Bowser, &RecMenu_Kirby,
+    &RecMenu_Bowser, &RecMenu_Kirby, &RecMenu_Ness,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -530,10 +533,10 @@ int TestVanishPressed(int rows) {
     return VanishesPressed(ft, rows, &g);
 }
 /* Whether the up-B makes it from here, by the CPU's own table. */
-int TestUpBReaches(void) {
+int TestUpBReaches(int opt_flags) {
     FighterData *ft = &fighters[1];
     SpacieGeo g = SpacieGetGeo(ft);
-    return UpBReaches(ft, 0, &g);
+    return UpBReaches(ft, opt_flags, &g);
 }
 /* Whether Bowser Bomb ends at the ledge from here. */
 int TestBombGrabs(void) {

@@ -10,7 +10,7 @@ whether a press counts and whether it can take a ledge.
 What isn't the game's is the stage: `Fighter.touch` answers its collision calls (mpColl_*) from
 the ISO's collision lines and each animation's ECB (scripts/fighter_ecb_pose.py). There's no
 player. Samus's bombs never go off, grapples hang still until they're reeled in
-(Fighter.reel), and Nana, when she's there, only stays with Popo, joins his Squall Hammer and
+(Fighter.reel), Ness's thunder flies by its own code but only the stage stops it (Fighter.steer), and Nana, when she's there, only stays with Popo, joins his Squall Hammer and
 flies up out of a Belay (Fighter.carry). A pass here means the plan works against those rules, not that it was seen
 working in Dolphin.
 
@@ -42,7 +42,7 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
         'Pichu': 'Pc', 'Ganondorf': 'Gn', 'Roy': 'Fe', 'Mario': 'Mr', 'Mr. Game & Watch': 'Gw',
         'Zelda': 'Zd', 'Mewtwo': 'Mt', 'Donkey Kong': 'Dk',
-        'Link': 'Lk', 'Young Link': 'Cl', 'Bowser': 'Kp', 'Kirby': 'Kb'}
+        'Link': 'Lk', 'Young Link': 'Cl', 'Bowser': 'Kp', 'Kirby': 'Kb', 'Ness': 'Ns'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
@@ -56,6 +56,7 @@ CF_DIVE = 354  # Captain Falcon's and Ganondorf's up-B in the air.
 PP_THROW, PP_PULLED = 353, 354
 SS_GRAPPLE, SS_GRAPPLE_HIT = 357, 358
 LK_GRAPPLE, LK_GRAPPLE_HIT = 360, 361
+NS_START, NS_STEER, NS_END, NS_LAUNCH, NS_BOUNCE = range(362, 367)
 TETHERS = {'Ss': (SS_GRAPPLE, SS_GRAPPLE_HIT), 'Lk': (LK_GRAPPLE, LK_GRAPPLE_HIT), 'Cl': (LK_GRAPPLE, LK_GRAPPLE_HIT)}
 
 # The right side of each legal stage, from the ISO: (ledge), bottom blast zone,
@@ -104,7 +105,8 @@ BOXED = (0x8004730C, 0x800475F4, 0x80047A08)
 GAME = [(0x800436D8, 0x800436E4), (0x8006ABEC, 0x8006C0F0), (0x8007E2D0, 0x8007E358), (0x80081298, 0x80081370),
         (0x80081D0C, 0x80084A18), (0x8008CD68, 0x8008D5FC), (0x8008F744, 0x800909D0), (0x8009665C, 0x80096D9C), (0x80099A58, 0x80099D9C), (0x800A17E4, 0x800A1AB4),
         (0x8009B390, 0x8009B500), (0x8009EF68, 0x8009F184), (0x800C3B10, 0x800C44CC), (0x800CAE80, 0x800CAF78), (0x800CB6EC, 0x800CCF58),
-        (0x800CEE70, 0x800CF594), (0x800D730C, 0x800D7830)]
+        (0x800CEE70, 0x800CF594), (0x800D730C, 0x800D7830),
+        (0x800865D8, 0x800865F0), (0x802AB3F0, 0x802AB468), (0x802AB568, 0x802AB58C), (0x802ABCDC, 0x802AC000)]
 # What always answers the same, as code: nearly every stub, every frame, and Python's slow to answer.
 def returns(value):  # li r3, value; blr
     return 0x38600000 | value & 0xFFFF, 0x4E800020
@@ -123,6 +125,9 @@ PATCHES |= {
     # lfs f0, at(r3); lfs f1, at(r4); fadds f0, f0, f1; stfs f0, at(r5)
     0x81300000: (*(code for at in (0, 4, 8) for code in (0xC0030000 | at, 0xC0240000 | at, 0xEC00082A, 0xD0050000 | at)),
                  0x4E800020),
+    0x80342E58: (0x48000000 | 0x81300100 - 0x80342E58,),  # PSVECCrossProduct, the same: r5 = r3 x r4, in f0 to f8.
+    0x81300100: (0xC0030000, 0xC0230004, 0xC0430008, 0xC0640000, 0xC0840004, 0xC0A40008, 0xECC10172, 0xECC2313C,
+                 0xECE200F2, 0xECE0397C, 0xED000132, 0xED0140FC, 0xD0C50000, 0xD0E50004, 0xD1050008, 0x4E800020),
 }
 PATCHES |= {  # Nana's part in Popo's specials.
     0x8012300C: returns(1), 0x8012309C: returns(1),  # Belay: she's free to be thrown, and still flying.
@@ -136,6 +141,11 @@ GRAPPLE_ITEMS, GRAPPLE_THROWS = (0x802B7C18, 0x802A2BA4), (0x802BAAE4, 0x802A78B
 WALL_JUMP = 261  # The hop's state.
 GRAPPLE_LATCH, WALL_HOP, ITEM = 0x800C3CC0, 0x8009B390, sim.PARTS + 0x7000
 REEL_SPEED = 3.6  # The grapples' own, all the same.
+# Ness's PK Thunder (it_802AB58C and on): the item, its data, and its special attributes. The thunder leaves his
+# left hand (FtPart_L2ndNa), and dies on the stage.
+THUNDER_ITEM, THUNDER, THUNDER_ATTRIBUTES = (sim.PARTS + o for o in (0x8000, 0x8100, 0x9100))
+THUNDER_CREATE, THUNDER_PHYSICS, THUNDER_GONE = 0x802AB58C, 0x802ABCDC, 0x80117DD4
+THUNDER_ARTICLE, THUNDER_HAND, THUNDER_WIDE, THUNDER_TALL, NS_THUNDER = 3, 24, 1.89, 2.7, 0x2244
 
 
 built = False
@@ -237,6 +247,8 @@ class Fighter(sim.Sim):
         self.tether, self.latched = TETHERS.get(self.prefix, (None, None))
         if self.tether:
             self.pose.follow(recovery_spots.GRAPPLE_HANDS[self.prefix][0])
+        if name == 'Ness':
+            self.pose.follow(THUNDER_HAND)
         if stage:
             self.place(stage, side)
 
@@ -279,7 +291,7 @@ class Fighter(sim.Sim):
             self.flag(0x2222, 0x40, True)  # Their jumps in the air are their own.
         if self.name == 'Peach':
             self.put(VAR1, 1, '>I')  # Her float, back since she last stood.
-        self.box = self.lock = None
+        self.box = self.lock = self.life = None
         self.result, self.hitlag, self.count, self.now = None, 0, 0, 0
         uc.mem_write(sim.FIGHTER + FLOOR_NORMAL, struct.pack('>3f', 0, 1, 0))
         uc.mem_write(sim.FIGHTER + CEILING_NORMAL, struct.pack('>3f', 0, -1, 0))
@@ -381,6 +393,8 @@ class Fighter(sim.Sim):
             r3 = NANA_GOBJ if self.nana and uc.reg_read(UC_PPC_REG_0 + 4) == 1 else 0
         elif address in GRAPPLE_ITEMS:
             r3 = ITEM
+        elif address == THUNDER_CREATE:
+            r3 = self.thunder()
         elif address in GRAPPLE_THROWS:
             self.throw()
             r3 = 0
@@ -444,6 +458,8 @@ class Fighter(sim.Sim):
         frames, _ = self.pose.anim(action)
         frame = max(int(self.frame), 0)
         key = action, frame % frames if frame > frames else frame
+        if self.name == 'Ness' and self.state == NS_LAUNCH:
+            key += round(math.degrees(math.atan2(self.get(VEL + 4), self.get(VEL) * self.get(FACING)))),
         if key not in self.ecbs:
             self.ecbs[key] = self.pose.ecb(*key)
         back, front, bottom, top, side = self.ecbs[key]
@@ -575,6 +591,41 @@ class Fighter(sim.Sim):
             self.uc.reg_write(UC_PPC_REG_FPR0 + 1, struct.unpack('>Q', struct.pack('>d', 1.))[0])
             self.call(WALL_HOP, sim.GOBJ)
 
+    def thunder(self):
+        """Ness's thunder leaves his hand, as it_802AB58C and it_802ABA4C make it. Returns the item."""
+        steer = self.ft.states[NS_STEER]
+        ahead, up = self.pose.point(steer, 0, THUNDER_HAND)
+        at = struct.pack('>3f', self.get(POS) + ahead * self.get(FACING), self.get(POS + 4) + up, 0)
+        attributes = sim.f.u32(self.ft.body, self.ft.article(THUNDER_ARTICLE) + 4)
+        life, speed, angle = struct.unpack_from('>3f', self.ft.body, attributes)
+        write = self.uc.mem_write
+        write(THUNDER_ITEM, bytes(0x1200))
+        write(THUNDER_ITEM + 0x2C, struct.pack('>I', THUNDER))
+        write(THUNDER_ATTRIBUTES, struct.pack('>2I', 0, THUNDER_ATTRIBUTES + 8) + self.ft.body[attributes:attributes + 0x20])
+        for offset, data in ((0x40, struct.pack('>3f', 0, speed, 0)), (0x4C, at), (0xC4, struct.pack('>I', THUNDER_ATTRIBUTES)),
+                             (0x518, struct.pack('>I', sim.GOBJ)), (0xDEC, at * 16), (0xEAC, struct.pack('>f', math.radians(angle)) * 16),
+                             (0xEEC, struct.pack('>f', speed)), (0xF04, struct.pack('>I', sim.GOBJ))):
+            write(THUNDER + offset, data)
+        self.life = life
+        return THUNDER_ITEM
+
+    def steer(self):
+        """The thunder's frame, after his: its own code turns it, then it moves (Item_802697D4). It dies on
+        the stage, and when its time's up."""
+        if self.get(NS_THUNDER, '>I') != THUNDER_ITEM or self.state != NS_STEER:
+            self.life = None
+            return
+        self.call(THUNDER_PHYSICS, THUNDER_ITEM)
+        vx, vy, _, x, y = struct.unpack('>5f', bytes(self.uc.mem_read(THUNDER + 0x40, 20)))
+        x, y = x + vx, y + vy
+        self.uc.mem_write(THUNDER + 0x4C, struct.pack('>2f', x, y))
+        out, h = self.side * x - self.ledge[0], y - self.ledge[1]
+        self.life -= 1
+        self.bolt = out, h
+        if self.life <= 0 or (out < 0. and h < THUNDER_TALL) or (h < 0. and out - THUNDER_WIDE < -self.inset(h)):
+            self.call(THUNDER_GONE, sim.GOBJ)
+            self.life = None
+
     def carry(self):
         """Nana's frame, for the game's Belay to pull Popo to: with him, then thrown from his hands
         (ftNn_Init_801237F8) and falling by her own gravity (ftPp_SpecialHi_4_Phys). His hands are 5 over
@@ -599,6 +650,9 @@ class Fighter(sim.Sim):
         """Copy the fighter to the probe."""
         self.m.cpu.mem_write(self.at['fighter'], bytes(self.uc.mem_read(sim.FIGHTER, 0x23EC)))
         self.m.cpu.mem_write(self.at['fighter'] + 0x2D4, struct.pack('>I', self.at['attributes']))
+        if self.life is not None:
+            self.m.cpu.mem_write(self.at['fighter'] + NS_THUNDER, struct.pack('>I', self.m.symbols['sim_thunder_gobj']))
+            self.m.cpu.mem_write(self.m.symbols['sim_thunder'], bytes(self.uc.mem_read(THUNDER, 0xF10)))
 
     def think(self, rows):
         """The production AI's inputs, where the game reads a CPU's."""
@@ -633,6 +687,8 @@ class Fighter(sim.Sim):
                 return self.result
         self.call(INPUT, sim.GOBJ)
         self.call(UPDATE, sim.GOBJ)
+        if self.life is not None:
+            self.steer()
         lock = self.get(COLL_LOCK, '>i')
         if lock > 0:
             self.put(COLL_LOCK, lock - 1, '>i')

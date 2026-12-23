@@ -170,10 +170,14 @@ class Pose:
             world[j] = m if p < 0 else mul(world[p], m)
         return world
 
-    def ecb(self, action, frame):
-        """(back, front, bottom, top, the sides' height) on a frame."""
+    def ecb(self, action, frame, tilt=0.):
+        """(back, front, bottom, top, the sides' height) on a frame. tilt is how far the whole model's turned up
+        about the feet, in degrees, for PK Thunder 2, which points Ness the way he flies."""
         world = self.world(action, frame)
         xs, ys = [world[i][2][3] for i in self.ids], [world[i][1][3] for i in self.ids]  # forward is +Z, up is +Y
+        if tilt:
+            c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+            xs, ys = [x * c - y * s for x, y in zip(xs, ys)], [x * s + y * c for x, y in zip(xs, ys)]
         l, r_, b, t2 = min(xs), max(xs), min(ys), max(ys)
         size = abs(r_ - l)
         if size < 10:

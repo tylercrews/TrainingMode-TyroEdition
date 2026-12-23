@@ -23,6 +23,7 @@ static void Think_DK(GOBJ *cpu, u32 opt_flags);
 static void Think_Link(GOBJ *cpu, u32 opt_flags);
 static void Think_Bowser(GOBJ *cpu, u32 opt_flags);
 static void Think_Kirby(GOBJ *cpu, u32 opt_flags);
+static void Think_Ness(GOBJ *cpu, u32 opt_flags);
 static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
@@ -41,7 +42,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Bowser, // BOWSER
     Think_Link, // LINK
     Think_Sheik, // SHEIK
-    0, // NESS
+    Think_Ness, // NESS
     Think_Peach, // PEACH
     Think_IceClimbers, // POPO
     0, // NANA (follows Popo with the game's own AI)
@@ -375,6 +376,15 @@ enum options_kirby {
     OPT_KIRBY_AIRDODGE,
 
     OPT_KIRBY_COUNT
+};
+
+enum options_ness {
+    OPT_NESS_JUMP,
+    OPT_NESS_LEDGE,
+    OPT_NESS_STAGE,
+    OPT_NESS_AIRDODGE,
+
+    OPT_NESS_COUNT
 };
 
 // Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
@@ -1497,6 +1507,44 @@ static EventMenu RecMenu_Kirby = {
     .options = RecOptions_Kirby,
 };
 
+// Ness ----------------------------------
+
+static EventOption RecOptions_Ness[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow the CPU to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "PK Thunder to Ledge",
+        .desc = {"Allow Ness to hit himself with PK",
+                 "Thunder and fly to the ledge."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "PK Thunder to Stage",
+        .desc = {"Allow Ness to hit himself with PK",
+                 "Thunder and fly onto the stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow the CPU to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Ness = {
+    .name = "Ness Recovery",
+    .option_num = sizeof(RecOptions_Ness) / sizeof(EventOption),
+    .options = RecOptions_Ness,
+};
+
 // Zelda ---------------------------------------------
 
 static EventOption RecOptions_Zelda[] = {
@@ -1596,7 +1644,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Bowser,
     &RecMenu_Link,
     &RecMenu_Sheik,
-    0, // NESS
+    &RecMenu_Ness,
     &RecMenu_Peach,
     &RecMenu_IceClimbers, // POPO
     0, // NANA
@@ -2259,6 +2307,7 @@ static int GoTiming(FighterData *ft, u32 opt_flags, const SpacieGeo *g, WorksFn 
 #define DODGE_SLOW 0.9f
 #define DODGE_ANGLES 13 // 10 degrees each, from 30 down to straight up
 static const EcbShape dodge_ecb = { 2.f, 2.5f, 5.f };
+static const EcbShape dodge_ecb_ness = { 2.2f, 0.8f, 2.4f }; // He curls up, so the wall meets him lower.
 
 static Vec2 DodgeAim(int i) {
     float angle = (i * 10.f - 30.f) * M_PI / 180.f;
@@ -2269,7 +2318,8 @@ static int FlyDodge(FighterData *ft, const SpacieGeo *g, Vec2 aim) {
     AirDodgeFrames frames;
     if (!AirDodge_GetFrames(ft->kind, &frames))
         return SIDEB_MISS;
-    SideBSim s = FlyFrom(ft, g, g->out, g->h, dodge_ecb);
+    EcbShape ecb = ft->kind == FTKIND_NESS ? dodge_ecb_ness : dodge_ecb;
+    SideBSim s = FlyFrom(ft, g, g->out, g->h, ecb);
     s.no_grab = true;
     s.kbx = g->kbx; // The dodge keeps what's left of it.
     s.kby = g->kby;
@@ -2280,14 +2330,14 @@ static int FlyDodge(FighterData *ft, const SpacieGeo *g, Vec2 aim) {
     for (int i = 0; i < frames.gravity; ++i) {
         vx *= DODGE_SLOW;
         vy *= DODGE_SLOW;
-        if ((result = FlyStep(&s, vx, vy, dodge_ecb)) != SIDEB_NOTHING)
+        if ((result = FlyStep(&s, vx, vy, ecb)) != SIDEB_NOTHING)
             return result;
     }
-    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, frames.end - frames.gravity, dodge_ecb);
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, frames.end - frames.gravity, ecb);
     if (result != SIDEB_NOTHING)
         return result;
     s.no_grab = ft->facing_direction * g->dir < 0.f;
-    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, dodge_ecb);
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, ecb);
     return result == SIDEB_NOTHING ? SIDEB_MISS : result;
 }
 
@@ -2475,6 +2525,7 @@ static int DodgeRow(int kind) {
         case FTKIND_YOUNGLINK: return OPT_LINK_AIRDODGE;
         case FTKIND_BOWSER: return OPT_BOWSER_AIRDODGE;
         case FTKIND_KIRBY: return OPT_KIRBY_AIRDODGE;
+        case FTKIND_NESS: return OPT_NESS_AIRDODGE;
         case FTKIND_ZELDA:
         case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
@@ -3640,6 +3691,8 @@ static const UpBReach dk_reach[] = { {0, 42}, {72, 42}, {78, 41}, {81, 39}, {84,
 static const UpBReach lk_reach[] = { {0, 65}, {36, 65}, {39, 64}, {42, 61}, {45, 56}, {48, 49}, {51, 43}, {54, 32}, {57, 22}, {60, 16}, {63, 7}, {66, 1}, {255, 0} };
 static const UpBReach cl_reach[] = { {0, 65}, {39, 65}, {42, 64}, {45, 63}, {48, 61}, {51, 58}, {54, 54}, {57, 50}, {60, 44}, {63, 39}, {66, 32}, {69, 24}, {72, 16}, {75, 11}, {78, 5}, {80, 1}, {255, 0} };
 static const UpBReach kb_reach[] = { {0, 55}, {25, 55}, {26, 53}, {28, 38}, {29, 13}, {255, 0} };
+static const UpBReach ns_reach[] = { {4, 75}, {25, 75}, {28, 71}, {34, 68}, {49, 68}, {52, 65}, {58, 65}, {61, 62}, {64, 59}, {70, 56}, {73, 53}, {76, 50}, {79, 47}, {82, 44}, {85, 38}, {88, 35}, {91, 29}, {94, 20}, {97, 14}, {100, 0}, {255, 0} };
+static const UpBReach ns_reach_stage[] = { {4, 15}, {6, 18}, {8, 21}, {10, 33}, {12, 39}, {14, 39}, {20, 42}, {26, 45}, {50, 45}, {54, 42}, {58, 39}, {62, 36}, {66, 27}, {70, 24}, {74, 21}, {78, 12}, {82, 3}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3704,6 +3757,17 @@ static float SlashOut(FighterData *ft, const SpacieGeo *g) {
     return g->out - g->vx * (ft->state_id == MT_STATE_UPB ? left - 1 - ft->TM.state_frame : MT_UPB_CARRY * left);
 }
 
+// Ness's, by where he'll be when his thunder hits him. He keeps drifting while he
+// steers, but slows to a stop, and he sinks.
+#define NS_SINKS 17.f
+static bool ThunderReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    SpacieGeo s = Settled(g);
+    s.out -= g->vx * fabs(g->vx) / (2.f * ft->attr.aerial_friction);
+    return AboveBlast(g, s.h - NS_SINKS)
+        && ((OptEnabled(OPT_NESS_LEDGE) && ReachesFrom(ns_reach, s.out, s.h))
+            || (OptEnabled(OPT_NESS_STAGE) && ReachesFrom(ns_reach_stage, s.out, s.h)));
+}
+
 static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     switch (ft->kind) {
         case FTKIND_FALCON: return ReachesFrom(cf_reach, g->out, g->h);
@@ -3723,6 +3787,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_YOUNGLINK: return SpinReaches(ft, cl_reach, g);
         case FTKIND_BOWSER: return FlyFortress(ft, g, true) > SIDEB_MISS;
         case FTKIND_KIRBY: return FireReaches(kb_reach, g);
+        case FTKIND_NESS: return ThunderReaches(ft, opt_flags, g);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -3844,6 +3909,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_LINK, OPT_LINK_JUMP, 20.9f, 21.f },
     { FTKIND_YOUNGLINK, OPT_LINK_JUMP, 23.012f, 21.f },
     { FTKIND_BOWSER, OPT_BOWSER_JUMP, 28.77f, 18.05f },
+    { FTKIND_NESS, OPT_NESS_JUMP, 47.8994f, 46.6632f },
     { FTKIND_ZELDA, OPT_VANISH_JUMP, 21.444f, 23.748f },
     { FTKIND_MEWTWO, OPT_VANISH_JUMP, 59.0319f, 52.05f },
 };
@@ -4334,7 +4400,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // Newer recoveries ---------------------------------------------------------
 //
 // Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
-// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links, Bowser and Kirby. They set every button and stick themselves each frame (Recovery_Think
+// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links, Bowser, Kirby and Ness. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -4390,7 +4456,7 @@ static bool RecoveryAssignsInputs(int kind) {
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
         || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK
         || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK || kind == FTKIND_BOWSER
-        || kind == FTKIND_KIRBY;
+        || kind == FTKIND_KIRBY || kind == FTKIND_NESS;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -5880,6 +5946,321 @@ static void Think_Kirby(GOBJ *cpu, u32 opt_flags) {
         SetStick(ft, x, 0.f);
     } else {
         DriftHome(ft, &r, 0.f);
+    }
+}
+
+// Ness -----------------------------------------------------------------
+//
+// PK Thunder: 20 frames, then a thunder leaves his hand going up at 2 a frame, and he
+// steers it, up to 6 degrees a frame, so its circle is 38 across. When it comes back
+// to him he flies 88 straight away from it, whichever way that is, dropping a little
+// on the way. He hardly falls while he steers. So he flies both in his head: which
+// ways take him home from where it'll hit him, then which loop hits him that way. He
+// always circles it out away from the stage and back under him.
+
+#define NS_GRAB_X 14.f
+#define NS_GRAB_Y 15.f
+#define NS_JUMP_CHANCE 25
+#define NS_JUMP_RISE 40 // His double jump rises with its animation.
+#define NS_THUNDER_CHANCE 25
+#define NS_LEDGE_CHANCE 2
+#define NS_STATE_START 362
+#define NS_STATE_STEER 363
+#define NS_STATE_LAUNCH 365
+#define NS_THUNDER(ft) (*(GOBJ **)&(ft)->fighter_var.ft_var7)
+#define NS_THUNDER_LAST(ip) ((Vec3 *)((u8 *)(ip) + 0xDEC)) // where it was a frame ago, which is what hits him
+
+#define NS_THUNDER_SPEED 2.f
+#define NS_THUNDER_SPACE 4.f // kept from the stage
+#define NS_TURN_COS 0.994522f
+#define NS_TURN_SIN 0.104528f
+#define NS_MIDDLE 5.f // over his feet, where it hits him if it's this close
+#define NS_HIT_X 8.33333f
+#define NS_HIT_Y 12.33333f
+#define NS_FALL_DELAY(ft) (*(int *)((u8 *)(ft) + 0x234C))
+#define NS_FALL_ACCEL(ft) SP_ATTR(ft, 0x50)
+#define NS_LAUNCH_SPEED(ft) SP_ATTR(ft, 0x54)
+#define NS_LAUNCH_SLOW(ft) SP_ATTR(ft, 0x5C)
+#define NS_LAUNCH_FRAMES 70
+#define NS_LAUNCH_FALLS 9 // from this frame
+#define NS_THUNDER_FRAMES 100
+#define NS_WALL_SPACE 1.f
+static const EcbShape ns_ecb = { 2.f, 0.4f, 2.2f };
+
+// Both of them, from the ledge: in is toward the stage.
+typedef struct ThunderRun {
+    float in, h, last_in, last_h;
+    Vec2 way;
+    float out, y, vx, vy, kbx, kby;
+    int delay;
+    bool left; // It has to leave him before it can hit him.
+} ThunderRun;
+
+static struct {
+    Vec2 way;            // to fly, X toward the stage
+    int turns, straight; // the loop: this many more frames turning, this many not, then turning again
+    int step, rank, found;
+    float close;
+    bool ledge_first, to_ledge;
+} ns_plan;
+
+static void NessFloats(FighterData *ft, ThunderRun *t) {
+    if (t->delay > 0)
+        --t->delay;
+    else
+        t->vy = fmax(t->vy - NS_FALL_ACCEL(ft), -ft->attr.terminal_velocity);
+    t->vx = SpacieSlow(t->vx, ft->attr.aerial_friction);
+    SpacieKnockbackStep(&t->kbx, &t->kby, (*stc_ftcommon)->kb_frameDecay);
+    t->out -= t->vx + t->kbx;
+    t->y += t->vy + t->kby;
+}
+
+// Whether this loop comes back and hits him, and where they are then.
+static bool ThunderHits(FighterData *ft, const SpacieGeo *g, ThunderRun *t, int turns, int straight, int frames) {
+    for (int i = 0; i < frames; ++i) {
+        NessFloats(ft, t);
+        if (i < turns || i >= turns + straight)
+            t->way = (Vec2) { t->way.X * NS_TURN_COS - t->way.Y * NS_TURN_SIN, t->way.Y * NS_TURN_COS + t->way.X * NS_TURN_SIN };
+        t->last_in = t->in;
+        t->last_h = t->h;
+        t->in += t->way.X * NS_THUNDER_SPEED;
+        t->h += t->way.Y * NS_THUNDER_SPEED;
+        if (t->h < NS_THUNDER_SPACE && t->in > EdgeWall(g, fmin(t->h, 0.f)) - NS_THUNDER_SPACE)
+            return false;
+        if (!AboveBlast(g, t->y))
+            return false;
+        bool close = fabs(-t->out - t->last_in) < NS_HIT_X && fabs(t->y + NS_MIDDLE - t->last_h) < NS_HIT_Y;
+        if (!t->left)
+            t->left = !close;
+        else if (close)
+            return true;
+    }
+    return false;
+}
+
+static ThunderRun ThunderNow(FighterData *ft, const SpacieGeo *g, ItemData *ip) {
+    Vec3 *last = NS_THUNDER_LAST(ip);
+    float speed = 1.f / NS_THUNDER_SPEED;
+    return (ThunderRun) {
+        .in = (ip->pos.X - g->ledge.X) * g->dir, .h = ip->pos.Y - g->ledge.Y,
+        .last_in = (last->X - g->ledge.X) * g->dir, .last_h = last->Y - g->ledge.Y,
+        .way = { ip->self_vel.X * g->dir * speed, ip->self_vel.Y * speed },
+        .out = g->out, .y = g->h, .vx = g->vx, .vy = g->vy, .kbx = g->kbx, .kby = g->kby,
+        .delay = NS_FALL_DELAY(ft), .left = *(int *)&ft->state_var.state_var1 != 1,
+    };
+}
+
+// PK Thunder 2 from here, along `way`, and the helpless fall after it.
+static int FlyLaunch(FighterData *ft, const SpacieGeo *g, float out, float h, Vec2 way, bool to_ledge) {
+    SideBSim s = FlyFrom(ft, g, out, h, ns_ecb);
+    float speed = NS_LAUNCH_SPEED(ft), fall = 0.f, vx = 0.f, vy = 0.f;
+    s.no_grab = way.X < 0.f; // He faces the way he goes.
+    for (int i = 0; i < NS_LAUNCH_FRAMES; ++i) {
+        if (speed > NS_LAUNCH_SLOW(ft))
+            speed -= NS_LAUNCH_SLOW(ft);
+        if (i >= NS_LAUNCH_FALLS)
+            fall -= NS_FALL_ACCEL(ft);
+        vx = speed * way.X;
+        int result = FlyStep(&s, vx, speed * way.Y + fall, ns_ecb);
+        if (result != SIDEB_NOTHING)
+            return result;
+        if (s.out <= s.stop + NS_WALL_SPACE)
+            return SIDEB_MISS; // The side of the stage bounces him off, or turns him along it.
+    }
+    vy = fall;
+    SpacieGeo falls = *g;
+    falls.out = s.out;
+    falls.h = s.h;
+    falls.vx = vx;
+    falls.vy = vy;
+    if (!to_ledge && !LandsIn(ft, &falls))
+        return SIDEB_MISS;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, max = ft->attr.aerial_drift_max;
+    while (s.h + s.box_hi > 0.f || vy > 0.f) {
+        float in = to_ledge ? WaitIn(ft, s.out, vx) : 1.f;
+        if (in == 0.f)
+            vx = SpacieSlow(vx, ft->attr.aerial_friction);
+        else
+            vx = in > 0.f ? fmin(vx + accel, max) : fmax(vx - accel, -max);
+        vy = fmax(vy - ft->attr.gravity, -ft->attr.terminal_velocity);
+        int result = FlyStep(&s, vx, vy, ns_ecb);
+        if (result != SIDEB_NOTHING)
+            return result;
+    }
+    return SIDEB_MISS;
+}
+
+// Which way he flies from a hit.
+static Vec2 HitWay(const ThunderRun *t) {
+    Vec2 away = { -t->out - t->last_in, t->y + NS_MIDDLE - t->last_h };
+    Vec2_Normalize(&away);
+    return away;
+}
+
+static Vec2 Turned(Vec2 way, float cosine, float sine) {
+    return (Vec2) { way.X * cosine - way.Y * sine, way.Y * cosine + way.X * sine };
+}
+
+// Whether that launch gets there, and still does a few degrees off either way: 2, 1 or 0.
+#define NS_OFF_COS 0.99756f // 4 degrees
+#define NS_OFF_SIN 0.06976f
+static int LaunchWorks(FighterData *ft, const SpacieGeo *g, const ThunderRun *t, Vec2 way, bool to_ledge) {
+    for (int i = 0; i < 3; ++i) {
+        Vec2 aim = i == 0 ? way : Turned(way, NS_OFF_COS, i == 1 ? NS_OFF_SIN : -NS_OFF_SIN);
+        int result = FlyLaunch(ft, g, t->out, t->y, aim, to_ledge);
+        if (to_ledge ? result != SIDEB_GRAB : result < SIDEB_LAND_STAGE)
+            return i > 0;
+    }
+    return 2;
+}
+
+// Trying loops, with a few each frame while the thunder turns, since they all turn for
+// longer than that first. He takes one of the best at random: one that goes where he
+// picked, then one to the other place, each only if its row's on.
+#define NS_LOOP_TURNS 15
+#define NS_LOOP_STEP 3
+#define NS_LOOP_LOOKS 12 // frames of them, up to 48 turning
+#define NS_LOOP_STRAIGHT 15
+#define NS_OVER 20.f // He drops about this much on the way.
+enum loop_rank { LOOP_NONE, LOOP_HITS, LOOP_OTHER, LOOP_PICKED, LOOP_OTHER_SURE, LOOP_PICKED_SURE };
+
+static void TryLoops(FighterData *ft, u32 opt_flags, const SpacieGeo *g, const ThunderRun *now) {
+    int turns = NS_LOOP_TURNS + ns_plan.step * NS_LOOP_STEP - ns_plan.step;
+    for (int straight = 0; straight <= NS_LOOP_STRAIGHT; ++straight) {
+        ThunderRun t = *now;
+        if (!ThunderHits(ft, g, &t, turns, straight, NS_THUNDER_FRAMES))
+            continue;
+        Vec2 way = HitWay(&t);
+        int rank = way.X > 0.f && way.Y > 0.f ? LOOP_HITS : LOOP_NONE;
+        bool to_ledge = ns_plan.ledge_first;
+        for (int i = 0; i < 2 && rank < LOOP_PICKED && ns_plan.rank < (i ? LOOP_PICKED_SURE : LOOP_PICKED_SURE + 1); ++i) {
+            bool ledge = i ? !ns_plan.ledge_first : ns_plan.ledge_first;
+            int works = OptEnabled(ledge ? OPT_NESS_LEDGE : OPT_NESS_STAGE) ? LaunchWorks(ft, g, &t, way, ledge) : 0;
+            int got = works == 2 ? (i ? LOOP_OTHER_SURE : LOOP_PICKED_SURE) : works ? (i ? LOOP_OTHER : LOOP_PICKED) : LOOP_NONE;
+            if (got > rank) {
+                rank = got;
+                to_ledge = ledge;
+            }
+        }
+        if (rank == LOOP_NONE || rank < ns_plan.rank)
+            continue;
+        if (rank > ns_plan.rank)
+            ns_plan.found = 0;
+        ns_plan.rank = rank;
+        // None that works so far: the one that goes closest to over the ledge.
+        Vec2 over = { t.out, NS_OVER - t.y };
+        Vec2_Normalize(&over);
+        float close = way.X * over.X + way.Y * over.Y;
+        ++ns_plan.found;
+        if (rank == LOOP_HITS ? ns_plan.found == 1 || close > ns_plan.close : OneIn(ns_plan.found)) {
+            ns_plan.close = close;
+            ns_plan.way = way;
+            ns_plan.turns = turns;
+            ns_plan.straight = straight;
+            ns_plan.to_ledge = to_ledge;
+        }
+    }
+}
+
+// Keep the loop he took on its way, in case something's moved him since.
+#define NS_LOOP_CLOSE 0.9994f // 2 degrees
+static void FixLoop(FighterData *ft, const SpacieGeo *g, const ThunderRun *now) {
+    int turns = ns_plan.turns, straight = ns_plan.straight;
+    float best = -2.f;
+    for (int i = 0; i < 9; ++i) {
+        ThunderRun t = *now;
+        int by_turns = turns + (i % 3 == 2 ? -1 : i % 3), by_straight = straight + (i / 3 == 2 ? -1 : i / 3);
+        if (by_turns < 0 || by_straight < 0 || !ThunderHits(ft, g, &t, by_turns, by_straight, NS_THUNDER_FRAMES))
+            continue;
+        Vec2 way = HitWay(&t);
+        float same = way.X * ns_plan.way.X + way.Y * ns_plan.way.Y;
+        if (same <= best)
+            continue;
+        best = same;
+        ns_plan.turns = by_turns;
+        ns_plan.straight = by_straight;
+        if (i == 0 && same > NS_LOOP_CLOSE)
+            return;
+    }
+}
+
+static void SteerThunder(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    GOBJ *thunder = NS_THUNDER(ft);
+    SetStick(ft, 0.f, 0.f);
+    if (!thunder)
+        return;
+    ThunderRun t = ThunderNow(ft, g, thunder->userdata);
+    bool turning = true;
+    if (ns_plan.step == 0)
+        ns_plan.ledge_first = OptEnabled(OPT_NESS_LEDGE) && (!OptEnabled(OPT_NESS_STAGE) || OneIn(NS_LEDGE_CHANCE));
+    if (ns_plan.step < NS_LOOP_LOOKS)
+        TryLoops(ft, opt_flags, g, &t);
+    else if (ns_plan.rank != LOOP_NONE)
+        FixLoop(ft, g, &t);
+    ++ns_plan.step;
+    if (ns_plan.turns > 0)
+        --ns_plan.turns;
+    else if (ns_plan.step > NS_LOOP_LOOKS && ns_plan.straight > 0) {
+        --ns_plan.straight;
+        turning = false;
+    }
+    if (turning) // Square to the way it's going turns it the most.
+        SetStick(ft, -t.way.Y * g->dir, t.way.X);
+}
+
+static void Think_Ness(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, NS_GRAB_X, NS_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_NESS_JUMP) && r.can_jump;
+    bool rising = ASID_JUMPAERIALF <= state && state <= ASID_JUMPAERIALB && ft->TM.state_frame < NS_JUMP_RISE;
+    if (rising)
+        go_wait = go_look = 0;
+    bool last_call = !rising && UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    // PK THUNDER
+    } else if (state == NS_STATE_START) {
+        ns_plan.step = ns_plan.rank = ns_plan.turns = ns_plan.straight = 0;
+        SetStick(ft, 0.f, 0.f);
+    } else if (state == NS_STATE_STEER) {
+        SteerThunder(ft, opt_flags, &g);
+    } else if (state == NS_STATE_LAUNCH) {
+        SetStick(ft, 0.f, 0.f);
+
+    } else if (IsAirActionable(cpu)) {
+        // JUMP
+        if (
+            jump && r.vel.Y < 0.5f
+            && (
+                last_call
+                || (r.to_grab.Y > 5.f && OneIn(NS_JUMP_CHANCE))
+                || (r.out > 60.f && r.to_grab.Y > -20.f && OneIn(NS_JUMP_CHANCE))
+            )
+        ) {
+            JumpHome(ft, &g);
+
+        // PK THUNDER
+        } else if (
+            !jump && !rising && r.vel.Y < 0.f && (OptEnabled(OPT_NESS_LEDGE) || OptEnabled(OPT_NESS_STAGE))
+            && (last_call || (r.to_grab.Y > 0.f && OneIn(NS_THUNDER_CHANCE) && UpBReaches(ft, opt_flags, &g)))
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, 1.f);
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
+        SetStick(ft, ns_plan.to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
     }
 }
 

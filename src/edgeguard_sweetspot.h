@@ -79,6 +79,10 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
             if (OptEnabled(OPT_KIRBY_CUTTER))
                 moves[n++] = SWEET_UPB;
             break;
+        case FTKIND_NESS:
+            if (OptEnabled(OPT_NESS_LEDGE) || OptEnabled(OPT_NESS_STAGE))
+                moves[n++] = SWEET_UPB;
+            break;
         case FTKIND_POPO:
             if (OptEnabled(OPT_ICS_BELAY))
                 moves[n++] = SweetNana(ft) ? SWEET_BELAY : SWEET_BELAY_ALONE;

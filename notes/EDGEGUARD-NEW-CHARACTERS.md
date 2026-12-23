@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link), [Bowser](#bowser), [Kirby](#kirby) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link), [Bowser](#bowser), [Kirby](#kirby) and [Ness](#ness) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -56,6 +56,8 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Bowser down B (Bowser Bomb) in the air | hangs 31 frames, falling 0.4 a frame and slowing down, then drops 7.5 a frame. It grabs while it drops, facing the ledge | Flown in his head |
 | Kirby's five jumps in the air | rise 24, 24, 18, 14 and 10, and drift 10 to 15 each | How long he can wait |
 | Kirby up B (Final Cutter) | 22 frames where he doesn't fall, up 45.5 by frame 40, then down 4 a frame until he lands or grabs a ledge he faces. Drifts 0.32 a frame, then 0.78 as he drops. Held away while it starts, it turns him around | How low he can start |
+| Ness up B (PK Thunder) | 20 frames, then a thunder that goes 2 a frame, turns up to 6 degrees a frame and lasts 120 frames. He floats for 30 frames, then falls 0.017 a frame faster each frame | Which loops come back to him |
+| Ness's PK Thunder 2 | 3.6 a frame straight away from the thunder, slowing 0.072 a frame, for 70 frames, about 88 in all. He falls a little from frame 9, and helplessly after it | How far out and how low he can start |
 | Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
 | Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
 | Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
@@ -361,6 +363,21 @@ Added in T14, with his own code (`Think_Kirby`), like Jigglypuff's. They share h
 
 **What adding him fixed:** the scripts that pose a skeleton for its ECB (`scripts/fighter_ecb_pose.py`) couldn't read Kirby's, which has 13 parts left empty for his hats. They also took Mewtwo's second joint for the one that carries his movement, when it's his third. That only changed his poses on the ledge, in throws, turning around and a few others, and none of his recovery.
 
+## Ness
+
+Added in T14, with his own code (`Think_Ness`).
+
+- **PK Thunder** launches him straight away from where it hits him, so where he goes is all in how he steers it. He flies two things in his head: which launches get him home from where he'll be when it hits (`FlyLaunch`), and which loops hit him that way (`ThunderHits`). A loop is so many frames turning, up to 15 straight, then turning again, always out away from the stage and back under him. It takes 50 to 65 frames, and he sinks about 17.
+- **Which loop:** he tries 16 a frame for the first 12 frames he steers (`TryLoops`), since they all turn at least that long. One that still works 4 degrees off either way is better than one that only just works, and he takes one of the best at random, so he comes in at different angles. After that he keeps the loop on its way (`FixLoop`).
+- **PK Thunder to Ledge and to Stage** are where it takes him. With both On, half his attempts go for each, and he goes to the other when only that works. He makes it to the ledge from as low as 75 under when he's 4 to 25 out, 65 at 55 out, 50 at 76 and 29 at 91, and he can still get there from level with it 100 out. Onto the stage it's 33 to 45 under from 10 to 55 out, and 12 at 78.
+- **The side of the stage** ends a launch: it bounces him off or turns him along it. So any launch that touches it counts as a miss.
+- **Double Jump** first, when it's On. He doesn't PK Thunder until he's done rising from it (40 frames), since that would cut it short.
+- **Air Dodge to Ledge** (Off to start): he curls up for it, so the side of the stage meets him at 2.4 over his feet and not about 5 like everyone else. Before he had his own shape for that (`dodge_ecb_ness`), he slid under Battlefield's lip and died in 1 of 7 of them.
+- **Hitting him:** he's open from the start of PK Thunder until it hits him, so for 50 to 65 frames after the 20 it takes to start. He's invincible for the first 9 frames of PK Thunder 2 and hits up to frame 35. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows the launch, and he's just green while he steers.
+- **How often he makes it:** 100% with the default rows (800 of 800). With both thunder rows and no double jump it's 90%, and the rest are where hitstun ends too low or too far out.
+- **Checked against the game's code:** from 6,000 random starts, with every mix of drift and knockback left, all 3,360 where he counts on PK Thunder made it. With Air Dodge to Ledge on, all 822 of his air dodges on the six stages did. His thunder, how it turns, where it hits him and the launch are all the game's own code.
+- **Speed:** his heaviest frame takes under a million instructions, while he's picking his loop.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -387,6 +404,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Young Link | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Bowser | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Kirby | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Ness | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |

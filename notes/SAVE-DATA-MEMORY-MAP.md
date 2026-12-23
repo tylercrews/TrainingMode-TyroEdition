@@ -11,7 +11,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
 | [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores | **9 slots (36 bytes)** no event writes ([free score slots](#free-score-slots)) |
-| [Fourth global word](#fourth-global-word-0x1ab00x1ab3), slot 16 | `0x1AB0..0x1AB3` | 4 bytes | 20 of 32 bits (the rest of the rows added to Edgeguard Training's other CPUs) | **12 bits**: byte 0, and 4 in Edgeguard's field for added rows |
+| [Fourth global word](#fourth-global-word-0x1ab00x1ab3), slot 16 | `0x1AB0..0x1AB3` | 4 bytes | 24 of 32 bits (the rest of the rows added to Edgeguard Training's other CPUs) | **8 bits**: byte 0 |
 | [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 32 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | none |
 | [Second global word](#second-global-word-0x1ab80x1abb), slot 18 | `0x1AB8..0x1ABB` | 4 bytes | 29 of 32 bits (Powershield Training's CPU Hop Peak Lines, CPU Vulnerability and Powershield Bubble, Techchase's Missed Tech Lands, Techchase Distances, the Threat Range Lines' line On/Offs and Threat Lines (Team), Knockback Trajectory, Recovery Punish Timing, Slalom's Free Practice, OSDs and SquatWait Yellow>Green, and Recovery Sweetspots' Everyone) | **3 bits**: byte 3's bits 5-7 |
 | [Global flags word](#global-flags-word-0x1abc0x1abf), slot 19 | `0x1ABC..0x1ABF` | 4 bytes | 32 of 32 bits (9 flags, 4 line colors, Handoff Precision, Edgeguard Camera's top bit, Target Practice's two target sizes) | none: DJ Sweetspot (You) (T13) took byte 3's bit 7 |
@@ -191,7 +191,7 @@ Score slot 16, Amsah-Tech Training's until T11, which never wrote it. A `TYEX` r
 | 2 | 2-5 | Edgeguard Training: Bowser's Double Jump (On to start, so 1 is Off), Fortress Early, Bowser Bomb to Ledge and Air Dodge to Ledge (Off to start) |
 | 2 | 6-7 | Edgeguard Training: Kirby's Jump High and Jump Low (On to start, so 1 is Off) |
 | 1 | 0-3 | Kirby's Final Cutter and Aerials (0 and 2, On to start, so 1 is Off), and his Final Cutter Early and Air Dodge to Ledge (1 and 3, Off to start) |
-| 1 | 4-7 | Free, for more recovery rows |
+| 1 | 4-7 | Edgeguard Training: Ness's Double Jump, PK Thunder to Ledge and PK Thunder to Stage (On to start, so 1 is Off) and Air Dodge to Ledge (Off to start). That's all 48 rows |
 | 0 | 0-7 | Free |
 
 - **A new setting** takes free bits here and needs no version bump: every record that owns the word has it zeroed. Store it so 0 is its default, and read and write it in `TMExtension_Read` and `TMExtension_Write` beside `global_pikachu`.
