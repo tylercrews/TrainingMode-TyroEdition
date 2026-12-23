@@ -2,8 +2,8 @@
 #define TM_UPB_GUIDES_H
 /* Up-B sweetspot guides: each fighter's up-B, and where it has to start from to
  * grab a ledge. Shared by Up-B Sweetspot (its line guides, which add the live
- * lines, B0XX Angles and the Landing Line) and Edgeguard (its Player and CPU
- * Up-B Overlays, which draw UpB_DrawOverlay at both ledges). Everything here is
+ * lines, B0XX Angles and the Landing Line) and Recovery Sweetspots, Edgeguard's
+ * too (recovery_spots.h, UpB_DrawOverlay at both ledges). Everything here is
  * static inline, so each event's DAT gets its own copy. The guides only depend
  * on the character and the ledge: they're drawn for a standstill, and knockback,
  * DI and where anyone is never move them (T14; before, Fox's and Falco's ring

@@ -1,4 +1,4 @@
-"""Execute the production Edgeguard knockback, recovery and Up-B Overlay logic."""
+"""Execute the production Edgeguard knockback, recovery and Recovery Sweetspots logic."""
 import importlib.util
 import math
 from pathlib import Path
@@ -12,7 +12,7 @@ from test_lowlaser import load_probe
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
-# The guides worked out apart from the C, which the Up-B Overlays must match.
+# The up-B guides worked out apart from the C.
 _spec = importlib.util.spec_from_file_location('upb_overlay_numbers', ROOT / 'scripts/upb_overlay_numbers.py')
 numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
@@ -732,29 +732,18 @@ class RecoveryRowSaveTests(unittest.TestCase):
         self.assertEqual(self.m.call('TestLoadRows', 0), 1 | 1 << 4 | 1 << 5 | 1 << 6)
 
 
-class UpBOverlayTests(unittest.TestCase):
-    """The Player and CPU Up-B Overlays: Up-B Sweetspot's guides, as the Slippi
-    Up-B Overlay codes draw them, at both ledges."""
+class RecoverySpotsTests(unittest.TestCase):
+    """The Player and CPU Recovery Sweetspots: every mark recovery_spots.h and edge_cancels.h draw, at both
+    ledges (test_recovery_spots.py and test_edge_cancels.py check the marks themselves)."""
     GX_PIPE = 0xCC008000
     PLAYER, CPU = 0, 1
     MARIO, FOX, FALCON, SHEIK, POPO, PIKACHU, YOSHI, GAW = 0, 1, 2, 7, 10, 12, 14, 24
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100),
              PIKACHU: (90, 110, 100)}
-    SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario', PIKACHU: 'pikachu'}
-    DISTANCES = {FOX: lambda tilt: 81.6, SHEIK: lambda tilt: 20 * (tilt + 1), PIKACHU: lambda tilt: 5 * (4 * tilt + 5.9)}
-    # UpB_Info's, up and toward the stage (test_recovery_spots.py checks them against the game's own code).
-    PATHS = {FALCON: ((37.6, 11.9, 14.4, 19.8), None), MARIO: ((30.3, 16.7, 24.7, 19.7), (23.4, 26.9, 17.0, 28.9))}
-    # Both fill Fox's and Falco's gaps the same faint red (premultiplied).
-    YOURS = {numbers.BLUE: (0x30, 0xc8, 0xff, 0xff), numbers.DIM_BLUE: (0x1c, 0x6c, 0x94, 0xff),
-             numbers.WHITE: (0xff, 0xff, 0xff, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
-    CPUS = {numbers.BLUE: (0xff, 0x96, 0x32, 0xff), numbers.DIM_BLUE: (0x94, 0x57, 0x1d, 0xff),
-            numbers.WHITE: (0xff, 0xd8, 0xb0, 0xff), numbers.GAP_FILL: (0x40, 0x00, 0x00, 0x40)}
-    # Fox's guide at one ledge, over the stage: the ring's 61 points and 6 tick ends.
-    RING, TICKS = 61, 6
-    # The bar and the X are symmetric, so they're drawn the same way round off
-    # either ledge, not mirrored point by point.
-    SYMMETRIC = ('the snap: coming down, the up-B grabs here', 'the target X')
+    BLUE, YELLOW, LIGHT_RED, GREEN = ((0x30, 0xc8, 0xff, 0xff), (0xff, 0xe0, 0x00, 0xff), (0xff, 0x8c, 0x8c, 0xff),
+                                      (0x8d, 0xff, 0x6e, 0xff))
+    ORANGE = (0xff, 0x96, 0x32, 0xff)
 
     @classmethod
     def setUpClass(cls): build()
@@ -773,10 +762,10 @@ class UpBOverlayTests(unittest.TestCase):
     def fighter(self, ply, kind):
         self.m.call('TestOverlayFighter', ply, kind, *self.BOXES.get(kind, (110, 130, 90)))
 
-    def drawn(self, pass_=2):
-        """Every vertex of one drawn frame, in order, as (x, y, color)."""
+    def vertices(self, name, *args):
+        """Every vertex one call draws, in order, as (x, y, color)."""
         self.writes.clear()
-        self.m.call('TestOverlayDraw', pass_)
+        self.m.call(name, *args)
         vertices = []
         for i in range(0, len(self.writes), 7):
             x, y, z, *color = self.writes[i:i + 7]
@@ -784,39 +773,11 @@ class UpBOverlayTests(unittest.TestCase):
             vertices.append((x, y, tuple(part[1] for part in color)))
         return vertices
 
-    def expected(self, kind, colors):
-        """What scripts/upb_overlay_numbers.py draws for the probe's fighter, off the left
-        ledge (mirrored) and then the right, as [(points, color, symmetric)]."""
-        slug, (width, y_offset, height) = self.SLUGS[kind], (v / 10 for v in self.BOXES[kind])
-        ecb = next(c[4] for c in numbers.CHARACTERS if c[0] == slug)
-        target = ((ecb + width) / 2, -y_offset)
-        n = {'target': target, 'snap': (target[0], target[1] + height / 2)}
-        if kind in self.DISTANCES:
-            distance = self.DISTANCES[kind]
-            n.update(distance=distance, threshold=.5, stick=numbers.stick(.28, .28), rings=[distance(1)])
-        else:
-            up, toward = self.PATHS[kind]
-            n.update(path=up, toward=toward)
-        shapes = []
-        for ledge, out in ((-85, -1), (85, 1)):
-            for _, _, color, points, comment in numbers.shapes(slug, n):
-                shapes.append(([(ledge + out * x, y) for x, y in points], colors[color], comment in self.SYMMETRIC))
-        return shapes
+    def drawn(self, pass_=2):
+        return self.vertices('TestOverlayDraw', pass_)
 
-    def assert_draws(self, drawn, *fighters):
-        shapes = [shape for kind, colors in fighters for shape in self.expected(kind, colors)]
-        self.assertEqual(len(drawn), sum(len(points) for points, _, _ in shapes))
-        at = 0
-        for points, color, symmetric in shapes:
-            got = drawn[at:at + len(points)]
-            at += len(points)
-            self.assertEqual({c for _, _, c in got}, {color})
-            got = [(round(x, 2), round(y, 2)) for x, y, _ in got]
-            if symmetric:
-                got, points = sorted(got), sorted((round(x, 2), round(y, 2)) for x, y in points)
-            for (x, y), point in zip(got, points):
-                self.assertAlmostEqual(x, point[0], 1)
-                self.assertAlmostEqual(y, point[1], 1)
+    def spots(self, ply, orange=False, skip_dj=False):
+        return self.vertices('TestSpotsOf', ply, orange, skip_dj)
 
     def test_both_rows_are_off_until_saved_on(self):
         self.m.call('TestLoadSettings')
@@ -842,46 +803,66 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertEqual(self.drawn(0) + self.drawn(1), [])
         self.assertTrue(self.drawn(2))
 
-    def test_your_fox_gets_the_gecko_codes_ring_at_both_ledges(self):
+    def test_yours_has_a_color_for_each_move_at_both_ledges(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FALCON)
         self.m.call('TestOverlayRows', 1, 0)
         drawn = self.drawn()
-        self.assert_draws(drawn, (self.FOX, self.YOURS))
-        # The ring and its ticks draw over the stage, off both ledges.
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 2 * (self.RING + self.TICKS))  # The gap fill is depth tested.
-        # The X is half of the standing ECB (2) plus the box's reach (11) out, 13 down.
-        crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
-        self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
-        self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
+        self.assertEqual(drawn, self.spots(self.PLAYER))
+        for color in self.BLUE, self.YELLOW, self.LIGHT_RED, self.GREEN:
+            out = [abs(x) for x, _, c in drawn if c == color]
+            for side in (-1, 1):
+                self.assertTrue([1 for x, _, c in drawn if c == color and x * side > 0], (color, side))
+            self.assertGreater(max(out), 85, color)  # Off the stage.
 
-    def test_pikachu_gets_a_second_line_for_both_zips(self):
-        self.fighter(self.PLAYER, self.PIKACHU)
-        self.fighter(self.CPU, self.PIKACHU)
+    def test_the_cpus_is_all_orange_and_draws_before_yours(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.SHEIK)
+        cpu, yours = self.spots(self.CPU, True), self.spots(self.PLAYER)
+        self.assertEqual({c for _, _, c in cpu}, {self.ORANGE})
         self.m.call('TestOverlayRows', 1, 1)
-        drawn = self.drawn()
-        self.assert_draws(drawn, (self.PIKACHU, self.CPUS), (self.PIKACHU, self.YOURS))
-        # Straight down from the X: 49.5 for one zip, and about twice that for both.
-        below = [-11 - y for x, y, c in drawn if c == self.YOURS[numbers.BLUE] and abs(x - 90.5) < .01 and y < -11]
-        self.assertEqual([round(v, 1) for v in sorted(below)], [49.5, 102.4])
+        self.assertEqual(self.drawn(), cpu + yours)
+        self.m.call('TestOverlayRows', 0, 1)
+        self.assertEqual(self.drawn(), cpu)
 
-    def test_the_rows_leave_a_fighter_to_recovery_sweetspots(self):
-        """The global Recovery Sweetspots draws the same up-B itself, so yours stops while it's On, and
+    def test_platform_edge_cancels_go_with_them(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FALCON)
+        self.m.call('TestOverlayRows', 1, 0)
+        without = self.drawn()
+        self.m.call('TestOverlayPlatform', -58, -20, 27)
+        added = self.drawn()[len(without):]
+        self.assertEqual(self.drawn()[:len(without)], without)
+        self.assertEqual({c for _, _, c in added}, {self.YELLOW})
+        self.assertEqual({round(x) for x, y, _ in added if round(y) == 27 and -58 <= x <= -20} & {-58, -20}, {-58, -20})
+        self.m.call('TestOverlayRows', 0, 1)  # Falcon has none.
+        self.assertEqual(self.drawn(), self.spots(self.CPU, True))
+
+    def test_the_rows_leave_a_fighter_to_the_global_setting(self):
+        """The global Recovery Sweetspots draws the same marks itself, so yours stop while it's On, and
         the CPU's only while it's for everyone."""
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FALCON)
+        cpu, yours = self.spots(self.CPU, True), self.spots(self.PLAYER)
         you, everyone = (self.m.call('TestRecoverySpotsFlag', i) for i in range(2))
         self.m.call('TestOverlayRows', 1, 1)
         self.m.call('TestFlag', everyone, 1)  # Nothing without the setting itself.
-        self.assert_draws(self.drawn(), (self.FALCON, self.CPUS), (self.FOX, self.YOURS))
+        self.assertEqual(self.drawn(), cpu + yours)
         self.m.call('TestFlag', you, 1)
         self.assertEqual(self.drawn(), [])
         self.m.call('TestFlag', everyone, 0)
-        self.assert_draws(self.drawn(), (self.FALCON, self.CPUS))
-        self.m.call('TestOverlayRows', 0, 0)
-        self.assertEqual(self.drawn(), [])
+        self.assertEqual(self.drawn(), cpu)
 
-    def test_knockback_never_moves_either_overlay(self):
+    def test_your_double_jump_is_left_to_dj_sweetspot(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FOX)
+        self.m.call('TestOverlayRows', 1, 1)
+        self.m.call('TestFlag', self.m.call('TestDJSweetspotFlag'), 1)
+        drawn = self.drawn()
+        self.assertEqual(drawn, self.spots(self.CPU, True) + self.spots(self.PLAYER, False, True))
+        self.assertNotIn(self.LIGHT_RED, {c for _, _, c in drawn})
+
+    def test_knockback_never_moves_the_marks(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FOX)
         self.m.call('TestOverlayRows', 1, 1)
@@ -890,36 +871,16 @@ class UpBOverlayTests(unittest.TestCase):
             self.m.call('TestOverlayKnockback', ply, 900, -1200)
             self.assertEqual(self.drawn(), still)
 
-    def test_the_cpus_is_orange_and_draws_before_yours(self):
-        self.fighter(self.PLAYER, self.FOX)
-        self.fighter(self.CPU, self.SHEIK)
-        self.m.call('TestOverlayRows', 1, 1)
-        self.assert_draws(self.drawn(), (self.SHEIK, self.CPUS), (self.FOX, self.YOURS))
-        self.m.call('TestOverlayRows', 0, 1)
-        self.assert_draws(self.drawn(), (self.SHEIK, self.CPUS))
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 0)  # Sheik's half ring stays behind the stage.
-
-    def test_paths_start_from_the_standing_ecbs_x(self):
-        self.fighter(self.CPU, self.FALCON)  # Falcon's ECB is 4.07 out, no stick angle.
-        self.m.call('TestOverlayRows', 0, 1)
-        self.assert_draws(self.drawn(), (self.FALCON, self.CPUS))
-        self.fighter(self.PLAYER, self.MARIO)  # Mario's also has the dim path for holding toward the stage.
-        self.m.call('TestOverlayRows', 1, 0)
-        self.assert_draws(self.drawn(), (self.MARIO, self.YOURS))
-        self.assertEqual(self.m.call('TestOverlayOnTop'), 0)
-
-    def test_fighters_with_no_guide_draw_nothing_and_grey_out_their_row(self):
-        for player, cpu in ((self.YOSHI, self.POPO), (self.FOX, self.YOSHI), (self.POPO, self.FALCON)):
-            with self.subTest(player=player, cpu=cpu):
-                self.fighter(self.PLAYER, player)
-                self.fighter(self.CPU, cpu)
-                self.m.call('TestOverlayDisable')
-                self.assertEqual((self.m.call('TestOverlayRow', 0, 2), self.m.call('TestOverlayRow', 1, 2)),
-                                 (player in (self.YOSHI, self.POPO), cpu in (self.YOSHI, self.POPO)))
-        self.fighter(self.PLAYER, self.YOSHI)
-        self.fighter(self.CPU, self.POPO)
-        self.m.call('TestOverlayRows', 1, 1)
-        self.assertEqual(self.drawn(), [])
+    def test_every_character_has_marks_and_neither_row_is_greyed_out(self):
+        for kind in range(27):
+            if kind == 11:  # Nana.
+                continue
+            self.fighter(self.PLAYER, kind)
+            self.fighter(self.CPU, kind)
+            for rows in (1, 0), (0, 1):
+                self.m.call('TestOverlayRows', *rows)
+                self.assertTrue(self.drawn(), (kind, rows))
+        self.assertEqual([self.m.call('TestOverlayRow', row, 2) for row in (0, 1)], [0, 0])
 
     def test_recovery_punish_timing_row_loads_and_sets_the_global_flag(self):
         """Recovery Punish Timing is the global setting: the row loads it and its changes
@@ -927,7 +888,7 @@ class UpBOverlayTests(unittest.TestCase):
         m = self.m
         flag = m.call('TestRecoveryPunishFlag')
         self.assertEqual(flag, 37)
-        # A toggle under CPU Up-B Overlay, with the other overlays.
+        # A toggle under CPU Recovery Sweetspots, with the other overlays.
         self.assertEqual([m.call('TestRecoveryPunishInfo', what) for what in (0, 1, 3)], [1, 1, 1])
         name = m.call('TestRecoveryPunishInfo', 2)
         self.assertEqual(bytes(m.cpu.mem_read(name, 30)).split(b'\0')[0], b'Recovery Punish Timing')
@@ -949,14 +910,7 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertEqual([m.call('TestReadPreference', i) for i in own], preferences)
 
     def test_recovery_punish_timing_is_never_greyed_out(self):
-        # Every character has its invincibility fuse.
-        for player, cpu in ((self.FOX, self.FALCON), (self.MARIO, self.FOX), (self.FOX, self.FOX),
-                            (self.SHEIK, self.FALCON), (self.POPO, self.YOSHI)):
-            with self.subTest(player=player, cpu=cpu):
-                self.fighter(self.PLAYER, player)
-                self.fighter(self.CPU, cpu)
-                self.m.call('TestOverlayDisable')
-                self.assertEqual(self.m.call('TestRecoveryPunishRow', 2), 0)
+        self.assertEqual(self.m.call('TestRecoveryPunishRow', 2), 0)  # Every character has its invincibility fuse.
 
     def test_the_standing_ecbs_are_the_gecko_codes(self):
         for slug, _, kind, *_, ecb in numbers.CHARACTERS:

@@ -181,6 +181,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 - **Event changes**
     - **Edgeguard Training**
         - **Pikachu CPU** ([how he recovers](notes/EDGEGUARD-NEW-CHARACTERS.md#pikachu)), with an On/Off for Double Jump, Skull Bash and each way he can Quick Attack to the ledge: over it and back down, from under it, with one zip, or with two and a fall, or onto the stage. He picks a different angle every time, since what makes him hard to edgeguard is all the ways he can snap to it.
+        - **Player** and **CPU Recovery Sweetspots** replace the Up-B Overlay rows: they mark where to start every recovery from, not just the up-B, for every character, so neither is greyed out anymore. The CPU's are all orange, so you can see where it has to get to. An On from before still counts.
         - **CPUs make it back more often**, and mostly only die from where nothing you have checked reaches, since they were killing themselves before you could edgeguard them. Most of them started their up-B too late or from too far down. This goes for the Training Lab's recovering CPUs too.
             - Fox, Falco and Sheik up-B'd down instead of up when they were far out from the right ledge, and every CPU drifted a little slower toward it. Now both ledges work the same.
             - Luigi flicks his Green Missile and doesn't charge it, since he falls the whole time he charges and it got him killed.

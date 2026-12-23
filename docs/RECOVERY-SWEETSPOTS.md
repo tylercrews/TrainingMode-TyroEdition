@@ -28,7 +28,7 @@
 - Kirby's and Jigglypuff's double jump line is for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
-In Edgeguard Training, the **Player** and **CPU Up-B Overlay** rows still draw just the up-Bs. They stop for a fighter Recovery Sweetspots is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
+In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours with a color for each move, the CPU's all in orange without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
 
 ## Both zips
 

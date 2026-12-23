@@ -2,7 +2,7 @@
 
 The working list for improving Edgeguard Training with what [Recovery Punish Timing](RECOVERY-PUNISH-TODO.md) (when each recovery can be hit) and [Recovery Sweetspots](RECOVERY-SWEETSPOT-TODO.md) (where each one makes it from) worked out. The CPUs' recoveries were built in T6 to T9 on estimates. Now every move can be flown with the game's own code, so their numbers can be checked.
 
-**Sections 1 and 2 and section 6's Pikachu are built.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
+**Sections 1 to 3 and section 6's Pikachu are built.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
 
 The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 2 and 5 also improve the Training Lab's recovering CPUs and Passing Practice's teammate.
 
@@ -59,7 +59,7 @@ Flying them for real showed a few more, fixed too:
 
 ## 3. Show every recovery, not just the up-B
 
-- [ ] **Player and CPU Up-B Overlay become Player and CPU Recovery Sweetspots**, with every mark for that character: side-B, double jump, air dodge, grapple and down-B too. Yours in each move's color, the CPU's all in orange. They keep their saved bits, and stop being greyed out for the Ice Climbers, Yoshi, Jigglypuff, Donkey Kong, Bowser, the Links and Ness.
+- [x] **Player and CPU Up-B Overlay became Player and CPU Recovery Sweetspots**, with every mark for that character: side-B, double jump, air dodge, grapple, down-B and platform edge cancels too. Yours in each move's color, the CPU's all in orange without the dim marks and the X. They kept their saved bits, and aren't greyed out for anyone.
 
 ## 4. Practice hitting the windows
 
@@ -170,6 +170,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Luigi's Green Missile**: does he flick it (it leaves right away and goes far)?
 - **Yoshi's Air Dodge to Ledge**: he goes for it on about a third of his attempts, with his jump still unused. Does the fall after it grab?
 - **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
+- **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?
 - **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.
 - **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 30, which older builds can't read.
 

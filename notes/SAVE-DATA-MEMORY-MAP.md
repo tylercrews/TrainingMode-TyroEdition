@@ -163,7 +163,7 @@ Score slot 17, Shield Drop Training's until T11, which never wrote it. A `TYEX` 
 
 | Byte | Bit | Setting |
 | --- | --- | --- |
-| 0 | 0-6 | Edgeguard Training: Pikachu's recovery rows (`TM_SETTING_EDGEGUARD`, `TM_EG_RECOVERY_PIKACHU`, appended after CPU Up-B Overlay), bit N menu row N: Double Jump, Skull Bash, Up B Over the Ledge, Up B Under the Ledge, Up B One Zip (all on), Up B Two Zips, Then Fall and Up B To Stage (off). Stored as what's different from those defaults (XOR with `TM_EG_PIKACHU_DEFAULT`, `0x1F`), so the word's zeros, and a record that doesn't own the word, read the defaults. An event row the record's `edgeguard_preferences` leaves out (`EDGEGUARD_RECORD_ROWS`). Code: `global_pikachu`, `PIKACHU_BYTE` |
+| 0 | 0-6 | Edgeguard Training: Pikachu's recovery rows (`TM_SETTING_EDGEGUARD`, `TM_EG_RECOVERY_PIKACHU`, appended after CPU Recovery Sweetspots), bit N menu row N: Double Jump, Skull Bash, Up B Over the Ledge, Up B Under the Ledge, Up B One Zip (all on), Up B Two Zips, Then Fall and Up B To Stage (off). Stored as what's different from those defaults (XOR with `TM_EG_PIKACHU_DEFAULT`, `0x1F`), so the word's zeros, and a record that doesn't own the word, read the defaults. An event row the record's `edgeguard_preferences` leaves out (`EDGEGUARD_RECORD_ROWS`). Code: `global_pikachu`, `PIKACHU_BYTE` |
 | 0 | 7 | Pikachu's too, for an eighth row. Read and written with the rest, always 0 |
 | 1-3 | 0-7 | Free |
 
@@ -280,8 +280,8 @@ Bits 6-8 and 15-17 held Ledgechase's preset and action in versions 2-8. Version 
 | 9-11 | Ledgechase distance |
 | 12-14 | Ledgechase CPU invincibility color |
 | 15 | Low Laser: Lowest Laser Lines (T10, `TM_LOW_LASER_LOW_LINE`, no version bump): 0 Off (default), 1 On. Version 2-8's old action until version 24 zeroed it; older records read Off |
-| 16 | Edgeguard: Player Up-B Overlay (T10, `TM_EG_UPB_OVERLAY_PLAYER`, no version bump): 0 Off (default), 1 On. Version 2-8's old action until version 24 zeroed it; older records read Off |
-| 17 | Edgeguard: CPU Up-B Overlay (T10, `TM_EG_UPB_OVERLAY_CPU`), the same way |
+| 16 | Edgeguard: Player Recovery Sweetspots, Up-B Overlay until T14 (T10, `TM_EG_SPOTS_PLAYER`, no version bump): 0 Off (default), 1 On. Version 2-8's old action until version 24 zeroed it; older records read Off |
+| 17 | Edgeguard: CPU Recovery Sweetspots, Up-B Overlay until T14 (T10, `TM_EG_SPOTS_CPU`), the same way |
 | 18 | Under Fire: disable attack particles |
 | 19 | Under Fire: score is a refresh count (format marker) |
 | 20 | Low Laser: event OSDs |
