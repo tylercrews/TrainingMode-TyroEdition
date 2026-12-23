@@ -27,7 +27,7 @@ static void SetStick(FighterData *ft, float x, float y);
 
 typedef void (*ThinkFn)(GOBJ *, u32);
 static ThinkFn ThinkFnLookup[] = {
-    0, // MARIO
+    Think_DrMario, // MARIO
     Think_Spacies, // FOX
     Think_Falcon, // FALCON
     0, // DK
@@ -963,6 +963,58 @@ static EventMenu RecMenu_DrMario = {
     .options = RecOptions_DrMario,
 };
 
+// Mario ----------------------------------------
+
+// Dr. Mario's rows, and what's saved of them.
+static EventOption RecOptions_Mario[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Mario to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Mario Tornado",
+        .desc = {"Allow Mario to mash down special for",
+                 "height. Only the first one each airtime",
+                 "lifts."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Cape Stall",
+        .desc = {"Allow Mario to side special to stall",
+                 "and change the timing."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Up B Early",
+        .desc = {"Allow Mario to up special onto the",
+                 "stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Fast Mashing",
+        .desc = {"Mash B about 15 times a second instead",
+                 "of about 10."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Mario to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+typedef char mario_rows[(countof(RecOptions_Mario) == countof(RecOptions_DrMario)) ? 1 : -1];
+
+static EventMenu RecMenu_Mario = {
+    .name = "Mario Recovery",
+    .option_num = sizeof(RecOptions_Mario) / sizeof(EventOption),
+    .options = RecOptions_Mario,
+};
+
 // Ice Climbers -------------------------------
 
 static EventOption RecOptions_IceClimbers[] = {
@@ -1173,7 +1225,7 @@ static EventMenu RecMenu_Pichu = {
 };
 
 EventMenu *RecoveryMenus[] = {
-    0, // MARIO
+    &RecMenu_Mario,
     &RecMenu_Fox,
     &RecMenu_Falcon,
     0, // DK
@@ -1964,6 +2016,7 @@ static int DodgeRow(int kind) {
         case FTKIND_ROY: return OPT_MARTH_AIRDODGE;
         case FTKIND_PEACH: return OPT_PEACH_AIRDODGE;
         case FTKIND_LUIGI: return OPT_LUIGI_AIRDODGE;
+        case FTKIND_MARIO:
         case FTKIND_DRMARIO: return OPT_DRMARIO_AIRDODGE;
         case FTKIND_POPO: return OPT_ICS_AIRDODGE;
         case FTKIND_JIGGLYPUFF: return OPT_PUFF_AIRDODGE;
@@ -3012,8 +3065,10 @@ static const UpBReach ms_reach_in[] = { {2, 13}, {6, 21}, {10, 34}, {14, 43}, {2
 static const UpBReach fe_reach[] = { {1, 13}, {2, 25}, {5, 41}, {8, 50}, {10, 55}, {11, 56}, {12, 63}, {25, 63}, {28, 57}, {31, 50}, {35, 38}, {38, 23}, {41, 7}, {255, 0} };
 static const UpBReach fe_reach_most[] = { {4, 9}, {8, 15}, {14, 23}, {20, 31}, {26, 37}, {33, 43}, {34, 44}, {35, 51}, {48, 51}, {51, 45}, {55, 33}, {58, 23}, {60, 13}, {255, 0} };
 static const UpBReach fe_reach_in[] = { {5, 7}, {8, 11}, {14, 17}, {20, 25}, {26, 29}, {34, 35}, {38, 37}, {39, 38}, {40, 45}, {53, 45}, {56, 39}, {60, 27}, {64, 11}, {255, 0} };
-static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 29}, {12, 38}, {16, 44}, {20, 53}, {30, 53}, {35, 47}, {40, 29}, {255, 0} };
-static const UpBReach dr_reach_in[] = { {2, 8}, {8, 20}, {16, 29}, {20, 35}, {25, 47}, {40, 47}, {45, 20}, {255, 0} };
+static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 31}, {12, 38}, {17, 43}, {18, 53}, {32, 53}, {35, 46}, {40, 29}, {43, 15}, {45, 7}, {255, 0} };
+static const UpBReach dr_reach_in[] = { {4, 11}, {8, 18}, {14, 25}, {20, 31}, {26, 37}, {27, 37}, {28, 45}, {43, 45}, {44, 43}, {45, 23}, {48, 11}, {255, 0} };
+static const UpBReach mr_reach[] = { {2, 7}, {5, 17}, {8, 25}, {12, 33}, {17, 39}, {18, 47}, {33, 47}, {36, 35}, {40, 19}, {43, 5}, {255, 0} };
+static const UpBReach mr_reach_in[] = { {4, 7}, {8, 13}, {14, 19}, {20, 25}, {27, 31}, {28, 41}, {42, 41}, {43, 39}, {44, 23}, {47, 7}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3063,6 +3118,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
                     return true;
             return false;
         case FTKIND_DRMARIO: return ReachesFrom(dr_reach, g->out, g->h) || ReachesFrom(dr_reach_in, g->out, g->h);
+        case FTKIND_MARIO: return ReachesFrom(mr_reach, g->out, g->h) || ReachesFrom(mr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
@@ -3073,6 +3129,18 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
 // has to go now. It's also true once it's too low for one, and still falling.
 #define UPB_LINEUP 10.f
 
+static SpacieGeo Settled(const SpacieGeo *g);
+
+// Whether just falling from here grabs the ledge, so there's no last call. Not
+// while you're on it.
+static bool FallsToLedge(FighterData *ft, const SpacieGeo *g) {
+    int hmn_state = ((FighterData *)Fighter_GetGObj(0)->userdata)->state_id;
+    float top = ft->coll_data.cliffgrab_y_offset + ft->coll_data.cliffgrab_height * 0.5f;
+    return !(ASID_CLIFFCATCH <= hmn_state && hmn_state <= ASID_CLIFFJUMPQUICK2)
+        && ft->facing_direction * g->dir > 0.f && g->out > 0.f && g->h + top > 0.f
+        && fmax(g->out, Settled(g).out) < g->reach - 3.f;
+}
+
 static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     if (ft->flags.hitlag || ft->phys.air_state == 0) {
         go_wait = go_look = 0;
@@ -3081,6 +3149,10 @@ static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     }
     if (g->vy + g->kby > 1.f)
         return false;
+    if (FallsToLedge(ft, g)) {
+        go_wait = go_look = 0;
+        return false;
+    }
     int go = GoTiming(ft, opt_flags, g, UpBReaches, 0, UPB_LINEUP);
     return go == GO_NOW || (go == GO_NEVER && g->h < 0.f);
 }
@@ -3149,6 +3221,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_ROY, OPT_MARTH_JUMP, 21.82f, 19.85f },
     { FTKIND_LUIGI, OPT_LUIGI_JUMP, 32.736f, 24.07f },
     { FTKIND_DRMARIO, OPT_DRMARIO_JUMP, 26.7f, 22.5f },
+    { FTKIND_MARIO, OPT_DRMARIO_JUMP, 26.7f, 21.532f },
     { FTKIND_SAMUS, OPT_SAMUS_JUMP, 26.124f, 25.81f },
     { FTKIND_PIKACHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_PICHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
@@ -3689,7 +3762,7 @@ static bool RecoveryAssignsInputs(int kind) {
     // The spacies' side-B shorten needs a fresh B press mid-move.
     return kind == FTKIND_FOX || kind == FTKIND_FALCO
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
-        || kind == FTKIND_DRMARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
+        || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU;
 }
 
@@ -4240,14 +4313,17 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 }
 
 // Dr. Mario ------------------------------------------------------------
+//
+// Mario too: the same moves, with a lower up special.
 
 #define DR_GRAB_X 12.f
 #define DR_GRAB_Y 8.f
-// The up special rises 40.4 and moves 17.5 forward by frame 24, or less high and
+// The up special rises 40.4 (Mario's 30.3) and moves 17.5 forward by frame 24, or less high and
 // farther with the stick held in as it starts. He lines up this far out for it.
 #define DR_UPB_FORWARD 15.f
 #define DR_UPB_AIM_FRAMES 8
-#define DR_CAPE_DROP 15.f
+#define DR_CAPE_DROP(ft) ((ft)->kind == FTKIND_MARIO ? 10.f : 27.f)
+#define DR_CAPE_CARRY 16.f // frames' worth of his drift
 // A tornado mashed 10 times a second can end 12 lower than it started.
 #define DR_TORNADO_SAFE 15.f
 
@@ -4271,6 +4347,11 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 
 static bool dr_tilt_in; // this up special's held in as it starts
 
+// Tilted in, it goes farther and not as high, so only when it has to be.
+static bool DrTiltIn(FighterData *ft, const SpacieGeo *g) {
+    return g->out > 20.f && !ReachesFrom(ft->kind == FTKIND_MARIO ? mr_reach : dr_reach, g->out, g->h);
+}
+
 static bool DrTornadoReaches(const SpacieGeo *g, bool fast) {
     SpacieGeo s = Settled(g);
     float lowest = fast ? DR_HOME_LOWEST_FAST : DR_HOME_LOWEST;
@@ -4287,7 +4368,8 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
     bool cape_lifts = ft->fighter_var.ft_var4 == 0;    // fp+2238, set by the first cape each airtime
     bool jump = OptEnabled(OPT_DRMARIO_JUMP) && r.can_jump;
     SpacieGeo capes = g, sinks = g; // where he is after each, at worst
-    capes.h -= DR_CAPE_DROP;
+    capes.h -= DR_CAPE_DROP(ft);
+    capes.out -= g.vx * DR_CAPE_CARRY;
     sinks.h -= DR_TORNADO_SAFE;
     bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
     bool reaches = UpBReaches(ft, opt_flags, &g);
@@ -4296,7 +4378,7 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
         ResetRecoveryPlans();
         DIIn(ft);
 
-    // UP B: tilted, it goes farther and not as high, so only when it has to be
+    // UP B
     } else if (state == DR_STATE_UPB && ft->TM.state_frame <= DR_UPB_AIM_FRAMES) {
         SetStick(ft, dr_tilt_in ? r.dir : 0.f, 0.f);
 
@@ -4358,7 +4440,7 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
         ) {
             Press(ft, PAD_BUTTON_B);
             SetStick(ft, 0.f, 1.f);
-            dr_tilt_in = !ReachesFrom(dr_reach, g.out, g.h) && g.out > 20.f;
+            dr_tilt_in = DrTiltIn(ft, &g);
 
         // UP B EARLY onto the stage
         } else if (

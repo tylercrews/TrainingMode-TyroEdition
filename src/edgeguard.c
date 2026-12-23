@@ -38,6 +38,7 @@ static EventMenu *SavedAs(EventMenu *menu) {
     if (menu == &RecMenu_Pichu) return &RecMenu_Pikachu;
     if (menu == &RecMenu_Ganondorf) return &RecMenu_Falcon;
     if (menu == &RecMenu_Roy) return &RecMenu_Marth;
+    if (menu == &RecMenu_Mario) return &RecMenu_DrMario;
     return menu;
 }
 
@@ -677,6 +678,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_FALCO_PHANTASM] = "Phantasm",
     [MOVE_SHEIK_VANISH] = "Vanish",
     [MOVE_DRMARIO_UPB] = "Super Jump Punch",
+    [MOVE_MARIO_UPB] = "Super Jump Punch",
     [MOVE_LUIGI_UPB] = "Super Jump Punch",
     [MOVE_MARTH_UPB] = "Dolphin Slash",
     [MOVE_ROY_UPB] = "Blazer",
@@ -715,6 +717,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_AIR_DODGE_SHORT] = "Air Dodge",
     [MOVE_YOSHI_DOUBLE_JUMP] = "Double Jump",
     [MOVE_DRMARIO_TORNADO] = "Dr. Tornado",
+    [MOVE_MARIO_TORNADO] = "Mario Tornado",
     [MOVE_LUIGI_CYCLONE] = "Luigi Cyclone",
     [MOVE_FALCON_KICK] = "Falcon Kick",
     [MOVE_FALCON_KICK_LANDING] = "Falcon Kick Landing",

@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf) and [Roy](#roy) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy) and [Mario](#mario) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -225,6 +225,22 @@ Testing him changed a few others too:
 - **Peach's Parasol turned her around** from close in, since she holds away from the stage when she's drifting in too fast, and she couldn't grab. The simulator didn't have the script flag that does it, so it said she always made it. With the flag she died in 4% of attempts, all from Very Low and Medium. Now she lets go of the stick until it's past.
 - **Air dodges count on the knockback that's left.** The game keeps it through the dodge, so they went higher and less far in than planned, and some landed on the stage instead of the ledge.
 
+## Mario
+
+Added in T14. He's Dr. Mario's code (`Think_DrMario`) with his own numbers:
+
+- **Up B** makes it from up to 47 under, from 18 to 33 out. Dr. Mario's does from 53. Tilted in, it's 41 under from 28 to 42 out, where Dr. Mario has 45 (`mr_reach`).
+- **Mario Tornado** goes exactly where Dr. Tornado does, mashed 10 or 15 times a second, so they share those numbers.
+- **Cape** drops him 8 at most, since it lifts him more. Dr. Mario's Super Sheet drops up to 25.
+- **Double jump** rises the same 27 and drifts 1 less.
+- **Options:** Dr. Mario's, under his own tornado's name, and what's checked for one goes for both.
+- **How often he makes it:** 95% with the default rows, the same as Dr. Mario. What's left is all Very Low and Far, with any of his rows on.
+
+Testing him fixed two more things:
+
+- **The last up B right by the ledge.** From 2 to 4 out and 8 under, the last height his up B makes it from, he used it, though falling 3 more would have grabbed the ledge. On Battlefield and Pokemon Stadium it took him in under the lip. Nobody does now, unless you're holding the ledge (`FallsToLedge`).
+- **Dr. Mario's Cape Stall** counted on a drop of 15, so it could leave him too low.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -242,6 +258,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Peach | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Luigi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Dr. Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |

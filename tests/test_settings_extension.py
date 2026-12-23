@@ -2343,11 +2343,12 @@ class ExtensionTests(unittest.TestCase):
                 mask = sum(1 << bit for bit, row in enumerate(saved_rows) if on[row])
                 self.assertEqual(mask, EDGEGUARD_DEFAULTS[pref], menu)
                 self.assertEqual(1 << len(saved_rows), EDGEGUARD_COUNTS[pref], menu)
-        # Ganondorf's are Falcon's by other names, and Roy's Marth's (SavedAs in edgeguard.c), so they have to start the same.
+        # Ganondorf's are Falcon's by other names, Roy's Marth's and Mario's Dr. Mario's (SavedAs in edgeguard.c), so they have to start the same.
         starts = lambda menu: ['.val = 1' in text for text in source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1]
                                .split('\n};', 1)[0].split('.kind = OPTKIND_TOGGLE')[1:]]
         self.assertEqual(starts('Ganondorf'), starts('Falcon'))
         self.assertEqual(starts('Roy'), starts('Marth'))
+        self.assertEqual(starts('Mario'), starts('DrMario'))
         # Pikachu's rows have a whole byte, so there's room for one more.
         body = source.split('static EventOption RecOptions_Pikachu[] = {', 1)[1].split('\n};', 1)[0]
         rows = body.split('.kind = OPTKIND_TOGGLE')[1:]

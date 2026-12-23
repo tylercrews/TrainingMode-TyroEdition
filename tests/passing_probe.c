@@ -9,9 +9,9 @@
  * the game's order around the event's think: hitlag (0) and animation (1)
  * before it, then input (3) and physics (4), then hitbox spots and collision.
  *
- * Off the stage the event hands your teammate to recovery.c. The probe's
- * fighters are kinds recovery.c gives to the game's own AI (cpu.ai 0), which
- * the probe doesn't have: a teammate there gets no inputs. */
+ * Off the stage the event hands your teammate to recovery.c. The probe takes
+ * its fighters' recoveries away, so recovery.c gives them to the game's own AI
+ * (cpu.ai 0), which the probe doesn't have: a teammate there gets no inputs. */
 #include "../src/passing.c"
 #include <stdarg.h>
 
@@ -506,6 +506,8 @@ static void SetAttributes(FighterData *f, int who) {
     f->attr.normal_landing_lag = 4;
     static const int kinds[] = {FTKIND_MARIO, FTKIND_DK, FTKIND_KIRBY, FTKIND_BOWSER, FTKIND_LINK, FTKIND_NESS};
     f->kind = kinds[who];
+    ThinkFnLookup[f->kind] = 0;
+    RecoveryMenus[f->kind] = 0;
 }
 
 int TestPassInit(int mate_kind, int enemy_kind) {

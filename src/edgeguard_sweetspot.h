@@ -79,6 +79,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_MARTH:
         case FTKIND_ROY: // These always up special when it's all that's left.
         case FTKIND_DRMARIO:
+        case FTKIND_MARIO:
         case FTKIND_LUIGI:
         case FTKIND_PIKACHU:
         case FTKIND_PICHU:
@@ -170,7 +171,8 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
             sp_plan = (SpaciePlan) { .kind = SP_PLAN_UPB };
             break;
         case FTKIND_DRMARIO:
-            dr_tilt_in = !ReachesFrom(dr_reach, g->out, g->h) && g->out > 20.f;
+        case FTKIND_MARIO:
+            dr_tilt_in = DrTiltIn(ft, g);
             break;
         case FTKIND_LUIGI:
             lg_plan = LuigiMakePlan(ft, g, SweetLuigiPlan(opt_flags));

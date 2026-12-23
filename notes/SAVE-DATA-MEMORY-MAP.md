@@ -377,7 +377,7 @@ Same layout as word 60's masks. These CPUs' recoveries are described in [the Edg
 | 0-4 | Yoshi (5 rows, default Jump High + Jump Low + Air Dodge to Ledge) |
 | 5-9 | Peach (5 rows, default Float to Stage + Float Low + Parasol) |
 | 10-14 | Luigi's first five rows, Fast Mashing in bit 14 though it's now the last row (default Double Jump + Cyclone + Green Missile); Up B Sweetspot and Backflip Jump Sweetspot are in word 72 |
-| 15-19 | Dr. Mario (5 rows, default Double Jump + Dr. Tornado) |
+| 15-19 | Dr. Mario (5 rows, default Double Jump + Dr. Tornado), and Mario's |
 | 20-22 | Ice Climbers (3 rows, default Belay + Squall Hammer) |
 | 23-26 | Jigglypuff (4 rows, all on) |
 | 27-31 | Samus (5 rows, all on but Screw Attack High) |
