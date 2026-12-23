@@ -40,6 +40,7 @@ How often each one makes it back with its default options and nobody hitting it.
 | Samus | 86.2 / 86.2 | 93.8 / 93.8 |
 | Pikachu | 100.0 / 100.0 | 100.0 / 100.0 |
 | Pichu | | 100.0 / 100.0 |
+| Ganondorf | | 82.5 / 82.5 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -154,7 +155,7 @@ The stage is a straight wall in these numbers, so each stage's own shape still n
 
 Their moves are all measured now. The first three can use a CPU that's already here, and share its saved options.
 
-- [ ] **Ganondorf**, from Captain Falcon: his up-B rises 41.9, and his Falcon Kick drops less.
+- [x] **Ganondorf**, from Captain Falcon ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#ganondorf)): the same rows under his own moves' names, and he shares Falcon's saved options, so no new memory. Falcon and he also turned around on an up-B right by the ledge, and couldn't grab. Fixed.
 - [ ] **Roy**, from Marth: his up-B rises 43.8, but only 26.0 turned in.
 - [ ] **Mario**, from Dr. Mario: the same tornado, and an up-B that rises 30.3.
 - [ ] **Mr. Game & Watch**: an up-B that rises 75.6. The simplest new one, and already asked for.
@@ -187,6 +188,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Air Dodge to Ledge**, on a few CPUs: does the tap get them out of tumble, and does the fall after the dodge grab? Does it come up often enough, or too often?
 - **Double jumps right to the ledge**: do they grab, and is it mixed in about right with the up-Bs?
 - **Captain Falcon's Raptor Boost**, with its row on, from High or Very High and Medium: does it fall right to the ledge?
+- **Ganondorf**: does he make it back about as often as you'd expect, and does his Gerudo Dragon (Off to start) fall right to the ledge from High or Very High and Near?
 - **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
 - **The Belay from low down**: does Nana pull Popo all the way up, and does she get stuck on the stage if he's under it?
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pichu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?

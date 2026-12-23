@@ -58,6 +58,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
                 moves[n++] = SWEET_UPB;
             break;
         case FTKIND_FALCON:
+        case FTKIND_GANONDORF:
             if (OptEnabled(OPT_FALCON_UPB))
                 moves[n++] = SWEET_UPB;
             if (OptEnabled(OPT_FALCON_SIDEB))
@@ -132,7 +133,7 @@ static bool SweetWorks(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
             return under > IC_BELAY_DEEP && under < IC_BELAY_REACH - 5.f && s.out > IC_BELAY_DEEP_OUT + IC_GRAB_X && s.out < 38.f;
         }
         case SWEET_RAPTOR:
-            return FalconSideBReaches(g);
+            return FalconSideBReaches(ft, g);
         case SWEET_BELAY_ALONE:
             return s.out > 2.f && s.out < IC_BELAY_SOLO_OUT && -s.h > IC_SQUALL_SOLO_LATEST && -s.h < IC_BELAY_SOLO_REACH;
         case SWEET_JUMP: {
@@ -219,7 +220,7 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
         else if (sweet_move == SWEET_BELAY)
             outs = (KBRange) { IC_BELAY_DEEP_OUT + IC_GRAB_X + 2.f, 30.f };
         else if (sweet_move == SWEET_RAPTOR)
-            outs = (KBRange) { CF_SIDEB_OUT_MIN + 2.f, CF_SIDEB_OUT_MAX - 2.f };
+            outs = (KBRange) { CF_SIDEB_OUT_MIN(ft) + 2.f, CF_SIDEB_OUT_MAX(ft) - 2.f };
         else if (sweet_move == SWEET_BELAY_ALONE)
             outs = (KBRange) { 3.f, IC_BELAY_SOLO_OUT - 1.f };
         else if (sweet_move == SWEET_JUMP)
@@ -227,7 +228,7 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
         float out = SpacieRand(outs.min, outs.max);
 
         float wanted = out;
-        float highest = sweet_move == SWEET_RAPTOR ? CF_SIDEB_LOWEST + 3.f * SWEET_STEP : SWEET_HIGHEST;
+        float highest = sweet_move == SWEET_RAPTOR ? CF_SIDEB_LOWEST(ft) + 3.f * SWEET_STEP : SWEET_HIGHEST;
         bool zips = sweet_move == SWEET_UPB && (ft->kind == FTKIND_PIKACHU || ft->kind == FTKIND_PICHU);
         float step = zips ? SWEET_ZIP_STEP : SWEET_STEP;
         for (float h = SWEET_LOWEST + SpacieRand(0.f, step); h < highest; h += step) {

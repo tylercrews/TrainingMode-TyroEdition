@@ -40,7 +40,7 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_FPR0
 # The CPUs, by the name their menus give them.
 CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms', 'Yoshi': 'Ys', 'Peach': 'Pe',
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
-        'Pichu': 'Pc'}
+        'Pichu': 'Pc', 'Ganondorf': 'Gn'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
@@ -50,6 +50,7 @@ FOX_SIDEB_START, FOX_SIDEB_DASH = 350, 351
 FOX_FF_CHARGE, FOX_FF_TRAVEL = 354, 356
 LG_UPB, LG_CYCLONE = 356, 358
 PK_BASH_START, PK_ZIP, PK_END = 348, 357, 358
+CF_DIVE = 354  # Captain Falcon's and Ganondorf's up-B in the air.
 PP_THROW, PP_PULLED = 353, 354
 SS_GRAPPLE, SS_GRAPPLE_HIT = 357, 358
 

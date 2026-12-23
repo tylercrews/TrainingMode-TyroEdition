@@ -497,10 +497,10 @@ class MakeItBackTests(ClosedLoop):
     """How often every CPU makes it back, at both ledges. The rest die where nothing they have on reaches."""
     # Of 40 attempts on two stages with the default rows, from every Knockback Height and Distance.
     DEATHS = {'Fox': 2, 'Falco': 8, 'Sheik': 4, 'Falcon': 6, 'Marth': 2, 'Yoshi': 0, 'Peach': 0, 'Luigi': 1,
-              'Dr. Mario': 2, 'Ice Climbers': 5, 'Jigglypuff': 0, 'Samus': 2, 'Pikachu': 0, 'Pichu': 0}
+              'Dr. Mario': 2, 'Ice Climbers': 5, 'Jigglypuff': 0, 'Samus': 2, 'Pikachu': 0, 'Pichu': 0, 'Ganondorf': 7}
     STAGES = 'Battlefield', "Yoshi's Story"
     # More rows on, on Battlefield: (rows, deaths of 40).
-    MORE = {'Fox': (0x11, 0), 'Falco': (0x11, 0), 'Falcon': (0x1F, 2), 'Marth': (0xF, 2), 'Yoshi': (0x1F, 0),
+    MORE = {'Fox': (0x11, 0), 'Falco': (0x11, 0), 'Falcon': (0x1F, 2), 'Ganondorf': (0x1F, 2), 'Marth': (0xF, 2), 'Yoshi': (0x1F, 0),
             'Peach': (0x1F, 0), 'Luigi': (0x7F, 1), 'Samus': (0x1F, 2), 'Sheik': (8 | 4, 0)}
 
     @classmethod
@@ -577,8 +577,8 @@ SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE, SWEET_RAPTOR
 class AirDodgeTests(ClosedLoop):
     """Air Dodge to Ledge, on everyone's menu but Yoshi's, who's had his own."""
     ROWS = {'Fox': 12, 'Falco': 12, 'Sheik': 6, 'Falcon': 5, 'Marth': 4, 'Peach': 5, 'Luigi': 7, 'Dr. Mario': 5,
-            'Ice Climbers': 3, 'Jigglypuff': 4, 'Samus': 5, 'Pikachu': 7, 'Pichu': 7}
-    JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1}  # The Double Jump rows that start Off.
+            'Ice Climbers': 3, 'Jigglypuff': 4, 'Samus': 5, 'Pikachu': 7, 'Pichu': 7, 'Ganondorf': 5}
+    JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1, 'Ganondorf': 2}  # The Double Jump rows that start Off.
 
     @classmethod
     def setUpClass(cls):
@@ -622,7 +622,7 @@ class RightToTheLedgeTests(ClosedLoop):
     """The recoveries that end on the ledge with nothing after them: a saved double jump, Falcon's Raptor
     Boost, Samus's grapple from as far as it goes, a Belay from under 66, and Dr. Mario's Tornado."""
     JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1, 'Luigi': 0, 'Dr. Mario': 0, 'Samus': 0,
-             'Pikachu': 0, 'Pichu': 0}
+             'Pikachu': 0, 'Pichu': 0, 'Ganondorf': 2}
     RAPTOR_BOOST = 351, 352
     DR_UPB, DR_TORNADO = 348, 350
 
@@ -631,7 +631,8 @@ class RightToTheLedgeTests(ClosedLoop):
         super().setUpClass()
         low = [spot for spot in sim.SPOTS if spot[0] in ('Low', 'Very Low')]
         jobs = {('jump', name): (name, 'Battlefield', 1 << row, 6) for name, row in cls.JUMPS.items()}
-        jobs |= {('raptor', on): ('Falcon', 'Battlefield', 1 | on << 6, 24, 1, [('Very High', 'Medium')]) for on in (0, 1)}
+        jobs |= {('raptor', name, on): (name, 'Battlefield', 1 | on << 6, 24, 1, [('Very High', distance)])
+                 for name, distance in (('Falcon', 'Medium'), ('Ganondorf', 'Near')) for on in (0, 1)}
         jobs |= {('grapple', stage): ('Samus', stage, 1 << 2, 4) for stage in sim.STAGES}
         jobs |= {('belay', side): ('Ice Climbers', 'Final Destination', None, 8, side, low, 104729, (0, 1), True) for side in (1, -1)}
         jobs['tornado', 1] = 'Dr. Mario', 'Battlefield', None, 6
@@ -643,7 +644,7 @@ class RightToTheLedgeTests(ClosedLoop):
         jumps = {name: (float(rise), float(drift)) for rise, drift, name in
                  re.findall(r'\{([\d.]+)f, ([\d.]+)f, [^}]*\}, // (.+)', table[:table.index('};')])}
         names = {'FOX': 'Fox', 'FALCO': 'Falco', 'SHEIK': 'Sheik', 'FALCON': 'Captain Falcon', 'MARTH': 'Marth', 'LUIGI': 'Luigi',
-                 'DRMARIO': 'Dr. Mario', 'SAMUS': 'Samus', 'PIKACHU': 'Pikachu', 'PICHU': 'Pichu'}
+                 'DRMARIO': 'Dr. Mario', 'SAMUS': 'Samus', 'PIKACHU': 'Pikachu', 'PICHU': 'Pichu', 'GANONDORF': 'Ganondorf'}
         ours = re.findall(r'\{ FTKIND_(\w+), OPT_\w+_JUMP, ([\d.]+)f, ([\d.]+)f \}', (ROOT / 'src/recovery.c').read_text(encoding='utf-8'))
         self.assertEqual({names[kind]: (float(rise), float(drift)) for kind, rise, drift in ours},
                          {name: jumps[name] for name in names.values()})
@@ -657,10 +658,27 @@ class RightToTheLedgeTests(ClosedLoop):
             self.assertLess(lowest, -30, name)
 
     def test_raptor_boost_takes_the_ledge_and_only_with_its_row(self):
-        self.assertFalse(any(a.did(*self.RAPTOR_BOOST) for a in self.ends['raptor', 0]))
-        boosts = [a for a in self.ends['raptor', 1] if a.did(*self.RAPTOR_BOOST)]
-        self.assertGreater(len(boosts), 5)  # Of 24, some of them too far out by the time hitstun's over.
-        self.assertEqual({a.result for a in boosts}, {'ledge'}, [a.entered for a in boosts if a.result != 'ledge'])
+        for name in 'Falcon', 'Ganondorf':  # His Gerudo Dragon.
+            self.assertFalse(any(a.did(*self.RAPTOR_BOOST) for a in self.ends['raptor', name, 0]), name)
+            boosts = [a for a in self.ends['raptor', name, 1] if a.did(*self.RAPTOR_BOOST)]
+            self.assertGreater(len(boosts), 5, name)  # Of 24, some of them too far out by the time hitstun's over.
+            self.assertEqual({a.result for a in boosts}, {'ledge'}, [a.entered for a in boosts if a.result != 'ledge'])
+
+    def test_a_dive_right_by_the_ledge_doesnt_turn_around(self):
+        """Holding away in its first 13 frames does, and then he comes down facing out and can't grab."""
+        for name in 'Falcon', 'Ganondorf':
+            cpu, dove = sim.fighter(name, 'Battlefield'), 0
+            for out in 3, 4, 5, 6, 7:
+                for seed in range(1, 5):
+                    cpu.begin(out, -2., vy=-1.9, state=sim.FALL)
+                    cpu.hitlag = 0
+                    cpu.m.call('TestSeed', seed)
+                    while not cpu.step(1):
+                        pass
+                    attempt = cpu.ended()
+                    dove += bool(attempt.did(sim.CF_DIVE))
+                    self.assertTrue(attempt.back, (name, out, seed, attempt.entered))
+            self.assertGreater(dove, 4, name)
 
     def test_the_grapple_never_misses_and_goes_from_far_out(self):
         outs = []
@@ -691,7 +709,8 @@ class SweetspotLaunchTests(ClosedLoop):
     """Knockback Height's Sweetspot: hitstun ends on a recovery mark, and it goes."""
     # One row on: what it goes with.
     ROWS = (('Fox', 1, SWEET_UPB), ('Fox', SIDEB_SWEETSPOT, SWEET_SIDEB), ('Falco', SIDEB_TO_LEDGE, SWEET_SIDEB),
-            ('Fox', 1 << 30, SWEET_JUMP), ('Falcon', 1 << 6, SWEET_RAPTOR), ('Sheik', 1 << 1, SWEET_UPB), ('Samus', 1 << 2, SWEET_JUMP),
+            ('Fox', 1 << 30, SWEET_JUMP), ('Falcon', 1 << 6, SWEET_RAPTOR), ('Ganondorf', 1 << 6, SWEET_RAPTOR),
+            ('Sheik', 1 << 1, SWEET_UPB), ('Samus', 1 << 2, SWEET_JUMP),
             ('Luigi', LG_SWEETSPOT, SWEET_UPB), ('Pikachu', 1 << 3, SWEET_UPB), ('Pikachu', 1 << 5, SWEET_UPB),
             ('Pichu', 1 << 3, SWEET_UPB), ('Pichu', 1 << 5, SWEET_UPB))
 
@@ -722,7 +741,7 @@ class SweetspotLaunchTests(ClosedLoop):
 
     def test_it_is_as_low_as_the_move_goes(self):
         """Not just anywhere it makes it from: the up-Bs are well under the ledge."""
-        for name in 'Fox', 'Falcon', 'Marth', 'Dr. Mario', 'Samus', 'Pikachu', 'Pichu', 'Luigi':
+        for name in 'Fox', 'Falcon', 'Ganondorf', 'Marth', 'Dr. Mario', 'Samus', 'Pikachu', 'Pichu', 'Luigi':
             close = [run[1][1] for key, run in self.runs[name, None] if key[3] == 'Close']
             self.assertLess(max(close), -35, (name, close))
 
@@ -980,6 +999,11 @@ class HitMessageTests(unittest.TestCase):
         self.m.call('TestFlag', self.m.call('TestRecoveryPunishFlag'), 0)
         self.assertIsNone(self.hit(self.FOX, self.CHARGE, 5))
 
+    def test_ganondorfs_moves_have_his_names(self):
+        FALCON, GANONDORF, UPB = 2, 25, 354
+        self.assertEqual(self.hit(FALCON, UPB, 5), ('Falcon Dive\nFrame 5: open', 'green'))
+        self.assertEqual(self.hit(GANONDORF, UPB, 5), ('Dark Dive\nFrame 5: open', 'green'))
+
     def test_every_cpus_recovery_has_a_name(self):
         names, i = set(), 0
         while (pointer := self.m.call('TestHitName', i)) & 0xFFFFFFFF != 0xFFFFFFFF:
@@ -1036,8 +1060,8 @@ class RecoveryRowSaveTests(unittest.TestCase):
 
     def test_every_row_saves_and_loads(self):
         MORE = 32  # TM_EG_RECOVERY_MORE
-        menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(14)]
-        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 7, 5, 5, 6, 6, 4, 5, 6, 8])
+        menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(15)]
+        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 7, 5, 5, 6, 6, 4, 5, 6, 8, 7])
         self.m.call('TestPreference', MORE, 0xFFF800)  # Rows a later build added stay as they are.
         for menu, count in menus:
             for row in range(count):
@@ -1049,13 +1073,14 @@ class RecoveryRowSaveTests(unittest.TestCase):
         for menu, count in menus:
             self.assertEqual(self.m.call('TestLoadRows', menu), (1 << count) - 1, menu)
 
-    def test_pichu_shares_pikachus_rows(self):
-        PIKACHU, PICHU = 3, 13
-        for rows in 0b10100101, 0b01011010:
-            for saved, loaded in (PIKACHU, PICHU), (PICHU, PIKACHU):
-                self.m.call('TestSaveRows', loaded, 0)
-                self.m.call('TestSaveRows', saved, rows)
-                self.assertEqual(self.m.call('TestLoadRows', loaded), rows)
+    def test_a_cpu_with_anothers_moves_shares_its_rows(self):
+        PIKACHU, PICHU, FALCON, GANONDORF = 3, 13, 5, 14
+        for a, b, count in (PIKACHU, PICHU, 8), (FALCON, GANONDORF, 7):
+            for rows in 0b10100101 & (1 << count) - 1, 0b01011010:
+                for saved, loaded in (a, b), (b, a):
+                    self.m.call('TestSaveRows', loaded, 0)
+                    self.m.call('TestSaveRows', saved, rows)
+                    self.assertEqual(self.m.call('TestLoadRows', loaded), rows)
 
     def test_old_saves_keep_their_rows_where_they_were(self):
         LUIGI, FOX = 15, 8  # TM_EG_RECOVERY_LUIGI, TM_EG_RECOVERY_FOX

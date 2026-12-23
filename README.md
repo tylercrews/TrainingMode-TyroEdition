@@ -181,18 +181,19 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 - **Event changes**
     - **Edgeguard Training**
         - **Pikachu and Pichu CPUs** ([how they recover](notes/EDGEGUARD-NEW-CHARACTERS.md#pikachu)), with an On/Off for Double Jump, Skull Bash and each way they can zip to the ledge: over it and back down, from under it, with one zip, or with two and a fall, or onto the stage. They pick a different angle every time, since what makes them hard to edgeguard is all the ways they can snap to it. The two share their options.
+        - **Ganondorf CPU**, who recovers like Captain Falcon with his own moves' reach. He has the same options under his own moves' names, and the two share what you turn on.
         - **Player** and **CPU Recovery Sweetspots** replace the Up-B Overlay rows: they mark where to start every recovery from, not just the up-B, for every character, so neither is greyed out anymore. The CPU's are all orange, so you can see where it has to get to. An On from before still counts.
         - **CPUs make it back more often**, and mostly only die from where nothing you have checked reaches, since they were killing themselves before you could edgeguard them. Most of them started their up-B too late or from too far down. This goes for the Training Lab's recovering CPUs too.
             - Fox, Falco and Sheik up-B'd down instead of up when they were far out from the right ledge, and every CPU drifted a little slower toward it. Now both ledges work the same.
             - Luigi flicks his Green Missile and doesn't charge it, since he falls the whole time he charges and it got him killed.
             - Yoshi's Air Dodge to Ledge happens more, since he hardly ever used it.
-            - Captain Falcon only drifts back or fast falls when he can still make it.
+            - Captain Falcon only drifts back or fast falls when he can still make it. His up-B from right next to the ledge doesn't turn him around anymore, since he couldn't grab the ledge facing away from it.
             - Samus hangs on her grapple for a random time before she reels in, since she can be hit the whole time and never gave you the chance.
         - **What you hit them out of**: with Recovery Punish Timing On, a hit shows the move, its frame and whether it was open, like "Firefox Charge, Frame 36: open", so you know if you timed it or got lucky. Trades and hits you take show too.
         - **Air Dodge to Ledge** is a new recovery row (Off to start) for every CPU but Yoshi, who already had it. On some attempts they air dodge straight in to the ledge, or up to it from under, after their double jump or by tapping out of tumble, since people recover like that and you need to practice waiting it out.
         - **More ways straight to the ledge**, since CPUs nearly always finished with an up-B, so that's all you got to practice stopping:
-            - With Double Jump on, Fox, Falco, Sheik, Captain Falcon, Marth, Luigi, Dr. Mario, Samus, Pikachu and Pichu sometimes save it for as low as it still grabs the ledge and jump right to it, with their up-B still left.
-            - **Raptor Boost** is a new Captain Falcon row (Off to start): he side-Bs to the ledge from high up, about 60 to 70 out.
+            - With Double Jump on, Fox, Falco, Sheik, Captain Falcon, Ganondorf, Marth, Luigi, Dr. Mario, Samus, Pikachu and Pichu sometimes save it for as low as it still grabs the ledge and jump right to it, with their up-B still left.
+            - **Raptor Boost** is a new Captain Falcon row (Off to start): he side-Bs to the ledge from high up, about 60 to 70 out. Ganondorf has it too, as Gerudo Dragon, from 54 to 64.
             - Samus grapples from as far as it reaches, up to about 63 out instead of 40, and doesn't shoot over the ledge anymore.
             - Popo Belays from as low as Nana can still pull him up from, instead of giving up under 66.
             - Dr. Mario takes his Dr. Tornado right to the ledge, instead of always lining up an up-B after it.

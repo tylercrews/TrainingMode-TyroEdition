@@ -32,7 +32,16 @@ static const u8 Side_Saved[EG_SIDE_COUNT] = {
     [EG_SIDE_RANDOM] = TM_EG_SIDE_RANDOM,
 };
 
+/* A CPU with another's moves shares what's saved of its rows, which are the same
+ * ones in the same order. */
+static EventMenu *SavedAs(EventMenu *menu) {
+    if (menu == &RecMenu_Pichu) return &RecMenu_Pikachu;
+    if (menu == &RecMenu_Ganondorf) return &RecMenu_Falcon;
+    return menu;
+}
+
 static int RecoveryPref(EventMenu *menu) {
+    menu = SavedAs(menu);
     if (menu == &RecMenu_Fox) return TM_EG_RECOVERY_FOX;
     if (menu == &RecMenu_Falco) return TM_EG_RECOVERY_FALCO;
     if (menu == &RecMenu_Sheik) return TM_EG_RECOVERY_SHEIK;
@@ -45,7 +54,7 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_IceClimbers) return TM_EG_RECOVERY_ICECLIMBERS;
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
-    if (menu == &RecMenu_Pikachu || menu == &RecMenu_Pichu) return TM_EG_RECOVERY_PIKACHU;
+    if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
     return -1;
 }
 
@@ -113,6 +122,7 @@ static u32 LoadOwnRows(EventMenu *menu, int pref) {
 
 /* The saved rows of a recovery menu: bit N is row N. */
 static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
+    menu = SavedAs(menu);
     u32 rows = LoadOwnRows(menu, pref);
     u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
     for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit)
@@ -122,6 +132,7 @@ static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
 }
 
 static void SaveRecoveryRows(EventMenu *menu, int pref, u32 rows) {
+    menu = SavedAs(menu);
     u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
     for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit) {
         if (Recovery_MoreRows[bit].menu != menu)
@@ -709,8 +720,18 @@ static const char *const Recovery_Names[] = {
     [MOVE_GRAPPLE_LATCHED] = "Grapple",
     [MOVE_GRAPPLE_HANG] = "Grapple Hang",
 };
-static const char *RecoveryName(const RecoveryMove *move) {
+/* Ganondorf's have the same frames as Captain Falcon's, so they're the same moves. */
+static const char *const Ganondorf_Names[] = {
+    [MOVE_FALCON_UPB] = "Dark Dive",
+    [MOVE_FALCON_SIDE_B] = "Gerudo Dragon",
+    [MOVE_FALCON_SIDE_B_PUNCH] = "Gerudo Dragon Hit",
+    [MOVE_FALCON_KICK] = "Wizard's Foot",
+    [MOVE_FALCON_KICK_LANDING] = "Wizard's Foot Landing",
+};
+static const char *RecoveryName(int kind, const RecoveryMove *move) {
     u32 id = move - recovery_moves;
+    if (kind == FTKIND_GANONDORF && id < countof(Ganondorf_Names) && Ganondorf_Names[id])
+        return Ganondorf_Names[id];
     return id < countof(Recovery_Names) && Recovery_Names[id] ? Recovery_Names[id] : "Recovery";
 }
 
@@ -785,9 +806,9 @@ static void Hits_After(GOBJ *gobj) {
     }
     // A move with no set end has no frame to show.
     if (now.move->frames)
-        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\nFrame %d: %s", RecoveryName(now.move), now.frame, how);
+        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\nFrame %d: %s", RecoveryName(cpu->kind, now.move), now.frame, how);
     else
-        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\n%s", RecoveryName(now.move), how);
+        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\n%s", RecoveryName(cpu->kind, now.move), how);
 }
 
 static void WriteCustomKBValues(void) {

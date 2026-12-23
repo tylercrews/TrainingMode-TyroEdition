@@ -281,7 +281,7 @@ int TestDefaultRows(int kind) {
 static EventMenu *const row_menus[] = {
     &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu, &RecMenu_Sheik, &RecMenu_Falcon, &RecMenu_Marth,
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
-    &RecMenu_Pichu,
+    &RecMenu_Pichu, &RecMenu_Ganondorf,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -485,7 +485,7 @@ int TestHitName(int i) {
     int kind = recovery_states[i].kind;
     if (kind != FTKIND_ANY && (kind >= countof(RecoveryMenus) || !RecoveryMenus[kind]))
         return 0;
-    return (int)RecoveryName(&recovery_moves[recovery_states[i].move]);
+    return (int)RecoveryName(recovery_states[i].kind, &recovery_moves[recovery_states[i].move]);
 }
 int TestColor(int which) { return which == 0 ? MSGCOLOR_GREEN : which == 1 ? MSGCOLOR_YELLOW : MSGCOLOR_RED; }
 int TestFlagWrites(void) { return flag_writes; }

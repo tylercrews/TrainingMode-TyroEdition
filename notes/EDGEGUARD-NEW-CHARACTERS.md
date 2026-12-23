@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu) and [Pichu](#pichu) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu) and [Ganondorf](#ganondorf) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -27,7 +27,7 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 - **Air Dodge to Ledge (T14):** a row for everyone, last in each menu and Off until it's turned on. Yoshi's own code has his. `AirDodgeHome()` runs before a CPU's `Think_*`: 1 attempt in 3 is one that air dodges when it can (`DodgePlanned`). Then it's Yoshi's search (`Dodges`), 13 angles flown on each frame within 60 out and 45 under, and it goes on a random frame that works or on the last one. In tumble it first lets go of the stick for a frame and taps in, which is how you get out of it (`ftCo_DamageFall_IASA`). In the fall after, it holds in until it's too low to grab (`DodgeSteer`), as the search counts on. Lining up under the ledge there, like the rest of a recovery does, cost Samus 4 of 24. Modeled with Double Jump on, from every Knockback Height and Distance, about 1 attempt in 6 air dodged (Jigglypuff 1 in 24, since she's hardly ever that low), and 494 of 498 made it back.
-- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the ten CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
+- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the eleven CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
 
 ### Where the heights come from
 
@@ -194,6 +194,19 @@ Pikachu's moves with his own numbers (`PlPc.dat`), so he has the same rows, and 
 
     One Zip can't make it from Very Low and Far, so he uses another way there. Two Zips, Then Fall sometimes drifts onto a side platform.
 
+## Ganondorf
+
+Added in T14. He's Captain Falcon's code (`Think_Falcon`) with his own numbers, all measured with the game's own code, the same way that gives back Falcon's:
+
+- **Dark Dive** makes it from up to 61 under, 5 more than Falcon Dive, but only from 8 to 50 out. Past that it falls off sooner: 41 under at 65 out, where Falcon still has 56, and 13 at 85 (`gn_reach`).
+- **Double jump** rises 22 and drifts 17, less than Falcon's 29 and 24.
+- **Gerudo Dragon** falls right to the ledge from 54 to 64 out and 50 to 80 over. Falcon's Raptor Boost does from 60 to 70 out and 43 to 80 over.
+- **Wizard's Foot** follows Falcon Kick's rules: only from high up and far out, with the double jump used. It drops less, and none of 240 attempts with it on died to it.
+- **Options:** Falcon's, under his own moves' names, and what's checked for one goes for both.
+- **How often he makes it:** 82% with the default rows, less than Falcon's 88%. The rest are all from Level and Far, Low and Far, or Very Low and past 60 out, where nothing he has on reaches. With Double Jump on it's 95% on Battlefield and Yoshi's Story, and what's left is Very Low and Far.
+
+Testing him turned up a bug Falcon had too: an up B from within 8 of the ledge held away from the stage from its first frame, which turned him around, so he came down facing out and couldn't grab.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -204,6 +217,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Falco | 80 | 80 | 100 | 100 | 81 | 75 | 44 | 95 | 100 | 80 | 45 |
 | Sheik | 88 | 88 | 100 | 100 | 94 | 74 | 74 | 100 | 98 | 100 | 55 |
 | Falcon | 88 | 88 | 100 | 100 | 100 | 93 | 49 | 99 | 100 | 80 | 74 |
+| Ganondorf | 82 | 82 | 100 | 100 | 88 | 75 | 50 | 100 | 100 | 80 | 50 |
 | Marth | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Yoshi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Peach | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |

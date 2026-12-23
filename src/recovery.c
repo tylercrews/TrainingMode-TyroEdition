@@ -52,7 +52,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Spacies, // FALCO
     Think_Pikachu, // PICHU
     0, // GAW,
-    0, // GANONDORF
+    Think_Falcon, // GANONDORF
     0, // ROY
 };
 
@@ -617,6 +617,60 @@ static EventMenu RecMenu_Falcon = {
     .options = RecOptions_Falcon,
 };
 
+// Ganondorf -------------------------------------------
+
+// Captain Falcon's rows with his moves' names, and what's saved of them.
+static EventOption RecOptions_Ganondorf[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Dark Dive",
+        .desc = {"Allow Ganondorf to Up B."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Drift Back",
+        .desc = {"Allow Ganondorf to drift backwards."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Ganondorf to double jump."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Fast Fall",
+        .desc = {"Allow Ganondorf to fast fall."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Wizard's Foot",
+        .desc = {"Allow Ganondorf to Down B."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Ganondorf to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Gerudo Dragon",
+        .desc = {"Allow Ganondorf to side special to the",
+                 "ledge, from high up and about 54 to 64",
+                 "out. A miss leaves him helpless."},
+    },
+};
+typedef char ganondorf_rows[(countof(RecOptions_Ganondorf) == countof(RecOptions_Falcon)) ? 1 : -1];
+
+static EventMenu RecMenu_Ganondorf = {
+    .name = "Ganondorf Recovery",
+    .option_num = sizeof(RecOptions_Ganondorf) / sizeof(EventOption),
+    .options = RecOptions_Ganondorf,
+};
+
 // Marth --------------------------------------
 
 static EventOption RecOptions_Marth[] = {
@@ -1101,7 +1155,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Falco,
     &RecMenu_Pichu,
     0, // GAW,
-    0, // GANONDORF
+    &RecMenu_Ganondorf,
     0, // ROY
 };
 
@@ -1858,7 +1912,8 @@ static int DodgeRow(int kind) {
         case FTKIND_FOX:
         case FTKIND_FALCO: return OPT_SPACIES_AIRDODGE;
         case FTKIND_SHEIK: return OPT_SHEIK_AIRDODGE;
-        case FTKIND_FALCON: return OPT_FALCON_AIRDODGE;
+        case FTKIND_FALCON:
+        case FTKIND_GANONDORF: return OPT_FALCON_AIRDODGE;
         case FTKIND_MARTH: return OPT_MARTH_AIRDODGE;
         case FTKIND_PEACH: return OPT_PEACH_AIRDODGE;
         case FTKIND_LUIGI: return OPT_LUIGI_AIRDODGE;
@@ -2904,6 +2959,7 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
 typedef struct UpBReach { u8 out, under; } UpBReach; // up to 255 out, which ends it
 
 static const UpBReach cf_reach[] = { {6, 20}, {8, 56}, {65, 56}, {70, 44}, {75, 38}, {80, 35}, {85, 32}, {90, 23}, {255, 0} };
+static const UpBReach gn_reach[] = { {6, 20}, {8, 61}, {50, 61}, {55, 58}, {60, 49}, {65, 41}, {70, 35}, {75, 29}, {80, 27}, {85, 13}, {255, 0} };
 static const UpBReach ms_reach[] = { {0, 44}, {2, 47}, {5, 56}, {8, 62}, {12, 71}, {20, 71}, {25, 65}, {30, 50}, {35, 20}, {255, 0} };
 static const UpBReach ms_reach_in[] = { {2, 14}, {5, 23}, {8, 32}, {12, 44}, {16, 53}, {20, 56}, {25, 65}, {35, 65}, {40, 59}, {45, 38}, {255, 0} };
 static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 29}, {12, 38}, {16, 44}, {20, 53}, {30, 53}, {35, 47}, {40, 29}, {255, 0} };
@@ -2928,6 +2984,7 @@ static bool ReachesFrom(const UpBReach *r, float out, float h) { return -h <= Re
 static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     switch (ft->kind) {
         case FTKIND_FALCON: return ReachesFrom(cf_reach, g->out, g->h);
+        case FTKIND_GANONDORF: return ReachesFrom(gn_reach, g->out, g->h);
         case FTKIND_MARTH: return ReachesFrom(ms_reach, g->out, g->h) || ReachesFrom(ms_reach_in, g->out, g->h);
         case FTKIND_DRMARIO: return ReachesFrom(dr_reach, g->out, g->h) || ReachesFrom(dr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
@@ -3004,6 +3061,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_FALCO, OPT_SPACIES_JUMP, 41.778f, 19.34f },
     { FTKIND_SHEIK, OPT_SHEIK_JUMP, 38.f, 21.2f },
     { FTKIND_FALCON, OPT_FALCON_JUMP, 28.56f, 24.34f },
+    { FTKIND_GANONDORF, OPT_FALCON_JUMP, 22.23f, 16.7f },
     { FTKIND_MARTH, OPT_MARTH_JUMP, 25.188f, 23.45f },
     { FTKIND_LUIGI, OPT_LUIGI_JUMP, 32.736f, 24.07f },
     { FTKIND_DRMARIO, OPT_DRMARIO_JUMP, 26.7f, 22.5f },
@@ -3083,6 +3141,8 @@ static bool JumpToLedge(GOBJ *cpu, u32 opt_flags) {
 }
 
 // Falcon ------------------------------------------------
+//
+// Ganondorf too: the same moves with his own numbers.
 
 #define CF_SWEETSPOT_OFFSET_X 13
 #define CF_SWEETSPOT_OFFSET_Y 8
@@ -3093,6 +3153,7 @@ static bool JumpToLedge(GOBJ *cpu, u32 opt_flags) {
 #define CF_UPB_CHANCE_CLOSE 100
 #define CF_UPB_DRIFT_CHANGE_CHANCE 20
 #define CF_FALL_DRIFT_CHANGE_CHANCE 40
+#define CF_UPB_STARTUP 14
 #define CF_DOWNB_CHANCE 3
 #define CF_JUMP_CHANCE_BELOW_LEDGE 20
 #define CF_JUMP_CHANCE_ABOVE_LEDGE 40 
@@ -3100,11 +3161,11 @@ static bool JumpToLedge(GOBJ *cpu, u32 opt_flags) {
 #define CF_FASTFALL_CHANCE 15
 #define CF_SIDEB_CHANCE 2 // he falls past where it works in a few frames
 
-// A Raptor Boost from here ends in a fall right to the ledge. Farther in it lands
-// on the stage, and lower or farther out it doesn't make it.
-#define CF_SIDEB_OUT_MIN 60.f
-#define CF_SIDEB_OUT_MAX 70.f
-#define CF_SIDEB_LOWEST 43.f
+// A Raptor Boost (or Gerudo Dragon) from here ends in a fall right to the ledge.
+// Farther in it lands on the stage, and lower or farther out it doesn't make it.
+#define CF_SIDEB_OUT_MIN(ft) ((ft)->kind == FTKIND_GANONDORF ? 54.f : 60.f)
+#define CF_SIDEB_OUT_MAX(ft) (CF_SIDEB_OUT_MIN(ft) + 10.f)
+#define CF_SIDEB_LOWEST(ft) ((ft)->kind == FTKIND_GANONDORF ? 50.f : 43.f)
 #define CF_SIDEB_HIGHEST 80.f
 
 #define CF_DRIFT_DURATION_LENGTH_CONST 5
@@ -3119,9 +3180,9 @@ static bool FalconGetsBack(FighterData *ft, const SpacieGeo *g, bool fastfall) {
     return SpacieDriftReach(ft, g->vx, frames) >= g->out - 4.f;
 }
 
-static bool FalconSideBReaches(const SpacieGeo *g) {
+static bool FalconSideBReaches(FighterData *ft, const SpacieGeo *g) {
     SpacieGeo s = Settled(g);
-    return s.out > CF_SIDEB_OUT_MIN && s.out < CF_SIDEB_OUT_MAX && s.h > CF_SIDEB_LOWEST && s.h < CF_SIDEB_HIGHEST;
+    return s.out > CF_SIDEB_OUT_MIN(ft) && s.out < CF_SIDEB_OUT_MAX(ft) && s.h > CF_SIDEB_LOWEST(ft) && s.h < CF_SIDEB_HIGHEST;
 }
 
 static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
@@ -3202,7 +3263,7 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             
     } else if (IsAirActionable(cpu)) {
         // RAPTOR BOOST right to the ledge
-        if (OptEnabled(OPT_FALCON_SIDEB) && FalconSideBReaches(&geo) && OneIn(CF_SIDEB_CHANCE)) {
+        if (OptEnabled(OPT_FALCON_SIDEB) && FalconSideBReaches(cpu_data, &geo) && OneIn(CF_SIDEB_CHANCE)) {
             Press(cpu_data, PAD_BUTTON_B);
             SetStick(cpu_data, geo.dir, 0.f);
 
@@ -3284,6 +3345,9 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             drift_back_timer = HSD_Randi(20) + 5;
             // frame with no drift - this allows faster drift change
             cpu_data->cpu.lstickX = 0;
+        } else if (cpu_data->TM.state_frame <= CF_UPB_STARTUP && geo.out < 8.f) {
+            // Holding away from the stage now would turn him around, and he couldn't grab.
+            SetStick(cpu_data, 0.f, 0.f);
         } else {
             SteerMove(cpu_data, &geo);
         }
