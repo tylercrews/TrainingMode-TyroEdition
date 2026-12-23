@@ -2,7 +2,7 @@
 
 The working list for improving Edgeguard Training with what [Recovery Punish Timing](RECOVERY-PUNISH-TODO.md) (when each recovery can be hit) and [Recovery Sweetspots](RECOVERY-SWEETSPOT-TODO.md) (where each one makes it from) worked out. The CPUs' recoveries were built in T6 to T9 on estimates. Now every move can be flown with the game's own code, so their numbers can be checked.
 
-**Sections 1 to 3 and section 6's Pikachu are built.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
+**Sections 1 to 6 are built.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
 
 The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 2 and 5 also improve the Training Lab's recovering CPUs and Passing Practice's teammate.
 
@@ -16,8 +16,8 @@ The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 
 
 ## 1. Test every CPU with the game's own moves
 
-- [x] **Fly the moves with `scripts/move_sim.py`** in [tests/recovery_sim.py](../tests/recovery_sim.py), which plays the CPUs' real recovery code. All 13 CPUs fly in the game's own code now, instead of moves copied out by hand for a few of them, which had Luigi's Green Missile wrong.
-- [x] **Test both ledges.** The same attempt has to end the same way at each. All but 6 of 5,760 do. Those come down to one step of the stick, since the game reads it as `x / 127` to the right and `x / 128` to the left.
+- [x] **Fly the moves with `scripts/move_sim.py`** in [tests/recovery_sim.py](../tests/recovery_sim.py), which plays the CPUs' real recovery code. Every CPU flies in the game's own code now, instead of moves copied out by hand for a few of them, which had Luigi's Green Missile wrong.
+- [x] **Test both ledges.** The same attempt has to end the same way at each. All but 9 of 6,720 do, and those make it back at both. They come down to one step of the stick, since the game reads it as `x / 127` to the right and `x / 128` to the left.
 - [x] **Match the game's `sqrtf`.** It hands a negative number straight back. The old test's gave 0, which hid how bad that same bug was.
 
 ## 2. What the CPUs get wrong
@@ -39,6 +39,7 @@ How often each one makes it back with its default options and nobody hitting it.
 | Jigglypuff | 100.0 / 100.0 | 100.0 / 100.0 |
 | Samus | 86.2 / 86.2 | 93.8 / 93.8 |
 | Pikachu | 100.0 / 100.0 | 100.0 / 100.0 |
+| Pichu | | 100.0 / 100.0 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -136,7 +137,8 @@ The new CPU that matters most: lots of ways to snap to the ledge from different 
     | level, 70 out | 15 up, then 60 to 80 down |
 
 - [x] **Aim the second zip from where he really is**, so a first zip that's a little off still makes it. He has 8 frames between them.
-- [ ] **Pichu**, after him, with the same rows. His zips are 26 to 35 long, and his second only has to be 5 degrees off the first. He gets about as far, since he keeps moving between them.
+- [x] **Pichu**, with the same rows, and what's checked for one goes for both, so he needed no new memory ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#pichu)). His zips are 26 to 35 long, and his second only has to be 5 degrees off the first. He gets about as far, since he keeps moving between them.
+- [x] **Mistakes that turned up on the way.** Pikachu counted on leftover knockback still pushing him through a zip, but a zip ends it. So he'd pick a way, end up a few units off and have to switch between the zips: with only Over the Ledge on and no double jump, a third of his attempts from High and Near went another way, and now none do. He could still slip in under Final Destination's lip with one zip. He waited for spots he'd be dead by, with Two Zips, Then Fall on (11 of 240 died, now none). And every zip and side-B counted a ledge in the corner of a fast frame's box as a grab, but the game moves 6 at a time and looks after each.
 
 The game's rules for it, which the CPU has to follow:
 
@@ -174,7 +176,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 ## To check in Dolphin
 
 - **Pikachu**: each Up B row on its own, on both ledges. Does he go the way it says, and does the second zip grab instead of going past the ledge? He should let go of down right as it starts.
-- **His Skull Bash** from Far: does it get him in, and does he Quick Attack out of it in time?
+- **Pichu**: the same as Pikachu. Do both zips come out when they're only a little apart, and does he grab with his smaller box?
+- **Pikachu's Skull Bash** from Far: does it get him in, and does he Quick Attack out of it in time?
 - **Every CPU at both ledges**, with the default options and no hits: do they make it back about as often as the table in section 2, and does the left look like the right?
 - **Fox, Falco and Sheik**: does each checked up-B row still look like its name (Low onto the ledge, Mid and High over it)?
 - **Luigi's Green Missile**: does he flick it (it leaves right away and goes far)?
@@ -186,7 +189,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Captain Falcon's Raptor Boost**, with its row on, from High or Very High and Medium: does it fall right to the ledge?
 - **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
 - **The Belay from low down**: does Nana pull Popo all the way up, and does she get stuck on the stage if he's under it?
-- **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pikachu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
+- **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pichu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?
 - **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.

@@ -68,9 +68,9 @@ Floaty CPUs need it most because they barely fall during hitstun, so the only wa
 
 Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one of its checked recoveries still makes the ledge from, and it goes on its first free frame. So it's always the same few windows, and you don't wait for it to fall to them. The code is [src/edgeguard_sweetspot.h](../src/edgeguard_sweetspot.h).
 
-- **The spot.** `Sweet_Choose` picks a checked move and a distance from Knockback Distance's range, then goes up from 78 under the ledge in steps of 3. At each height it works out the launch (`SolveLaunch`), and from that how fast the CPU will be falling and what's left of the knockback as hitstun ends. The first height the move works from is the one, by the same checks the CPU recovers with (`recovery.c`). It has to work a frame later and 3 farther out too, so it isn't a spot that only works on paper.
+- **The spot.** `Sweet_Choose` picks a checked move and a distance from Knockback Distance's range, then goes up from 78 under the ledge in steps of 3 (6 for Pikachu and Pichu, who take the longest to work out). At each height it works out the launch (`SolveLaunch`), and from that how fast the CPU will be falling and what's left of the knockback as hitstun ends. The first height the move works from is the one, by the same checks the CPU recovers with (`recovery.c`). It has to work a frame later and 3 farther out too, so it isn't a spot that only works on paper.
 - **Knockback Distance** still counts. If nothing makes it from there, it tries the other distances, nearer ones first. Luigi's up-B goes straight up, and a Belay and most double jumps don't go far, so those have their own.
-- **What it goes with.** Fox and Falco: an up-B row (Low, Mid or High) or a side-B row. Sheik, Falcon, Peach and Samus: the up-B, and Falcon's Raptor Boost with its row on. Marth, Dr. Mario, Luigi and Pikachu: the up-B, always, since it's what they have left. The Ice Climbers: Belay, from 75 or so under with Nana or close without her. Everyone else, and anyone with none of those checked: the double jump. No air dodges, since you can't air dodge out of tumble.
+- **What it goes with.** Fox and Falco: an up-B row (Low, Mid or High) or a side-B row. Sheik, Falcon, Peach and Samus: the up-B, and Falcon's Raptor Boost with its row on. Marth, Dr. Mario, Luigi, Pikachu and Pichu: the up-B, always, since it's what they have left. The Ice Climbers: Belay, from 75 or so under with Nana or close without her. Everyone else, and anyone with none of those checked: the double jump. No air dodges, since you can't air dodge out of tumble.
 - **After that** it's the CPU's own code, like any other attempt. A hit before it goes calls it off, and it recovers as usual.
 
 | CPU | Close: feet under the ledge | The farthest it goes from |
@@ -89,9 +89,10 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 | Ice Climbers, no Nana | 21 to 25, from 3 to 10 out | the same |
 | Jigglypuff (double jump) | 26 to 30 | 25 out |
 | Samus | 36 to 43 | 47 out, 6 under |
-| Pikachu | 53 to 60 | 88 out, 26 to 39 under |
+| Pikachu | 48 to 61 | 89 out, 18 to 37 under |
+| Pichu | 35 to 51 | 89 out, 13 to 30 under |
 
-With the default rows, on the six legal stages at both ledges, it found a spot in all 4,992 attempts flown in the game's own code, went within a frame, and made it back in 4,990. Working out the spot takes the reset's frame up to about 5 million instructions (Pikachu and Sheik), and usually under 2 million.
+With the default rows, on the six legal stages at both ledges, it found a spot in all 4,992 attempts flown in the game's own code, went within a frame, and made it back in 4,990. Pikachu and Pichu were flown again once Pichu was in, and made it in all 768. Working out the spot takes the reset's frame up to about 3.5 million instructions (Sheik), and usually under 1.5 million. The most is 6.2 million, for Pichu with only Up B Under the Ledge on.
 
 ## Saves
 

@@ -349,6 +349,7 @@ static EventMenu Menu_CustomKnockback = {
 static const u8 Edgeguard_CPUKinds[] = {
     CKIND_FOX, CKIND_MARTH, CKIND_JIGGLYPUFF, CKIND_FALCO, CKIND_PEACH, CKIND_SHEIK,
     CKIND_FALCON, CKIND_ICECLIMBERS, CKIND_LUIGI, CKIND_YOSHI, CKIND_PIKACHU, CKIND_SAMUS, CKIND_DRMARIO,
+    CKIND_PICHU,
 };
 
 static EventMenu Menu_Characters = {

@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu) was added in T14 (December 22, 2026), and hasn't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu) and [Pichu](#pichu) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -27,7 +27,7 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 - **Air Dodge to Ledge (T14):** a row for everyone, last in each menu and Off until it's turned on. Yoshi's own code has his. `AirDodgeHome()` runs before a CPU's `Think_*`: 1 attempt in 3 is one that air dodges when it can (`DodgePlanned`). Then it's Yoshi's search (`Dodges`), 13 angles flown on each frame within 60 out and 45 under, and it goes on a random frame that works or on the last one. In tumble it first lets go of the stick for a frame and taps in, which is how you get out of it (`ftCo_DamageFall_IASA`). In the fall after, it holds in until it's too low to grab (`DodgeSteer`), as the search counts on. Lining up under the ledge there, like the rest of a recovery does, cost Samus 4 of 24. Modeled with Double Jump on, from every Knockback Height and Distance, about 1 attempt in 6 air dodged (Jigglypuff 1 in 24, since she's hardly ever that low), and 494 of 498 made it back.
-- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the nine CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
+- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the ten CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
 
 ### Where the heights come from
 
@@ -144,7 +144,7 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
 Added in T14. Quick Attack can't be steered once it's going, so where one ends is known before it starts. Every frame he could go, he flies every first angle in his head with second zips from where that one ends, and goes with one that makes it.
 
 - **Game facts** (`ftPk_SpecialHi`, `PlPk.dat`):
-    - **First zip:** goes on frame 14, along the stick on the frame before. 4.0 × stick length + 5.9 a frame for 5 frames: 49.5 at full tilt, 39.5 at the least that aims (half). Under that it goes straight up at full speed. It starts from a standstill, whatever speed he had.
+    - **First zip:** goes on frame 14, along the stick on the frame before. 4.0 × stick length + 5.9 a frame for 5 frames: 49.5 at full tilt, 39.5 at the least that aims (half). Under that it goes straight up at full speed. It starts from a standstill, whatever speed he had, and ends any knockback he had left.
     - **Between them:** 8 frames at a tenth of the speed, which carries him another 7.6 across or 4.8 up.
     - **Second zip:** goes on frame 27, 0.9 times as fast (44.5), if the stick is at least half tilted and more than 38 degrees off the first on that one frame.
     - **After it:** he falls for 42 frames with no control, then helpless.
@@ -163,12 +163,36 @@ Added in T14. Quick Attack can't be steered once it's going, so where one ends i
 
     | | Went that way, Battlefield | Died, all six legal stages |
     | --- | --- | --- |
-    | Over the Ledge | 157 of 160 | 0 of 240 |
-    | Under the Ledge | 150 of 160 | 0 of 240 |
-    | One Zip | 150 of 160 | 0 of 240 |
-    | Two Zips, Then Fall | 152 of 160 | 0 of 240 |
-    | To Stage | 155 of 160 | 0 of 240 |
-    | The default rows | | 0 of 240 |
+    | Over the Ledge | 151 of 151 | 0 of 480 |
+    | Under the Ledge | 146 of 150 | 0 of 480 |
+    | One Zip | 143 of 151 | 0 of 480 |
+    | Two Zips, Then Fall | 149 of 151 | 0 of 480 |
+    | To Stage | 151 of 151 | 0 of 480 |
+    | The default rows | | 0 of 1,920 |
+
+    The other 10 or so of 160 double jump right to the ledge instead.
+
+### Pichu
+
+Pikachu's moves with his own numbers (`PlPc.dat`), so he has the same rows, and what you check for one goes for both. His up-B is Agility.
+
+- **Both zips** are 2.2 × stick length + 2.2 a frame for 8 frames: 35 at full tilt, 26 at the least that aims.
+- **Between them** he keeps 0.6 of the speed instead of 0.1, which carries him another 20 across or 13 up. So he gets about as far as Pikachu.
+- **The second zip** goes on frame 30, and only has to be 5 degrees off the first instead of 38.
+- **His ledge-grab box** is 6 tall and centered 6 up, so it's lower and smaller than Pikachu's (10 and 11), and he has to be closer to the ledge's height.
+- **Skull Bash** goes as far, and drops 59 instead of 57.
+- **Modeled** the same way, and his flight matches the game's code as closely:
+
+    | | Went that way, Battlefield | Died, all six legal stages |
+    | --- | --- | --- |
+    | Over the Ledge | 150 of 150 | 0 of 480 |
+    | Under the Ledge | 149 of 151 | 0 of 480 |
+    | One Zip | 133 of 151 | 0 of 480 |
+    | Two Zips, Then Fall | 141 of 151 | 0 of 480 |
+    | To Stage | 151 of 151 | 0 of 480 |
+    | The default rows | | 0 of 1,920 |
+
+    One Zip can't make it from Very Low and Far, so he uses another way there. Two Zips, Then Fall sometimes drifts onto a side platform.
 
 ## How often they make it
 
@@ -189,6 +213,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 94 | 94 | 100 | 100 | 94 | 100 | 75 | 100 | 100 | 99 | 76 |
 | Pikachu | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Pichu | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 
 ## Other effects
 
@@ -206,5 +231,5 @@ For each character, run Edgeguard with the default options and **don't** hit the
 4. **Ice Climbers:** does Nana follow Popo after a reset? Does Belay fire with her close and give full height?
 5. **Jigglypuff:** do the jumps space out, or does she burn them early? Do the aerials hit a player standing at the ledge?
 6. **Samus:** does the grapple connect, and does the reel end on the ledge? If it hits the wall but she hops up instead of grabbing, `SS_GRAPPLE_MAX_DEPTH` is too deep for that stage; if it flies over the stage, raise `SS_GRAPPLE_MIN_DEPTH` or `SS_GRAPPLE_HAND_Y`. If it falls short from far out, raise `SS_GRAPPLE_SPARE`.
-7. **Pikachu:** does each Up B row go the way it says, and does the second zip grab the ledge instead of going past it? Does he let go of down in time to grab? Does Skull Bash get him in from far out without going under the stage?
+7. **Pikachu and Pichu:** does each Up B row go the way it says, and does the second zip grab the ledge instead of going past it? Does he let go of down in time to grab? Does Skull Bash get him in from far out without going under the stage?
 8. **High recoveries:** with "high" options on (Jump High, Float to Stage, Up B Early, Screw Attack High), does the CPU land on the stage rather than on the ledge?

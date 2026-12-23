@@ -22,6 +22,7 @@ static float sweet_percent; // a hit before it goes calls it off
 #define SWEET_LOWEST -78.f // under the ledge
 #define SWEET_HIGHEST 30.f
 #define SWEET_STEP 3.f
+#define SWEET_ZIP_STEP 6.f  // Quick Attack takes a lot longer to check
 #define SWEET_BLAST_MARGIN 22.f
 #define SWEET_JUMP_BAND 10.f // over the double jump's line
 #define SWEET_SPARE 3.f     // it has to make it from this much farther out too
@@ -78,6 +79,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_DRMARIO:
         case FTKIND_LUIGI:
         case FTKIND_PIKACHU:
+        case FTKIND_PICHU:
             moves[n++] = SWEET_UPB;
             break;
     }
@@ -108,6 +110,7 @@ static bool SweetWorks(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
                 case FTKIND_SHEIK:
                     return SheikVanishesPressed(ft, opt_flags, g) != 0;
                 case FTKIND_PIKACHU:
+                case FTKIND_PICHU:
                     return PikaScanFrom(ft, g, g->out, g->h, g->kbx, g->kby, SweetPikaWays(opt_flags));
                 case FTKIND_LUIGI: {
                     LuigiPlan p = LuigiMakePlan(ft, g, SweetLuigiPlan(opt_flags));
@@ -170,7 +173,8 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         case FTKIND_LUIGI:
             lg_plan = LuigiMakePlan(ft, g, SweetLuigiPlan(opt_flags));
             break;
-        case FTKIND_PIKACHU: {
+        case FTKIND_PIKACHU:
+        case FTKIND_PICHU: {
             PikaRun start;
             PikaPlan plan;
             if (PikaStart(ft, g, g->out, g->h, g->kbx, g->kby, &start)
@@ -224,7 +228,9 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
 
         float wanted = out;
         float highest = sweet_move == SWEET_RAPTOR ? CF_SIDEB_LOWEST + 3.f * SWEET_STEP : SWEET_HIGHEST;
-        for (float h = SWEET_LOWEST + SpacieRand(0.f, SWEET_STEP); h < highest; h += SWEET_STEP) {
+        bool zips = sweet_move == SWEET_UPB && (ft->kind == FTKIND_PIKACHU || ft->kind == FTKIND_PICHU);
+        float step = zips ? SWEET_ZIP_STEP : SWEET_STEP;
+        for (float h = SWEET_LOWEST + SpacieRand(0.f, step); h < highest; h += step) {
             if (ledge.Y + h < Stage_GetBlastzoneBottom() + SWEET_BLAST_MARGIN)
                 continue;
             *distance = start;

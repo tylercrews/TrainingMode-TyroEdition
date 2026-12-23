@@ -39,7 +39,8 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_FPR0
 
 # The CPUs, by the name their menus give them.
 CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms', 'Yoshi': 'Ys', 'Peach': 'Pe',
-        'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk'}
+        'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
+        'Pichu': 'Pc'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
@@ -711,7 +712,7 @@ LUIGI_ROWS = (
 PIKACHU_ROWS = tuple((label, 1 | 1 << (2 + way), lambda a, way=way: a.way() == way) for way, label in enumerate(
     ('Double Jump and Up B Over the Ledge', 'Double Jump and Up B Under the Ledge', 'Double Jump and Up B One Zip',
      'Double Jump and Up B Two Zips, Then Fall', 'Double Jump and Up B To Stage')))
-ROWS = {'Fox': SPACIE_ROWS, 'Falco': SPACIE_ROWS, 'Luigi': LUIGI_ROWS, 'Pikachu': PIKACHU_ROWS}
+ROWS = {'Fox': SPACIE_ROWS, 'Falco': SPACIE_ROWS, 'Luigi': LUIGI_ROWS, 'Pikachu': PIKACHU_ROWS, 'Pichu': PIKACHU_ROWS}
 
 
 def tables(samples):

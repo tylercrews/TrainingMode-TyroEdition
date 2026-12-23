@@ -266,7 +266,7 @@ GOBJ *Fighter_GetSubcharGObj(int ply, int sub) {
 void TestSimNana(int there) { sim_nana = there; }
 int TestPlan(void) {
     int kind = fighters[1].kind;
-    return kind == FTKIND_PIKACHU ? pk_plan.way : kind == FTKIND_LUIGI ? lg_plan.kind : sp_plan.kind;
+    return kind == FTKIND_PIKACHU || kind == FTKIND_PICHU ? pk_plan.way : kind == FTKIND_LUIGI ? lg_plan.kind : sp_plan.kind;
 }
 int TestPlanValue(int key) {
     float value = key == 0 ? lg_plan.lo : key == 1 ? lg_plan.hi : key == 2 ? lg_plan.out_lo : lg_plan.out_hi;
@@ -281,6 +281,7 @@ int TestDefaultRows(int kind) {
 static EventMenu *const row_menus[] = {
     &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu, &RecMenu_Sheik, &RecMenu_Falcon, &RecMenu_Marth,
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
+    &RecMenu_Pichu,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -316,6 +317,11 @@ void TestPikaFlight(int ax, int ay, int bx, int by) {
             return;
         PikaZip(ft, &r, i ? (PikaAim) { bx, by } : (PikaAim) { ax, ay }, i, 0.f);
     }
+}
+/* Whether a frame down from (out0, h0) to (out, h) grabs, with Pikachu's box. */
+int TestSweepGrabs(int out0, int h0, int out, int h) {
+    SideBSim s = { .out = Milli(out), .h = Milli(h), .reach = 11.5f, .box_lo = 6.f, .box_hi = 16.f, .bottom = 2.5f };
+    return SweepGrabs(&s, Milli(out0), Milli(h0));
 }
 int TestWallInset(int depth) {
     SpacieGeo g = { .ledge = ledge_positions[1], .dir = -1.f };

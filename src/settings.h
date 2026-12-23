@@ -515,7 +515,7 @@ enum TMAttackShieldPreference {
  * Strength (LoadKnockback in edgeguard.c). The Player and CPU Recovery
  * Sweetspots (T10's Up-B Overlays until T14) are word 12's bits 16 and 17, Off
  * as 0, owned from version 24 on.
- * Pikachu's rows (T14) are the third global word's byte 0, stored as what's
+ * Pikachu's rows (T14), which Pichu shares, are the third global word's byte 0, stored as what's
  * different from TM_EG_PIKACHU_DEFAULT, so 0 reads as the defaults. Bytes 1-3 are
  * the rows added to the other CPUs' menus since (TM_EG_RECOVERY_MORE). */
 enum TMEdgeguardPreference {

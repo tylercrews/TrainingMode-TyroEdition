@@ -45,7 +45,7 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_IceClimbers) return TM_EG_RECOVERY_ICECLIMBERS;
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
-    if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
+    if (menu == &RecMenu_Pikachu || menu == &RecMenu_Pichu) return TM_EG_RECOVERY_PIKACHU;
     return -1;
 }
 
@@ -68,7 +68,7 @@ typedef char edgeguard_luigi_masks[(OPT_LUIGI_FAST_MASH == LUIGI_ROWS2_FIRST + 2
     OPT_LUIGI_AIRDODGE == OPT_LUIGI_FAST_MASH + 1) ? 1 : -1];
 
 /* The rows added since T14, in their saved bit order (TM_EG_RECOVERY_MORE): only
- * ever add to the end. Pikachu's own mask has room for his. */
+ * ever add to the end. Pikachu's and Pichu's own mask has room for theirs. */
 static const struct { EventMenu *menu; u8 row; } Recovery_MoreRows[] = {
     { &RecMenu_Fox, OPT_SPACIES_AIRDODGE },
     { &RecMenu_Falco, OPT_SPACIES_AIRDODGE },
@@ -672,6 +672,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_FALCON_UPB] = "Falcon Dive",
     [MOVE_PEACH_PARASOL] = "Parasol",
     [MOVE_PIKACHU_QUICK_ATTACK] = "Quick Attack",
+    [MOVE_PICHU_AGILITY] = "Agility",
     [MOVE_POPO_BELAY] = "Belay",
     [MOVE_POPO_BELAY_ALONE] = "Belay",
     [MOVE_MARTH_ROY_SIDE_B] = "Dancing Blade",
@@ -690,6 +691,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_SKULL_BASH_CHARGE] = "Skull Bash Charge",
     [MOVE_SKULL_BASH] = "Skull Bash",
     [MOVE_PIKACHU_SKULL_BASH_LANDING] = "Skull Bash Landing",
+    [MOVE_PICHU_SKULL_BASH_LANDING] = "Skull Bash Landing",
     [MOVE_PEACH_BOMBER] = "Peach Bomber",
     [MOVE_PEACH_BOMBER_HIT] = "Peach Bomber Hit",
     [MOVE_PEACH_BOMBER_LANDING] = "Peach Bomber Landing",
