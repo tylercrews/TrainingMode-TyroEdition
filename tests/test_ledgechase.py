@@ -601,6 +601,28 @@ class LedgechaseTests(unittest.TestCase):
             self.assertEqual(self.return_info(4), 1)
             self.assertEqual(self.return_info(1), 2)
 
+    def test_taking_the_ledge_back_picks_a_new_option_once_every_body_has_it(self):
+        for followers in (0, 1):
+            with self.subTest(followers=followers):
+                self.m = Machine()
+                self.prepare_return(option=4, followers=followers)
+                self.m.step(); self.m.step()
+                loads = self.m.info(2)
+                if followers:
+                    self.m.call('TestLCState', 2, 252, 1, 1)
+                    self.m.step()
+                    self.assertEqual((self.return_info(), self.m.info(7)), (2, 1))  # Nana is still in the air.
+                    self.m.call('TestLCState', 3, 252, 1, 1)
+                self.m.call('TestLCState', 2, 252, 1, 1)
+                self.m.step()
+                self.assertEqual((self.return_info(), self.m.info(7), self.m.info(8)), (0, 0, 0))
+                self.assertEqual(self.m.info(2), loads)  # The attempt goes on: nothing was put back.
+                for body in range(2, 3 + followers):
+                    self.m.call('TestLCState', body, 253, 1, 1)
+                self.m.call('TestLCPrepared', 4, 1)
+                self.m.step()
+                self.assertEqual(self.return_info(), 1)  # And it lets go again.
+
     def test_ice_climbers_keep_independent_returns_and_freeze_together(self):
         self.prepare_return(followers=1)
         self.m.step(); self.m.step()

@@ -1,5 +1,6 @@
 """Ledgechase's ledge hops, flown by the game's own code (tests/ledgechase_sim.py): that each attack comes out,
 where it hits, and that the CPU makes it onto the stage. None of this is Dolphin."""
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import os
@@ -16,6 +17,9 @@ BATCH = ('Jigglypuff', 'Fox', 'Falco', 'Marth')
 AERIALS = sim.AIR[1:6]
 HEIGHTS = {'Both Low': (8, 8), 'First Mid': (17, 8), 'First High': (26, 8)}  # LedgeLaser_Heights
 HOP_ADJUST = 2  # SETUP_ADJUST
+DISTANCE_ROW, DISTANCES = 4, {0: 4, 1: 12, 4: 80}  # OPT_DISTANCE, and LC_Distance's At Ledge, Close and Safe.
+BAIR, MULTIJUMPS, SINGS = 67, range(341, 346), {366, 368}  # Sing facing either way.
+BAIR_REACH = 12.7 + 3.9  # Behind her, from its hitboxes (scripts/techchase_distances.py), at its longest.
 LCANCEL = 0x67F, 7  # Frames since the last trigger press, and how many still L-cancel.
 SEEDS = (1, 2, 3)
 
@@ -28,6 +32,17 @@ def aerials(job):
         for seed in seeds:
             hop = cpu.climb(sim.HOP, move, seed=seed)
             out.append((name, stage, side, move, seed, hop, cpu.get(LCANCEL[0], '>B')))
+    return out
+
+
+def refreshes(job):
+    """Jigglypuff's back airs from one ledge, with you at `distance`: (where, Hop, the states it went through)."""
+    stage, side, distance = job
+    cpu, out = sim.climber('Jigglypuff', stage, side), []
+    first = 1 + 8 * list(DISTANCES).index(distance)  # Different plans at each one.
+    for seed in range(first, first + 8):
+        hop = cpu.climb(sim.HOP, 'Back Air', rows=((DISTANCE_ROW, distance),), seed=seed)
+        out.append(((stage, side, distance, seed), hop, [f.state for f in hop.frames]))
     return out
 
 
@@ -57,6 +72,8 @@ class LedgeHopTests(unittest.TestCase):
         for found in self.pool.map(aerials, [(n, t, s, SEEDS) for n in BATCH for t in base.STAGES for s in (1, -1)]):
             for name, stage, side, move, seed, hop, trigger in found:
                 climbs[name, stage, move, seed, side] = hop
+                if (name, move) == ('Jigglypuff', 'Back Air'):
+                    continue  # She goes back to the ledge, below.
                 with self.subTest(name=name, stage=stage, side=side, move=move, seed=seed):
                     self.assertEqual(hop.result, 'stage')
                     self.assertTrue([f for f in hop.hits if f.inside > 0 and f.h > -6])
@@ -67,6 +84,36 @@ class LedgeHopTests(unittest.TestCase):
             if side == 1:  # The same hop from the other one.
                 other = climbs[name, stage, move, seed, -1]
                 self.assertEqual(hop.attacked, other.attacked, (name, stage, move, seed))
+
+    def test_jigglypuffs_back_air_hits_toward_the_stage_and_she_takes_the_ledge_back(self):
+        ways, jumps = {}, set()
+        for found in self.pool.map(refreshes, [(t, s, d) for t in base.STAGES for s in (1, -1) for d in DISTANCES]):
+            for (stage, side, distance, seed), hop, states in found:
+                with self.subTest(stage=stage, side=side, distance=DISTANCES[distance], seed=seed):
+                    self.assertEqual(hop.result, 'ledge')
+                    # Her back is to the stage: she's outside the ledge, and the hit is over it.
+                    self.assertIn(BAIR, states)
+                    self.assertNotIn(66, states)
+                    self.assertTrue(all(f.inside < 0 and f.h > 3 for f in hop.hits))
+                    reach = hop.hits[-1].inside + BAIR_REACH
+                    self.assertGreater(reach, DISTANCES[distance] if distance < 4 else 10)
+                    self.assertTrue(15 <= hop.hits[0].n <= 26, hop.hits[0].n)
+                    after = states[states.index(BAIR):]
+                    way = any(x in MULTIJUMPS for x in after), bool(SINGS & set(after))
+                    ways.setdefault(way, []).append(hop.last.n)
+                    jumps.add(hop.jumped)
+        self.assertEqual(set(ways), {(False, True), (True, False), (True, True)})  # Sing, a jump, and both.
+        self.assertLess(max(ways[False, True]), 56)
+        self.assertLess(max(n for found in ways.values() for n in found), 105)
+        self.assertEqual(jumps, {2, 3, 4})
+        # Sing is half of them, and every mix of the rest comes up as often.
+        cpu = sim.climber('Jigglypuff')
+        plans = Counter(tuple(cpu.ask('SimRefresh', roll, field) for field in range(4)) for roll in range(cpu.ask('SimRefresh', 0, 4)))
+        backs = Counter()
+        for (_, _, back, _), times in plans.items():
+            backs[back] += times
+        self.assertEqual([backs[i] * 4 // sum(backs.values()) for i in range(3)], [2, 1, 1])
+        self.assertEqual({times for (_, _, back, _), times in plans.items()}, {1, 2})
 
     def test_both_lasers_come_out_at_their_heights_from_both_ledges_of_every_stage(self):
         for found in self.pool.map(lasers, [(n, t, s) for n in ('Fox', 'Falco') for t in base.STAGES for s in (1, -1)]):

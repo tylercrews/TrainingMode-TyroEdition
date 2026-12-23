@@ -25,6 +25,7 @@ static void ChangeAttackChance(GOBJ *menu, int value);
 static void ChangeHopChance(GOBJ *menu, int value);
 static void ChangeDashChance(GOBJ *menu, int value);
 static bool CheckHasJump(GOBJ *cpu);
+static int AirReady(FighterData *ft);
 
 static const char *SideNames[] = {"Left", "Right", "Swap on Success", "Random"};
 static const char *PercentNames[] = {"0%", "25%", "50%", "75%", "100%", "125%", "150%"};
@@ -143,6 +144,8 @@ typedef struct LedgechaseData {
         int lead; // How many frames before landing the aerial's hit should come out.
         LedgeLaserPlan laser;
     } air[2];
+    LedgeRefresh refresh; // Jigglypuff's.
+    int refresh_attacked, refresh_jumps; // It has used her Back Air, and how many jumps she had used then.
     int hop_frame[2]; // Since it let go of the ledge, which is 1.
     float drop_target[2];
     int drop_frames[2], entry_complete, entry_elapsed, entry_jump[2];
@@ -276,6 +279,32 @@ static void PlaceCPU(GOBJ *fighter, LedgechaseData *data) {
     Fighter_UpdateCameraBox(fighter);
 }
 
+/* Pick what the CPU does from the ledge, and when. Again each time it takes the ledge back. */
+static void PickOption(LedgechaseData *data) {
+    int chances[LC_OPTION_COUNT];
+    for (int i = 0; i < LC_OPTION_COUNT; ++i) chances[i] = Options_Chances[CHANCE_GETUP + i].val;
+    data->option = !custom_chances && Options_Chances[CHANCE_PRESET].val == LC_PRESET_ALL ?
+        HSD_Randi(LC_OPTION_COUNT) : LC_SelectOption(chances, HSD_Randi(100));
+    data->act_frame = LC_ActFrame(HSD_Randi(100), HSD_Randi((*stc_ftcommon)->cliff_invuln_time + 5),
+        (*stc_ftcommon)->cliff_invuln_time + 1);
+    data->legal_frames = data->vulnerable_frames = data->option_started = data->elapsed = 0;
+    data->followup_started[0] = data->followup_started[1] = 0;
+    data->refresh_attacked = 0;
+    for (int ms = 0; ms < 2; ++ms) {
+        data->followup_active[ms] = data->followup_pending[ms] = 0;
+        data->return_phase[ms] = 0;
+        int action = FollowupActions[Options_Main[OPT_FOLLOWUP].val];
+        if (action == CPUACT_RANDOM)
+            action = CPUCounterActionsGroundRandom[HSD_Randi(countof(CPUCounterActionsGroundRandom))];
+        data->followup_action[ms] = action;
+        memset(&data->air[ms], 0, sizeof(data->air[ms]));
+        int aerial = AirActions[Options_Main[OPT_AIR].val];
+        if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
+        data->air[ms].action = aerial;
+        data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
+    }
+    data->punish_timer = -1;
+}
 static void ResetAttempt(int success) {
     LedgechaseData *data = Data();
     if (!data->initialized) return;
@@ -301,28 +330,8 @@ static void ResetAttempt(int success) {
             if (ms) SeedFollower(fighter, leader);
         }
     }
-    int chances[LC_OPTION_COUNT];
-    for (int i = 0; i < LC_OPTION_COUNT; ++i) chances[i] = Options_Chances[CHANCE_GETUP + i].val;
-    data->option = !custom_chances && Options_Chances[CHANCE_PRESET].val == LC_PRESET_ALL ?
-        HSD_Randi(LC_OPTION_COUNT) : LC_SelectOption(chances, HSD_Randi(100));
-    data->act_frame = LC_ActFrame(HSD_Randi(100), HSD_Randi((*stc_ftcommon)->cliff_invuln_time + 5),
-        (*stc_ftcommon)->cliff_invuln_time + 1);
-    data->legal_frames = data->vulnerable_frames = data->option_started = data->elapsed = 0;
-    data->followup_started[0] = data->followup_started[1] = 0;
-    for (int ms = 0; ms < 2; ++ms) {
-        data->followup_active[ms] = data->followup_pending[ms] = 0;
-        data->return_phase[ms] = 0;
-        int action = FollowupActions[Options_Main[OPT_FOLLOWUP].val];
-        if (action == CPUACT_RANDOM)
-            action = CPUCounterActionsGroundRandom[HSD_Randi(countof(CPUCounterActionsGroundRandom))];
-        data->followup_action[ms] = action;
-        memset(&data->air[ms], 0, sizeof(data->air[ms]));
-        int aerial = AirActions[Options_Main[OPT_AIR].val];
-        if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
-        data->air[ms].action = aerial;
-        data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
-    }
-    data->punish_timer = data->reset_timer = -1;
+    PickOption(data);
+    data->reset_timer = -1;
     data->success = 0;
     data->entry_complete = Options_Setup[SETUP_ENTRY].val == LC_ENTRY_SPAWN;
     data->entry_elapsed = data->entry_jump[0] = data->entry_jump[1] = 0;
@@ -519,6 +528,71 @@ static int LCancel(FighterData *ft, LedgechaseData *data) {
     data->air[ms].cancelled = 1;
     return 1;
 }
+static int IsRefresh(LedgechaseData *data, FighterData *ft) {
+    return data->option == LC_HOP && ft->kind == FTKIND_JIGGLYPUFF && data->air[ft->flags.ms].action == CPUACT_BAIR;
+}
+/* The stick to be `target` inside the ledge. */
+static int DriftTo(FighterData *ft, LedgechaseData *data, float target) {
+    float off = (ft->phys.pos.X + ft->phys.self_vel.X * 4 - data->ledge.X) * data->inward - target;
+    return off > .5f ? -data->inward * 127 : off < -.5f ? data->inward * 127 : 0;
+}
+/* Jigglypuff's Back Air refresh (ledge_hop.h), from the frame after she lets go until she has the ledge again. */
+static void RunRefresh(GOBJ *cpu, LedgechaseData *data) {
+    FighterData *ft = cpu->userdata, *hmn = Fighter_GetGObj(0)->userdata;
+    LedgeRefresh *plan = &data->refresh;
+    int *phase = &data->return_phase[0], frame = data->hop_frame[0], state = ft->state_id;
+    float height = ft->phys.pos.Y - data->ledge.Y;
+    if (*phase == LC_RETURN_DROP) {
+        if (frame < plan->jump || state != ASID_FALL) return;
+        QueueInput(cpu, PAD_BUTTON_X, -data->inward * LEDGE_REFRESH_TURN, 0);
+        RunNativeIASA(cpu);
+        if (ft->jump.jumps_used > data->return_jumps[0]) {
+            *phase = LC_RETURN_JUMP;
+            NeutralCPU(cpu);
+        }
+        return;
+    }
+    float target = LedgeRefresh_Inside((hmn->phys.pos.X - data->ledge.X) * data->inward);
+    if (!data->refresh_attacked) {
+        QueueInput(cpu, 0, DriftTo(ft, data, target), 0);
+        if (frame < plan->attack || ft->facing_direction * data->inward > 0) return;
+        QueueInput(cpu, 0, 0, 0);
+        ft->cpu.cstickX = data->inward * 127;
+        ft->input.cstick = (Vec2){data->inward, 0};
+        RunNativeIASA(cpu);
+        if (ft->state_id == ASID_ATTACKAIRB) {
+            data->refresh_attacked = 1;
+            data->refresh_jumps = ft->jump.jumps_used;
+            NeutralCPU(cpu);
+        }
+        return;
+    }
+    int attacking = state == ASID_ATTACKAIRB;
+    if (attacking && ft->state.frame < LedgeAerials[FTKIND_JIGGLYPUFF][3].last) {
+        QueueInput(cpu, 0, DriftTo(ft, data, target), 0);
+        return;
+    }
+    int drift = DriftTo(ft, data, -LEDGE_REFRESH_OUT);
+    QueueInput(cpu, 0, drift, 0);
+    if ((attacking && !ft->flags.past_iasa) || (!attacking && !AirReady(ft))) return;
+    int jumped = ft->jump.jumps_used > data->refresh_jumps, falling = ft->phys.self_vel.Y < 0;
+    if (plan->back == LEDGE_BACK_JUMP ? jumped : jumped || plan->back == LEDGE_BACK_SING) {
+        // Holding down would let go of the ledge, so she only falls to it.
+        if (plan->back == LEDGE_BACK_JUMP || !falling || height > (jumped ? 4 : plan->height)) return;
+        QueueInput(cpu, PAD_BUTTON_B, 0, 127);
+        RunNativeIASA(cpu);
+        if (ft->state_id != state) NeutralCPU(cpu);
+    } else if (height > plan->height) {
+        if (!falling) return;
+        QueueInput(cpu, 0, drift, -127); // Under the ledge first, since the jump would go well over it.
+        Fighter_PhysAir_CheckFastfall(ft);
+    } else {
+        // Toward the stage turns her to face it, and Sing doesn't need that.
+        QueueInput(cpu, PAD_BUTTON_X, plan->back == LEDGE_BACK_JUMP ? data->inward * LEDGE_REFRESH_TURN : 0, 0);
+        RunNativeIASA(cpu);
+        if (ft->jump.jumps_used > data->refresh_jumps) QueueInput(cpu, 0, drift, 0);
+    }
+}
 /* Observe native transitions, including ones consumed between event callbacks.
  * Never change velocity, collision, jump count, or protection to make a return
  * succeed. Each Ice Climber owns a separate sequence. */
@@ -534,6 +608,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
             data->drop_frames[ft->flags.ms] = 0;
             data->hop_frame[ft->flags.ms] = 1;
             PlanHopAttack(ft, data);
+            data->refresh = LedgeRefresh_Plan(HSD_Randi(LEDGE_REFRESH_ROLLS));
             NeutralCPU(cpu); // Do not keep the outward release input for physics.
         }
         return; // Drop and jump must be separate simulation frames.
@@ -543,6 +618,10 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
         return;
     }
     ++data->hop_frame[ft->flags.ms];
+    if (IsRefresh(data, ft) && *phase <= LC_RETURN_JUMP) {
+        if (ft->state_id != ASID_CLIFFCATCH && ft->state_id != ASID_CLIFFWAIT) RunRefresh(cpu, data);
+        return;
+    }
     if (*phase == LC_RETURN_DROP) {
         int falling = HasLaserPlan(data, ft) ? data->hop_frame[ft->flags.ms] < data->air[ft->flags.ms].laser.jump :
             ft->phys.pos.Y - data->ledge.Y > data->drop_target[ft->flags.ms];
@@ -684,7 +763,7 @@ static void RunAirAttack(GOBJ *cpu, GOBJ *human, LedgechaseData *data) {
     int ms = ft->flags.ms, action = data->air[ms].action;
     if ((data->option != LC_JUMP && data->option != LC_HOP) || !ft->phys.air_state ||
         data->followup_active[ms] || action == CPUACT_NONE || IsLedgeOption(ft->state_id) ||
-        ft->state_id == ASID_CLIFFWAIT || ft->state_id == ASID_CLIFFCATCH) return;
+        ft->state_id == ASID_CLIFFWAIT || ft->state_id == ASID_CLIFFCATCH || IsRefresh(data, ft)) return;
     int blaster = (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) && action == CPUACT_NEUTRALB;
     if (data->air[ms].pending && ft->state_id != data->air[ms].state && !AirReady(ft)) {
         data->air[ms].started = 1;
@@ -755,6 +834,16 @@ static void RunAirAttack(GOBJ *cpu, GOBJ *human, LedgechaseData *data) {
         }
         return;
     }
+}
+/* Whether the CPU let go and took the ledge back, both of them for Ice Climbers. */
+static int TookLedgeBack(LedgechaseData *data) {
+    for (int ms = 0; ms < 2; ++ms) {
+        GOBJ *fighter = FighterBody(1, ms);
+        if (!fighter) continue;
+        int state = ((FighterData *)fighter->userdata)->state_id;
+        if (data->return_phase[ms] != LC_RETURN_JUMP || (state != ASID_CLIFFCATCH && state != ASID_CLIFFWAIT)) return 0;
+    }
+    return 1;
 }
 static void FastfallJump(GOBJ *cpu) {
     FighterData *ft = cpu->userdata;
@@ -839,6 +928,7 @@ void Event_Think(GOBJ *gobj) {
         }
     }
     if (!data->entry_complete) { RunEntry(data); return; }
+    if (TookLedgeBack(data)) PickOption(data);
     if (!data->option_started) {
         if (ft->state_id == ASID_CLIFFWAIT) {
             ft->state_var.state_var2 = 0x40000000; // Native float hang timeout = 2.0f.

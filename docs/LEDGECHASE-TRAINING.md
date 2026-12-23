@@ -120,6 +120,12 @@ lands without one. Ness, Yoshi, Peach and Mewtwo, whose jumps are animations,
 and moves that aren't aerials wait until rising, at least one unit inside the
 edge and four above it, with the ECB bottom above the floor.
 Ordinary aerials and directional specials are requested once per attempt.
+Jigglypuff's Back Air from a ledge hop is a refresh instead of a landing: she
+jumps turned away from the stage, hits back over it, and goes back to the ledge
+with Sing, another jump, or both (`RunRefresh`, `src/ledge_hop.h`). Ledge Hop
+Height and Hop Drop Adjustment don't change it. Any CPU that takes the ledge
+back picks a new ledge option, and the attempt goes on until you hit it or it
+gets on stage.
 Random chooses one attack per active CPU body at reset. Ledge Dash and the
 other ledge options ignore this setting. Fox's and Falco's ledge hop lasers
 have their own timing, described below.

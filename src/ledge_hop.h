@@ -67,6 +67,35 @@ static int LedgeHop_Lead(LedgeAerial move, unsigned roll) {
     return 3 + roll % (most - 2);
 }
 
+/* Jigglypuff's Back Air refresh: she jumps turned away from the stage, hits back over it, and takes the ledge
+ * again. Sing takes it with her back to it. A fall only takes it facing it, so a jump has to turn her around. */
+enum LedgeBack { LEDGE_BACK_SING, LEDGE_BACK_JUMP, LEDGE_BACK_JUMP_SING };
+enum {
+    LEDGE_REFRESH_TURN = 45,    // How far the stick is held back for the jump to turn her: over .3 of the way.
+    LEDGE_REFRESH_ATTACK = 5,   // Frames from the jump until she's turned and can back air.
+    LEDGE_REFRESH_REACH = 12,   // How far behind her the back air is centered at its longest.
+    LEDGE_REFRESH_OUT = 6,      // How far outside the ledge she comes down.
+};
+/* The frames she jumps and attacks on, how she gets back, and how high over the ledge she Sings or jumps for it. */
+typedef struct LedgeRefresh { u8 jump, attack, back; s8 height; } LedgeRefresh;
+#define LEDGE_REFRESH_ROLLS (3 * 6 * 4 * 6)
+static LedgeRefresh LedgeRefresh_Plan(unsigned roll) {
+    LedgeRefresh plan;
+    plan.jump = 2 + roll % 3;
+    plan.attack = plan.jump + LEDGE_REFRESH_ATTACK + roll / 3 % 6;
+    static const u8 backs[] = {LEDGE_BACK_SING, LEDGE_BACK_JUMP, LEDGE_BACK_SING, LEDGE_BACK_JUMP_SING}; // Sing is the quickest.
+    plan.back = backs[roll / 18 % countof(backs)];
+    int lower = roll / 72 % 6;
+    // Her second jump rises about 19. Alone it should only just reach the ledge, and before a Sing get over it.
+    plan.height = (plan.back == LEDGE_BACK_SING ? 0 : plan.back == LEDGE_BACK_JUMP ? -22 : -14) - lower;
+    return plan;
+}
+/* How far inside the ledge to be for the back air to reach someone `target` inside it, without coming over it. */
+static float LedgeRefresh_Inside(float target) {
+    float inside = target - LEDGE_REFRESH_REACH;
+    return inside < -10 ? -10 : inside > -2 ? -2 : inside;
+}
+
 /* Fox's and Falco's double lasers from a ledge hop. Each height is the pair of heights its lasers fly at, over
  * the stage: Low hits someone standing or crouching, Mid the top of someone standing, High someone jumping. */
 enum LedgeLaser { LEDGE_LASER_RANDOM, LEDGE_LASER_LOW, LEDGE_LASER_MID, LEDGE_LASER_HIGH, LEDGE_LASER_COUNT };

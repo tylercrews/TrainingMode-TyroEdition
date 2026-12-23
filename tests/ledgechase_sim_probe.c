@@ -101,6 +101,12 @@ int SimStart(int side, int option, int air) {
     sim_resets = 0;
     return data->ledge_line;
 }
+/* Her refresh's plan for a roll, which is one of LEDGE_REFRESH_ROLLS. */
+int SimRefresh(int roll, int field) {
+    LedgeRefresh plan = LedgeRefresh_Plan(roll);
+    int values[] = {plan.jump, plan.attack - plan.jump, plan.back, plan.height, LEDGE_REFRESH_ROLLS};
+    return values[field];
+}
 int SimThink(void) {
     FighterData *ft = SIM_CPU->userdata;
     ft->cpu.held = 0; // The game's CPU clears them all before the event's think.

@@ -74,7 +74,16 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 | Poke: dair, L-canceled | 7-29 | 30-47 |
 | Poke: Pound | 14-29 | 30-47 |
 
-- She turns around on a jump with the stick held away, which a bair at the stage needs. The ledge hop's bair doesn't yet, so it hits behind her, away from the stage.
+- She turns around on a jump with the stick held away, which a bair at the stage needs. **The ledge hop's bair does this now** (`RunRefresh`): she jumps on frame 2 to 4, back airs 5 to 10 frames later and hits on 15 to 25, over the stage. Then she goes back to the ledge:
+
+| Way back | How often | On the ledge at |
+| --- | --- | --- |
+| Sing near the ledge, which takes it with her back to it | half | 50-52 |
+| Fall under it, then a jump that turns her around | a quarter | 82-89 |
+| Fall under it, jump, then Sing | a quarter | 93-100 |
+
+- She can only take the ledge out of a fall when she's facing it, which is why the jump has to turn her. The Sing has to start less than about 12 out and 13 under.
+- Regrabbing picks a new ledge option, until you hit her or she's on stage. **Max Refreshes** is step 4.
 - Staying on the ledge is open from frame 38 after the grab.
 - To beat it: something out as she regrabs, or waiting on the side platform for a fall-through bair.
 
@@ -87,5 +96,6 @@ With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's
 - [ ] Falco's double lasers look like a player's at each Double Laser Height, and the low ones hit you standing and crouching.
 - [ ] Fox's too.
 - [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
+- [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
 - [ ] The CPU L-cancels them.
 - [ ] Nobody bumps the underside of the ledge on the way up.

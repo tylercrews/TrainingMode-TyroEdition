@@ -214,6 +214,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
     - **Ledgechase Training** ([what's next](notes/LEDGECHASE-TODO.md))
         - **Attacks from a ledge hop** are timed like a player's now, so they hit around when the CPU lands next to you, not the same every time, and it L-cancels them. Marth, Roy, Link, Samus and Zelda never attacked from one before, since their jumps barely get over the ledge.
+        - Jigglypuff's ledge hop **Back Air** hits toward the stage now instead of away from it, then she goes back to the ledge with Sing, another jump, or both, like a planking Puff.
+        - A CPU that takes the ledge back picks another ledge option, until you hit it or it's on stage. It used to hang there until the attempt reset.
         - Fox's and Falco's **ledge hop double lasers** look more natural, and Falco gets both out now. He used to land before the second one.
         - **Double Laser Height** (saved), in Ledge Setup, is how high they shoot them: Both Low, First Mid, First High or Random.
 

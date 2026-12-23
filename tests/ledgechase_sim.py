@@ -148,6 +148,10 @@ class Climber(base.Fighter):
         return bool(found) and int(self.frame) in found['hit']
 
     def think(self, rows=None):
+        # The move's script says when it can be interrupted, and the game's code reads it from here.
+        flags, found = self.get(0x2218, '>B'), self.hitting() is not None and self.windows[self.action(self.state)]
+        early = bool(found) and found['iasa'] is not None and self.frame >= found['iasa']
+        self.put(0x2218, flags | 0x80 if early else flags & 0x7F, '>B')
         if self.ask('SimThink'):
             self.result = 'reset'
 
