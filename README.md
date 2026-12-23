@@ -181,6 +181,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 - **Event changes**
     - **Edgeguard Training**
         - **Pikachu CPU** ([how he recovers](notes/EDGEGUARD-NEW-CHARACTERS.md#pikachu)), with an On/Off for Double Jump, Skull Bash and each way he can Quick Attack to the ledge: over it and back down, from under it, with one zip, or with two and a fall, or onto the stage. He picks a different angle every time, since what makes him hard to edgeguard is all the ways he can snap to it.
+        - **CPUs make it back more often**, and mostly only die from where nothing you have checked reaches, since they were killing themselves before you could edgeguard them. Most of them started their up-B too late or from too far down. This goes for the Training Lab's recovering CPUs too.
+            - Fox, Falco and Sheik up-B'd down instead of up when they were far out from the right ledge, and every CPU drifted a little slower toward it. Now both ledges work the same.
+            - Luigi flicks his Green Missile and doesn't charge it, since he falls the whole time he charges and it got him killed.
+            - Yoshi's Air Dodge to Ledge happens more, since he hardly ever used it.
+            - Captain Falcon only drifts back or fast falls when he can still make it.
 
 - **Program changes**
     - The save record is now version 30, which gives 4 more bytes to settings (Pikachu's rows are in the first), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.

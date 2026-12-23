@@ -214,9 +214,9 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_RECOVERY_PUNISH_NAME,
-        .desc = {"Fox's up-B charge: green while you can hit him,",
-                 "magenta while his fire hits back, and a fuse over",
-                 "him through the charge. Greyed out with no Fox.",
+        .desc = {"Colors every recovery by when you can hit it:",
+                 "green is open, magenta hits back, cyan can't be",
+                 "hit. A fuse over them shows what's coming.",
                  "Shares the Global Overlays & Gameplay setting."},
         .OnChange = ChangeRecoveryPunish,
     },

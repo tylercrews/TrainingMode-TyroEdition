@@ -1,6 +1,6 @@
 # Fox and Falco side-B recoveries in Edgeguard Training
 
-**Status (November 6, 2026, T9):** implemented in [src/recovery.c](../src/recovery.c) (`Think_Spacies` and the `Spacie*` functions above it). The rows have been tried in Dolphin, but **the To Main Stage rework, the Knockback settings, the ledge rules below and Firefox To Ledge came after and haven't been**. [tests/recovery_sim.py](../tests/recovery_sim.py) runs the production AI frame by frame against physics written from the decompilation, on the ISO's stage lines, and [tests/test_edgeguard.py](../tests/test_edgeguard.py) runs a small sample of it. The success rates below come from that, not from the game.
+**Status (November 6, 2026, T9):** implemented in [src/recovery.c](../src/recovery.c) (`Think_Spacies` and the `Spacie*` functions above it). The rows have been tried in Dolphin, but **the To Main Stage rework, the Knockback settings, the ledge rules below and Firefox To Ledge came after and haven't been**. [tests/recovery_sim.py](../tests/recovery_sim.py) runs the production AI frame by frame in the game's own code (since T14; before, against physics written from the decompilation), on the ISO's stage lines, and [tests/test_edgeguard.py](../tests/test_edgeguard.py) runs a small sample of it. The success rates below come from that, not from the game.
 
 ## The options
 
@@ -84,36 +84,36 @@ The travel goes a fixed distance: 81.5 for Fox (30 frames at 3.8, slowing 0.1 a 
 
 ## Modeled success rates
 
-Battlefield, 12 attempts per cell, launched as [the knockback notes](EDGEGUARD-KNOCKBACK.md) describe, each row alone: how often the CPU did what the row says and it ended that way. `python tests/recovery_sim.py` prints these. The rest are nearly always another plan that recovers: over the six legal stages and both ledges, Ledge Sweetspot died 0 of 960 times for each of them, To Ledge 0 for Fox and 6 for Falco, and Firefox To Ledge 0 for each, and with Double Jump on too. Fox / Falco, in percent.
+Battlefield, 8 attempts per cell, launched as [the knockback notes](EDGEGUARD-KNOCKBACK.md) describe, each row alone: how often the CPU did what the row says and it ended that way. `python tests/recovery_sim.py` prints these. The rest are nearly always another plan that recovers. Since T14 they fly in the game's own code. Fox / Falco, in percent.
 
-**Ledge Sweetspot**
+**Ledge Sweetspot** (died 0 / 0 of 240 on the six legal stages)
 
 | | Close | Near | Medium | Far |
 | --- | --- | --- | --- | --- |
-| Very High | 100 / 100 | 83 / 100 | 92 / 100 | 92 / 100 |
-| High | 92 / 100 | 92 / 100 | 100 / 100 | 100 / 100 |
-| Level | 67 / 100 | 75 / 100 | 75 / 100 | 100 / 83 |
-| Low | 75 / 92 | 100 / 100 | 100 / 100 | 33 / 8 |
-| Very Low | 0 / 17 | 33 / 58 | 75 / 92 | 0 / 0 |
+| Very High | 88 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| Level | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 75 |
+| Low | 88 / 100 | 88 / 100 | 100 / 100 | 62 / 25 |
+| Very Low | 12 / 50 | 50 / 62 | 100 / 100 | 0 / 0 |
 
-**To Ledge**
+**To Ledge** (died 0 / 0 of 240 on the six legal stages)
 
 | | Close | Near | Medium | Far |
 | --- | --- | --- | --- | --- |
 | Very High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
 | High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
-| Level | 100 / 100 | 100 / 92 | 100 / 100 | 100 / 100 |
-| Low | 75 / 92 | 67 / 100 | 100 / 100 | 100 / 100 |
-| Very Low | 8 / 17 | 0 / 0 | 67 / 92 | 75 / 58 |
+| Level | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| Low | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| Very Low | 38 / 62 | 0 / 12 | 62 / 100 | 100 / 88 |
 
-**To Main Stage**
+**To Main Stage** (died 0 / 0 of 240 on the six legal stages)
 
 | | Close | Near | Medium | Far |
 | --- | --- | --- | --- | --- |
-| Very High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 92 |
-| High | 100 / 100 | 100 / 100 | 100 / 100 | 58 / 0 |
-| Level | 100 / 100 | 100 / 100 | 100 / 100 | 0 / 0 |
-| Low | 75 / 92 | 100 / 100 | 100 / 67 | 0 / 0 |
+| Very High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 75 |
+| High | 100 / 100 | 100 / 100 | 100 / 100 | 50 / 0 |
+| Level | 100 / 100 | 100 / 100 | 100 / 88 | 0 / 0 |
+| Low | 100 / 100 | 100 / 100 | 100 / 75 | 0 / 0 |
 | Very Low | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 
 **To Side Plat** (from the earlier Python model, which had no walls. The simulator has no platforms yet. This row lands, so the ledge rules don't touch it.)
@@ -126,25 +126,25 @@ Battlefield, 12 attempts per cell, launched as [the knockback notes](EDGEGUARD-K
 | Low | 0 / 0 | 0 / 3 | 0 / 0 | 0 / 0 |
 | Very Low | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 
-**Shortest Shorten**
+**Shortest Shorten** (died 0 / 0 of 240 on the six legal stages)
 
 | | Close | Near | Medium | Far |
 | --- | --- | --- | --- | --- |
-| Very High | 92 / 75 | 100 / 100 | 0 / 0 | 0 / 0 |
-| High | 100 / 92 | 100 / 100 | 0 / 0 | 0 / 0 |
-| Level | 100 / 100 | 17 / 33 | 0 / 0 | 0 / 0 |
-| Low | 75 / 83 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Very Low | 8 / 8 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Very High | 100 / 100 | 100 / 100 | 0 / 0 | 0 / 0 |
+| High | 100 / 100 | 100 / 100 | 0 / 0 | 0 / 0 |
+| Level | 100 / 100 | 50 / 50 | 0 / 0 | 0 / 0 |
+| Low | 100 / 100 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Very Low | 62 / 75 | 0 / 0 | 0 / 0 | 0 / 0 |
 
-**Firefox To Ledge**
+**Firefox To Ledge** (died 0 / 0 of 240 on the six legal stages)
 
 | | Close | Near | Medium | Far |
 | --- | --- | --- | --- | --- |
 | Very High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
 | High | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
 | Level | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
-| Low | 75 / 92 | 100 / 100 | 100 / 100 | 100 / 100 |
-| Very Low | 8 / 17 | 100 / 100 | 100 / 100 | 100 / 100 |
+| Low | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| Very Low | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
 
 The low cells at Close are launches that have to start just off the ledge (`LAUNCH_OFF_LEDGE`), so the CPU's already under it: a side-B or an up-B has nothing to do but the fall in, and it often grabs the ledge just falling. One double jump rises about 40, so from Very Low (51 or more under the ledge) the CPU can't get back up to the ledge's height for To Main Stage or To Side Plat. Shortest Shorten only has the endlag's drift, about 25, on top of the grab box, so it needs the CPU to start close.
 

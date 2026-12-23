@@ -4,6 +4,7 @@
 
 #include "../MexTK/mex.h"
 #include "events.h"
+#include "airdodge_ledge.h"
 
 static void Think_Spacies(GOBJ *cpu, u32 opt_flags);
 static void Think_Sheik(GOBJ *cpu, u32 opt_flags);
@@ -94,7 +95,7 @@ static void DIIn(FighterData *cpu_data) {
 
 #define CMN_FALL_MIN_DISTANCE 20.0f
 
-void Recovery_Think(GOBJ *cpu, u32 opt_flags) {
+static void RecoveryThink(GOBJ *cpu, u32 opt_flags) {
     if (ledge_positions[0].X == 0.0f)
         GetLedgePositions(ledge_positions);
         
@@ -161,6 +162,17 @@ void Recovery_Think(GOBJ *cpu, u32 opt_flags) {
     } else {
         cpu_data->cpu.ai = 0;
     }
+}
+
+// The game reads a CPU's stick as x / 127 to the right and up, but x / 128 to the
+// left and down, so -127 isn't full tilt there: he'd drift slower to the right ledge.
+static s8 FullTilt(s8 axis) { return axis == -127 ? -128 : axis; }
+
+void Recovery_Think(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryThink(cpu, opt_flags);
+    ft->cpu.lstickX = FullTilt(ft->cpu.lstickX);
+    ft->cpu.lstickY = FullTilt(ft->cpu.lstickY);
 }
 
 /* Edgeguard saves the Firefox, Double Jump, Fast Fall and Instant rows in their
@@ -1101,9 +1113,6 @@ static float ProjectedDistance(FighterData *a, FighterData *b, int future) {
 #define SP_JUMP_CHANCE_ABOVE_LEDGE 30
 #define SP_FASTFALL_CHANCE 8
 
-#define SP_FIREFOX_DISTANCE 80.f
-#define SP_FIREBIRD_DISTANCE 70.f
-
 #define SP_SWEETSPOT_OFFSET_X 16
 #define SP_SWEETSPOT_OFFSET_Y 5
 
@@ -1223,6 +1232,7 @@ typedef struct SideBSim {
     float stop; // the wall: it can't get closer than this. -1: none, under the lip
 } SideBSim;
 
+static bool OneIn(int n) { return HSD_Randi(n) == 0; }
 static float SpacieRand(float lo, float hi) { return lo + (hi - lo) * HSD_Randf(); }
 
 static int SpacieStartupFrames(FighterData *ft) {
@@ -1419,6 +1429,260 @@ static int SideBStep(SideBSim *s, float vx, float vy) {
     if (s->stop == -1.f && s->out < SP_LIP_MARGIN && s->h + s->bottom < 0.f)
         return SIDEB_MISS;
     return SIDEB_NOTHING;
+}
+
+// The side of the stage, read once an attempt.
+#define EDGE_WALL_COUNT 32
+#define EDGE_WALL_STEP 3.f
+static float edge_walls[EDGE_WALL_COUNT];
+static float edge_walls_dir; // the side they were read on, 0 for none
+
+// How far inland of the ledge the side of the stage is at `h`, under it.
+static float EdgeWall(const SpacieGeo *g, float h) {
+    if (edge_walls_dir != g->dir) {
+        edge_walls_dir = g->dir;
+        for (int i = 0; i < EDGE_WALL_COUNT; ++i)
+            edge_walls[i] = SpacieWallInset(g, -i * EDGE_WALL_STEP - 0.5f);
+    }
+    float at = fclamp((-h - 0.5f) / EDGE_WALL_STEP, 0.f, EDGE_WALL_COUNT - 1.001f);
+    int i = at;
+    return edge_walls[i] + (edge_walls[i + 1] - edge_walls[i]) * (at - i);
+}
+
+// How close a frame's move can get. The side of the stage stops the ECB's front
+// point, `side_y` over the feet, and the corner at the ledge its lower edge,
+// which slopes from there down to its bottom.
+static void EdgeStop(SideBSim *s, float in, float up, float side_y) {
+    float tip = s->h + side_y, feet = s->h + s->bottom;
+    s->stop = -1000.f;
+    if (feet >= 0.f && feet + up < 0.f && s->out - in * feet / -up <= 0.f) {
+        // The feet are on the stage first.
+    } else if (tip + up < 0.f) {
+        s->stop = s->front - EdgeWall(s->g, tip + up);
+    } else if (feet + up < 0.f) {
+        s->stop = s->front * (feet + up) / (s->bottom - side_y);
+    } else if (feet < 0.f) {
+        // Going up past it: into the side first, or over it?
+        if (s->out - in * -feet / up < 0.f || (tip < 0.f && s->out - in * -tip / up < s->front))
+            s->stop = s->front;
+    }
+}
+
+// The stick for a direction. One close to an axis is on it, and one a little farther
+// off it is only as close as the deadzone lets it be, so its length isn't quite 1.
+#define STICK_TILT_MIN 0.29f
+
+static float StickAxis(float axis) {
+    if (fabs(axis) < STICK_TILT_MIN * 0.5f)
+        return 0.f;
+    return fabs(axis) < STICK_TILT_MIN ? (axis < 0.f ? -STICK_TILT_MIN : STICK_TILT_MIN) : axis;
+}
+
+static Vec2 StickToward(float x, float y) {
+    Vec2 v = { x, y };
+    if (Vec2_Length(&v) < 0.01f)
+        return (Vec2) { 0.f, 1.f };
+    Vec2_Normalize(&v);
+    return (Vec2) { StickAxis(v.X), StickAxis(v.Y) };
+}
+
+// Flying a move in his head. The grab box counts as this much smaller all around.
+#define FLY_GRAB_MARGIN 0.75f
+
+typedef struct EcbShape { float front, bottom, side_y; } EcbShape; // scripts/fighter_ecb_pose.py
+
+static void FlyShape(SideBSim *s, FighterData *ft, EcbShape ecb) {
+    s->front = ecb.front;
+    s->bottom = ecb.bottom;
+    s->reach = ecb.front + ft->coll_data.cliffgrab_width - FLY_GRAB_MARGIN;
+}
+
+static SideBSim FlyFrom(FighterData *ft, const SpacieGeo *g, float out, float h, EcbShape ecb) {
+    CollData *coll = &ft->coll_data;
+    float half = coll->cliffgrab_height * 0.5f - FLY_GRAB_MARGIN;
+    SideBSim s = {
+        .g = g, .out = out, .h = h,
+        .box_lo = coll->cliffgrab_y_offset - half, .box_hi = coll->cliffgrab_y_offset + half,
+    };
+    FlyShape(&s, ft, ecb);
+    return s;
+}
+
+static int FlyStep(SideBSim *s, float vx, float vy, EcbShape ecb) {
+    EdgeStop(s, vx, vy, ecb.side_y);
+    return SideBStep(s, vx, vy);
+}
+
+// The fall after a move, holding in at up to `max`. `frames` ends it early.
+static int FlyFall(FighterData *ft, SideBSim *s, float *vx, float *vy, float max, int frames, EcbShape ecb) {
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    int result = SIDEB_NOTHING;
+    while (frames-- > 0 && result == SIDEB_NOTHING) {
+        if (*vy <= 0.f && s->h + s->box_hi <= 0.f)
+            return SIDEB_MISS;
+        *vy = fmax(*vy - ft->attr.gravity, -ft->attr.terminal_velocity);
+        *vx = *vx > max ? fmax(*vx - ft->attr.aerial_friction, max) : fmin(*vx + accel, max);
+        result = FlyStep(s, *vx, *vy, ecb);
+    }
+    return result;
+}
+
+// Where he'll be in this many frames, falling and drifting in, but no closer
+// than `lineup` out once he's under the ledge.
+static SpacieGeo FallAhead(FighterData *ft, const SpacieGeo *g, int frames, float lineup) {
+    SpacieGeo later = *g;
+    float max = ft->attr.aerial_drift_max;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    float lowest = ft->flags.is_fastfall ? -ft->attr.fastfall_velocity : -ft->attr.terminal_velocity;
+    while (frames-- > 0) {
+        later.vy = fmax(later.vy - ft->attr.gravity, lowest);
+        later.vx = fmin(later.vx + accel, fmax(later.vx, max));
+        SpacieKnockbackStep(&later.kbx, &later.kby, (*stc_ftcommon)->kb_frameDecay);
+        later.out -= later.vx + later.kbx;
+        later.h += later.vy + later.kby;
+        if (later.h < 0.f && later.out < lineup) {
+            later.out = fmin(lineup, later.out + later.vx + later.kbx);
+            later.vx = 0.f;
+        }
+    }
+    return later;
+}
+
+// When to go for a move that only makes it from some places.
+#define GO_LAST_FRAMES 3 // now, if it won't work this many frames on
+#define GO_LOOKS 4       // when it doesn't work now, look 10, 20, 30 and 40 frames on
+
+static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g);
+
+enum go { GO_WAIT, GO_NOW, GO_NEVER }; // never: not from anywhere he'll fall to
+typedef u32 (*WorksFn)(FighterData *ft, u32 opt_flags, const SpacieGeo *g);
+
+static int go_wait; // it works in this many frames, so just fall until then
+static int go_look; // how far ahead he's looked without finding one, a step a frame
+
+// One in `chance` a frame while it works, and always at the last moment. With no
+// chance, only then.
+static int GoTiming(FighterData *ft, u32 opt_flags, const SpacieGeo *g, WorksFn works, int chance, float lineup) {
+    if (go_wait > 0) {
+        --go_wait;
+        return GO_WAIT;
+    }
+    if (works(ft, opt_flags, g)) {
+        go_look = 0;
+        if (chance && OneIn(chance))
+            return GO_NOW;
+        SpacieGeo soon = FallAhead(ft, g, GO_LAST_FRAMES, lineup);
+        if (works(ft, opt_flags, &soon))
+            return GO_WAIT;
+        // It can work again from lower.
+        for (int look = 1; look <= GO_LOOKS; ++look) {
+            soon = FallAhead(ft, g, look * 10, lineup);
+            if (works(ft, opt_flags, &soon)) {
+                go_wait = look * 10 - GO_LAST_FRAMES;
+                return GO_WAIT;
+            }
+        }
+        return GO_NOW;
+    }
+    // A look a frame, since flying a move takes a while. A table's are all at once.
+    do {
+        if (++go_look > GO_LOOKS) {
+            go_look = 0;
+            return GO_NEVER;
+        }
+        SpacieGeo later = FallAhead(ft, g, go_look * 10, lineup);
+        if (works(ft, opt_flags, &later)) {
+            go_wait = go_look * 10 - GO_LAST_FRAMES;
+            go_look = 0;
+        }
+    } while (works == UpBReaches && go_look);
+    return GO_WAIT;
+}
+
+// An air dodge along the stick: escapeair_vel (PlCo 0x338), less a tenth every
+// frame until its gravity frame, then a fall. It can land the whole time, but only
+// the helpless fall after it can grab.
+#define DODGE_SPEED 3.1f
+#define DODGE_SLOW 0.9f
+#define DODGE_ANGLES 13 // 10 degrees each, from 30 down to straight up
+static const EcbShape dodge_ecb = { 2.f, 2.5f, 5.f };
+
+static Vec2 DodgeAim(int i) {
+    float angle = (i * 10.f - 30.f) * M_PI / 180.f;
+    return StickToward(cos(angle), sin(angle));
+}
+
+static int FlyDodge(FighterData *ft, const SpacieGeo *g, Vec2 aim) {
+    AirDodgeFrames frames;
+    if (!AirDodge_GetFrames(ft->kind, &frames))
+        return SIDEB_MISS;
+    SideBSim s = FlyFrom(ft, g, g->out, g->h, dodge_ecb);
+    s.no_grab = true;
+    Vec2_Normalize(&aim);
+    float vx = DODGE_SPEED * aim.X, vy = DODGE_SPEED * aim.Y;
+    int result;
+    for (int i = 0; i < frames.gravity; ++i) {
+        vx *= DODGE_SLOW;
+        vy *= DODGE_SLOW;
+        if ((result = FlyStep(&s, vx, vy, dodge_ecb)) != SIDEB_NOTHING)
+            return result;
+    }
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, frames.end - frames.gravity, dodge_ecb);
+    if (result != SIDEB_NOTHING)
+        return result;
+    s.no_grab = ft->facing_direction * g->dir < 0.f;
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, dodge_ecb);
+    return result == SIDEB_NOTHING ? SIDEB_MISS : result;
+}
+
+// The angles that work from here, a bit each: to the ledge, or to land.
+static u32 Dodges(FighterData *ft, const SpacieGeo *g, bool to_ledge) {
+    u32 works = 0;
+    for (int i = 0; i < DODGE_ANGLES; ++i) {
+        int result = FlyDodge(ft, g, DodgeAim(i));
+        if (to_ledge ? result == SIDEB_GRAB : result == SIDEB_LAND_STAGE || result == SIDEB_LAND_PLAT)
+            works |= 1 << i;
+    }
+    return works;
+}
+
+// Whether this attempt goes for the ledge with an air dodge, jump or not. With no
+// attempts of its own it would hardly ever happen, since a jump saved for later
+// gets most of them back.
+#define DODGE_PLAN_CHANCE 3
+static int dodge_plan = -1; // -1 until it's chosen
+
+static bool DodgePlanned(void) {
+    if (dodge_plan < 0)
+        dodge_plan = OneIn(DODGE_PLAN_CHANCE);
+    return dodge_plan;
+}
+
+// Air dodge with any of the angles that work, one in `chance` a frame, or now if
+// `last` and it won't work soon. Whether he did.
+#define DODGE_FAR 60.f
+#define DODGE_LOW -45.f
+
+static bool DodgeThink(FighterData *ft, const SpacieGeo *g, bool to_ledge, int chance, bool last) {
+    if (g->out > DODGE_FAR || g->h < DODGE_LOW || g->out < 0.f)
+        return false;
+    bool now = OneIn(chance);
+    if (!now && !last)
+        return false;
+    u32 works = Dodges(ft, g, to_ledge);
+    if (!works)
+        return false;
+    if (!now) {
+        SpacieGeo soon = FallAhead(ft, g, GO_LAST_FRAMES, 10.f);
+        if (Dodges(ft, &soon, to_ledge))
+            return false;
+    }
+    int angle;
+    do angle = HSD_Randi(DODGE_ANGLES); while (!(works & 1 << angle));
+    Vec2 aim = DodgeAim(angle);
+    Press(ft, PAD_TRIGGER_R);
+    SetStick(ft, aim.X * g->dir, aim.Y);
+    return true;
 }
 
 // Where a side-B started this frame ends: a ledge grab (in the startup, dash
@@ -1898,6 +2162,123 @@ static void SpacieFirefoxAim(FighterData *ft) {
     SetStick(ft, aim.X, aim.Y);
 }
 
+// Firefox Low, Mid and High fly each shot in their heads, and only go when one
+// makes it back. Low is aimed at the ledge, High as far over it as the travel
+// goes, and Mid halfway between. From up close a shot flies on past the ledge.
+#define SP_SHOTS 3
+#define SP_SHOT_OUT 16.f
+#define SP_SHOT_H -5.f
+static const EcbShape sp_shot_ecb = { 4.f, 2.5f, 5.f };
+static const EcbShape sp_shot_fall_ecb = { 2.f, 0.7f, 3.5f };
+
+// Where a row's shot goes from here, with X toward the stage.
+static Vec2 SpacieShotAim(FighterData *ft, float out, float h, int row) {
+    // Never away from the stage: he'd face away from the ledge, and couldn't grab it.
+    float run = fmax(out - SP_SHOT_OUT, 0.f), travel = SpacieFirefoxTravel(ft), to_h = SP_SHOT_H;
+    if (row > 0 && run < travel) {
+        float high_h = fmax(h + sqrtf(travel * travel - run * run), SP_SHOT_H);
+        to_h = row == 1 ? (SP_SHOT_H + high_h) * 0.5f : high_h;
+    }
+    return StickToward(run, to_h - h);
+}
+
+// Whether a shot from here ends on the ledge, the stage or a platform, drifting
+// in as he falls after it.
+static bool SpacieShotWorks(FighterData *ft, const SpacieGeo *g, float out, float h, Vec2 aim) {
+    SideBSim s = FlyFrom(ft, g, out, h, sp_shot_ecb);
+    Vec2_Normalize(&aim);
+    float speed = SP_ATTR(ft, 0x74);
+    int slow_from = SP_ATTR(ft, 0x70), frames = SP_ATTR(ft, 0x68), result;
+    for (int i = 1; i <= frames; ++i) {
+        if (i >= slow_from)
+            speed -= SP_ATTR(ft, 0x78);
+        if ((result = FlyStep(&s, speed * aim.X, speed * aim.Y, sp_shot_ecb)) != SIDEB_NOTHING)
+            return result != SIDEB_MISS;
+    }
+    FlyShape(&s, ft, sp_shot_fall_ecb);
+    s.no_grab = aim.X <= 0.f && ft->facing_direction * g->dir < 0.f;
+    float vx = speed * aim.X, vy = speed * aim.Y;
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, sp_shot_fall_ecb);
+    return result != SIDEB_MISS && result != SIDEB_NOTHING;
+}
+
+// Which checked rows' shots work from here, a bit each.
+static u32 SpacieShots(FighterData *ft, u32 opt_flags, const SpacieGeo *g, float out, float h) {
+    u32 works = 0;
+    for (int row = 0; row < SP_SHOTS; ++row)
+        if (OptEnabled(OPT_SPACIES_FF_LOW + row) && SpacieShotWorks(ft, g, out, h, SpacieShotAim(ft, out, h, row)))
+            works |= 1 << row;
+    return works;
+}
+
+// And for one pressed here, which charges first.
+static u32 SpacieShotsPressed(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    float out, h;
+    SpacieChargeEnd(ft, g, &out, &h);
+    if (h + g->ledge.Y < Stage_GetBlastzoneBottom() + 2.f)
+        return 0;
+    return SpacieShots(ft, opt_flags, g, out, h);
+}
+
+// The end of the charge, when the angle's read: one of the checked rows that works
+// from here. If none does, the angle nearest the ledge that does, and if none do,
+// the lowest row's.
+#define SP_SHOT_AIM_FRAME 38
+#define SP_SHOT_SCAN_STEPS 30 // 6 degrees each, from straight up to straight down
+
+static void SpacieShotHold(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    if (ft->TM.state_frame < SP_SHOT_AIM_FRAME)
+        return;
+    u32 rows = SpacieShots(ft, opt_flags, g, g->out, g->h);
+    int row = 0;
+    if (rows)
+        do row = HSD_Randi(SP_SHOTS); while (!(rows & 1 << row));
+    Vec2 aim = SpacieShotAim(ft, g->out, g->h, row);
+    if (!rows) {
+        Vec2 best = aim;
+        float closest = -2.f;
+        for (int i = 0; i <= SP_SHOT_SCAN_STEPS; ++i) {
+            float angle = M_PI * i / SP_SHOT_SCAN_STEPS;
+            Vec2 at = StickToward(sin(angle), cos(angle));
+            float dot = at.X * aim.X + at.Y * aim.Y;
+            if (dot > closest && SpacieShotWorks(ft, g, g->out, g->h, at)) {
+                closest = dot;
+                best = at;
+            }
+        }
+        aim = best;
+    }
+    SetStick(ft, aim.X * g->dir, aim.Y);
+}
+
+// One actionable frame: a jump at some point if it's on, and the up special at
+// some point while it works. The last chance for either is always taken. False to
+// drift in and fall.
+static bool SpacieShotThink(
+    FighterData *ft, u32 opt_flags, const SpacieGeo *g, bool can_jump, int jump_chance, bool can_fall
+) {
+    bool jump = can_jump && OneIn(jump_chance);
+    bool needed = g->h < SP_SHOT_H, upb = false;
+    if (!jump && !can_fall && g->vy <= 1.5f) {
+        int go = GoTiming(ft, opt_flags, g, SpacieShotsPressed, SP_UPB_CHANCE, -1000.f);
+        upb = go == GO_NOW;
+        if (go == GO_NEVER) {
+            // Jump, or go anyway once he's low.
+            jump = needed = can_jump;
+            upb = !can_jump && g->h < 0.f && SpacieUpBChecked(opt_flags);
+        }
+    }
+    if (jump) {
+        Press(ft, PAD_BUTTON_Y);
+        SetStick(ft, needed ? g->dir : (float)(HSD_Randi(3) - 1), 0.f);
+        go_wait = 0;
+    } else if (upb) {
+        Press(ft, PAD_BUTTON_B);
+        SetStick(ft, 0.f, 1.f);
+    }
+    return jump || upb;
+}
+
 static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
     FighterData *cpu_data = cpu->userdata;
 
@@ -1912,12 +2293,6 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
         .X = target_ledge.X - SP_SWEETSPOT_OFFSET_X*dir,
         .Y = target_ledge.Y - SP_SWEETSPOT_OFFSET_Y,
     };
-    
-    Vec2 vec_to_ledgegrab = {
-        .X = target_ledgegrab.X - pos.X,
-        .Y = target_ledgegrab.Y - pos.Y,
-    };
-    float distance_to_ledgegrab = Vec2_Length(&vec_to_ledgegrab);
 
     int dj_chance;
     if (cpu_data->phys.pos.Y > target_ledge.Y) {
@@ -1926,20 +2301,17 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
         dj_chance = SP_JUMP_CHANCE_BELOW_LEDGE;
     }
     
-    bool is_past_ledge = fabs(target_ledgegrab.X) > fabs(pos.X);
-    bool can_fall_to_ledge = is_past_ledge
-        | SimulatePhys_CanReachPoint(cpu_data, target_ledgegrab);
-    
-    bool can_upb = OptEnabled(OPT_SPACIES_FF_LOW)
-        | OptEnabled(OPT_SPACIES_FF_MID)
-        | OptEnabled(OPT_SPACIES_FF_HIGH);
-    
-    float upb_distance = cpu_data->kind == FTKIND_FOX ?
-        SP_FIREFOX_DISTANCE : SP_FIREBIRD_DISTANCE;
+    // Once the ledge is over his grab box, he can't fall to it.
+    float box_hi = cpu_data->coll_data.cliffgrab_y_offset + cpu_data->coll_data.cliffgrab_height * 0.5f;
+    bool can_fall_to_ledge = pos.Y + box_hi > target_ledge.Y
+        && (fabs(target_ledgegrab.X) > fabs(pos.X) || SimulatePhys_CanReachPoint(cpu_data, target_ledgegrab));
 
     // A new plan every attempt (each starts in hitlag) and after landing.
-    if (cpu_data->flags.hitlag || cpu_data->phys.air_state == 0)
+    if (cpu_data->flags.hitlag || cpu_data->phys.air_state == 0) {
         sp_plan.kind = SP_PLAN_NONE;
+        go_wait = go_look = 0;
+        edge_walls_dir = 0.f;
+    }
 
     // HITSTUN
     if (cpu_data->flags.hitlag) {
@@ -1962,44 +2334,9 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
         } else if (sp_plan.kind == SP_PLAN_FF_LEDGE) {
             SpacieFirefoxThink(cpu_data, &geo);
 
-        // JUMP
-        } else if (
-            OptEnabled(OPT_SPACIES_JUMP)
-            && can_jump
-            && (
-                // force jump if at end of range
-                distance_to_ledgegrab > upb_distance
-                
-                // otherwise, random chance to jump
-                || HSD_Randi(dj_chance) == 0
-            )
-        ) {
-            cpu_data->cpu.held |= PAD_BUTTON_Y;
-            if (distance_to_ledgegrab > upb_distance)
-                cpu_data->cpu.lstickX = 127 * dir;
-            else
-                cpu_data->cpu.lstickX = 127 * (HSD_Randi(3) - 1);
+        // FIREFOX LOW, MID AND HIGH
+        } else if (SpacieShotThink(cpu_data, opt_flags, &geo, can_jump, dj_chance, can_fall_to_ledge)) {
 
-        // FIREFOX
-        } else if (
-            vel.Y <= 1.5f
-            && can_upb
-            && !can_fall_to_ledge
-            && (
-                // force upb if at end of range
-                (pos.Y < 0.f && distance_to_ledgegrab > upb_distance)
-                || (pos.Y < Stage_GetBlastzoneBottom() + 10.f)
-    
-                // otherwise, random chance to upb
-                || (
-                    distance_to_ledgegrab < upb_distance
-                    && HSD_Randi(SP_UPB_CHANCE) == 0
-                )
-            )
-        ) {
-            cpu_data->cpu.lstickY = 127;
-            cpu_data->cpu.held |= PAD_BUTTON_B;
-            
         // FASTFALL
         } else if (
             OptEnabled(OPT_SPACIES_FASTFALL)
@@ -2026,48 +2363,9 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
 
     // FIREFOX STARTUP
     } else if (0x161 <= state && state <= 0x162) {
-        // compute firefox angle
-        
-        int low = OptEnabled(OPT_SPACIES_FF_LOW);
-        int mid = OptEnabled(OPT_SPACIES_FF_MID);
-        int high = OptEnabled(OPT_SPACIES_FF_HIGH);
-        int option_count = low + mid + high;
-        int choice = HSD_Randi(option_count);
-        
-        float high_y;
-        if (vec_to_ledgegrab.X < upb_distance) {
-            high_y = pos.Y + sqrtf(
-                upb_distance*upb_distance
-                - vec_to_ledgegrab.X*vec_to_ledgegrab.X
-            );
-        } else {
-            high_y = vec_to_ledgegrab.Y;
-        }
-        
-        Vec2 target = { .X = target_ledgegrab.X };
-        if (low && choice-- == 0) {
-            target.Y = target_ledgegrab.Y;
-        } else if (mid && choice-- == 0) {
-            target.Y = (target_ledgegrab.Y + high_y) / 2.f;
-        } else if (high && choice-- == 0) {
-            target.Y = high_y;
-        }
-        
-        Vec2 vec_to_target = {
-            .X = target.X - pos.X,
-            .Y = target.Y - pos.Y,
-        };
-        Vec2_Normalize(&vec_to_target);
-        
-        // place angles barely inside deadzone outside of deadzone
-        if (-0.2875f < vec_to_target.X && vec_to_target.X <= -0.1375f)
-            vec_to_target.X = -0.2875f;
-        else if (0.2875f > vec_to_target.X && vec_to_target.X >= 0.1375f)
-            vec_to_target.X = 0.2875f;
+        SpacieGeo geo = SpacieGetGeo(cpu_data);
+        SpacieShotHold(cpu_data, opt_flags, &geo);
 
-        cpu_data->cpu.lstickX = (s8)(vec_to_target.X * 127.f);
-        cpu_data->cpu.lstickY = (s8)(vec_to_target.Y * 127.f);
-        
     // INACTIONABLE WITH DRIFT
     } else if (
         // if in firefox ending states
@@ -2092,9 +2390,6 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
 
 #define SK_UPB_POOF_NOT_ON_LEDGE_CHANCE 10
 #define SK_UPB_POOF_ON_LEDGE_CHANCE 5
-#define SK_UPB_JUMP_HEIGHT 48.f
-#define SK_UPB_JUMP_MAX_X 50.f
-#define SK_UPB_POOF_DISTANCE 40.f
 #define SK_FAIR_SIZE 18
 
 #define SK_JUMP_CHANCE_FAR_BELOW_LEDGE 4
@@ -2111,6 +2406,118 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
 // we tech the same as we DI, so we set this flag to prevent the CPU
 // from DIing in as usual in that frame.
 static bool amsah_teching = false;
+
+// Vanish: she rises up to 30 over 35 frames, steering, then vanishes and moves
+// 40 along the stick in 20 frames. She hardly slows, falls without steering, and
+// is helpless from frame 40 of that. A frame that moves down can grab.
+#define SK_VANISH_FRAMES 35
+#define SK_VANISH_AIM_FRAME 34
+#define SK_VANISH_HANG_FRAMES 6
+#define SK_VANISH_END_FRAMES 39
+static const EcbShape sk_vanish_ecb = { 3.f, 3.f, 7.f };
+
+enum sheik_aim {
+    SK_AIM_LEDGE,  // into the wall under the ledge
+    SK_AIM_TIP,    // just over the tip of the stage
+    SK_AIM_ABOVE,  // straight over the ledge, as high as it goes
+    SK_AIM_HIGH,   // up and in
+    SK_AIM_INLAND, // toward the middle of the stage
+    SK_AIM_COUNT,
+};
+
+// The checked rows' aims, a bit each.
+static u32 SheikAims(u32 opt_flags) {
+    u32 aims = 0;
+    if (OptEnabled(OPT_SHEIK_UPB_LEDGE))
+        aims |= 1 << SK_AIM_LEDGE | 1 << SK_AIM_TIP;
+    if (OptEnabled(OPT_SHEIK_UPB_HIGH))
+        aims |= 1 << SK_AIM_ABOVE | 1 << SK_AIM_HIGH;
+    if (OptEnabled(OPT_SHEIK_UPB_STAGE))
+        aims |= 1 << SK_AIM_INLAND;
+    return aims;
+}
+
+static float SheikTravel(FighterData *ft) {
+    return (SP_ATTR(ft, 0x44) + SP_ATTR(ft, 0x48)) * *(int *)((u8 *)ft->special_attributes + 0x38);
+}
+
+// Where an aim goes from here, with X toward the stage.
+static Vec2 SheikAim(FighterData *ft, const SpacieGeo *g, float out, float h, int aim) {
+    Vec2 v = { out, -h };
+    float travel = SheikTravel(ft);
+    switch (aim) {
+        case SK_AIM_LEDGE:
+            v.Y -= 13.f;
+            break;
+        case SK_AIM_TIP:
+            v.Y -= h >= 0.f ? 2.f : h >= -10.f ? 4.f : h >= -28.f ? 3.f : 2.5f;
+            break;
+        case SK_AIM_ABOVE:
+            v.Y = sqrtf(fmax(travel * travel - out * out, 0.f));
+            break;
+        case SK_AIM_HIGH:
+            v = (Vec2) { 1.f, 1.f };
+            break;
+        case SK_AIM_INLAND:
+            v.X += fabs(g->ledge.X);
+            break;
+    }
+    return StickToward(v.X, v.Y);
+}
+
+// Whether vanishing here along `aim` ends on the ledge, the stage or a platform.
+static bool SheikVanishWorks(FighterData *ft, const SpacieGeo *g, float out, float h, Vec2 aim) {
+    SideBSim s = FlyFrom(ft, g, out, h, sk_vanish_ecb);
+    Vec2_Normalize(&aim);
+    float speed = SP_ATTR(ft, 0x44) + SP_ATTR(ft, 0x48);
+    int frames = *(int *)((u8 *)ft->special_attributes + 0x38), result;
+    s.no_grab = aim.X < 0.f;
+    for (int i = 0; i < frames; ++i)
+        if ((result = FlyStep(&s, speed * aim.X, speed * aim.Y, sk_vanish_ecb)) != SIDEB_NOTHING)
+            return result != SIDEB_MISS;
+    float vx = speed * aim.X * SP_ATTR(ft, 0x54), vy = speed * aim.Y * SP_ATTR(ft, 0x54);
+    float max = ft->attr.aerial_drift_max * SP_ATTR(ft, 0x4C);
+    for (int i = 0; i < SK_VANISH_END_FRAMES; ++i) {
+        if (i < SK_VANISH_HANG_FRAMES) {
+            vy *= 0.9f;
+            vx = SpacieSlow(vx, ft->attr.aerial_friction);
+        } else {
+            vy = fmax(vy - ft->attr.gravity, -ft->attr.terminal_velocity);
+            vx = fclamp(vx, -max, max);
+        }
+        if ((result = FlyStep(&s, vx, vy, sk_vanish_ecb)) != SIDEB_NOTHING)
+            return result != SIDEB_MISS;
+    }
+    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, sk_vanish_ecb);
+    return result != SIDEB_MISS && result != SIDEB_NOTHING;
+}
+
+// Whether she steers in as she rises, instead of back out from under the stage.
+static bool SheikRisesIn(const SpacieGeo *g) { return g->h > 0.f || g->out > SK_SWEETSPOT_OFFSET_X; }
+
+// Which of `aims` work from here, a bit each.
+static u32 SheikVanishes(FighterData *ft, const SpacieGeo *g, float out, float h, u32 aims) {
+    u32 works = 0;
+    for (int i = 0; i < SK_AIM_COUNT; ++i)
+        if (aims & 1 << i && SheikVanishWorks(ft, g, out, h, SheikAim(ft, g, out, h, i)))
+            works |= 1 << i;
+    return works;
+}
+
+// And for a Vanish started here, which rises first.
+static u32 SheikVanishesPressed(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    SpacieGeo end = *g;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, max = ft->attr.aerial_drift_max;
+    end.vy = SP_ATTR(ft, 0x2C);
+    for (int i = 0; i < SK_VANISH_FRAMES; ++i) {
+        SpacieKnockbackStep(&end.kbx, &end.kby, (*stc_ftcommon)->kb_frameDecay);
+        end.vy = fmax(end.vy - SP_ATTR(ft, 0x30), -SP_ATTR(ft, 0x34));
+        end.vx = fclamp(end.vx + (SheikRisesIn(&end) ? accel : -accel), -max, max);
+        end.out -= end.vx + end.kbx;
+        end.h += end.vy + end.kby;
+    }
+    return SheikVanishes(ft, g, end.out, end.h, SheikAims(opt_flags));
+}
 
 static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
     GOBJ *hmn = Fighter_GetGObj(0);
@@ -2134,26 +2541,19 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
         .X = target_ledgegrab.X - pos.X,
         .Y = target_ledgegrab.Y - pos.Y,
     };
-    Vec2 vec_to_ledge = {
-        .X = target_ledge.X - pos.X,
-        .Y = target_ledge.Y - pos.Y,
-    };
-    
-    // how close sheik will be to the ledge after the jump
-    Vec2 post_jump_vec_to_ledge = {
-        .X = fmax(fabs(vec_to_ledge.X) - SK_UPB_JUMP_MAX_X, 0.f) * dir,
-        .Y = vec_to_ledge.Y - SK_UPB_JUMP_HEIGHT,
-    };
-    float post_jump_dist_to_ledge = Vec2_Length(&post_jump_vec_to_ledge);
-    bool can_upb = post_jump_dist_to_ledge < SK_UPB_POOF_DISTANCE
-        && vel.Y < 1.f
-        && (!can_jump || post_jump_dist_to_ledge < 1.f)
-        && (
-            OptEnabled(OPT_SHEIK_UPB_LEDGE)
-            || OptEnabled(OPT_SHEIK_UPB_STAGE)
-            || OptEnabled(OPT_SHEIK_UPB_HIGH)
-        );
-    
+    if (cpu_data->flags.hitlag || cpu_data->phys.air_state == 0) {
+        go_wait = go_look = 0;
+        edge_walls_dir = 0.f;
+    }
+    SpacieGeo geo = SpacieGetGeo(cpu_data);
+    int go = GO_WAIT;
+    if (IsAirActionable(cpu) && !cpu_data->flags.hitlag && vel.Y < 1.f && SheikAims(opt_flags)) {
+        int chance = can_jump ? 0
+            : hmn_on_ledge ? SK_UPB_POOF_ON_LEDGE_CHANCE
+            : vec_to_ledgegrab.Y > 10.f ? SK_UPB_POOF_NOT_ON_LEDGE_CHANCE : 0;
+        go = GoTiming(cpu_data, opt_flags, &geo, SheikVanishesPressed, chance, SK_SWEETSPOT_OFFSET_X);
+    }
+
     int dj_chance;
     if (cpu_data->phys.pos.Y > target_ledge.Y - 10.f) {
         dj_chance = SK_JUMP_CHANCE_ABOVE_LEDGE;
@@ -2194,12 +2594,9 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
         if (
             can_jump
             && (
-                // force jump if at end of range
-                (
-                    post_jump_dist_to_ledge > SK_UPB_POOF_DISTANCE
-                    && vec_to_ledgegrab.Y > 10.f
-                )
-                
+                // the last chance, or an up special can't make it without one
+                go == GO_NOW || (go == GO_NEVER && geo.h < 0.f)
+
                 // otherwise, random chance to jump
                 || HSD_Randi(dj_chance) == 0
             )
@@ -2220,29 +2617,7 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
             
         // UP B
         } else if (
-            // random chance to upb
-            (
-                vec_to_ledgegrab.Y > 10.f
-                && can_upb
-                && !can_jump
-                && !hmn_on_ledge
-                && HSD_Randi(SK_UPB_POOF_NOT_ON_LEDGE_CHANCE) == 0
-            )
-            
-            || (
-                can_upb
-                && !can_jump
-                && hmn_on_ledge
-                && HSD_Randi(SK_UPB_POOF_ON_LEDGE_CHANCE) == 0
-            )
-            
-            // force upb if at end of range
-            || (
-                vec_to_ledgegrab.Y > SK_UPB_JUMP_HEIGHT 
-                && can_upb
-                && !can_jump
-                && post_jump_dist_to_ledge < SK_UPB_POOF_DISTANCE
-            )
+            !can_jump && (go == GO_NOW || (go == GO_NEVER && geo.h < -SK_SWEETSPOT_OFFSET_Y))
         ) {
             cpu_data->cpu.lstickY = 127;
             cpu_data->cpu.held |= PAD_BUTTON_B;
@@ -2257,69 +2632,22 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
     // VANISH STARTUP
     } else if (state == 0x166) {
         // choose poof direction
-        if (cpu_data->TM.state_frame == 34) {
-            int ledge = OptEnabled(OPT_SHEIK_UPB_LEDGE);
-            int stage_tip = OptEnabled(OPT_SHEIK_UPB_LEDGE);
-            int above_ledge = OptEnabled(OPT_SHEIK_UPB_HIGH) && vec_to_ledgegrab.X < SK_UPB_POOF_DISTANCE;
-            int high = OptEnabled(OPT_SHEIK_UPB_HIGH);
-            int stage_inland = OptEnabled(OPT_SHEIK_UPB_STAGE) && pos.Y > 0.f;
-            
-            // double stage_inland chance
-            int option_count = ledge + above_ledge + stage_tip + stage_inland + stage_inland + high;
-            int choice = HSD_Randi(option_count);
-            
-            Vec2 target = {0};
-            
-            // upb to ledge
-            if ((ledge && choice-- == 0) || option_count == 0) {
-                target = target_ledge;
-                target.Y -= 13.f;
-                    
-            // upb to stage tip
-            } else if (stage_tip && choice-- == 0) {
-                target = target_ledge;
-                target.Y -= 2.f;
-                if (pos.Y < target_ledge.Y)
-                    target.Y -= 2.f;
-                if (pos.Y < target_ledge.Y-10.f)
-                    target.Y += 1.f;
-                if (pos.Y < target_ledge.Y-28.f)
-                    target.Y += 0.5f;
-                
-            // upb above ledge
-            } else if (above_ledge && choice-- == 0) {
-                float high_y = pos.Y + sqrtf(
-                    SK_UPB_POOF_DISTANCE*SK_UPB_POOF_DISTANCE
-                    - vec_to_ledgegrab.X*vec_to_ledgegrab.X
-                );
-                target = (Vec2) { target_ledge.X, high_y };
-                
-            // upb high to platform
-            } else if (high && choice-- == 0) {
-                target = (Vec2) { pos.X + dir, pos.Y + 1.f }; // TODO BETTER TARGETING
-                
-            // upb inwards to stage (doubled chance)
-            } else if (stage_inland && choice-- <= 1) {
-                target = (Vec2) { 0.f, 0.f }; // TODO BETTER TARGETING
-            }
-            
-            Vec2 poof_dir = {
-                target.X - pos.X,
-                target.Y - pos.Y,
-            };
-            Vec2_Normalize(&poof_dir);
-            
-            cpu_data->cpu.lstickX = (s8)(poof_dir.X * 127.f);
-            cpu_data->cpu.lstickY = (s8)(poof_dir.Y * 127.f);
-            
+        if (cpu_data->TM.state_frame == SK_VANISH_AIM_FRAME) {
+            // One of the checked rows' that works from here. If none does, any
+            // that does, and if none do, at the ledge.
+            u32 aims = SheikVanishes(cpu_data, &geo, geo.out, geo.h, SheikAims(opt_flags));
+            if (!aims)
+                aims = SheikVanishes(cpu_data, &geo, geo.out, geo.h, (1 << SK_AIM_COUNT) - 1);
+            if (!aims)
+                aims = 1 << SK_AIM_LEDGE;
+            int aim;
+            do aim = HSD_Randi(SK_AIM_COUNT); while (!(aims & 1 << aim));
+            Vec2 stick = SheikAim(cpu_data, &geo, geo.out, geo.h, aim);
+            SetStick(cpu_data, stick.X * dir, stick.Y);
         } else {
-            if (pos.Y > target_ledge.Y) {
-                cpu_data->cpu.lstickX = dir * 127.f;
-            } else {
-                cpu_data->cpu.lstickX = sign(vec_to_ledgegrab.X) * 127.f;
-            }
+            cpu_data->cpu.lstickX = SheikRisesIn(&geo) ? 127 * dir : -127 * dir;
         }
-    
+
     // SPECIAL FALL
     } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
         // drift towards stage
@@ -2327,11 +2655,92 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
     }
 }
 
+// How low an up special can start ---------------------------------------------
+//
+// The lowest each one makes the ledge from, by how far out it starts, from a
+// standstill and flown with the game's own code on all six legal stages (the worst
+// of them, and 2 to 5 less than the limit). Steered by SteerHome, so not under the
+// stage. Some also have one for the stick held in as it starts, which goes farther
+// and lower.
+
+typedef struct UpBReach { u8 out, under; } UpBReach; // up to 255 out, which ends it
+
+static const UpBReach cf_reach[] = { {6, 20}, {8, 56}, {65, 56}, {70, 44}, {75, 38}, {80, 35}, {85, 32}, {90, 23}, {255, 0} };
+static const UpBReach ms_reach[] = { {0, 44}, {2, 47}, {5, 56}, {8, 62}, {12, 71}, {20, 71}, {25, 65}, {30, 50}, {35, 20}, {255, 0} };
+static const UpBReach ms_reach_in[] = { {2, 14}, {5, 23}, {8, 32}, {12, 44}, {16, 53}, {20, 56}, {25, 65}, {35, 65}, {40, 59}, {45, 38}, {255, 0} };
+static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 29}, {12, 38}, {16, 44}, {20, 53}, {30, 53}, {35, 47}, {40, 29}, {255, 0} };
+static const UpBReach dr_reach_in[] = { {2, 8}, {8, 20}, {16, 29}, {20, 35}, {25, 47}, {40, 47}, {45, 20}, {255, 0} };
+static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
+static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
+
+// How far under the ledge one can start from this far out, or -1000 from nowhere.
+static float ReachUnder(const UpBReach *r, float out) {
+    if (out < r->out)
+        return -1000.f;
+    while (r[1].out <= out)
+        ++r;
+    if (r[1].out == 255)
+        return out <= r->out + 1.f ? r->under : -1000.f;
+    float t = (out - r->out) / (float)(r[1].out - r->out);
+    return r->under + t * ((float)r[1].under - r->under);
+}
+
+static bool ReachesFrom(const UpBReach *r, float out, float h) { return -h <= ReachUnder(r, out); }
+
+static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    switch (ft->kind) {
+        case FTKIND_FALCON: return ReachesFrom(cf_reach, g->out, g->h);
+        case FTKIND_MARTH: return ReachesFrom(ms_reach, g->out, g->h) || ReachesFrom(ms_reach_in, g->out, g->h);
+        case FTKIND_DRMARIO: return ReachesFrom(dr_reach, g->out, g->h) || ReachesFrom(dr_reach_in, g->out, g->h);
+        case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
+        case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
+    }
+    return false;
+}
+
+// An actionable frame's last call for the up special: whether it, or a jump first,
+// has to go now. It's also true once it's too low for one, and still falling.
+#define UPB_LINEUP 10.f
+
+static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    if (ft->flags.hitlag || ft->phys.air_state == 0) {
+        go_wait = go_look = 0;
+        edge_walls_dir = 0.f;
+        return false;
+    }
+    if (g->vy + g->kby > 1.f)
+        return false;
+    int go = GoTiming(ft, opt_flags, g, UpBReaches, 0, UPB_LINEUP);
+    return go == GO_NOW || (go == GO_NEVER && g->h < 0.f);
+}
+
+// In, but not under the stage: under the ledge, wait just outside it until he's
+// over it. It goes by where he'd stop, since some hardly slow down on their own.
+static float HomeStick(FighterData *ft, const SpacieGeo *g) {
+    if (g->h > 0.f)
+        return g->dir;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    float stops = g->out - g->vx * fabs(g->vx) / (2.f * accel);
+    return stops > 11.f ? g->dir : stops < 8.f ? -g->dir : 0.f;
+}
+
+static void SteerHome(FighterData *ft, const SpacieGeo *g) { SetStick(ft, HomeStick(ft, g), 0.f); }
+
+// The same by where he is, for a move with its own speed.
+static void SteerMove(FighterData *ft, const SpacieGeo *g) {
+    SetStick(ft, g->h > 0.f || g->out > 13.f ? g->dir : g->out < 8.f ? -g->dir : 0.f, 0.f);
+}
+
+// A double jump leaves as fast as the stick's held, so from close it goes straight up.
+static void JumpHome(FighterData *ft, const SpacieGeo *g) {
+    Press(ft, PAD_BUTTON_Y);
+    SetStick(ft, g->out > 25.f ? g->dir : 0.f, 0.f);
+}
+
 // Falcon ------------------------------------------------
 
 #define CF_SWEETSPOT_OFFSET_X 13
 #define CF_SWEETSPOT_OFFSET_Y 8
-#define CF_UPB_HEIGHT 48
 #define CF_JUMP_HEIGHT 40
 
 #define CF_UPB_CHANCE_FAR 17
@@ -2349,6 +2758,13 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
 #define CF_DRIFT_DURATION_LENGTH_RNG 30
 
 static int drift_back_timer = 0;
+
+// Whether he still gets over the ledge if he turns back in now.
+static bool FalconGetsBack(FighterData *ft, const SpacieGeo *g, bool fastfall) {
+    int frames = fastfall ? (int)(fmax(g->h, 0.f) / ft->attr.fastfall_velocity)
+        : SpacieFallFrames(ft, g->h, fmin(g->vy, 0.f), 0.f);
+    return SpacieDriftReach(ft, g->vx, frames) >= g->out - 4.f;
+}
 
 static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
     FighterData *cpu_data = cpu->userdata;
@@ -2394,7 +2810,9 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
         upb_chance = CF_UPB_CHANCE_FAR;
     }
     
-    bool in_drift_back_zone = past_ledge
+    SpacieGeo geo = SpacieGetGeo(cpu_data);
+    bool last_call = UpBLastCall(cpu_data, opt_flags, &geo) && IsAirActionable(cpu);
+    bool in_drift_back_zone = FalconGetsBack(cpu_data, &geo, cpu_data->flags.is_fastfall) && (past_ledge
         || (
             vec_to_ledgegrab.Y < -30.f
             && (
@@ -2404,7 +2822,7 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
                 // falling drift
                 || (vel.Y <= 1.f && -vec_to_ledgegrab.Y / 3.f > fabs(vec_to_ledgegrab.X))
             )
-        );
+        ));
         
     // HITSTUN
     if (cpu_data->flags.hitlag) {
@@ -2431,7 +2849,7 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             && can_jump
             && (
                 // force jump if at end of range
-                vec_to_ledgegrab.Y > CF_UPB_HEIGHT
+                last_call
                 
                 // otherwise, random chance to jump
                 || HSD_Randi(dj_chance) == 0
@@ -2441,6 +2859,8 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             float jump_dir;
             if (Within(vec_to_ledge.Y, CF_JUMP_HEIGHT - 5.f, 10.f) && vec_to_ledge.X * dir < 50.f)
                 jump_dir = sign(vec_to_ledgegrab.X);
+            else if (last_call)
+                jump_dir = geo.out > 25.f ? dir : 0.f;
             else
                 jump_dir = HSD_Randf() * 2.f - 1.f;
             cpu_data->cpu.lstickX = 127 * jump_dir;
@@ -2453,15 +2873,11 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
                 (
                     vel.Y <= 1.f
                     && !past_ledge
-                    && vec_to_ledgegrab.Y < CF_UPB_HEIGHT
+                    && UpBReaches(cpu_data, opt_flags, &geo)
                     && HSD_Randi(upb_chance) == 0
                 )
                 // force upb if at end of range
-                || (
-                    vel.Y <= 0.f
-                    && !can_jump
-                    && vec_to_ledgegrab.Y > CF_UPB_HEIGHT
-                )
+                || (last_call && !can_jump)
             )
         ) {
             cpu_data->cpu.lstickY = 127;
@@ -2490,7 +2906,7 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             // frame with no drift - this allows faster drift change
             cpu_data->cpu.lstickX = 0;
         } else {
-            cpu_data->cpu.lstickX = 127 * dir;
+            SteerHome(cpu_data, &geo);
         }
         
     // UPB DRIFT
@@ -2506,7 +2922,7 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             // frame with no drift - this allows faster drift change
             cpu_data->cpu.lstickX = 0;
         } else {
-            cpu_data->cpu.lstickX = 127 * dir;
+            SteerMove(cpu_data, &geo);
         }
     } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
         // FASTFALL
@@ -2514,14 +2930,12 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             OptEnabled(OPT_FALCON_FASTFALL)
             && !cpu_data->flags.is_fastfall
             && vel.Y < 0.f
-            && (past_ledge ||
-                -vec_to_ledgegrab.Y / 3.f > fabs(vec_to_ledgegrab.X)
-            )
+            && FalconGetsBack(cpu_data, &geo, true)
             && HSD_Randi(CF_FASTFALL_CHANCE) == 0
         ) {
             cpu_data->cpu.lstickY = -127;
         } else {
-            cpu_data->cpu.lstickX = 127 * dir;
+            SteerMove(cpu_data, &geo);
         }
     }
 }
@@ -2533,9 +2947,10 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
 #define MT_JUMP_HEIGHT 36
 #define MT_JUMP_DISTANCE 30
 #define MT_UPB_STRAIGHT_HEIGHT 60
-#define MT_UPB_STRAIGHT_DISTANCE 10
-#define MT_UPB_CURLED_HEIGHT 55
 #define MT_UPB_CURLED_DISTANCE 25
+#define MT_CURL_VARY_SPARE 10.f
+#define MT_SIDEB_FORWARD 20.f
+#define MT_SIDEB_DROP 26.f
 #define MT_FAIR_SIZE 25
 
 #define MT_JUMP_CHANCE 5
@@ -2565,10 +2980,12 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
     };
     
     bool past_ledgegrab = fabs(pos.X) < fabs(target_ledgegrab.X);
-    bool can_jump = cpu_data->jump.jumps_used < 2;
-    bool can_upb = vec_to_ledgegrab.Y < MT_UPB_STRAIGHT_HEIGHT
-        && vec_to_ledgegrab.X * dir < MT_UPB_CURLED_DISTANCE
-        && (stc_stage->kind != GRKIND_BATTLE || vec_to_ledgegrab.X * dir > 3.f);
+    bool can_jump = cpu_data->jump.jumps_used < 2 && OptEnabled(OPT_MARTH_JUMP);
+    SpacieGeo geo = SpacieGetGeo(cpu_data);
+    SpacieGeo after_sideb = geo; // at worst: only the first one each airtime lifts him
+    after_sideb.out -= MT_SIDEB_FORWARD;
+    after_sideb.h -= MT_SIDEB_DROP;
+    bool last_call = UpBLastCall(cpu_data, opt_flags, &geo) && IsAirActionable(cpu);
 
     if (cpu_data->flags.hitlag) {
         DIIn(cpu_data);
@@ -2576,6 +2993,8 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         // SIDE B FAR
         if (
             OptEnabled(OPT_MARTH_SIDEB)
+            && !last_call
+            && (geo.h > MT_SIDEB_DROP || can_jump || UpBReaches(cpu_data, opt_flags, &after_sideb))
             && fabs(vec_to_ledgegrab.X) > 60.f
             && !past_ledgegrab
             && vel.Y < -0.5f
@@ -2587,13 +3006,11 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         // SIDE B WAIT
         } else if (
             OptEnabled(OPT_MARTH_SIDEB)
+            && !last_call
             && vel.Y < 0.0f
             && vec_to_ledgegrab.Y > 10.f 
             && vec_to_ledgegrab.Y < 35.f 
-            && (
-                stc_stage->kind != GRKIND_BATTLE ||
-                fabs(SimulatePhys(cpu_data, 25).X) > fabs(target_ledgegrab.X)
-            )
+            && UpBReaches(cpu_data, opt_flags, &after_sideb)
             && HSD_Randi(MT_SIDEB_DELAY_CHANCE) == 0
         ) {
             cpu_data->cpu.held |= PAD_BUTTON_B;
@@ -2603,8 +3020,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         } else if (
             // random chance
             (
-                OptEnabled(OPT_MARTH_JUMP)
-                && MT_JUMP_HEIGHT - 5.f < vec_to_ledgegrab.Y
+                MT_JUMP_HEIGHT - 5.f < vec_to_ledgegrab.Y
                 && vec_to_ledgegrab.Y < MT_JUMP_HEIGHT
                 && can_jump
                 && fabs(vec_to_ledgegrab.X) < MT_JUMP_DISTANCE
@@ -2612,11 +3028,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
             )
             
             // force jump if can't upb
-            || (
-                OptEnabled(OPT_MARTH_JUMP)
-                && vec_to_ledgegrab.Y > MT_UPB_STRAIGHT_HEIGHT
-                && can_jump
-            )
+            || (last_call && can_jump)
         ) {
             cpu_data->cpu.held |= PAD_BUTTON_Y;
             if (past_ledgegrab)
@@ -2645,25 +3057,14 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
             (
                 OptEnabled(OPT_MARTH_UPB_EARLY)
                 && vec_to_ledgegrab.Y > 35.f
-                && vec_to_ledgegrab.Y < MT_UPB_STRAIGHT_HEIGHT
-                && can_upb
+                && UpBReaches(cpu_data, opt_flags, &geo)
                 && !can_jump
                 && vel.Y < 1.f
                 && HSD_Randi(MT_UPB_EARLY_CHANCE) == 0
             )
         
             // force upb
-            || (
-                (
-                    vec_to_ledgegrab.Y > MT_UPB_STRAIGHT_HEIGHT
-                    || (
-                        vec_to_ledgegrab.X * dir < MT_UPB_CURLED_DISTANCE
-                        && vec_to_ledgegrab.Y > MT_UPB_CURLED_HEIGHT
-                    )
-                )
-                && (!can_jump || !OptEnabled(OPT_MARTH_JUMP))
-                && vel.Y < 0.f
-            )
+            || (last_call && !can_jump)
         ) {
             cpu_data->cpu.held |= PAD_BUTTON_B;
             cpu_data->cpu.lstickY = 127;
@@ -2682,21 +3083,16 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         if (cpu_data->TM.state_frame == 3) {
             float curl; // -1 = full curl backwards, 1 = full curl forwards
             
-            if (stc_stage->kind == GRKIND_BATTLE && vec_to_ledgegrab.X * dir < 5.f) {
-                curl = -1.f;
-            } else if (vec_to_ledgegrab.X * dir < MT_UPB_CURLED_DISTANCE && vec_to_ledgegrab.Y < MT_UPB_CURLED_HEIGHT) {
-                curl = HSD_Randf() * 0.3f + 0.7f;
-            } else if (vec_to_ledgegrab.X * dir > MT_UPB_CURLED_DISTANCE) {
-                curl = 1.f;
-            } else if (vec_to_ledgegrab.Y > MT_UPB_STRAIGHT_HEIGHT) {
-                curl = -1.f;
-            } else {
-                curl = Progress(vec_to_ledgegrab.X * dir, MT_UPB_STRAIGHT_DISTANCE, MT_UPB_CURLED_DISTANCE);
-                curl = fclamp(curl, -1.f, 1.f);
-                
-                // similar function to sqrt but easier to compute
-                curl = (-(curl*curl) + 2.f * fabs(curl)) * sign(curl);
-            }
+            // How much lower each could have started. Either way if both are fine,
+            // and otherwise the better one.
+            float straight = ReachUnder(ms_reach, geo.out) + geo.h;
+            float curled = ReachUnder(ms_reach_in, geo.out) + geo.h;
+            if (fmin(straight, curled) > MT_CURL_VARY_SPARE)
+                curl = HSD_Randi(2) ? 0.f : HSD_Randf() * 0.3f + 0.7f;
+            else if (fmax(straight, curled) > -MT_CURL_VARY_SPARE)
+                curl = curled > straight ? 1.f : 0.f;
+            else
+                curl = geo.out > MT_UPB_CURLED_DISTANCE ? 1.f : -1.f;
             
             // curl starts from the opposite diagonal notch
             if (curl < 0.f)
@@ -2715,7 +3111,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         cpu_data->cpu.lstickX = 127 * sign(vec_to_ledgegrab.X);
 
     } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
-        cpu_data->cpu.lstickX = 127 * sign(vec_to_ledgegrab.X);
+        SteerHome(cpu_data, &geo);
     }
 }
 
@@ -2727,11 +3123,6 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
 // each fighter's attributes. See notes/EDGEGUARD-NEW-CHARACTERS.md.
-
-// How far below the ledge-grab point the top of a rise still grabs the ledge.
-// Falcon's 48 and Marth's 60 above, against their 37.6 and 47.3 rises, imply
-// 10 to 13.
-#define LEDGE_GRAB_REACH 10.f
 
 // Mashing: one fresh B press every this many frames, give or take one.
 #define MASH_INTERVAL 6      // about 10 presses a second
@@ -2767,7 +3158,7 @@ typedef struct LuigiPlan {
 } LuigiPlan;
 
 static int mash_timer = 0;
-static int lg_missile_charge = 0;
+static bool lg_flick;
 static LuigiPlan lg_plan = { LG_PLAN_NONE };
 static bool pe_float_after_jump = false;
 static int pr_high = -1; // Jigglypuff's plan this attempt: 1 high, 0 low, -1 undecided
@@ -2783,10 +3174,11 @@ static bool RecoveryAssignsInputs(int kind) {
 // Every attempt starts in hitlag; forget the last one's plans.
 static void ResetRecoveryPlans(void) {
     mash_timer = 0;
-    lg_missile_charge = 0;
+    lg_flick = false;
     lg_plan.kind = LG_PLAN_NONE;
     pe_float_after_jump = false;
     pr_high = -1;
+    dodge_plan = -1;
     PikaReset();
 }
 
@@ -2804,7 +3196,6 @@ static RecoveryInfo GetRecoveryInfo(FighterData *ft, float grab_x, float grab_y)
     return r;
 }
 
-static bool OneIn(int n) { return HSD_Randi(n) == 0; }
 
 // A fresh press. The game only acts on presses, so a button already down
 // last frame is let go for a frame first; asking every frame then presses
@@ -2813,18 +3204,11 @@ static void Press(FighterData *ft, int buttons) {
     ft->cpu.held |= buttons & ~ft->input.held;
 }
 
-static void SetStick(FighterData *ft, float x, float y) {
-    ft->cpu.lstickX = (s8)(fclamp(x, -1.f, 1.f) * 127.f);
-    ft->cpu.lstickY = (s8)(fclamp(y, -1.f, 1.f) * 127.f);
-}
+static s8 StickByte(float axis) { return (s8)(fclamp(axis, -1.f, 1.f) * (axis < 0.f ? 128.f : 127.f)); }
 
-// Full tilt toward a point.
-static void AimStick(FighterData *ft, float dx, float dy) {
-    Vec2 v = { dx, dy };
-    if (Vec2_Length(&v) < 0.01f)
-        return;
-    Vec2_Normalize(&v);
-    SetStick(ft, v.X, v.Y);
+static void SetStick(FighterData *ft, float x, float y) {
+    ft->cpu.lstickX = StickByte(x);
+    ft->cpu.lstickY = StickByte(y);
 }
 
 // Above the grab point, drift onto the stage. Below it, line up `lineup`
@@ -2868,7 +3252,8 @@ static bool PlayerInReach(FighterData *ft, float size, int frames) {
 // 52, the highest in the game.
 #define YS_JUMP_PEAK_FRAME 52
 #define YS_JUMP_LATEST 38.f      // never wait lower than this under the grab point
-#define YS_AIRDODGE_REACH 28.f   // 3.1 speed, x0.9 a frame: 31 units, less a margin
+#define YS_JUMP_RISE 52.f
+#define YS_EGG_DROP 86.f         // how far he falls during an Egg Toss
 
 #define YS_JUMP_HIGH_CHANCE 15
 #define YS_JUMP_LOW_CHANCE 20
@@ -2879,6 +3264,7 @@ static bool PlayerInReach(FighterData *ft, float size, int frames) {
 static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, YS_GRAB_X, YS_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
     int state = ft->state_id;
     bool high = OptEnabled(OPT_YOSHI_JUMP_HIGH);
     bool low = OptEnabled(OPT_YOSHI_JUMP_LOW);
@@ -2886,15 +3272,21 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
     // would cut it short.
     bool rising = (state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB)
         && ft->TM.state_frame < YS_JUMP_PEAK_FRAME;
-    Vec2 to_stage = { r.to_ledge.X + 15.f * r.dir, r.to_ledge.Y + 1.f };
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
         DIIn(ft);
 
     } else if (IsAirActionable(cpu)) {
-        // JUMP
+        // AIR DODGE TO LEDGE: the dodge can't grab, the helpless fall after it can
         if (
+            OptEnabled(OPT_YOSHI_AIRDODGE_LEDGE) && !r.tumble && g.h < -YS_GRAB_Y
+            && (DodgePlanned() || (!rising && !r.can_jump))
+            && DodgeThink(ft, &g, true, YS_AIRDODGE_LEDGE_CHANCE, true)
+        ) {
+
+        // JUMP
+        } else if (
             r.can_jump && r.vel.Y < 0.5f
             && (
                 r.to_grab.Y > YS_JUMP_LATEST
@@ -2903,43 +3295,29 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
                 || (!high && !low && r.to_grab.Y > 20.f)
             )
         ) {
-            Press(ft, PAD_BUTTON_Y);
-            SetStick(ft, r.dir, 0.f);
+            JumpHome(ft, &g);
 
-        // EGG TOSS while there is height to spare
+        // EGG TOSS with the height to spare for it, and a jump for after
         } else if (
-            OptEnabled(OPT_YOSHI_EGG) && !rising && r.to_grab.Y < -10.f
+            OptEnabled(OPT_YOSHI_EGG) && !rising && g.h - YS_EGG_DROP + (r.can_jump ? YS_JUMP_RISE : 0.f) > -YS_GRAB_Y
             && PlayerInReach(ft, 70.f, 10) && OneIn(YS_EGG_CHANCE)
         ) {
             Press(ft, PAD_BUTTON_B);
             SetStick(ft, 0.f, 1.f);
 
-        // AIR DODGE TO LEDGE: the dodge can't grab, the helpless fall after it can
-        } else if (
-            OptEnabled(OPT_YOSHI_AIRDODGE_LEDGE) && !r.tumble && !rising && !r.can_jump
-            && r.to_grab.Y > 0.f && r.to_grab.Y < YS_AIRDODGE_REACH
-            && r.out < YS_AIRDODGE_REACH * 0.7f
-            && (OneIn(YS_AIRDODGE_LEDGE_CHANCE) || r.to_grab.Y > YS_AIRDODGE_REACH * 0.6f)
-        ) {
-            Press(ft, PAD_TRIGGER_R);
-            AimStick(ft, r.to_grab.X, r.to_grab.Y + 10.f);
-
         // AIR DODGE TO STAGE
         } else if (
             OptEnabled(OPT_YOSHI_AIRDODGE_STAGE) && !r.tumble && !rising
-            && r.to_ledge.Y < 5.f && Vec2_Length(&to_stage) < YS_AIRDODGE_REACH
-            && OneIn(YS_AIRDODGE_STAGE_CHANCE)
+            && DodgeThink(ft, &g, false, YS_AIRDODGE_STAGE_CHANCE, false)
         ) {
-            Press(ft, PAD_TRIGGER_R);
-            AimStick(ft, to_stage.X, to_stage.Y);
 
         // WAIT
         } else {
-            DriftHome(ft, &r, 0.f);
+            SteerHome(ft, &g);
         }
 
     } else {
-        DriftHome(ft, &r, 0.f);
+        SteerHome(ft, &g);
     }
 }
 
@@ -2951,7 +3329,7 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
 // jump floats at its top (the game only checks from frame 30). The parasol
 // rises 36.8 by frame 33 and can only grab on the way down.
 #define PE_JUMP_PEAK_FRAME 50
-#define PE_PARASOL_REACH (36.8f + LEDGE_GRAB_REACH)
+#define PE_JUMP_LATEST 33.f
 
 #define PE_FLOAT_STAGE_CHANCE 18
 #define PE_FLOAT_LOW_CHANCE 6
@@ -2964,6 +3342,7 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
 static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, PE_GRAB_X, PE_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
     int state = ft->state_id;
     bool has_float = ft->fighter_var.ft_var1 != 0; // fp+222C, cleared once she floats
     bool jumping = state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB;
@@ -2971,8 +3350,10 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
     // Over the stage and above the ledge: stop floating and land.
     bool over_stage = r.to_ledge.X * r.dir < -10.f && r.to_ledge.Y < 0.f;
     bool parasol_range = OptEnabled(OPT_PEACH_PARASOL)
-        && r.to_grab.Y > 2.f && r.to_grab.Y < PE_PARASOL_REACH && r.out < 20.f;
-    bool parasol_late = r.to_grab.Y > PE_PARASOL_REACH - 12.f;
+        && r.to_grab.Y > 2.f && r.out < 20.f && UpBReaches(ft, opt_flags, &g);
+    bool parasol_late = UpBLastCall(ft, opt_flags, &g) && (IsAirActionable(cpu) || state == PE_STATE_FLOAT);
+    if (OptEnabled(OPT_PEACH_PARASOL) && parasol_late)
+        parasol_range = true;
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
@@ -2995,7 +3376,7 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
             SetStick(ft, r.dir, 0.f);
         } else {
             ft->cpu.held |= PAD_BUTTON_Y;
-            SetStick(ft, r.dir, 0.f);
+            SteerHome(ft, &g);
         }
 
     } else if (IsAirActionable(cpu)) {
@@ -3004,18 +3385,17 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
         if (jumping && (pe_float_after_jump || rising)) {
             if (pe_float_after_jump)
                 ft->cpu.held |= PAD_BUTTON_Y;
-            SetStick(ft, r.dir, 0.f);
+            SteerHome(ft, &g);
 
         // DOUBLE JUMP
         } else if (
             r.can_jump && r.vel.Y < 0.5f
             && (
-                r.to_grab.Y > PE_PARASOL_REACH - 14.f
+                parasol_late || r.to_grab.Y > PE_JUMP_LATEST
                 || (OptEnabled(OPT_PEACH_FLOAT_STAGE) && r.to_grab.Y > -15.f && r.out > 15.f && OneIn(PE_FLOAT_STAGE_CHANCE))
             )
         ) {
-            Press(ft, PAD_BUTTON_Y);
-            SetStick(ft, r.dir, 0.f);
+            JumpHome(ft, &g);
             pe_float_after_jump = OptEnabled(OPT_PEACH_FLOAT_STAGE) && has_float;
 
         // FLOAT LOW: down and jump floats on the spot
@@ -3045,12 +3425,12 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
 
         // WAIT
         } else {
-            DriftHome(ft, &r, 0.f);
+            SteerHome(ft, &g);
         }
 
     } else {
         // parasol, bomber, float fall and helpless: steer home
-        DriftHome(ft, &r, 0.f);
+        SteerHome(ft, &g);
     }
 }
 
@@ -3075,14 +3455,12 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
 // faces (ftCo_JumpAerial_Enter_Basic). Past that and the 0.28 deadzone, but no
 // more: this is also how fast he leaves the stage.
 #define LG_BACKFLIP_STICK 0.4f
-// The Green Missile hovers through its startup and flies flat for 40 frames,
-// then slows, about this far with no charge and this much farther a frame of
-// charge. It rises about 8 on the way and falls about 30 at its end, so it's for
-// high enough to up special after it, and not so low it goes under a lip.
-#define LG_MISSILE_BASE 65.f
-#define LG_MISSILE_PER_CHARGE 0.9f
+// The Green Missile goes about 61 if the stick's flicked, or 46 if he's already
+// holding in, and he ends up 54 to 57 lower. He keeps falling while he charges it,
+// so a charge costs more than it gets him, and it's for high enough to up special
+// after it.
 #define LG_MISSILE_MIN_OUT 25.f
-#define LG_MISSILE_MIN_H -12.f
+#define LG_MISSILE_MIN_H 0.f
 // How much farther out than the box an up special can start for each unit its
 // top is over the bottom of the box: it can't drift until it's falling.
 #define LG_UPB_DRIFT_PER_RISE 0.25f
@@ -3247,10 +3625,12 @@ static void LuigiThink(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         OptEnabled(OPT_LUIGI_MISSILE) && (p->missile || (!jump && !cyclone)) && short_of_it && !rising
         && g->out > LG_MISSILE_MIN_OUT && g->h > LG_MISSILE_MIN_H && g->h < 38.f
     ) {
-        Press(ft, PAD_BUTTON_B);
-        SetStick(ft, g->dir, 0.f);
-        // longer gaps get a longer charge (a full charge is 90 frames)
-        lg_missile_charge = (int)fclamp((g->out - p->out_hi - LG_MISSILE_BASE) / LG_MISSILE_PER_CHARGE, 0.f, 70.f);
+        // Let go of the stick for a frame, so it's flicked.
+        lg_flick = !lg_flick;
+        if (!lg_flick) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, g->dir, 0.f);
+        }
 
     // CYCLONE on the way down, needed or not: it's what the row is for. Before
     // the double jump, since its end has no drift: that's height better spent
@@ -3265,8 +3645,7 @@ static void LuigiThink(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
 
     // JUMP when it's needed, toward the stage
     } else if (jump && !rising && (too_low || (short_of_it && g->h < p->jump_at))) {
-        Press(ft, PAD_BUTTON_Y);
-        SetStick(ft, g->dir, 0.f);
+        JumpHome(ft, g);
 
     // BACKFLIP: the stick behind him makes it one
     } else if (backflip && !rising && g->h <= p->hi && g->out <= p->out_hi && g->out >= p->out_lo) {
@@ -3300,13 +3679,8 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
         ResetRecoveryPlans();
         DIIn(ft);
 
-    // GREEN MISSILE CHARGE: holding B charges, letting go launches
+    // GREEN MISSILE STARTUP: with B let go, it launches as soon as it can
     } else if (state == LG_STATE_MISSILE_START || state == LG_STATE_MISSILE_HOLD) {
-        if (lg_missile_charge > 0) {
-            if (state == LG_STATE_MISSILE_HOLD)
-                --lg_missile_charge;
-            ft->cpu.held |= PAD_BUTTON_B;
-        }
         SetStick(ft, g.dir, 0.f);
 
     // CYCLONE: mash in the window that counts, steering for the ledge or the stage
@@ -3338,9 +3712,11 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 
 #define DR_GRAB_X 12.f
 #define DR_GRAB_Y 8.f
-// The up special rises 40.4 and moves 17.5 forward by frame 24.
-#define DR_UPB_REACH (40.4f + LEDGE_GRAB_REACH)
+// The up special rises 40.4 and moves 17.5 forward by frame 24, or less high and
+// farther with the stick held in as it starts. He lines up this far out for it.
 #define DR_UPB_FORWARD 15.f
+#define DR_UPB_AIM_FRAMES 8
+#define DR_CAPE_DROP 15.f
 // A tornado mashed 10 times a second can end 12 lower than it started.
 #define DR_TORNADO_SAFE 15.f
 
@@ -3350,21 +3726,32 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 #define DR_UPB_CHANCE 6
 #define DR_UPB_EARLY_CHANCE 20
 
+#define DR_STATE_UPB 348
 #define DR_STATE_TORNADO 350
+
+static bool dr_tilt_in; // this up special's held in as it starts
 
 static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, DR_GRAB_X, DR_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
     int state = ft->state_id;
     bool tornado_lifts = ft->fighter_var.ft_var3 == 0; // fp+2234, set when a tornado ends its lift
     bool cape_lifts = ft->fighter_var.ft_var4 == 0;    // fp+2238, set by the first cape each airtime
     bool jump = OptEnabled(OPT_DRMARIO_JUMP) && r.can_jump;
-    // how far outside the up special's starting spot
-    float upb_out = r.out - DR_UPB_FORWARD;
+    SpacieGeo capes = g, sinks = g; // where he is after each, at worst
+    capes.h -= DR_CAPE_DROP;
+    sinks.h -= DR_TORNADO_SAFE;
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+    bool reaches = UpBReaches(ft, opt_flags, &g);
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
         DIIn(ft);
+
+    // UP B: tilted, it goes farther and not as high, so only when it has to be
+    } else if (state == DR_STATE_UPB && ft->TM.state_frame <= DR_UPB_AIM_FRAMES) {
+        SetStick(ft, dr_tilt_in ? r.dir : 0.f, 0.f);
 
     // DR. TORNADO: mash for lift
     } else if (state == DR_STATE_TORNADO) {
@@ -3377,28 +3764,27 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
         if (
             jump && r.vel.Y < 0.5f
             && (
-                r.to_grab.Y > DR_UPB_REACH - 8.f
+                last_call
                 || (r.to_grab.Y > 5.f && OneIn(DR_JUMP_CHANCE))
                 || (r.out > 70.f && r.to_grab.Y > -20.f && OneIn(DR_JUMP_CHANCE))
             )
         ) {
-            Press(ft, PAD_BUTTON_Y);
-            SetStick(ft, r.dir, 0.f);
+            JumpHome(ft, &g);
 
         // CAPE STALL: the first cape each airtime stops the fall for a moment
         } else if (
             OptEnabled(OPT_DRMARIO_CAPE) && cape_lifts && r.vel.Y < 0.f && r.out > 10.f
-            && r.to_grab.Y > -10.f && r.to_grab.Y < DR_UPB_REACH - 15.f && OneIn(DR_CAPE_CHANCE)
+            && r.to_grab.Y > -10.f && !last_call && UpBReaches(ft, opt_flags, &capes) && OneIn(DR_CAPE_CHANCE)
         ) {
             Press(ft, PAD_BUTTON_B);
             SetStick(ft, r.dir, 0.f);
 
         // DR. TORNADO while the first one this airtime still lifts
         } else if (
-            OptEnabled(OPT_DRMARIO_TORNADO) && tornado_lifts && !jump && r.vel.Y < 0.f && r.out < 60.f
+            OptEnabled(OPT_DRMARIO_TORNADO) && tornado_lifts && !jump && r.vel.Y < 0.f
             && (
-                (r.to_grab.Y > 12.f && r.to_grab.Y < DR_UPB_REACH - DR_TORNADO_SAFE && OneIn(DR_TORNADO_CHANCE))
-                || r.to_grab.Y > DR_UPB_REACH - 4.f // too low for the up special alone
+                (r.to_grab.Y > 12.f && UpBReaches(ft, opt_flags, &sinks) && OneIn(DR_TORNADO_CHANCE))
+                || (last_call && !reaches) // the up special alone doesn't make it
             )
         ) {
             Press(ft, PAD_BUTTON_B);
@@ -3408,13 +3794,11 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
         // UP B to the ledge
         } else if (
             !jump && r.vel.Y < 0.f && r.to_grab.Y > 0.f
-            && (
-                (r.to_grab.Y < DR_UPB_REACH && upb_out > -10.f && upb_out < 8.f && OneIn(DR_UPB_CHANCE))
-                || r.to_grab.Y > DR_UPB_REACH - 10.f
-            )
+            && ((reaches && r.to_grab.Y > 12.f && OneIn(DR_UPB_CHANCE)) || last_call)
         ) {
             Press(ft, PAD_BUTTON_B);
-            SetStick(ft, 0.4f * r.dir, 1.f);
+            SetStick(ft, 0.f, 1.f);
+            dr_tilt_in = !ReachesFrom(dr_reach, g.out, g.h) && g.out > 20.f;
 
         // UP B EARLY onto the stage
         } else if (
@@ -3422,7 +3806,8 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
             && r.out < 25.f && OneIn(DR_UPB_EARLY_CHANCE)
         ) {
             Press(ft, PAD_BUTTON_B);
-            SetStick(ft, 0.4f * r.dir, 1.f);
+            SetStick(ft, 0.f, 1.f);
+            dr_tilt_in = true;
 
         // WAIT
         } else {
@@ -3445,9 +3830,12 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
 // Belay checks for Nana within 60 on its fifth frame; ask for a little less.
 #define IC_BELAY_NANA_RANGE 45.f
 #define IC_BELAY_REACH 60.f      // Nana is thrown up and pulls Popo after her
-#define IC_BELAY_SOLO_REACH 22.f // alone: 1.8 up against 0.1 gravity, about 16
-// Squall Hammer with Nana lifts 45 even at 7 presses a second; alone about 10.
-#define IC_SQUALL_SOLO_REACH 18.f
+// Alone, from right beside the ledge: 1.8 up against 0.1 gravity, about 16.
+#define IC_BELAY_SOLO_REACH 28.f
+#define IC_BELAY_SOLO_OUT 11.f
+// Squall Hammer with Nana lifts 45 even at 7 presses a second. Alone it ends lower
+// than it started, and only grabs from 16 to 25 under or higher.
+#define IC_SQUALL_SOLO_LATEST 12.f
 
 #define IC_JUMP_CHANCE 20
 #define IC_BELAY_CHANCE 6
@@ -3470,6 +3858,7 @@ static bool NanaCanHelp(FighterData *popo) {
 static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, IC_GRAB_X, IC_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
     int state = ft->state_id;
     bool nana = NanaCanHelp(ft);
     bool belay = OptEnabled(OPT_ICS_BELAY);
@@ -3495,8 +3884,7 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
                 || (r.out > 60.f && r.to_grab.Y > -20.f && OneIn(IC_JUMP_CHANCE))
             )
         ) {
-            Press(ft, PAD_BUTTON_Y);
-            SetStick(ft, r.dir, 0.f);
+            JumpHome(ft, &g);
 
         // BELAY while Nana is close
         } else if (
@@ -3507,12 +3895,20 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
             Press(ft, PAD_BUTTON_B);
             SetStick(ft, 0.f, 1.f);
 
+        // SOLO BELAY: little height, but more than Squall Hammer's alone
+        } else if (
+            belay && !nana && !r.can_jump && r.vel.Y < 0.f && g.out < IC_BELAY_SOLO_OUT
+            && -g.h < IC_BELAY_SOLO_REACH && -g.h > (squall ? IC_SQUALL_SOLO_LATEST + 1.f : 9.f)
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, 1.f);
+
         // SQUALL HAMMER across a gap, or for height when Belay can't help
         } else if (
             squall && !r.can_jump && r.vel.Y < 0.5f && r.to_grab.Y > -20.f
             && (
                 (r.out > 35.f && OneIn(IC_SQUALL_CHANCE))
-                || (r.to_grab.Y > 5.f && (!nana || !belay) && (OneIn(IC_SQUALL_CHANCE) || r.to_grab.Y > IC_SQUALL_SOLO_REACH - 8.f))
+                || (r.to_grab.Y > 5.f && (!nana || !belay) && (OneIn(IC_SQUALL_CHANCE) || -g.h > IC_SQUALL_SOLO_LATEST))
                 || r.to_grab.Y > IC_BELAY_REACH - 10.f
             )
         ) {
@@ -3520,21 +3916,13 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
             SetStick(ft, r.dir, 0.f);
             mash_timer = 1;
 
-        // SOLO BELAY: little height, the last thing left
-        } else if (
-            belay && !squall && !nana && !r.can_jump && r.vel.Y < 0.f && r.out < 15.f
-            && r.to_grab.Y > 3.f && r.to_grab.Y < IC_BELAY_SOLO_REACH
-        ) {
-            Press(ft, PAD_BUTTON_B);
-            SetStick(ft, 0.f, 1.f);
-
         // WAIT
         } else {
-            DriftHome(ft, &r, 0.f);
+            SteerHome(ft, &g);
         }
 
     } else {
-        DriftHome(ft, &r, 0.f);
+        SteerHome(ft, &g);
     }
 }
 
@@ -3624,8 +4012,9 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 
 #define SS_GRAB_X 14.f
 #define SS_GRAB_Y 8.f
-// Screw Attack starts at 2.5 up against 0.066 gravity: about 48.
-#define SS_SCREW_REACH (48.f + LEDGE_GRAB_REACH)
+// A bomb stalls her, but if it doesn't launch her she's this much lower after it.
+#define SS_BOMB_DROP 38.f
+#define SS_JUMP_RISE 25.f
 // The grapple head leaves her hand (9 up, 9 forward) about 8 frames after
 // the press and flies straight out, reaching about 40, and only latches onto
 // a wall. A miss is helpless, so aim it at the wall just under the ledge: the
@@ -3647,6 +4036,7 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 #define SS_SCREW_HIGH_CHANCE 25
 
 #define SS_STATE_BOMB_JUMP 342
+#define SS_STATE_SCREW 354
 #define SS_STATE_BOMB 356
 #define SS_STATE_GRAPPLE 357
 #define SS_STATE_GRAPPLE_HIT 358
@@ -3654,10 +4044,15 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, SS_GRAB_X, SS_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
     int state = ft->state_id;
     bool jump = OptEnabled(OPT_SAMUS_JUMP) && r.can_jump;
     // A bomb that goes off on Samus launches her up, still actionable.
     bool actionable = IsAirActionable(cpu) || state == SS_STATE_BOMB_JUMP;
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && actionable;
+    // Where a bomb that never hits her leaves her, with a jump to make up for it.
+    SpacieGeo bombed = g;
+    bombed.h += (jump ? SS_JUMP_RISE : 0.f) - SS_BOMB_DROP;
     // Where the grapple head would leave from: outside the ledge, and under it.
     float grapple_out = (r.to_ledge.X - SS_GRAPPLE_FRAMES * (r.vel.X + ft->phys.kb_vel.X)) * r.dir;
     float grapple_depth = r.to_ledge.Y - SS_GRAPPLE_HAND_Y - SS_GRAPPLE_FRAMES * (r.vel.Y + ft->phys.kb_vel.Y);
@@ -3675,10 +4070,9 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
         // JUMP
         if (
             jump && r.vel.Y < 0.5f
-            && (r.to_grab.Y > SS_SCREW_REACH - 10.f || (r.to_grab.Y > 5.f && OneIn(SS_JUMP_CHANCE)))
+            && (last_call || (r.to_grab.Y > 5.f && OneIn(SS_JUMP_CHANCE)))
         ) {
-            Press(ft, PAD_BUTTON_Y);
-            SetStick(ft, r.dir, 0.f);
+            JumpHome(ft, &g);
 
         // GRAPPLE: Z tethers to the wall under a ledge in front of her.
         // Without a jump, take the last chance before it would hit too deep.
@@ -3693,7 +4087,8 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
 
         // BOMBS to stall and drift in
         } else if (
-            OptEnabled(OPT_SAMUS_BOMBS) && r.out > 30.f && r.to_grab.Y < 30.f
+            OptEnabled(OPT_SAMUS_BOMBS) && r.out > 30.f && !last_call
+            && (g.h > SS_BOMB_DROP || UpBReaches(ft, opt_flags, &bombed))
             && r.vel.Y < 0.3f && OneIn(SS_BOMB_CHANCE)
         ) {
             Press(ft, PAD_BUTTON_B);
@@ -3703,8 +4098,8 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
         } else if (
             OptEnabled(OPT_SAMUS_SCREW) && !jump && r.vel.Y < 0.f && r.to_grab.Y > 0.f
             && (
-                (r.to_grab.Y < SS_SCREW_REACH && r.out < 25.f && OneIn(SS_SCREW_CHANCE))
-                || r.to_grab.Y > SS_SCREW_REACH - 10.f
+                (r.out < 25.f && UpBReaches(ft, opt_flags, &g) && OneIn(SS_SCREW_CHANCE))
+                || last_call
             )
         ) {
             Press(ft, PAD_BUTTON_B);
@@ -3720,7 +4115,7 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
 
         // WAIT
         } else {
-            DriftHome(ft, &r, 0.f);
+            SteerHome(ft, &g);
         }
 
     } else if (state == SS_STATE_GRAPPLE_HIT) {
@@ -3732,8 +4127,10 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
         // leave the stick alone while the grapple flies out
 
     } else {
-        // screw attack and helpless falls
-        DriftHome(ft, &r, 0.f);
+        // Screw attack and helpless falls. Back turns the screw attack around, and
+        // she only grabs a ledge she faces.
+        float x = HomeStick(ft, &g);
+        SetStick(ft, state == SS_STATE_SCREW && x == -g.dir ? 0.f : x, 0.f);
     }
 }
 
@@ -3782,10 +4179,6 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
 #define PK_END_ECB_BOTTOM 0.f
 #define PK_ECB_SIDE_Y 4.5f
 #define PK_GRAB_MARGIN 0.75f // the grab box counts as this much smaller all around
-
-// The side of the stage, read once an attempt.
-#define PK_WALL_COUNT 32
-#define PK_WALL_STEP 3.f
 
 // The first zip's angles: straight down to a little back out, above the stage.
 #define PK_SCAN_FROM -90.f
@@ -3849,8 +4242,6 @@ static bool pk_early_jump, pk_bash;
 static int pk_hope;              // it works this many frames from now, so don't check until then
 static int pk_look;              // how far ahead he's looked without finding one, a step a frame
 static int pk_bash_windup;
-static float pk_walls[PK_WALL_COUNT];
-static float pk_walls_dir;       // the side they were read on, 0 for none
 
 #define PK_ATTR_INT(ft, offset) (*(int *)((u8 *)(ft)->special_attributes + (offset)))
 
@@ -3859,7 +4250,7 @@ static void PikaReset(void) {
     pk_plan = (PikaPlan) { .way = PK_WAY_NONE };
     pk_early_jump = pk_bash = false;
     pk_bash_windup = pk_hope = pk_look = 0;
-    pk_walls_dir = 0.f;
+    edge_walls_dir = 0.f;
 }
 
 static float PikaAxis(int raw) {
@@ -3878,18 +4269,6 @@ static PikaAim PikaAimAt(float x, float y, float tilt) {
 static void PikaHold(FighterData *ft, const SpacieGeo *g, PikaAim aim) {
     ft->cpu.lstickX = aim.x * (int)g->dir;
     ft->cpu.lstickY = aim.y;
-}
-
-// How far inland of the ledge the side of the stage is at `h`, under it.
-static float PikaWall(const SpacieGeo *g, float h) {
-    if (pk_walls_dir != g->dir) {
-        pk_walls_dir = g->dir;
-        for (int i = 0; i < PK_WALL_COUNT; ++i)
-            pk_walls[i] = SpacieWallInset(g, -i * PK_WALL_STEP - 0.5f);
-    }
-    float at = fclamp((-h - 0.5f) / PK_WALL_STEP, 0.f, PK_WALL_COUNT - 1.001f);
-    int i = at;
-    return pk_walls[i] + (pk_walls[i + 1] - pk_walls[i]) * (at - i);
 }
 
 static void PikaShape(PikaRun *r, FighterData *ft, bool ending) {
@@ -3918,23 +4297,9 @@ static int PikaStep(PikaRun *r, float stick_y) {
         s->h = h + r->vy + s->kby;
         return SIDEB_NOTHING;
     }
-    // The side of the stage stops the ECB's front point, and the corner at the
-    // ledge its lower edge, which slopes from there down to the feet.
     --r->kb_frames;
-    float in = r->vx + s->kbx, up = r->vy + s->kby;
-    float tip = h + PK_ECB_SIDE_Y, feet = h + s->bottom;
-    s->stop = -1000.f;
-    if (feet >= 0.f && feet + up < 0.f && out - in * feet / -up <= 0.f) {
-        // The feet are on the stage first.
-    } else if (tip + up < 0.f) {
-        s->stop = s->front - PikaWall(s->g, tip + up);
-    } else if (feet + up < 0.f) {
-        s->stop = s->front * (feet + up) / (s->bottom - PK_ECB_SIDE_Y);
-    } else if (feet < 0.f) {
-        // Going up past it: into the side first, or over it?
-        if (out - in * -feet / up < 0.f || (tip < 0.f && out - in * -tip / up < s->front))
-            s->stop = s->front;
-    }
+    float in = r->vx + s->kbx;
+    EdgeStop(s, in, r->vy + s->kby, PK_ECB_SIDE_Y);
     r->hit_wall = s->out - in < s->stop;
     s->no_grab = !r->faces || stick_y <= -PK_REFUSE_LEDGE || fmax(out - in, s->stop) < PK_GRAB_MARGIN;
     return SideBStep(s, r->vx, r->vy);
@@ -4050,6 +4415,10 @@ static int PikaFall(FighterData *ft, PikaRun *r) {
 // The second zip from here, and which way that turns out to be. The fall after
 // it only gets flown for ways that need it.
 static int PikaSecond(FighterData *ft, const PikaRun *from, PikaAim aim, u32 ways) {
+    // A first zip this close to the side can slip in under a stage's lip instead,
+    // and then the second one hits the bottom of it.
+    if (from->s.out < 6.f && from->s.h < 0.f && from->s.h > -20.f)
+        return PK_WAY_NONE;
     PikaRun r = *from;
     bool over = r.s.h > PK_OVER_HEIGHT;
     int result = PikaZip(ft, &r, aim, true, 0.f);

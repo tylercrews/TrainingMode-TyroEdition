@@ -48,62 +48,104 @@ def joints(body, at, parent, out):
         if child: joints(body, child, idx, out)
         at = nxt
 
+class Pose:
+    """One character's ECB in any action, posed a frame at a time."""
+
+    def __init__(self, iso, char, nr=None):
+        pl, self.aj, model = (f.read_file(iso, name) for name in (char + '.dat', char + 'AJ.dat', nr or char + 'Nr.dat'))
+        body, roots = f.archive(pl)
+        ft = next(off for name, off in roots.items() if name.startswith('ftData'))
+        common, table = f.u32(body, ft), f.u32(body, ft + 0x0C)
+        self.scale = f.f32(body, common + 0x8C)
+        x44 = f.u32(body, ft + 0x44)
+        self.ids = struct.unpack_from('>6h', body, x44)
+        self.x124, *self.snap = struct.unpack_from('>4f', body, x44 + 0xC)
+        mb, mr = f.archive(model)
+        root = next(off for name, off in mr.items()
+                    if name.endswith('_joint') and 'matanim' not in name and 'shapeanim' not in name)
+        self.joints = []
+        joints(mb, root, -1, self.joints)
+        self.needed = set()  # The six joints, and what they hang from.
+        for j in self.ids:
+            while j >= 0:
+                self.needed.add(j)
+                j = self.joints[j][0]
+        self.actions, self.names, self.anims = [], {}, {}
+        for i in range(700):
+            at = table + i * 0x18
+            if at + 0x18 > len(body):
+                break
+            name_at, offset, size, _, flags = struct.unpack_from('>5I', body, at)
+            self.actions.append((offset, size, flags))
+            if name_at and name_at < len(body):
+                name = body[name_at:].split(b'\0', 1)[0].decode('ascii', 'replace')
+                self.names.setdefault(name.split('ACTION_')[-1].replace('_figatree', ''), i)
+
+    def anim(self, action):
+        """(frames, {(joint, track kind): values}), read once."""
+        if action not in self.anims:
+            offset, size, _ = self.actions[action]
+            ab, ar = f.archive(self.aj[offset:offset + size])
+            tree = next(o for n, o in ar.items() if n.endswith('figatree'))
+            frames, nodes, tracks = int(f.f32(ab, tree + 8)), f.u32(ab, tree + 0xC), f.u32(ab, tree + 0x10)
+            tr, t, j = {}, 0, 0
+            while ab[nodes + j] != 0xFF and j < len(self.joints) + 2:
+                for _ in range(ab[nodes + j]):
+                    at = tracks + t * 0xC
+                    length, = struct.unpack_from('>H', ab, at)
+                    data = f.u32(ab, at + 8)
+                    if j in self.needed:
+                        tr[(j, ab[at + 4])] = f.curve(ab[data:data + length], ab[at + 5], ab[at + 6], frames)
+                    t += 1
+                j += 1
+            self.anims[action] = frames, tr
+        return self.anims[action]
+
+    def ecb(self, action, frame):
+        """(back, front, bottom, top, the sides' height) on a frame."""
+        _, tr = self.anim(action)
+        moves = self.actions[action][2] >> 31  # Its animation moves the fighter: all of TransN's is taken out.
+        world = [None] * len(self.joints)
+        for j, (p, r, s, tv) in enumerate(self.joints):
+            if j not in self.needed:
+                continue
+            def g(kind, d):
+                c = tr.get((j, kind))
+                return c[min(frame, len(c) - 1)] if c else d
+            rr, ss = (g(1, r[0]), g(2, r[1]), g(3, r[2])), (g(8, s[0]), g(9, s[1]), g(10, s[2]))
+            tt = [g(5, tv[0]), g(6, tv[1]), g(7, tv[2])]
+            if j == 1:  # TransN: root motion, X and Z here for the few it isn't turned into velocity for.
+                tt = [0, 0, 0] if moves else [tv[0], tt[1], tv[2]]
+            if j == 0:
+                ss, rr, tt = (self.scale,) * 3, (0, 0, 0), [0, 0, 0]
+            m = local(tt, rr, ss)
+            world[j] = m if p < 0 else mul(world[p], m)
+        xs, ys = [world[i][2][3] for i in self.ids], [world[i][1][3] for i in self.ids]  # forward is +Z, up is +Y
+        l, r_, b, t2 = min(xs), max(xs), min(ys), max(ys)
+        size = abs(r_ - l)
+        if size < 10:
+            r_ = .5 * size
+            l = -r_
+        size = abs(t2 - b)
+        if size < 10:
+            mid, half = .5 * (t2 + b), .5 * size
+            t2, b = mid + half, mid - half
+        r_, l, b = max(r_, 2.), min(l, -2.), max(b, 0.)
+        return l, r_, b, t2, self.x124 + .5 * (b + t2)
+
+
 def run(char, nr, moves):
-    with open('melee.iso','rb') as iso:
-        pl, aj, model = f.read_file(iso, char+'.dat'), f.read_file(iso, char+'AJ.dat'), f.read_file(iso, nr)
-    body, roots = f.archive(pl)
-    ft = next(off for name, off in roots.items() if name.startswith('ftData'))
-    common, table = f.u32(body, ft), f.u32(body, ft+0x0C)
-    scale = f.f32(body, common+0x8C)
-    x44 = f.u32(body, ft+0x44)
-    ids = struct.unpack_from('>6h', body, x44); x124, sx, sy, sh = struct.unpack_from('>4f', body, x44+0xC)
-    print(char, 'scale', scale, 'ecb joints', ids, 'x124', x124, 'snap', sx, sy, sh)
-    mb, mr = f.archive(model)
-    root = next(off for name, off in mr.items() if name.endswith('_joint') and 'matanim' not in name and 'shapeanim' not in name)
-    js = []; joints(mb, root, -1, js)
-    print(' joints', len(js), 'root', [n for n in mr if n.endswith('_joint')][:3])
-    actions = {}
-    for i in range(700):
-        at = table+i*0x18
-        if at+0x18 > len(body): break
-        np = f.u32(body, at)
-        if np and np < len(body):
-            name = body[np:].split(b'\0',1)[0].decode('ascii','replace')
-            actions.setdefault(name.split('ACTION_')[-1].replace('_figatree',''), (f.u32(body, at+4), f.u32(body, at+8)))
+    with open('melee.iso', 'rb') as iso:
+        pose = Pose(iso, char, nr)
+    print(char, 'scale', pose.scale, 'ecb joints', pose.ids, 'x124', pose.x124, 'snap', *pose.snap)
     for mv in moves:
-        off,size = actions[mv]
-        anim = aj[off:off+size]
-        ab, ar = f.archive(anim)
-        tree = next(o for n,o in ar.items() if n.endswith('figatree'))
-        frames = int(f.f32(ab, tree+8)); nodes, tracks = f.u32(ab, tree+0xC), f.u32(ab, tree+0x10)
-        # per joint track counts
-        counts=[]; i=0
-        while ab[nodes+i]!=0xFF and i<len(js)+2: counts.append(ab[nodes+i]); i+=1
-        tr={}; t=0
-        for j,c in enumerate(counts):
-            for k in range(c):
-                at=tracks+(t)*0xC; length,=struct.unpack_from('>H',ab,at)
-                kind,vfmt,tfmt=ab[at+4],ab[at+5],ab[at+6]; data=f.u32(ab,at+8)
-                tr[(j,kind)]=f.curve(ab[data:data+length],vfmt,tfmt,frames)
-                t+=1
-        print(mv,'frames',frames,'joints w/ tracks',len(counts))
-        for fr in range(0, frames+1):
-            world=[None]*len(js)
-            for j,(p,r,s,tv) in enumerate(js):
-                def g(kind,d):
-                    c=tr.get((j,kind)); return c[min(fr,len(c)-1)] if c else d
-                rr=(g(1,r[0]),g(2,r[1]),g(3,r[2])); tt=[g(5,tv[0]),g(6,tv[1]),g(7,tv[2])]; ss=(g(8,s[0]),g(9,s[1]),g(10,s[2]))
-                if j==1: tt[0]=tv[0]; tt[2]=tv[2]   # TransN: root motion
-                if j==0: ss=(scale,scale,scale); rr=(0,0,0); tt=[0,0,0]
-                m=local(tt,rr,ss)
-                world[j]= m if p<0 else mul(world[p],m)
-            xs=[world[i][2][3] for i in ids]; ys=[world[i][1][3] for i in ids]   # forward is +Z, up is +Y
-            l,r_,b,t2=min(xs),max(xs),min(ys),max(ys)
-            size=abs(r_-l)
-            if size<10: r_=.5*size; l=-r_
-            size=abs(t2-b)
-            if size<10: mid=.5*(t2+b); half=.5*size; t2=mid+half; b=mid-half
-            r_=max(r_,2.); l=min(l,-2.); b=max(b,0.)
-            print(f'  f{fr:2d} bottom {b:6.2f} top {t2:6.2f} left {l:6.2f} right {r_:6.2f} side_y {x124*1+.5*(b+t2):6.2f}')
-if __name__=='__main__':
+        action = pose.names[mv]
+        frames, _ = pose.anim(action)
+        print(mv, 'frames', frames)
+        for fr in range(frames + 1):
+            l, r_, b, t2, side = pose.ecb(action, fr)
+            print(f'  f{fr:2d} bottom {b:6.2f} top {t2:6.2f} left {l:6.2f} right {r_:6.2f} side_y {side:6.2f}')
+
+
+if __name__ == '__main__':
     run(sys.argv[1], sys.argv[2], sys.argv[3:])

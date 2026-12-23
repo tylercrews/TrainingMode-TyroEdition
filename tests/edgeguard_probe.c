@@ -5,7 +5,7 @@ static EventVars vars;
 static GOBJ gobjs[2];
 static FighterData fighters[2];
 static ftCommonData common;
-static float attributes[48];
+static float attributes[128];
 static u32 preferences[TM_EG_PREF_COUNT];
 #define FLAGS (TM_FLAG_RECOVERY_SPOTS_ALL + 1)
 static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
@@ -32,7 +32,7 @@ int HSD_Randi(int max) { return lcg ? NextRand() % max : rand_int % max; }
 GOBJ *Fighter_GetGObj(int ply) { return &gobjs[ply]; }
 float sqrtf(float v) {
     float x = v > 1.f ? v : 1.f;
-    if (v <= 0.f) return 0.f;
+    if (v <= 0.f) return v; /* The game's hands a negative straight back. */
     for (int i = 0; i < 24; ++i) x = .5f * (x + v / x);
     return x;
 }
@@ -185,21 +185,13 @@ int TestCarryUp(int kbx, int kby) {
     return SpacieCarryUp(&g) * 1000.f;
 }
 
-/* Closed-loop recovery: tests/recovery_sim.py runs a fighter's physics frame by
- * frame and this runs the production Recovery_Think on it. The stage is real
- * lines read back through the production stage readers. */
-typedef struct SimIn {
-    int state, frame, air, hitlag, jumps, flag2, cyclone_used, opt_flags, held, flag0, state_var3;
-    float x, y, vx, vy, kbx, kby, hitstun, facing, front, bottom;
-} SimIn;
-typedef struct SimOut { int held, stick_x, stick_y; } SimOut;
-SimIn sim_in;
+/* Closed-loop recovery: tests/recovery_sim.py runs a fighter in the game's own
+ * code, and copies it here (sim_fighter) each frame for the production
+ * Recovery_Think. The stage is real lines read back through the production
+ * stage readers. */
+typedef struct SimOut { int held, stick_x, stick_y, cstick_x, cstick_y, var1; } SimOut;
 SimOut sim_out;
-/* jump_v, air_v, air_h, gravity, terminal, drift_mult, drift_base, drift_max,
- * friction, fastfall, model_scale, then the fighter's snap x, y and height. */
-float sim_attr[14];
-/* Special attributes from 0x24 on: Fox's to 0x9C, Pikachu's to 0xB0. */
-float sim_special[36];
+void *sim_fighter = &fighters[1];
 /* ax, ay, bx, by, then 1 floor, 2 ceiling, 4 right wall, 8 left wall. */
 float sim_segs[64][5];
 float sim_ledge[2][2];
@@ -219,25 +211,8 @@ float Vec2_Normalize(Vec2 *v) {
 }
 void TestSeed(int seed) { lcg = seed ? seed : 1; }
 static u32 NextRand(void) { lcg = lcg * 1103515245u + 12345u; return lcg >> 8; }
-void TestSimConfigure(int kind, int segments) {
-    FighterData *ft = &fighters[1];
-    ft->kind = kind;
-    ft->attr.jump_v_initial_velocity = sim_attr[0];
-    ft->attr.air_jump_v_multiplier = sim_attr[1];
-    ft->attr.air_jump_h_multiplier = sim_attr[2];
-    ft->attr.gravity = sim_attr[3];
-    ft->attr.terminal_velocity = sim_attr[4];
-    ft->attr.aerial_drift_stick_mult = sim_attr[5];
-    ft->attr.aerial_drift_base = sim_attr[6];
-    ft->attr.aerial_drift_max = sim_attr[7];
-    ft->attr.aerial_friction = sim_attr[8];
-    ft->attr.fastfall_velocity = sim_attr[9];
-    ft->attr.model_scaling = sim_attr[10];
-    ft->coll_data.cliffgrab_width = sim_attr[11];
-    ft->coll_data.cliffgrab_y_offset = sim_attr[12];
-    ft->coll_data.cliffgrab_height = sim_attr[13];
-    ft->attr.max_jumps = 2;
-    memcpy(&attributes[0x24 / 4], sim_special, sizeof(sim_special)); /* Some are ints. */
+/* The stage's lines, blast zone and ledges, for the fighter copied in. */
+void TestSimConfigure(int segments) {
     for (int i = 0; i < segments; ++i) {
         float *s = sim_segs[i];
         CollLineDesc *line = &sim_descs[i];
@@ -260,44 +235,30 @@ void TestSimConfigure(int kind, int segments) {
     fighters[0].phys.air_state = 0;
     fighters[0].hurt.intang_frames.ledge = 0;
 }
-int TestSimThink(void) {
+/* The fields the game's own fighter doesn't have are here: what Training Mode
+ * counts (frame), and hitlag, which the simulator only waits out. */
+void TestSimThink(int opt_flags, int frame, int hitlag) {
     FighterData *ft = &fighters[1];
-    SimIn *in = &sim_in;
-    ft->state_id = in->state;
-    ft->TM.state_frame = in->frame;
-    ft->phys.air_state = in->air;
-    ft->flags.hitlag = in->hitlag;
-    ft->jump.jumps_used = in->jumps;
-    ft->ftcmd_var.flag2 = in->flag2;
-    ft->ftcmd_var.flag0 = in->flag0;
-    ft->fighter_var.ft_var1 = in->cyclone_used;
-    ft->input.held = in->held;
-    ft->phys.pos.X = in->x;
-    ft->phys.pos.Y = in->y;
-    ft->phys.self_vel.X = in->vx;
-    ft->phys.self_vel.Y = in->vy;
-    ft->phys.kb_vel.X = in->kbx;
-    ft->phys.kb_vel.Y = in->kby;
-    ft->facing_direction = in->facing;
-    ft->coll_data.ecbCurr_right.X = in->front;
-    ft->coll_data.ecbCurr_left.X = -in->front;
-    ft->coll_data.ecbCurr_bot.Y = in->bottom;
-    memcpy(&ft->state_var.state_var1, &in->hitstun, sizeof(float));
-    ft->state_var.state_var3 = in->state_var3;
-    Recovery_Think(&gobjs[1], in->opt_flags);
-    sim_out.held = ft->cpu.held;
-    sim_out.stick_x = ft->cpu.lstickX;
-    sim_out.stick_y = ft->cpu.lstickY;
-    return ft->fighter_var.ft_var1;
-}
-int TestState(int key) {
-    static const int states[] = {
-        ASID_FALL, ASID_DAMAGEFALL, ASID_JUMPAERIALF, ASID_JUMPAERIALB, ASID_FALLSPECIAL,
-        ASID_DAMAGEFLYN, FTKIND_FOX, FTKIND_FALCO, FTKIND_LUIGI, PAD_BUTTON_B, PAD_BUTTON_Y,
-        FTKIND_PIKACHU,
+    ft->TM.state_frame = frame;
+    ft->flags.hitlag = hitlag;
+    ft->cpu.held = 0; /* The game's CPU clears them all before the event's think. */
+    ft->cpu.lstickX = ft->cpu.lstickY = ft->cpu.cstickX = ft->cpu.cstickY = 0;
+    Recovery_Think(&gobjs[1], opt_flags);
+    sim_out = (SimOut) {
+        ft->cpu.held, ft->cpu.lstickX, ft->cpu.lstickY, ft->cpu.cstickX, ft->cpu.cstickY, ft->fighter_var.ft_var1,
     };
-    return states[key];
 }
+/* Popo's Nana: beside him, or not there. */
+static bool sim_nana;
+GOBJ *Fighter_GetSubcharGObj(int ply, int sub) {
+    static FighterData nana;
+    static GOBJ gobj;
+    if (!sub) return &gobjs[ply];
+    gobj.userdata = &nana;
+    nana.phys.pos = fighters[1].phys.pos;
+    return ply == 1 && sim_nana ? &gobj : 0;
+}
+void TestSimNana(int there) { sim_nana = there; }
 int TestPlan(void) {
     int kind = fighters[1].kind;
     return kind == FTKIND_PIKACHU ? pk_plan.way : kind == FTKIND_LUIGI ? lg_plan.kind : sp_plan.kind;
@@ -305,6 +266,12 @@ int TestPlan(void) {
 int TestPlanValue(int key) {
     float value = key == 0 ? lg_plan.lo : key == 1 ? lg_plan.hi : key == 2 ? lg_plan.out_lo : lg_plan.out_hi;
     return value * 1000.f;
+}
+/* The rows a CPU's menu has on before anything's saved. */
+int TestDefaultRows(int kind) {
+    FighterData ft = { .kind = kind };
+    GOBJ gobj = { .userdata = &ft };
+    return RecoveryMenuOptFlags(&gobj);
 }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
 int TestLoadRows(int menu) {
@@ -351,6 +318,7 @@ void TestRefreshCyclone(void) {
     fighters[1].fighter_var.ft_var1 = 0x01000000;
     Recovery_RefreshCyclone(&fighters[1]);
 }
+void TestKind(int kind) { fighters[1].kind = kind; }
 int TestCycloneFlag(void) { return fighters[1].fighter_var.ft_var1; }
 /* The real Reset_CPU, with the stale flag a match can start with. */
 void Fighter_EnterFall(GOBJ *f) {}

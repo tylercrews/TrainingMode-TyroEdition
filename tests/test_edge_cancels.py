@@ -17,7 +17,6 @@ sys.path[:0] = [str(ROOT / 'build/test-deps'), str(ROOT / 'scripts')]
 import edge_cancels as edges  # noqa: E402
 import move_sim as sim  # noqa: E402
 import test_recovery_spots as training  # noqa: E402
-from unicorn.ppc_const import UC_PPC_REG_FPR0, UC_PPC_REG_LR, UC_PPC_REG_PC  # noqa: E402
 
 training.ELF = ROOT / 'build/edge-cancels-test.elf'  # Its own, since the suites run side by side.
 FRICTION, STAGE_FRICTION = 0x80084F3C, 0x80084A40  # Physics_Friction, and the floor's multiplier.
@@ -35,13 +34,7 @@ def measured():
 
 class Ground(sim.Sim):
     """A fighter sliding on a flat floor with nothing special about its friction."""
-
-    def block(self, uc, address, size, data):
-        if address == STAGE_FRICTION:
-            uc.reg_write(UC_PPC_REG_FPR0 + 1, struct.unpack('>Q', struct.pack('>d', 1.0))[0])
-            uc.reg_write(UC_PPC_REG_PC, uc.reg_read(UC_PPC_REG_LR))
-        else:
-            super().block(uc, address, size, data)
+    patches = {STAGE_FRICTION: (0x3C608008, 0xC0234A4C, 0x4E800020, 0x3F800000)}  # Returns the 1.0 after it.
 
     def slide(self, speed, lag):
         """How far it's gone after each frame of the landing."""

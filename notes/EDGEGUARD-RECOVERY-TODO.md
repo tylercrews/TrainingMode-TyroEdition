@@ -2,7 +2,7 @@
 
 The working list for improving Edgeguard Training with what [Recovery Punish Timing](RECOVERY-PUNISH-TODO.md) (when each recovery can be hit) and [Recovery Sweetspots](RECOVERY-SWEETSPOT-TODO.md) (where each one makes it from) worked out. The CPUs' recoveries were built in T6 to T9 on estimates. Now every move can be flown with the game's own code, so their numbers can be checked.
 
-**Only section 6's Pikachu is built yet.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
+**Sections 1 and 2 and section 6's Pikachu are built.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
 
 The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 2 and 5 also improve the Training Lab's recovering CPUs and Passing Practice's teammate.
 
@@ -16,33 +16,46 @@ The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 
 
 ## 1. Test every CPU with the game's own moves
 
-- [ ] **Fly the moves with `scripts/move_sim.py`** in [tests/recovery_sim.py](../tests/recovery_sim.py), which plays the CPUs' real recovery code. Its moves are copied out by hand, and only for Fox, Falco and Luigi, so it had Luigi's Green Missile wrong and has never tried the other 9 CPUs.
-- [ ] **Test both ledges.** The tests only use the right one, and Fox does worse there (below).
-- [ ] **Match the game's `sqrtf`.** It hands a negative number straight back. The test's gives 0, which hides how bad that same bug is.
+- [x] **Fly the moves with `scripts/move_sim.py`** in [tests/recovery_sim.py](../tests/recovery_sim.py), which plays the CPUs' real recovery code. All 13 CPUs fly in the game's own code now, instead of moves copied out by hand for a few of them, which had Luigi's Green Missile wrong.
+- [x] **Test both ledges.** The same attempt has to end the same way at each. All but 6 of 5,760 do. Those come down to one step of the stick, since the game reads it as `x / 127` to the right and `x / 128` to the left.
+- [x] **Match the game's `sqrtf`.** It hands a negative number straight back. The old test's gave 0, which hid how bad that same bug was.
 
 ## 2. What the CPUs get wrong
 
-- [ ] **Fox, Falco and Sheik aim wrong at the right ledge.** From too far out, the high target's math goes negative, but only on the right, so they up-B down instead of up. It's a missing `fabs`, in `Think_Spacies` (Firefox / Firebird Mid and High) and `Think_Sheik` (Vanish High, which is on by default). Fox with Firefox Mid alone, from Low and Far, dies 33 of 80 times on the right and 6 of 80 on the left.
-- [ ] **Firefox and Firebird Low, Mid and High start too late.** They count on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge. To Ledge already works all that out, so use its math for these too. With Double Jump on:
+How often each one makes it back with its default options and nobody hitting it. The ones left are nearly all from Very Low or Far, where nothing they have on reaches: with Double Jump on, Fox and Falco make it from everywhere.
 
-    | | Low (the default) died | To Ledge died |
-    | --- | --- | --- |
-    | Fox, from Very High and Medium | 31 of 80 | 0 of 80 |
-    | Falco, from High and Medium | 21 of 80 | 0 of 80 |
+| Percent back | Before, right / left ledge | Now, right / left ledge |
+| --- | --- | --- |
+| Fox | 84.2 / 84.2 | 95.0 / 95.0 |
+| Falco | 63.5 / 64.4 | 80.0 / 80.0 |
+| Sheik | 83.5 / 83.8 | 88.3 / 88.3 |
+| Falcon | 72.7 / 71.9 | 88.3 / 88.3 |
+| Marth | 88.5 / 88.3 | 95.0 / 95.0 |
+| Yoshi | 93.5 / 93.1 | 100.0 / 100.0 |
+| Peach | 85.0 / 85.8 | 100.0 / 100.0 |
+| Luigi | 98.8 / 99.6 | 99.8 / 99.8 |
+| Dr. Mario | 90.0 / 90.2 | 94.0 / 94.0 |
+| Ice Climbers | 89.8 / 89.6 | 90.2 / 90.2 |
+| Jigglypuff | 100.0 / 100.0 | 100.0 / 100.0 |
+| Samus | 86.2 / 86.2 | 93.8 / 93.8 |
+| Pikachu | 100.0 / 100.0 | 100.0 / 100.0 |
 
-- [ ] **Luigi's Green Missile** isn't what he thinks it is. With only Green Missile on, 92 of the 140 attempts that used it died once the real one was in the model. With his default options it was 8 of 84.
+- [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
+- [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
+- [x] **Luigi's Green Missile** wasn't what he thought it was: 61 flicked and 46 tilted, not 65, dropping 54 to 57 instead of 30, and it keeps falling while it charges. Now he starts it level with the ledge or higher, never charges it, and lets go of the stick for a frame so he can flick it.
+- [x] **Popo's side-B alone started too low.** Now he starts it by 12 under his grab point.
+- [x] **Yoshi's last-chance air dodge came too late.** Now he flies 13 angles in his head and goes by the last one that makes it. He also plans one on a third of his attempts, since a jump saved for later nearly always got him back first and the row hardly ever showed.
+- [x] **Peach's Parasol and Dr. Mario's up-B** started from lower than they reach in the air.
+- [x] **The Recovery Punish Timing row's text** still said it was Fox's up-B charge.
 
-    | | He counts on | Really |
-    | --- | --- | --- |
-    | How far, uncharged | 65 | 61 smashed, 46 tilted |
-    | How far he drops by the end | about 30 | 54 to 57 |
-    | While charging | hovers | keeps falling: charged to frame 40, he ends 75 lower |
+Flying them for real showed a few more, fixed too:
 
-    So he should start it higher, barely charge it, and flick the stick for the smashed one, since he's usually already holding toward the stage.
-- [ ] **Popo's side-B alone starts too low.** He ends 9 lower than he started, so he only grabs from about 9 under or higher. Unless he's far out, he waits until 11 under, and is forced into it at 16. With Nana it's fine: he rises 80 or more.
-- [ ] **Yoshi's last-chance air dodge comes too late.** It's forced at 25 under, but at the angle he picks there it only makes it from about 22 to 25 under. Start it by 20.
-- [ ] **Trim two up-Bs** to what they get in the air: Peach's Parasol is allowed from 55 under and makes it from 49.5, and Dr. Mario's from 58 and makes it from 55.
-- [ ] **The Recovery Punish Timing row's text** still says it's Fox's up-B charge and that it's greyed out with no Fox. It's every recovery, and it's never greyed out.
+- [x] **Every CPU drifted a little slower toward the right ledge**, holding -127 where the game wants -128 for full tilt.
+- [x] **The last chance to up-B.** Captain Falcon, Marth, Peach, Dr. Mario and Samus go by a table of how low each up-B makes it from at each distance, and always go before it's too late.
+- [x] **Captain Falcon's Drift Back and Fast Fall** only when he can still make it back.
+- [x] **Marth's side-B, Yoshi's Egg Toss and Samus's bombs** only with the height to spare for what they drop.
+- [x] **Pikachu's first zip** could slip in under a stage's lip, and the second one hit the bottom of it. He doesn't zip that close to the side anymore.
+- [x] **Double jumping in from right under the ledge** put them under the stage. They go straight up from there.
 
 ## 3. Show every recovery, not just the up-B
 
@@ -145,20 +158,26 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row. Pikachu's claimed score slot 17, which the user approved, and it has 24 bits left for the rest.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
 
 - **Pikachu**: each Up B row on its own, on both ledges. Does he go the way it says, and does the second zip grab instead of going past the ledge? He should let go of down right as it starts.
 - **His Skull Bash** from Far: does it get him in, and does he Quick Attack out of it in time?
+- **Every CPU at both ledges**, with the default options and no hits: do they make it back about as often as the table in section 2, and does the left look like the right?
+- **Fox, Falco and Sheik**: does each checked up-B row still look like its name (Low onto the ledge, Mid and High over it)?
+- **Luigi's Green Missile**: does he flick it (it leaves right away and goes far)?
+- **Yoshi's Air Dodge to Ledge**: he goes for it on about a third of his attempts, with his jump still unused. Does the fall after it grab?
+- **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
+- **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.
 - **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 30, which older builds can't read.
 
 ## Where the numbers come from
 
 Measured December 22, 2026, on T14's code:
 
-- **How often they make it** is [tests/recovery_sim.py](../tests/recovery_sim.py) on Battlefield, 80 attempts a spot. Luigi's is 400 attempts over every spot, on Battlefield and Final Destination, with his side-B's path swapped for `move_sim.py`'s.
+- **How often they make it** is `python tests/recovery_sim.py --cpus`, which flies every CPU with the game's own code: the six legal stages, both ledges, 4 attempts from each Knockback Height and Distance, 960 attempts each.
 - **How far and how high moves go** is `python scripts/recovery_spots.py`, and `Sim.fly` in [scripts/move_sim.py](../scripts/move_sim.py) from a standstill. Mashing is 10 presses a second.
 - **Air dodges** are [scripts/airdodge_ledge_lines.py](../scripts/airdodge_ledge_lines.py)'s physics at an angle, holding toward the stage once the dodge slows down.
 - **Pikachu's zips** are `Sim.fly` too, with every first and second angle put together and checked against the ledge-grab box ([how the game decides a grab](UPB-SWEETSPOT-RESEARCH.md#how-the-game-decides-a-ledge-grab)).

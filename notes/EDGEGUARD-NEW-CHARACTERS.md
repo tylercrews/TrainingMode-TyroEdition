@@ -23,8 +23,8 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **Inputs are assigned, not added.** `Recovery_Think` clears the new characters' buttons and sticks every frame (`RecoveryAssignsInputs`). The game copies the CPU's buttons into the fighter's input each frame (`fighter.c`), and only acts on *presses*, so the AIs must control exactly when a button goes down and up.
 - **`Press()`** makes a fresh press: if the button was already down last frame it is released for a frame first. A move that's requested every frame is then retried every other frame until the game takes it.
 - **`MashB()`** presses B once every 6 frames, give or take one (about 10 presses a second), or every 4 with Fast Mashing (about 15, a very fast human). Presses are never on consecutive frames.
-- **`DriftHome()`**: above the ledge-grab point, drift onto the stage; below it, line up where the up special should start instead of drifting under the stage.
-- **Ledge reach**: a rise reaches the ledge if its top ends no more than `LEDGE_GRAB_REACH` (10) below the grab point. That margin comes from the existing Falcon and Marth AIs: their up B thresholds (48 and 60) against their real rises (37.6 and 47.3).
+- **Steering (T14):** `SteerHome()` goes by where they'd stop, to hang 8 to 11 outside the ledge, inside every grab box. `SteerMove()` goes by where they are, for moves with their own speed. `DriftHome()` is the first version, still used by Dr. Mario and Jigglypuff.
+- **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 
 ### Where the heights come from
@@ -78,7 +78,7 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
 ### Yoshi
 
 - **Game facts:** the double jump is animation-driven with armor (`ftYs_JumpAerial_Enter`). Egg Toss gives no lift in the air and returns to a normal fall. Air dodge: 3.1 speed decaying ×0.9 a frame (about 31 units). The dodge itself can't grab the ledge (`ftCo_EscapeAir_Coll` only checks for landing); the helpless fall after it can.
-- **AI:** "Jump High" double jumps at or above ledge height and drifts in; "Jump Low" waits until below. It always jumps by 38 under the grab point. After the jump it air dodges toward a point 10 above the grab point so the fall catches the ledge, or onto the stage when the stage is within reach. It never dodges or attacks while the jump is rising.
+- **AI:** "Jump High" double jumps at or above ledge height and drifts in; "Jump Low" waits until below. It always jumps by 38 under the grab point. To air dodge it flies 13 angles in its head, from 30 degrees down to straight up, and goes with one whose helpless fall grabs the ledge (or that lands, for Air Dodge to Stage). With the ledge row on it plans one on a third of its attempts, jump or not, and otherwise uses it once the jump's gone (T14). It never attacks while the jump is rising, and only Egg Tosses with height to spare for the 86 it drops.
 - **Options:** Jump High, Jump Low, Air Dodge to Ledge (on); Air Dodge to Stage, Egg Toss (off).
 
 ### Peach
@@ -94,13 +94,13 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
     - **Green Missile:** charges while B is held (from a 20-frame head start on a smash input, up to 90), misfires 1 in 8 (`HSD_Randi(8)` in `ftLg_SpecialS_SetVars`), and doesn't leave him helpless. It hovers through its startup and charge, then flies flat for 40 frames at 1.4 + 0.017 a frame of charge, rising about 8, and slows and falls about 30 in its 30-frame end: 65 with no charge. (T14: run with the game's own code it's 46 tilted and 61 smashed. An uncharged one's flight, state 351, has its own script, which starts slowing him on frame 24. The AI still uses the 65.) A wall ends the flight.
     - **Cyclone:** see [mashing](#mashing-within-human-limits). X speed up to 0.8 until frame 44, then none. He isn't helpless after it, and it can't grab a ledge.
     - **Double jump:** rises 32.7 in 30 frames. It's a backflip (`JumpAerialB`, a separate animation with the same physics) when the stick is at least 0.125 away from where he faces. Jumps and falls only grab the ledge he faces, and a jump doesn't turn him.
-- **AI:** each attempt picks one checked way to finish, or the plain up B with none checked (`LuigiChoosePlan`), then uses what it needs to get there. Whether drifting alone gets there decides it: Green Missile on half the attempts or when it's all that's left, from 12 below the ledge or higher so it can't go under a lip; the Cyclone next, then the double jump, because the Cyclone's last 36 frames burn height with no drift and that's height better spent with the jump still to come. With the Cyclone row on, 2 attempts in 3 use it even with no need. Letting go of the stick barely slows Luigi in the air (0.01 a frame), so steering goes by where he'd stop.
+- **AI:** each attempt picks one checked way to finish, or the plain up B with none checked (`LuigiChoosePlan`), then uses what it needs to get there. Whether drifting alone gets there decides it: Green Missile on half the attempts or when it's all that's left, from level with the ledge or higher since it drops 54 to 57, flicked and never charged, because he keeps falling while he charges it (T14); the Cyclone next, then the double jump, because the Cyclone's last 36 frames burn height with no drift and that's height better spent with the jump still to come. With the Cyclone row on, 2 attempts in 3 use it even with no need. Letting go of the stick barely slows Luigi in the air (0.01 a frame), so steering goes by where he'd stop.
     - **Plain up B:** from close enough that its top is 10 under to 8 over the ledge, so it ends around the ledge. Higher tops can start farther out, since the fall from them has time to drift. If the stage is in drift reach before he falls past the ledge, he just lands.
     - **Up B Sweetspot:** from so low its top only just has the ledge in the box, 52 to 59 under, and 3 to 12 out. A fall through the box grabs the ledge, so he waits just outside it until he's past, then drifts in.
     - **Backflip Jump Sweetspot:** double jumps with the stick 0.4 behind him, 40 to 50 under the ledge or as high as 27 under, then drifts back in and grabs falling, with no up B. He has the whole of the jump to drift, 40 or more with his float. If the backflip won't reach, he plays the plain up B, and can still use the jump. It needs him facing the stage, which Edgeguard's launch always has.
     - **Up B Early:** as before, from around ledge height onto the stage.
 - **Options:** Double Jump, Cyclone, Green Missile (on); Up B Early, Up B Sweetspot, Backflip Jump Sweetspot, Fast Mashing (off).
-- **Modeled** by [tests/recovery_sim.py](../tests/recovery_sim.py), the six legal stages and both ledges, 960 attempts: with the defaults he died 6 times and did a Cyclone in 734, gaining 32 at its peak on average and 22 at worst (40 and 33 with Fast Mashing). With Up B Sweetspot added he sweetspotted 648 and died 0; with Backflip Jump Sweetspot added he backflipped to the ledge 450 and died 12. The same physics on the old logic, Battlefield, 120 attempts: 63 deaths, 11 Cyclones gaining 1.4, and no Cyclones at all with a stale flag.
+- **Modeled** by [tests/recovery_sim.py](../tests/recovery_sim.py) in the game's own code, from every Knockback Height and Distance: with the defaults he did a Cyclone in 93% of attempts and died 1 of 240 times on the six legal stages. With Up B Sweetspot added he sweetspotted 91% and died 0; with Backflip Jump Sweetspot added he backflipped to the ledge 55% and died 6.
 
 ### Dr. Mario
 
@@ -160,12 +160,32 @@ Added in T14. Quick Attack can't be steered once it's going, so where one ends i
 
     | | Went that way, Battlefield | Died, all six legal stages |
     | --- | --- | --- |
-    | Over the Ledge | 160 of 160 | 0 of 240 |
-    | Under the Ledge | 159 of 160 | 0 of 240 |
-    | One Zip | 158 of 160 | 0 of 240 |
-    | Two Zips, Then Fall | 160 of 160 | 0 of 240 |
-    | To Stage | 159 of 160 | 1 of 240 |
+    | Over the Ledge | 157 of 160 | 0 of 240 |
+    | Under the Ledge | 150 of 160 | 0 of 240 |
+    | One Zip | 150 of 160 | 0 of 240 |
+    | Two Zips, Then Fall | 152 of 160 | 0 of 240 |
+    | To Stage | 155 of 160 | 0 of 240 |
     | The default rows | | 0 of 240 |
+
+## How often they make it
+
+With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
+
+| Percent back | Right ledge | Left ledge | Very High | High | Level | Low | Very Low | Close | Near | Medium | Far |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fox | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Falco | 80 | 80 | 100 | 100 | 81 | 75 | 44 | 95 | 100 | 80 | 45 |
+| Sheik | 88 | 88 | 100 | 100 | 94 | 74 | 74 | 100 | 98 | 100 | 55 |
+| Falcon | 88 | 88 | 100 | 100 | 100 | 93 | 49 | 99 | 100 | 80 | 74 |
+| Marth | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Yoshi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Peach | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Luigi | 99.8 | 99.8 | 100 | 100 | 99 | 100 | 100 | 100 | 100 | 99 | 100 |
+| Dr. Mario | 94 | 94 | 100 | 100 | 100 | 100 | 70 | 100 | 100 | 96 | 80 |
+| Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
+| Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Samus | 94 | 94 | 100 | 100 | 94 | 100 | 75 | 100 | 100 | 99 | 76 |
+| Pikachu | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 
 ## Other effects
 

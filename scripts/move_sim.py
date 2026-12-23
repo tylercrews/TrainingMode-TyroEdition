@@ -98,8 +98,19 @@ def script_flags(body, p):
     return out
 
 
+def gaps(ranges):
+    """What isn't in any of the ranges, as (first, last)."""
+    at = 0x80000000
+    for low, high in sorted(ranges):
+        if low > at:
+            yield at, low - 1
+        at = max(at, high)
+    yield at, 0x817FFFFF
+
+
 class Sim:
     """One character, set up once; fly() plays a move from a standstill in the air."""
+    allowed, patches = ALLOWED, {}  # What runs, and {function: the code to run in its place}.
 
     def __init__(self, iso, prefix):
         kind = next(k for k, (p, _) in (r.CAST.items() if isinstance(r.CAST, dict) else enumerate(r.CAST))
@@ -112,7 +123,10 @@ class Sim:
         for address, data in sections(iso):
             self.uc.mem_write(address, data)
         self.uc.mem_write(TRIG, bytes(self.uc.mem_read(TRIG_CONSTANTS, 16)))
-        self.uc.hook_add(UC_HOOK_BLOCK, self.block)
+        for address, code in self.patches.items():
+            self.uc.mem_write(address, struct.pack(f'>{len(code)}I', *code))
+        for first, last in gaps([*self.allowed, *((at, at + 4 * len(code)) for at, code in self.patches.items())]):
+            self.uc.hook_add(UC_HOOK_BLOCK, self.block, begin=first, end=last)
         plco = f.read_file(iso, 'PlCo.dat')
         body, roots = f.archive(plco)
         common = f.u32(body, roots['ftLoadCommonData'])
@@ -138,6 +152,9 @@ class Sim:
             uc.emu_stop()
             return
         back = uc.reg_read(UC_PPC_REG_LR)
+        if address == back:  # The end of a function that's only partly allowed: it'd never return.
+            uc.emu_stop()
+            raise RuntimeError(f'{address:#x} is past what runs')
         if address == CHANGE_STATE:
             self.enter(uc.reg_read(UC_PPC_REG_0 + 4), uc.reg_read(UC_PPC_REG_0 + 5), *(
                 struct.unpack('>d', struct.pack('>Q', uc.reg_read(UC_PPC_REG_FPR0 + i)))[0] for i in (1, 2)))
@@ -152,8 +169,6 @@ class Sim:
             self.advance()
         elif address == REMAINING:
             uc.reg_write(UC_PPC_REG_0 + 3, int(self.frame < self.length))
-        elif any(low <= address < high for low, high in ALLOWED):
-            return
         else:
             self.stubs.add(address)
             uc.reg_write(UC_PPC_REG_0 + 3, 0)
