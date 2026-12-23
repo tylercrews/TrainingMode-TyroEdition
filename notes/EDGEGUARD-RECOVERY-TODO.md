@@ -49,6 +49,7 @@ How often each one makes it back with its default options and nobody hitting it.
 | Donkey Kong | | 100.0 / 100.0 |
 | Link | | 95.0 / 95.0 |
 | Young Link | | 100.0 / 100.0 |
+| Bowser | | 100.0 / 100.0 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -170,7 +171,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - [x] **Zelda and Mewtwo**, from Sheik's Vanish ([their numbers, and what testing them fixed](EDGEGUARD-NEW-CHARACTERS.md#zelda-and-mewtwo)): to Ledge, to Stage, High, Double Jump and Air Dodge to Ledge. Z on the character select picks Zelda instead of Sheik. Sheik goes by the stage's real walls now too, and makes it back a little more.
 - [x] **Donkey Kong**, already asked for ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#donkey-kong)): Double Jump, Spinning Kong Early, Headbutt Stall and Air Dodge to Ledge, in 4 of the free bits. Held toward the stage, his up-B makes it from as far as 114 out.
 - [x] **Link and Young Link** ([their numbers, and what testing them fixed](EDGEGUARD-NEW-CHARACTERS.md#link-and-young-link)): Double Jump, Grapple, Spin Attack Early and Air Dodge to Ledge, in 4 of the free bits, which they share. Samus doesn't throw her grapple at Battlefield's underside anymore, which it can't hold onto.
-- [ ] Bowser, Kirby and Ness last. Ness has to steer his thunder into himself.
+- [x] **Bowser** ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#bowser)): Double Jump, Fortress Early, Bowser Bomb to Ledge and Air Dodge to Ledge, in 4 of the free bits. His up-B goes as far as the drift he takes into it, so he flies it in his head.
+- [ ] Kirby and Ness last. Ness has to steer his thunder into himself.
 
 ## 8. Already on the README's list, and fits here
 
@@ -180,7 +182,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, Mr. Game & Watch's rows 4 and Zelda's and Mewtwo's 10. That's 26, so score slot 16 is in use now too (save version 31). Donkey Kong's 4 and the Links' 4 leave 14 there for the rest.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, Mr. Game & Watch's rows 4 and Zelda's and Mewtwo's 10. That's 26, so score slot 16 is in use now too (save version 31). Donkey Kong's 4, the Links' 4 and Bowser's 4 leave 10 there for the rest.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
@@ -204,6 +206,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Zelda and Mewtwo**: do they come back right at the ledge with to Ledge, and does each row look like its name? Does Mewtwo wait for his jump to finish before he teleports? Does Z on the character select give you Zelda?
 - **Donkey Kong**: does he come back down to the ledge when he starts from under it? With Spinning Kong Early on, does he land on the stage? Does Headbutt stop his fall, and does he still have the height for the up-B after it?
 - **Link and Young Link**: does the grapple latch every time, on Battlefield too? When they reel in, do they grab the ledge or hop up the wall, and do they make it after the hop? Does the hop look about 32 high?
+- **Bowser**: does his Fortress get him back from far out when he's drifting in, and does he grab as he falls? With Bowser Bomb to Ledge on, does it drop past the edge and grab every time, and never land on the stage?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's grapple** from 50 or more out, and on Battlefield: does it latch every time?

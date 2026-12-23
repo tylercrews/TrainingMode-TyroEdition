@@ -62,7 +62,7 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
     if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
     if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo || menu == &RecMenu_DK
-        || menu == &RecMenu_Link)
+        || menu == &RecMenu_Link || menu == &RecMenu_Bowser)
         return PREF_MORE_ROWS;
     return -1;
 }
@@ -123,6 +123,10 @@ static const struct { EventMenu *menu; u8 row, on; } Recovery_MoreRows[] = {
     { &RecMenu_Link, OPT_LINK_GRAPPLE, 1 },
     { &RecMenu_Link, OPT_LINK_SPIN_EARLY },
     { &RecMenu_Link, OPT_LINK_AIRDODGE },
+    { &RecMenu_Bowser, OPT_BOWSER_JUMP, 1 },
+    { &RecMenu_Bowser, OPT_BOWSER_FORTRESS_EARLY },
+    { &RecMenu_Bowser, OPT_BOWSER_BOMB },
+    { &RecMenu_Bowser, OPT_BOWSER_AIRDODGE },
 };
 #define MORE_PREF(row) (TM_EG_RECOVERY_MORE + (row) / TM_EG_RECOVERY_MORE_ROWS)
 #define MORE_BIT(row) (1u << (row) % TM_EG_RECOVERY_MORE_ROWS)
@@ -733,6 +737,8 @@ static const char *const Recovery_Names[] = {
     [MOVE_LINK_UPB] = "Spin Attack",
     [MOVE_YOUNGLINK_UPB] = "Spin Attack",
     [MOVE_LINKS_UPB_AIR] = "Spin Attack",
+    [MOVE_BOWSER_UPB] = "Whirling Fortress",
+    [MOVE_BOWSER_UPB_AIR] = "Whirling Fortress",
     [MOVE_FALCON_UPB] = "Falcon Dive",
     [MOVE_PEACH_PARASOL] = "Parasol",
     [MOVE_PIKACHU_QUICK_ATTACK] = "Quick Attack",

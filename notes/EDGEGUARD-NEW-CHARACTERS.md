@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link), [Bowser](#bowser) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -52,6 +52,8 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Donkey Kong up B (Spinning Kong) | rises 25.2 by frame 53, then falls at full gravity until it ends on frame 85. Sideways it speeds up 0.05 a frame to 1.4, from up to 0.85 of his drift: 100 across from a standstill | How low he can start |
 | Donkey Kong side B (Headbutt) | stops his fall, then half gravity: drops 41 in 58 frames, no steering | Headbutt Stall |
 | Link's and Young Link's up B (Spin Attack) in the air | rises 47 by frame 41 at half gravity, and ends on frame 80, 6 over where it started. Sideways it keeps half the drift and speeds up to 0.6 a frame (Young Link's 0.8) | How low they can start |
+| Bowser up B (Whirling Fortress) in the air | rises 31 by frame 35 at 0.05 gravity, falls at 1.0 at most, and he's helpless from frame 50. Sideways he keeps all his drift and speeds up 0.02 a frame to 1.6 | Flown in his head |
+| Bowser down B (Bowser Bomb) in the air | hangs 31 frames, falling 0.4 a frame and slowing down, then drops 7.5 a frame. It grabs while it drops, facing the ledge | Flown in his head |
 | Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
 | Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
 | Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
@@ -329,6 +331,19 @@ Added in T14. They have the same moves with their own numbers, so they share a m
 - **Samus threw her grapple at Battlefield's underside**, which is a ceiling, and died. She lost 17 of 39 grapples there.
 - **The simulator** (`tests/recovery_sim.py`) let a grapple latch onto a ceiling, and took a reel from the throwing pose. It has the real hang, reel and hop now. It also stopped anyone rising under a sloped side, which pushes them out if it's a wall (`mpColl_80044E10_RightWall`). Nobody else's rates changed but the Ice Climbers', from 90.2 to 90.4%.
 
+## Bowser
+
+Added in T14, with his own code (`Think_Bowser`).
+
+- **Whirling Fortress** goes as far as the drift he takes into it: 39 across from a standstill, back to the height he started at, and 87 at his full drift. So there's no table. He flies it in his head from his own speed, with the stick he'll hold (`FlyFortress`). From a standstill he makes it from 48 under up to 20 out, 41 under at 40 and about level at 60. At full drift it's 47 under at 60 and 20 under at 100.
+- **On the way down** he slows down for the ledge like everyone else, but once he's low he holds in until it's in reach. He carries so much drift that slowing down early left him a unit or two short.
+- **When he goes:** like Donkey Kong, anywhere from 13 under the ledge down to the last height it works from, half the time to the ledge and half the time to the stage if he comes in high enough.
+- **Fortress Early** (Off to start) is from up to 40 over the ledge, onto the stage.
+- **Bowser Bomb to Ledge** (Off to start) is from up to about 17 out, from level with the ledge to as high as he gets. He goes one frame in 12 while it'd grab (`BombGrabs`). While he hangs he tucks his legs up 14, so drifting in too fast he'd float over the ledge and land, and he doesn't start one that would.
+- **Hitting him:** in the air the spin hits on frames 5 to 46 and he falls helpless from frame 50, so he's open for all of his fall. The Bowser Bomb is open for the 31 frames he hangs. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows the spin, but not the bomb.
+- **How often he makes it:** 100%. He died in none of 1,920 attempts with the default rows, and none with all four on. With Double Jump off he dies in 30%, when he comes out of hitstun about 60 out and 30 under with no drift to carry in.
+- **Checked against the game's code:** from 12,000 random starts each, with every mix of drift and knockback left, none of the 4,350 Fortresses and 2,378 Bowser Bombs he said would work got him killed.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -353,6 +368,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Donkey Kong | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Link | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Young Link | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Bowser | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |

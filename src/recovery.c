@@ -21,6 +21,7 @@ static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
 static void Think_DK(GOBJ *cpu, u32 opt_flags);
 static void Think_Link(GOBJ *cpu, u32 opt_flags);
+static void Think_Bowser(GOBJ *cpu, u32 opt_flags);
 static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
@@ -36,7 +37,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Falcon, // FALCON
     Think_DK, // DK
     0, // KIRBY
-    0, // BOWSER
+    Think_Bowser, // BOWSER
     Think_Link, // LINK
     Think_Sheik, // SHEIK
     0, // NESS
@@ -353,6 +354,15 @@ enum options_link {
     OPT_LINK_AIRDODGE,
 
     OPT_LINK_COUNT
+};
+
+enum options_bowser {
+    OPT_BOWSER_JUMP,
+    OPT_BOWSER_FORTRESS_EARLY,
+    OPT_BOWSER_BOMB,
+    OPT_BOWSER_AIRDODGE,
+
+    OPT_BOWSER_COUNT
 };
 
 // Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
@@ -1385,6 +1395,43 @@ static EventMenu RecMenu_YoungLink = {
     .options = RecOptions_Link,
 };
 
+// Bowser --------------------------------
+
+static EventOption RecOptions_Bowser[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow the CPU to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Fortress Early",
+        .desc = {"Allow the CPU to up special onto the",
+                 "stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Bowser Bomb to Ledge",
+        .desc = {"Allow the CPU to down special from right",
+                 "outside the ledge. It hangs in the air,",
+                 "then drops straight to the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow the CPU to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Bowser = {
+    .name = "Bowser Recovery",
+    .option_num = sizeof(RecOptions_Bowser) / sizeof(EventOption),
+    .options = RecOptions_Bowser,
+};
+
 // Zelda ---------------------------------------------
 
 static EventOption RecOptions_Zelda[] = {
@@ -1481,7 +1528,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Falcon,
     &RecMenu_DK,
     0, // KIRBY
-    0, // BOWSER
+    &RecMenu_Bowser,
     &RecMenu_Link,
     &RecMenu_Sheik,
     0, // NESS
@@ -2179,6 +2226,85 @@ static int FlyDodge(FighterData *ft, const SpacieGeo *g, Vec2 aim) {
     return result == SIDEB_NOTHING ? SIDEB_MISS : result;
 }
 
+// Bowser's Whirling Fortress: its own rise and fall for 50 frames, then a helpless
+// one. He grabs facing either way. It's held in the whole way for the stage, and like
+// WaitStick for the ledge. He carries so much drift that slowing down for it early can
+// leave him short, so once he's low he holds in until it's in reach.
+#define KP_FORTRESS_FRAMES 50
+#define KP_HOLD_H 8.f
+#define KP_HOLD_OUT 17.f
+static float WaitIn(FighterData *ft, float out, float vx);
+static float FortressIn(FighterData *ft, float out, float h, float vx) {
+    return h < KP_HOLD_H && out > KP_HOLD_OUT ? 1.f : WaitIn(ft, out, vx);
+}
+
+static const EcbShape kp_ecb = { 2.f, 1.4f, 4.f }; // his front at its shortest
+static int FlyFortress(FighterData *ft, const SpacieGeo *g, bool to_ledge) {
+    SideBSim s = FlyFrom(ft, g, g->out, g->h, kp_ecb);
+    s.kbx = g->kbx;
+    s.kby = g->kby;
+    s.decay = (*stc_ftcommon)->kb_frameDecay;
+    float vx = g->vx, vy = SP_ATTR(ft, 0x54);
+    float accel = SP_ATTR(ft, 0x6C), max = SP_ATTR(ft, 0x64);
+    float gravity = SP_ATTR(ft, 0x58), lowest = -SP_ATTR(ft, 0x5C);
+    for (int i = 0; vy > 0.f || s.h + s.box_hi > 0.f; ++i) {
+        if (i == KP_FORTRESS_FRAMES) {
+            accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+            max = ft->attr.aerial_drift_max;
+            gravity = ft->attr.gravity;
+            lowest = -ft->attr.terminal_velocity;
+        }
+        float in = to_ledge ? FortressIn(ft, s.out, s.h, vx) : 1.f;
+        if (in < 0.f)
+            vx = fmax(vx - accel, -max);
+        else if (in == 0.f || vx > max)
+            vx = SpacieSlow(vx, ft->attr.aerial_friction);
+        else if (i > 0)
+            vx = fmin(vx + accel, max);
+        vy = fmax(vy - gravity, lowest);
+        int result = FlyStep(&s, vx, vy, kp_ecb);
+        if (result != SIDEB_NOTHING)
+            return result;
+    }
+    return SIDEB_MISS;
+}
+
+// His Bowser Bomb hangs for 31 frames, slowing down, then drops 7.5 a frame, and
+// only grabs a ledge he faces, once he's dropping. He tucks his legs up while he
+// hangs, so he can drift in over the ledge and land.
+#define KP_BOMB_FRAMES 31
+#define KP_BOMB_TUCK 8
+static const EcbShape kp_tuck_ecb = { 4.4f, 14.f, 17.5f };
+static const EcbShape kp_drop_ecb = { 3.f, 6.4f, 10.f }; // a unit short, since he passes it so fast
+#define KP_BOMB_NEAR 1.5f // of the ledge: any closer and he can land
+static bool BombGrabs(FighterData *ft, const SpacieGeo *g) {
+    if (ft->facing_direction * g->dir <= 0.f)
+        return false;
+    SideBSim s = FlyFrom(ft, g, g->out, g->h, kp_ecb);
+    s.kbx = g->kbx;
+    s.kby = g->kby;
+    s.decay = (*stc_ftcommon)->kb_frameDecay;
+    s.no_grab = true;
+    float vx = g->vx * SP_ATTR(ft, 0x80), vy = g->vy * SP_ATTR(ft, 0x84);
+    for (int i = 0; i < 2 * KP_BOMB_FRAMES; ++i) {
+        EcbShape ecb = i < KP_BOMB_TUCK ? kp_ecb : i < KP_BOMB_FRAMES ? kp_tuck_ecb : kp_drop_ecb;
+        FlyShape(&s, ft, ecb);
+        vy = fmax(vy - SP_ATTR(ft, 0x8C), -SP_ATTR(ft, 0x90));
+        vx = SpacieSlow(vx, SP_ATTR(ft, 0x88));
+        if (i >= KP_BOMB_FRAMES) {
+            vy = SP_ATTR(ft, 0x94);
+            vx = 0.f;
+            s.no_grab = false;
+        }
+        int result = FlyStep(&s, vx, vy, ecb);
+        if (s.out < KP_BOMB_NEAR)
+            return false;
+        if (result != SIDEB_NOTHING)
+            return result == SIDEB_GRAB;
+    }
+    return false;
+}
+
 // The angles that work from here, a bit each: to the ledge, or to land.
 static u32 Dodges(FighterData *ft, const SpacieGeo *g, bool to_ledge) {
     u32 works = 0;
@@ -2282,6 +2408,7 @@ static int DodgeRow(int kind) {
         case FTKIND_DK: return OPT_DK_AIRDODGE;
         case FTKIND_LINK:
         case FTKIND_YOUNGLINK: return OPT_LINK_AIRDODGE;
+        case FTKIND_BOWSER: return OPT_BOWSER_AIRDODGE;
         case FTKIND_ZELDA:
         case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
@@ -3527,6 +3654,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_DK: return SpinReaches(ft, dk_reach, g);
         case FTKIND_LINK: return SpinReaches(ft, lk_reach, g);
         case FTKIND_YOUNGLINK: return SpinReaches(ft, cl_reach, g);
+        case FTKIND_BOWSER: return FlyFortress(ft, g, true) > SIDEB_MISS;
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -3567,11 +3695,12 @@ static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
 
 // Just outside the ledge. It goes by where he'd stop, since some hardly slow down
 // on their own.
-static float WaitStick(FighterData *ft, const SpacieGeo *g) {
+static float WaitIn(FighterData *ft, float out, float vx) { // 1 in, -1 out
     float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
-    float stops = g->out - g->vx * fabs(g->vx) / (2.f * accel);
-    return stops > 11.f ? g->dir : stops < 8.f ? -g->dir : 0.f;
+    float stops = out - vx * fabs(vx) / (2.f * accel);
+    return stops > 11.f ? 1.f : stops < 8.f ? -1.f : 0.f;
 }
+static float WaitStick(FighterData *ft, const SpacieGeo *g) { return g->dir * WaitIn(ft, g->out, g->vx); }
 
 // Whether holding in from here lands on the stage. Coming down any closer to its edge
 // can end in under its lip instead of at the ledge.
@@ -3646,6 +3775,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_DK, OPT_DK_JUMP, 28.968f, 25.f },
     { FTKIND_LINK, OPT_LINK_JUMP, 20.9f, 21.f },
     { FTKIND_YOUNGLINK, OPT_LINK_JUMP, 23.012f, 21.f },
+    { FTKIND_BOWSER, OPT_BOWSER_JUMP, 28.77f, 18.05f },
     { FTKIND_ZELDA, OPT_VANISH_JUMP, 21.444f, 23.748f },
     { FTKIND_MEWTWO, OPT_VANISH_JUMP, 59.0319f, 52.05f },
 };
@@ -4136,7 +4266,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // Newer recoveries ---------------------------------------------------------
 //
 // Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
-// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong and the Links. They set every button and stick themselves each frame (Recovery_Think
+// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links and Bowser. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -4190,7 +4320,7 @@ static bool RecoveryAssignsInputs(int kind) {
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
         || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK
-        || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK;
+        || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK || kind == FTKIND_BOWSER;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -5571,6 +5701,95 @@ static void Think_Link(GOBJ *cpu, u32 opt_flags) {
         return;
     } else if (state == LK_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
         SetStick(ft, lk_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
+    }
+}
+
+// Bowser ---------------------------------------------------------------
+//
+// Whirling Fortress rises 31 in 35 frames and falls slowly until frame 50. He keeps
+// all the drift he starts it with and only speeds up 0.02 a frame, up to 1.6, so how
+// far it goes is mostly that: 39 across from a standstill, back to where he started,
+// and 87 at his full drift. So it's flown in his head (FlyFortress).
+
+#define KP_GRAB_X 15.f
+#define KP_GRAB_Y 13.f
+#define KP_JUMP_CHANCE 25
+#define KP_FORTRESS_CHANCE 20
+#define KP_FORTRESS_EARLY_CHANCE 20
+#define KP_FORTRESS_LEDGE_CHANCE 2 // that he comes back down to the ledge, not the stage
+#define KP_BOMB_CHANCE 12
+#define KP_STATE_UPB 360
+#define KP_STATE_BOMB 362
+
+static bool kp_to_ledge;
+static float FortressStick(FighterData *ft, const SpacieGeo *g) {
+    if (!kp_to_ledge && LandsIn(ft, g))
+        return g->dir;
+    return g->dir * FortressIn(ft, g->out, g->h, g->vx);
+}
+
+static void Fortress(FighterData *ft, bool to_ledge) {
+    Press(ft, PAD_BUTTON_B);
+    SetStick(ft, 0.f, 1.f);
+    kp_to_ledge = to_ledge;
+}
+
+static void Think_Bowser(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, KP_GRAB_X, KP_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_BOWSER_JUMP) && r.can_jump;
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    // BOWSER BOMB: no steering
+    } else if (state == KP_STATE_BOMB) {
+        SetStick(ft, 0.f, 0.f);
+
+    } else if (IsAirActionable(cpu)) {
+        // BOWSER BOMB TO LEDGE
+        if (OptEnabled(OPT_BOWSER_BOMB) && r.vel.Y < 0.f && BombGrabs(ft, &g) && OneIn(KP_BOMB_CHANCE)) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, -1.f);
+
+        // JUMP
+        } else if (
+            jump && r.vel.Y < 0.5f
+            && (
+                last_call
+                || (r.to_grab.Y > 5.f && OneIn(KP_JUMP_CHANCE))
+                || (r.out > 50.f && r.to_grab.Y > -20.f && OneIn(KP_JUMP_CHANCE))
+            )
+        ) {
+            JumpHome(ft, &g);
+
+        // WHIRLING FORTRESS back down to the ledge, or onto the stage
+        } else if (
+            !jump && r.vel.Y < 0.f
+            && (last_call || (r.to_grab.Y > 0.f && OneIn(KP_FORTRESS_CHANCE) && UpBReaches(ft, opt_flags, &g)))
+        ) {
+            Fortress(ft, OneIn(KP_FORTRESS_LEDGE_CHANCE));
+
+        // WHIRLING FORTRESS EARLY onto the stage
+        } else if (
+            OptEnabled(OPT_BOWSER_FORTRESS_EARLY) && r.vel.Y < 0.f && 0.f < g.h && g.h < 40.f
+            && OneIn(KP_FORTRESS_EARLY_CHANCE) && FlyFortress(ft, &g, false) >= SIDEB_LAND_STAGE
+        ) {
+            Fortress(ft, false);
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (state == KP_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
+        SetStick(ft, FortressStick(ft, &g), 0.f);
     } else {
         SteerHome(ft, &g);
     }

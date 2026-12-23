@@ -90,6 +90,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_DK:
         case FTKIND_LINK:
         case FTKIND_YOUNGLINK:
+        case FTKIND_BOWSER:
             moves[n++] = SWEET_UPB;
             break;
     }
@@ -189,6 +190,9 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         case FTKIND_LINK:
         case FTKIND_YOUNGLINK:
             lk_to_ledge = true;
+            break;
+        case FTKIND_BOWSER:
+            kp_to_ledge = true;
             break;
         case FTKIND_GAW: {
             SpacieGeo lower = *g;

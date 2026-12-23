@@ -42,7 +42,7 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
         'Pichu': 'Pc', 'Ganondorf': 'Gn', 'Roy': 'Fe', 'Mario': 'Mr', 'Mr. Game & Watch': 'Gw',
         'Zelda': 'Zd', 'Mewtwo': 'Mt', 'Donkey Kong': 'Dk',
-        'Link': 'Lk', 'Young Link': 'Cl'}
+        'Link': 'Lk', 'Young Link': 'Cl', 'Bowser': 'Kp'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38

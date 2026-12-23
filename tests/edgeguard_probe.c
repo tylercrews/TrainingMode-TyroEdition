@@ -285,6 +285,7 @@ static EventMenu *const row_menus[] = {
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
     &RecMenu_Pichu, &RecMenu_Ganondorf, &RecMenu_Roy, &RecMenu_Mario, &RecMenu_GameWatch,
     &RecMenu_Zelda, &RecMenu_Mewtwo, &RecMenu_DK, &RecMenu_Link, &RecMenu_YoungLink,
+    &RecMenu_Bowser,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -533,4 +534,10 @@ int TestUpBReaches(void) {
     FighterData *ft = &fighters[1];
     SpacieGeo g = SpacieGetGeo(ft);
     return UpBReaches(ft, 0, &g);
+}
+/* Whether Bowser Bomb ends at the ledge from here. */
+int TestBombGrabs(void) {
+    FighterData *ft = &fighters[1];
+    SpacieGeo g = SpacieGetGeo(ft);
+    return BombGrabs(ft, &g);
 }
