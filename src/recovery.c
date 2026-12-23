@@ -4026,8 +4026,13 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 #define SS_GRAPPLE_MAX_X 40.f
 #define SS_GRAPPLE_MIN_DEPTH 2.f
 #define SS_GRAPPLE_MAX_DEPTH 10.f
-// Once latched, A reels her in; she hangs (and then tumbles) until it's pressed.
-#define SS_GRAPPLE_REEL_FRAME 4
+// Once latched, A reels her in. She can hang for 180 frames before the grapple
+// lets go, open to be hit the whole time, so one in SS_REEL_NOW_CHANCE she reels
+// in right away, and otherwise somewhere in the first SS_HANG_MAX frames.
+#define SS_REEL_FRAME 4
+#define SS_REEL_NOW_CHANCE 3
+#define SS_HANG_MAX 150
+static int ss_hang = -1; // this grapple's, in frames since it latched, -1 until it does
 
 #define SS_JUMP_CHANCE 30
 #define SS_BOMB_CHANCE 8
@@ -4120,11 +4125,16 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
 
     } else if (state == SS_STATE_GRAPPLE_HIT) {
         // press A to reel in; the reel ends on the ledge or in a hop up the wall
-        if (ft->TM.state_frame >= SS_GRAPPLE_REEL_FRAME)
+        if (ss_hang < 0)
+            ss_hang = OneIn(SS_REEL_NOW_CHANCE) ? SS_REEL_FRAME : SS_REEL_FRAME + HSD_Randi(SS_HANG_MAX - SS_REEL_FRAME);
+        // every other frame, since only a new press counts
+        int late = ft->TM.state_frame - ss_hang;
+        if (late >= 0 && !(late & 1))
             Press(ft, PAD_BUTTON_A);
 
     } else if (state == SS_STATE_GRAPPLE) {
         // leave the stick alone while the grapple flies out
+        ss_hang = -1;
 
     } else {
         // Screw attack and helpless falls. Back turns the screw attack around, and

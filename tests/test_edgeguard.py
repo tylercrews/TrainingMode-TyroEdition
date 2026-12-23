@@ -37,6 +37,7 @@ SPEED, RATE, DECAY = .03, .4, .051
 DASH = 3 * 78 / 4 * .96  # Fox's full side-B dash
 
 MISSILE_FLIGHT = 351  # Luigi's Green Missile.
+SAMUS_HANG = 358  # Her grapple, latched on.
 ESCAPE_AIR = 236
 
 
@@ -506,7 +507,8 @@ class MakeItBackTests(ClosedLoop):
         super().setUpClass()
         defaults = [(name, stage, None, 1, side) for name in sim.CPUS for stage in cls.STAGES for side in (1, -1)]
         more = [(name, 'Battlefield', rows, 2) for name, (rows, _) in cls.MORE.items()]
-        others = [('Luigi', 'Battlefield', 1 << 2, 2), ('Yoshi', 'Battlefield', 1 << 1 | 1 << 2, 2)]
+        others = [('Luigi', 'Battlefield', 1 << 2, 2), ('Yoshi', 'Battlefield', 1 << 1 | 1 << 2, 2),
+                  ('Samus', 'Battlefield', 1 | 1 << 2, 4)]
         cls.ends = dict(zip(defaults + more + others, sim.in_parallel(defaults + more + others)))
 
     def test_every_cpu_makes_it_back(self):
@@ -547,6 +549,13 @@ class MakeItBackTests(ClosedLoop):
                     self.assertGreater(h, 0)
         self.assertGreater(len(went), 3)
         self.assertGreater(min(went), 55)  # Held in, it only goes 46.
+
+    def test_samus_hangs_on_her_grapple_for_a_random_time(self):
+        hung = [a.frames for _, a in self.ends['Samus', 'Battlefield', 1 | 1 << 2, 4] if a.entered[-1][0] == SAMUS_HANG]
+        self.assertGreater(len(hung), 8, hung)
+        self.assertGreater(sum(count < 8 for count in hung), 1, hung)  # Right away.
+        self.assertGreater(sum(count > 40 for count in hung), 2, hung)
+        self.assertLess(max(hung), 160)  # The grapple lets go after 180.
 
     def test_yoshi_air_dodges_to_the_ledge(self):
         dodged = [a for _, a in self.ends['Yoshi', 'Battlefield', 1 << 1 | 1 << 2, 2] if a.did(ESCAPE_AIR)]
@@ -682,6 +691,86 @@ class PikachuTests(ClosedLoop):
         near = self.attempts('Pikachu', 'Dream Land', self.DEFAULTS, 1, spots=[(height, d) for height in sim.HEIGHTS for d in ('Close', 'Near')])
         self.assertTrue(any(a.did(sim.PK_BASH_START) for _, a in far))
         self.assertFalse(any(a.did(sim.PK_BASH_START) for _, a in near))
+
+
+class HitMessageTests(unittest.TestCase):
+    """What You Hit Them Out Of: the message with Recovery Punish Timing On."""
+    FOX, YOSHI, SAMUS, SHEIK = 1, 14, 16, 7
+    CHARGE, FLIGHT = 354, 355
+    DAMAGE, FALL, AIR_DODGE, YOSHI_JUMP = 88, 29, 236, 27
+
+    @classmethod
+    def setUpClass(cls): build()
+
+    def setUp(self):
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'edgeguard-probe.elf', 'TestEdgeguardInit')
+        self.m.call('TestFlag', self.m.call('TestRecoveryPunishFlag'), 1)
+
+    def string(self, pointer):
+        return bytes(self.m.cpu.mem_read(pointer & 0xFFFFFFFF, 48)).split(b'\0', 1)[0].decode()
+
+    def hit(self, kind, state, frame, after=DAMAGE, cpu=10, you=0, reeling=0, source=1):
+        """(message, color) after one frame of hits, or None."""
+        m = self.m
+        m.call('TestHitSetup', kind, state, frame, reeling)
+        m.call('TestHit', after, cpu, you, int(you > 0), source)
+        words = struct.unpack('>7i', bytes(m.cpu.mem_read(m.symbols['message'], 28)))
+        if not words[0]:
+            return None
+        self.assertEqual(words[:2], (1, 15))
+        color = {m.call('TestColor', i): name for i, name in enumerate(('green', 'yellow', 'red'))}[words[2]]
+        text, args = self.string(words[3]), list(words[4:])
+        for i, kind in enumerate(re.findall('%([sd])', text)):
+            text = text.replace('%' + kind, self.string(args[i]) if kind == 's' else str(args[i]), 1)
+        for line in text.split('\n'):
+            self.assertLessEqual(len(line), 32)
+        return text, color
+
+    def test_a_hit_says_the_move_its_frame_and_whether_it_was_open(self):
+        for frame, how in ((10, ('open', 'green')), (19, ('open', 'green')), (20, ('beat its hit', 'yellow')),
+                           (32, ('beat its hit', 'yellow')), (33, ('open', 'green'))):
+            self.assertEqual(self.hit(self.FOX, self.CHARGE, frame), (f'Firefox Charge\nFrame {frame}: {how[0]}', how[1]))
+        self.assertEqual(self.hit(self.SHEIK, self.AIR_DODGE, 35), ('Air Dodge\nFrame 35: open', 'green'))
+
+    def test_trades_and_hits_you_take(self):
+        self.assertEqual(self.hit(self.FOX, self.FLIGHT, 5, you=14), ('Firefox\nFrame 5: trade', 'yellow'))
+        self.assertEqual(self.hit(self.FOX, self.FLIGHT, 5, self.FLIGHT, 0, 14), ('Firefox\nFrame 5: hit you', 'red'))
+        # The rest of a move's hits, your own recoil and someone else's say nothing.
+        self.assertIsNone(self.hit(self.FOX, self.FLIGHT, 5, self.FLIGHT, 0, 14, reeling=1))
+        self.assertIsNone(self.hit(self.FOX, self.FLIGHT, 5, self.FLIGHT, 0, 14, source=0))
+
+    def test_armor(self):
+        self.assertEqual(self.hit(self.YOSHI, self.YOSHI_JUMP, 12, self.YOSHI_JUMP), ('Double Jump\nFrame 12: armor', 'yellow'))
+        self.assertEqual(self.hit(self.YOSHI, self.YOSHI_JUMP, 12), ('Double Jump\nFrame 12: broke its armor', 'green'))
+
+    def test_nothing_without_a_recovery_a_real_hit_or_the_setting(self):
+        self.assertIsNone(self.hit(self.FOX, self.FALL, 5))
+        self.assertIsNone(self.hit(self.FOX, self.CHARGE, 5, cpu=0))
+        self.assertIsNone(self.hit(self.FOX, self.CHARGE, 5, self.CHARGE, 3))  # Fox's laser doesn't stop it.
+        self.m.call('TestFlag', self.m.call('TestRecoveryPunishFlag'), 0)
+        self.assertIsNone(self.hit(self.FOX, self.CHARGE, 5))
+
+    def test_every_cpus_recovery_has_a_name(self):
+        names, i = set(), 0
+        while (pointer := self.m.call('TestHitName', i)) & 0xFFFFFFFF != 0xFFFFFFFF:
+            if pointer:
+                names.add(self.string(pointer))
+            i += 1
+        self.assertGreater(len(names), 30)
+        self.assertNotIn('Recovery', names)
+
+
+class CharacterSelectTests(unittest.TestCase):
+    def test_every_cpu_can_be_picked_on_the_character_select(self):
+        """Change Characters' list and EventDesc's, which is by CSS icon (Sheik's is Zelda's)."""
+        header, events = ((ROOT / 'src' / name).read_text(encoding='utf-8') for name in ('edgeguard.h', 'events.c'))
+        kinds = re.findall(r'CKIND_(\w+)', re.search(r'Edgeguard_CPUKinds\[\] = {(.*?)}', header, re.S)[1])
+        event = events[events.index('EventDesc Edgeguard = {'):]
+        icons = re.findall(r'CSSID_(\w+)', re.search(r'\.cpu = (.*?)}', event, re.S)[1])
+        names = {'SHEIK': 'ZELDA', 'FALCON': 'CAPTAIN_FALCON', 'ICECLIMBERS': 'ICE_CLIMBERS', 'DRMARIO': 'DOCTOR_MARIO'}
+        self.assertEqual(sorted(names.get(kind, kind) for kind in kinds), sorted(icons))
+        self.assertEqual(len(kinds), len(sim.CPUS))
 
 
 class LuigiCycloneFlagTests(unittest.TestCase):

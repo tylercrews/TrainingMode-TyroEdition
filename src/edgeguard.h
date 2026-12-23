@@ -1,10 +1,13 @@
 #include "../MexTK/mex.h"
 #include "events.h"
+#include "osds.h"
 #include "fighter_swap.h"
 #include "stage_swap.h"
 #include "recovery_spots.h"
 #include "edge_cancels.h"
 #include "zoom_camera.h"
+#define RECOVERY_SHOW_VANISHED // as the fuses do here (recovery_punish_game.c)
+#include "recovery_punish.h"
 
 static void Exit(GOBJ *menu);
 static void Reset(void);

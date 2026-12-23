@@ -425,6 +425,55 @@ void TestChangeRecoveryPunish(int value) {
     ChangeRecoveryPunish(0, value);
 }
 int TestRecoveryPunishFlag(void) { return TM_FLAG_RECOVERY_PUNISH; }
+
+/* What You Hit Them Out Of. The last message: its count, color, format, then
+ * what it's formatted with. */
+int message[7];
+static int hit_floor;
+int GrColl_RaycastMultiple(float from_x, float from_y, float to_x, float to_y, Vec3 *coll_pos, int *line_index, int *line_kind,
+                           Vec3 *normal, int checks, int joint_skip, int joint_only) { return hit_floor; }
+static GOBJ *Display(int kind, int queue, int color, char *format, int a, int b, int c) {
+    ++message[0];
+    message[1] = kind, message[2] = color, message[3] = (int)format, message[4] = a, message[5] = b, message[6] = c;
+    return 0;
+}
+/* The CPU as `kind`, a frame into `state` as the hits are checked, you already
+ * being hit or not, then its state after them, what each of you took, and whose
+ * hit was the last on you. */
+void TestHitSetup(int kind, int state, int frame, int hmn_hit) {
+    FighterData *hmn = &fighters[0], *cpu = &fighters[1];
+    vars.Message_Display = (void *)Display;
+    message[0] = 0;
+    cpu->kind = kind;
+    cpu->ply = 1;
+    cpu->state_id = state;
+    cpu->state.frame = frame;
+    (&cpu->state_var.state_var1)[2] = 30 - frame; /* Firefox's flight counts down instead. */
+    hmn->dmg.percent = cpu->dmg.percent = 50.f;
+    hmn->flags.hitstun = hmn_hit;
+}
+void TestHit(int cpu_state, int cpu_took, int hmn_took, int hmn_hit, int from) {
+    FighterData *hmn = &fighters[0], *cpu = &fighters[1];
+    Hits_Before(0);
+    cpu->state_id = cpu_state;
+    cpu->dmg.percent += cpu_took;
+    hmn->dmg.percent += hmn_took;
+    hmn->flags.hitlag = hmn->flags.hitlag_victim = hmn_hit;
+    hmn->dmg.source_ply = from;
+    Hits_After(0);
+    hmn->flags.hitlag = hmn->flags.hitlag_victim = hmn->flags.hitstun = 0;
+}
+/* The name of row `i` of the recoveries, or 0 for a character who isn't a CPU
+ * here, or -1 past the end. */
+int TestHitName(int i) {
+    if (i >= countof(recovery_states))
+        return -1;
+    int kind = recovery_states[i].kind;
+    if (kind != FTKIND_ANY && (kind >= countof(RecoveryMenus) || !RecoveryMenus[kind]))
+        return 0;
+    return (int)RecoveryName(&recovery_moves[recovery_states[i].move]);
+}
+int TestColor(int which) { return which == 0 ? MSGCOLOR_GREEN : which == 1 ? MSGCOLOR_YELLOW : MSGCOLOR_RED; }
 int TestFlagWrites(void) { return flag_writes; }
 /* Recovery Punish Timing's row: 0 how far under CPU Recovery Sweetspots, 1 whether
  * it's a toggle, 2 its name, 3 whether it changes through

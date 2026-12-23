@@ -187,6 +187,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
             - Luigi flicks his Green Missile and doesn't charge it, since he falls the whole time he charges and it got him killed.
             - Yoshi's Air Dodge to Ledge happens more, since he hardly ever used it.
             - Captain Falcon only drifts back or fast falls when he can still make it.
+            - Samus hangs on her grapple for a random time before she reels in, since she can be hit the whole time and never gave you the chance.
+        - **What you hit them out of**: with Recovery Punish Timing On, a hit shows the move, its frame and whether it was open, like "Firefox Charge, Frame 36: open", so you know if you timed it or got lucky. Trades and hits you take show too.
 
 - **Program changes**
     - The save record is now version 30, which gives 4 more bytes to settings (Pikachu's rows are in the first), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.

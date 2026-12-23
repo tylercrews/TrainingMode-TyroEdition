@@ -602,6 +602,142 @@ static void Draw_RecoverySpots(GOBJ *gobj, int pass) {
     CObj_SetCurrent(cur_cam);
 }
 
+// What you hit them out of -----------------------------
+
+/* Each CPU's recoveries, as the hit message calls them (MSG_CHARMAX, 32). */
+static const char *const Recovery_Names[] = {
+    [MOVE_FOX_FIREFOX_CHARGE] = "Firefox Charge",
+    [MOVE_FOX_FIREFOX] = "Firefox",
+    [MOVE_FOX_FIREFOX_BOUNCE] = "Firefox Bounce",
+    [MOVE_FOX_ILLUSION] = "Illusion",
+    [MOVE_FALCO_FIREBIRD_CHARGE] = "Firebird Charge",
+    [MOVE_FALCO_FIREBIRD] = "Firebird",
+    [MOVE_FALCO_PHANTASM] = "Phantasm",
+    [MOVE_SHEIK_VANISH] = "Vanish",
+    [MOVE_DRMARIO_UPB] = "Super Jump Punch",
+    [MOVE_LUIGI_UPB] = "Super Jump Punch",
+    [MOVE_MARTH_UPB] = "Dolphin Slash",
+    [MOVE_SAMUS_UPB] = "Screw Attack",
+    [MOVE_SAMUS_UPB_AIR] = "Screw Attack",
+    [MOVE_FALCON_UPB] = "Falcon Dive",
+    [MOVE_PEACH_PARASOL] = "Parasol",
+    [MOVE_PIKACHU_QUICK_ATTACK] = "Quick Attack",
+    [MOVE_POPO_BELAY] = "Belay",
+    [MOVE_POPO_BELAY_ALONE] = "Belay",
+    [MOVE_MARTH_ROY_SIDE_B] = "Dancing Blade",
+    [MOVE_JIGGLYPUFF_POUND] = "Pound",
+    [MOVE_MARIOS_CAPE] = "Cape",
+    [MOVE_LUIGI_MISSILE_CHARGE] = "Green Missile Charge",
+    [MOVE_LUIGI_MISSILE] = "Green Missile",
+    [MOVE_LUIGI_MISSILE_LANDING] = "Green Missile Landing",
+    [MOVE_SQUALL_ALONE] = "Squall Hammer",
+    [MOVE_SQUALL] = "Squall Hammer",
+    [MOVE_SQUALL_AIR] = "Squall Hammer",
+    [MOVE_JIGGLYPUFF_ROLLOUT] = "Rollout",
+    [MOVE_JIGGLYPUFF_ROLLOUT_END] = "Rollout End",
+    [MOVE_FALCON_SIDE_B] = "Raptor Boost",
+    [MOVE_FALCON_SIDE_B_PUNCH] = "Raptor Boost Punch",
+    [MOVE_SKULL_BASH_CHARGE] = "Skull Bash Charge",
+    [MOVE_SKULL_BASH] = "Skull Bash",
+    [MOVE_PIKACHU_SKULL_BASH_LANDING] = "Skull Bash Landing",
+    [MOVE_PEACH_BOMBER] = "Peach Bomber",
+    [MOVE_PEACH_BOMBER_HIT] = "Peach Bomber Hit",
+    [MOVE_PEACH_BOMBER_LANDING] = "Peach Bomber Landing",
+    [MOVE_YOSHI_EGG_ROLL] = "Egg Roll",
+    [MOVE_YOSHI_EGG_ROLL_END] = "Egg Roll End",
+    [MOVE_AIR_DODGE] = "Air Dodge",
+    [MOVE_AIR_DODGE_49] = "Air Dodge",
+    [MOVE_AIR_DODGE_SHORT] = "Air Dodge",
+    [MOVE_YOSHI_DOUBLE_JUMP] = "Double Jump",
+    [MOVE_DRMARIO_TORNADO] = "Dr. Tornado",
+    [MOVE_LUIGI_CYCLONE] = "Luigi Cyclone",
+    [MOVE_FALCON_KICK] = "Falcon Kick",
+    [MOVE_FALCON_KICK_LANDING] = "Falcon Kick Landing",
+    [MOVE_SAMUS_GRAPPLE] = "Grapple",
+    [MOVE_GRAPPLE_LATCHED] = "Grapple",
+    [MOVE_GRAPPLE_HANG] = "Grapple Hang",
+};
+static const char *RecoveryName(const RecoveryMove *move) {
+    u32 id = move - recovery_moves;
+    return id < countof(Recovery_Names) && Recovery_Names[id] ? Recovery_Names[id] : "Recovery";
+}
+
+/* Which of Recovery Punish Timing's colors the CPU was: its window. */
+static int RecoveryWindowAt(RecoveryNow now) {
+    for (int i = 0; i < RECOVERY_WINDOWS; ++i) {
+        const RecoveryWindow *window = &now.move->windows[i];
+        if (now.frame >= window->start && now.frame < window->end)
+            return window->what;
+    }
+    return RECOVERY_SAFE;
+}
+
+/* The CPU's recovery on the frame the game's about to check for hits, both
+ * percents, and whether you were already being hit. */
+static struct HitWatch {
+    RecoveryNow now;
+    float hmn_percent, cpu_percent;
+    bool hmn_hit;
+} hit_watch;
+
+/* A fighter's own frame runs in steps: it moves by step 6 (Fighter_procMap),
+ * hits are found in step 13 and dealt in 14, where the move becomes hitstun.
+ * Event_Think is step 3, so a reset's new percents are in before either. */
+#define HITS_BEFORE_STEP 10
+#define HITS_AFTER_STEP 20
+
+static bool BeingHit(FighterData *ft) {
+    return ft->flags.hitstun || (ft->flags.hitlag && ft->flags.hitlag_victim);
+}
+
+static void Hits_Before(GOBJ *gobj) {
+    FighterData *hmn = Fighter_GetGObj(0)->userdata, *cpu = Fighter_GetGObj(1)->userdata;
+    hit_watch = (struct HitWatch) {
+        .now = Recovery_Now(cpu),
+        .hmn_percent = hmn->dmg.percent,
+        .cpu_percent = cpu->dmg.percent,
+        .hmn_hit = BeingHit(hmn),
+    };
+}
+
+/* With Recovery Punish Timing On, a hit on a CPU that's recovering, or one it
+ * lands on you, shows the move, its frame and how it went. A hit that doesn't
+ * stop the move, like Fox's laser, says nothing, unless armor took it. */
+static void Hits_After(GOBJ *gobj) {
+    RecoveryNow now = hit_watch.now;
+    if (!now.move || !TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH))
+        return;
+    FighterData *hmn = Fighter_GetGObj(0)->userdata, *cpu = Fighter_GetGObj(1)->userdata;
+    int window = RecoveryWindowAt(now);
+    bool stopped = Recovery_Now(cpu).move != now.move;
+    bool hit_cpu = cpu->dmg.percent > hit_watch.cpu_percent && (stopped || window == RECOVERY_INVULNERABLE);
+    bool hit_you = hmn->dmg.percent > hit_watch.hmn_percent && !hit_watch.hmn_hit
+        && BeingHit(hmn) && hmn->dmg.source_ply == cpu->ply;
+    if (!hit_cpu && !hit_you)
+        return;
+
+    int color = MSGCOLOR_YELLOW;
+    const char *how;
+    if (hit_cpu && hit_you) {
+        how = "trade";
+    } else if (hit_you) {
+        how = "hit you";
+        color = MSGCOLOR_RED;
+    } else if (window == RECOVERY_HIT) {
+        how = "beat its hit";
+    } else if (!stopped) {
+        how = "armor";
+    } else {
+        how = window == RECOVERY_INVULNERABLE ? "broke its armor" : "open";
+        color = MSGCOLOR_GREEN;
+    }
+    // A move with no set end has no frame to show.
+    if (now.move->frames)
+        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\nFrame %d: %s", RecoveryName(now.move), now.frame, how);
+    else
+        event_vars->Message_Display(OSD_Miscellaneous, hmn->ply, color, "%s\n%s", RecoveryName(now.move), how);
+}
+
 static void WriteCustomKBValues(void) {
     Options_Main[OPT_MAIN_KB_HEIGHT].val = KB_HEIGHT_CUSTOM;
     Options_Main[OPT_MAIN_KB_DISTANCE].disable = 1;
@@ -667,6 +803,9 @@ void Event_Init(GOBJ *gobj) {
     StageSwap_Init();
 
     GetLedgePositions(ledge_positions);
+
+    GObj_AddProc(gobj, Hits_Before, HITS_BEFORE_STEP);
+    GObj_AddProc(gobj, Hits_After, HITS_AFTER_STEP);
 
     // Fighters fall far below the stage here, so Zoomed Out also keeps the
     // bottom blast zone in view, and Half Zoomed Out halfway down to it. The

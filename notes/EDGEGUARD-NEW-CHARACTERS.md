@@ -14,7 +14,7 @@ Sources: the Melee decompilation (doldecomp/melee) for move logic and action sta
 | Dr. Mario | Double jump, mash Dr. Tornado, Cape stall, up B from about 15 out | Medium | Tornado then up B order; up B start distance |
 | Ice Climbers | Double jump, Belay when Nana is close, mash Squall Hammer otherwise | Medium-low | Nana keeps up (she runs the game's own follower AI) |
 | Jigglypuff | Holds a high or low height with her five jumps, Pound across gaps, back/forward/neutral air at the player | Medium | Jump spacing; aerials not sending her offstage |
-| Samus | Double jump, bomb hops to stall and drift, grapple aimed at the wall just under the ledge (then reels in), Screw Attack | Medium | Grapple connects and the reel ends on the ledge |
+| Samus | Double jump, bomb hops to stall and drift, grapple aimed at the wall just under the ledge (then hangs for a random time, up to 150 frames, and reels in), Screw Attack | Medium | Grapple connects and the reel ends on the ledge |
 
 ## How these recoveries are built
 

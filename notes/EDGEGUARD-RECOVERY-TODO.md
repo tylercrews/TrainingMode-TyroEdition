@@ -64,8 +64,18 @@ Flying them for real showed a few more, fixed too:
 ## 4. Practice hitting the windows
 
 - [ ] **Sweetspot**, a new Knockback Height: hitstun ends with the CPU right on one of its own recovery marks, so it recovers right away and you get the same green and magenta windows over and over. It fits in the setting's last free value, so it needs no new memory.
-- [ ] **What you hit them out of**: after a hit, a line with the move, the frame and whether it was open, like "Firefox, frame 36: open". A trade or a hit you take says the same. It shows while Recovery Punish Timing is On, so it needs no setting.
-- [ ] **Samus hangs on her grapple** for a random time before she reels in. She always reels in after 4 frames, but she can hang for 180 and can be hit the whole time, so you never get to practice it.
+- [x] **What you hit them out of**: after a hit, the move, its frame and how it went, like "Firefox Charge" over "Frame 36: open". It shows while Recovery Punish Timing is On, so it needed no setting.
+
+    | You see | What happened |
+    | --- | --- |
+    | open (green) | You hit it where nothing could hit you back |
+    | beat its hit (yellow) | A hitbox was out, but yours won |
+    | trade (yellow) | You both got hit |
+    | hit you (red) | It hit you, and you missed |
+    | armor (yellow), broke its armor (green) | Yoshi's double jump took it, or didn't |
+
+- [x] **Samus hangs on her grapple** for a random time before she reels in: right away one time in 3, and otherwise anywhere up to 150 frames. She used to reel in after 4 every time. The grapple lets go after 180.
+- [x] **Pikachu on the character select.** He could only be picked from Change Characters in the pause menu.
 
 ## 5. More ways back for the CPUs that are here
 
@@ -170,6 +180,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Luigi's Green Missile**: does he flick it (it leaves right away and goes far)?
 - **Yoshi's Air Dodge to Ledge**: he goes for it on about a third of his attempts, with his jump still unused. Does the fall after it grab?
 - **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
+- **What you hit them out of**, with Recovery Punish Timing On: does the frame match the fuse, and is "open" there when he was green?
+- **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?
 - **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.
 - **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 30, which older builds can't read.

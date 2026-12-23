@@ -632,6 +632,14 @@ Move heights come from the moves' TransN root motion (velocity is the per-frame 
 
 Row bits: `opt_flags` follows menu rows, but saved bits don't. Fox's and Falco's rows live in three places (`SpacieSavedRows`, word 68 and word 72), Luigi's in two and Pikachu's in the third global word, so adding a row means changing `LoadRecoveryRows`, `SaveRecoveryRows` and `test_recovery_menu_defaults_match_saved_initial_masks`, and `LAB_RECOVERY_MAX` if it's the longest menu.
 
+## Edgeguard's hit message (T14)
+
+With Recovery Punish Timing On, `src/edgeguard.c` says what a hit landed on: the move, its frame and how it went. It includes `recovery_punish.h` for the same tables the fuses use, with `RECOVERY_SHOW_VANISHED`.
+
+- **The exact frame.** A fighter's frame runs in proc steps: input 3, movement 4, collision with the stage 6, hits found 13, hits dealt 14 (where the move becomes hitstun). `Hits_Before` runs on step 10 and keeps `Recovery_Now(cpu)` and both percents, and `Hits_After` on step 20 compares them. So the frame is the one the hit was checked on, with no guess from the state after it. `Event_Think` is step 3, so a reset's new percents are in before either.
+- **What counts.** The CPU's percent went up and it left the move (or its armor took it), or yours did from the CPU while nothing was hitting you already, so a multihit move says it once. A hit that doesn't stop the move, like Fox's laser, says nothing.
+- **Names.** `Recovery_Names` has one for each `MOVE_` a CPU can be in. `HitMessageTests` fails for a new CPU's move without one, and `CharacterSelectTests` for a CPU missing from `EventDesc Edgeguard`'s `allowed_characters.cpu`, which is apart from `Edgeguard_CPUKinds` (Change Characters).
+
 ## Edgeguard's Pikachu (T14)
 
 - **He flies it first.** A Quick Attack can't be steered between its zips or for 50 frames after, so `Think_Pikachu` knows where one ends before it starts. Each frame `PikaScan` flies every first angle (`PikaStart`, `PikaZip`, `PikaFall`), with second zips aimed at the ledge from where that one ends, and `PikaSecond` says which row's way each turns out to be (`enum pika_way`, in row order). An attempt picks one way and goes at some point while it works. `PikaStep` is one frame against the ledge and the side of the stage, on top of the spacies' `SideBStep`.
