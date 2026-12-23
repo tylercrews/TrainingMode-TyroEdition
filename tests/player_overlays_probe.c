@@ -1,17 +1,19 @@
 /* Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You) from the
  * production src/player_overlays_game.c: whose overlays it draws, where and
- * when. jump_lines.h, recovery_spots.h and dj_sweetspot.h, which draw them, have
- * their own tests (test_targets.py, test_grabercise.py, test_recovery_spots.py,
- * test_dj_sweetspot.py), so here they're stand-ins that record each call;
+ * when. jump_lines.h, recovery_spots.h, edge_cancels.h and dj_sweetspot.h, which
+ * draw them, have their own tests (test_targets.py, test_grabercise.py,
+ * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py), so here they're stand-ins that record each call;
  * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
  * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
 #define TM_RECOVERY_SPOTS_H
+#define TM_EDGE_CANCELS_H
 #define TM_DJ_SWEETSPOT_H
 #include "../src/laser_lines.h"
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
-enum { SPOT_DOUBLE_JUMP = 2 };
+enum { SPOT_UP_B, SPOT_SIDE_B, SPOT_DOUBLE_JUMP };
+static const GXColor Recovery_Colors[] = { { 1 }, { 2 }, { 3 } };
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
  * the lines), and three values. Recovery Sweetspots' third is its one color
@@ -44,6 +46,12 @@ static int test_skip;
 static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip) {
     test_skip = skip;
     TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, one ? one->r << 16 | one->g << 8 | one->b : skip);
+}
+/* Edge cancels are counted apart, by port, so the calls stay one a ledge. */
+static int test_edges[6], test_edge_color;
+static inline void EdgeCancels_Draw(FighterData *ft, const GXColor *one, GXColor side_b, GXColor up_b) {
+    ++test_edges[ft - test_data];
+    test_edge_color = one ? one->r << 16 | one->g << 8 | one->b : side_b.r * 10 + up_b.r;
 }
 /* DJ Sweetspot's: the stage has test_ledge_count ledges (the first's x its
  * search count), and a fighter's next jump is its jumps used. */
@@ -127,8 +135,10 @@ void TestEvent(int major, int own_hops, int own_upb) {
     test_desc.own_upb_overlay = own_upb;
     test_event_vars.event_desc = &test_desc;
 }
+int TestEdges(int ply) { return ply < 0 ? test_edge_color : test_edges[ply]; }
 int TestDraw(int pass) {
     test_calls = 0;
+    TestClear(test_edges, sizeof(test_edges));
     PlayerOverlays_GX(0, pass);
     return test_calls;
 }

@@ -2,6 +2,7 @@
 #include "jump_lines.h"
 #include "dj_sweetspot.h"
 #include "recovery_spots.h"
+#include "edge_cancels.h"
 
 /* Global Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You):
  * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and where
@@ -93,7 +94,8 @@ static void DrawHopLines(void) {
  * a color for each move, or everyone's in their port's color, the game's own
  * four and gray past them. Once per character: two on one share a set, in the
  * first's color. The double jump's stays out for a fighter whose DJ Sweetspot
- * (You) is drawn, since it's the same line. */
+ * (You) is drawn, since it's the same line. Fox, Falco, Pikachu and Pichu also
+ * get their edge cancels on the stage's platforms (edge_cancels.h). */
 static void DrawRecoverySpots(bool everyone) {
     static const GXColor ports[PORTS] = {
         { 0xff, 0x46, 0x46, 0xff }, { 0x50, 0x8c, 0xff, 0xff }, { 0xff, 0xd2, 0x28, 0xff },
@@ -111,6 +113,7 @@ static void DrawRecoverySpots(bool everyone) {
         for (int side = 0; side < 2; ++side)
             RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, everyone ? &ports[ply] : 0,
                                dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0);
+        EdgeCancels_Draw(ft, everyone ? &ports[ply] : 0, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
     }
 }
 

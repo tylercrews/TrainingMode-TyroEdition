@@ -17,6 +17,7 @@
 | Air dodge | a dashed line | green |
 | Grapple (Samus, Link, Young Link) | a thin upright line | lavender |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
+| [Platform edge cancels](#platform-edge-cancels) (Fox, Falco, Pikachu, Pichu) | a thick bar on the platform by each edge, and an outline in the air for the side-Bs | yellow, or blue for zips |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
@@ -48,6 +49,17 @@ Some of Pikachu's farthest spots, and how he makes it from them (degrees up from
 - **What counts:** the second zip grabs on its way down, or as soon as he stops rising. Zipping close and then falling to the ledge reaches farther out, but it isn't a sweetspot, so the line leaves it out.
 - **The second zip** has to be more than 38 degrees off the first (Pichu's 5), or it doesn't come out. That's what keeps the line short of twice the ring.
 - **Blast zones:** on Yoshi's Story, Battlefield and Pokemon Stadium the bottom of the line is under the blast zone, so over that stretch he can make it from as low as he can be alive.
+
+## Platform edge cancels
+
+Fox's and Falco's side-B and Pikachu's and Pichu's zips can land on a platform and slide off its edge, which skips the landing lag. Each edge of each platform has:
+
+- **A bar on the platform.** Land in it going toward that edge, **hold that way**, and you slide off. If you let go, you stop on the edge.
+- **An outline in the air, for Fox and Falco.** Start a full side-B toward that edge with your feet in the outline, from a standstill, and you land in the bar. It's widest from a little under the platform's height, and it comes to a point about 13 over it.
+
+Pikachu's bar is short, since he only slides 4.4 units, and it's for coming down on it right after a zip ends. A zip that hits the platform before that keeps going or stops, and it's still the up-B when it goes off the edge.
+
+They're only in Training Mode for now, not in the Gecko codes. How they're worked out is in [the notes](../notes/EDGE-CANCELS.md).
 
 ## In any match
 

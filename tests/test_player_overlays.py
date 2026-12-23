@@ -183,6 +183,26 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.fn("TestPort", 1, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
         self.assertEqual([ply for ply, *_ in drawn()], [0, 0])
 
+    def test_edge_cancels_go_with_recovery_sweetspots(self):
+        """Once per fighter it draws for, in the side-B's and up-B's own colors or the port's."""
+        edges = lambda: [self.m.fn("TestEdges", ply) for ply in range(4)]
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.fn("TestPort", 1, CPU, MARIO)
+        self.m.fn("TestPort", 2, HUMAN, FOX)
+        self.m.draw()
+        self.assertEqual(edges(), [0, 0, 0, 0])
+        self.m.on(FLAG_UPB)
+        self.m.draw()
+        self.assertEqual(edges(), [1, 0, 0, 0])
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 21)
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        self.m.draw()
+        self.assertEqual(edges(), [1, 1, 0, 0])
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), PORTS[1])
+        self.m.fn("TestStage", 0)
+        self.m.draw()
+        self.assertEqual(edges(), [0, 0, 0, 0])
+
     def test_recovery_sweetspots_once_per_character(self):
         """Two on one character share a set, in the first's color: their marks are the same."""
         for ply, slot, kind in ((0, CPU, FOX), (1, HUMAN, FOX), (2, HUMAN, MARIO), (3, HUMAN, FOX)):

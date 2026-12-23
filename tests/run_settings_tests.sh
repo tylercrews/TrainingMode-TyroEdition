@@ -70,6 +70,7 @@ python tests/test_techchase_distances.py -v
 python tests/test_kb_trajectory.py -v
 python tests/test_recovery_punish.py -v
 python tests/test_recovery_spots.py -v
+python tests/test_edge_cancels.py -v
 python tests/test_recovery_sweetspots_gecko.py -v
 python tests/test_recovery_punish_gecko.py -v
 python tests/test_lowlaser.py -v

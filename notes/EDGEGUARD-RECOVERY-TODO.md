@@ -86,7 +86,7 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 
 **His up-B overlay is done too**: a second line for how far away both zips can sweetspot the ledge from ([how it's worked out](UPB-SWEETSPOT-RESEARCH.md#quick-attacks-second-line-t14)). The ring is only the first zip.
 
-Next: **platform edge cancel markers** for his zips and Fox's and Falco's side-B on each stage. Not researched yet. A zip into a floor within 45 degrees of flat keeps going along it, and steeper lands. Platforms are passed through for a zip's first 2 frames. Bytes 1 to 3 of the third global word are free for On/Offs.
+**The platform edge cancel markers are done** for his zips and Fox's and Falco's side-B, in Recovery Sweetspots ([how they're worked out, and what to check in Dolphin](EDGE-CANCELS.md)).
 
 The new CPU that matters most: lots of ways to snap to the ledge from different angles, above all going up over it and using the second zip to snap back down. The game allows it from most of where he'd be. Flown with the game's own code, from a standstill, trying every pair of angles 5 degrees apart:
 

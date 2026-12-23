@@ -174,6 +174,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - The [Gecko codes](slippi-gecko-codes/recovery-sweetspots/README.md) come in two versions, one for whoever's on screen and one for each character. They replace the Up-B Overlay codes, except for the B0XX ones.
         - Donkey Kong, Bowser, Link, Young Link, Ness and a solo Popo get an up-B mark now, which they never had.
         - Pikachu and Pichu get [a second line](docs/RECOVERY-SWEETSPOTS.md#both-zips) for how far away both zips can sweetspot the ledge from, like the deepest you can recover with a narrow zip up toward it and then one straight up. The ring only shows how far the first zip gets you. It's in Edgeguard Training and Up-B Sweetspot too.
+        - Fox, Falco, Pikachu and Pichu get [markers for platform edge cancels](docs/RECOVERY-SWEETSPOTS.md#platform-edge-cancels) on the legal stages: a bar by each platform edge to land in with a side-B or zip, and for Fox and Falco an outline of where to start the side-B from.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
 

@@ -176,13 +176,13 @@ class TableTest(unittest.TestCase):
             self.assertEqual(len({m[3] for m in bars}), 1)
 
 
-def build():
+def build(source='tests/recovery_spots_probe.c'):
     compiler = Path('C:/devkitPro/devkitPPC/bin/powerpc-eabi-gcc.exe')
     subprocess.run([
         str(compiler) if compiler.exists() else 'powerpc-eabi-gcc', '-O2', '-w',
         '-ffreestanding', '-fno-builtin', '-msdata=none', '-mcpu=750', '-nostdlib',
         '-Wl,-Ttext=0x80600000,-e,TestInit,--unresolved-symbols=ignore-all',
-        'tests/recovery_spots_probe.c', '-o', str(ELF)
+        source, '-o', str(ELF)
     ], cwd=ROOT, check=True)
 
 
