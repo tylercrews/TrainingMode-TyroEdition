@@ -70,7 +70,7 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 
 - **The spot.** `Sweet_Choose` picks a checked move and a distance from Knockback Distance's range, then goes up from 78 under the ledge in steps of 3. At each height it works out the launch (`SolveLaunch`), and from that how fast the CPU will be falling and what's left of the knockback as hitstun ends. The first height the move works from is the one, by the same checks the CPU recovers with (`recovery.c`). It has to work a frame later and 3 farther out too, so it isn't a spot that only works on paper.
 - **Knockback Distance** still counts. If nothing makes it from there, it tries the other distances, nearer ones first. Luigi's up-B goes straight up, and a Belay and most double jumps don't go far, so those have their own.
-- **What it goes with.** Fox and Falco: an up-B row (Low, Mid or High) or a side-B row. Sheik, Falcon, Peach and Samus: the up-B. Marth, Dr. Mario, Luigi and Pikachu: the up-B, always, since it's what they have left. The Ice Climbers: Belay, from low with Nana or close without her. Everyone else, and anyone with none of those checked: the double jump. No air dodges, since you can't air dodge out of tumble.
+- **What it goes with.** Fox and Falco: an up-B row (Low, Mid or High) or a side-B row. Sheik, Falcon, Peach and Samus: the up-B, and Falcon's Raptor Boost with its row on. Marth, Dr. Mario, Luigi and Pikachu: the up-B, always, since it's what they have left. The Ice Climbers: Belay, from 75 or so under with Nana or close without her. Everyone else, and anyone with none of those checked: the double jump. No air dodges, since you can't air dodge out of tumble.
 - **After that** it's the CPU's own code, like any other attempt. A hit before it goes calls it off, and it recovers as usual.
 
 | CPU | Close: feet under the ledge | The farthest it goes from |
@@ -79,11 +79,13 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 | Falco | 51 to 62 | 69 out, 10 to 24 under |
 | Sheik | 58 to 72 | 88 out, 13 to 34 over |
 | Captain Falcon | 43 to 45 | 69 out, 30 to 33 under |
+| His Raptor Boost | 28 to 29 over, from 54 to 59 out | the same |
 | Marth | 52 to 55 | 32 out |
 | Yoshi (double jump) | 59 to 63 | 62 out |
 | Peach | 27 to 31 | 48 out, 15 to 25 under |
 | Luigi | 43 to 48, from 5 to 8 out | the same |
 | Dr. Mario | 39 to 45 | 31 out |
+| Ice Climbers, with Nana | 75 to 77, from 20 to 29 out | the same |
 | Ice Climbers, no Nana | 21 to 25, from 3 to 10 out | the same |
 | Jigglypuff (double jump) | 26 to 30 | 25 out |
 | Samus | 36 to 43 | 47 out, 6 under |

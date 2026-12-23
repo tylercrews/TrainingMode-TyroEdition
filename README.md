@@ -190,6 +190,12 @@ This section summarizes implemented Tyro-specific changes, newest version first.
             - Samus hangs on her grapple for a random time before she reels in, since she can be hit the whole time and never gave you the chance.
         - **What you hit them out of**: with Recovery Punish Timing On, a hit shows the move, its frame and whether it was open, like "Firefox Charge, Frame 36: open", so you know if you timed it or got lucky. Trades and hits you take show too.
         - **Air Dodge to Ledge** is a new recovery row (Off to start) for every CPU but Yoshi, who already had it. On some attempts they air dodge straight in to the ledge, or up to it from under, after their double jump or by tapping out of tumble, since people recover like that and you need to practice waiting it out.
+        - **More ways straight to the ledge**, since CPUs nearly always finished with an up-B, so that's all you got to practice stopping:
+            - With Double Jump on, Fox, Falco, Sheik, Captain Falcon, Marth, Luigi, Dr. Mario, Samus and Pikachu sometimes save it for as low as it still grabs the ledge and jump right to it, with their up-B still left.
+            - **Raptor Boost** is a new Captain Falcon row (Off to start): he side-Bs to the ledge from high up, about 60 to 70 out.
+            - Samus grapples from as far as it reaches, up to about 63 out instead of 40, and doesn't shoot over the ledge anymore.
+            - Popo Belays from as low as Nana can still pull him up from, instead of giving up under 66.
+            - Dr. Mario takes his Dr. Tornado right to the ledge, instead of always lining up an up-B after it.
         - **Sweetspot** is a new Knockback Height: the CPU comes out of hitstun right where one of its checked recoveries can just make the ledge, and goes right away. That way you can practice hitting the same windows over and over, instead of waiting for it to drift down to where it has to go ([where each one goes from](notes/EDGEGUARD-KNOCKBACK.md#sweetspot)). Knockback Distance still sets how far out.
 
 - **Program changes**

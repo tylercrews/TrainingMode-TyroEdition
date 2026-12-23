@@ -565,7 +565,7 @@ class MakeItBackTests(ClosedLoop):
             self.assertEqual(a.result, 'ledge')
 
 
-SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE = range(1, 6)
+SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE, SWEET_RAPTOR = range(1, 7)
 
 
 class AirDodgeTests(ClosedLoop):
@@ -612,11 +612,79 @@ class AirDodgeTests(ClosedLoop):
         self.assertGreater(min(before.values()), 10, before)
 
 
+class RightToTheLedgeTests(ClosedLoop):
+    """The recoveries that end on the ledge with nothing after them: a saved double jump, Falcon's Raptor
+    Boost, Samus's grapple from as far as it goes, a Belay from under 66, and Dr. Mario's Tornado."""
+    JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1, 'Luigi': 0, 'Dr. Mario': 0, 'Samus': 0, 'Pikachu': 0}
+    RAPTOR_BOOST = 351, 352
+    DR_UPB, DR_TORNADO = 348, 350
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        low = [spot for spot in sim.SPOTS if spot[0] in ('Low', 'Very Low')]
+        jobs = {('jump', name): (name, 'Battlefield', 1 << row, 6) for name, row in cls.JUMPS.items()}
+        jobs |= {('raptor', on): ('Falcon', 'Battlefield', 1 | on << 6, 24, 1, [('Very High', 'Medium')]) for on in (0, 1)}
+        jobs |= {('grapple', stage): ('Samus', stage, 1 << 2, 4) for stage in sim.STAGES}
+        jobs |= {('belay', side): ('Ice Climbers', 'Final Destination', None, 8, side, low, 104729, (0, 1), True) for side in (1, -1)}
+        jobs['tornado', 1] = 'Dr. Mario', 'Battlefield', None, 6
+        cls.ends = dict(zip(jobs, ([a for _, a in out] for out in sim.in_parallel(list(jobs.values())))))
+
+    def test_the_jumps_are_dj_sweetspots(self):
+        source = (ROOT / 'src/dj_sweetspot.h').read_text(encoding='utf-8')
+        table = source[source.index('DJSweetspot_Jumps['):]
+        jumps = {name: (float(rise), float(drift)) for rise, drift, name in
+                 re.findall(r'\{([\d.]+)f, ([\d.]+)f, [^}]*\}, // (.+)', table[:table.index('};')])}
+        names = {'FOX': 'Fox', 'FALCO': 'Falco', 'SHEIK': 'Sheik', 'FALCON': 'Captain Falcon', 'MARTH': 'Marth', 'LUIGI': 'Luigi',
+                 'DRMARIO': 'Dr. Mario', 'SAMUS': 'Samus', 'PIKACHU': 'Pikachu'}
+        ours = re.findall(r'\{ FTKIND_(\w+), OPT_\w+_JUMP, ([\d.]+)f, ([\d.]+)f \}', (ROOT / 'src/recovery.c').read_text(encoding='utf-8'))
+        self.assertEqual({names[kind]: (float(rise), float(drift)) for kind, rise, drift in ours},
+                         {name: jumps[name] for name in names.values()})
+
+    def test_everyone_with_a_double_jump_row_sometimes_jumps_right_to_the_ledge(self):
+        for name in self.JUMPS:
+            jumped = [a for a in self.ends['jump', name] if a.did(sim.JUMP_F, sim.JUMP_B) and a.result == 'ledge'
+                      and not any(state >= sim.FIRST_SPECIAL for state, *_ in a.entered)]
+            self.assertGreaterEqual(len(jumped), 5, name)
+            lowest = min(h for a in jumped for state, _, h, _ in a.entered if state in (sim.JUMP_F, sim.JUMP_B))
+            self.assertLess(lowest, -30, name)
+
+    def test_raptor_boost_takes_the_ledge_and_only_with_its_row(self):
+        self.assertFalse(any(a.did(*self.RAPTOR_BOOST) for a in self.ends['raptor', 0]))
+        boosts = [a for a in self.ends['raptor', 1] if a.did(*self.RAPTOR_BOOST)]
+        self.assertGreater(len(boosts), 5)  # Of 24, some of them too far out by the time hitstun's over.
+        self.assertEqual({a.result for a in boosts}, {'ledge'}, [a.entered for a in boosts if a.result != 'ledge'])
+
+    def test_the_grapple_never_misses_and_goes_from_far_out(self):
+        outs = []
+        for stage in sim.STAGES:
+            for a in self.ends['grapple', stage]:
+                if a.did(sim.SS_GRAPPLE):
+                    self.assertEqual(a.result, 'ledge', (stage, a.entered))
+                    outs.append(next(out for state, out, *_ in a.entered if state == sim.SS_GRAPPLE))
+        self.assertGreater(len(outs), 60)
+        self.assertGreater(max(outs), 55)
+        self.assertGreater(sum(out > 40 for out in outs), 10)
+
+    def test_belay_brings_popo_back_from_under_66(self):
+        starts = []
+        for side in 1, -1:
+            for a in self.ends['belay', side]:
+                self.assertTrue(a.back, a.entered)
+                if a.did(sim.PP_PULLED):
+                    starts.append(next(h for state, _, h, _ in a.entered if state == sim.PP_THROW))
+        self.assertLess(min(starts), -70)
+
+    def test_dr_tornado_falls_right_to_the_ledge(self):
+        home = [a for a in self.ends['tornado', 1] if a.did(self.DR_TORNADO) and not a.did(self.DR_UPB) and a.result == 'ledge']
+        self.assertGreater(len(home), 8)
+
+
 class SweetspotLaunchTests(ClosedLoop):
     """Knockback Height's Sweetspot: hitstun ends on a recovery mark, and it goes."""
     # One row on: what it goes with.
     ROWS = (('Fox', 1, SWEET_UPB), ('Fox', SIDEB_SWEETSPOT, SWEET_SIDEB), ('Falco', SIDEB_TO_LEDGE, SWEET_SIDEB),
-            ('Fox', 1 << 30, SWEET_JUMP), ('Sheik', 1 << 1, SWEET_UPB), ('Samus', 1 << 2, SWEET_JUMP),
+            ('Fox', 1 << 30, SWEET_JUMP), ('Falcon', 1 << 6, SWEET_RAPTOR), ('Sheik', 1 << 1, SWEET_UPB), ('Samus', 1 << 2, SWEET_JUMP),
             ('Luigi', LG_SWEETSPOT, SWEET_UPB), ('Pikachu', 1 << 3, SWEET_UPB), ('Pikachu', 1 << 5, SWEET_UPB))
 
     @classmethod
@@ -659,8 +727,10 @@ class SweetspotLaunchTests(ClosedLoop):
 
     def test_popo_belays_with_nana(self):
         for seed in 1, 4, 7:
-            move, spot, waited, _ = sim.sweetspot('Ice Climbers', None, 1, 'Near', seed, nana=True)
+            move, spot, waited, result = sim.sweetspot('Ice Climbers', None, 1, 'Near', seed, nana=True)
             self.assertEqual((move, waited), (SWEET_BELAY, 0), spot)
+            self.assertIn(result, ('ledge', 'stage'), spot)
+            self.assertLess(spot[1], -66, spot)
         self.assertEqual({run[0] for _, run in self.runs['Ice Climbers', None]}, {SWEET_BELAY_ALONE})
 
     def test_a_hit_before_it_goes_leaves_it_to_the_cpu(self):
@@ -793,7 +863,7 @@ class PikachuTests(ClosedLoop):
             for _ in range(700):
                 if cpu.state == sim.PK_ZIP and not hit:
                     cpu.hitlag, hit = 5, True
-                if cpu.step(1 | 1 << 2):
+                if cpu.step(1 << 2):  # No Double Jump, which could take him to the ledge with no zip.
                     break
             self.assertEqual((hit, cpu.ended().way()), (True, 0), seed)
 
@@ -919,7 +989,7 @@ class RecoveryRowSaveTests(unittest.TestCase):
     def test_every_row_saves_and_loads(self):
         MORE = 32  # TM_EG_RECOVERY_MORE
         menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(13)]
-        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 6, 5, 5, 6, 6, 4, 5, 6])
+        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 7, 5, 5, 6, 6, 4, 5, 6])
         self.m.call('TestPreference', MORE, 0xFFF800)  # Rows a later build added stay as they are.
         for menu, count in menus:
             for row in range(count):

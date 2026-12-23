@@ -21,6 +21,7 @@ static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
 static bool AirDodgeHome(GOBJ *cpu, u32 opt_flags);
+static bool JumpToLedge(GOBJ *cpu, u32 opt_flags);
 static void Press(FighterData *ft, int buttons);
 static void SetStick(FighterData *ft, float x, float y);
 
@@ -159,7 +160,7 @@ static void RecoveryThink(GOBJ *cpu, u32 opt_flags) {
     
     ThinkFn think_fn = ThinkFnLookup[cpu_data->kind];
     if (think_fn) {
-        if (!AirDodgeHome(cpu, opt_flags))
+        if (!AirDodgeHome(cpu, opt_flags) && !JumpToLedge(cpu, opt_flags))
             think_fn(cpu, opt_flags);
     } else {
         cpu_data->cpu.ai = 0;
@@ -217,6 +218,7 @@ enum options_falcon {
     OPT_FALCON_FASTFALL,
     OPT_FALCON_DOWNB,
     OPT_FALCON_AIRDODGE,
+    OPT_FALCON_SIDEB,
 
     OPT_FALCON_COUNT
 };
@@ -600,6 +602,13 @@ static EventOption RecOptions_Falcon[] = {
                  "ledge on some attempts, straight in from",
                  "level with it or up from under it."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Raptor Boost",
+        .desc = {"Allow Falcon to side special to the",
+                 "ledge, from high up and about 60 to 70",
+                 "out. A miss leaves him helpless."},
+    },
 };
 
 static EventMenu RecMenu_Falcon = {
@@ -963,7 +972,7 @@ static EventOption RecOptions_Samus[] = {
         .name = "Grapple",
         .desc = {"Allow Samus to tether to the ledge. A",
                  "miss leaves Samus helpless, so it's",
-                 "only used close to the ledge."},
+                 "only used from where it reaches."},
         .val = 1,
     },
     {
@@ -1748,6 +1757,9 @@ static u32 Dodges(FighterData *ft, const SpacieGeo *g, bool to_ledge) {
 // gets most of them back.
 #define DODGE_PLAN_CHANCE 3
 static int dodge_plan = -1; // -1 until it's chosen
+static int ledge_jump = -1; // JumpToLedge's, the same
+static int ledge_jumping;
+static bool dr_home;        // this Dr. Tornado goes right to the ledge
 
 static bool DodgePlanned(void) {
     if (dodge_plan < 0)
@@ -2931,6 +2943,112 @@ static void JumpHome(FighterData *ft, const SpacieGeo *g) {
     SetStick(ft, g->out > 25.f ? g->dir : 0.f, 0.f);
 }
 
+// Where the knockback left will take it. The tables are from a standstill.
+static SpacieGeo Settled(const SpacieGeo *g) {
+    SpacieGeo s = *g;
+    float carry = sqrtf(g->kbx * g->kbx + g->kby * g->kby) / (2.f * (*stc_ftcommon)->kb_frameDecay);
+    s.out -= g->kbx * carry;
+    s.h += g->kby * carry;
+    s.kbx = s.kby = 0.f;
+    return s;
+}
+
+// Part of the Double Jump rows: on one attempt in LEDGE_JUMP_CHANCE the jump's
+// saved for the lowest it still grabs the ledge from at its peak (DJ Sweetspot's
+// line), or a little over that, and drifts right to it. The up-B's still there if
+// it misses. A jump in the air doesn't turn, so only facing the ledge.
+#define LEDGE_JUMP_CHANCE 4
+#define LEDGE_JUMP_LOWEST 2.f // over the line
+#define LEDGE_JUMP_HIGHEST 9.f
+#define LEDGE_JUMP_SPARE 3.f
+#define LEDGE_JUMP_PRESS 3    // frames to wait for the jump to come out
+static float ledge_jump_over;
+
+// The rows it's part of, and how far the jump rises to its peak and drifts by the
+// frame after: DJSweetspot_Jumps' (dj_sweetspot.h), which tests/test_edgeguard.py checks.
+typedef struct LedgeJump { u8 kind, row; float rise, drift; } LedgeJump;
+static const LedgeJump Ledge_Jumps[] = {
+    { FTKIND_FOX, OPT_SPACIES_JUMP, 40.204f, 16.69f },
+    { FTKIND_FALCO, OPT_SPACIES_JUMP, 41.778f, 19.34f },
+    { FTKIND_SHEIK, OPT_SHEIK_JUMP, 38.f, 21.2f },
+    { FTKIND_FALCON, OPT_FALCON_JUMP, 28.56f, 24.34f },
+    { FTKIND_MARTH, OPT_MARTH_JUMP, 25.188f, 23.45f },
+    { FTKIND_LUIGI, OPT_LUIGI_JUMP, 32.736f, 24.07f },
+    { FTKIND_DRMARIO, OPT_DRMARIO_JUMP, 26.7f, 22.5f },
+    { FTKIND_SAMUS, OPT_SAMUS_JUMP, 26.124f, 25.81f },
+    { FTKIND_PIKACHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
+};
+
+static const LedgeJump *LedgeJumpOf(int kind) {
+    for (int i = 0; i < countof(Ledge_Jumps); ++i)
+        if (Ledge_Jumps[i].kind == kind)
+            return &Ledge_Jumps[i];
+    return 0;
+}
+
+// Not this attempt, or not any more. When to go was counted from frames ago.
+static bool NoLedgeJump(void) {
+    ledge_jump = ledge_jumping = 0;
+    go_wait = go_look = 0;
+    return false;
+}
+
+static bool JumpToLedge(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    const LedgeJump *jump = LedgeJumpOf(ft->kind);
+    int state = ft->state_id;
+    if (!jump)
+        return false;
+    if (ft->flags.hitlag || ft->phys.air_state == 0) {
+        ledge_jump = -1;
+        ledge_jumping = 0;
+        return false;
+    }
+    if (!OptEnabled(jump->row) || ledge_jump == 0)
+        return false;
+
+    SpacieGeo g = SpacieGetGeo(ft);
+    float top = ft->coll_data.cliffgrab_y_offset + ft->coll_data.cliffgrab_height * 0.5f;
+    if (ledge_jumping) {
+        bool out = ASID_JUMPAERIALF <= state && state <= ASID_JUMPAERIALB;
+        if (out)
+            ledge_jumping = LEDGE_JUMP_PRESS;
+        // Until it's fallen past the ledge, or never came out.
+        if (out ? g.vy <= 0.f && g.h + top < 0.f : --ledge_jumping <= 0)
+            return NoLedgeJump();
+        ClearInputs(ft);
+        if (!out)
+            Press(ft, PAD_BUTTON_Y);
+        SteerHome(ft, &g);
+        return true;
+    }
+
+    if (!IsAirActionable(cpu))
+        return false;
+    if (ledge_jump < 0) {
+        ledge_jump = OneIn(LEDGE_JUMP_CHANCE);
+        ledge_jump_over = SpacieRand(LEDGE_JUMP_LOWEST, LEDGE_JUMP_HIGHEST);
+        if (!ledge_jump)
+            return false;
+    }
+    if (ft->jump.jumps_used >= ft->attr.max_jumps || ft->facing_direction * g.dir <= 0.f)
+        return NoLedgeJump();
+
+    float line = ledge_jump_over - jump->rise - top;
+    SpacieGeo s = Settled(&g);
+    int frames = SpacieFallFrames(ft, s.h, s.vy, line);
+    SpacieGeo then = FallAhead(ft, &s, frames, 11.f);
+    if (s.h < line - 3.f || then.out > g.reach + jump->drift - LEDGE_JUMP_SPARE)
+        return NoLedgeJump(); // too low already, or too far
+    ClearInputs(ft);
+    SteerHome(ft, &g);
+    if (frames <= 1) {
+        Press(ft, PAD_BUTTON_Y);
+        ledge_jumping = LEDGE_JUMP_PRESS;
+    }
+    return true;
+}
+
 // Falcon ------------------------------------------------
 
 #define CF_SWEETSPOT_OFFSET_X 13
@@ -2947,6 +3065,14 @@ static void JumpHome(FighterData *ft, const SpacieGeo *g) {
 #define CF_JUMP_CHANCE_ABOVE_LEDGE 40 
 #define CF_JUMP_CHANCE_TO_LEDGE 8 
 #define CF_FASTFALL_CHANCE 15
+#define CF_SIDEB_CHANCE 2 // he falls past where it works in a few frames
+
+// A Raptor Boost from here ends in a fall right to the ledge. Farther in it lands
+// on the stage, and lower or farther out it doesn't make it.
+#define CF_SIDEB_OUT_MIN 60.f
+#define CF_SIDEB_OUT_MAX 70.f
+#define CF_SIDEB_LOWEST 43.f
+#define CF_SIDEB_HIGHEST 80.f
 
 #define CF_DRIFT_DURATION_LENGTH_CONST 5
 #define CF_DRIFT_DURATION_LENGTH_RNG 30
@@ -2958,6 +3084,11 @@ static bool FalconGetsBack(FighterData *ft, const SpacieGeo *g, bool fastfall) {
     int frames = fastfall ? (int)(fmax(g->h, 0.f) / ft->attr.fastfall_velocity)
         : SpacieFallFrames(ft, g->h, fmin(g->vy, 0.f), 0.f);
     return SpacieDriftReach(ft, g->vx, frames) >= g->out - 4.f;
+}
+
+static bool FalconSideBReaches(const SpacieGeo *g) {
+    SpacieGeo s = Settled(g);
+    return s.out > CF_SIDEB_OUT_MIN && s.out < CF_SIDEB_OUT_MAX && s.h > CF_SIDEB_LOWEST && s.h < CF_SIDEB_HIGHEST;
 }
 
 static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
@@ -3037,8 +3168,13 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             cpu_data->cpu.lstickX = 0;
             
     } else if (IsAirActionable(cpu)) {
+        // RAPTOR BOOST right to the ledge
+        if (OptEnabled(OPT_FALCON_SIDEB) && FalconSideBReaches(&geo) && OneIn(CF_SIDEB_CHANCE)) {
+            Press(cpu_data, PAD_BUTTON_B);
+            SetStick(cpu_data, geo.dir, 0.f);
+
         // JUMP
-        if (
+        } else if (
             OptEnabled(OPT_FALCON_JUMP)
             && can_jump
             && (
@@ -3373,6 +3509,9 @@ static void ResetRecoveryPlans(void) {
     pe_float_after_jump = false;
     pr_high = -1;
     dodge_plan = -1;
+    ledge_jump = -1;
+    ledge_jumping = 0;
+    dr_home = false;
     PikaReset();
 }
 
@@ -3918,6 +4057,7 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 
 #define DR_JUMP_CHANCE 25
 #define DR_TORNADO_CHANCE 10
+#define DR_HOME_CHANCE 5
 #define DR_CAPE_CHANCE 30
 #define DR_UPB_CHANCE 6
 #define DR_UPB_EARLY_CHANCE 20
@@ -3925,7 +4065,22 @@ static void Think_Luigi(GOBJ *cpu, u32 opt_flags) {
 #define DR_STATE_UPB 348
 #define DR_STATE_TORNADO 350
 
+// A tornado from here, mashed the whole way, falls right to the ledge after it.
+// It carries him in 17, and farther the higher he starts, for the longer fall.
+#define DR_HOME_LOWEST -23.f
+#define DR_HOME_LOWEST_FAST -29.f
+#define DR_HOME_HIGHEST -4.f
+#define DR_HOME_OUT 26.f // from the lowest
+#define DR_HOME_OUT_PER_H 0.25f
+
 static bool dr_tilt_in; // this up special's held in as it starts
+
+static bool DrTornadoReaches(const SpacieGeo *g, bool fast) {
+    SpacieGeo s = Settled(g);
+    float lowest = fast ? DR_HOME_LOWEST_FAST : DR_HOME_LOWEST;
+    return s.h > lowest && s.h < DR_HOME_HIGHEST && s.out > 4.f
+        && s.out < DR_HOME_OUT + (s.h - lowest) * DR_HOME_OUT_PER_H;
+}
 
 static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
@@ -3951,13 +4106,26 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
 
     // DR. TORNADO: mash for lift
     } else if (state == DR_STATE_TORNADO) {
+        if (dr_home)
+            SteerHome(ft, &g);
+        else
+            DriftHome(ft, &r, DR_UPB_FORWARD);
         if (MashB(OptEnabled(OPT_DRMARIO_FAST_MASH)))
             Press(ft, PAD_BUTTON_B);
-        DriftHome(ft, &r, DR_UPB_FORWARD);
 
     } else if (IsAirActionable(cpu)) {
-        // JUMP
+        // DR. TORNADO right to the ledge
         if (
+            OptEnabled(OPT_DRMARIO_TORNADO) && tornado_lifts && r.vel.Y < 0.f
+            && DrTornadoReaches(&g, OptEnabled(OPT_DRMARIO_FAST_MASH)) && OneIn(DR_HOME_CHANCE)
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, -1.f);
+            mash_timer = 1;
+            dr_home = true;
+
+        // JUMP
+        } else if (
             jump && r.vel.Y < 0.5f
             && (
                 last_call
@@ -4006,6 +4174,8 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
             dr_tilt_in = true;
 
         // WAIT
+        } else if (dr_home) {
+            SteerHome(ft, &g);
         } else {
             DriftHome(ft, &r, DR_UPB_FORWARD);
         }
@@ -4025,13 +4195,22 @@ static void Think_DrMario(GOBJ *cpu, u32 opt_flags) {
 #define IC_JUMP_LATEST 30.f      // the double jump rises about 35
 // Belay checks for Nana within 60 on its fifth frame; ask for a little less.
 #define IC_BELAY_NANA_RANGE 45.f
-#define IC_BELAY_REACH 60.f      // Nana is thrown up and pulls Popo after her
+// Nana's thrown up and pulls Popo after her: 115 to 140 up in all, less what he
+// falls while he winds up. Low down it's the blast zone that he has to go before.
+#define IC_BELAY_REACH 100.f
+#define IC_BELAY_DROP 28.f
+#define IC_BELAY_OUT 38.f
+#define IC_BELAY_OUT_LAST 65.f // he keeps drifting in on the way up
+// He drifts up to 1 a frame at the stage on the way, and mustn't end up under it.
+#define IC_BELAY_DEEP 45.f
+#define IC_BELAY_DEEP_OUT 6.f
 // Alone, from right beside the ledge: 1.8 up against 0.1 gravity, about 16.
 #define IC_BELAY_SOLO_REACH 28.f
 #define IC_BELAY_SOLO_OUT 11.f
 // Squall Hammer with Nana lifts 45 even at 7 presses a second. Alone it ends lower
 // than it started, and only grabs from 16 to 25 under or higher.
 #define IC_SQUALL_SOLO_LATEST 12.f
+#define IC_SQUALL_LIFT 40.f
 
 #define IC_JUMP_CHANCE 20
 #define IC_BELAY_CHANCE 6
@@ -4059,6 +4238,7 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
     bool nana = NanaCanHelp(ft);
     bool belay = OptEnabled(OPT_ICS_BELAY);
     bool squall = OptEnabled(OPT_ICS_SQUALL);
+    bool belay_last = r.to_grab.Y > IC_BELAY_REACH - 15.f || r.pos.Y < Stage_GetBlastzoneBottom() + IC_BELAY_DROP;
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
@@ -4084,9 +4264,10 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
 
         // BELAY while Nana is close
         } else if (
-            belay && nana && !r.can_jump && r.vel.Y < 0.5f && r.out < 30.f
+            belay && nana && !r.can_jump && r.vel.Y < 0.5f && r.out < (belay_last ? IC_BELAY_OUT_LAST : IC_BELAY_OUT)
             && r.to_grab.Y > 5.f && r.to_grab.Y < IC_BELAY_REACH
-            && (OneIn(IC_BELAY_CHANCE) || r.to_grab.Y > IC_BELAY_REACH - 15.f)
+            && (r.to_grab.Y < IC_BELAY_DEEP || r.out > IC_BELAY_DEEP_OUT)
+            && (OneIn(IC_BELAY_CHANCE) || belay_last)
         ) {
             Press(ft, PAD_BUTTON_B);
             SetStick(ft, 0.f, 1.f);
@@ -4103,9 +4284,9 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
         } else if (
             squall && !r.can_jump && r.vel.Y < 0.5f && r.to_grab.Y > -20.f
             && (
-                (r.out > 35.f && OneIn(IC_SQUALL_CHANCE))
+                (r.out > 35.f && (!nana || !belay || r.to_grab.Y < IC_SQUALL_LIFT) && OneIn(IC_SQUALL_CHANCE))
                 || (r.to_grab.Y > 5.f && (!nana || !belay) && (OneIn(IC_SQUALL_CHANCE) || -g.h > IC_SQUALL_SOLO_LATEST))
-                || r.to_grab.Y > IC_BELAY_REACH - 10.f
+                || r.to_grab.Y > IC_BELAY_REACH - 10.f || (belay_last && r.out > IC_BELAY_OUT_LAST)
             )
         ) {
             Press(ft, PAD_BUTTON_B);
@@ -4212,16 +4393,23 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 #define SS_BOMB_DROP 38.f
 #define SS_JUMP_RISE 25.f
 // The grapple head leaves her hand (9 up, 9 forward) about 8 frames after
-// the press and flies straight out, reaching about 40, and only latches onto
-// a wall. A miss is helpless, so aim it at the wall just under the ledge: the
+// the press and flies level, 1.95 a frame and as fast as she was going, until it's
+// 44 from her hand (scripts/recovery_spots.py), and only latches onto a wall. A
+// miss is helpless, so aim it at the wall just under the ledge: the
 // reel then ends with the ledge in her grab box (0 to 11 under it). Too close
 // and the hand is already past the wall, which cancels the grapple.
 #define SS_GRAPPLE_FRAMES 8.f
 #define SS_GRAPPLE_HAND_Y 9.f
 #define SS_GRAPPLE_MIN_X 13.f
-#define SS_GRAPPLE_MAX_X 40.f
-#define SS_GRAPPLE_MIN_DEPTH 2.f
-#define SS_GRAPPLE_MAX_DEPTH 10.f
+#define SS_GRAPPLE_SPEED 1.95f
+#define SS_GRAPPLE_CHAIN 44.f
+#define SS_GRAPPLE_HAND_X 9.f
+#define SS_GRAPPLE_SPARE 4.f
+// From farther than this it's aimed higher: the stage's side slopes in under that.
+#define SS_GRAPPLE_FAR 40.f
+#define SS_GRAPPLE_FAR_DEPTH 8.5f
+#define SS_GRAPPLE_MIN_DEPTH 4.f // it can leave 2 frames sooner, and has to hit at least 1 under
+#define SS_GRAPPLE_MAX_DEPTH 11.f
 // Once latched, A reels her in. She can hang for 180 frames before the grapple
 // lets go, open to be hit the whole time, so one in SS_REEL_NOW_CHANCE she reels
 // in right away, and otherwise somewhere in the first SS_HANG_MAX frames.
@@ -4241,6 +4429,13 @@ static int ss_hang = -1; // this grapple's, in frames since it latched, -1 until
 #define SS_STATE_BOMB 356
 #define SS_STATE_GRAPPLE 357
 #define SS_STATE_GRAPPLE_HIT 358
+
+// How far out the grapple gets to the wall from: she falls and drifts in as it flies.
+static float SamusGrappleReach(FighterData *ft, const SpacieGeo *g) {
+    float fall = fmin(fabs(g->vy + g->kby) + ft->attr.gravity * SS_GRAPPLE_FRAMES, ft->attr.terminal_velocity);
+    float frames = SS_GRAPPLE_CHAIN / sqrtf(SS_GRAPPLE_SPEED * SS_GRAPPLE_SPEED + fall * fall);
+    return SS_GRAPPLE_HAND_X - SS_GRAPPLE_SPARE + frames * (SS_GRAPPLE_SPEED + g->vx + g->kbx);
+}
 
 static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
@@ -4280,8 +4475,9 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
         } else if (
             OptEnabled(OPT_SAMUS_GRAPPLE) && !ft->flags.used_tether
             && ft->facing_direction * r.dir > 0.f && r.vel.Y < 0.f
-            && grapple_out > SS_GRAPPLE_MIN_X && grapple_out < SS_GRAPPLE_MAX_X
-            && grapple_depth > SS_GRAPPLE_MIN_DEPTH && grapple_depth < SS_GRAPPLE_MAX_DEPTH
+            && grapple_out > SS_GRAPPLE_MIN_X && grapple_out < SamusGrappleReach(ft, &g)
+            && grapple_depth > SS_GRAPPLE_MIN_DEPTH
+            && grapple_depth < (grapple_out > SS_GRAPPLE_FAR ? SS_GRAPPLE_FAR_DEPTH : SS_GRAPPLE_MAX_DEPTH)
             && (OneIn(SS_GRAPPLE_CHANCE) || (!jump && grapple_depth > SS_GRAPPLE_MAX_DEPTH - 3.f))
         ) {
             Press(ft, PAD_TRIGGER_Z);
@@ -4329,7 +4525,8 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
             Press(ft, PAD_BUTTON_A);
 
     } else if (state == SS_STATE_GRAPPLE) {
-        // leave the stick alone while the grapple flies out
+        // drifting in after it, the head gets farther before the chain runs out
+        SetStick(ft, r.out > 20.f ? r.dir : 0.f, 0.f);
         ss_hang = -1;
 
     } else {

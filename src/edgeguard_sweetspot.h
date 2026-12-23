@@ -10,7 +10,7 @@
  * what's left of the knockback. Sweet_Think then goes. After that, or if it
  * doesn't work from there after all, the CPU's own code takes over. */
 
-enum sweet_move { SWEET_NONE, SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE };
+enum sweet_move { SWEET_NONE, SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE, SWEET_RAPTOR };
 
 static int sweet_move; // this attempt's, until it goes
 static int sweet_wait; // frames left to go in, before it's left to the CPU
@@ -25,16 +25,6 @@ static float sweet_percent; // a hit before it goes calls it off
 #define SWEET_BLAST_MARGIN 22.f
 #define SWEET_JUMP_BAND 10.f // over the double jump's line
 #define SWEET_SPARE 3.f     // it has to make it from this much farther out too
-
-/* Where the knockback left will take it. The tables are from a standstill. */
-static SpacieGeo SweetSettled(const SpacieGeo *g) {
-    SpacieGeo s = *g;
-    float carry = sqrtf(g->kbx * g->kbx + g->kby * g->kby) / (2.f * (*stc_ftcommon)->kb_frameDecay);
-    s.out -= g->kbx * carry;
-    s.h += g->kby * carry;
-    s.kbx = s.kby = 0.f;
-    return s;
-}
 
 /* Its double jump's line (recovery_spots.h). */
 static const RecoverySpot *SweetJumpLine(FighterData *ft) {
@@ -69,6 +59,8 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_FALCON:
             if (OptEnabled(OPT_FALCON_UPB))
                 moves[n++] = SWEET_UPB;
+            if (OptEnabled(OPT_FALCON_SIDEB))
+                moves[n++] = SWEET_RAPTOR;
             break;
         case FTKIND_PEACH:
             if (OptEnabled(OPT_PEACH_PARASOL))
@@ -106,7 +98,7 @@ static int SweetLuigiPlan(u32 opt_flags) {
 
 /* Whether this move, started here, makes it. */
 static bool SweetWorks(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int move) {
-    SpacieGeo s = SweetSettled(g);
+    SpacieGeo s = Settled(g);
     switch (move) {
         case SWEET_UPB:
             switch (ft->kind) {
@@ -134,8 +126,10 @@ static bool SweetWorks(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         }
         case SWEET_BELAY: {
             float under = -s.h - IC_GRAB_Y;
-            return under > IC_BELAY_REACH - 18.f && under < IC_BELAY_REACH - 5.f && s.out < 28.f;
+            return under > IC_BELAY_DEEP && under < IC_BELAY_REACH - 5.f && s.out > IC_BELAY_DEEP_OUT + IC_GRAB_X && s.out < 38.f;
         }
+        case SWEET_RAPTOR:
+            return FalconSideBReaches(g);
         case SWEET_BELAY_ALONE:
             return s.out > 2.f && s.out < IC_BELAY_SOLO_OUT && -s.h > IC_SQUALL_SOLO_LATEST && -s.h < IC_BELAY_SOLO_REACH;
         case SWEET_JUMP: {
@@ -156,6 +150,11 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
     if (move == SWEET_SIDEB) {
         sp_plan = (SpaciePlan) { .kind = SP_PLAN_INSTANT };
         SpacieSideB(ft, g);
+        return;
+    }
+    if (move == SWEET_RAPTOR) {
+        Press(ft, PAD_BUTTON_B);
+        SetStick(ft, g->dir, 0.f);
         return;
     }
     Press(ft, PAD_BUTTON_B);
@@ -214,14 +213,18 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
         if (ft->kind == FTKIND_LUIGI && sweet_move == SWEET_UPB)
             outs = (KBRange) { g.reach - ft->coll_data.cliffgrab_width + 3.f, g.reach - 4.f };
         else if (sweet_move == SWEET_BELAY)
-            outs = (KBRange) { 12.f, 26.f };
+            outs = (KBRange) { IC_BELAY_DEEP_OUT + IC_GRAB_X + 2.f, 30.f };
+        else if (sweet_move == SWEET_RAPTOR)
+            outs = (KBRange) { CF_SIDEB_OUT_MIN + 2.f, CF_SIDEB_OUT_MAX - 2.f };
         else if (sweet_move == SWEET_BELAY_ALONE)
             outs = (KBRange) { 3.f, IC_BELAY_SOLO_OUT - 1.f };
         else if (sweet_move == SWEET_JUMP)
             outs.max = fmin(outs.max, SweetJumpLine(ft)->x1 * SPOT_TENTH - 8.f), outs.min = fmin(outs.min, outs.max - 10.f);
         float out = SpacieRand(outs.min, outs.max);
 
-        for (float h = SWEET_LOWEST + SpacieRand(0.f, SWEET_STEP); h < SWEET_HIGHEST; h += SWEET_STEP) {
+        float wanted = out;
+        float highest = sweet_move == SWEET_RAPTOR ? CF_SIDEB_LOWEST + 3.f * SWEET_STEP : SWEET_HIGHEST;
+        for (float h = SWEET_LOWEST + SpacieRand(0.f, SWEET_STEP); h < highest; h += SWEET_STEP) {
             if (ledge.Y + h < Stage_GetBlastzoneBottom() + SWEET_BLAST_MARGIN)
                 continue;
             *distance = start;
@@ -239,6 +242,8 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
             g.vy = -fmin(ft->attr.gravity * frames, ft->attr.terminal_velocity);
             g.kbx = -speed * cos(rad);
             g.kby = speed * sin(rad);
+            if (sweet_move == SWEET_RAPTOR) // From where the knockback leaves him, next height.
+                out += wanted - Settled(&g).out;
             // And the frame after, in case it's one late, from a little farther out.
             SpacieGeo next = FallAhead(ft, &g, 1, -1000.f);
             if (sweet_move == SWEET_JUMP || (sweet_move == SWEET_UPB && ft->kind != FTKIND_LUIGI))

@@ -10,8 +10,9 @@ whether a press counts and whether it can take a ledge.
 What isn't the game's is the stage: `Fighter.touch` answers its collision calls (mpColl_*) from
 the ISO's collision lines and each animation's ECB (scripts/fighter_ecb_pose.py). There's no
 player. Samus's bombs never go off, her grapple only latches if its head would hit the wall
-under the ledge, and Nana, when she's there, only counts for the AI. A pass here means the plan
-works against those rules, not that it was seen working in Dolphin.
+under the ledge, and Nana, when she's there, only stays with Popo, joins his Squall Hammer and
+flies up out of a Belay (Fighter.carry). A pass here means the plan works against those rules, not that it was seen
+working in Dolphin.
 
 Run it to print the recovery tables in the notes:
     python tests/recovery_sim.py [samples]          how often each row does what it says
@@ -48,6 +49,7 @@ FOX_SIDEB_START, FOX_SIDEB_DASH = 350, 351
 FOX_FF_CHARGE, FOX_FF_TRAVEL = 354, 356
 LG_UPB, LG_CYCLONE = 356, 358
 PK_BASH_START, PK_ZIP, PK_END = 348, 357, 358
+PP_THROW, PP_PULLED = 353, 354
 SS_GRAPPLE, SS_GRAPPLE_HIT = 357, 358
 
 # The right side of each legal stage, from the ISO: (ledge), bottom blast zone,
@@ -116,7 +118,13 @@ PATCHES |= {
     0x81300000: (*(code for at in (0, 4, 8) for code in (0xC0030000 | at, 0xC0240000 | at, 0xEC00082A, 0xD0050000 | at)),
                  0x4E800020),
 }
+PATCHES |= {  # Nana's part in Popo's specials.
+    0x8012300C: returns(1), 0x8012309C: returns(1),  # Belay: she's free to be thrown, and still flying.
+    0x80123954: (0x7C630034, 0x5463D97E, 0x4E800020),  # Squall Hammer: true with no Nana to join in...
+    0x80123B10: returns(0),  # ...and she stays in it. cntlzw r3, r3; srwi r3, r3, 5; blr
+}
 KEEP_FASTFALL, SKIP_HITSTUN = 1, 1 << 28
+SUBCHARACTER, NANA_GOBJ, NANA = 0x8003418C, 0x81200000, 0x81201000
 GRAPPLE_ITEM, GRAPPLE_THROW, GRAPPLE_LATCH, ITEM = 0x802B7C18, 0x802BAAE4, 0x800C3CC0, sim.PARTS + 0x7000
 
 
@@ -205,6 +213,7 @@ class Fighter(sim.Sim):
     """One CPU on one stage's right ledge, or its left with `side` -1."""
     allowed = sim.ALLOWED + GAME
     patches = PATCHES
+    nana = False  # Whether Popo has her.
 
     def __init__(self, m, name, stage=None, side=1):
         with open(ROOT / 'melee.iso', 'rb') as iso:
@@ -354,6 +363,8 @@ class Fighter(sim.Sim):
             r3 = self.touch(AIR_CHECKS[address], uc.reg_read(UC_PPC_REG_0 + 4) if address in BOXED else None)
         elif address == CLIFF_CATCH:
             self.result, r3 = 'ledge', 0
+        elif address == SUBCHARACTER:
+            r3 = NANA_GOBJ if self.nana and uc.reg_read(UC_PPC_REG_0 + 4) == 1 else 0
         elif address == GRAPPLE_ITEM:
             r3 = ITEM
         elif address == GRAPPLE_THROW:
@@ -500,6 +511,25 @@ class Fighter(sim.Sim):
             elif math.hypot(self.out - out - at, self.h + up - h) > chain:
                 self.head = None
 
+    def carry(self):
+        """Nana's frame, for the game's Belay to pull Popo to: with him, then thrown from his hands
+        (ftNn_Init_801237F8) and falling by her own gravity (ftPp_SpecialHi_4_Phys). His hands are 5 over
+        his feet, about the lowest they go, which makes for the shortest pull."""
+        speed, angle, gravity, terminal = struct.unpack_from('>4f', self.special, 0x13C)[:2] + struct.unpack_from('>2f', self.special, 0x144)
+        toward = self.get(FACING)
+        if self.state not in (PP_THROW, PP_PULLED):
+            self.flying = None
+            at = self.get(POS), self.get(POS + 4)
+        else:
+            x, y, vx, vy = self.flying or (self.get(POS) + 4 * toward, self.get(POS + 4) + 5 + 7,
+                                           speed * math.cos(angle) * toward, speed * math.sin(angle))
+            vy = max(vy - gravity, -terminal)
+            self.flying = x + vx, y + vy, vx, vy
+            at = self.flying[:2]
+        self.uc.mem_write(NANA_GOBJ + 0x2C, struct.pack('>I', NANA))
+        self.uc.mem_write(NANA + FACING, struct.pack('>f', toward))
+        self.uc.mem_write(NANA + POS, struct.pack('>2f', *at))
+
     # The frame.
     def show(self):
         """Copy the fighter to the probe."""
@@ -530,6 +560,8 @@ class Fighter(sim.Sim):
         self.advance()
         self.call(self.get(CALLBACKS + 4, '>I'), sim.GOBJ)
         self.count += 1
+        if self.nana:
+            self.carry()
         self.think(rows)
         if self.head:
             self.reel()
@@ -580,14 +612,27 @@ def fighter(name, stage, side=1):
     return fighters[name].place(stage, side)
 
 
-def attempts(name, stage, rows, samples, side=1, spots=SPOTS, spot_seed=104729, part=(0, 1)):
+def attempts(name, stage, rows, samples, side=1, spots=SPOTS, spot_seed=104729, part=(0, 1), nana=False):
     """[((height, distance, n), Attempt)] from every Knockback Height and Distance. No rows is its defaults.
-    part (k, n) is only every nth spot, from the kth."""
+    part (k, n) is only every nth spot, from the kth. nana is whether Popo has her with him."""
     cpu = fighter(name, stage, side)
     if rows is None:
         rows = cpu.m.call('TestDefaultRows', cpu.kind)
-    return [((height, distance, i), cpu.attempt(rows, height, distance, (i + .5) / samples, 1 + i * 7919 + n * spot_seed))
+    with_nana(cpu, nana)
+    done = [((height, distance, i), cpu.attempt(rows, height, distance, (i + .5) / samples, 1 + i * 7919 + n * spot_seed))
             for n, (height, distance) in enumerate(spots) if n % part[1] == part[0] for i in range(samples)]
+    with_nana(cpu, False)
+    return done
+
+
+def with_nana(cpu, there):
+    """Whether Popo has Nana, for the AI and for the game."""
+    cpu.nana = there
+    cpu.m.call('TestSimNana', int(there))
+
+
+def attempts_of(job):
+    return attempts(*job)
 
 
 def in_parallel(jobs):
@@ -596,7 +641,7 @@ def in_parallel(jobs):
     workers = max(1, os.cpu_count() * 3 // 4)
     # A few of one CPU's at a time: a process that's flown it has already posed its animations.
     with ProcessPoolExecutor(workers) as pool:
-        return list(pool.map(attempts, *zip(*jobs), chunksize=max(1, len(jobs) // workers // 2)))
+        return list(pool.map(attempts_of, jobs, chunksize=max(1, len(jobs) // workers // 2)))
 
 
 def sweetspot(name, rows, side, distance, seed, nana=False):
@@ -606,7 +651,7 @@ def sweetspot(name, rows, side, distance, seed, nana=False):
     m = cpu.m
     if rows is None:
         rows = m.call('TestDefaultRows', cpu.kind)
-    m.call('TestSimNana', int(nana))
+    with_nana(cpu, nana)
     m.call('TestLaunchRows', rows)
     cpu.launch('Sweetspot', distance, seed / 8)
     move = m.call('TestSweetMove')
@@ -620,7 +665,7 @@ def sweetspot(name, rows, side, distance, seed, nana=False):
             went = frame
         if result:
             break
-    m.call('TestSimNana', 0)
+    with_nana(cpu, False)
     return move, spot, None if went is None or free is None else went - free, result
 
 

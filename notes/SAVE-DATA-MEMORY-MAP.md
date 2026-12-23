@@ -11,7 +11,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
 | [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..16 | `0x1A70..0x1AB3` | 68 bytes | 7 scores | **10 slots (40 bytes)** no event writes ([free score slots](#free-score-slots)) |
-| [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 19 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | **13 bits**: byte 1 and byte 2's bits 3-7, both in Edgeguard's field for added rows |
+| [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 20 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | **12 bits**: byte 1 and byte 2's bits 4-7, both in Edgeguard's field for added rows |
 | [Second global word](#second-global-word-0x1ab80x1abb), slot 18 | `0x1AB8..0x1ABB` | 4 bytes | 29 of 32 bits (Powershield Training's CPU Hop Peak Lines, CPU Vulnerability and Powershield Bubble, Techchase's Missed Tech Lands, Techchase Distances, the Threat Range Lines' line On/Offs and Threat Lines (Team), Knockback Trajectory, Recovery Punish Timing, Slalom's Free Practice, OSDs and SquatWait Yellow>Green, and Recovery Sweetspots' Everyone) | **3 bits**: byte 3's bits 5-7 |
 | [Global flags word](#global-flags-word-0x1abc0x1abf), slot 19 | `0x1ABC..0x1ABF` | 4 bytes | 32 of 32 bits (9 flags, 4 line colors, Handoff Precision, Edgeguard Camera's top bit, Target Practice's two target sizes) | none: DJ Sweetspot (You) (T13) took byte 3's bit 7 |
 | [Event name colors and favorites](#event-name-colors-and-favorites-0x1ac00x1adf), slots 20..27 | `0x1AC0..0x1ADF` | 32 bytes | 40 of 51 colors and favorites, and the Favorites page's bit (all 256 bits since T13) | **11 events' colors and favorites**, one for each event added later |
@@ -167,7 +167,8 @@ Score slot 17, Shield Drop Training's until T11, which never wrote it. A `TYEX` 
 | 0 | 7 | Pikachu's eighth row, Air Dodge to Ledge (off) |
 | 3 | 0-7 | Edgeguard Training: recovery rows added to the other CPUs' menus since (`TM_EG_RECOVERY_MORE`, bytes 1-3 as one 24-bit number, byte 3 the lowest), a bit each, 0 Off. Air Dodge to Ledge for Fox, Falco, Sheik, Captain Falcon, Marth, Peach, Luigi and Dr. Mario, in that order (`Recovery_MoreRows` in [src/edgeguard.c](../src/edgeguard.c), which only grows at the end) |
 | 2 | 0-2 | The same for the Ice Climbers, Jigglypuff and Samus |
-| 2 | 3-7 | Free, for more recovery rows |
+| 2 | 3 | Captain Falcon's Raptor Boost, the same way |
+| 2 | 4-7 | Free, for more recovery rows |
 | 1 | 0-7 | Free, for more recovery rows |
 
 - **Ownership.** Every migration to version 30, and every new record, zeroes all 4 bytes. Version 30 has every byte version 29 had, its colors and both its words, so migrating 29 changes only the version byte. Until a record migrates, Pikachu's rows read as their defaults, and `owns_globals2()` says which records own the second word, which version 29 still does. A record this build can't read keeps the card's word untouched, and the session uses a private one.

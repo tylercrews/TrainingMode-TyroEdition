@@ -27,6 +27,7 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 - **Air Dodge to Ledge (T14):** a row for everyone, last in each menu and Off until it's turned on. Yoshi's own code has his. `AirDodgeHome()` runs before a CPU's `Think_*`: 1 attempt in 3 is one that air dodges when it can (`DodgePlanned`). Then it's Yoshi's search (`Dodges`), 13 angles flown on each frame within 60 out and 45 under, and it goes on a random frame that works or on the last one. In tumble it first lets go of the stick for a frame and taps in, which is how you get out of it (`ftCo_DamageFall_IASA`). In the fall after, it holds in until it's too low to grab (`DodgeSteer`), as the search counts on. Lining up under the ledge there, like the rest of a recovery does, cost Samus 4 of 24. Modeled with Double Jump on, from every Knockback Height and Distance, about 1 attempt in 6 air dodged (Jigglypuff 1 in 24, since she's hardly ever that low), and 494 of 498 made it back.
+- **Double jump right to the ledge (T14):** part of the Double Jump rows, for the nine CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
 
 ### Where the heights come from
 
@@ -106,13 +107,14 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
 ### Dr. Mario
 
 - **Game facts:** the up B goes 17.6 forward while rising, and grabs only on the way down. The first cape each airtime gives a 0.7 upward stall (`isCapeBoost`).
-- **AI:** like Luigi, but lines the up B up about 15 outside the grab point. Optional cape stall to change the timing.
+- **AI:** like Luigi, but lines the up B up about 15 outside the grab point. Optional cape stall to change the timing. From 4 to 23 under (29 with Fast Mashing) and up to 26 to 31 out, he can take the Dr. Tornado right to the ledge instead (`DrTornadoReaches`): the move can't grab, but the fall after it does (T14).
 - **Options:** Double Jump, Dr. Tornado (on); Cape Stall, Up B Early, Fast Mashing (off).
 
 ### Ice Climbers
 
 - **Game facts:** Belay checks for Nana within 60 on its fifth frame (`checkNanaInRange`). With her, Popo is pulled toward her at 1.2 + distance/12; alone it's a 1.8 hop (about 16). Squall Hammer ends helpless (30 frames landing lag), so it's Belay or Squall, not both.
-- **AI:** Popo is the CPU. It double jumps, Belays when Nana is within 45 and not in hitstun, and otherwise mashes Squall Hammer. A solo Belay is only a last resort with Squall turned off.
+- **How far the pull goes (T14):** Nana flies up at 3.1, 80 degrees, and pulls him 12 frames later from about 48 to 54 away, so he rises 115 to 140 in all. In the game's own code he makes it from 100 under at 90 out, and from 110 under at 80. It was limited to 66 under before.
+- **AI:** Popo is the CPU. It double jumps, Belays when Nana is within 45 and not in hitstun, and otherwise mashes Squall Hammer. He Belays from up to 106 under the ledge, and always before the blast zone, from as far as 75 out if it's his last chance. A solo Belay is only a last resort with Squall turned off.
 - **Event fixes this needed** ([src/edgeguard.c](../src/edgeguard.c)):
     - Reset no longer turns Nana's AI off (`cpu.ai = 15`). Savestates don't restore the CPU block, so she would have stopped following Popo.
     - Nana's follow history now points at Popo, not the human (`Reset_Subchar(cpu_sub, cpu)`).
@@ -134,7 +136,7 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
         - Once latched (AirCatchHit, 358) she **hangs until A is pressed**, then reels in. Without a press she drops into tumble after 180 frames (`ftSs_DatAttrs` xD0).
         - At the end of the reel she grabs the ledge if it's in her grab box, widened by 5 (`ftCo_800C3A14`): 7.3 to 20.3 above her feet, so the head hit 0 to 11 under the ledge. Otherwise she hops up like a ledge jump (`ftCo_8009B390`) and can still act.
     - **Screw Attack:** grabs only on the way down.
-- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge, falling, and where the head will leave from (8 frames ahead) is 13 to 40 outside the ledge and 2 to 10 under it, so the reel ends on the ledge. Without a double jump it always takes the last frames of that window. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
+- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge, falling, and where the head will leave from (8 frames ahead) is at least 13 outside the ledge and 4 to 11 under it, so the reel ends on the ledge. How far out depends on how fast she's falling and drifting in, since the head goes until it's 44 from her hand (`SamusGrappleReach`): up to about 63 (T14, it was always 40). From past 40 it aims for the top 8.5, since most stages slope in under that. All 207 grapples flown on the six legal stages grabbed. Without a double jump it always takes the last frames of that window. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
 - **Options:** Double Jump, Bomb Jumps, Grapple, Screw Attack (on); Screw Attack High (off).
 
 ## Pikachu
@@ -203,6 +205,6 @@ For each character, run Edgeguard with the default options and **don't** hit the
    **Dr. Mario:** does the up B start about 15 out? With Fast Mashing off, does the tornado leave him able to up B?
 4. **Ice Climbers:** does Nana follow Popo after a reset? Does Belay fire with her close and give full height?
 5. **Jigglypuff:** do the jumps space out, or does she burn them early? Do the aerials hit a player standing at the ledge?
-6. **Samus:** does the grapple connect, and does the reel end on the ledge? If it hits the wall but she hops up instead of grabbing, `SS_GRAPPLE_MAX_DEPTH` is too deep for that stage; if it flies over the stage, raise `SS_GRAPPLE_MIN_DEPTH` or `SS_GRAPPLE_HAND_Y`. If it never misses, `SS_GRAPPLE_MAX_X` can grow toward about 48.
+6. **Samus:** does the grapple connect, and does the reel end on the ledge? If it hits the wall but she hops up instead of grabbing, `SS_GRAPPLE_MAX_DEPTH` is too deep for that stage; if it flies over the stage, raise `SS_GRAPPLE_MIN_DEPTH` or `SS_GRAPPLE_HAND_Y`. If it falls short from far out, raise `SS_GRAPPLE_SPARE`.
 7. **Pikachu:** does each Up B row go the way it says, and does the second zip grab the ledge instead of going past it? Does he let go of down in time to grab? Does Skull Bash get him in from far out without going under the stage?
 8. **High recoveries:** with "high" options on (Jump High, Float to Stage, Up B Early, Screw Attack High), does the CPU land on the stage rather than on the ledge?

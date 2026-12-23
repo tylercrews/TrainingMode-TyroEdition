@@ -97,11 +97,11 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
     | Falco | 18 over | 3 under | 12 under |
     | Fox | 23 over | 3 over | 6 under |
 
-- [ ] **Double jump right to the ledge** from DJ Sweetspot's line, saving the up-B. Captain Falcon sometimes does. Part of the Double Jump rows, so it needs no new row.
-- [ ] **Captain Falcon's Raptor Boost**, from 58 to 71 out and 41 over. It's open for its last 45 frames if it misses.
-- [ ] **Samus's grapple from farther out**: it reaches from 69 out, and she never tries past 40. No new row.
-- [ ] **Belay from lower**: Nana pulls Popo up about 140, and he never tries from lower than 66 under. No new row.
-- [ ] **The Cyclone and Dr. Tornado right to the ledge**, for Luigi (31 to 45 out) and Dr. Mario (17 to 31 out), with no up-B after. How low they can start depends on the mashing. No new rows.
+- [x] **Double jump right to the ledge** from DJ Sweetspot's line, saving the up-B, on 1 attempt in 4. Part of the Double Jump rows, so it needs no new row. Pikachu never did before, and the others only by luck.
+- [x] **Captain Falcon's Raptor Boost**, from 60 to 70 out and 43 to 80 over. A row of his own, Off until it's turned on. It's open for its last 45 frames if it misses. Sweetspot Knockback Height does it too.
+- [x] **Samus's grapple from farther out**: up to about 63 out, by how fast she's falling and drifting, instead of never past 40. No new row. Every miss was the head going just over the ledge, which was there before too, and that's fixed.
+- [x] **Belay from lower**: Nana pulls Popo up 115 to 140, so he goes from up to 106 under, instead of 66. No new row. He also doesn't Squall Hammer anymore from where only a Belay makes it.
+- [x] **The Cyclone and Dr. Tornado right to the ledge**, with no up-B after. Luigi already did, from as far as 50 out. Dr. Mario lined up for his up-B the whole time, so he never got there. Now he does, from 4 to 23 under and up to 31 out. No new rows.
 
 ## 6. Pikachu, with a full set of Quick Attacks
 
@@ -168,7 +168,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), so 13 are left.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), and Raptor Boost one more, so 12 are left.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
@@ -182,6 +182,10 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
 - **What you hit them out of**, with Recovery Punish Timing On: does the frame match the fuse, and is "open" there when he was green?
 - **Air Dodge to Ledge**, on a few CPUs: does the tap get them out of tumble, and does the fall after the dodge grab? Does it come up often enough, or too often?
+- **Double jumps right to the ledge**: do they grab, and is it mixed in about right with the up-Bs?
+- **Captain Falcon's Raptor Boost**, with its row on, from High or Very High and Medium: does it fall right to the ledge?
+- **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
+- **The Belay from low down**: does Nana pull Popo all the way up, and does she get stuck on the stage if he's under it?
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pikachu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?

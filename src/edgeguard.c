@@ -81,6 +81,7 @@ static const struct { EventMenu *menu; u8 row; } Recovery_MoreRows[] = {
     { &RecMenu_IceClimbers, OPT_ICS_AIRDODGE },
     { &RecMenu_Puff, OPT_PUFF_AIRDODGE },
     { &RecMenu_Samus, OPT_SAMUS_AIRDODGE },
+    { &RecMenu_Falcon, OPT_FALCON_SIDEB },
 };
 typedef char edgeguard_more_rows[(1u << countof(Recovery_MoreRows) <= TM_EG_RECOVERY_MORE_COUNT) ? 1 : -1];
 
