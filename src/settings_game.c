@@ -27,9 +27,9 @@ typedef char TMSettings_EventFavoriteField[TM_SETTING_EVENT_FAVORITE == 62 ? 1 :
 static int pending_save; /* Survives native archive unload clearing its own xC. */
 static int queued_to_native;
 /* The private record, after its own global words and event name colors: the
- * codec reaches those through the record's address (TM_GLOBALS3_OFFSET,
- * TM_GLOBALS2_OFFSET, TM_GLOBALS_OFFSET, TM_EVENT_COLOR_OFFSET). */
-#define EXTENSION_BELOW (TM_GLOBALS3_SIZE + TM_GLOBALS2_SIZE + TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE)
+ * codec reaches those through the record's address (TM_GLOBALS4_OFFSET,
+ * TM_GLOBALS3_OFFSET, TM_GLOBALS2_OFFSET, TM_GLOBALS_OFFSET, TM_EVENT_COLOR_OFFSET). */
+#define EXTENSION_BELOW (TM_GLOBALS4_SIZE + TM_GLOBALS3_SIZE + TM_GLOBALS2_SIZE + TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE)
 static u8 extension_fallback_area[EXTENSION_BELOW + TM_EXTENSION_SIZE];
 #define extension_fallback (extension_fallback_area + EXTENSION_BELOW)
 static int extension_private_mode;
@@ -275,24 +275,24 @@ void *Settings_EventScoreSlot(unsigned event) {
     /* Slot 50, Ledgechase's until T11, is the TYEX record's since version 26,
      * slots 20..27 its event name colors since version 27, slot 19 its global
      * flags since version 28, slot 18 its second global word since version 29,
-     * and slot 17 its third since version 30. */
-    return slot<TM_GLOBALS3_SLOT ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
+     * slot 17 its third since version 30, and slot 16 its fourth since version 31. */
+    return slot<TM_GLOBALS4_SLOT ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
 }
 void Settings_ResetEventRecords(void *card) {
     u8 *bytes = card;
     if (!bytes) return;
     if (same_bytes((const u8 *)0x80000000, (const u8 *)TM_GAME_ID, 6)) {
-        /* Clear the played flags and score slots 0..16, and the native word
-         * after slot 50, but keep slots 17..50: the global words, the event
+        /* Clear the played flags and score slots 0..15, and the native word
+         * after slot 50, but keep slots 16..50: the global words, the event
          * name colors and the TYEX record, whatever its version. Until T11 a
          * record this build couldn't read kept slot 50 and one it could lost
          * it, as Ledgechase's score; since version 26 every record keeps it.
          * A record older than version 27 doesn't own slots 20..27, nor one
          * older than 28 slot 19, nor one older than 29 slot 18, nor one older
-         * than 30 slot 17, which hold zeros, and claims them by zeroing them
-         * when it migrates. Slots 0..16 that no event writes any more are cleared with the scores
+         * than 30 slot 17, nor one older than 31 slot 16, which hold zeros, and
+         * claims them by zeroing them when it migrates. Slots 0..15 that no event writes any more are cleared with the scores
          * until a setting claims one. */
-        memset(bytes+0x1A68,0,TM_GLOBALS3_OFFSET-0x1A68);
+        memset(bytes+0x1A68,0,TM_GLOBALS4_OFFSET-0x1A68);
         memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
     } else memset(bytes + 0x1A68, 0, 216);
 }

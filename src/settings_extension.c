@@ -590,19 +590,23 @@ static int version26(const uint8_t *r) { return format(r,26,TM_EXTENSION_SIZE-8)
 static int version27(const uint8_t *r) { return format(r,27,TM_EXTENSION_SIZE-8); }
 static int version28(const uint8_t *r) { return format(r,28,TM_EXTENSION_SIZE-8); }
 static int version29(const uint8_t *r) { return format(r,29,TM_EXTENSION_SIZE-8); }
+static int version30(const uint8_t *r) { return format(r,30,TM_EXTENSION_SIZE-8); }
 /* Version 27 has version 26's bytes, and only adds the event name colors below
  * the record (TM_EVENT_COLOR_OFFSET), version 28 version 27's, and only adds
  * the global flags word below those (TM_GLOBALS_OFFSET), version 29 version
  * 28's, and only adds the second global word below that (TM_GLOBALS2_OFFSET),
- * and version 30 version 29's, and only adds the third below that
- * (TM_GLOBALS3_OFFSET), so a version 26 to 29 record reads as the current one
- * but for what's below it. */
-static int full(const uint8_t *r) { return supported(r) || version29(r) || version28(r) || version27(r) || version26(r); }
-/* Records that own the event name colors, the global flags word, and the second global word. */
-static int owns_colors(const uint8_t *r) { return supported(r) || version29(r) || version28(r) || version27(r); }
-static int owns_globals(const uint8_t *r) { return supported(r) || version29(r) || version28(r); }
-static int owns_globals2(const uint8_t *r) { return supported(r) || version29(r); }
-typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==30 && TM_EXTENSION_SIZE==92) ? 1 : -1];
+ * version 30 version 29's, and only adds the third below that
+ * (TM_GLOBALS3_OFFSET), and version 31 version 30's, and only adds the fourth
+ * below that (TM_GLOBALS4_OFFSET), so a version 26 to 30 record reads as the
+ * current one but for what's below it. */
+static int full(const uint8_t *r) { return supported(r) || version30(r) || version29(r) || version28(r) || version27(r) || version26(r); }
+/* Records that own the event name colors, the global flags word, and the second and
+ * third global words. Only the current version owns the fourth. */
+static int owns_colors(const uint8_t *r) { return supported(r) || version30(r) || version29(r) || version28(r) || version27(r); }
+static int owns_globals(const uint8_t *r) { return supported(r) || version30(r) || version29(r) || version28(r); }
+static int owns_globals2(const uint8_t *r) { return supported(r) || version30(r) || version29(r); }
+static int owns_globals3(const uint8_t *r) { return supported(r) || version30(r); }
+typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==31 && TM_EXTENSION_SIZE==92) ? 1 : -1];
 /* The event name colors are the 32 bytes before the record. */
 static uint8_t *event_colors(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE; }
 static unsigned event_color(const uint8_t *r,unsigned slot) {
@@ -669,7 +673,7 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * RECOVERY_SPOTS_ALL_BIT). Byte 3's bits 5..7 are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 /* The third global word is the 4 bytes before the second (TM_GLOBALS3_OFFSET),
- * which only a version 30 record owns. Its byte 0 is Edgeguard's rows for
+ * which only a version 30 or later record owns. Its byte 0 is Edgeguard's rows for
  * Pikachu (T14), stored as what's different from their defaults, so the word's
  * zeros and a record that doesn't own the word read as those. Bytes 1..3 are the
  * rows added to the other CPUs' menus (TM_EG_RECOVERY_MORE, T14, no version
@@ -677,10 +681,17 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 static uint8_t *globals3(uint8_t *r) { return globals2(r)-TM_GLOBALS3_SIZE; }
 #define PIKACHU_BYTE 0
 typedef char TMExtension_PikachuRows[(PIKACHU_BYTE<TM_GLOBALS3_SIZE && TM_EG_PIKACHU_DEFAULT<0x100u &&
-    TM_EG_RECOVERY_PIKACHU==TM_EG_PREF_COUNT-2 && TM_EG_RECOVERY_MORE==TM_EG_PREF_COUNT-1 &&
+    TM_EG_RECOVERY_PIKACHU==TM_EG_PREF_COUNT-3 && TM_EG_RECOVERY_MORE==TM_EG_PREF_COUNT-2 &&
+    TM_EG_RECOVERY_MORE2==TM_EG_PREF_COUNT-1 && TM_GLOBALS4_SIZE==TM_GLOBALS3_SIZE &&
     TM_EG_RECOVERY_MORE_COUNT==1u<<(8*(TM_GLOBALS3_SIZE-1))) ? 1 : -1];
-static int global_eg_more(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_MORE; }
-static unsigned eg_more(uint8_t *r) { uint8_t *g=globals3(r); return g[1]<<16|g[2]<<8|g[3]; }
+/* The fourth global word is the 4 bytes before the third (TM_GLOBALS4_OFFSET),
+ * which only a version 31 record owns. Its bytes 1..3 are more of the rows the
+ * third's are (TM_EG_RECOVERY_MORE2, T14), and its byte 0 is free. */
+static uint8_t *globals4(uint8_t *r) { return globals3(r)-TM_GLOBALS4_SIZE; }
+static int global_eg_more(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD &&
+    (index==TM_EG_RECOVERY_MORE || index==TM_EG_RECOVERY_MORE2); }
+static uint8_t *eg_more_word(uint8_t *r,unsigned index) { return index==TM_EG_RECOVERY_MORE?globals3(r):globals4(r); }
+static unsigned eg_more(uint8_t *r,unsigned index) { uint8_t *g=eg_more_word(r,index); return g[1]<<16|g[2]<<8|g[3]; }
 static int global_pikachu(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_PIKACHU; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -1110,8 +1121,9 @@ void TMExtension_Init(uint8_t *r) {
     memset(r,0,TM_EXTENSION_SIZE);
     memset(event_colors(r),0,TM_EVENT_COLOR_SIZE); /* Every name Default. */
     memset(globals(r),0,TM_GLOBALS_SIZE); /* Every global flag Off, */
-    memset(globals2(r),0,TM_GLOBALS2_SIZE); /* and every setting in the second and third words its default. */
+    memset(globals2(r),0,TM_GLOBALS2_SIZE); /* and every setting in the other three words its default. */
     memset(globals3(r),0,TM_GLOBALS3_SIZE);
+    memset(globals4(r),0,TM_GLOBALS4_SIZE);
     init_shield_preferences(r);
     r[0]='T'; r[1]='Y'; r[2]='E'; r[3]='X';
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
@@ -1134,12 +1146,13 @@ int TMExtension_Prepare(uint8_t *r) {
     /* Version 27 keeps every byte of version 26's and claims the event name
      * colors below the record, version 28 every byte of 27's and claims the
      * global flags word below those, version 29 every byte of 28's and claims
-     * the second global word below that, and version 30 every byte of 29's and
-     * claims the third below that (each zeroed below, with every older
+     * the second global word below that, version 30 every byte of 29's and
+     * claims the third below that, and version 31 every byte of 30's and claims
+     * the fourth below that (each zeroed below, with every older
      * migration's). Nothing else changes, so none of the older migrations
      * below run. */
-    int claimed=version26(r), claimed_globals=claimed||version27(r), claimed_globals2=claimed_globals||version28(r), claimed_globals3=claimed_globals2||version29(r);
-    if(claimed_globals3) r[4]=TM_EXTENSION_VERSION;
+    int claimed=version26(r), claimed_globals=claimed||version27(r), claimed_globals2=claimed_globals||version28(r), claimed_globals3=claimed_globals2||version29(r), claimed_globals4=claimed_globals3||version30(r);
+    if(claimed_globals4) r[4]=TM_EXTENSION_VERSION;
     int v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r), migrated=legacy(r),
         keep_shield=version11(r)||version12(r)||version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, keep_randall=version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25;
     if(migrated) {
@@ -1249,8 +1262,9 @@ int TMExtension_Prepare(uint8_t *r) {
     /* Version 29 claims score slot 18 the same way: every setting in it starts
      * as its default. */
     if(migrated || claimed_globals2) memset(globals2(r),0,TM_GLOBALS2_SIZE);
-    /* And version 30 score slot 17. */
+    /* And version 30 score slot 17, and version 31 score slot 16. */
     if(migrated || claimed_globals3) memset(globals3(r),0,TM_GLOBALS3_SIZE);
+    if(migrated || claimed_globals4) memset(globals4(r),0,TM_GLOBALS4_SIZE);
     int changed=0;
     for(unsigned slot=0;slot<TM_OSD_CATEGORIES;++slot)
         if(color_extra(r,slot)>=COLOR_EXTRA_COUNT) { set_color_extra(r,slot,0); changed=1; }
@@ -1279,17 +1293,19 @@ int TMExtension_Prepare(uint8_t *r) {
             if(value>=p->count) { set_preference(r,field,i,p->initial); changed=1; }
         }
     }
-    return migrated||claimed_globals3?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
+    return migrated||claimed_globals4?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
 }
 uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     int v2=version2(r), older=v2||version3(r), v4=version4(r), v5=version5(r), v6=version6(r), v7=version7(r), v8=version8(r), v9=version9(r), v10=version10(r), v11=version11(r), v12=version12(r), v13=version13(r), v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r),
         current=full(r)||older||v4||v5||v6||v7||v8||v9||v10||v11||v12||v13||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, old=legacy(r);
     /* Only a version 27 or later record owns the event name colors, only a
      * version 28 or later one the global flags, only a version 29 or later one
-     * the second global word, and only a version 30 one the third. */
+     * the second global word, only a version 30 or later one the third, and only
+     * a version 31 one the fourth. */
     if(global_pikachu(field,index))
-        return (supported(r)?globals3((uint8_t *)r)[PIKACHU_BYTE]:0)^TM_EG_PIKACHU_DEFAULT;
-    if(global_eg_more(field,index)) return supported(r)?eg_more((uint8_t *)r):0;
+        return (owns_globals3(r)?globals3((uint8_t *)r)[PIKACHU_BYTE]:0)^TM_EG_PIKACHU_DEFAULT;
+    if(global_eg_more(field,index))
+        return (index==TM_EG_RECOVERY_MORE?owns_globals3(r):supported(r))?eg_more((uint8_t *)r,index):0;
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(field==TM_SETTING_EVENT_FAVORITE_SLOT)
@@ -1503,7 +1519,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     const ExtensionPreference *p=preference(field,index);
     if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
     if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
-    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r)) return 0;
+    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t favorite_before=favorite?*favorite_byte(r,index):0;
@@ -1518,9 +1534,9 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t tc_face_before=tc_face?globals2(r)[TC_FACE_BYTE]:0;
     uint8_t threat2_before=threat2?globals2(r)[global2_byte(index)]:0;
     uint8_t pikachu_before=pikachu?globals3(r)[PIKACHU_BYTE]:0;
-    unsigned more_before=more?eg_more(r):0;
+    unsigned more_before=more?eg_more(r,index):0;
     uint8_t line_before=line?*line_byte(r,index):0;
-    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r)) TMExtension_Prepare(r);
+    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r) || version30(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
     if(color) r[8]=(r[8]&~7u)|value;
     else if(attack) r[8]=(r[8]&~ACT_OO_ATTACK_BITS)|(value<<ACT_OO_ATTACK_SHIFT);
@@ -1561,7 +1577,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         *byte=(*byte&~threat2)|((value!=0)!=(TM_THREAT_LINE_FLAG(index)!=0)?threat2:0);
     }
     else if(pikachu) globals3(r)[PIKACHU_BYTE]=value^TM_EG_PIKACHU_DEFAULT;
-    else if(more) { uint8_t *g=globals3(r); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
+    else if(more) { uint8_t *g=eg_more_word(r,index); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1584,7 +1600,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(tc_face && globals2(r)[TC_FACE_BYTE]!=tc_face_before) return 1;
     if(threat2 && globals2(r)[global2_byte(index)]!=threat2_before) return 1;
     if(pikachu && globals3(r)[PIKACHU_BYTE]!=pikachu_before) return 1;
-    if(more && eg_more(r)!=more_before) return 1;
+    if(more && eg_more(r,index)!=more_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

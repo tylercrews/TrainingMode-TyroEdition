@@ -30,8 +30,8 @@ PS_LASER_SHIFT, PS_HEIGHT_TOP = 28, 31
 SHIELD_DEFAULT_BYTES = bytes.fromhex("00000100")
 SHIELD_FIELDS = ((33,(17,4,2,2,2),(0,0,0,0,0)), (34,(15,5,2,4,2),(0,0,1,0,0)))
 PS_DEFAULT_BYTES = bytes.fromhex("0014B000")
-CURRENT, PAYLOAD = 30, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
-HEADER = b'TYEX\x1E\x54\xA5\x5A'
+CURRENT, PAYLOAD = 31, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
+HEADER = b'TYEX\x1F\x54\xA5\x5A'
 # Event name colors (T11, version 27): a nibble per color slot, low nibble
 # first, in the 32 bytes below the record, score slots 20..27. 0 is Default.
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
@@ -66,9 +66,11 @@ PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 BELOW = COLORS + GLOBALS + GLOBALS2
 # The third global word (T14, version 30): the 4 bytes below the second, score slot 17.
 # Edgeguard's rows for Pikachu (TM_EG_RECOVERY_PIKACHU) are its byte 0, stored as what's
-# different from their defaults. LOWEST is every byte the record owns below it.
-GLOBALS3 = 4
-LOWEST = BELOW + GLOBALS3
+# different from their defaults. The fourth (T14, version 31) is the 4 below that, score slot
+# 16. LOWEST is every byte the record owns below it, and WORDS the four words.
+GLOBALS3, GLOBALS4 = 4, 4
+LOWEST = BELOW + GLOBALS3 + GLOBALS4
+WORDS = GLOBALS4 + GLOBALS3 + GLOBALS2 + GLOBALS
 HOP_LINES_YOU, RECOVERY_SPOTS = 24, 25
 HOP_LINES_YOU_ROW, RECOVERY_SPOTS_ROW = 50, 51  # Their logical editor rows.
 # The line colors (TM_SETTING_LINE_COLOR, T11), by TMLine: the double jump's, the dash's, the
@@ -133,9 +135,9 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Recovery Sweetspots (T10) in word 12's retired bits 16-17, owned from version 24, and
 # Pikachu's rows (T14) in the third global word's byte 0, owned from version 30.
 EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 8, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
-                    2, 2, 256, 1 << 24)
+                    2, 2, 256, 1 << 24, 1 << 24)
 EDGEGUARD_DEFAULTS = (100, 120, 45, 60, 0, 50, 80, 1, 1, 1, 7, 3, 3, 7, 7, 7, 3, 3, 15, 15, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0x1F, 0)
+                      0, 0, 0x1F, 0, 0)
 EG_COUNT = len(EDGEGUARD_COUNTS)
 EG_FIRST_NEW = 13  # TM_EG_RECOVERY_YOSHI: the first index added after version 18
 EG_POSITION = 20  # TM_EG_PLAYER_POSITION
@@ -150,6 +152,7 @@ EG_FOX_UPB, EG_FALCO_UPB, EG_LUIGI2 = 26, 27, 28  # TM_EG_RECOVERY_FOX_UPB, _FAL
 EG_UPB_PLAYER, EG_UPB_CPU = 29, 30  # TM_EG_SPOTS_PLAYER, _CPU: word 12 bits 16 and 17.
 EG_PIKACHU = 31  # TM_EG_RECOVERY_PIKACHU: the third global word's byte 0.
 EG_MORE = 32  # TM_EG_RECOVERY_MORE: its bytes 1-3, the rows added to the other CPUs' menus.
+EG_MORE2 = 33  # TM_EG_RECOVERY_MORE2: more of those, the fourth's bytes 1-3.
 EDGEGUARD_BYTES = bytes.fromhex('64f0b47800c800050982630c')
 EDGEGUARD2_BYTES = bytes.fromhex('e79cb17f')
 # Word 68, appended by version 20: 2v1 Grab Punish (Random, Random, 60%, Medium
@@ -360,7 +363,7 @@ class ExtensionTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
         self.m.init()
-        # Canaries from score slot 16, below the third and second global words (slots 17 and 18), the
+        # Canaries from score slot 15, below the other global words (slots 16 to 18), the
         # global flags (slot 19) and the event name colors (slots 20..27), through slot 51.
         self.m.cpu.mem_write(EXT - LOWEST - 4, b'\xA5' * (LOWEST + 100))
         self.m.call('TestClearDirty')
@@ -2322,10 +2325,11 @@ class ExtensionTests(unittest.TestCase):
             more.setdefault(menu, []).append(row_of[name])
             more_on.setdefault(menu, []).append(bool(default))
         self.assertEqual(sum(map(len, more.values())), table.count('RecMenu_'))
-        # Mr. Game & Watch's are all there, each saved as what's different from its default.
-        body = source.split('static EventOption RecOptions_GameWatch[] = {', 1)[1].split('\n};', 1)[0]
-        on = ['.val = 1' in text for text in body.split('.kind = OPTKIND_TOGGLE')[1:]]
-        self.assertEqual((more['GameWatch'], more_on['GameWatch']), (list(range(len(on))), on))
+        # These CPUs' are all there, each saved as what's different from its default.
+        for menu in 'GameWatch', 'Zelda', 'Mewtwo':
+            body = source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1].split('\n};', 1)[0]
+            on = ['.val = 1' in text for text in body.split('.kind = OPTKIND_TOGGLE')[1:]]
+            self.assertEqual((more[menu], more_on[menu]), (list(range(len(on))), on), menu)
         for offset, menu in enumerate(menus):
             body = source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1].split('\n};', 1)[0]
             rows = body.split('.kind = OPTKIND_TOGGLE')[1:]
@@ -2390,36 +2394,41 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', EDGEGUARD, 4), 0)
         self.assertEqual(tuple(m.call('Settings_Get', EDGEGUARD, i) for i in (5, 6)), tuple(values[5:7]))
 
-    def test_added_recovery_rows_take_the_third_global_words_bytes_1_to_3(self):
-        m = self.m
-        EventColorTests.card_ready(m)
-        m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, 0x1E)  # Its byte 0.
-        word = EXT - LOWEST
-        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
-        above = bytes(m.cpu.mem_read(EXT - BELOW, BELOW))
-        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_MORE), 0)
-        for value in (1, 0x7FF, 0x800000, 0x123456, 0xFFFFFF, 0):
-            m.call('TestClearDirty')
-            m.call('Settings_Set', EDGEGUARD, EG_MORE, value)
-            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_MORE)), (1, value))
-            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS3)), b'\x01' + value.to_bytes(3, 'big'))
-        m.call('TestClearDirty')
-        for value in (0, 0x1000000, 0xFFFFFFFF):  # No change, then out of range.
-            m.call('Settings_Set', EDGEGUARD, EG_MORE, value)
-        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_MORE)), (0, 0))
-        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), 0x1E)
-        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(EXT - BELOW, BELOW))), (record, above))
-        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+    def test_added_recovery_rows_take_the_third_and_fourth_global_words_bytes_1_to_3(self):
+        for pref, other, word, byte in ((EG_MORE, EG_MORE2, EXT - BELOW - GLOBALS3, b'\x01'), (EG_MORE2, EG_MORE, EXT - LOWEST, b'\xC3')):
+            with self.subTest(pref=pref):
+                m = Machine(); m.init()
+                m.cpu.mem_write(EXT - LOWEST - 4, b'\xA5' * (LOWEST + 100))
+                EventColorTests.card_ready(m)
+                m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, 0x1E)  # The third's byte 0.
+                m.cpu.mem_write(EXT - LOWEST, b'\xC3')  # The fourth's is free, so it stays as it is.
+                m.call('Settings_Set', EDGEGUARD, other, 0xABCDEF)
+                record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+                below = bytearray(m.cpu.mem_read(EXT - LOWEST - 4, 4 + LOWEST))
+                self.assertEqual(m.call('Settings_Get', EDGEGUARD, pref), 0)
+                for value in (1, 0x7FF, 0x800000, 0x123456, 0xFFFFFF, 0):
+                    m.call('TestClearDirty')
+                    m.call('Settings_Set', EDGEGUARD, pref, value)
+                    self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, pref)), (1, value))
+                    at = word - (EXT - LOWEST - 4)
+                    below[at:at + 4] = byte + value.to_bytes(3, 'big')
+                    self.assertEqual(bytes(m.cpu.mem_read(EXT - LOWEST - 4, 4 + LOWEST)), bytes(below))
+                m.call('TestClearDirty')
+                for value in (0, 0x1000000, 0xFFFFFFFF):  # No change, then out of range.
+                    m.call('Settings_Set', EDGEGUARD, pref, value)
+                self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, pref)), (0, 0))
+                self.assertEqual((m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), m.call('Settings_Get', EDGEGUARD, other)), (0x1E, 0xABCDEF))
+                self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (record, core))
 
     def test_pikachus_rows_take_the_third_global_words_byte_0_as_their_difference_from_the_defaults(self):
         m = self.m
         EventColorTests.card_ready(m)
         m.call('Settings_Set', 31, PS_CPU_LINES, 9)  # Makes the record, with the second word's byte 0 right above.
-        word = EXT - LOWEST
+        word = EXT - BELOW - GLOBALS3
         record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
         above = bytes(m.cpu.mem_read(EXT - BELOW, BELOW))
         self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), 0x1F)  # The word's zeros read as the defaults.
-        self.assertEqual(bytes(m.cpu.mem_read(word - 4, 4 + GLOBALS3)), b'\xA5' * 4 + bytes(GLOBALS3))
+        self.assertEqual(bytes(m.cpu.mem_read(word - 4, 4 + GLOBALS3)), bytes(GLOBALS4 + GLOBALS3))
         for value in (0, 1, 0x60, 0x7F, 0xFF, 0x1F):
             m.call('TestClearDirty')
             m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, value)
@@ -2433,9 +2442,9 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(word, b'\x00\xFF\xFF\xFF')  # The other bytes aren't its own.
         m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, 0x1E)
         self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS3)), b'\x01\xFF\xFF\xFF')
-        # Nothing else moves: the record, everything between, slot 16 or the core record.
+        # Nothing else moves: the record, everything between, the fourth word or the core record.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(EXT - BELOW, BELOW))), (record, above))
-        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (bytes(GLOBALS4), core))
 
     def test_edgeguard_player_position_reads_close_from_existing_saves_and_uses_only_word_60_top_bits(self):
         m = self.m
@@ -2850,8 +2859,8 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.record(), core)
         # The new record claims the 32 bytes below it, slots 20..27, as Default
         # name colors, slot 19 below those as global flags, all Off, and slots 18
-        # and 17 as the second and third global words, all their defaults, and
-        # nothing past those or the record.
+        # to 16 as the other global words, all their defaults, and nothing past
+        # those or the record.
         self.assertEqual(bytes(m.cpu.mem_read(EXT - LOWEST - 4, 4)), b'\xA5' * 4)
         self.assertEqual(bytes(m.cpu.mem_read(EXT - LOWEST, LOWEST - COLORS)), bytes(LOWEST - COLORS))
         self.assertEqual(bytes(m.cpu.mem_read(EXT - COLORS, COLORS)), bytes(COLORS))
@@ -3624,14 +3633,14 @@ class ExtensionTests(unittest.TestCase):
         record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         colors = bytes(m.cpu.mem_read(EXT - COLORS, COLORS))
         flags = EXT - COLORS - GLOBALS
-        self.assertEqual(bytes(m.cpu.mem_read(flags - 12, GLOBALS + 12)), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))
+        self.assertEqual(bytes(m.cpu.mem_read(flags - 16, GLOBALS + 16)), b'\xA5' * 4 + bytes(WORDS))
         m.call('TestClearDirty')
         m.call('Settings_Set', 11, THREAT_LINES, 1)
         self.assertEqual(m.call('TestDirty'), 1)
         self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES), 1)
-        self.assertEqual(bytes(m.cpu.mem_read(flags - 12, GLOBALS + 12)),
-                         b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2) + b'\x01' + bytes(GLOBALS - 1))
-        # Nothing else moves: the record, the colors, slots 16 to 18 or the core record.
+        self.assertEqual(bytes(m.cpu.mem_read(flags - 16, GLOBALS + 16)),
+                         b'\xA5' * 4 + bytes(WORDS - GLOBALS) + b'\x01' + bytes(GLOBALS - 1))
+        # Nothing else moves: the record, the colors, slots 15 to 18 or the core record.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(EXT - COLORS, COLORS))),
                          (record, colors))
         self.assertEqual(m.record(), core)
@@ -4780,8 +4789,8 @@ class EventColorTests(unittest.TestCase):
         return bytes((m or self.m).cpu.mem_read(EXT - COLORS, COLORS))
 
     def below(self, m=None):
-        """Score slots 16 to 19: a canary, the third and second global words and the global flags."""
-        return bytes((m or self.m).cpu.mem_read(EXT - LOWEST - 4, GLOBALS3 + GLOBALS2 + GLOBALS + 4))
+        """Score slots 15 to 19: a canary, then the four global words, the global flags last."""
+        return bytes((m or self.m).cpu.mem_read(EXT - LOWEST - 4, WORDS + 4))
 
     def slots(self, m=None):
         m = m or self.m
@@ -4801,7 +4810,7 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(self.colors(), bytes(nibbles[i * 2] | nibbles[i * 2 + 1] << 4 for i in range(COLORS)))
         self.assertEqual(self.slots(), chosen)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # The record itself never changes,
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))  # nor the global words or slot 16.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS))  # nor the global words or slot 15.
         before = self.colors()
         m.call('TestClearDirty')
         for slot, value in ((0, 16), (COLOR_SLOTS, 1), (63, 1), (0xFFFFFFFF, 1)):
@@ -4816,7 +4825,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', EVENT_COLOR_SLOT, 5, 9)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
         self.assertEqual(self.colors(), bytes(2) + bytes((9 << 4,)) + bytes(COLORS - 3))
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS))
         for field, counts, defaults in FIELDS:
             self.assertEqual(tuple(m.call('Settings_Get', field, i) for i in range(len(counts))), defaults)
 
@@ -4854,7 +4863,7 @@ class EventColorTests(unittest.TestCase):
                 self.assertEqual(int.from_bytes(self.colors(), 'little'), colors)
         self.assertEqual(self.slots(), [15] * COLOR_SLOTS)  # The colors, untouched,
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # and the record,
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))  # and the global words.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS))  # and the global words.
         m.call('TestClearDirty')
         for index, value in ((0, 2), (FAVORITES_SHOWN + 1, 1), (0xFFFFFFFF, 1)):
             m.call('Settings_Set', EVENT_FAVORITE_SLOT, index, value)  # Not a choice, or past the bits: ignored.
@@ -4892,13 +4901,14 @@ class EventColorTests(unittest.TestCase):
             for index in range(40):
                 m.call('Settings_Set', field, index, 1)
         # Not the record's, so back to their defaults: the global flags word's, which only
-        # version 28 and later own, the second global word's (29 and later) and the third's (30).
+        # version 28 and later own, the second global word's (29 and later), the third's (30 and later) and the fourth's (31).
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
         m.call('Settings_Set', 31, PS_CPU_LINES, 0)
         m.call('Settings_Set', 31, PS_CPU_VULN, 0)
         m.call('Settings_Set', 31, PS_BUBBLE, PS_BUBBLE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, EDGEGUARD_DEFAULTS[EG_PIKACHU])
         m.call('Settings_Set', EDGEGUARD, EG_MORE, EDGEGUARD_DEFAULTS[EG_MORE])
+        m.call('Settings_Set', EDGEGUARD, EG_MORE2, EDGEGUARD_DEFAULTS[EG_MORE2])
         m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
@@ -4908,7 +4918,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 37, 2, 17)  # A Fixed Grid cell.
         m.call('Settings_Set', 38, 1, 4)  # The CPU's costume.
 
-    def test_version_26_becomes_30_keeping_every_byte_and_claiming_the_colors_and_the_global_words(self):
+    def test_version_26_becomes_31_keeping_every_byte_and_claiming_the_colors_and_the_global_words(self):
         m = self.m
         self.saved_everywhere(m)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
@@ -4930,7 +4940,7 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), current)  # Only the version changes,
         self.assertEqual(self.colors(), bytes(COLORS))  # and the colors start Default
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))  # and the global words.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS))  # and the global words.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         # A write migrates the same way.
         m.cpu.mem_write(EXT, bytes(old))
@@ -4938,7 +4948,7 @@ class EventColorTests(unittest.TestCase):
         m.call('TMExtension_Write', EXT, EVENT_COLOR_SLOT, 1, 4)
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, bytes((4 << 4,)) + bytes(COLORS - 1)))
 
-    def test_version_27_becomes_30_keeping_every_byte_and_the_colors_and_claiming_the_global_words(self):
+    def test_version_27_becomes_31_keeping_every_byte_and_the_colors_and_claiming_the_global_words(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -4949,7 +4959,7 @@ class EventColorTests(unittest.TestCase):
         current, colors = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()
         old = bytearray(current); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * (GLOBALS3 + GLOBALS2 + GLOBALS))  # Whatever slots 17 to 19 held.
+        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * WORDS)  # Whatever slots 16 to 19 held.
         # As it is, a version 27 record reads every setting and color as the
         # current one does, and no global setting, since it doesn't own them.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
@@ -4959,16 +4969,16 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, colors))  # Only the version,
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))  # and the global words start clear.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS))  # and the global words start clear.
         self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES), 0)
         # A write migrates the same way.
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * (GLOBALS3 + GLOBALS2 + GLOBALS))
+        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * WORDS)
         m.call('TMExtension_Write', EXT, 11, THREAT_LINES, 1)
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
-                         (current, colors, b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2) + b'\x01' + bytes(GLOBALS - 1)))
+                         (current, colors, b'\xA5' * 4 + bytes(WORDS - GLOBALS) + b'\x01' + bytes(GLOBALS - 1)))
 
-    def test_version_28_becomes_30_keeping_every_byte_the_colors_and_the_flags_and_claiming_the_other_words(self):
+    def test_version_28_becomes_31_keeping_every_byte_the_colors_and_the_flags_and_claiming_the_other_words(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -4988,7 +4998,7 @@ class EventColorTests(unittest.TestCase):
         flags = bytes(m.cpu.mem_read(EXT - COLORS - GLOBALS, GLOBALS))
         old = bytearray(current); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * (GLOBALS3 + GLOBALS2))  # Whatever slots 17 and 18 held.
+        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * (WORDS - GLOBALS))  # Whatever slots 16 to 18 held.
         # As it is, a version 28 record reads every setting, color and global flag as
         # the current one does, and the second word's settings as their defaults, since it
         # doesn't own them.
@@ -4997,16 +5007,16 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, colors))  # Only the version,
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2) + flags)  # and the other words start clear.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(WORDS - GLOBALS) + flags)  # and the other words start clear.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         # A write migrates the same way.
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * (GLOBALS3 + GLOBALS2))
+        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * (WORDS - GLOBALS))
         m.call('TMExtension_Write', EXT, 31, PS_CPU_LINES, 7)
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
-                         (current, colors, b'\xA5' * 4 + bytes(GLOBALS3) + b'\x07' + bytes(GLOBALS2 - 1) + flags))
+                         (current, colors, b'\xA5' * 4 + bytes(GLOBALS4 + GLOBALS3) + b'\x07' + bytes(GLOBALS2 - 1) + flags))
 
-    def test_version_29_becomes_30_keeping_every_byte_the_colors_and_both_words_and_claiming_the_third(self):
+    def test_version_29_becomes_31_keeping_every_byte_the_colors_and_both_words_and_claiming_the_others(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5024,7 +5034,7 @@ class EventColorTests(unittest.TestCase):
         words = bytes(m.cpu.mem_read(EXT - BELOW, GLOBALS2 + GLOBALS))
         old = bytearray(current); old[4] = 29
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * GLOBALS3)  # Whatever slot 17 held.
+        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * (GLOBALS4 + GLOBALS3))  # Whatever slots 16 and 17 held.
         # As it is, a version 29 record reads every setting it owns as the current one
         # does, and Pikachu's rows as their defaults, since it doesn't own them.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
@@ -5032,14 +5042,49 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, colors))  # Only the version,
-        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS3) + words)  # and the third word starts clear.
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS4 + GLOBALS3) + words)  # and the other two start clear.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         # A write migrates the same way.
         m.cpu.mem_write(EXT, bytes(old))
-        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * GLOBALS3)
+        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * (GLOBALS4 + GLOBALS3))
         m.call('TMExtension_Write', EXT, EDGEGUARD, EG_PIKACHU, 0)
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
-                         (current, colors, b'\xA5' * 4 + bytes((EDGEGUARD_DEFAULTS[EG_PIKACHU],)) + bytes(GLOBALS3 - 1) + words))
+                         (current, colors, b'\xA5' * 4 + bytes(GLOBALS4) + bytes((EDGEGUARD_DEFAULTS[EG_PIKACHU],)) + bytes(GLOBALS3 - 1) + words))
+
+    def test_version_30_becomes_31_keeping_every_byte_the_colors_and_the_other_words_and_claiming_the_fourth(self):
+        m = self.m
+        self.saved_everywhere(m)
+        for slot in range(COLOR_SLOTS):
+            m.call('Settings_Set', EVENT_COLOR_SLOT, slot, (slot * 7 + 3) % 16)
+        m.call('Settings_Set', 11, THREAT_LINES, 1)
+        m.call('Settings_Set', 31, PS_CPU_LINES, 9)
+        m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, 0x65)  # The third word's.
+        m.call('Settings_Set', EDGEGUARD, EG_MORE, 0x90F1)
+        fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51,
+                  53, 54, 56, LINE_COLOR)
+        values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(48)}
+        self.assertEqual((values[31, PS_CPU_LINES], values[EDGEGUARD, EG_PIKACHU], values[EDGEGUARD, EG_MORE], values[EDGEGUARD, EG_MORE2]),
+                         (9, 0x65, 0x90F1, 0))
+        current, colors = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()
+        words = bytes(m.cpu.mem_read(EXT - LOWEST + GLOBALS4, WORDS - GLOBALS4))
+        old = bytearray(current); old[4] = 30
+        m.cpu.mem_write(EXT, bytes(old))
+        m.cpu.mem_write(EXT - LOWEST, b'\x5B' * GLOBALS4)  # Whatever slot 16 held.
+        # As it is, a version 30 record reads every setting it owns as the current one does, and the
+        # rows in the fourth word as their defaults, since it doesn't own them.
+        self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+        m.call('TestClearDirty')
+        self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
+        self.assertEqual(m.call('TestDirty'), 1)  # and saves.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, colors))  # Only the version,
+        self.assertEqual(self.below(), b'\xA5' * 4 + bytes(GLOBALS4) + words)  # and the fourth word starts clear.
+        self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+        # A write migrates the same way.
+        m.cpu.mem_write(EXT, bytes(old))
+        m.cpu.mem_write(EXT - LOWEST, b'\x5A' * GLOBALS4)
+        m.call('TMExtension_Write', EXT, EDGEGUARD, EG_MORE2, 0x010203)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
+                         (current, colors, b'\xA5' * 4 + b'\x00\x01\x02\x03' + words))
 
     def test_every_older_version_claims_the_colors_and_the_global_words_when_it_migrates(self):
         for version, payload in ((25, 80), (24, 76), (23, 76), (22, 72), (21, 68), (20, 64), (18, 56), (17, 44),
@@ -5054,14 +5099,15 @@ class EventColorTests(unittest.TestCase):
                 self.assertEqual(m.call('TMExtension_Read', EXT, 11, THREAT_LINES), 0)
                 self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_CPU_LINES), 0)
                 self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_PIKACHU), EDGEGUARD_DEFAULTS[EG_PIKACHU])
-                self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_MORE), EDGEGUARD_DEFAULTS[EG_MORE])
+                for pref in (EG_MORE, EG_MORE2):
+                    self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, pref), EDGEGUARD_DEFAULTS[pref])
                 m.call('Settings_Get', 27, 0)  # Reading migrates.
                 self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
                 self.assertEqual(self.colors(m), bytes(COLORS))
-                self.assertEqual(self.below(m), b'\xA5' * 4 + bytes(GLOBALS3 + GLOBALS2 + GLOBALS))
+                self.assertEqual(self.below(m), b'\xA5' * 4 + bytes(WORDS))
 
     def test_a_record_this_build_cant_read_keeps_the_card_s_colors(self):
-        for version, payload in ((31, 84), (30, 88), (0x7F, 84)):
+        for version, payload in ((32, 84), (31, 88), (0x7F, 84)):
             with self.subTest(version=version):
                 m = Machine(); m.init(); self.card_ready(m)
                 m.call('Settings_Set', 27, 0, 8)
@@ -5080,6 +5126,6 @@ class EventColorTests(unittest.TestCase):
                 self.assertEqual(m.call('Settings_Get', 31, PS_CPU_LINES), 4)
                 self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), 96)
                 self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(m), self.below(m)[4:]),
-                                 (bytes(unknown), b'\x5A' * COLORS, b'\x5A' * (GLOBALS3 + GLOBALS2 + GLOBALS)))
+                                 (bytes(unknown), b'\x5A' * COLORS, b'\x5A' * WORDS))
 
 if __name__ == '__main__': unittest.main()

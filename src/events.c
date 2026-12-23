@@ -810,7 +810,7 @@ EventDesc Edgeguard = {
         .cpu = CSSID_FOX | CSSID_FALCO | CSSID_ZELDA | CSSID_CAPTAIN_FALCON
             | CSSID_MARTH | CSSID_YOSHI | CSSID_PEACH | CSSID_LUIGI | CSSID_DOCTOR_MARIO
             | CSSID_ICE_CLIMBERS | CSSID_JIGGLYPUFF | CSSID_SAMUS | CSSID_PIKACHU | CSSID_PICHU
-            | CSSID_GANONDORF | CSSID_ROY | CSSID_MARIO | CSSID_GAME_AND_WATCH
+            | CSSID_GANONDORF | CSSID_ROY | CSSID_MARIO | CSSID_GAME_AND_WATCH | CSSID_MEWTWO
     },
     .cpuKind = -1,
     .stage = -1,
@@ -1214,8 +1214,9 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
      * General Tech event ever saved one. Ledgechase (16) had slot 50, which is
      * the TYEX extension's since T11, slot 19 (event 14's) holds its
      * global flags since T11 (TM_GLOBALS_OFFSET), slot 18 (event 13's) its
-     * second global word (TM_GLOBALS2_OFFSET), and slot 17 (event 12's) its
-     * third since T14 (TM_GLOBALS3_OFFSET). */
+     * second global word (TM_GLOBALS2_OFFSET), and slots 17 and 16
+     * (events 12's and 11's) its third and fourth since T14
+     * (TM_GLOBALS3_OFFSET, TM_GLOBALS4_OFFSET). */
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were
@@ -2407,12 +2408,6 @@ void HUD_DrawActionLogKey(char **action_names, GXColor *action_colors, int actio
 /// Event Functions ///
 ///////////////////////
 
-/* Whether an event's CPU can be either form: yours to pick from the whole cast.
- * Edgeguard's list stands for Sheik: only she has a recovery there. */
-static int Events_CpuFormFree(EventDesc *event) {
-    return event->CSSType == SLCHRKIND_TRAINING && event->cpuKind == -1 && event->allowed_characters.cpu == -1;
-}
-
 static int TeamCostume(int c_kind, int team) {
     if (team == TEAMKIND_BLUE) return CSS_GetCostumeBlue(c_kind);
     if (team == TEAMKIND_GREEN) return CSS_GetCostumeGreen(c_kind);
@@ -2576,7 +2571,7 @@ void EventInit(int page, int eventID, MatchInit *matchData)
 
         // Picked in-event, the CPU stays as chosen.
         if (cpu_kind == CKIND_ZELDA && !restart_exact_cpu)
-            cpu_kind = Events_CpuFormFree(event) ? Settings_DoorCharacter(1, cpu_kind) : CKIND_SHEIK;
+            cpu_kind = Settings_DoorCharacter(1, cpu_kind);
 
         if (cpu_kind != -1) {
             matchData->playerData[1].costume = cpu_costume;
@@ -3943,21 +3938,20 @@ AllowedCharacters *GetEventCharList(int eventID,int pageID) {
  * Melee has no Sheik portrait, so the door's name is what changes. A held puck
  * picks the door, and otherwise your own, then any other door on the icon. */
 #define CSS_ICON_COUNT 25
-static int form_doors, form_cpu_locked, form_icon;
+static int form_doors, form_icon;
 
 static int FormDoorOpen(int door) {
     MnSlChrDoor *css_door = &stc_css_data->doors[door];
     return css_door->sel_icon == form_icon && css_door->p_kind != PKIND_NONE;
 }
-static int FormDoorLocked(int door) { return door == 1 && form_cpu_locked; }
 static int FormTarget(int own_door, CSSCursor *cursor) {
     int held = cursor->state == SLCHRCUR_HOLD && cursor->puck < form_doors ? cursor->puck : -1;
     if (held >= 0)
-        return FormDoorOpen(held) && !FormDoorLocked(held) ? held : -1;
-    if (FormDoorOpen(own_door) && !FormDoorLocked(own_door))
+        return FormDoorOpen(held) ? held : -1;
+    if (FormDoorOpen(own_door))
         return own_door;
     for (int door = 0; door < form_doors; door++)
-        if (FormDoorOpen(door) && !FormDoorLocked(door))
+        if (FormDoorOpen(door))
             return door;
     return -1;
 }
@@ -4017,7 +4011,7 @@ static void FormToggle_Think(GOBJ *gobj) {
     for (int door = 0; door < form_doors; door++) {
         MnSlChrTagData *tag = stc_css_data->tags[door].tag_data;
         if (FormDoorOpen(door) && !tag->use_tag
-            && (FormDoorLocked(door) || !Settings_Get(TM_SETTING_DOOR_ZELDA, door)))
+            && !Settings_Get(TM_SETTING_DOOR_ZELDA, door))
             Text_SetText(tag->name, 0, CSS_GetFighterName(CKIND_SHEIK));
     }
     // A team select port with no controller has no hand, and no Z to press.
@@ -4035,7 +4029,6 @@ static void FormToggle_Think(GOBJ *gobj) {
 static void FormToggle_Start(EventDesc *desc) {
     int solo = *stc_css_maxply == 1;
     form_doors = !solo ? 4 : desc->CSSType == SLCHRKIND_TRAINING ? 2 : 1;
-    form_cpu_locked = solo && !Events_CpuFormFree(desc);
     for (form_icon = 0; form_icon < CSS_ICON_COUNT; form_icon++)
         if (stc_css_data->icons[form_icon].c_kind == CKIND_ZELDA)
             break;
@@ -4070,7 +4063,7 @@ int Settings_EventCharacters(unsigned step) {
         FormToggle_Start(desc);
         break;
     case TM_CHARACTERS_CPU: // Legacy events, which come here only for Zelda's icon.
-        return Events_CpuFormFree(desc) ? Settings_DoorCharacter(1, CKIND_ZELDA) : CKIND_SHEIK;
+        return Settings_DoorCharacter(1, CKIND_ZELDA);
     case TM_CHARACTERS_SAVE:
         Settings_ApplyDoorForms();
         if (team_select) {

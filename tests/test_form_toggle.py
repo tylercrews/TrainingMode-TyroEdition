@@ -111,16 +111,16 @@ class FormToggleTests(unittest.TestCase):
         self.press()
         self.assertEqual((self.zelda(HUMAN), self.zelda(CPU), self.voices()), (0, 0, 0))
 
-    def test_a_cpu_limited_to_sheik_cant_change_and_says_so(self):
-        self.enter('Edgeguard')  # Only Sheik has a recovery there.
+    def test_edgeguards_cpu_can_be_either(self):
+        self.enter('Edgeguard')  # Its CPUs are a list, with a recovery for each of them.
         self.door(HUMAN, OTHER_ICON)
         self.door(CPU)
-        self.m.call('TestFormZelda', CPU, 1)  # Saved from an event that allows it.
+        self.frame()
+        self.assertEqual((self.sheik_names(CPU), self.hint(CPU)), (1, OFFERS_ZELDA))
         self.press()
-        self.assertEqual((self.zelda(CPU), self.voices()), (1, 0))
-        self.assertEqual(self.sheik_names(CPU), 1)
+        self.assertEqual((self.zelda(CPU), self.voices()), (1, 1))
 
-    def test_your_own_door_is_free_in_those_events(self):
+    def test_your_own_door_goes_first_there_too(self):
         self.enter('Edgeguard')
         self.door(HUMAN)
         self.press()
@@ -200,11 +200,6 @@ class FormToggleTests(unittest.TestCase):
         self.door(HUMAN, OTHER_ICON)
         self.frame()
         self.assertEqual(self.hint(), NO_HINT)
-        self.enter('Edgeguard')  # Its CPU is always Sheik.
-        self.door(HUMAN, OTHER_ICON)
-        self.door(CPU)
-        self.frame()
-        self.assertEqual(self.hint(CPU), NO_HINT)
 
     def test_an_open_nametag_list_hides_the_hint(self):
         self.enter('Wavedash')
@@ -229,9 +224,6 @@ class FormToggleTests(unittest.TestCase):
         self.assertEqual(self.m.call('TestFormCpu'), SHEIK)
         self.m.call('TestFormZelda', CPU, 1)
         self.assertEqual(self.m.call('TestFormCpu'), ZELDA)
-        self.enter('Edgeguard')
-        self.m.call('TestFormZelda', CPU, 1)
-        self.assertEqual(self.m.call('TestFormCpu'), SHEIK)
 
 
 if __name__ == '__main__':

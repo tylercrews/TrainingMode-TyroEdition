@@ -17,7 +17,8 @@ static int sweet_wait; // frames left to go in, before it's left to the CPU
 static float sweet_percent; // a hit before it goes calls it off
 
 #define SWEET_WAIT 4
-#define SWEET_ROW_TRIES 2 // outs to look for a spot at, at the row's Distance
+#define SWEET_ROW_TRIES 2 // outs to look for a spot at, at the row's Distance, the last by its near end
+#define SWEET_NEAR_END 3.f
 #define SWEET_TRIES (SWEET_ROW_TRIES + KB_DISTANCE_COUNT - KB_DISTANCE_CLOSE - 1) // then the others'
 #define SWEET_LOWEST -78.f // under the ledge
 #define SWEET_HIGHEST 30.f
@@ -54,7 +55,9 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
                 moves[n++] = SWEET_SIDEB;
             break;
         case FTKIND_SHEIK:
-            if (SheikAims(opt_flags))
+        case FTKIND_ZELDA:
+        case FTKIND_MEWTWO:
+            if (VanishAims(ft->kind, opt_flags))
                 moves[n++] = SWEET_UPB;
             break;
         case FTKIND_FALCON:
@@ -112,7 +115,9 @@ static bool SweetWorks(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
                 case FTKIND_FALCO:
                     return SpacieShotsPressed(ft, opt_flags, g) != 0;
                 case FTKIND_SHEIK:
-                    return SheikVanishesPressed(ft, opt_flags, g) != 0;
+                case FTKIND_ZELDA:
+                case FTKIND_MEWTWO:
+                    return VanishesPressed(ft, opt_flags, g) != 0;
                 case FTKIND_PIKACHU:
                 case FTKIND_PICHU:
                     return PikaScanFrom(ft, g, g->out, g->h, g->kbx, g->kby, SweetPikaWays(opt_flags));
@@ -225,6 +230,8 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
         if (i >= SWEET_ROW_TRIES) // None there: the next Distance in, or from Close, Far.
             spot = spot > KB_DISTANCE_CLOSE ? spot - 1 : KB_DISTANCE_FAR;
         KBRange outs = Knockback_Distances[spot];
+        if (i == SWEET_ROW_TRIES - 1) // It doesn't go as far as the first look, but might make it here.
+            outs.max = outs.min + SWEET_NEAR_END;
         // Luigi's goes straight up, and a Belay and a double jump don't go far.
         if (ft->kind == FTKIND_LUIGI && sweet_move == SWEET_UPB)
             outs = (KBRange) { g.reach - ft->coll_data.cliffgrab_width + 3.f, g.reach - 4.f };

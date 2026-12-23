@@ -19,6 +19,7 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags);
 static void Think_Samus(GOBJ *cpu, u32 opt_flags);
 static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
+static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
 static bool AirDodgeHome(GOBJ *cpu, u32 opt_flags);
@@ -44,10 +45,10 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Samus, // SAMUS
     Think_Yoshi, // YOSHI
     Think_Puff, // JIGGLYPUFF
-    0, // MEWTWO
+    Think_Vanish, // MEWTWO
     Think_Luigi, // LUIGI
     Think_Marth, // MARTH
-    0, // ZELDA
+    Think_Vanish, // ZELDA
     0, // YOUNGLINK
     Think_DrMario, // DRMARIO
     Think_Spacies, // FALCO
@@ -333,6 +334,19 @@ enum options_gamewatch {
 
     OPT_GAW_COUNT
 };
+
+// Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
+enum options_vanish {
+    OPT_VANISH_LEDGE,
+    OPT_VANISH_STAGE,
+    OPT_VANISH_HIGH,
+    OPT_VANISH_JUMP,
+    OPT_VANISH_AIRDODGE,
+
+    OPT_VANISH_COUNT
+};
+typedef char vanish_rows[(OPT_VANISH_LEDGE == OPT_SHEIK_UPB_LEDGE && OPT_VANISH_STAGE == OPT_SHEIK_UPB_STAGE
+    && OPT_VANISH_HIGH == OPT_SHEIK_UPB_HIGH) ? 1 : -1];
  
 // Fox -------------------------------------------------
 
@@ -1270,6 +1284,96 @@ static EventMenu RecMenu_GameWatch = {
     .options = RecOptions_GameWatch,
 };
 
+// Zelda ---------------------------------------------
+
+static EventOption RecOptions_Zelda[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Farore's to Ledge",
+        .desc = {"Allow Zelda to Farore's Wind to the",
+                 "ledge and the tip of the stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Farore's to Stage",
+        .desc = {"Allow Zelda to Farore's Wind deep",
+                 "into stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Farore's High",
+        .desc = {"Allow Zelda to Farore's Wind above",
+                 "the ledge and to platforms."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Zelda to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Zelda to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Zelda = {
+    .name = "Zelda Recovery",
+    .option_num = sizeof(RecOptions_Zelda) / sizeof(EventOption),
+    .options = RecOptions_Zelda,
+};
+
+// Mewtwo --------------------------------------------
+
+static EventOption RecOptions_Mewtwo[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Teleport to Ledge",
+        .desc = {"Allow Mewtwo to Teleport to the",
+                 "ledge and the tip of the stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Teleport to Stage",
+        .desc = {"Allow Mewtwo to Teleport deep",
+                 "into stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Teleport High",
+        .desc = {"Allow Mewtwo to Teleport above",
+                 "the ledge and to platforms."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Mewtwo to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Mewtwo to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Mewtwo = {
+    .name = "Mewtwo Recovery",
+    .option_num = sizeof(RecOptions_Mewtwo) / sizeof(EventOption),
+    .options = RecOptions_Mewtwo,
+};
+
 EventMenu *RecoveryMenus[] = {
     &RecMenu_Mario,
     &RecMenu_Fox,
@@ -1287,10 +1391,10 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Samus,
     &RecMenu_Yoshi,
     &RecMenu_Puff,
-    0, // MEWTWO
+    &RecMenu_Mewtwo,
     &RecMenu_Luigi,
     &RecMenu_Marth,
-    0, // ZELDA
+    &RecMenu_Zelda,
     0, // YOUNGLINK
     &RecMenu_DrMario,
     &RecMenu_Falco,
@@ -1810,6 +1914,10 @@ static Vec2 StickToward(float x, float y) {
     return (Vec2) { StickAxis(v.X), StickAxis(v.Y) };
 }
 
+static s8 StickByte(float axis) { return (s8)(fclamp(axis, -1.f, 1.f) * (axis < 0.f ? 128.f : 127.f)); }
+// What the game reads of it.
+static float StickRead(float axis) { return StickByte(axis) / (axis < 0.f ? 128.f : 127.f); }
+
 // Flying a move in his head. The grab box counts as this much smaller all around.
 #define FLY_GRAB_MARGIN 0.75f
 
@@ -2070,6 +2178,8 @@ static int DodgeRow(int kind) {
         case FTKIND_PIKACHU:
         case FTKIND_PICHU: return OPT_PIKACHU_AIRDODGE;
         case FTKIND_GAW: return OPT_GAW_AIRDODGE;
+        case FTKIND_ZELDA:
+        case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
     return -1;
 }
@@ -2847,116 +2957,236 @@ static void Think_Spacies(GOBJ *cpu, u32 opt_flags) {
 // from DIing in as usual in that frame.
 static bool amsah_teching = false;
 
-// Vanish: she rises up to 30 over 35 frames, steering, then vanishes and moves
-// 40 along the stick in 20 frames. She hardly slows, falls without steering, and
-// is helpless from frame 40 of that. A frame that moves down can grab.
-#define SK_VANISH_FRAMES 35
-#define SK_VANISH_AIM_FRAME 34
-#define SK_VANISH_HANG_FRAMES 6
-#define SK_VANISH_END_FRAMES 39
-static const EcbShape sk_vanish_ecb = { 3.f, 3.f, 7.f };
+// Vanishing: Sheik's Vanish, Zelda's Farore's Wind and Mewtwo's Teleport. Sheik rises
+// up to 30 as it starts, steering, and the other two fall slowly. Then they're gone,
+// 40, 62 to 84 or 40 to 50 along the stick (Sheik's is always held all the way). They
+// come back hardly slowing, fall without steering, and end up helpless. A frame that
+// moves down can grab.
+typedef struct VanishMove {
+    u8 kind;
+    u8 frames;     // of its start, and the stick's read at the end of the last
+    u8 end_frames; // once it's back, before it can steer
+    u8 attr;       // where its special attributes are: how many frames it's gone
+    s16 state;     // starting up, in the air
+    float under;   // how far under the ledge its feet are when it's in the middle of the box
+    EcbShape ecb;
+} VanishMove;
+#define VN_FRAMES(ft, v) (*(int *)((u8 *)(ft)->special_attributes + (v)->attr))
+#define VN_SLOWER_X(v) ((v)->attr - 0x10) // Zelda and Mewtwo divide their speed by these,
+#define VN_SLOWER_Y(v) ((v)->attr - 0xC)  // and it's Sheik's rise
+#define VN_GRAVITY(v) ((v)->attr - 0x8)
+#define VN_TERMINAL(v) ((v)->attr - 0x4)
+#define VN_SPEED_TILT(v) ((v)->attr + 0xC) // all the way, on top of the next one
+#define VN_SPEED(v) ((v)->attr + 0x10)
+#define VN_DRIFT(v) ((v)->attr + 0x14)     // the most it drifts once it's back
+#define VN_CARRY(v) ((v)->attr + 0x1C)     // how much of its speed it comes back with
+#define VN_HANG_FRAMES 8 // back, before it falls
+#define VN_TILT_MIN 0.55f
+#define VN_TIP_DEEP 25.f // landing any farther in isn't going to the ledge
+#define VN_SHORT_OUT 14.f
+#define VN_LIP 1.f
+#define VN_SPARE 0.75f // it has to work from this much lower too
 
-enum sheik_aim {
-    SK_AIM_LEDGE,  // into the wall under the ledge
-    SK_AIM_TIP,    // just over the tip of the stage
-    SK_AIM_ABOVE,  // straight over the ledge, as high as it goes
-    SK_AIM_HIGH,   // up and in
-    SK_AIM_INLAND, // toward the middle of the stage
-    SK_AIM_COUNT,
+static const VanishMove Vanish_Moves[] = {
+    { FTKIND_SHEIK, 35, 39, 0x38, 358, 13.f, { 2.2f, 3.f, 7.f } },
+    { FTKIND_ZELDA, 33, 61, 0x48, 352, 10.f, { 2.f, 2.5f, 6.5f } },
+    { FTKIND_MEWTWO, 7, 15, 0x50, 356, 14.f, { 2.f, 1.7f, 6.5f } },
 };
 
-// The checked rows' aims, a bit each.
-static u32 SheikAims(u32 opt_flags) {
+static const VanishMove *VanishOf(int kind) {
+    for (int i = 0; i < countof(Vanish_Moves); ++i)
+        if (Vanish_Moves[i].kind == kind)
+            return &Vanish_Moves[i];
+    return 0;
+}
+
+enum vanish_aim {
+    VN_AIM_LEDGE,  // into the wall under the ledge, or to end right by it
+    VN_AIM_TIP,    // just over the tip of the stage
+    VN_AIM_SHORT,  // up beside it, to fall back to the ledge (Zelda and Mewtwo)
+    VN_AIM_ABOVE,  // straight over the ledge, as high as it goes
+    VN_AIM_HIGH,   // up and in
+    VN_AIM_INLAND, // toward the middle of the stage
+    VN_AIM_COUNT,
+};
+#define VN_AIMS_TO_LEDGE (1 << VN_AIM_LEDGE | 1 << VN_AIM_TIP | 1 << VN_AIM_SHORT)
+
+// The checked rows' aims, a bit each. All three have these rows first, in this order.
+static u32 VanishAims(int kind, u32 opt_flags) {
     u32 aims = 0;
     if (OptEnabled(OPT_SHEIK_UPB_LEDGE))
-        aims |= 1 << SK_AIM_LEDGE | 1 << SK_AIM_TIP;
+        aims |= VN_AIMS_TO_LEDGE;
     if (OptEnabled(OPT_SHEIK_UPB_HIGH))
-        aims |= 1 << SK_AIM_ABOVE | 1 << SK_AIM_HIGH;
+        aims |= 1 << VN_AIM_ABOVE | 1 << VN_AIM_HIGH;
     if (OptEnabled(OPT_SHEIK_UPB_STAGE))
-        aims |= 1 << SK_AIM_INLAND;
-    return aims;
+        aims |= 1 << VN_AIM_INLAND;
+    return kind == FTKIND_SHEIK ? aims & ~(1 << VN_AIM_SHORT) : aims;
 }
 
-static float SheikTravel(FighterData *ft) {
-    return (SP_ATTR(ft, 0x44) + SP_ATTR(ft, 0x48)) * *(int *)((u8 *)ft->special_attributes + 0x38);
+// How fast it goes for this stick.
+static float VanishSpeed(FighterData *ft, const VanishMove *v, Vec2 stick) {
+    return SP_ATTR(ft, VN_SPEED_TILT(v)) * fmin(Vec2_Length(&stick), 1.f) + SP_ATTR(ft, VN_SPEED(v));
 }
 
-// Where an aim goes from here, with X toward the stage.
-static Vec2 SheikAim(FighterData *ft, const SpacieGeo *g, float out, float h, int aim) {
-    Vec2 v = { out, -h };
-    float travel = SheikTravel(ft);
+// The stick for an aim from here, with X toward the stage.
+static Vec2 VanishAim(FighterData *ft, const VanishMove *v, const SpacieGeo *g, int aim) {
+    float out = g->out, h = g->h;
+    Vec2 to = { out, -h };
+    float travel = (SP_ATTR(ft, VN_SPEED_TILT(v)) + SP_ATTR(ft, VN_SPEED(v))) * VN_FRAMES(ft, v);
     switch (aim) {
-        case SK_AIM_LEDGE:
-            v.Y -= 13.f;
+        case VN_AIM_LEDGE:
+            to.Y -= v->under;
             break;
-        case SK_AIM_TIP:
-            v.Y -= h >= 0.f ? 2.f : h >= -10.f ? 4.f : h >= -28.f ? 3.f : 2.5f;
+        case VN_AIM_TIP:
+            to.Y -= h >= 0.f ? 2.f : h >= -10.f ? 4.f : h >= -28.f ? 3.f : 2.5f;
             break;
-        case SK_AIM_ABOVE:
-            v.Y = sqrtf(fmax(travel * travel - out * out, 0.f));
+        case VN_AIM_SHORT:
+            to.X = fmax(out - VN_SHORT_OUT, 0.f);
+            to.Y = sqrtf(fmax(travel * travel - to.X * to.X, 0.f));
             break;
-        case SK_AIM_HIGH:
-            v = (Vec2) { 1.f, 1.f };
+        case VN_AIM_ABOVE:
+            to.Y = sqrtf(fmax(travel * travel - out * out, 0.f));
             break;
-        case SK_AIM_INLAND:
-            v.X += fabs(g->ledge.X);
+        case VN_AIM_HIGH:
+            to = (Vec2) { 1.f, 1.f };
+            break;
+        case VN_AIM_INLAND:
+            to.X += fabs(g->ledge.X);
             break;
     }
-    return StickToward(v.X, v.Y);
+    Vec2 stick = StickToward(to.X, to.Y);
+    if (aim == VN_AIM_LEDGE && v->kind != FTKIND_SHEIK) {
+        // Tilted so it ends there, instead of going on past it.
+        to.X = fmax(out - v->ecb.front - 4.f, 0.f);
+        float tilt = (Vec2_Length(&to) / VN_FRAMES(ft, v) - SP_ATTR(ft, VN_SPEED(v))) / SP_ATTR(ft, VN_SPEED_TILT(v));
+        if (tilt < 1.f && to.X > 0.f) {
+            stick = StickToward(to.X, to.Y);
+            tilt = fmax(tilt, VN_TILT_MIN);
+            stick = (Vec2) { StickAxis(stick.X * tilt), StickAxis(stick.Y * tilt) };
+        }
+    }
+    return (Vec2) { StickRead(stick.X * g->dir) * g->dir, StickRead(stick.Y) };
 }
 
-// Whether vanishing here along `aim` ends on the ledge, the stage or a platform.
-static bool SheikVanishWorks(FighterData *ft, const SpacieGeo *g, float out, float h, Vec2 aim) {
-    SideBSim s = FlyFrom(ft, g, out, h, sk_vanish_ecb);
-    Vec2_Normalize(&aim);
-    float speed = SP_ATTR(ft, 0x44) + SP_ATTR(ft, 0x48);
-    int frames = *(int *)((u8 *)ft->special_attributes + 0x38), result;
-    s.no_grab = aim.X < 0.f;
-    for (int i = 0; i < frames; ++i)
-        if ((result = FlyStep(&s, speed * aim.X, speed * aim.Y, sk_vanish_ecb)) != SIDEB_NOTHING)
-            return result != SIDEB_MISS;
-    float vx = speed * aim.X * SP_ATTR(ft, 0x54), vy = speed * aim.Y * SP_ATTR(ft, 0x54);
-    float max = ft->attr.aerial_drift_max * SP_ATTR(ft, 0x4C);
-    for (int i = 0; i < SK_VANISH_END_FRAMES; ++i) {
-        if (i < SK_VANISH_HANG_FRAMES) {
+// Whether the wall it met going from `h0` to `h` ends it, instead of letting it slide
+// along: going within 45 degrees of straight into it. `lip` is how far the wall comes
+// out over that. Under a lip, that's nearly any way up.
+static bool VanishStops(const SpacieGeo *g, float h0, float h, float vx, float vy, float *lip) {
+    float up = h - h0;
+    if (up < 1.f) { // hardly climbing: the wall around there
+        h0 = h - EDGE_WALL_STEP * 0.5f;
+        up = EDGE_WALL_STEP;
+    }
+    *lip = EdgeWall(g, h0) - EdgeWall(g, h0 + up);
+    Vec2 wall = { *lip, up };
+    return vx * wall.Y + vy * wall.X > sqrtf(0.5f * (vx * vx + vy * vy)) * Vec2_Length(&wall);
+}
+
+// Whether vanishing `lower` than here with an aim's stick from here ends on the ledge,
+// the stage or a platform.
+static bool VanishEnds(FighterData *ft, const VanishMove *v, const SpacieGeo *g, int aim, float lower) {
+    Vec2 stick = VanishAim(ft, v, g, aim);
+    float speed = VanishSpeed(ft, v, stick);
+    SideBSim s = FlyFrom(ft, g, g->out, g->h - lower, v->ecb);
+    s.kbx = g->kbx; // It keeps what's left of it.
+    s.kby = g->kby;
+    s.decay = (*stc_ftcommon)->kb_frameDecay;
+    Vec2_Normalize(&stick);
+    float vx = speed * stick.X, vy = speed * stick.Y;
+    int result = SIDEB_NOTHING;
+    s.no_grab = stick.X < 0.f || (stick.X == 0.f && ft->facing_direction * g->dir < 0.f);
+    for (int i = VN_FRAMES(ft, v); i > 0 && result == SIDEB_NOTHING; --i) {
+        float to = s.out - vx - s.kbx, side = s.h + v->ecb.side_y, lip;
+        result = FlyStep(&s, vx, vy, v->ecb);
+        if (s.out > to + 0.01f && VanishStops(g, side, s.h + v->ecb.side_y, vx, vy, &lip)) {
+            if (lip > VN_LIP)
+                return false; // stuck under it
+            break;
+        }
+    }
+    vx *= SP_ATTR(ft, VN_CARRY(v));
+    vy *= SP_ATTR(ft, VN_CARRY(v));
+    float max = ft->attr.aerial_drift_max * SP_ATTR(ft, VN_DRIFT(v));
+    for (int i = 0; i < v->end_frames && result == SIDEB_NOTHING; ++i) {
+        if (i < VN_HANG_FRAMES) {
             vy *= 0.9f;
             vx = SpacieSlow(vx, ft->attr.aerial_friction);
         } else {
             vy = fmax(vy - ft->attr.gravity, -ft->attr.terminal_velocity);
             vx = fclamp(vx, -max, max);
         }
-        if ((result = FlyStep(&s, vx, vy, sk_vanish_ecb)) != SIDEB_NOTHING)
-            return result != SIDEB_MISS;
+        result = FlyStep(&s, vx, vy, v->ecb);
     }
-    result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, sk_vanish_ecb);
+    if (result == SIDEB_NOTHING)
+        result = FlyFall(ft, &s, &vx, &vy, ft->attr.aerial_drift_max, 200, v->ecb);
+    if (v->kind != FTKIND_SHEIK && VN_AIMS_TO_LEDGE & 1 << aim && result == SIDEB_LAND_STAGE && s.out < -VN_TIP_DEEP)
+        return false;
     return result != SIDEB_MISS && result != SIDEB_NOTHING;
 }
 
-// Whether she steers in as she rises, instead of back out from under the stage.
-static bool SheikRisesIn(const SpacieGeo *g) { return g->h > 0.f || g->out > SK_SWEETSPOT_OFFSET_X; }
+static bool VanishWorks(FighterData *ft, const VanishMove *v, const SpacieGeo *g, int aim) {
+    return VanishEnds(ft, v, g, aim, 0.f) && VanishEnds(ft, v, g, aim, VN_SPARE);
+}
 
 // Which of `aims` work from here, a bit each.
-static u32 SheikVanishes(FighterData *ft, const SpacieGeo *g, float out, float h, u32 aims) {
+static u32 Vanishes(FighterData *ft, const VanishMove *v, const SpacieGeo *g, u32 aims) {
     u32 works = 0;
-    for (int i = 0; i < SK_AIM_COUNT; ++i)
-        if (aims & 1 << i && SheikVanishWorks(ft, g, out, h, SheikAim(ft, g, out, h, i)))
+    for (int i = 0; i < VN_AIM_COUNT; ++i)
+        if (aims & 1 << i && VanishWorks(ft, v, g, i))
             works |= 1 << i;
     return works;
 }
 
-// And for a Vanish started here, which rises first.
-static u32 SheikVanishesPressed(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
-    SpacieGeo end = *g;
+// Whether Sheik steers in as she rises, instead of back out from under the stage.
+static bool SheikRisesIn(const SpacieGeo *g) { return g->h > 0.f || g->out > SK_SWEETSPOT_OFFSET_X; }
+
+// A frame of its start. Only Sheik steers, once the stick's off the up B's press.
+static void VanishStartStep(FighterData *ft, const VanishMove *v, SpacieGeo *g, bool pressed) {
     float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, max = ft->attr.aerial_drift_max;
-    end.vy = SP_ATTR(ft, 0x2C);
-    for (int i = 0; i < SK_VANISH_FRAMES; ++i) {
-        SpacieKnockbackStep(&end.kbx, &end.kby, (*stc_ftcommon)->kb_frameDecay);
-        end.vy = fmax(end.vy - SP_ATTR(ft, 0x30), -SP_ATTR(ft, 0x34));
-        end.vx = fclamp(end.vx + (SheikRisesIn(&end) ? accel : -accel), -max, max);
-        end.out -= end.vx + end.kbx;
-        end.h += end.vy + end.kby;
+    SpacieKnockbackStep(&g->kbx, &g->kby, (*stc_ftcommon)->kb_frameDecay);
+    g->vy = fmax(g->vy - SP_ATTR(ft, VN_GRAVITY(v)), -SP_ATTR(ft, VN_TERMINAL(v)));
+    g->vx = v->kind == FTKIND_SHEIK && !pressed ? fclamp(g->vx + (SheikRisesIn(g) ? accel : -accel), -max, max)
+        : SpacieSlow(g->vx, ft->attr.aerial_friction);
+    g->out -= g->vx + g->kbx;
+    g->h += g->vy + g->kby;
+}
+
+// Whether one started here works, with any of the checked rows' aims.
+static u32 VanishesPressed(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    const VanishMove *v = VanishOf(ft->kind);
+    SpacieGeo end = *g;
+    if (v->kind == FTKIND_SHEIK) {
+        end.vy = SP_ATTR(ft, VN_SLOWER_Y(v));
+    } else {
+        end.vx /= SP_ATTR(ft, VN_SLOWER_X(v));
+        end.vy /= SP_ATTR(ft, VN_SLOWER_Y(v));
     }
-    return SheikVanishes(ft, g, end.out, end.h, SheikAims(opt_flags));
+    for (int i = 0; i < v->frames; ++i)
+        VanishStartStep(ft, v, &end, i == 0);
+    if (!AboveBlast(g, end.h))
+        return 0;
+    u32 aims = VanishAims(v->kind, opt_flags);
+    for (int i = 0; i < VN_AIM_COUNT; ++i)
+        if (aims & 1 << i && VanishWorks(ft, v, &end, i))
+            return true;
+    return false;
+}
+
+// The start's last frame, when the stick's read: one of the checked rows' that works
+// from where it leaves. If none does, any that does, and if none do, at the ledge. The aim.
+static int VanishGo(FighterData *ft, const VanishMove *v, u32 opt_flags, const SpacieGeo *now) {
+    SpacieGeo g = *now;
+    VanishStartStep(ft, v, &g, false);
+    u32 aims = Vanishes(ft, v, &g, VanishAims(v->kind, opt_flags));
+    if (!aims)
+        aims = Vanishes(ft, v, &g, VanishAims(v->kind, -1));
+    if (!aims)
+        aims = 1 << VN_AIM_LEDGE;
+    int aim;
+    do aim = HSD_Randi(VN_AIM_COUNT); while (!(aims & 1 << aim));
+    Vec2 stick = VanishAim(ft, v, &g, aim);
+    SetStick(ft, stick.X * g.dir, stick.Y);
+    return aim;
 }
 
 static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
@@ -2987,11 +3217,11 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
     }
     SpacieGeo geo = SpacieGetGeo(cpu_data);
     int go = GO_WAIT;
-    if (IsAirActionable(cpu) && !cpu_data->flags.hitlag && vel.Y < 1.f && SheikAims(opt_flags)) {
+    if (IsAirActionable(cpu) && !cpu_data->flags.hitlag && vel.Y < 1.f && VanishAims(FTKIND_SHEIK, opt_flags)) {
         int chance = can_jump ? 0
             : hmn_on_ledge ? SK_UPB_POOF_ON_LEDGE_CHANCE
             : vec_to_ledgegrab.Y > 10.f ? SK_UPB_POOF_NOT_ON_LEDGE_CHANCE : 0;
-        go = GoTiming(cpu_data, opt_flags, &geo, SheikVanishesPressed, chance, SK_SWEETSPOT_OFFSET_X);
+        go = GoTiming(cpu_data, opt_flags, &geo, VanishesPressed, chance, SK_SWEETSPOT_OFFSET_X);
     }
 
     int dj_chance;
@@ -3070,20 +3300,10 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
                 cpu_data->cpu.lstickX = -127 * dir;
         }
     // VANISH STARTUP
-    } else if (state == 0x166) {
+    } else if (state == Vanish_Moves[0].state) {
         // choose poof direction
-        if (cpu_data->TM.state_frame == SK_VANISH_AIM_FRAME) {
-            // One of the checked rows' that works from here. If none does, any
-            // that does, and if none do, at the ledge.
-            u32 aims = SheikVanishes(cpu_data, &geo, geo.out, geo.h, SheikAims(opt_flags));
-            if (!aims)
-                aims = SheikVanishes(cpu_data, &geo, geo.out, geo.h, (1 << SK_AIM_COUNT) - 1);
-            if (!aims)
-                aims = 1 << SK_AIM_LEDGE;
-            int aim;
-            do aim = HSD_Randi(SK_AIM_COUNT); while (!(aims & 1 << aim));
-            Vec2 stick = SheikAim(cpu_data, &geo, geo.out, geo.h, aim);
-            SetStick(cpu_data, stick.X * dir, stick.Y);
+        if (cpu_data->TM.state_frame == Vanish_Moves[0].frames - 1) {
+            VanishGo(cpu_data, &Vanish_Moves[0], opt_flags, &geo);
         } else {
             cpu_data->cpu.lstickX = SheikRisesIn(&geo) ? 127 * dir : -127 * dir;
         }
@@ -3197,7 +3417,7 @@ static bool FallsToLedge(FighterData *ft, const SpacieGeo *g) {
         && fmax(g->out, Settled(g).out) < g->reach - 3.f;
 }
 
-static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+static bool UpBCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g, WorksFn works, int chance) {
     if (ft->flags.hitlag || ft->phys.air_state == 0) {
         go_wait = go_look = 0;
         edge_walls_dir = 0.f;
@@ -3209,8 +3429,12 @@ static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         go_wait = go_look = 0;
         return false;
     }
-    int go = GoTiming(ft, opt_flags, g, UpBReaches, 0, UPB_LINEUP);
+    int go = GoTiming(ft, opt_flags, g, works, chance, UPB_LINEUP);
     return go == GO_NOW || (go == GO_NEVER && g->h < 0.f);
+}
+
+static bool UpBLastCall(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    return UpBCall(ft, opt_flags, g, UpBReaches, 0);
 }
 
 // Just outside the ledge. It goes by where he'd stop, since some hardly slow down
@@ -3270,6 +3494,7 @@ static SpacieGeo Settled(const SpacieGeo *g) {
 #define LEDGE_JUMP_HIGHEST 9.f
 #define LEDGE_JUMP_SPARE 3.f
 #define LEDGE_JUMP_PRESS 3    // frames to wait for the jump to come out
+#define LEDGE_JUMP_DROPS 12
 static float ledge_jump_over;
 
 // The rows it's part of, and how far the jump rises to its peak and drifts by the
@@ -3290,6 +3515,8 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_PIKACHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_PICHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_GAW, OPT_GAW_JUMP, 26.7f, 24.95f },
+    { FTKIND_ZELDA, OPT_VANISH_JUMP, 21.444f, 23.748f },
+    { FTKIND_MEWTWO, OPT_VANISH_JUMP, 59.0319f, 52.05f },
 };
 
 static const LedgeJump *LedgeJumpOf(int kind) {
@@ -3326,8 +3553,8 @@ static bool JumpToLedge(GOBJ *cpu, u32 opt_flags) {
         bool out = ASID_JUMPAERIALF <= state && state <= ASID_JUMPAERIALB;
         if (out)
             ledge_jumping = LEDGE_JUMP_PRESS;
-        // Until it's fallen past the ledge, or never came out.
-        if (out ? g.vy <= 0.f && g.h + top < 0.f : --ledge_jumping <= 0)
+        // Until it's fallen past the ledge, or never came out. Mewtwo's drops first.
+        if (out ? g.vy <= 0.f && g.h + top < 0.f && ft->TM.state_frame > LEDGE_JUMP_DROPS : --ledge_jumping <= 0)
             return NoLedgeJump();
         ClearInputs(ft);
         if (!out)
@@ -3777,8 +4004,8 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 
 // Newer recoveries ---------------------------------------------------------
 //
-// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu
-// and Mr. Game & Watch. They set every button and stick themselves each frame (Recovery_Think
+// Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
+// Mr. Game & Watch, Zelda and Mewtwo. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -3822,13 +4049,16 @@ static bool lg_flick;
 static LuigiPlan lg_plan = { LG_PLAN_NONE };
 static bool pe_float_after_jump = false;
 static int pr_high = -1; // Jigglypuff's plan this attempt: 1 high, 0 low, -1 undecided
+static int vn_skips = -1; // Zelda and Mewtwo's: vanishes with its double jump unused, or -1 undecided
+static bool vn_to_ledge;  // this one comes back down to the ledge, not the stage
 
 static bool RecoveryAssignsInputs(int kind) {
     // The spacies' side-B shorten needs a fresh B press mid-move.
     return kind == FTKIND_FOX || kind == FTKIND_FALCO
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
-        || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW;
+        || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
+        || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -3838,6 +4068,7 @@ static void ResetRecoveryPlans(void) {
     lg_plan.kind = LG_PLAN_NONE;
     pe_float_after_jump = false;
     pr_high = -1;
+    vn_skips = -1;
     dodge_plan = -1;
     ledge_jump = -1;
     ledge_jumping = 0;
@@ -3866,8 +4097,6 @@ static RecoveryInfo GetRecoveryInfo(FighterData *ft, float grab_x, float grab_y)
 static void Press(FighterData *ft, int buttons) {
     ft->cpu.held |= buttons & ~ft->input.held;
 }
-
-static s8 StickByte(float axis) { return (s8)(fclamp(axis, -1.f, 1.f) * (axis < 0.f ? 128.f : 127.f)); }
 
 static void SetStick(FighterData *ft, float x, float y) {
     ft->cpu.lstickX = StickByte(x);
@@ -4630,6 +4859,69 @@ static void Think_GameWatch(GOBJ *cpu, u32 opt_flags) {
 
     } else if (state == GW_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
         SetStick(ft, gw_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
+    }
+}
+
+// Zelda and Mewtwo -----------------------------------------------------
+//
+// They vanish as Sheik does (Vanish_Moves), but without steering as it starts. Zelda
+// falls 19 in those 34 frames. Mewtwo's gone in 8, after hardly falling at all.
+
+#define VN_JUMP_CHANCE 25
+#define VN_SKIP_CHANCE 3 // attempts that vanish without the double jump, if they can
+#define VN_UPB_CHANCE(ft) ((ft)->kind == FTKIND_MEWTWO ? 12 : 30)
+#define VN_EARLY_H(ft) ((ft)->kind == FTKIND_MEWTWO ? 60.f : 25.f) // any higher, they fall first
+
+static void Think_Vanish(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    const VanishMove *v = VanishOf(ft->kind);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_VANISH_JUMP) && ft->jump.jumps_used < ft->attr.max_jumps;
+    if (vn_skips < 0)
+        vn_skips = OneIn(VN_SKIP_CHANCE);
+    bool early = (!jump || vn_skips) && g.h < VN_EARLY_H(ft);
+    // Mewtwo's double jump drops 8 before it rises 58.
+    bool jumping = ft->kind == FTKIND_MEWTWO && ASID_JUMPAERIALF <= state && state <= ASID_JUMPAERIALB;
+    if (jumping)
+        go_wait = go_look = 0;
+    bool over = ft->flags.hitlag || ft->phys.air_state == 0; // UpBCall forgets the last attempt then
+    bool go = (over || (!jumping && IsAirActionable(cpu)))
+        && UpBCall(ft, opt_flags, &g, VanishesPressed, early ? VN_UPB_CHANCE(ft) : 0);
+    if (go && jump && vn_skips)
+        jump = !VanishesPressed(ft, opt_flags, &g);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    // VANISHING: the stick's only read as they go
+    } else if (state == v->state) {
+        if (ft->TM.state_frame >= v->frames - 1)
+            vn_to_ledge = VN_AIMS_TO_LEDGE >> VanishGo(ft, v, opt_flags, &g) & 1;
+
+    } else if (IsAirActionable(cpu)) {
+        // JUMP
+        if (
+            jump && g.vy < 0.5f
+            && (go || (!vn_skips && (g.h < -v->under || g.out > 80.f) && OneIn(VN_JUMP_CHANCE)))
+        ) {
+            JumpHome(ft, &g);
+
+        // VANISH
+        } else if (!jump && go && VanishAims(v->kind, opt_flags)) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, 1.f);
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
+        SetStick(ft, vn_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
     } else {
         SteerHome(ft, &g);
     }

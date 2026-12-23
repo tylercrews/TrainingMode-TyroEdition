@@ -234,6 +234,7 @@ void TestSimConfigure(int segments) {
     *stc_colldata = &sim_stage;
     *stc_collline = sim_lines;
     *stc_collvert = sim_verts;
+    edge_walls_dir = 0.f; /* A stage loads with nothing read of it yet. */
     ledge_positions[0] = (Vec2) { sim_ledge[0][0], sim_ledge[0][1] };
     ledge_positions[1] = (Vec2) { sim_ledge[1][0], sim_ledge[1][1] };
     fighters[0].phys.pos.X = 0.f; /* The player stands mid stage, out of it. */
@@ -283,6 +284,7 @@ static EventMenu *const row_menus[] = {
     &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu, &RecMenu_Sheik, &RecMenu_Falcon, &RecMenu_Marth,
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
     &RecMenu_Pichu, &RecMenu_Ganondorf, &RecMenu_Roy, &RecMenu_Mario, &RecMenu_GameWatch,
+    &RecMenu_Zelda, &RecMenu_Mewtwo,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -519,4 +521,10 @@ int TestStandingFront(int kind) {
     static FighterData ft;
     ft.kind = kind;
     return UpB_StandingECBFront(&ft) * 100.f + .5f;
+}
+/* Whether one of Sheik's, Zelda's and Mewtwo's up-Bs pressed now works, by the CPUs' own check. */
+int TestVanishPressed(int rows) {
+    FighterData *ft = &fighters[1];
+    SpacieGeo g = SpacieGetGeo(ft);
+    return VanishesPressed(ft, rows, &g);
 }

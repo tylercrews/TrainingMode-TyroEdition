@@ -9,8 +9,9 @@
  * Slots 20..27, right below the record, are the event name colors since
  * version 27 (T11), which no event's score ever used either, slot 19,
  * right below those, is a word of global flags since version 28 (T11), slot
- * 18, below that, a second global word since version 29 (T11), and slot 17,
- * below that, a third since version 30 (T14). */
+ * 18, below that, a second global word since version 29 (T11), slot 17,
+ * below that, a third since version 30 (T14), and slot 16, below that, a fourth
+ * since version 31 (T14). */
 #define TM_EVENT_SCORE_OFFSET 0x1A70
 #define TM_EVENT_LEGACY_SCORE_SLOTS 28
 #define TM_EVENT_UNDERFIRE_SCORE_SLOT 4
@@ -19,7 +20,7 @@
 #define TM_EXTENSION_REGION_END (TM_EVENT_SCORE_OFFSET + TM_EVENT_NATIVE_SCORE_SLOTS * 4)
 #define TM_EXTENSION_SIZE 92
 #define TM_EXTENSION_REGION_SIZE (TM_EXTENSION_REGION_END - TM_EXTENSION_OFFSET)
-#define TM_EXTENSION_VERSION 30
+#define TM_EXTENSION_VERSION 31
 /* The event name colors (TM_SETTING_EVENT_COLOR_SLOT): one nibble per color
  * slot, low nibble first, in the 32 bytes just before the record. A record of
  * version 27 or later owns them, and every migration to 27 and every new record
@@ -73,6 +74,14 @@ typedef char TMExtension_Globals2BelowGlobals[(TM_GLOBALS2_OFFSET + TM_GLOBALS2_
 #define TM_GLOBALS3_OFFSET (TM_EVENT_SCORE_OFFSET + TM_GLOBALS3_SLOT * 4)
 typedef char TMExtension_Globals3BelowGlobals2[(TM_GLOBALS3_OFFSET + TM_GLOBALS3_SIZE == TM_GLOBALS2_OFFSET &&
     TM_GLOBALS3_SLOT + 1 == TM_GLOBALS2_SLOT) ? 1 : -1];
+/* The fourth global word (T14): score slot 16, the 4 bytes just before the
+ * third, the same way from version 31 on, so the codec needs the 48 bytes before
+ * any record it's given. */
+#define TM_GLOBALS4_SLOT 16
+#define TM_GLOBALS4_SIZE 4
+#define TM_GLOBALS4_OFFSET (TM_EVENT_SCORE_OFFSET + TM_GLOBALS4_SLOT * 4)
+typedef char TMExtension_Globals4BelowGlobals3[(TM_GLOBALS4_OFFSET + TM_GLOBALS4_SIZE == TM_GLOBALS3_OFFSET &&
+    TM_GLOBALS4_SLOT + 1 == TM_GLOBALS3_SLOT) ? 1 : -1];
 #define TM_EXTENSION_COSTUMES 6 /* Most costumes any character has (Falcon, Kirby, Yoshi). */
 #define TM_EXTENSION_LEGACY_SIZE 12
 typedef char TMExtension_FitsSpareScores[(TM_EXTENSION_SIZE <= TM_EXTENSION_REGION_SIZE) ? 1 : -1];

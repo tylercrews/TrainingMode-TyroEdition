@@ -60,7 +60,7 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
     if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
-    if (menu == &RecMenu_GameWatch) return PREF_MORE_ROWS;
+    if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo) return PREF_MORE_ROWS;
     return -1;
 }
 
@@ -82,8 +82,8 @@ typedef char edgeguard_spacie_masks[(countof(SpacieSavedRows) + 1 == SPACIE_SIDE
 typedef char edgeguard_luigi_masks[(OPT_LUIGI_FAST_MASH == LUIGI_ROWS2_FIRST + 2 &&
     OPT_LUIGI_AIRDODGE == OPT_LUIGI_FAST_MASH + 1) ? 1 : -1];
 
-/* The rows added since T14, in their saved bit order (TM_EG_RECOVERY_MORE): only
- * ever add to the end. Pikachu's and Pichu's own mask has room for theirs. A bit
+/* The rows added since T14, in their saved bit order (TM_EG_RECOVERY_MORE, then
+ * TM_EG_RECOVERY_MORE2): only ever add to the end. Pikachu's and Pichu's own mask has room for theirs. A bit
  * is what's different from the row's default, so they all start at 0. */
 static const struct { EventMenu *menu; u8 row, on; } Recovery_MoreRows[] = {
     { &RecMenu_Fox, OPT_SPACIES_AIRDODGE },
@@ -102,8 +102,21 @@ static const struct { EventMenu *menu; u8 row, on; } Recovery_MoreRows[] = {
     { &RecMenu_GameWatch, OPT_GAW_FIRE_EARLY },
     { &RecMenu_GameWatch, OPT_GAW_PANIC },
     { &RecMenu_GameWatch, OPT_GAW_AIRDODGE },
+    { &RecMenu_Zelda, OPT_VANISH_LEDGE, 1 },
+    { &RecMenu_Zelda, OPT_VANISH_STAGE, 1 },
+    { &RecMenu_Zelda, OPT_VANISH_HIGH, 1 },
+    { &RecMenu_Zelda, OPT_VANISH_JUMP, 1 },
+    { &RecMenu_Zelda, OPT_VANISH_AIRDODGE },
+    { &RecMenu_Mewtwo, OPT_VANISH_LEDGE, 1 },
+    { &RecMenu_Mewtwo, OPT_VANISH_STAGE, 1 },
+    { &RecMenu_Mewtwo, OPT_VANISH_HIGH, 1 },
+    { &RecMenu_Mewtwo, OPT_VANISH_JUMP, 1 },
+    { &RecMenu_Mewtwo, OPT_VANISH_AIRDODGE },
 };
-typedef char edgeguard_more_rows[(1u << countof(Recovery_MoreRows) <= TM_EG_RECOVERY_MORE_COUNT) ? 1 : -1];
+#define MORE_PREF(row) (TM_EG_RECOVERY_MORE + (row) / TM_EG_RECOVERY_MORE_ROWS)
+#define MORE_BIT(row) (1u << (row) % TM_EG_RECOVERY_MORE_ROWS)
+typedef char edgeguard_more_rows[(countof(Recovery_MoreRows) <= 2 * TM_EG_RECOVERY_MORE_ROWS &&
+    TM_EG_RECOVERY_MORE2 == TM_EG_RECOVERY_MORE + 1 && 1u << TM_EG_RECOVERY_MORE_ROWS == TM_EG_RECOVERY_MORE_COUNT) ? 1 : -1];
 
 static int RecoveryPrefSideB(EventMenu *menu) {
     if (menu == &RecMenu_Fox) return TM_EG_RECOVERY_FOX_SIDEB;
@@ -137,24 +150,26 @@ static u32 LoadOwnRows(EventMenu *menu, int pref) {
 static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
     menu = SavedAs(menu);
     u32 rows = LoadOwnRows(menu, pref);
-    u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
-    for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit)
-        if (Recovery_MoreRows[bit].menu == menu)
-            rows |= (((more >> bit) & 1) ^ Recovery_MoreRows[bit].on) << Recovery_MoreRows[bit].row;
+    for (u32 i = 0; i < countof(Recovery_MoreRows); ++i)
+        if (Recovery_MoreRows[i].menu == menu) {
+            bool changed = (TM_GetSetting(TM_SETTING_EDGEGUARD, MORE_PREF(i)) & MORE_BIT(i)) != 0;
+            rows |= (changed ^ Recovery_MoreRows[i].on) << Recovery_MoreRows[i].row;
+        }
     return rows;
 }
 
 static void SaveRecoveryRows(EventMenu *menu, int pref, u32 rows) {
     menu = SavedAs(menu);
-    u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
-    for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit) {
-        if (Recovery_MoreRows[bit].menu != menu)
+    for (u32 i = 0; i < countof(Recovery_MoreRows); ++i) {
+        if (Recovery_MoreRows[i].menu != menu)
             continue;
-        u32 row = 1u << Recovery_MoreRows[bit].row;
-        more = (more & ~(1u << bit)) | (!!(rows & row) != Recovery_MoreRows[bit].on ? 1u << bit : 0);
+        u32 row = 1u << Recovery_MoreRows[i].row;
+        u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, MORE_PREF(i)) & ~MORE_BIT(i);
+        if (!!(rows & row) != Recovery_MoreRows[i].on)
+            more |= MORE_BIT(i);
+        TM_SetSetting(TM_SETTING_EDGEGUARD, MORE_PREF(i), more);
         rows &= ~row; // not in its own mask
     }
-    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE, more);
     if (pref == PREF_MORE_ROWS)
         return;
 
@@ -690,6 +705,10 @@ static const char *const Recovery_Names[] = {
     [MOVE_FALCO_FIREBIRD] = "Firebird",
     [MOVE_FALCO_PHANTASM] = "Phantasm",
     [MOVE_SHEIK_VANISH] = "Vanish",
+    [MOVE_ZELDA_FARORE] = "Farore's Wind",
+    [MOVE_ZELDA_FARORE_AIR] = "Farore's Wind",
+    [MOVE_MEWTWO_TELEPORT] = "Teleport",
+    [MOVE_MEWTWO_TELEPORT_AIR] = "Teleport",
     [MOVE_DRMARIO_UPB] = "Super Jump Punch",
     [MOVE_MARIO_UPB] = "Super Jump Punch",
     [MOVE_LUIGI_UPB] = "Super Jump Punch",
@@ -729,6 +748,8 @@ static const char *const Recovery_Names[] = {
     [MOVE_AIR_DODGE] = "Air Dodge",
     [MOVE_AIR_DODGE_49] = "Air Dodge",
     [MOVE_AIR_DODGE_SHORT] = "Air Dodge",
+    [MOVE_AIR_DODGE_BOWSER] = "Air Dodge",
+    [MOVE_AIR_DODGE_MEWTWO] = "Air Dodge",
     [MOVE_YOSHI_DOUBLE_JUMP] = "Double Jump",
     [MOVE_DRMARIO_TORNADO] = "Dr. Tornado",
     [MOVE_MARIO_TORNADO] = "Mario Tornado",

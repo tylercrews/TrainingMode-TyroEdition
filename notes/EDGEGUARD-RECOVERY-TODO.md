@@ -28,7 +28,7 @@ How often each one makes it back with its default options and nobody hitting it.
 | --- | --- | --- |
 | Fox | 84.2 / 84.2 | 95.0 / 95.0 |
 | Falco | 63.5 / 64.4 | 80.0 / 80.0 |
-| Sheik | 83.5 / 83.8 | 88.3 / 88.3 |
+| Sheik | 83.5 / 83.8 | 90.0 / 90.0 |
 | Falcon | 72.7 / 71.9 | 88.3 / 88.3 |
 | Marth | 88.5 / 88.3 | 95.0 / 95.0 |
 | Yoshi | 93.5 / 93.1 | 100.0 / 100.0 |
@@ -44,6 +44,8 @@ How often each one makes it back with its default options and nobody hitting it.
 | Roy | | 95.0 / 95.0 |
 | Mario | | 95.0 / 95.0 |
 | Mr. Game & Watch | | 100.0 / 100.0 |
+| Zelda | | 100.0 / 100.0 |
+| Mewtwo | | 100.0 / 100.0 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -162,7 +164,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - [x] **Roy**, from Marth ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#roy)): the same rows under his own moves' names, sharing Marth's saved options, so no new memory. Peach's Parasol turned her around by the ledge, Marth didn't steer his up-B on the way down, and air dodges didn't count on the knockback that was left. Fixed.
 - [x] **Mario**, from Dr. Mario ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#mario)): the same rows, sharing Dr. Mario's saved options, so no new memory. Nobody uses their last up-B anymore where falling would grab the ledge, and Dr. Mario's Cape Stall counts on its real drop.
 - [x] **Mr. Game & Watch** ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#mr-game--watch)): Double Jump, Fire Early, Oil Panic Stall and Air Dodge to Ledge, in 4 of the free bits. He makes it from up to 84 under. Everyone only holds in above the ledge when it lands them on the stage now.
-- [ ] **Zelda and Mewtwo**, from Sheik's Vanish. Neither one's hits like hers does, and Zelda's goes twice as far.
+- [x] **Zelda and Mewtwo**, from Sheik's Vanish ([their numbers, and what testing them fixed](EDGEGUARD-NEW-CHARACTERS.md#zelda-and-mewtwo)): to Ledge, to Stage, High, Double Jump and Air Dodge to Ledge. Z on the character select picks Zelda instead of Sheik. Sheik goes by the stage's real walls now too, and makes it back a little more.
 - [ ] **Donkey Kong**, already asked for: 64 to 107 out, held toward the stage.
 - [ ] **Link and Young Link**: the grapple, then the up-B.
 - [ ] Bowser, Kirby and Ness last. Ness has to steer his thunder into himself.
@@ -174,7 +176,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, and Mr. Game & Watch's rows 4, so 8 are left.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, Mr. Game & Watch's rows 4 and Zelda's and Mewtwo's 10. That's 26, so score slot 16 is in use now too (save version 31), with 22 left there for the rest.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
@@ -195,6 +197,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Roy**: does his Blazer get tilted in from farther out, and does he make it about as often as Marth?
 - **Mario**: does his tornado fall right to the ledge like Dr. Mario's?
 - **Mr. Game & Watch**: does Fire go to the ledge about half the time and the stage the rest? Does Oil Panic stop his fall, and does he still have the height for Fire after it?
+- **Zelda and Mewtwo**: do they come back right at the ledge with to Ledge, and does each row look like its name? Does Mewtwo wait for his jump to finish before he teleports? Does Z on the character select give you Zelda?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
@@ -202,8 +205,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pichu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?
-- **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.
-- **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 30, which older builds can't read.
+- **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik, Zelda and Mewtwo fly up to 6 up-Bs in their heads on a frame, and Yoshi up to 13 air dodges.
+- **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 31, which older builds can't read.
 
 ## Where the numbers come from
 

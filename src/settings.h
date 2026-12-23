@@ -517,7 +517,8 @@ enum TMAttackShieldPreference {
  * as 0, owned from version 24 on.
  * Pikachu's rows (T14), which Pichu shares, are the third global word's byte 0, stored as what's
  * different from TM_EG_PIKACHU_DEFAULT, so 0 reads as the defaults. Bytes 1-3 are
- * the rows added to the other CPUs' menus since (TM_EG_RECOVERY_MORE). */
+ * the rows added to the other CPUs' menus since (TM_EG_RECOVERY_MORE), and the
+ * fourth word's bytes 1-3 the next of those (TM_EG_RECOVERY_MORE2). */
 enum TMEdgeguardPreference {
     TM_EG_KB_MIN, TM_EG_KB_MAX, TM_EG_ANGLE_MIN, TM_EG_ANGLE_MAX,
     TM_EG_PLAYER_PERCENT, TM_EG_CPU_PERCENT_MIN, TM_EG_CPU_PERCENT_MAX,
@@ -529,11 +530,12 @@ enum TMEdgeguardPreference {
     TM_EG_RECOVERY_FOX_SIDEB, TM_EG_RECOVERY_FALCO_SIDEB, TM_EG_KB_DISTANCE,
     TM_EG_RECOVERY_FOX_UPB, TM_EG_RECOVERY_FALCO_UPB, TM_EG_RECOVERY_LUIGI2,
     TM_EG_SPOTS_PLAYER, TM_EG_SPOTS_CPU, TM_EG_RECOVERY_PIKACHU,
-    TM_EG_RECOVERY_MORE, TM_EG_PREF_COUNT
+    TM_EG_RECOVERY_MORE, TM_EG_RECOVERY_MORE2, TM_EG_PREF_COUNT
 };
-/* The recovery rows added once a CPU's own mask was full, a bit each (T14). The
- * event has which is whose (Recovery_MoreRows). 0 is the row's default, Off for
- * all but Mr. Game & Watch's Double Jump. */
+/* The recovery rows added once a CPU's own mask was full, a bit each (T14), and how
+ * many each of the two has room for. The event has which is whose
+ * (Recovery_MoreRows). 0 is the row's default. */
+#define TM_EG_RECOVERY_MORE_ROWS 24
 #define TM_EG_RECOVERY_MORE_COUNT 0x1000000u
 /* Double Jump, Skull Bash and Quick Attack's Over the Ledge, Under the Ledge and One Zip. */
 #define TM_EG_PIKACHU_DEFAULT 0x1Fu

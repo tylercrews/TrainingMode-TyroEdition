@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario) and [Mr. Game & Watch](#mr-game--watch) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -24,7 +24,7 @@ Everything is in [src/recovery.c](../src/recovery.c), after Marth. They follow t
 - **`Press()`** makes a fresh press: if the button was already down last frame it is released for a frame first. A move that's requested every frame is then retried every other frame until the game takes it.
 - **`MashB()`** presses B once every 6 frames, give or take one (about 10 presses a second), or every 4 with Fast Mashing (about 15, a very fast human). Presses are never on consecutive frames.
 - **Steering (T14):** `SteerHome()` goes by where they'd stop, to hang 8 to 11 outside the ledge, inside every grab box. `SteerMove()` goes by where they are, for moves with their own speed. `DriftHome()` is the first version, still used by Dr. Mario and Jigglypuff.
-- **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
+- **Last call (T14):** `GoTiming()` decides when to go with a move. It goes at a random moment while the move works, always before it stops working, and never from where it can't. Whether it works is a flight in the CPU's head (Fox, Falco, Sheik, Zelda, Mewtwo, air dodges) or a `UpBReach` table: how far under the ledge the up B makes it from, at each distance out, measured with the game's own code. This replaced one margin for everyone (`LEDGE_GRAB_REACH`), which let several start too low.
 - **Tumble**: knockback states after hitstun and DamageFall allow jumps, specials, aerials and the tether, but no air dodge or float (`ftCo_DamageFall_IASA`). The AIs don't try those from tumble.
 - **Air Dodge to Ledge (T14):** a row for everyone, last in each menu and Off until it's turned on. Yoshi's own code has his. `AirDodgeHome()` runs before a CPU's `Think_*`: 1 attempt in 3 is one that air dodges when it can (`DodgePlanned`). Then it's Yoshi's search (`Dodges`), 13 angles flown on each frame within 60 out and 45 under, and it goes on a random frame that works or on the last one. In tumble it first lets go of the stick for a frame and taps in, which is how you get out of it (`ftCo_DamageFall_IASA`). In the fall after, it holds in until it's too low to grab (`DodgeSteer`), as the search counts on. Lining up under the ledge there, like the rest of a recovery does, cost Samus 4 of 24. Modeled with Double Jump on, from every Knockback Height and Distance, about 1 attempt in 6 air dodged (Jigglypuff 1 in 24, since she's hardly ever that low), and 494 of 498 made it back.
 - **Double jump right to the ledge (T14):** part of the Double Jump rows, for the CPUs that have one. On 1 attempt in 4, `JumpToLedge()` runs before the CPU's `Think_*` and saves the jump for DJ Sweetspot's line, or up to 9 over it, then drifts to the ledge with the up B still left. It only does it when it'll be close enough by then (`Ledge_Jumps` has each jump's rise and drift) and facing the ledge, since a jump in the air doesn't turn. If it misses, the CPU's own code takes over.
@@ -49,6 +49,9 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Jigglypuff jumps | next jump allowed from frame 28 of the last | Jump spacing |
 | Pound | angle read on frame 12 | Hold the stick up to frame 12 |
 | Mr. Game & Watch up B (Fire) | rises 75.6 by frame 30, 9.1 forward, or 66.3 and 37.4 held in; ledge only on the way down. His TransN is joint 2, not 1 | How low he can start |
+| Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
+| Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
+| Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
 | Samus Screw Attack | no root motion: 2.5 up against 0.066 gravity, about 48 | Screw Attack range |
 
 ## Mashing within human limits
@@ -258,6 +261,39 @@ Testing him found two things:
 - **Holding in above the ledge.** Everyone did it, to land on the stage. But he's so thin that coming down right at the edge could slide him in under Battlefield's or Yoshi's Story's lip. Now everyone only holds in when it lands them on the stage (`LandsIn`). It changed nobody else's rate.
 - **His box in the simulator** had his up B's rise in it twice, since his TransN is a different joint (`TRANSN` in [scripts/fighter_ecb_pose.py](../scripts/fighter_ecb_pose.py)). None of the numbers from before used it.
 
+## Zelda and Mewtwo
+
+Added in T14. Their up Bs work like Sheik's Vanish, so the three share its code (`Vanish_Moves`), and Zelda and Mewtwo share a menu (`Think_Vanish`).
+
+- **The rows:** to Ledge, to Stage, High and Double Jump, all On, and Air Dodge to Ledge, Off. The first three go the way Sheik's do.
+- **To Ledge** has one way more than Sheik's. She always goes the full distance, but how far they go depends on how far the stick's tilted, so they can stop right at the ledge instead of going past it. They can also come up beside it and fall back down to it.
+- **How low they make it from**, falling at full speed with no jump left:
+
+    | Feet under the ledge | Zelda | Mewtwo |
+    | --- | --- | --- |
+    | 30 out | 57 to 75 | 66 |
+    | 45 out | 57 to 73 | 58 |
+    | 60 out | 57 to 64 | 49 |
+    | 75 out | 52 | 33 |
+    | 90 out | 39 | 15 |
+    | 110 out | 4 | |
+
+    Zelda's lower number is Yoshi's Story's, where the wall leans. From 15 to 25 out a stage's lip gets in her way, so there she makes it from as little as 28 on Pokémon Stadium and as much as 75 on Dream Land. They check first, so they don't go from where it won't work, and only count on an up B that works from 0.75 lower too, since some clear a lip by less than their math is off. Of about 42,000 up Bs flown from where they (or Sheik) said it'd work, 1 died: Zelda's, sliding up Dream Land's wall. Without the 0.75, 5 did.
+
+- **Hitting them:** Farore's Wind can be hit for its first 32 frames, falling almost straight down, and has a hitbox of its own on frames 10 and 11. Teleport can be hit for 7, and has none. Both are open once they're back, Zelda for 61 frames and Mewtwo for 15, and helpless after.
+- **Mewtwo waits his jump out.** It drops 8 before it rises, and he used to teleport out of the drop, which left him lower than he started. That cost him 26% of his attempts.
+- **Some go with the jump still in hand:** 1 attempt in 3, when it makes it without one. Mewtwo's jump alone nearly always gets him back, so he hardly ever teleported.
+- **Not rows:** Nayru's Love slows Zelda's fall by about 41 over its 60 frames, and Confusion lifts Mewtwo 13.
+- **How often they make it:** 100%. With the default rows, on the six stages, Zelda died once in 5,760 attempts and Mewtwo never did.
+
+Testing them fixed three things for Sheik too:
+
+- **Slanted walls.** The CPUs took a stage's side as straight up and down, so Sheik could count on sliding up from under a lip that really stops her there. Now it goes by the wall's own slope, and by how far the lip sticks out (`VanishStops`).
+- **Her box** reaches 2.2 in front of her as she falls, not 3, so she counted on grabs she was just short of.
+- **Her first frame** has no steering, since the stick's straight up for the up B's press. She counted on it, so from 83 to 86 out she came up short.
+
+Now the only attempts she dies on are from Low and Very Low at Far, where nothing she has on reaches.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -266,7 +302,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Fox | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Falco | 80 | 80 | 100 | 100 | 81 | 75 | 44 | 95 | 100 | 80 | 45 |
-| Sheik | 88 | 88 | 100 | 100 | 94 | 74 | 74 | 100 | 98 | 100 | 55 |
+| Sheik | 90 | 90 | 100 | 100 | 100 | 75 | 75 | 100 | 100 | 100 | 60 |
 | Falcon | 88 | 88 | 100 | 100 | 100 | 93 | 49 | 99 | 100 | 80 | 74 |
 | Ganondorf | 82 | 82 | 100 | 100 | 88 | 75 | 50 | 100 | 100 | 80 | 50 |
 | Marth | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
@@ -277,6 +313,8 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Dr. Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Mr. Game & Watch | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Zelda | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Mewtwo | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
