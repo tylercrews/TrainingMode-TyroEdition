@@ -2,7 +2,8 @@
 #include "events.h"
 #include "fighter_swap.h"
 #include "stage_swap.h"
-#include "upb_guides.h"
+#include "recovery_spots.h"
+#include "edge_cancels.h"
 #include "zoom_camera.h"
 
 static void Exit(GOBJ *menu);
@@ -14,8 +15,8 @@ static void ChangePlayerPosition(GOBJ *menu_gobj, int value);
 static void ChangeKnockbackHeight(GOBJ *menu_gobj, int value);
 static void ChangeKnockbackDistance(GOBJ *menu_gobj, int value);
 static void ChangeBlastZones(GOBJ *menu_gobj, int value);
-static void ChangePlayerUpBOverlay(GOBJ *menu_gobj, int value);
-static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value);
+static void ChangePlayerSpots(GOBJ *menu_gobj, int value);
+static void ChangeCPUSpots(GOBJ *menu_gobj, int value);
 static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value);
 static void ChangeCamera(GOBJ *menu_gobj, int value);
 static void ChangeCustomKB_MagMin(GOBJ *menu_gobj, int value);
@@ -105,8 +106,8 @@ enum options_initial {
     OPT_MAIN_KB_DISTANCE,
     OPT_MAIN_KB_CUSTOMMENU,
     OPT_MAIN_BLAST_ZONES,
-    OPT_MAIN_UPB_PLAYER,
-    OPT_MAIN_UPB_CPU,
+    OPT_MAIN_SPOTS_PLAYER,
+    OPT_MAIN_SPOTS_CPU,
     OPT_MAIN_RECOVERY_PUNISH,
     OPT_MAIN_CAMERA,
     OPT_MAIN_CHARACTERS,
@@ -195,21 +196,20 @@ static EventOption Options_Main[] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
-        .name = "Player Up-B Overlay",
-        .desc = {"Draw your up-B's sweetspots at both ledges, as in",
-                 "Up-B Sweetspot: up-B from the blue ring or dot and",
-                 "you grab the ledge at the white X. Greyed out for",
-                 "characters with no guide. This setting is saved."},
-        .OnChange = ChangePlayerUpBOverlay,
+        .name = "Player Recovery Sweetspots",
+        .desc = {"Marks where to start each of your recoveries from",
+                 "to grab the ledge, with a color for each move:",
+                 "up-B, side-B, double jump, air dodge, grapple and",
+                 "mashed down-B. This setting is saved."},
+        .OnChange = ChangePlayerSpots,
     },
     {
         .kind = OPTKIND_TOGGLE,
-        .name = "CPU Up-B Overlay",
-        .desc = {"Draw the CPU's up-B sweetspots at both ledges, in",
-                 "orange: an up-B from its ring or dot grabs the",
-                 "ledge at its X. Greyed out for CPUs with no guide.",
-                 "This setting is saved."},
-        .OnChange = ChangeCPUUpBOverlay,
+        .name = "CPU Recovery Sweetspots",
+        .desc = {"Marks where the CPU can start each recovery from",
+                 "to grab the ledge, all in orange, so you can see",
+                 "where it has to get to. This setting is saved."},
+        .OnChange = ChangeCPUSpots,
     },
     {
         .kind = OPTKIND_TOGGLE,

@@ -27,7 +27,7 @@
  * An event that draws one of them itself (EventDesc's own_hop_lines,
  * own_upb_overlay) is left alone: Target Practice and Grabs-ercise draw their
  * Hop Peak Lines while their row or Hop Peak Lines (You) is On, and Up-B
- * Sweetspot keeps only its own guides. Edgeguard's Up-B Overlay rows leave a
+ * Sweetspot keeps only its own guides. Edgeguard's own rows for these leave a
  * fighter to this when it's drawing for them. No event draws DJ Sweetspot itself:
  * Ledgedash Training's and Under Fire's rows turn on this setting. */
 

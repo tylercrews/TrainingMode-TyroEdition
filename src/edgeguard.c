@@ -157,10 +157,10 @@ static void LoadSettings(EventMenu *recovery_menu) {
         !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH);
     Options_Main[OPT_MAIN_CAMERA].val = Options_Main[OPT_MAIN_CAMERA].val_prev =
         TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_CAMERA);
-    Options_Main[OPT_MAIN_UPB_PLAYER].val = Options_Main[OPT_MAIN_UPB_PLAYER].val_prev =
-        TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_PLAYER);
-    Options_Main[OPT_MAIN_UPB_CPU].val = Options_Main[OPT_MAIN_UPB_CPU].val_prev =
-        TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_CPU);
+    Options_Main[OPT_MAIN_SPOTS_PLAYER].val = Options_Main[OPT_MAIN_SPOTS_PLAYER].val_prev =
+        TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_SPOTS_PLAYER);
+    Options_Main[OPT_MAIN_SPOTS_CPU].val = Options_Main[OPT_MAIN_SPOTS_CPU].val_prev =
+        TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_SPOTS_CPU);
 
     int pref = RecoveryPref(recovery_menu);
     if (pref < 0)
@@ -548,12 +548,12 @@ static void ChangeCamera(GOBJ *menu_gobj, int value) {
     ZoomCamera_Apply(ZOOM_CAMERA_HALF_ZOOM(value));
 }
 
-static void ChangePlayerUpBOverlay(GOBJ *menu_gobj, int value) {
-    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_PLAYER, value);
+static void ChangePlayerSpots(GOBJ *menu_gobj, int value) {
+    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_SPOTS_PLAYER, value);
 }
 
-static void ChangeCPUUpBOverlay(GOBJ *menu_gobj, int value) {
-    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_UPB_OVERLAY_CPU, value);
+static void ChangeCPUSpots(GOBJ *menu_gobj, int value) {
+    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_SPOTS_CPU, value);
 }
 
 /* The global Recovery Punish Timing: eventMenu.dat tints and draws it
@@ -562,52 +562,44 @@ static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH, value);
 }
 
-// Up-B Overlays ----------------------------------------
+// Recovery Sweetspots ----------------------------------
 
-/* The CPU's guide is orange, so it reads apart from yours where the two
- * overlap: the Change Characters Orange, a dim shade of it the way DimBlue is
- * of Blue, and a pale one for its X and marks. Its gap fill is the same faint
- * red as yours. */
-static const UpBColors CPU_UpBColors = {
-    { 0xff, 0x96, 0x32, 0xff }, { 0x94, 0x57, 0x1d, 0xff }, { 0xff, 0xd8, 0xb0, 0xff }, GAP_FILL_COLOR,
-};
+/* The CPU's marks are all orange (the Change Characters Orange), so they read
+ * apart from yours where the two overlap. */
+static const GXColor CPU_SpotColor = { 0xff, 0x96, 0x32, 0xff };
 
-/* A fighter's up-B guide at both ledges, the way the Slippi Up-B Overlay codes
- * draw it (UpB_DrawOverlay). Nothing for a fighter with no guide. */
-static void DrawUpBOverlay(GOBJ *fighter, const UpBColors *colors) {
+/* Where a fighter starts every recovery from to grab the ledge, at both ledges,
+ * and its edge cancels on the stage's platforms, as the global Recovery
+ * Sweetspots draws them (player_overlays_game.c): a color for each move, or all
+ * in one, without the dim marks and the X. */
+static void DrawRecoverySpots(GOBJ *fighter, const GXColor *one, int skip) {
     if (!fighter)
         return;
     FighterData *ft = fighter->userdata;
     for (int side = 0; side < 2; ++side)
-        UpB_DrawOverlay(ft, ledge_positions[side], side * 2 - 1, colors);
+        RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, one, skip);
+    EdgeCancels_Draw(ft, one, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
 }
 
-/* The Player and CPU Up-B Overlays, in world space with the match camera, the
- * CPU's first so yours draws over it. Shown behind the pause menu too. The
- * global Recovery Sweetspots draws the same up-B among the rest
- * (player_overlays_game.c), so a fighter it's drawing for isn't drawn twice. */
-static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
+/* The Player and CPU Recovery Sweetspots rows, in world space with the match
+ * camera, the CPU's first so yours draws over it. Shown behind the pause menu
+ * too. A fighter the global setting is drawing for isn't drawn twice, and your
+ * double jump's line is left to DJ Sweetspot (You), which is the same line. */
+static void Draw_RecoverySpots(GOBJ *gobj, int pass) {
     if (pass != 2)
         return;
     bool global = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS);
-    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val && !global;
-    bool cpu = Options_Main[OPT_MAIN_UPB_CPU].val && !(global && TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL));
+    bool player = Options_Main[OPT_MAIN_SPOTS_PLAYER].val && !global;
+    bool cpu = Options_Main[OPT_MAIN_SPOTS_CPU].val && !(global && TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL));
     if (!player && !cpu)
         return;
     COBJ *cur_cam = COBJ_GetCurrent();
     CObj_SetCurrent(*stc_matchcam_cobj);
     if (cpu)
-        DrawUpBOverlay(Fighter_GetGObj(1), &CPU_UpBColors);
+        DrawRecoverySpots(Fighter_GetGObj(1), &CPU_SpotColor, 0);
     if (player)
-        DrawUpBOverlay(Fighter_GetGObj(0), &UpB_Colors);
+        DrawRecoverySpots(Fighter_GetGObj(0), 0, TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT) ? 1 << SPOT_DOUBLE_JUMP : 0);
     CObj_SetCurrent(cur_cam);
-}
-
-/* Each overlay row is greyed out when its fighter has no guide. The characters
- * are set for the match: Change Characters restarts it. */
-static void DisableUpBOverlays(FighterData *hmn_data, FighterData *cpu_data) {
-    Options_Main[OPT_MAIN_UPB_PLAYER].disable = !UpB_HasGuide(hmn_data);
-    Options_Main[OPT_MAIN_UPB_CPU].disable = !UpB_HasGuide(cpu_data);
 }
 
 static void WriteCustomKBValues(void) {
@@ -668,7 +660,6 @@ void Event_Init(GOBJ *gobj) {
         assert("unimplemented character in edgeguard training");
     Options_Main[OPT_MAIN_RECOVERY].menu = recovery_menu;
     LoadSettings(recovery_menu);
-    DisableUpBOverlays(hmn_data, cpu_data);
     saved_recovery = RecoveryMenuOptFlags(cpu);
 
     FighterSwap_Restrict(1, Edgeguard_CPUKinds, countof(Edgeguard_CPUKinds));
@@ -684,7 +675,7 @@ void Event_Init(GOBJ *gobj) {
     GOBJ *camera_gobj = GObj_Create(0, 0, 0);
     GObj_AddUserData(camera_gobj, 0, ZoomCamera_Restore, &ZoomCamera_Normal);
     // After the stage and fighters, as Up-B Sweetspot draws its guides.
-    GObj_AddGXLink(camera_gobj, Draw_UpBOverlays, MATCHGX_EFFECT, 255);
+    GObj_AddGXLink(camera_gobj, Draw_RecoverySpots, MATCHGX_EFFECT, 255);
 }
 
 /* D-pad left/right picks that ledge, like the Side row, and restarts. Pressing

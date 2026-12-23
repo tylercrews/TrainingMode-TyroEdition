@@ -129,7 +129,7 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Distance, stored plus 1 so 0 is a save from before it, in bits 29-31. Then
 # word 72's spare bits: Firefox and Firebird To Ledge in 10 and 11, and Luigi's
 # Up B Sweetspot and Backflip Jump Sweetspot in 12-13. Then the Player and CPU
-# Up-B Overlays (T10) in word 12's retired bits 16-17, owned from version 24, and
+# Recovery Sweetspots (T10) in word 12's retired bits 16-17, owned from version 24, and
 # Pikachu's rows (T14) in the third global word's byte 0, owned from version 30.
 EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 7, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
                     2, 2, 256)
@@ -146,7 +146,7 @@ EG_SIDE = 22  # TM_EG_SIDE
 EG_FOX_SIDEB, EG_FALCO_SIDEB = 23, 24  # TM_EG_RECOVERY_FOX_SIDEB, TM_EG_RECOVERY_FALCO_SIDEB
 EG_KB_DISTANCE = 25  # TM_EG_KB_DISTANCE
 EG_FOX_UPB, EG_FALCO_UPB, EG_LUIGI2 = 26, 27, 28  # TM_EG_RECOVERY_FOX_UPB, _FALCO_UPB, _LUIGI2
-EG_UPB_PLAYER, EG_UPB_CPU = 29, 30  # TM_EG_UPB_OVERLAY_PLAYER, _CPU: word 12 bits 16 and 17.
+EG_UPB_PLAYER, EG_UPB_CPU = 29, 30  # TM_EG_SPOTS_PLAYER, _CPU: word 12 bits 16 and 17.
 EG_PIKACHU = 31  # TM_EG_RECOVERY_PIKACHU: the third global word's byte 0.
 EDGEGUARD_BYTES = bytes.fromhex('64f0b47800c800050982630c')
 EDGEGUARD2_BYTES = bytes.fromhex('e79cb17f')
@@ -1413,7 +1413,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_FULL_HOP), 4)
         self.assertEqual((m.call('Settings_Get', 28, 0), m.call('Settings_Get', 28, 4), m.call('Settings_Get', 28, 6)),
                          (1, 0, 9))
-        # Bit 15 (Low Laser's Lowest Laser Lines) and 16-17 (Edgeguard's Up-B Overlays) stay 0, Off.
+        # Bit 15 (Low Laser's Lowest Laser Lines) and 16-17 (Edgeguard's Recovery Sweetspots) stay 0, Off.
         self.assertEqual(word(bytes(m.cpu.mem_read(EXT, REGION_SIZE))) >> 15 & 7, 0)
 
     # Low Laser Puff Practice's Lowest Laser Lines (T10): word 12's retired bit 15, no version bump.
@@ -1477,7 +1477,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(EXT + 12, 4)), bytes(old[12:16]))
         self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_FULL_HOP), 5)
 
-    # Edgeguard's Player and CPU Up-B Overlays (T10): word 12's retired bits 16-17, no version bump.
+    # Edgeguard's Player and CPU Recovery Sweetspots (T10): word 12's retired bits 16-17, no version bump.
     def test_edgeguard_up_b_overlays_use_only_word_12_bits_16_17_with_off_stored_as_0(self):
         m = self.m
         self.version_23_record()  # Word 12's settings around the bits.

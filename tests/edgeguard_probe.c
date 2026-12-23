@@ -37,7 +37,7 @@ float sqrtf(float v) {
     return x;
 }
 /* The series, unchanged within a quarter turn, where the launch and recovery
- * angles are; past it, folded back in, for the Up-B Overlays' rings (Fox's
+ * angles are; past it, folded back in, for Recovery Sweetspots' rings (Fox's
  * reaches -150 degrees). */
 #define PROBE_PI 3.14159265f
 float sin(float a) {
@@ -337,14 +337,11 @@ int TestResetCpuClears(int stale) {
     return ft->fighter_var.ft_var1;
 }
 
-/* The Player and CPU Up-B Overlays. Draw_UpBOverlays's vertices go to the GX
- * pipe, which the test records; GFXStart counts the ones drawn over the stage. */
+/* The Player and CPU Recovery Sweetspots. Draw_RecoverySpots's vertices go to
+ * the GX pipe, which the test records. */
 int CObj_SetCurrent(COBJ *camera) { return 1; }
 COBJ *COBJ_GetCurrent(void) { return 0; }
-static int on_top_vertices;
-static void GFXStart(u16 count, GFX_Params params) {
-    if (params.no_depth) on_top_vertices += count;
-}
+static void GFXStart(u16 count, GFX_Params params) {}
 static float overlay_attributes[2][64];
 /* Ledges at x = -85 and 85 (Final Destination's) and PlCo.dat's 0.28 stick
  * deadzones, as the Up-B Sweetspot probe has them. */
@@ -393,17 +390,31 @@ void TestOverlayKnockback(int ply, int x, int y) {
     ft->phys.kb_vel = (Vec3) { x / 1000.f, y / 1000.f, 0 };
 }
 void TestOverlayRows(int player, int cpu) {
-    Options_Main[OPT_MAIN_UPB_PLAYER].val = player;
-    Options_Main[OPT_MAIN_UPB_CPU].val = cpu;
+    Options_Main[OPT_MAIN_SPOTS_PLAYER].val = player;
+    Options_Main[OPT_MAIN_SPOTS_CPU].val = cpu;
 }
 void TestFlag(int index, int value) { flags[index] = value; }
 int TestRecoverySpotsFlag(int everyone) { return everyone ? TM_FLAG_RECOVERY_SPOTS_ALL : TM_FLAG_RECOVERY_SPOTS; }
-void TestOverlayDraw(int pass) {
-    on_top_vertices = 0;
-    Draw_UpBOverlays(0, pass);
+/* A stage with one platform. */
+void TestOverlayPlatform(int left, int right, int y) {
+    static CollDataStage stage = { .line_num = 1, .vert_num = 2 };
+    static CollLineDesc desc = { .vert_prev = 0, .vert_next = 1, .is_floor = 1 };
+    static CollLine line = { .desc = &desc };
+    static CollVert verts[2];
+    ((u8 *)&desc)[0xE] = 1;
+    verts[0].pos_curr = (Vec2) { left, y };
+    verts[1].pos_curr = (Vec2) { right, y };
+    *stc_colldata = &stage;
+    *stc_collline = &line;
+    *stc_collvert = verts;
 }
-int TestOverlayOnTop(void) { return on_top_vertices; }
-void TestOverlayDisable(void) { DisableUpBOverlays(&fighters[0], &fighters[1]); }
+int TestDJSweetspotFlag(void) { return TM_FLAG_DJ_SWEETSPOT; }
+void TestOverlayDraw(int pass) { Draw_RecoverySpots(0, pass); }
+/* What recovery_spots.h and edge_cancels.h draw for fighter `ply`: in the CPU's
+ * color or each move's, without the double jump's line or with it. */
+void TestSpotsOf(int ply, int orange, int skip_dj) {
+    DrawRecoverySpots(&gobjs[ply], orange ? &CPU_SpotColor : 0, skip_dj ? 1 << SPOT_DOUBLE_JUMP : 0);
+}
 /* Recovery Punish Timing's row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */
 int TestRecoveryPunishRow(int key) {
     EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];
@@ -415,13 +426,13 @@ void TestChangeRecoveryPunish(int value) {
 }
 int TestRecoveryPunishFlag(void) { return TM_FLAG_RECOVERY_PUNISH; }
 int TestFlagWrites(void) { return flag_writes; }
-/* Recovery Punish Timing's row: 0 how far under CPU Up-B Overlay, 1 whether
+/* Recovery Punish Timing's row: 0 how far under CPU Recovery Sweetspots, 1 whether
  * it's a toggle, 2 its name, 3 whether it changes through
  * ChangeRecoveryPunish, 4 the number of Edgeguard's own preferences. */
 int TestRecoveryPunishInfo(int what) {
     EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];
     switch (what) {
-    case 0: return OPT_MAIN_RECOVERY_PUNISH - OPT_MAIN_UPB_CPU;
+    case 0: return OPT_MAIN_RECOVERY_PUNISH - OPT_MAIN_SPOTS_CPU;
     case 1: return option->kind == OPTKIND_TOGGLE;
     case 2: return (int)option->name;
     case 3: return option->OnChange == ChangeRecoveryPunish;
@@ -431,14 +442,14 @@ int TestRecoveryPunishInfo(int what) {
 }
 /* Row 0 is yours, 1 the CPU's; key 0 its value, 1 its previous value, 2 whether it's greyed out. */
 int TestOverlayRow(int row, int key) {
-    EventOption *option = &Options_Main[row ? OPT_MAIN_UPB_CPU : OPT_MAIN_UPB_PLAYER];
+    EventOption *option = &Options_Main[row ? OPT_MAIN_SPOTS_CPU : OPT_MAIN_SPOTS_PLAYER];
     return key == 0 ? option->val : key == 1 ? option->val_prev : option->disable;
 }
 void TestChangeOverlay(int row, int value) {
-    Options_Main[row ? OPT_MAIN_UPB_CPU : OPT_MAIN_UPB_PLAYER].val = value;
-    (row ? ChangeCPUUpBOverlay : ChangePlayerUpBOverlay)(0, value);
+    Options_Main[row ? OPT_MAIN_SPOTS_CPU : OPT_MAIN_SPOTS_PLAYER].val = value;
+    (row ? ChangeCPUSpots : ChangePlayerSpots)(0, value);
 }
-int TestOverlayPreference(int row) { return row ? TM_EG_UPB_OVERLAY_CPU : TM_EG_UPB_OVERLAY_PLAYER; }
+int TestOverlayPreference(int row) { return row ? TM_EG_SPOTS_CPU : TM_EG_SPOTS_PLAYER; }
 /* The standing ECB front the overlay uses for `kind`, in hundredths. */
 int TestStandingFront(int kind) {
     static FighterData ft;
