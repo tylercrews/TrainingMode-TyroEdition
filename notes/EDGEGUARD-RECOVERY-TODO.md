@@ -2,7 +2,7 @@
 
 The working list for improving Edgeguard Training with what [Recovery Punish Timing](RECOVERY-PUNISH-TODO.md) (when each recovery can be hit) and [Recovery Sweetspots](RECOVERY-SWEETSPOT-TODO.md) (where each one makes it from) worked out. The CPUs' recoveries were built in T6 to T9 on estimates. Now every move can be flown with the game's own code, so their numbers can be checked.
 
-**Nothing here is built yet.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
+**Only section 6's Pikachu is built yet.** The numbers are from the simulators, not from Dolphin. Distances are the CPU's feet from the ledge, out from the stage and under or over it.
 
 The recoveries are shared ([src/recovery.c](../src/recovery.c)), so sections 1, 2 and 5 also improve the Training Lab's recovering CPUs and Passing Practice's teammate.
 
@@ -82,25 +82,16 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 
 ## 6. Pikachu, with a full set of Quick Attacks
 
-**Paused on branch `T14-pikachu`** (worktree `.claude/worktrees/pikachu`, not merged into T14 yet).
-
-Done there: the CPU (`Think_Pikachu` in `src/recovery.c`), his seven rows, their save (extension version 30, `TM_GLOBALS3` in score slot 17, byte 0) and their tests. `test_edgeguard.py`, `test_settings.py`, `test_settings_extension.py` and `test_score_storage.py` pass, and the ISO builds. Not seen in Dolphin.
-
-Left to do before it merges:
-
-1. Run the rest of the suites, `test_css_heap.py` by itself.
-2. Docs: slot 17 and the third global word in `SAVE-DATA-MEMORY-MAP.md`, `SCORE-STORAGE-AUDIT.md` and DEVELOPMENT.md ("Second global word" is there to copy from), Pikachu in `EDGEGUARD-NEW-CHARACTERS.md` with the tables `python tests/recovery_sim.py` prints, DEVELOPMENT.md's paragraph on that simulator, and the README changelog.
-3. Tick off what's done below, and fix the Skull Bash numbers: no part of it can grab the ledge. It ends in a normal fall, which can, and he can still Quick Attack out of it.
-4. Copy the ISO to Dolphin, merge, push, remove the worktree. Don't copy it before the merge: it moves the save to version 30, which T14's builds don't know.
+**The CPU is done** (`Think_Pikachu` in `src/recovery.c`, December 22, 2026): seven rows, saved in score slot 17, which left 24 bits for sections 5 and 7. How he works and how often he makes it is in [the notes](EDGEGUARD-NEW-CHARACTERS.md#pikachu).
 
 Then, in this order:
 
-1. **Pikachu's up-B overlay**, which has to show more than one ring. The idea, not approved yet: three shapes that stay still. A shaded zone for every spot he can end the first zip and still snap with the second, the one-zip ring he has now, and an outer line for the farthest and lowest he can start and make it with two. Check them against the game's own code before drawing anything (`tests/edgeguard_probe.c`'s `TestPikaFlight` and `scripts/move_sim.py`). They go in Recovery Sweetspots, Up-B Sweetspot, Edgeguard's overlays (`src/upb_guides.h`) and his Gecko code.
+1. **Pikachu's up-B overlay**: a second line for how far away both zips can sweetspot the ledge from, like the deepest one, a narrow zip up toward it and then one straight up. The ring he has now is only for the first zip.
 2. **Platform edge cancel markers** for his zips and Fox's and Falco's side-B on each stage. Not researched yet. A zip into a floor within 45 degrees of flat keeps going along it, and steeper lands. Platforms are passed through for a zip's first 2 frames. Bytes 1 to 3 of the third global word are free for On/Offs.
 
 The new CPU that matters most: lots of ways to snap to the ledge from different angles, above all going up over it and using the second zip to snap back down. The game allows it from most of where he'd be. Flown with the game's own code, from a standstill, trying every pair of angles 5 degrees apart:
 
-- [ ] **Pikachu himself**: Double Jump, Skull Bash (uncharged, from 59 to 70 out and 39 over) and Quick Attack, with a row for each of these ways to the ledge. He picks one at random from the ones that work from where he is.
+- [x] **Pikachu himself**: Double Jump, Skull Bash and Quick Attack, with a row for each of these ways to the ledge. He picks one at random from the ones that work from where he is.
 
     | Quick Attack | What he does | Where it works from |
     | --- | --- | --- |
@@ -108,9 +99,11 @@ The new CPU that matters most: lots of ways to snap to the ledge from different 
     | **Under the Ledge** | Zips to just under or beside it, then snaps from there | 5 to 85 out at 55 under, up to 65 out at 65 under. Higher than that, 30 to 50 under, up to 95 out |
     | **One Zip** | Zips up beside it and falls to it, or zips level or down into it | up to 70 under right by it (5 to 15 out), 50 out at 55 under, 75 out from level |
     | **Two Zips, Then Fall** | The second zip misses on purpose and he falls to it | nearly everywhere: up to 120 out from level, 60 out at 100 under |
-    | **To Stage** | Zips past the ledge and lands | not worked out yet |
+    | **To Stage** | Zips past the ledge and lands | he finds it from everywhere he's sent |
 
-- [ ] **Vary Over the Ledge's angle.** From 30 under and 30 out he has 9 first angles that work, from 65 degrees up to 105 (a little back out), and each takes 1 to 4 second angles, from straight down to 40 degrees down. A softer stick zips shorter (39.5 instead of 49.5), which adds more.
+    Skull Bash can't grab the ledge itself, but it ends in a normal fall that can, from 59 to 70 out and 39 over or higher. He can still Quick Attack out of that fall, so he uses it to get closer from far out.
+
+- [x] **Vary Over the Ledge's angle.** From 30 under and 30 out he has 9 first angles that work, from 65 degrees up to 105 (a little back out), and each takes 1 to 4 second angles, from straight down to 40 degrees down. A softer stick zips shorter (39.5 instead of 49.5), which adds more.
 
     | From | First zip, then the second |
     | --- | --- |
@@ -120,7 +113,7 @@ The new CPU that matters most: lots of ways to snap to the ledge from different 
     | 20 under, 60 out | 45 up, then 60 to 75 down |
     | level, 70 out | 15 up, then 60 to 80 down |
 
-- [ ] **Aim the second zip from where he really is**, so a first zip that's a little off still makes it. He has 8 frames between them.
+- [x] **Aim the second zip from where he really is**, so a first zip that's a little off still makes it. He has 8 frames between them.
 - [ ] **Pichu**, after him, with the same rows. His zips are 26 to 35 long, and his second only has to be 5 degrees off the first. He gets about as far, since he keeps moving between them.
 
 The game's rules for it, which the CPU has to follow:
@@ -153,12 +146,14 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and only 3 are free. 11 unused score slots are free too, and one would give 32 more bits. Until it's decided: claim one when section 5 starts.
+- **Memory for the new rows.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row. Pikachu's claimed score slot 17, which the user approved, and it has 24 bits left for the rest.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
 
-Nothing yet.
+- **Pikachu**: each Up B row on its own, on both ledges. Does he go the way it says, and does the second zip grab instead of going past the ledge? He should let go of down right as it starts.
+- **His Skull Bash** from Far: does it get him in, and does he Quick Attack out of it in time?
+- **The save**: his rows after a restart, and that everything else is as it was. The first save moves it to version 30, which older builds can't read.
 
 ## Where the numbers come from
 

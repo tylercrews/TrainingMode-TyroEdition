@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. Pikachu is not implemented; it looks doable ([see below](#pikachu-not-implemented)).
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu) was added in T14 (December 22, 2026), and hasn't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -136,15 +136,36 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
 - **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge, falling, and where the head will leave from (8 frames ahead) is 13 to 40 outside the ledge and 2 to 10 under it, so the reel ends on the ledge. Without a double jump it always takes the last frames of that window. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
 - **Options:** Double Jump, Bomb Jumps, Grapple, Screw Attack (on); Screw Attack High (off).
 
-## Pikachu (not implemented)
+## Pikachu
 
-Quick Attack is more mechanical than it looks (`ftpikachuspecialhi.c`, `PlPk.dat`):
+Added in T14. Quick Attack can't be steered once it's going, so where one ends is known before it starts. Every frame he could go, he flies every first angle in his head with second zips from where that one ends, and goes with one that makes it.
 
-- **First zip:** its direction is the stick at the end of the start-up. Its speed is 4.0 × stick magnitude + 5.9 for 5 frames: about 50 units at full tilt, less with a softer stick. Below 0.5 it goes straight up at full speed.
-- **Second zip:** happens on frame 9 of the end animation if the stick angle differs from the first by more than the 0xA8 attribute (stored as 38, presumably degrees). It's 0.9 times as fast.
-- **Ledge:** the start-up, both zips and the ending can grab it, but only moving down and only a ledge he faces. Every way to it is worked out in [the edgeguard checklist](EDGEGUARD-RECOVERY-TODO.md#6-pikachu-with-a-full-set-of-quick-attacks) (T14).
+- **Game facts** (`ftPk_SpecialHi`, `PlPk.dat`):
+    - **First zip:** goes on frame 14, along the stick on the frame before. 4.0 × stick length + 5.9 a frame for 5 frames: 49.5 at full tilt, 39.5 at the least that aims (half). Under that it goes straight up at full speed. It starts from a standstill, whatever speed he had.
+    - **Between them:** 8 frames at a tenth of the speed, which carries him another 7.6 across or 4.8 up.
+    - **Second zip:** goes on frame 27, 0.9 times as fast (44.5), if the stick is at least half tilted and more than 38 degrees off the first on that one frame.
+    - **After it:** he falls for 42 frames with no control, then helpless.
+    - **Ledge:** the start-up, both zips and the falls can grab it, but only on a frame that moves down, only a ledge he faces, and not with the stick 0.66 or more down. A zip turns him to face the way it goes, unless it's straight up or down.
+    - **Walls and floors:** a wall within 45 degrees of head on ends the zip.
+    - **Skull Bash** can't grab the ledge in any part of it, but it ends in a normal fall, which can, and he can still Quick Attack out of that. Uncharged it goes 59 in (45 tilted) and drops 57.
+- **AI:** each attempt picks one of the checked ways to Quick Attack at random and waits for a spot where it works, lined up 12 to 45 out. While it works he goes at a random moment, or on its last frames. If it never will, he uses another checked way, then the double jump, then any way at all, then Skull Bash. He double jumps early on half the attempts, and Skull Bashes from past 70 out on some.
+    - **Over the Ledge:** the second zip snaps down to it from above.
+    - **Under the Ledge:** the second zip snaps to it from beside or below it.
+    - **One Zip:** he grabs it in the first zip, or falls to it.
+    - **Two Zips, Then Fall:** the second stops next to it and he falls to it.
+    - **To Stage:** any that lands.
+    - **Between the zips** he aims the second again from where he really is, and uses it even for One Zip if he won't make it otherwise.
+- **Options:** Double Jump, Skull Bash, Up B Over the Ledge, Up B Under the Ledge, Up B One Zip (on); Up B Two Zips, Then Fall, Up B To Stage (off).
+- **Modeled** by [tests/recovery_sim.py](../tests/recovery_sim.py), whose Quick Attack matches the game's own code to a hundredth of a unit. Each way with Double Jump, from every Knockback Height and Distance:
 
-An AI would aim the first zip like Fox's Firefox and use the second to correct. The hard part is the **sweetspot**: real Pikachus zip into the ledge from below, and the exact angles need testing. It also needs saved toggles, and the new save word is full. A Pikachu menu needs another 4-byte word (20 bytes left).
+    | | Went that way, Battlefield | Died, all six legal stages |
+    | --- | --- | --- |
+    | Over the Ledge | 160 of 160 | 0 of 240 |
+    | Under the Ledge | 159 of 160 | 0 of 240 |
+    | One Zip | 158 of 160 | 0 of 240 |
+    | Two Zips, Then Fall | 160 of 160 | 0 of 240 |
+    | To Stage | 159 of 160 | 1 of 240 |
+    | The default rows | | 0 of 240 |
 
 ## Other effects
 
@@ -162,4 +183,5 @@ For each character, run Edgeguard with the default options and **don't** hit the
 4. **Ice Climbers:** does Nana follow Popo after a reset? Does Belay fire with her close and give full height?
 5. **Jigglypuff:** do the jumps space out, or does she burn them early? Do the aerials hit a player standing at the ledge?
 6. **Samus:** does the grapple connect, and does the reel end on the ledge? If it hits the wall but she hops up instead of grabbing, `SS_GRAPPLE_MAX_DEPTH` is too deep for that stage; if it flies over the stage, raise `SS_GRAPPLE_MIN_DEPTH` or `SS_GRAPPLE_HAND_Y`. If it never misses, `SS_GRAPPLE_MAX_X` can grow toward about 48.
-7. **High recoveries:** with "high" options on (Jump High, Float to Stage, Up B Early, Screw Attack High), does the CPU land on the stage rather than on the ledge?
+7. **Pikachu:** does each Up B row go the way it says, and does the second zip grab the ledge instead of going past it? Does he let go of down in time to grab? Does Skull Bash get him in from far out without going under the stage?
+8. **High recoveries:** with "high" options on (Jump High, Float to Stage, Up B Early, Screw Attack High), does the CPU land on the stage rather than on the ledge?

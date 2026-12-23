@@ -177,6 +177,13 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
 
+- **Event changes**
+    - **Edgeguard Training**
+        - **Pikachu CPU** ([how he recovers](notes/EDGEGUARD-NEW-CHARACTERS.md#pikachu)), with an On/Off for Double Jump, Skull Bash and each way he can Quick Attack to the ledge: over it and back down, from under it, with one zip, or with two and a fall, or onto the stage. He picks a different angle every time, since what makes him hard to edgeguard is all the ways he can snap to it.
+
+- **Program changes**
+    - The save record is now version 30, which gives 4 more bytes to settings (Pikachu's rows are in the first), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
+
 For T14 I'm using Claude Opus 5.6 on High.
 
 ### T13 (V1.4.1T13) - *2026-12-17 - 2026-12-22*
