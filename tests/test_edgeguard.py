@@ -21,7 +21,7 @@ import move_sim  # noqa: E402
 import recovery_spots  # noqa: E402
 RANDOM, VERY_HIGH, HIGH, LEVEL, LOW, VERY_LOW, CUSTOM, SWEETSPOT = range(8)
 HEIGHTS = {VERY_HIGH: (51, 61), HIGH: (23, 33), LEVEL: (-5, 5), LOW: (-33, -23), VERY_LOW: (-61, -51)}
-CLOSE, NEAR, MEDIUM, FAR = 1, 2, 3, 4
+CLOSE, NEAR, MEDIUM, FAR, SHINE = 1, 2, 3, 4, 5
 DISTANCES = {CLOSE: (20, 30), NEAR: (40, 50), MEDIUM: (60, 70), FAR: (80, 90)}
 KB_HEIGHT, KB_DISTANCE = 7, 25  # TM_EG_KB_HEIGHT, TM_EG_KB_DISTANCE
 MAG, ANGLE, DISTANCE, PERCENT = range(4)
@@ -153,7 +153,7 @@ class KnockbackTests(unittest.TestCase):
 
     def test_every_choice_saves_and_loads_including_random(self):
         for height in range(8):
-            for distance in range(5):
+            for distance in range(6):
                 self.m.call('TestRows', height, distance)
                 self.m.call('TestChangeHeight', height)
                 self.assertEqual(self.m.call('TestReadPreference', KB_HEIGHT), height)
@@ -171,6 +171,36 @@ class KnockbackTests(unittest.TestCase):
         self.m.call('TestChangeCustom')  # Editing a custom value selects Custom, as Hit Strength did.
         self.assertEqual((self.m.call('TestRow', 0), self.m.call('TestRow', 2)), (CUSTOM, 1))
 
+    def test_height_is_greyed_out_only_while_its_a_shine(self):
+        greyed = lambda: (self.m.call('TestRow', 3), self.m.call('TestRow', 2))  # noqa: E731
+        self.m.call('TestRows', LOW, NEAR)
+        self.m.call('TestChangeDistance', SHINE)
+        self.assertEqual(greyed(), (1, 0))
+        self.m.call('TestRows', 0, 0)
+        self.m.call('TestLoadKnockback')  # And after a restart.
+        self.assertEqual((self.m.call('TestRow', 0), self.m.call('TestRow', 1), *greyed()), (LOW, SHINE, 1, 0))
+        self.m.call('TestChangeCustom')  # Customize Knockback's still there, and takes over.
+        self.assertEqual((self.m.call('TestRow', 0), *greyed()), (CUSTOM, 0, 1))
+        self.m.call('TestChangeHeight', LEVEL)
+        self.assertEqual(greyed(), (1, 0))
+        self.m.call('TestChangeDistance', FAR)
+        self.assertEqual(greyed(), (0, 0))
+
+    def test_random_is_never_a_shine(self):
+        for height in LEVEL, RANDOM:
+            for choice in range(40):  # It'd take the game's knockback code, which isn't here.
+                self.assertIn(self.launch('Fox', height, RANDOM, 15, .5, choice=choice)[2], (15, LAUNCH_OFF_LEDGE))
+
+    def test_knockback_trajectorys_row_is_the_global_one(self):
+        flag = self.m.call('TestTrajectoryFlag')
+        self.assertEqual(self.m.call('TestTrajectoryRow', 0xFFFFFFFF), 0)
+        self.m.call('TestFlag', flag, 1)
+        self.assertEqual(self.m.call('TestTrajectoryRow', 0xFFFFFFFF), 0b11)
+        self.m.call('TestTrajectoryRow', 0)
+        self.assertEqual(self.m.call('TestTrajectoryRow', 0xFFFFFFFF), 0)
+        self.m.call('TestTrajectoryRow', 1)
+        self.assertEqual(self.m.call('TestTrajectoryRow', 0xFFFFFFFF), 0b11)
+
     def test_menu_defaults_match_a_save_with_no_choice_yet(self):
         header = (ROOT / 'src' / 'edgeguard.h').read_text()
         self.assertIn('.val = KB_HEIGHT_LOW,', header)
@@ -181,7 +211,7 @@ class KnockbackTests(unittest.TestCase):
         self.assertEqual(re.findall(r'"([^"]+)"', table),
                          ['Random', 'Very High', 'High', 'Level', 'Low', 'Very Low', 'Custom', 'Sweetspot'])
         table = re.search(r'Values_KnockbackDistance\[\] = \{(.*?)\};', header).group(1)
-        self.assertEqual(re.findall(r'"([^"]+)"', table), ['Random', 'Close', 'Near', 'Medium', 'Far'])
+        self.assertEqual(re.findall(r'"([^"]+)"', table), ['Random', 'Close', 'Near', 'Medium', 'Far', 'Fox Shine'])
 
 
 SIDE = 22  # TM_EG_SIDE
@@ -1288,6 +1318,56 @@ class SweetspotLaunchTests(ClosedLoop):
                 cpu.step(1)
             self.assertGreater(cpu.hitstun, 0)
             self.assertEqual(cpu.m.call('TestSweetMove') != 0, planned)
+
+
+class ShineTests(ClosedLoop):
+    """Knockback Distance's Fox Shine: everyone's knocked off the edge the way his shine really does it."""
+    DAMAGE_AIR, TUMBLES = 86, 88  # DamageAir3 and DamageFlyN
+
+    def launched(self, cpu, height='Low', rand=.5, rows=None):
+        cpu.m.call('TestLaunchRows', cpu.m.call('TestDefaultRows', cpu.kind) if rows is None else rows)
+        cpu.launch(height, 'Fox Shine', rand)
+        return [cpu.m.call('TestLaunchInfo', key) for key in (MAG, ANGLE, DISTANCE, 4)]
+
+    def test_its_knockback_is_the_shines(self):
+        """The hitbox in PlFx.dat, put through the knockback formula with PlCo.dat's numbers and everyone's weight."""
+        fox = sim.fighter('Fox', 'Battlefield').ft
+        script, u32 = fox.actions[fox.states[360]][2], sim.windows.f.u32
+        while (command := u32(fox.body, script) >> 26) != 11:  # To the one that makes its hitbox.
+            self.assertNotEqual(command, 0)
+            script += 4 * (sim.windows.WORDS[command - 10] if command >= 10 else 1)
+        word = u32(fox.body, script + 12)
+        angle, growth, set_kb = word >> 23, word >> 14 & 511, word >> 5 & 511
+        self.assertEqual((angle, growth, set_kb, u32(fox.body, script + 16) >> 23), (0, 100, 80, 0))
+        for name in sim.CPUS:
+            cpu = sim.fighter(name, 'Battlefield')
+            mag, launch_angle, distance, state = self.launched(cpu)
+            plco = lambda offset: cpu.get(offset, base=move_sim.COMMON)  # noqa: E731
+            weight = struct.unpack_from('>f', cpu.attributes, 0x88)[0] * plco(0xF4)
+            hit = plco(0x118) * plco(0x110) + plco(0x114) * plco(0x118) * set_kb
+            expected = .01 * growth * (plco(0x11C) * (plco(0xF8) - weight * plco(0xF8) / (1 + weight)) * hit + plco(0x120))
+            self.assertAlmostEqual(mag / 1000, expected, delta=.01, msg=name)
+            self.assertEqual((launch_angle, distance - (1 << 32)), (0, LAUNCH_OFF_LEDGE * 1000), name)
+            # Marth and heavier stay out of tumble.
+            self.assertEqual(state // 1000, self.TUMBLES if expected >= 80 else self.DAMAGE_AIR, (name, expected))
+            self.assertEqual(expected >= 80, weight < .86, name)
+
+    def test_its_the_same_at_every_height_and_percent(self):
+        cpu = sim.fighter('Sheik', 'Battlefield')
+        launches = {tuple(self.launched(cpu, height, rand)) for height in sim.HEIGHT_ROWS for rand in (0, .5, .999)}
+        self.assertEqual(len(launches), 1, launches)
+        self.assertEqual(cpu.m.call('TestSweetMove'), 0)
+
+    def test_they_make_it_back_like_from_a_real_one(self):
+        """Falco needs his Double Jump, which is Off to start."""
+        for name in sim.CPUS:
+            cpu = sim.fighter(name, 'Battlefield')
+            for rows, back in ((None, name != 'Falco'), (cpu.m.call('TestDefaultRows', cpu.kind) | 1 << 4, True)) if name == 'Falco' else ((None, True),):
+                for seed in range(3):
+                    self.launched(cpu, rows=rows)
+                    cpu.m.call('TestSeed', 1 + seed * 7919)
+                    cpu.run(cpu.m.call('TestDefaultRows', cpu.kind) if rows is None else rows)
+                    self.assertEqual(cpu.ended().back, back, (name, rows, seed, cpu.entered))
 
 
 class HeldZips(sim.Fighter):

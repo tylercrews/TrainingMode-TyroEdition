@@ -420,7 +420,7 @@ Migrating to version 20 zeroes this word and then writes the defaults, so the sp
 | 18 | Up-B Sweetspot: Camera (Normal / Zoomed Out, default Normal). Its B0XX Angles (T10) is word 72 bit 28, and its Landing Line (T10) word 80 bit 28 |
 | 19-23 | Edgeguard: Fox's side-B rows 8-12 (Ledge Sweetspot, To Ledge, To Main Stage, To Side Plat, Shortest Shorten), default all off |
 | 24-28 | Edgeguard: Falco's side-B rows 8-12, the same way |
-| 29-31 | Edgeguard: Knockback Distance plus 1: 1 Random, 2 Close, 3 Near, 4 Medium, 5 Far. 0 means no choice saved yet, so word 60 bits 0-2 still hold Hit Strength |
+| 29-31 | Edgeguard: Knockback Distance plus 1: 1 Random, 2 Close, 3 Near, 4 Medium, 5 Far, 6 Fox Shine (T14; 7 is free). 0 means no choice saved yet, so word 60 bits 0-2 still hold Hit Strength |
 
 **Word 72: Grab Punish's team select, Edgeguard's newer recovery rows, Passing Practice CPU Partner, Up-B Sweetspot and Side-B Sweetspot** (T9, version 21)
 

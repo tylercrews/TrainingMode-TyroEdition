@@ -20,8 +20,9 @@ Hit Strength said how hard the CPU was hit, so you had to learn where each choic
 | Near | 40 to 50 |
 | Medium | 60 to 70 |
 | Far | 80 to 90 |
+| Fox Shine (T14) | 40 to 67, by weight: see [below](#fox-shine) |
 
-That's 20 spots from two short rows. **Random** on either row picks one of that row's choices each reset, so one axis can stay fixed while the other varies, without choosing specific combinations. Each attempt also lands somewhere random inside the spot's ranges.
+The first four make 20 spots from two short rows. **Random** on either row picks one of that row's choices each reset (never Custom, Sweetspot or Fox Shine), so one axis can stay fixed while the other varies, without choosing specific combinations. Each attempt also lands somewhere random inside the spot's ranges.
 
 **Custom** is on Knockback Height. It uses the Customize Knockback submenu (the old Customize Hit Strength: knockback, angle and percent ranges) and greys out Knockback Distance, which it doesn't use. Changing a custom value selects Custom, as before.
 
@@ -63,6 +64,32 @@ Which spots need it (from 15 inland, with C, N, M and F for the distances):
 | Jigglypuff | Level C, Low all, Very Low all |
 
 Floaty CPUs need it most because they barely fall during hitstun, so the only way to end low is to be sent there. It reads as a spike off the ledge, away from the player's bair. The launch is already hand-placed, so nothing depends on the bair reaching the CPU.
+
+## Fox Shine
+
+A Knockback Distance (T14) that knocks the CPU off the edge the way Fox's shine does, instead of to a spot, so you can practice punishing exactly that. It has its own height, so Knockback Height is greyed out while it's on. Custom still wins if that's what Knockback Height was on.
+
+- **The knockback** is the game's own function (`Fighter_KnockbackCalculate`) with the shine's hitbox from `PlFx.dat`: straight out (angle 0), with a set knockback of 80. A set knockback goes by weight and not percent, so each CPU is sent the same way every time.
+- **The start** is 2 off the ledge, level with the stage, as if the shine hit it right at the edge.
+- **Tumble:** it only tumbles at 85 weight and under. Everyone from Marth up goes into regular hitstun instead (`LaunchState`), so they can do anything as soon as it's over, air dodge included, without tapping out of tumble first. That's the same as in a match, and it's why those are the characters you can waveshine.
+- **Which player:** you still start with your bair, whoever you play, so you can act a little later than you could out of a real shine.
+
+| CPU | Hitstun | Where it ends: out, and under the ledge |
+| --- | --- | --- |
+| Donkey Kong, Bowser | 28 | 40, 35 to 36 |
+| Captain Falcon, Ganondorf, Link | 29 | 43 to 44, 42 to 50 |
+| Yoshi, Samus | 29 | 43, 26 to 37 |
+| Mario, Dr. Mario, Luigi, Ness | 30 | 45 to 48, 29 to 37 |
+| Sheik, Marth, Zelda, Peach, Ice Climbers | 31 | 49 to 50, 31 to 48 |
+| Fox, Falco | 32 to 33 | 54 to 56, 72 to 74 |
+| Roy, Young Link, Mewtwo, Pikachu | 32 | 51 to 54, 35 to 48 |
+| Kirby | 34 | 58, 36 |
+| Mr. Game & Watch, Jigglypuff | 35 | 64, 30 to 45 |
+| Pichu | 36 | 67, 53 |
+
+Flown in the game's own code with the default rows, everyone but Falco makes it back every time. Falco's Firebird doesn't reach from there, so he only makes it with Double Jump On, and then he always does.
+
+**Seeing the hitstun:** Knockback Trajectory has a row under Customize Knockback now. It's the global one, so it's the same setting as on the Global Overlays & Gameplay page.
 
 ## Sweetspot
 
@@ -109,7 +136,7 @@ With the default rows, on the six legal stages at both ledges, it found a spot i
 
 ## Saves
 
-No version bump. Sweetspot is the height field's last value (7). Knockback Height took over Hit Strength's field (word 60 bits 0-2), and Knockback Distance uses word 68's spare bits 29-31, stored plus 1. Those bits are 0 in every older record, so 0 means the height field still holds Hit Strength, and `LoadKnockback` converts it. The first save writes both new values.
+No version bump. Sweetspot is the height field's last value (7), and Fox Shine is the distance field's 6. Knockback Height took over Hit Strength's field (word 60 bits 0-2), and Knockback Distance uses word 68's spare bits 29-31, stored plus 1. Those bits are 0 in every older record, so 0 means the height field still holds Hit Strength, and `LoadKnockback` converts it. The first save writes both new values.
 
 | Old Hit Strength | Height, Distance | Why |
 | --- | --- | --- |

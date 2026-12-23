@@ -1,6 +1,6 @@
 # Knockback Trajectory
 
-**Knockback Trajectory** is a global On/Off on the Global Overlays & Gameplay page, in the left column under Techchase Distances. It's Off by default, and saved.
+**Knockback Trajectory** is a global On/Off on the Global Overlays & Gameplay page, in the left column under Techchase Distances. It's Off by default, and saved. Edgeguard Training has a row for it too, under Customize Knockback, and both set the same thing.
 
 When a hit launches a fighter, it draws where the knockback carries that fighter, from the frame hitlag ends to where the knockback runs out:
 

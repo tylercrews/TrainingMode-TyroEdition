@@ -113,7 +113,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
 - "smart" DI??
 - More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
-- add an edgeguarding distance for edgeguarding event where the cpu gets knocked from the edge of the stage as if they just got fox shined. practicing punishing that distance in particular would be extremely helpful. and seeing the hitstun
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
 - wavedash drift in the Threat Range Lines, to account for Luigi's and the Ice Climbers' drift especially: the lavender wavedash line only slides through the landing's 10 frames, to where you can act, but low-traction characters keep sliding well past that, and whatever they do next carries the slide with it. Maybe a fainter stretch past the wavedash's end for how far the slide goes on.
@@ -209,9 +208,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
             - Popo Belays from as low as Nana can still pull him up from, instead of giving up under 66.
             - Mario and Dr. Mario take their tornadoes right to the ledge, instead of always lining up an up-B after it.
         - **Sweetspot** is a new Knockback Height: the CPU comes out of hitstun right where one of its checked recoveries can just make the ledge, and goes right away. That way you can practice hitting the same windows over and over, instead of waiting for it to drift down to where it has to go ([where each one goes from](notes/EDGEGUARD-KNOCKBACK.md#sweetspot)). Knockback Distance still sets how far out.
+        - **Fox Shine** is a new Knockback Distance: the CPU gets knocked off the edge as if Fox just shined it, so you can practice punishing that distance in particular. It uses the real shine's knockback, which goes by weight, so every character ends up where it would in a match. Falco only makes it back from there with his Double Jump On.
+        - A **Knockback Trajectory** row, the same global setting, so you can see the hitstun: the line is magenta until the CPU can act, then red.
 
 - **Program changes**
-    - The save record is now version 30, which gives 4 more bytes to settings (Pikachu's rows are in the first), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
+    - The save record is now version 31, which gives 8 more bytes to settings (mostly the new CPUs' rows), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

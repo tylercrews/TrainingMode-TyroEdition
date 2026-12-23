@@ -179,7 +179,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## 8. Already on the README's list, and fits here
 
-- [ ] **A shine's distance**: a Knockback Distance where the CPU is sent off from the edge as if Fox just shined it, with the hitstun showing. The setting has 2 free values, so it needs no new memory. Knockback Trajectory already draws the path.
+- [x] **A shine's distance** ([how it works](EDGEGUARD-KNOCKBACK.md#fox-shine)): Fox Shine is a Knockback Distance that sends the CPU off the edge with the real shine's knockback, and Knockback Trajectory has a row in the event, to see the hitstun. It took one of the setting's 2 free values, so no new memory.
 - [ ] **Luigi's attempts reset a little early.** Not looked into yet.
 - [ ] **Recovery Sweetspots' grapple lines** go by the throwing pose, so how low they go isn't quite right: a reel ends on the ledge from higher up than they show, and in a hop from lower, which usually makes it too ([the reel](EDGEGUARD-NEW-CHARACTERS.md#samus)). Battlefield's stops short, since its side is a ceiling from 6 under.
 
@@ -187,6 +187,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 - **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), Raptor Boost one more, Mr. Game & Watch's rows 4 and Zelda's and Mewtwo's 10. That's 26, so score slot 16 is in use now too (save version 31). Donkey Kong's 4, the Links' 4, Bowser's 4, Kirby's 6 and Ness's 4 fill it. Only its first byte (8 bits) is left, which isn't part of the rows' number.
 - **Which new CPUs matter most: done.** All of section 7 is in, in its order.
+- **Whether you start in a shine with Fox Shine.** You start with your bair for now, like every other distance, so you act a little later than out of a real shine. If you play Fox, starting you in the shine itself would make the timing the same as in a match.
 
 ## To check in Dolphin
 
@@ -212,6 +213,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Bowser**: does his Fortress get him back from far out when he's drifting in, and does he grab as he falls? With Bowser Bomb to Ledge on, does it drop past the edge and grab every time, and never land on the stage?
 - **Kirby**: do his jumps come out one after another, and does he save them and go under the ledge about 3 times in 10? Does Final Cutter grab as he drops, right by the ledge too? With Final Cutter Early on, does he land on the stage?
 - **Ness**: does his thunder come back around and hit him every time, and does he fly to the ledge or the stage, not into its side? Does he come in at different angles? Does he finish his double jump first?
+- **Fox Shine**: does the CPU go off the edge like it does after a real shine, with a heavy character and a light one? With Knockback Trajectory On, is it magenta for as long as the CPU's stuck?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's grapple** from 50 or more out, and on Battlefield: does it latch every time?

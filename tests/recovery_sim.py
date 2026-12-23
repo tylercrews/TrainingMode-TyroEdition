@@ -86,7 +86,7 @@ STAGES = {
 HEIGHTS = {'Very High': (51, 61), 'High': (23, 33), 'Level': (-5, 5), 'Low': (-33, -23), 'Very Low': (-61, -51)}
 DISTANCES = {'Close': (20, 30), 'Near': (40, 50), 'Medium': (60, 70), 'Far': (80, 90)}
 HEIGHT_ROWS = {'Very High': 1, 'High': 2, 'Level': 3, 'Low': 4, 'Very Low': 5, 'Sweetspot': 7}
-DISTANCE_ROWS = {'Close': 1, 'Near': 2, 'Medium': 3, 'Far': 4}
+DISTANCE_ROWS = {'Close': 1, 'Near': 2, 'Medium': 3, 'Far': 4, 'Fox Shine': 5}
 SPOTS = [(height, distance) for height in HEIGHTS for distance in DISTANCES]
 
 # The game's fighter, from the decompilation.
@@ -144,6 +144,7 @@ REEL_SPEED = 3.6  # The grapples' own, all the same.
 # Ness's PK Thunder (it_802AB58C and on): the item, its data, and its special attributes. The thunder leaves his
 # left hand (FtPart_L2ndNa), and dies on the stage.
 THUNDER_ITEM, THUNDER, THUNDER_ATTRIBUTES = (sim.PARTS + o for o in (0x8000, 0x8100, 0x9100))
+KNOCKBACK, KNOCKBACK_SIZE = 0x80079AB0, 0x1C0
 THUNDER_CREATE, THUNDER_PHYSICS, THUNDER_GONE = 0x802AB58C, 0x802ABCDC, 0x80117DD4
 THUNDER_ARTICLE, THUNDER_HAND, THUNDER_WIDE, THUNDER_TALL, NS_THUNDER = 3, 24, 1.89, 2.7, 0x2244
 
@@ -299,6 +300,19 @@ class Fighter(sim.Sim):
         self.state = self.length = self.frame = 0
         self.flags, self.track, self.speed = [], None, 1
 
+    def lend_knockback(self):
+        """Give the probe the game's own knockback, the PlCo.dat numbers it goes by, and the constants it loads."""
+        lend = lambda at, size, to=None: self.m.cpu.mem_write(to or at, bytes(self.uc.mem_read(at, size)))  # noqa: E731
+        lend(KNOCKBACK, KNOCKBACK_SIZE)
+        for word, in struct.iter_unpack('>I', self.uc.mem_read(KNOCKBACK, KNOCKBACK_SIZE)):
+            if word >> 26 in (48, 50) and word >> 16 & 31 == 2:  # lfs or lfd from r2
+                lend(sim.R2 + (word & 0x7FFF) - (word & 0x8000), 8)
+        common, = struct.unpack('>I', self.m.cpu.mem_read(sim.COMMON_POINTER, 4))
+        for first, last in (0xF4, 0xF8), (0x108, 0x120), (0x158, 0x160):
+            lend(sim.COMMON + first, last + 4 - first, common + first)
+        for register, value in (2, sim.R2), (13, sim.R13):  # The probe itself uses neither.
+            self.m.cpu.reg_write(UC_PPC_REG_0 + register, value)
+
     def begin(self, out, h, vx=0., vy=0., kbx=0., kby=0., hitstun=0, state=DAMAGE_FLY, jumps=1, facing=1):
         """Start `out` from the ledge and `h` over it, in a state. X speeds and facing are toward the stage."""
         self.reset()
@@ -321,6 +335,8 @@ class Fighter(sim.Sim):
         """A hitstun launch, through the production ChooseLaunch."""
         m = self.m
         self.show()
+        if distance == 'Fox Shine':
+            self.lend_knockback()
         m.call('TestRows', HEIGHT_ROWS[height], DISTANCE_ROWS[distance])
         m.call('TestRand', round(rand * 1000), 0)
         if height == 'Sweetspot':  # It flies the recoveries, which reroll until they get a checked one.
@@ -330,10 +346,10 @@ class Fighter(sim.Sim):
         m.call('TestLaunch', 1, inland)
         m.CALL_LIMIT = limit
         signed = lambda v: (v if v < 0x80000000 else v - 0x100000000) / 1000  # noqa: E731
-        mag, angle, start = (signed(m.call('TestLaunchInfo', k)) for k in range(3))
+        mag, angle, start, state = (signed(m.call('TestLaunchInfo', k)) for k in (0, 1, 2, 4))
         speed, angle = mag * .03, math.radians(angle)
         return self.begin(-start, -self.ledge[1], kbx=-speed * math.cos(angle), kby=speed * math.sin(angle),
-                          hitstun=int(.4 * mag))
+                          hitstun=int(.4 * mag), state=int(state))
 
     # Where it is and what it did.
     def flag(self, offset, bit, on):

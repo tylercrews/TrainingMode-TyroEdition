@@ -122,6 +122,7 @@ int TestLaunchInfo(int key) {
         case 0: return launch_mag * 1000.f;
         case 1: return launch_angle * 1000.f;
         case 2: return launch_distance * 1000.f;
+        case 4: return LaunchState(launch_mag) * 1000;
     }
     return launch_percent * 1000;
 }
@@ -132,6 +133,7 @@ int TestRow(int key) {
     switch (key) {
         case 0: return Options_Main[OPT_MAIN_KB_HEIGHT].val;
         case 1: return Options_Main[OPT_MAIN_KB_DISTANCE].val;
+        case 3: return Options_Main[OPT_MAIN_KB_HEIGHT].disable;
     }
     return Options_Main[OPT_MAIN_KB_DISTANCE].disable;
 }
@@ -139,6 +141,20 @@ void TestChangeHeight(int value) {
     Options_Main[OPT_MAIN_KB_HEIGHT].val = value;
     ChangeKnockbackHeight(0, value);
 }
+void TestChangeDistance(int value) {
+    Options_Main[OPT_MAIN_KB_DISTANCE].val = value;
+    ChangeKnockbackDistance(0, value);
+}
+/* Knockback Trajectory's row: changed to `value`, or loaded if it's under 0. */
+int TestTrajectoryRow(int value) {
+    EventOption *option = &Options_Main[OPT_MAIN_KB_TRAJECTORY];
+    if (value < 0)
+        LoadSettings(&RecMenu_Fox);
+    else
+        ChangeKBTrajectory(0, value);
+    return option->val << 1 | option->val_prev;
+}
+int TestTrajectoryFlag(void) { return TM_FLAG_KB_TRAJECTORY; }
 void TestChangeCustom(void) { ChangeCustomKB_MagMin(0, 0); }
 void TestLoadSettings(void) { LoadSettings(0); }
 int TestSideRow(void) { return Options_Main[OPT_MAIN_SIDE].val; }
@@ -343,6 +359,10 @@ void TestKind(int kind) { fighters[1].kind = kind; }
 int TestCycloneFlag(void) { return fighters[1].fighter_var.ft_var1; }
 /* The real Reset_CPU, with the stale flag a match can start with. */
 void Fighter_EnterFall(GOBJ *f) {}
+/* The game's own, for a test that's loaded its code (recovery_sim.py). */
+float Fighter_KnockbackCalculate(float ratio, float attack, float defense, float weight, FighterData *fp, ftHit *hit, int dmg) {
+    return ((float (*)(float, float, float, float, FighterData *, ftHit *, int))0x80079AB0)(ratio, attack, defense, weight, fp, hit, dmg);
+}
 void ActionStateChange(float a, float b, float c, GOBJ *f, int s, int fl, GOBJ *o) {}
 void Fighter_UpdateStateFrameInfo(GOBJ *f) {}
 void Fighter_UpdateCameraBox(GOBJ *f) {}

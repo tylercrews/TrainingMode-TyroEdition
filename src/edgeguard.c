@@ -214,6 +214,13 @@ static void SaveRecoveryRows(EventMenu *menu, int pref, u32 rows) {
     TM_SetSetting(TM_SETTING_EDGEGUARD, pref, rows);
 }
 
+/* Custom has its own distance, and a shine its own height. */
+static void GreyKnockback(void) {
+    bool custom = Options_Main[OPT_MAIN_KB_HEIGHT].val == KB_HEIGHT_CUSTOM;
+    Options_Main[OPT_MAIN_KB_DISTANCE].disable = custom;
+    Options_Main[OPT_MAIN_KB_HEIGHT].disable = !custom && Options_Main[OPT_MAIN_KB_DISTANCE].val == KB_DISTANCE_SHINE;
+}
+
 /* Height shares the field of the Hit Strength it replaced. Distance is stored
  * plus 1, so 0 is a save from before these rows, which only has Hit Strength:
  * each of its choices becomes the nearest spot. */
@@ -233,7 +240,7 @@ static void LoadKnockback(void) {
     }
     Options_Main[OPT_MAIN_KB_HEIGHT].val = height;
     Options_Main[OPT_MAIN_KB_DISTANCE].val = distance - 1;
-    Options_Main[OPT_MAIN_KB_DISTANCE].disable = height == KB_HEIGHT_CUSTOM;
+    GreyKnockback();
 }
 
 static void SaveSettings(void) {
@@ -256,6 +263,8 @@ static void LoadSettings(EventMenu *recovery_menu) {
     LoadKnockback();
     for (int i = 0; i < OPT_CUSTOMKB_COUNT; ++i)
         Options_CustomKnockback[i].val = TM_GetSetting(TM_SETTING_EDGEGUARD, CustomKnockback_Prefs[i]);
+    Options_Main[OPT_MAIN_KB_TRAJECTORY].val = Options_Main[OPT_MAIN_KB_TRAJECTORY].val_prev =
+        !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_KB_TRAJECTORY);
     Options_Main[OPT_MAIN_BLAST_ZONES].val = Options_Main[OPT_MAIN_BLAST_ZONES].val_prev =
         !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_BLAST_ZONES);
     Options_Main[OPT_MAIN_RECOVERY_PUNISH].val = Options_Main[OPT_MAIN_RECOVERY_PUNISH].val_prev =
@@ -436,6 +445,15 @@ static void Reset_HMN(GOBJ *hmn, int side_idx, int dmg, float distance) {
     Fighter_SetHUDDamage(hmn_data->ply, dmg);
 }
 
+/* This attempt's hitstun state. A shine doesn't put the heavier CPUs in tumble,
+ * so they can do anything as soon as it's over, like after the real one. */
+static bool launch_shined;
+static int LaunchState(float kb_mag) {
+    if (launch_shined && kb_mag * (*stc_ftcommon)->x154 < (*stc_ftcommon)->x160)
+        return ASID_DAMAGEAIR3;
+    return kb_mag > 130.f ? ASID_DAMAGEFLYHI : ASID_DAMAGEFLYN;
+}
+
 static void Reset_CPU(GOBJ *cpu, int side_idx, int dmg, float kb_mag, float kb_angle, float distance) {
     FighterData *cpu_data = cpu->userdata;
     // Nana keeps the game's own AI, which follows Popo's inputs.
@@ -458,7 +476,7 @@ static void Reset_CPU(GOBJ *cpu, int side_idx, int dmg, float kb_mag, float kb_a
     cpu_data->jump.jumps_used = 1;
     
     // set cpu action state
-    int state = kb_mag > 130.f ? ASID_DAMAGEFLYHI : ASID_DAMAGEFLYN;
+    int state = LaunchState(kb_mag);
     Fighter_EnterFall(cpu);
     ActionStateChange(0, 1, 0, cpu, state, 0x40, 0);
     Fighter_UpdateStateFrameInfo(cpu);
@@ -539,6 +557,15 @@ static bool LaunchClearsStage(FighterData *ft, float inland, float mag, float an
 
 #include "edgeguard_sweetspot.h"
 
+/* Fox's shine (PlFx.dat): straight out, from just off the edge. Its set knockback
+ * goes by weight and not percent, so it's the same every time. */
+static void ShineLaunch(FighterData *ft, float *distance, float *mag, float *angle) {
+    ftHit shine = { .angle = 0, .kb_growth = 100, .wdsk = 80, .kb = 0 };
+    *mag = Fighter_KnockbackCalculate(1.f, 1.f, 1.f, ft->attr.weight, ft, &shine, 5);
+    *angle = shine.angle;
+    *distance = -LAUNCH_OFF_LEDGE;
+}
+
 /* This attempt's knockback and angle, from `distance` inland of the ledge or,
  * if that launch would touch the stage, from just off it. Floaty CPUs need that
  * to end low: they fall too little in hitstun for an upward launch to get
@@ -546,6 +573,7 @@ static bool LaunchClearsStage(FighterData *ft, float inland, float mag, float an
 static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *distance, float *mag, float *angle) {
     int height = Options_Main[OPT_MAIN_KB_HEIGHT].val;
     sweet_move = SWEET_NONE;
+    launch_shined = false;
     if (height == KB_HEIGHT_CUSTOM) {
         EventOption *custom = Options_CustomKnockback;
         int mag_min = custom[OPT_CUSTOMKB_MAGMIN].val, mag_max = custom[OPT_CUSTOMKB_MAGMAX].val;
@@ -559,6 +587,11 @@ static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *dis
         height = KB_HEIGHT_VERY_HIGH + HSD_Randi(KB_HEIGHT_CUSTOM - KB_HEIGHT_VERY_HIGH);
     int spot = Options_Main[OPT_MAIN_KB_DISTANCE].val;
     int percent = KB_PERCENT_MIN + HSD_Randi(KB_PERCENT_MAX - KB_PERCENT_MIN);
+    if (spot == KB_DISTANCE_SHINE) {
+        launch_shined = true;
+        ShineLaunch(ft, distance, mag, angle);
+        return percent;
+    }
     if (height == KB_HEIGHT_SWEETSPOT) {
         float start = *distance;
         sweet_percent = percent;
@@ -568,7 +601,7 @@ static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *dis
         height = KB_HEIGHT_LOW;
     }
     if (spot == KB_DISTANCE_RANDOM)
-        spot = KB_DISTANCE_CLOSE + HSD_Randi(KB_DISTANCE_COUNT - KB_DISTANCE_CLOSE);
+        spot = KB_DISTANCE_CLOSE + HSD_Randi(KB_DISTANCE_RANGES - KB_DISTANCE_CLOSE);
 
     KBRange ups = Knockback_Heights[height], outs = Knockback_Distances[spot];
     float up = ups.min + (ups.max - ups.min) * HSD_Randf();
@@ -648,12 +681,18 @@ static void ChangePlayerPosition(GOBJ *menu_gobj, int value) {
 }
 
 static void ChangeKnockbackHeight(GOBJ *menu_gobj, int value) {
-    Options_Main[OPT_MAIN_KB_DISTANCE].disable = value == KB_HEIGHT_CUSTOM;
+    GreyKnockback();
     SaveSettings();
 }
 
 static void ChangeKnockbackDistance(GOBJ *menu_gobj, int value) {
+    GreyKnockback();
     SaveSettings();
+}
+
+/* The global Knockback Trajectory: eventMenu.dat draws it (kb_trajectory_game.c). */
+static void ChangeKBTrajectory(GOBJ *menu_gobj, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_KB_TRAJECTORY, value);
 }
 
 static void ChangeBlastZones(GOBJ *menu_gobj, int value) {
@@ -898,7 +937,7 @@ static void Hits_After(GOBJ *gobj) {
 
 static void WriteCustomKBValues(void) {
     Options_Main[OPT_MAIN_KB_HEIGHT].val = KB_HEIGHT_CUSTOM;
-    Options_Main[OPT_MAIN_KB_DISTANCE].disable = 1;
+    GreyKnockback();
     SaveSettings();
 }
 

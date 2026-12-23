@@ -134,7 +134,7 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Up B Sweetspot and Backflip Jump Sweetspot in 12-13. Then the Player and CPU
 # Recovery Sweetspots (T10) in word 12's retired bits 16-17, owned from version 24, and
 # Pikachu's rows (T14) in the third global word's byte 0, owned from version 30.
-EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 8, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
+EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 8, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 7, 2, 2, 4,
                     2, 2, 256, 1 << 24, 1 << 24)
 EDGEGUARD_DEFAULTS = (100, 120, 45, 60, 0, 50, 80, 1, 1, 1, 7, 3, 3, 7, 7, 7, 3, 3, 15, 15, 1, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0, 0x1F, 0, 0)
@@ -2204,7 +2204,7 @@ class ExtensionTests(unittest.TestCase):
         m.call('Settings_Set', COSTUME, 0, 1)  # Create the record.
         m.call('Settings_Set', EDGEGUARD, EG_FALCO_SIDEB, 31)  # The neighbor below it.
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
-        for stored in range(1, 6):
+        for stored in range(1, 7):
             m.call('Settings_Set', EDGEGUARD, EG_KB_DISTANCE, stored)
             self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_KB_DISTANCE), stored)
             after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))

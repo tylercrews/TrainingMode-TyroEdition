@@ -17,6 +17,7 @@ static void ChangePlayerPercent(GOBJ *menu_gobj, int value);
 static void ChangePlayerPosition(GOBJ *menu_gobj, int value);
 static void ChangeKnockbackHeight(GOBJ *menu_gobj, int value);
 static void ChangeKnockbackDistance(GOBJ *menu_gobj, int value);
+static void ChangeKBTrajectory(GOBJ *menu_gobj, int value);
 static void ChangeBlastZones(GOBJ *menu_gobj, int value);
 static void ChangePlayerSpots(GOBJ *menu_gobj, int value);
 static void ChangeCPUSpots(GOBJ *menu_gobj, int value);
@@ -57,9 +58,11 @@ enum knockback_distance {
     KB_DISTANCE_NEAR,
     KB_DISTANCE_MEDIUM,
     KB_DISTANCE_FAR,
+    KB_DISTANCE_SHINE, // knocked off the edge like Fox's shine does, instead of to a spot
 
     KB_DISTANCE_COUNT
 };
+#define KB_DISTANCE_RANGES (KB_DISTANCE_FAR + 1) // the ones Random picks from
 
 typedef struct KBRange { float min, max; } KBRange;
 
@@ -71,7 +74,7 @@ static const KBRange Knockback_Heights[KB_HEIGHT_CUSTOM] = {
     [KB_HEIGHT_VERY_LOW]  = { -61, -51 },
 };
 
-static const KBRange Knockback_Distances[KB_DISTANCE_COUNT] = {
+static const KBRange Knockback_Distances[KB_DISTANCE_RANGES] = {
     [KB_DISTANCE_CLOSE]  = { 20, 30 },
     [KB_DISTANCE_NEAR]   = { 40, 50 },
     [KB_DISTANCE_MEDIUM] = { 60, 70 },
@@ -91,7 +94,7 @@ static const KBRange Knockback_Distances[KB_DISTANCE_COUNT] = {
 
 static const char *Values_KnockbackHeight[] = {"Random", "Very High", "High", "Level", "Low", "Very Low", "Custom", "Sweetspot"};
 typedef char edgeguard_height_names[(countof(Values_KnockbackHeight) == KB_HEIGHT_COUNT && KB_HEIGHT_COUNT == TM_EG_KB_HEIGHT_COUNT) ? 1 : -1];
-static const char *Values_KnockbackDistance[] = {"Random", "Close", "Near", "Medium", "Far"};
+static const char *Values_KnockbackDistance[] = {"Random", "Close", "Near", "Medium", "Far", "Fox Shine"};
 typedef char edgeguard_distance_names[(countof(Values_KnockbackDistance) == KB_DISTANCE_COUNT && KB_DISTANCE_COUNT == TM_EG_KB_DISTANCE_COUNT) ? 1 : -1];
 static const char *Values_PlayerPosition[] = {"At Ledge", "Close", "Halfway", "Mid Stage"};
 typedef char edgeguard_position_names[(countof(Values_PlayerPosition) == TM_EG_POSITION_COUNT) ? 1 : -1];
@@ -109,6 +112,7 @@ enum options_initial {
     OPT_MAIN_KB_HEIGHT,
     OPT_MAIN_KB_DISTANCE,
     OPT_MAIN_KB_CUSTOMMENU,
+    OPT_MAIN_KB_TRAJECTORY,
     OPT_MAIN_BLAST_ZONES,
     OPT_MAIN_SPOTS_PLAYER,
     OPT_MAIN_SPOTS_CPU,
@@ -176,9 +180,10 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_STRING,
         .name = "Knockback Distance",
-        .desc = {"How far out from the ledge the CPU is when it can",
-                 "act again after hitstun. Random picks one each",
-                 "reset. This setting is saved."},
+        .desc = {"How far out the CPU is when it can act again after",
+                 "hitstun. Random picks one each reset. Fox Shine",
+                 "knocks it off the edge like his shine, at any",
+                 "Knockback Height. This setting is saved."},
         .values = Values_KnockbackDistance,
         .value_num = countof(Values_KnockbackDistance),
         .val = KB_DISTANCE_NEAR,
@@ -190,6 +195,15 @@ static EventOption Options_Main[] = {
         .name = "Customize Knockback",
         .desc = {"Manually adjust where and how far the CPU",
                  "will be knocked back. These settings are saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_KB_TRAJECTORY_NAME,
+        .desc = {"Draws where knockback carries whoever's launched:",
+                 "magenta while they're in hitstun, then red from",
+                 "the frame they can act on. Shares the Global",
+                 "Overlays & Gameplay setting."},
+        .OnChange = ChangeKBTrajectory,
     },
     {
         .kind = OPTKIND_TOGGLE,

@@ -19,7 +19,7 @@ static float sweet_percent; // a hit before it goes calls it off
 #define SWEET_WAIT 4
 #define SWEET_ROW_TRIES 2 // outs to look for a spot at, at the row's Distance, the last by its near end
 #define SWEET_NEAR_END 3.f
-#define SWEET_TRIES (SWEET_ROW_TRIES + KB_DISTANCE_COUNT - KB_DISTANCE_CLOSE - 1) // then the others'
+#define SWEET_TRIES (SWEET_ROW_TRIES + KB_DISTANCE_RANGES - KB_DISTANCE_CLOSE - 1) // then the others'
 #define SWEET_LOWEST -78.f // under the ledge
 #define SWEET_HIGHEST 30.f
 #define SWEET_STEP 3.f
@@ -249,7 +249,7 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
 
     sweet_wait = SWEET_WAIT;
     if (spot == KB_DISTANCE_RANDOM)
-        spot = KB_DISTANCE_CLOSE + HSD_Randi(KB_DISTANCE_COUNT - KB_DISTANCE_CLOSE);
+        spot = KB_DISTANCE_CLOSE + HSD_Randi(KB_DISTANCE_RANGES - KB_DISTANCE_CLOSE);
     for (int i = 0; i < SWEET_TRIES; ++i) {
         sweet_move = moves[HSD_Randi(count)];
         if (i >= SWEET_ROW_TRIES) // None there: the next Distance in, or from Close, Far.
