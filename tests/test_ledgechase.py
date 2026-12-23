@@ -307,7 +307,7 @@ class LedgechaseTests(unittest.TestCase):
 
     def test_low_hop_fastfalls_to_target_then_native_jump_clears_fastfall(self):
         self.m.native_fastfall()
-        self.prepare_low_hop()
+        self.prepare_low_hop(choice=5)  # Lasers go by their own plan: tests/test_ledgechase_sim.py.
         target = self.m.call('TestLCDropInfo', 0, 0) / 1000
         self.assertTrue(-35 < target < -30)  # Falco's real v=3.854, g=.17.
         self.m.call('TestLCReturnPosition', 0, -3, -10, 0, -1)
@@ -343,19 +343,6 @@ class LedgechaseTests(unittest.TestCase):
         self.m.call('TestLCReturnPosition', 0, -3, -7, 0, 0)
         self.m.step()
         self.assertAlmostEqual(self.m.call('TestLCDropInfo', 0, 0)/1000, targets['falco_laser']-2, places=2)
-
-    def test_low_laser_starts_below_lip_only_when_rise_can_clear_it(self):
-        self.prepare_low_hop()
-        self.m.call('TestLCReturnPosition', 0, -3, -35, 0, -3)
-        self.m.step()
-        for inside, height, velocity in ((-10,-8,3), (-3,-16,3), (-3,-12,1)):
-            self.m.call('TestLCReturnPosition', 0, inside, height, 0, velocity)
-            self.m.step()
-            self.assertEqual(self.m.call('TestLCAirInfo', 0, 1), 0)
-        self.m.call('TestLCReturnPosition', 0, -3, -12, 0, 3)
-        self.m.step()
-        self.assertEqual(self.m.call('TestLCStateValue', 2), 344)
-        self.assertEqual(self.m.call('TestLCAirInfo', 0, 1), 1)
 
     def test_animation_driven_hops_have_bounded_drop_profiles(self):
         for kind, extra in ((8,4), (14,6), (9,2), (16,4)):

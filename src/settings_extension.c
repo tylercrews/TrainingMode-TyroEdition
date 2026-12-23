@@ -103,7 +103,9 @@ static const ExtensionPreference reversal_preferences[TM_REV_PREF_COUNT] = {
 static const ExtensionPreference attack_shield_preferences[TM_AOS_PREF_COUNT] = {
     {9,4,AOS_ACTION_COUNT,0}, {13,3,5,0}, {16,1,2,1}, {17,2,4,0}, {19,1,2,0},
 };
-static const ExtensionPreference ledge_preferences[TM_LEDGECHASE_PREF_COUNT] = {
+/* Double Laser Height is in the fourth global word (global_ledge_laser), so the table ends before it. */
+#define LEDGECHASE_RECORD_ROWS TM_LEDGECHASE_LASER
+static const ExtensionPreference ledge_preferences[LEDGECHASE_RECORD_ROWS] = {
     {0,2,4,0}, {2,1,2,0}, {3,3,7,0}, {24,4,LC_PRESET_COUNT,0},
     {9,3,5,1}, {12,3,8,7}, {24,6,CPU_GROUND_ACTION_COUNT,0},
     {28,4,CPU_AIR_ATTACK_COUNT,0},
@@ -687,12 +689,17 @@ typedef char TMExtension_PikachuRows[(PIKACHU_BYTE<TM_GLOBALS3_SIZE && TM_EG_PIK
     TM_EG_RECOVERY_MORE_COUNT==1u<<(8*(TM_GLOBALS3_SIZE-1))) ? 1 : -1];
 /* The fourth global word is the 4 bytes before the third (TM_GLOBALS4_OFFSET),
  * which only a version 31 record owns. Its bytes 1..3 are more of the rows the
- * third's are (TM_EG_RECOVERY_MORE2, T14), and its byte 0 is free. */
+ * third's are (TM_EG_RECOVERY_MORE2, T14). Byte 0's bits 0..2 are Ledgechase's
+ * Double Laser Height (T14, no version bump), 0 its default, and the rest are free. */
 static uint8_t *globals4(uint8_t *r) { return globals3(r)-TM_GLOBALS4_SIZE; }
 static int global_eg_more(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD &&
     (index==TM_EG_RECOVERY_MORE || index==TM_EG_RECOVERY_MORE2); }
 static uint8_t *eg_more_word(uint8_t *r,unsigned index) { return index==TM_EG_RECOVERY_MORE?globals3(r):globals4(r); }
 static unsigned eg_more(uint8_t *r,unsigned index) { uint8_t *g=eg_more_word(r,index); return g[1]<<16|g[2]<<8|g[3]; }
+#define LEDGE_LASER_BYTE 0
+#define LEDGE_LASER_MASK 7u
+typedef char TMExtension_LedgeLaser[(TM_LEDGECHASE_LASER==TM_LEDGECHASE_PREF_COUNT-1 && TM_LEDGECHASE_LASER_COUNT<=LEDGE_LASER_MASK+1) ? 1 : -1];
+static int global_ledge_laser(unsigned field,unsigned index) { return field==TM_SETTING_LEDGECHASE && index==TM_LEDGECHASE_LASER; }
 static int global_pikachu(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_PIKACHU; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -948,7 +955,7 @@ static unsigned migrate_ledge_action(unsigned action) {
 }
 static unsigned preference_count(unsigned field) {
     return field==TM_SETTING_TECHCHASE ? TECHCHASE_RECORD_ROWS :
-        field==TM_SETTING_LEDGECHASE ? TM_LEDGECHASE_PREF_COUNT :
+        field==TM_SETTING_LEDGECHASE ? LEDGECHASE_RECORD_ROWS :
         field==TM_SETTING_UNDERFIRE ? TM_UNDERFIRE_PREF_COUNT :
         field==TM_SETTING_LOW_LASER ? TM_LOW_LASER_PREF_COUNT :
         field==TM_SETTING_POWERSHIELD ? POWERSHIELD_RECORD_ROWS :
@@ -972,7 +979,7 @@ static unsigned preference_count(unsigned field) {
 }
 static const ExtensionPreference *preference(unsigned field,unsigned index) {
     if(field==TM_SETTING_TECHCHASE && index<TECHCHASE_RECORD_ROWS) return &tech_preferences[index];
-    if(field==TM_SETTING_LEDGECHASE && index<TM_LEDGECHASE_PREF_COUNT) return &ledge_preferences[index];
+    if(field==TM_SETTING_LEDGECHASE && index<LEDGECHASE_RECORD_ROWS) return &ledge_preferences[index];
     if(field==TM_SETTING_UNDERFIRE && index<TM_UNDERFIRE_PREF_COUNT) return &under_fire_preferences[index];
     if(field==TM_SETTING_LOW_LASER && index<TM_LOW_LASER_PREF_COUNT) return &low_laser_preferences[index];
     if(field==TM_SETTING_POWERSHIELD && index<POWERSHIELD_RECORD_ROWS) return &powershield_preferences[index];
@@ -1133,7 +1140,7 @@ void TMExtension_Init(uint8_t *r) {
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
     for(unsigned i=0;i<TECHCHASE_RECORD_ROWS;++i)
         set_preference(r,TM_SETTING_TECHCHASE,i,tech_preferences[i].initial);
-    for(unsigned i=0;i<TM_LEDGECHASE_PREF_COUNT;++i)
+    for(unsigned i=0;i<LEDGECHASE_RECORD_ROWS;++i)
         set_preference(r,TM_SETTING_LEDGECHASE,i,ledge_preferences[i].initial);
     for(unsigned i=0;i<TM_UNDERFIRE_PREF_COUNT;++i)
         set_preference(r,TM_SETTING_UNDERFIRE,i,under_fire_preferences[i].initial);
@@ -1310,6 +1317,10 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return (owns_globals3(r)?globals3((uint8_t *)r)[PIKACHU_BYTE]:0)^TM_EG_PIKACHU_DEFAULT;
     if(global_eg_more(field,index))
         return (index==TM_EG_RECOVERY_MORE?owns_globals3(r):supported(r))?eg_more((uint8_t *)r,index):0;
+    if(global_ledge_laser(field,index)) {
+        unsigned value=supported(r)?globals4((uint8_t *)r)[LEDGE_LASER_BYTE]&LEDGE_LASER_MASK:0;
+        return value<TM_LEDGECHASE_LASER_COUNT?value:0;
+    }
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(field==TM_SETTING_EVENT_FAVORITE_SLOT)
@@ -1515,14 +1526,15 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     unsigned threat2=global2_bit(field,index);
     int pikachu=global_pikachu(field,index);
     int more=global_eg_more(field,index);
+    int ledge_laser=global_ledge_laser(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1539,6 +1551,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t threat2_before=threat2?globals2(r)[global2_byte(index)]:0;
     uint8_t pikachu_before=pikachu?globals3(r)[PIKACHU_BYTE]:0;
     unsigned more_before=more?eg_more(r,index):0;
+    uint8_t ledge_laser_before=ledge_laser?globals4(r)[LEDGE_LASER_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r) || version30(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1582,6 +1595,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     }
     else if(pikachu) globals3(r)[PIKACHU_BYTE]=value^TM_EG_PIKACHU_DEFAULT;
     else if(more) { uint8_t *g=eg_more_word(r,index); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
+    else if(ledge_laser) { uint8_t *byte=&globals4(r)[LEDGE_LASER_BYTE]; *byte=(*byte&~LEDGE_LASER_MASK)|value; }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1605,6 +1619,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(threat2 && globals2(r)[global2_byte(index)]!=threat2_before) return 1;
     if(pikachu && globals3(r)[PIKACHU_BYTE]!=pikachu_before) return 1;
     if(more && eg_more(r,index)!=more_before) return 1;
+    if(ledge_laser && globals4(r)[LEDGE_LASER_BYTE]!=ledge_laser_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

@@ -2422,6 +2422,31 @@ class ExtensionTests(unittest.TestCase):
                 self.assertEqual((m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), m.call('Settings_Get', EDGEGUARD, other)), (0x1E, 0xABCDEF))
                 self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (record, core))
 
+    def test_ledgechases_double_laser_height_takes_the_fourth_global_words_byte_0_bits_0_to_2(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        laser, count = 10, 4  # TM_LEDGECHASE_LASER, TM_LEDGECHASE_LASER_COUNT
+        self.assertEqual(m.call('Settings_Get', 28, laser), 0)  # Random without a record,
+        m.call('Settings_Set', EDGEGUARD, EG_MORE2, 0xABCDEF)
+        self.assertEqual(m.call('Settings_Get', 28, laser), 0)  # and in one that never set it.
+        word = EXT - LOWEST
+        record, core, above = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), bytes(m.cpu.mem_read(word + 4, LOWEST - 4))
+        m.cpu.mem_write(word, b'\xF8')  # Its byte's other bits aren't its own.
+        for value in (1, 2, 3, 0):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', 28, laser, value)
+            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 28, laser)), (1, value))
+            self.assertEqual(bytes(m.cpu.mem_read(word, 4)), bytes((0xF8 | value, 0xAB, 0xCD, 0xEF)))
+        m.call('TestClearDirty')
+        for value in (0, count, 8, 0xFFFFFFFF):  # No change, then out of range.
+            m.call('Settings_Set', 28, laser, value)
+        m.call('Settings_Set', 28, laser + 1, 1)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 28, laser)), (0, 0))
+        m.cpu.mem_write(word, b'\x07')  # A stored one past its choices is Random.
+        self.assertEqual(m.call('Settings_Get', 28, laser), 0)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), bytes(m.cpu.mem_read(word + 4, LOWEST - 4))), (record, core, above))
+        self.assertEqual(tuple(m.call('Settings_Get', 28, i) for i in range(len(LEDGE_COUNTS))), LEDGE_DEFAULTS)
+
     def test_pikachus_rows_take_the_third_global_words_byte_0_as_their_difference_from_the_defaults(self):
         m = self.m
         EventColorTests.card_ready(m)
@@ -4939,6 +4964,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, EDGEGUARD_DEFAULTS[EG_PIKACHU])
         m.call('Settings_Set', EDGEGUARD, EG_MORE, EDGEGUARD_DEFAULTS[EG_MORE])
         m.call('Settings_Set', EDGEGUARD, EG_MORE2, EDGEGUARD_DEFAULTS[EG_MORE2])
+        m.call('Settings_Set', 28, 10, 0)  # Ledgechase's Double Laser Height, in the fourth word too.
         m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.

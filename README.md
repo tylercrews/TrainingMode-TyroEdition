@@ -212,6 +212,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Fox Shine** is a new Knockback Distance: the CPU gets knocked off the edge as if Fox just shined it, so you can practice punishing that distance in particular. You start in the waveland after the shine, sliding to the ledge, with the CPU already as far out as it would be by then, since you'd never still be in shine at that point. It uses the real shine's knockback, which goes by weight, so every character ends up where it would in a match. Falco only makes it back from there with his Double Jump On.
         - A **Knockback Trajectory** row, the same global setting, so you can see the hitstun: the line is magenta until the CPU can act, then red.
 
+    - **Ledgechase Training** ([what's next](notes/LEDGECHASE-TODO.md))
+        - **Attacks from a ledge hop** are timed like a player's now, so they hit around when the CPU lands next to you, not the same every time, and it L-cancels them. Marth, Roy, Link, Samus and Zelda never attacked from one before, since their jumps barely get over the ledge.
+        - Fox's and Falco's **ledge hop double lasers** look more natural, and Falco gets both out now. He used to land before the second one.
+        - **Double Laser Height** (saved), in Ledge Setup, is how high they shoot them: Both Low, First Mid, First High or Random.
+
 - **Program changes**
     - The save record is now version 31, which gives 8 more bytes to settings (mostly the new CPUs' rows), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
 

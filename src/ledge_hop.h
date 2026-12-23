@@ -1,0 +1,119 @@
+#ifndef TM_LEDGE_HOP_H
+#define TM_LEDGE_HOP_H
+/* When a ledge hop's attack goes: Ledgechase's CPU lets go of the ledge, falls a little, double jumps in and
+ * attacks. Frames count from the one it lets go on, which is 1. tests/ledgechase_sim.py flies all of this in the
+ * game's own code. */
+#include "laser_lines.h"
+
+/* The frames each aerial can hit on, by internal kind, in CPU_AIR_ATTACKS' order: neutral, forward, down, back
+ * and up. Frame 1 is the one it starts on. scripts/ledge_aerials.py prints these from the ISO. */
+typedef struct LedgeAerial { u8 first, last; } LedgeAerial;
+static const LedgeAerial LedgeAerials[FTKIND_ROY + 1][5] = {
+    {{3, 32}, {18, 22}, {10, 29}, {6, 17}, {4, 9}}, // Mario
+    {{4, 31}, {6, 45}, {5, 24}, {4, 19}, {8, 14}}, // Fox
+    {{7, 29}, {14, 30}, {16, 20}, {10, 17}, {6, 13}}, // Captain Falcon
+    {{10, 26}, {25, 29}, {18, 23}, {7, 15}, {6, 8}}, // Donkey Kong
+    {{10, 34}, {10, 26}, {18, 34}, {6, 20}, {11, 13}}, // Kirby
+    {{8, 23}, {8, 11}, {14, 39}, {9, 17}, {22, 25}}, // Bowser
+    {{4, 39}, {14, 33}, {13, 64}, {6, 23}, {5, 49}}, // Link
+    {{3, 30}, {5, 7}, {15, 33}, {4, 19}, {5, 20}}, // Sheik
+    {{5, 23}, {8, 21}, {20, 28}, {10, 19}, {8, 11}}, // Ness
+    {{3, 23}, {16, 20}, {12, 31}, {6, 22}, {7, 11}}, // Peach
+    {{6, 23}, {19, 22}, {3, 52}, {8, 11}, {6, 23}}, // Popo
+    {{6, 23}, {19, 22}, {3, 52}, {8, 11}, {6, 23}}, // Nana
+    {{3, 28}, {10, 24}, {14, 26}, {4, 37}, {3, 8}}, // Pikachu
+    {{5, 29}, {4, 31}, {18, 22}, {9, 12}, {5, 21}}, // Samus
+    {{3, 33}, {19, 21}, {18, 44}, {10, 30}, {5, 6}}, // Yoshi
+    {{6, 28}, {7, 22}, {5, 27}, {9, 12}, {9, 12}}, // Jigglypuff
+    {{5, 38}, {5, 7}, {18, 21}, {12, 15}, {9, 11}}, // Mewtwo
+    {{3, 31}, {7, 10}, {10, 14}, {6, 17}, {5, 7}}, // Luigi
+    {{6, 21}, {4, 7}, {6, 9}, {7, 11}, {5, 8}}, // Marth
+    {{6, 27}, {8, 11}, {14, 17}, {5, 8}, {14, 16}}, // Zelda
+    {{4, 27}, {14, 33}, {13, 64}, {6, 23}, {5, 49}}, // Young Link
+    {{3, 31}, {18, 22}, {10, 29}, {6, 16}, {4, 9}}, // Dr. Mario
+    {{4, 31}, {6, 45}, {5, 24}, {4, 19}, {8, 14}}, // Falco
+    {{3, 28}, {10, 24}, {14, 26}, {4, 37}, {4, 9}}, // Pichu
+    {{20, 29}, {10, 32}, {12, 38}, {10, 21}, {7, 22}}, // Mr. Game & Watch
+    {{7, 21}, {14, 19}, {16, 20}, {10, 15}, {6, 16}}, // Ganondorf
+    {{7, 20}, {5, 7}, {7, 10}, {8, 10}, {5, 10}}, // Roy
+};
+
+/* Frames until a fighter `height` over the stage lands, up to 60, fast falling from its peak. It can still be
+ * on its way up from under the stage. */
+static int LedgeHop_FramesToLand(float height, float vy, float gravity, float fastfall) {
+    for (int frame = 1; frame < 60; ++frame) {
+        vy = vy <= 0 ? -fastfall : vy - gravity;
+        height += vy;
+        if (vy <= 0 && height <= 0) return frame;
+    }
+    return 60;
+}
+/* Its height `frames` from now, with no fastfall. */
+static float LedgeHop_HeightIn(float height, float vy, float gravity, int frames) {
+    return height + vy * frames - gravity * frames * (frames + 1) * .5f;
+}
+/* How far in it is `frames` from now, holding in. */
+static float LedgeHop_InsideIn(float inside, float vx, float accel, float most, int frames) {
+    while (frames-- > 0) {
+        if (vx < most) vx = vx + accel < most ? vx + accel : most;
+        inside += vx;
+    }
+    return inside;
+}
+/* How many frames before landing an aerial's first hit should be out: late, so it hits someone standing there,
+ * but not the same every time. A quick one still has to be out that long, so it can't go too early. */
+static int LedgeHop_Lead(LedgeAerial move, unsigned roll) {
+    int out = move.last - move.first + 1, most = out < 5 ? 5 : out > 12 ? 12 : out;
+    return 3 + roll % (most - 2);
+}
+
+/* Fox's and Falco's double lasers from a ledge hop. Each height is the pair of heights its lasers fly at, over
+ * the stage: Low hits someone standing or crouching, Mid the top of someone standing, High someone jumping. */
+enum LedgeLaser { LEDGE_LASER_RANDOM, LEDGE_LASER_LOW, LEDGE_LASER_MID, LEDGE_LASER_HIGH, LEDGE_LASER_COUNT };
+static const float LedgeLaser_Heights[LEDGE_LASER_COUNT][2] = {{0, 0}, {8, 8}, {17, 8}, {26, 8}};
+#define LEDGE_LASER_MAX_DROP 9
+#define LEDGE_LASER_FRAMES 80
+/* The frames it jumps, presses B and fast falls on, and its second laser's. */
+typedef struct LedgeLaserPlan { u8 jump, press, fastfall, second; float heights[2]; } LedgeLaserPlan;
+
+/* Pick the frames whose two lasers come closest to `want`, from hanging with the feet at `hang` over the ledge.
+ * A laser leaves from `air` over the feet of the frame before it (laser_lines.h), and the fighter lands once
+ * the bottom of its ECB is down to the stage. A jump in the air starts at its own speed whatever the fall was, and
+ * goes on rising through the blaster. */
+static int LedgeLaser_Plan(FighterData *ft, float hang, const float *want, LedgeLaserPlan *plan) {
+    const Blaster *blaster = BlasterOf(ft);
+    float gravity = ft->attr.gravity, terminal = ft->attr.terminal_velocity, fast = ft->attr.fastfall_velocity;
+    float jump_speed = ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier;
+    float best = 1000;
+    for (int drop = 0; drop <= LEDGE_LASER_MAX_DROP; ++drop) {
+        float feet[LEDGE_LASER_FRAMES], vy = jump_speed;
+        int jump = 2 + drop, peak = 0;
+        feet[jump - 1] = hang - gravity - fast * drop;
+        for (int frame = jump; frame < LEDGE_LASER_FRAMES; ++frame) {
+            vy -= gravity;
+            if (vy < -terminal) vy = -terminal;
+            if (!peak && vy < 0) peak = frame; // The first frame it falls, and it can fast fall from the next.
+            feet[frame] = feet[frame - 1] + vy;
+        }
+        if (!peak || feet[peak - 1] + blaster->ecb_bottom < 1) continue; // It never gets over the stage.
+        for (int press = jump + 1; press <= peak + 4; ++press) {
+            int first = press + blaster->delay, second = first + blaster->loop;
+            if (second >= LEDGE_LASER_FRAMES) break;
+            // Fast falling between the two only lowers the second. None before the second is the last choice.
+            for (int fastfall = first > peak ? first : peak + 1; fastfall <= second; ++fastfall) {
+                float a = feet[first - 1], b = fastfall < second ? feet[fastfall - 1] - fast * (second - fastfall) : feet[second - 1];
+                if (first <= peak && a + blaster->air < 2) continue; // Into the side of the stage.
+                if (first > peak && a + blaster->ecb_bottom <= .5f) continue;
+                if (second <= peak || b + blaster->ecb_bottom <= .5f) continue; // Landed.
+                float high = a + blaster->air - want[0], low = b + blaster->air - want[1];
+                float miss = (high < 0 ? -high : high) + (low < 0 ? -low : low) + drop * .1f;
+                if (miss >= best) continue;
+                best = miss;
+                *plan = (LedgeLaserPlan) {jump, press, fastfall, second, {a + blaster->air, b + blaster->air}};
+            }
+        }
+    }
+    return best < 1000;
+}
+
+#endif

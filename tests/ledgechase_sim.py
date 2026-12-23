@@ -1,0 +1,240 @@
+"""Ledgechase's CPU off the ledge, flown by the game's own code.
+
+tests/recovery_sim.py's fighter and stage, but the event's compiled code (tests/ledgechase_sim_probe.c) runs in
+the same emulator as the game's, on the same fighter: when it presses something and calls the state's own
+input check, that's the game's. The CPU starts hanging from the ledge, on the first frame it can act.
+
+Frames count from the one it lets go on, which is 1. Landing, the ledge again or dying ends it. There's no
+opponent to hit, only where you stand, and no landing lag. Lasers leave from src/laser_lines.h's height over
+where the fighter was the frame before. A pass here means it works against those rules, not that it was seen
+in Dolphin.
+
+Run: python tests/ledgechase_sim.py [character ...]     every aerial from a ledge hop, on every legal stage
+"""
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import os
+import struct
+import subprocess
+import sys
+from types import SimpleNamespace
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'scripts')]
+import move_sim as sim
+import recovery_sim as base
+
+PROBE = 0x81400000
+CLIFF_WAIT, CLIFF_WAIT_LAG = 253, 2  # It takes a frame of the stick at rest before it can let go.
+GETUP, JUMP, ROLL, ATTACK, HOP, DASH = range(6)  # LCOption
+AIR = ['None', 'Neutral Air', 'Forward Air', 'Down Air', 'Back Air', 'Up Air', 'Neutral B', 'Up B', 'Side B Toward',
+       'Side B Away', 'Down B', 'Random']  # CPU_AIR_ATTACKS
+MOVES = {'AttackAirN': 'nair', 'AttackAirF': 'fair', 'AttackAirB': 'bair', 'AttackAirHi': 'uair', 'AttackAirLw': 'dair'}
+LEDGE_EXISTS, LEDGE_AT, SHOOT = 0x80054ED8, (0x80053ECC, 0x80053DA4), 0x8029C6A4
+LASER = {'Fox': 9.5471, 'Falco': 9.3201}  # src/laser_lines.h, over the feet.
+LASER_ROW, LASERS = 3, ['Random', 'Both Low', 'First Mid', 'First High']  # SETUP_LASER and its choices.
+INVINCIBLE = 29  # With perfect timing: 30 frames from the first that it hangs, the first of them at rest.
+
+
+def build():
+    command = ['C:/devkitPro/devkitPPC/bin/powerpc-eabi-gcc.exe', '-O2', '-w', '-ffreestanding', '-fno-builtin',
+               '-msdata=none', '-mcpu=750', '-nostdlib',
+               f'-Wl,-Ttext={PROBE:#x},-e,SimInit,--defsym=Fighter_PhysAir_CheckFastfall=0x8007D528',
+               'tests/ledgechase_sim_probe.c', '-o', 'build/ledgechase-sim.elf']
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def elf():
+    """(sections to load, symbols)."""
+    data = (ROOT / 'build/ledgechase-sim.elf').read_bytes()
+    at, = struct.unpack_from('>I', data, 0x20)
+    stride, count = struct.unpack_from('>HH', data, 0x2E)
+    sections = [struct.unpack_from('>10I', data, at + i * stride) for i in range(count)]
+    load, symbols = [], {}
+    for _, kind, flags, address, offset, size, link, _, _, entry in sections:
+        if flags & 2 and size:
+            load.append((address, bytes(size) if kind == 8 else data[offset:offset + size]))
+        if kind == 2:
+            names = data[sections[link][4]:][:sections[link][5]]
+            for i in range(0, size, entry):
+                name, value = struct.unpack_from('>II', data, offset + i)
+                symbols[names[name:].split(b'\0', 1)[0].decode()] = value
+    return load, symbols
+
+
+class Frame(NamedTuple):
+    """The end of a frame. `inside` is from the ledge toward the stage, `h` over it."""
+    n: int
+    state: int
+    inside: float
+    h: float
+    fast: bool
+    hitting: bool
+
+
+class Hop(NamedTuple):
+    result: str     # 'stage', 'ledge', 'dead', 'reset' (the event gave up) or 'timeout'.
+    frames: list    # Each Frame since it let go.
+    shots: list     # Lasers, as (frame, inside, height over the ledge).
+
+    @property
+    def last(self): return self.frames[-1]
+    @property
+    def jumped(self): return next((f.n for f in self.frames if f.state in (27, 28, *range(341, 346))), None)
+    @property
+    def peak(self): return max(f.h for f in self.frames)
+    @property
+    def hits(self): return [f for f in self.frames if f.hitting]
+    @property
+    def attacked(self):
+        """The first frame of its attack."""
+        return next((f.n for f in self.frames if 65 <= f.state <= 69 or f.state > 345), None)
+
+
+class Climber(base.Fighter):
+    """One character hanging from a ledge, with the event playing it."""
+    allowed = base.Fighter.allowed + [(0x80081544, 0x800815E4), (0x8009A804, 0x8009B500), (PROBE, PROBE + 0x100000)]
+
+    def __init__(self, name):
+        # The probe recovery_sim copies its fighter to isn't here.
+        nothing = SimpleNamespace(mem_read=lambda at, size: bytes(size), mem_write=lambda *_: None)
+        symbols = dict.fromkeys(('sim_out', 'fighters', 'attributes', 'sim_fighter'), 0)
+        super().__init__(SimpleNamespace(cpu=nothing, symbols=symbols), name)
+        load, self.symbols = elf()
+        for address, data in load:
+            self.uc.mem_write(address, data)
+        self.shots, self.windows = [], {}
+        self.pose.follow(self.pose.transn)
+        _, tracks = self.pose.anim(self.action(CLIFF_WAIT))
+        self.hang = [tracks[self.pose.transn, kind][-1] * self.scale if (self.pose.transn, kind) in tracks else 0.
+                     for kind in (sim.f.TRAY, sim.f.TRAZ)]
+
+    def show(self): pass
+
+    def ask(self, name, *args):
+        self.call(self.symbols[name], *(a & 0xFFFFFFFF for a in args))
+        value = self.uc.reg_read(sim.UC_PPC_REG_0 + 3)
+        return value - (1 << 32) if value >> 31 else value
+
+    def place(self, stage, side=1):
+        self.stage, self.side = stage, side
+        self.ledge, self.blast, self.lines = base.STAGES[stage]
+        self.reset()
+        return self
+
+    def block(self, uc, address, size, extra):
+        if address == LEDGE_EXISTS:
+            uc.reg_write(sim.UC_PPC_REG_0 + 3, 1)
+        elif address in LEDGE_AT:
+            uc.mem_write(uc.reg_read(sim.UC_PPC_REG_0 + 4), struct.pack('>3f', self.side * self.ledge[0], self.ledge[1], 0))
+        elif address == SHOOT:
+            self.shots.append((self.now, self.inside_h[0], self.inside_h[1] + LASER[self.name]))
+        elif address == sim.RANDI:
+            uc.reg_write(sim.UC_PPC_REG_0 + 3, 1)
+        else:
+            return super().block(uc, address, size, extra)
+        uc.reg_write(sim.UC_PPC_REG_PC, uc.reg_read(sim.UC_PPC_REG_LR))
+
+    @property
+    def inside_h(self): return -self.out, self.h
+
+    def hitting(self):
+        """Whether the move it's in has a hitbox out."""
+        action = self.action(self.state)
+        if action not in self.windows:
+            self.windows[action] = self.ft.windows(action) if action >= 0 else None
+        found = self.windows[action]
+        return bool(found) and int(self.frame) in found['hit']
+
+    def think(self, rows=None):
+        if self.ask('SimThink'):
+            self.result = 'reset'
+
+    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200):
+        """One attempt. setup and rows are ((row, value), ...) of Ledge Setup and the main menu."""
+        self.reset()
+        self.ask('SimInit')
+        self.ask('SimLedge', round(self.ledge[0] * 1000), round(self.ledge[1] * 1000))
+        self.ask('SimSeed', seed)
+        for row, value in setup:
+            self.ask('SimSetup', row, value)
+        for row, value in rows:
+            self.ask('SimMain', row, value)
+        up, ahead = self.hang
+        self.x, self.y = self.side * (self.ledge[0] - ahead), self.ledge[1] + up
+        for offset, value in ((base.POS, self.x), (base.POS + 4, self.y), (base.PREV_POS, self.x), (base.PREV_POS + 4, self.y),
+                              (base.COLL + 4, self.x), (base.COLL + 8, self.y), (base.FACING, -self.side),
+                              (0x690, up), (0x694, ahead)):
+            self.put(offset, value)
+        self.enter(CLIFF_WAIT, 0, 0, 1)
+        self.set_ecb()
+        self.shots, trail, let_go = [], [], None
+        self.ask('SimStart', int(self.side > 0), option, AIR.index(air))
+        for self.now in range(1, frames):
+            self.put(base.POS_DELTA, self.get(base.POS) - self.get(base.PREV_POS))
+            self.put(base.POS_DELTA + 4, self.get(base.POS + 4) - self.get(base.PREV_POS + 4))
+            self.uc.mem_write(sim.FIGHTER + base.PREV_POS, bytes(self.uc.mem_read(sim.FIGHTER + base.POS, 12)))
+            self.advance()
+            self.call(self.get(base.CALLBACKS + 4, '>I'), sim.GOBJ)
+            self.count += 1
+            self.think()
+            self.call(base.INPUT, sim.GOBJ)
+            self.call(base.UPDATE, sim.GOBJ)
+            lock = self.get(base.COLL_LOCK, '>i')
+            if lock > 0:
+                self.put(base.COLL_LOCK, lock - 1, '>i')
+            self.env = 0
+            if self.state == CLIFF_WAIT:
+                continue
+            let_go = let_go or self.now
+            self.call(self.get(base.CALLBACKS + 0xC, '>I'), sim.GOBJ)
+            self.x, self.y = self.get(base.POS), self.get(base.POS + 4)
+            trail.append(Frame(self.now - let_go + 1, self.state, -self.out, self.h, bool(self.get(0x221A, '>B') & 8), self.hitting()))
+            if self.y < self.blast:
+                self.result = 'dead'
+            if self.result:
+                break
+        return Hop(self.result or 'timeout', trail, [(n - (let_go or 0) + 1, x, h) for n, x, h in self.shots])
+
+
+climbers = {}
+
+
+def climber(name, stage='Final Destination', side=1):
+    if name not in climbers:
+        climbers[name] = Climber(name)
+    return climbers[name].place(stage, side)
+
+
+def describe(hop):
+    last = hop.last
+    text = f'{hop.result} f{last.n}, jumps f{hop.jumped}, peak {hop.peak:.0f}, attacks f{hop.attacked}'
+    if hop.hits:
+        text += f', hits f{hop.hits[0].n}-{hop.hits[-1].n} from {hop.hits[0].h:.0f} up {hop.hits[0].inside:.0f} in to {hop.hits[-1].h:.0f} up {hop.hits[-1].inside:.0f} in'
+    if hop.shots:
+        text += ', lasers ' + ' and '.join(f'f{n} at {h:.0f}' for n, _, h in hop.shots)
+    return text + f', lands {last.inside:.0f} in'
+
+
+def report(job):
+    name, stage = job
+    cpu, out = climber(name, stage), []
+    for air in AIR[:6]:
+        for seed in range(1, 4):
+            out.append(f'{name:12} {stage:18} {air:12} {describe(cpu.climb(HOP, air, seed=seed))}')
+    for height, label in enumerate(LASERS[1:], 1) if name in LASER else ():
+        out.append(f'{name:12} {stage:18} {label:12} {describe(cpu.climb(HOP, "Neutral B", ((LASER_ROW, height),)))}')
+    return out
+
+
+def main():
+    build()
+    names = sys.argv[1:] or ['Jigglypuff', 'Fox', 'Falco', 'Marth']
+    with ProcessPoolExecutor(min(8, os.cpu_count())) as pool:
+        for lines in pool.map(report, [(name, stage) for name in names for stage in ('Final Destination', "Yoshi's Story")]):
+            print(*lines, sep='\n', flush=True)
+
+
+if __name__ == '__main__':
+    main()

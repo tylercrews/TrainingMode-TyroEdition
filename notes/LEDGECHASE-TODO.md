@@ -1,0 +1,91 @@
+# Ledgechase Training: natural ledge options (T14)
+
+The working list for giving Ledgechase's CPU the ledge options each character really uses, the way [Edgeguard Training](EDGEGUARD-RECOVERY-TODO.md) got real recoveries. It started from Jigglypuff's planking. The event as it is: [docs/LEDGECHASE-TRAINING.md](../docs/LEDGECHASE-TRAINING.md).
+
+Frames count from the one the CPU lets go of the ledge on, which is 1. With perfect timing it's invincible through frame 29. Heights are its feet over the ledge. The numbers are from the simulator unless a line says otherwise, not from Dolphin.
+
+## Decided
+
+- Jigglypuff's ledge options go here, not in Edgeguard Training.
+- Jigglypuff, Fox, Falco and Marth go first, then everyone else in tier list order.
+- The character rows can use up to 3 free score slots (96 bits).
+- You can start on a side platform, and the CPU can double jump from the ledge up to one, at each stage's height.
+- The double laser's height is its own setting.
+
+## Steps
+
+Each one is tested, built, copied to Dolphin and committed before the next. A row that can't make it in the simulator gets left out.
+
+- [x] **1. This list and a simulator.** [tests/ledgechase_sim.py](../tests/ledgechase_sim.py) runs the event's own compiled code beside the game's, on the same fighter, from either ledge of all six legal stages. `python tests/ledgechase_sim.py [character ...]` prints every ledge hop.
+- [x] **2. Natural ledge hops** ([below](#ledge-hops)), with **Double Laser Height**.
+- [ ] **3. Ledge Options menu:** On/Off rows for each character, like Edgeguard's, with a **Character Options** chance beside the current six.
+- [ ] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes**.
+- [ ] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
+- [ ] **6. Fox and Falco:** ledge hop aerials and lasers as rows, ledgedash into shine, up-B stall, side-B onto the stage.
+- [ ] **7. Marth:** ledge hop fair, nair and dair, ledgedash into grab or fair, up-B and side-B stalls.
+- [ ] **8. Better ledgedashes** for these four, each with its own timing.
+- [ ] **9. Seeing the window:** a Recovery Punish Timing row, and Edgeguard's readout of what you hit them out of and when.
+- [ ] **10. Stages:** all six legal ones, Final Destination still the default.
+- [ ] **11. Side platform start** for you, on the platform near the CPU's ledge. Final Destination uses your normal distance.
+- [ ] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, a laser, or an attack or drop through once it lands.
+- [ ] **13. Everyone else.** Includes the Yoshi and Mewtwo fix below.
+
+## Ledge hops
+
+What was wrong, flown on Final Destination at Low (Auto):
+
+| | Before | Now |
+| --- | --- | --- |
+| Marth's aerials | never came out: he waited to be 4 over the ledge, and his jump peaks at 1 | hit from about frame 16 to 24, and he lands on 29 |
+| Falco's double laser | one laser, 17 up, and he landed before the second | both, on 22 and 38, landing on 39 |
+| Fox's double laser | 17 and 14 up | either 9, 17 or 27 up, then 8 |
+| Link, Samus, Zelda, Roy | never attacked | attack |
+
+- **Aerials** go when what's left of the hop is their startup plus the 3 to 12 frames they should be out, a different number each time. Each move's hit frames come from the ISO ([scripts/ledge_aerials.py](../scripts/ledge_aerials.py)).
+- **Drift** goes to where the attack reaches you, not always 12 in. From under the ledge the CPU only comes in as far as the stage's side, since Final Destination's slopes in and shoved it back out.
+- **L-cancels** every aerial that's still going when it lands.
+- **Fast falling before the jump** stays for Low and Medium. It makes the arc lower and takes about as long as jumping right away, and it's how the low lasers are possible. Original still jumps right away.
+- Ganondorf's jump peaks 4 under the ledge, so he lands without an aerial. One that hit on the way up dropped him off the stage.
+- **Still wrong, from before:** Yoshi and Mewtwo sometimes can't make it back from a ledge hop, and mostly on Battlefield. Their jumps are animations, which the timing above doesn't cover (nor Ness's and Peach's).
+
+### Double lasers
+
+`LedgeLaser_Plan` ([src/ledge_hop.h](../src/ledge_hop.h)) tries every frame to jump, press B and fast fall on, and keeps the pair closest to the heights asked for. The jump goes on rising through the blaster, so the press can come from under the ledge. The second laser is always the low one: he's falling by then.
+
+| | Falco | Fox |
+| --- | --- | --- |
+| Both Low | 8 (frame 22) and 8 (38) | 9 (23) and 8 (33) |
+| First Mid | 17 (22) and 8 (38) | 17 (23) and 8 (33) |
+| First High | 26 (22) and 8 (38) | 27 (26) and 8 (36) |
+
+## Jigglypuff's planking
+
+From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-combat-puff-planking-and-save.html), except the last refresh, which is an estimate.
+
+| Option | Hits | You can hit her |
+| --- | --- | --- |
+| Refresh: let go, jump, regrab | | 30-38 |
+| Refresh with a fair | from 9 | 30-42 |
+| Refresh with a bair, then Sing to regrab | from 15 | 30-50 |
+| Falling fair under the ledge, two jumps back | | about 55-60 frames, the one to punish |
+| Poke: fair | | 30-44 |
+| Poke: bair, L-canceled | 16 | 30-44 |
+| Poke: up air, L-canceled | 11-14 | 30-47 |
+| Poke: dair, L-canceled | 7-29 | 30-47 |
+| Poke: Pound | 14-29 | 30-47 |
+
+- She turns around on a jump with the stick held away, which a bair at the stage needs. The ledge hop's bair doesn't yet, so it hits behind her, away from the stage.
+- Staying on the ledge is open from frame 38 after the grab.
+- To beat it: something out as she regrabs, or waiting on the side platform for a fall-through bair.
+
+## Onto the side platform
+
+With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's Story's, Battlefield's and Dream Land's, Fox only just on Dream Land. Pokémon Stadium's is about 12 and 8 too far in. Marth can't reach any, and Jigglypuff needs 2 or 3 jumps. The CPU should fly it in its head against the live platform first, Fountain's moving ones too, and only go when it lands.
+
+## To check in Dolphin
+
+- [ ] Falco's double lasers look like a player's at each Double Laser Height, and the low ones hit you standing and crouching.
+- [ ] Fox's too.
+- [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
+- [ ] The CPU L-cancels them.
+- [ ] Nobody bumps the underside of the ledge on the way up.

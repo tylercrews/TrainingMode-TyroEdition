@@ -5,7 +5,7 @@ skipping stage selection. Each attempt brings the CPU to the selected ledge
 using the chosen entry method. The player starts grounded on
 stage, facing the CPU. Both damage values use the native percent HUD.
 
-The event saves these ten choices:
+The event saves these eleven choices (what it might get next is in [the working list](../notes/LEDGECHASE-TODO.md)):
 
 | Setting | Choices | Default |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ The event saves these ten choices:
 | CPU Action (Jumping) | Five aerials, Neutral B (Repeat), Up B, Side B Toward/Away, Down B, Random | None |
 | Ledge Setup / Get to Ledge | Spawn on Ledge, Fall to Ledge, Jump to Ledge | Jump to Ledge |
 | Ledge Setup / Ledge Hop Height | Low (Auto), Medium (Auto), Original | Low (Auto) |
+| Ledge Setup / Double Laser Height | Random, Both Low, First Mid, First High | Random |
 
 Ledge Setup also has a session-only **Hop Drop Adjustment**, from -12 to +12
 stage units. Positive drops deeper; negative raises the attack arc.
@@ -68,7 +69,9 @@ any chance switches to the displayed whole-percent distribution for this
 session. Reselect the preset to restore exact equality.
 
 Ledge Hop releases with an outward input, fastfalls to its selected low-hop
-depth, double jumps inward, then drifts and fastfalls onto stage. Original
+depth, double jumps, then drifts in to where its attack reaches you and
+fastfalls onto stage. More than 9 units under the ledge it only drifts in as
+far as the stage's side, since some slope in under the ledge. Original
 height or None aerial action keeps the immediate double jump. It uses each character's native
 aerial jump, including animation-driven and multijump characters. It is
 separate from Jump Chance, which still selects the built-in ledge jump.
@@ -108,20 +111,23 @@ retries without counting success. Exit flushes pending preferences.
 CPU Action (Jumping) is independent of CPU Action (Grounded). It
 borrows the aerial/special input commands from Training Lab without issuing
 another jump. The native ledge jump must finish both uninterruptible stages
-before attacking. A ledge hop waits until rising, at least one unit inside
-the edge and four units above it, with its ECB bottom above the floor. This
-avoids deliberately cancelling a rising animation-driven jump below the lip;
-it is a conservative heuristic rather than a guarantee for every move.
+before attacking. A ledge hop's aerial starts when the frames left before it
+lands are the move's startup plus 3 to 12 more, picked each attempt, as long
+as its first hit would be over the stage's edge (`src/ledge_hop.h`). The hit
+frames come from the ISO (`scripts/ledge_aerials.py`). An aerial still going
+as it lands is L-cancelled. Ganondorf's jump never gets over the ledge, so he
+lands without one. Ness, Yoshi, Peach and Mewtwo, whose jumps are animations,
+and moves that aren't aerials wait until rising, at least one unit inside the
+edge and four above it, with the ECB bottom above the floor.
 Ordinary aerials and directional specials are requested once per attempt.
 Random chooses one attack per active CPU body at reset. Ledge Dash and the
-other ledge options ignore this setting. Low Fox/Falco lasers have a separate
-below-lip startup gate described below.
+other ledge options ignore this setting. Fox's and Falco's ledge hop lasers
+have their own timing, described below.
 
 Low/Medium attack hops fastfall **before** the aerial jump. For ordinary jumps,
 the controller predicts vertical rise from native jump velocity and gravity;
 multijump fighters use their first aerial-jump velocity. The low target apex,
-measured at the fighter origin above ledge height, is 10 units for Fox/Falco
-Neutral B, 22 for Down Air, 16 for Forward Air, 10 for Up Air, and 14 for other
+measured at the fighter origin above ledge height, is 22 units for Down Air, 16 for Forward Air, 10 for Up Air, and 14 for other
 choices. Medium adds 12 units. Hop Drop Adjustment subtracts from that target,
 bounded to 8..40 units. Jump depth is bounded at 70 units below the lip.
 
@@ -135,20 +141,25 @@ entry clear fastfall. No position or velocity is edited during the drop.
 Neutral B pulses repeatedly while airborne. For Fox/Falco, the controller
 feeds their native blaster repeat window, watches the first loop restart into
 the second, then releases B to avoid requesting a third loop. Fastfall is
-delayed through the second loop and resumes in blaster endlag. This delay
-applies after the jump; the setup drop still fastfalls. In Low/Medium mode,
-Fox/Falco may begin blaster startup up to 14 units below the lip and within
-eight units outside it, while rising, if a six-frame gravity projection clears
-the lip by two units. Their jump continues during blaster, allowing the first
-laser to start lower without cancelling the rise. The six-frame gate is a
-clearance heuristic, not an exact shot/hitbox simulator. For Falco
-double-laser practice, choose **Ledge Hop Only** and **Neutral B (Repeat)**.
-The tests verify native repeat acceptance, input release and fastfall timing;
-full projectile counts and survival for each character/setup need in-game
-verification. Eye-level contact varies with opponent height, move startup,
-hitboxes, ECB and the ledge grab; use the manual adjustment to tune a matchup.
-Other characters' repeated Neutral B follows their own native
-charge/loop/cancel rules. Specials can alter drift or recovery substantially.
+delayed until both lasers are out.
+
+From a ledge hop both lasers are timed from the jump. As it lets go, the CPU
+tries every frame to jump, press B and fastfall on, using its own gravity,
+jump and fall speeds and the laser's delay, loop and height
+(`src/laser_lines.h`), and keeps the pair that comes closest to **Double Laser
+Height**. The heights are over the stage, and Hop Drop Adjustment lowers both:
+
+| Double Laser Height | First laser | Second |
+| --- | ---: | ---: |
+| Both Low | 8 | 8 |
+| First Mid | 17 | 8 |
+| First High | 26 | 8 |
+
+Random picks one each attempt. Ledge Hop Height doesn't change them. The
+second is always low, since he's falling by then. For Falco double-laser
+practice, choose **Ledge Hop Only** and **Neutral B (Repeat)**. Other
+characters' repeated Neutral B follows their own native charge/loop/cancel
+rules. Specials can alter drift or recovery substantially.
 
 The CPU overlay shares the global invincibility detector and render-time
 composition. Its local color overrides the global CPU protection tint,
@@ -157,6 +168,8 @@ palette is available in Techchase Training. Scene cleanup detaches the menu
 option pointer before the event module unloads.
 
 `tests/test_ledgechase.py` covers production event logic as PowerPC code;
+`tests/test_ledgechase_sim.py` flies the ledge hops with the game's own code,
+from both ledges of the six legal stages (`tests/ledgechase_sim.py`);
 `tests/test_ledgechase_catalogue.py` checks the actual relocated shared DAT's
 General Tech #17 entry, selectable CPU, fixed stage and native HUD contract.
 The score-storage and extension tests cover all original scores, the new

@@ -2,6 +2,7 @@
 #include "ledgechase_logic.h"
 #include "cpu_actions.h"
 #include "cpu_air_attacks.h"
+#include "ledge_hop.h"
 
 static EventMenu Menu_Main, Menu_Chances, Menu_Setup;
 static void Exit(GOBJ *menu);
@@ -16,6 +17,7 @@ static void ChangeAirAttack(GOBJ *menu, int value);
 static void ChangeEntry(GOBJ *menu, int value);
 static void ChangeHopHeight(GOBJ *menu, int value);
 static void ChangeDropAdjust(GOBJ *menu, int value);
+static void ChangeLaser(GOBJ *menu, int value);
 static void ChangeGetupChance(GOBJ *menu, int value);
 static void ChangeJumpChance(GOBJ *menu, int value);
 static void ChangeRollChance(GOBJ *menu, int value);
@@ -31,6 +33,8 @@ static const char *PresetNames[] = {"All Normal Options", "Getup Only", "Jump On
     "Dash 75 / Jump 25", "Hop / Dash", "Dash 50 / Others 10"};
 static const char *EntryNames[] = {"Spawn on Ledge", "Fall to Ledge", "Jump to Ledge"};
 static const char *HopHeightNames[] = {"Low (Auto)", "Medium (Auto)", "Original"};
+static const char *LaserNames[] = {"Random", "Both Low", "First Mid", "First High"};
+typedef char laser_count_matches[(countof(LaserNames) == LEDGE_LASER_COUNT && LEDGE_LASER_COUNT == TM_LEDGECHASE_LASER_COUNT) ? 1 : -1];
 static const char *DistanceNames[] = {"At Ledge", "Close", "Mid", "Far", "Safe"};
 static const char *ColorNames[] = {TM_CPU_INVINCIBILITY_NAMES};
 static const char *FollowupNames[] = {CPU_GROUND_ACTIONS(CPU_GROUND_ACTION_NAME) "Random"};
@@ -44,7 +48,7 @@ typedef char preset_count_matches[(countof(PresetNames) == LC_PRESET_COUNT) ? 1 
 
 enum { OPT_CHANCES, OPT_SIDE, OPT_CPU_PERCENT, OPT_PLAYER_PERCENT, OPT_DISTANCE, OPT_COLOR, OPT_FOLLOWUP, OPT_AIR, OPT_SETUP, OPT_EXIT };
 enum { CHANCE_PRESET, CHANCE_GETUP, CHANCE_JUMP, CHANCE_ROLL, CHANCE_ATTACK, CHANCE_HOP, CHANCE_DASH };
-enum { SETUP_ENTRY, SETUP_HEIGHT, SETUP_ADJUST };
+enum { SETUP_ENTRY, SETUP_HEIGHT, SETUP_ADJUST, SETUP_LASER };
 
 static EventOption Options_Setup[] = {
     {.kind = OPTKIND_STRING, .name = "Get to Ledge", .values = EntryNames, .value_num = LC_ENTRY_COUNT, .val = LC_ENTRY_JUMP,
@@ -63,6 +67,11 @@ static EventOption Options_Setup[] = {
               "Positive lowers the hop; negative raises it.",
               "Applies to Low/Medium attack hops; depth is bounded.",
               "Tune for the selected character and aerial move."}, .OnChange = ChangeDropAdjust},
+    {.kind = OPTKIND_STRING, .name = "Double Laser Height", .values = LaserNames, .value_num = countof(LaserNames),
+     .desc = {"How high Fox's and Falco's ledge hop double lasers fly,",
+              "with CPU Action (Jumping) on Neutral B. The second is",
+              "always low. Random picks one each attempt. Ledge Hop",
+              "Height doesn't change them, but the adjustment does."}, .OnChange = ChangeLaser},
 };
 static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, .option_num = countof(Options_Setup)};
 
@@ -130,7 +139,11 @@ typedef struct LedgechaseData {
     struct {
         int action, started, pending, state, repeat_tick, loops, last_state;
         float last_frame;
+        int cancelled; // It has pressed its L-cancel.
+        int lead; // How many frames before landing the aerial's hit should come out.
+        LedgeLaserPlan laser;
     } air[2];
+    int hop_frame[2]; // Since it let go of the ledge, which is 1.
     float drop_target[2];
     int drop_frames[2], entry_complete, entry_elapsed, entry_jump[2];
 } LedgechaseData;
@@ -164,20 +177,6 @@ static void ChangeAttackChance(GOBJ *menu, int value) { ReboundChances(LC_ATTACK
 static void ChangeHopChance(GOBJ *menu, int value) { ReboundChances(LC_HOP); }
 static void ChangeDashChance(GOBJ *menu, int value) { ReboundChances(LC_DASH); }
 
-static void UpdatePosition(GOBJ *fighter) {
-    FighterData *ft = fighter->userdata;
-    Vec3 pos = ft->phys.pos;
-    ft->phys.pos_prev = pos;
-    ft->coll_data.topN_Curr = pos;
-    ft->coll_data.topN_CurrCorrect = pos;
-    ft->coll_data.topN_Prev = pos;
-    ft->coll_data.topN_Proj = pos;
-    ft->coll_data.coll_test = *stc_colltest;
-    JOBJ *joint = fighter->hsd_object;
-    joint->trans = pos;
-    JOBJ_SetMtxDirtySub(joint);
-    Fighter_SetPosition(ft->ply, ft->flags.ms, &pos);
-}
 static void ClearProtection(GOBJ *fighter) {
     FighterData *ft = fighter->userdata;
     ft->hurt.kind_game = 0;
@@ -185,12 +184,6 @@ static void ClearProtection(GOBJ *fighter) {
     ft->hurt.intang_frames.ledge = 0;
     ft->hurt.intang_frames.respawn = 0;
     Fighter_SetAllHurtboxState(fighter, 0);
-}
-static void ClearVelocity(FighterData *ft) {
-    ft->phys.self_vel = (Vec3){0, 0, 0};
-    ft->phys.kb_vel = (Vec3){0, 0, 0};
-    ft->phys.self_vel_ground = (Vec3){0, 0, 0};
-    ft->phys.nudge_vel = (Vec2){0, 0};
 }
 static void SetPercent(GOBJ *fighter, int percent) {
     FighterData *ft = fighter->userdata;
@@ -327,6 +320,7 @@ static void ResetAttempt(int success) {
         int aerial = AirActions[Options_Main[OPT_AIR].val];
         if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
         data->air[ms].action = aerial;
+        data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
     }
     data->punish_timer = data->reset_timer = -1;
     data->success = 0;
@@ -401,15 +395,29 @@ static void RunLedgeOption(GOBJ *cpu, int option, int inward) {
     if (IsLedgeOption(ft->state_id)) NeutralCPU(cpu);
 }
 
+/* Which of LedgeAerials' moves an action is, or -1. */
+static int AerialIndex(int action) {
+    static const u8 aerials[] = {CPUACT_NAIR, CPUACT_FAIR, CPUACT_DAIR, CPUACT_BAIR, CPUACT_UAIR};
+    for (unsigned i = 0; i < countof(aerials); ++i) if (action == aerials[i]) return i;
+    return -1;
+}
+enum { LC_HIT_DEPTH = -3 }; // How far under the stage the feet can be when an aerial first hits.
+enum { LC_LIP_DEPTH = 9 }; // How far under the ledge a stage's side can start sloping in, less a little.
 enum { LC_RETURN_LEDGE, LC_RETURN_DROP, LC_RETURN_JUMP, LC_RETURN_DODGE, LC_RETURN_LANDED };
 // Fox and Falco share the native blaster motion-state IDs.
 enum { LC_BLASTER_START = 344, LC_BLASTER_LOOP, LC_BLASTER_END };
+static int IsBlaster(LedgechaseData *data, FighterData *ft) {
+    return data->air[ft->flags.ms].action == CPUACT_NEUTRALB && (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO);
+}
+static int HasLaserPlan(LedgechaseData *data, FighterData *ft) {
+    return data->option == LC_HOP && IsBlaster(data, ft) && data->air[ft->flags.ms].laser.jump;
+}
 static int DelayLaserFastfall(LedgechaseData *data, FighterData *ft) {
     int ms = ft->flags.ms;
-    return (data->option == LC_JUMP || data->option == LC_HOP) &&
-        data->air[ms].action == CPUACT_NEUTRALB && (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) &&
-        (!data->air[ms].started || (ft->state_id != LC_BLASTER_END && data->air[ms].loops < 2) ||
-         ft->state_id == LC_BLASTER_LOOP);
+    if ((data->option != LC_JUMP && data->option != LC_HOP) || !IsBlaster(data, ft)) return 0;
+    if (HasLaserPlan(data, ft)) return data->hop_frame[ms] < data->air[ms].laser.fastfall;
+    return !data->air[ms].started || (ft->state_id != LC_BLASTER_END && data->air[ms].loops < 2) ||
+        ft->state_id == LC_BLASTER_LOOP;
 }
 static float HopDropTarget(FighterData *ft, LedgechaseData *data) {
     float hang = ft->phys.pos.Y - data->ledge.Y;
@@ -467,6 +475,50 @@ static int RunEntry(LedgechaseData *data) {
     if (++data->entry_elapsed >= 240) ResetAttempt(0);
     return 0;
 }
+/* Pick when the attack goes, on the frame it lets go. */
+static void PlanHopAttack(FighterData *ft, LedgechaseData *data) {
+    int ms = ft->flags.ms, action = data->air[ms].action, roll = data->air[ms].lead;
+    data->air[ms].laser.jump = 0;
+    if (data->option != LC_HOP) return;
+    if (IsBlaster(data, ft)) {
+        int height = Options_Setup[SETUP_LASER].val;
+        if (height == LEDGE_LASER_RANDOM) height = 1 + roll % (LEDGE_LASER_COUNT - 1);
+        float want[2], adjust = Options_Setup[SETUP_ADJUST].val;
+        for (int i = 0; i < 2; ++i) want[i] = LedgeLaser_Heights[height][i] - adjust;
+        if (!LedgeLaser_Plan(ft, ft->phys.pos.Y - data->ledge.Y, want, &data->air[ms].laser)) data->air[ms].laser.jump = 0;
+    } else if (AerialIndex(action) >= 0 && ft->kind <= FTKIND_ROY)
+        data->air[ms].lead = LedgeHop_Lead(LedgeAerials[ft->kind][AerialIndex(action)], roll);
+}
+/* Which way to hold on the way up and over. From under the stage it only comes in as far as its side, since
+ * Final Destination's and others' slope in under the ledge and would shove it back out. Over it, it drifts to
+ * where its attack reaches you, or just onto the stage. */
+static int HopDrift(FighterData *ft, LedgechaseData *data) {
+    float inside = (ft->phys.pos.X - data->ledge.X) * data->inward, speed = ft->phys.self_vel.X * data->inward;
+    float height = ft->phys.pos.Y - data->ledge.Y;
+    int action = data->air[ft->flags.ms].action, index = AerialIndex(action);
+    if (height < -LC_LIP_DEPTH) return inside + speed * 2 < -ft->coll_data.ecbCurr_right.X ? data->inward * 127 : 0;
+    float target = 12;
+    if (data->option == LC_HOP && index >= 0) {
+        // Forward and neutral airs reach ahead, down and up airs over it, and a back air behind it.
+        static const s8 past[] = {-6, -8, -2, 8, -2};
+        FighterData *hmn = Fighter_GetGObj(0)->userdata;
+        target = (hmn->phys.pos.X - data->ledge.X) * data->inward + past[index];
+        if (target < 8) target = 8;
+        if (target > 60) target = 60;
+    }
+    return inside + speed * 3 < target ? data->inward * 127 : 0;
+}
+/* A fresh press of the trigger just before an aerial lands. It's only while the aerial can't be interrupted,
+ * when it can't air dodge. */
+static int LCancel(FighterData *ft, LedgechaseData *data) {
+    int ms = ft->flags.ms;
+    if (data->air[ms].cancelled || !ft->phys.air_state || ft->flags.past_iasa || ft->phys.self_vel.Y >= 0 ||
+        ft->state_id < ASID_ATTACKAIRN || ft->state_id > ASID_ATTACKAIRLW) return 0;
+    float bottom = ft->phys.pos.Y - data->ledge.Y + ft->coll_data.ecbCurr_bot.Y;
+    if ((ft->phys.pos.X - data->ledge.X) * data->inward < 0 || bottom + ft->phys.self_vel.Y * 3 > 0) return 0;
+    data->air[ms].cancelled = 1;
+    return 1;
+}
 /* Observe native transitions, including ones consumed between event callbacks.
  * Never change velocity, collision, jump count, or protection to make a return
  * succeed. Each Ice Climber owns a separate sequence. */
@@ -480,6 +532,8 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
             data->return_jumps[ft->flags.ms] = ft->jump.jumps_used;
             data->drop_target[ft->flags.ms] = HopDropTarget(ft, data);
             data->drop_frames[ft->flags.ms] = 0;
+            data->hop_frame[ft->flags.ms] = 1;
+            PlanHopAttack(ft, data);
             NeutralCPU(cpu); // Do not keep the outward release input for physics.
         }
         return; // Drop and jump must be separate simulation frames.
@@ -488,10 +542,12 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
         *phase = LC_RETURN_LANDED;
         return;
     }
+    ++data->hop_frame[ft->flags.ms];
     if (*phase == LC_RETURN_DROP) {
+        int falling = HasLaserPlan(data, ft) ? data->hop_frame[ft->flags.ms] < data->air[ft->flags.ms].laser.jump :
+            ft->phys.pos.Y - data->ledge.Y > data->drop_target[ft->flags.ms];
         if (ft->jump.jumps_used <= data->return_jumps[ft->flags.ms] && ft->state_id == ASID_FALL &&
-            ft->phys.pos.Y - data->ledge.Y > data->drop_target[ft->flags.ms] &&
-            ++data->drop_frames[ft->flags.ms] < 60) {
+            falling && ++data->drop_frames[ft->flags.ms] < 60) {
             // Fastfall to the chosen depth. Holding down also prevents an
             // accidental regrab if the native ledge cooldown expires.
             QueueInput(cpu, 0, 0, -127);
@@ -500,7 +556,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
         }
         if (ft->jump.jumps_used <= data->return_jumps[ft->flags.ms] &&
             ft->state_id == ASID_FALL && CheckHasJump(cpu)) {
-            QueueInput(cpu, PAD_BUTTON_X, data->inward * 127, 0);
+            QueueInput(cpu, PAD_BUTTON_X, HopDrift(ft, data), 0);
             RunNativeIASA(cpu);
         }
         // Multijump characters use character-specific action states. Observe
@@ -510,7 +566,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
             // Release immediately after acceptance. Held jump can float with
             // Peach or request another Kirby/Puff jump; animation-driven
             // double jumps do not need the button held to keep their rise.
-            QueueInput(cpu, 0, data->inward * 127, 0);
+            QueueInput(cpu, 0, HopDrift(ft, data), 0);
         }
         return;
     }
@@ -530,11 +586,14 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
             NeutralCPU(cpu);
         }
     } else {
-        QueueInput(cpu, 0, inside < 12 ? data->inward * 127 : 0, 0);
+        int drift = HopDrift(ft, data);
+        QueueInput(cpu, 0, drift, 0);
         if (data->option == LC_HOP && ft->phys.self_vel.Y < 0 && inside >= 3 && !DelayLaserFastfall(data, ft)) {
-            QueueInput(cpu, 0, inside < 12 ? data->inward * 127 : 0, -127);
+            QueueInput(cpu, 0, drift, -127);
             Fighter_PhysAir_CheckFastfall(ft);
         }
+        // Only the raw press: the game's own input check, next, has to see it as a new one.
+        if (LCancel(ft, data)) ft->cpu.held = PAD_TRIGGER_R;
     }
 }
 static int GroundReady(FighterData *ft) {
@@ -555,7 +614,7 @@ static int FollowupMatches(FighterData *ft, int state) {
     if (state == ASID_ACTIONABLEAIR || state == ASID_ACTIONABLE)
         return ft->phys.air_state && (current == ASID_JUMPF || current == ASID_JUMPB ||
             current == ASID_JUMPAERIALF || current == ASID_JUMPAERIALB ||
-            current == ASID_FALL || current == ASID_FALLAERIALF || current == ASID_FALLAERIALB);
+            current == ASID_FALL || (current >= ASID_FALLAERIAL && current <= ASID_FALLAERIALB));
     if (state == ASID_ACTIONABLESHIELD)
         return current == ASID_GUARDON || current == ASID_GUARD || current == ASID_GUARDREFLECT ||
             (ft->kind == FTKIND_YOSHI && ft->flags.shield_enable);
@@ -657,13 +716,20 @@ static void RunAirAttack(GOBJ *cpu, GOBJ *human, LedgechaseData *data) {
     float height = ft->phys.pos.Y - data->ledge.Y;
     // Cancelling an animation-driven jump below the lip can kill its rise.
     // Start hop attacks only when rising with the origin and ECB over stage.
-    int low_laser = blaster && data->option == LC_HOP && Options_Setup[SETUP_HEIGHT].val != LC_HOP_ORIGINAL;
-    if (low_laser) {
-        // Ordinary Fox/Falco jumps keep their ballistic rise during blaster.
-        // Begin just below the lip so startup does not put both shots overhead.
+    int index = AerialIndex(action);
+    if (HasLaserPlan(data, ft)) {
+        // Their jump goes on rising through the blaster, so it can go from under the ledge.
+        if (data->return_phase[ms] != LC_RETURN_JUMP || data->hop_frame[ms] < data->air[ms].laser.press) return;
+    } else if (data->option == LC_HOP && index >= 0 && ft->kind <= FTKIND_ROY && JumpRise(ft) > 0) {
+        // An aerial keeps the jump's speed too. It goes when what's left of the hop is its startup and then the
+        // frames it should be out, once its first hit would be over the stage.
+        LedgeAerial move = LedgeAerials[ft->kind][index];
         float vy = ft->phys.self_vel.Y, gravity = ft->attr.gravity;
-        if (inside < -8 || height < -14 || vy <= 0 ||
-            height + 6 * vy - 21 * gravity < 2 || data->return_phase[ms] != LC_RETURN_JUMP) return;
+        if (data->return_phase[ms] != LC_RETURN_JUMP) return;
+        if (LedgeHop_FramesToLand(height, vy, gravity, ft->attr.fastfall_velocity) > move.first + data->air[ms].lead ||
+            LedgeHop_HeightIn(height, vy, gravity, move.first) < LC_HIT_DEPTH ||
+            LedgeHop_InsideIn(inside, ft->phys.self_vel.X * data->inward, ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base,
+                ft->attr.aerial_drift_max, move.first) < 0) return;
     } else {
         if (inside < 1 || height < 0 || height + ft->coll_data.ecbCurr_bot.Y < 0) return;
         if (data->option == LC_HOP && (data->return_phase[ms] != LC_RETURN_JUMP || height < 4 || ft->phys.self_vel.Y <= 0)) return;
@@ -722,6 +788,8 @@ void Event_Init(GOBJ *gobj) {
         Options_Setup[i].val_prev = Options_Setup[i].val;
     }
     Options_Setup[SETUP_ADJUST].val = Options_Setup[SETUP_ADJUST].val_prev = 0;
+    Options_Setup[SETUP_LASER].val = TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_LASER);
+    Options_Setup[SETUP_LASER].val_prev = Options_Setup[SETUP_LASER].val;
     Options_Chances[CHANCE_PRESET].val = TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_PRESET);
     ApplyPreset(Options_Chances[CHANCE_PRESET].val);
     for (unsigned i = 0; i < countof(Options_Chances); ++i) Options_Chances[i].val_prev = Options_Chances[i].val;
@@ -823,6 +891,7 @@ static void ChangeAirAttack(GOBJ *menu, int value) { ChangePreference(TM_LEDGECH
 static void ChangeEntry(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_ENTRY, value, 1); }
 static void ChangeHopHeight(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_HOP_HEIGHT, value, 1); }
 static void ChangeDropAdjust(GOBJ *menu, int value) { ResetAttempt(0); }
+static void ChangeLaser(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_LASER, value, 1); }
 static void ChangePreset(GOBJ *menu, int value) {
     ApplyPreset(value);
     ChangePreference(TM_LEDGECHASE_PRESET, value, 1);
