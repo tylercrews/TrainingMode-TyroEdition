@@ -2326,7 +2326,7 @@ class ExtensionTests(unittest.TestCase):
             more_on.setdefault(menu, []).append(bool(default))
         self.assertEqual(sum(map(len, more.values())), table.count('RecMenu_'))
         # These CPUs' are all there, each saved as what's different from its default.
-        for menu in 'GameWatch', 'Zelda', 'Mewtwo', 'DK', 'Link', 'Bowser':
+        for menu in 'GameWatch', 'Zelda', 'Mewtwo', 'DK', 'Link', 'Bowser', 'Kirby':
             body = source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1].split('\n};', 1)[0]
             on = ['.val = 1' in text for text in body.split('.kind = OPTKIND_TOGGLE')[1:]]
             self.assertEqual((more[menu], more_on[menu]), (list(range(len(on))), on), menu)

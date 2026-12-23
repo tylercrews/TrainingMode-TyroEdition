@@ -75,6 +75,10 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
             if (OptEnabled(OPT_SAMUS_SCREW))
                 moves[n++] = SWEET_UPB;
             break;
+        case FTKIND_KIRBY:
+            if (OptEnabled(OPT_KIRBY_CUTTER))
+                moves[n++] = SWEET_UPB;
+            break;
         case FTKIND_POPO:
             if (OptEnabled(OPT_ICS_BELAY))
                 moves[n++] = SweetNana(ft) ? SWEET_BELAY : SWEET_BELAY_ALONE;
@@ -194,6 +198,9 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         case FTKIND_BOWSER:
             kp_to_ledge = true;
             break;
+        case FTKIND_KIRBY:
+            kb_to_ledge = true;
+            break;
         case FTKIND_GAW: {
             SpacieGeo lower = *g;
             lower.h -= SWEET_SPARE;
@@ -246,9 +253,11 @@ static bool Sweet_Choose(FighterData *ft, u32 opt_flags, int side_idx, int spot,
         KBRange outs = Knockback_Distances[spot];
         if (i == SWEET_ROW_TRIES - 1) // It doesn't go as far as the first look, but might make it here.
             outs.max = outs.min + SWEET_NEAR_END;
-        // Luigi's goes straight up, and a Belay and a double jump don't go far.
+        // Luigi's and Kirby's go straight up, and a Belay and a double jump don't go far.
         if (ft->kind == FTKIND_LUIGI && sweet_move == SWEET_UPB)
             outs = (KBRange) { g.reach - ft->coll_data.cliffgrab_width + 3.f, g.reach - 4.f };
+        else if (ft->kind == FTKIND_KIRBY && sweet_move == SWEET_UPB)
+            outs = (KBRange) { 8.f, 18.f };
         else if (sweet_move == SWEET_BELAY)
             outs = (KBRange) { IC_BELAY_DEEP_OUT + IC_GRAB_X + 2.f, 30.f };
         else if (sweet_move == SWEET_RAPTOR)

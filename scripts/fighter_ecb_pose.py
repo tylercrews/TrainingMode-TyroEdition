@@ -19,7 +19,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fighter_move_data as f
 
 
-TRANSN = {'PlGw': 2}  # The joint that's TransN (PlCo's parts table, as jump_tops.py reads it): 1 for everyone else.
+# Every character a player can pick, by internal kind (MexTK's FTKIND_*): Nana is Popo's
+# partner and never the player, so her row is Popo's.
+CAST = ['PlMr', 'PlFx', 'PlCa', 'PlDk', 'PlKb', 'PlKp', 'PlLk', 'PlSk', 'PlNs', 'PlPe', 'PlPp', None,
+        'PlPk', 'PlSs', 'PlYs', 'PlPr', 'PlMt', 'PlLg', 'PlMs', 'PlZd', 'PlCl', 'PlDr', 'PlFc', 'PlPc',
+        'PlGw', 'PlGn', 'PlFe']
+TRANSN = 1  # The common part (FtPart_TransN).
+
+
+def reserved_parts(co, kind):
+    """The kind's parts left empty for joints added later (ftParts_8007506C): PlCo's
+    ftLoadCommonData + 0x14 points to one list per kind, its entries 4 bytes each, the
+    part first."""
+    body, roots = co
+    lists = f.u32(body, roots['ftLoadCommonData'] + 0x14)
+    entry = f.u32(body, lists + kind * 4)
+    if not entry:
+        return set()
+    at, count = f.u32(body, entry), f.u32(body, entry + 4)
+    return {body[at + 4 * i] for i in range(count)}
+
+
+def part_joints(co, kind, joints):
+    """({part: joint}, TransN's joint) for a skeleton with this many joints. The game's data names
+    parts (fp->parts): ftParts_SetupParts numbers the joints in order but leaves the kind's
+    reserved parts (Kirby's hats) empty. PlCo's parts table (ftLoadCommonData + 0x10) maps the
+    common parts to the kind's (ftParts_GetBoneIndex): Mewtwo's and Mr. Game & Watch's TransN is
+    2, not 1. Its parts_num is every joint and every reserved part, as ftParts_SetupParts checks."""
+    reserved = reserved_parts(co, kind)
+    parts = [part for part in range(joints + len(reserved)) if part not in reserved]
+    part_joint = {part: joint for joint, part in enumerate(parts)}
+    table = f.u32(co[0], f.u32(co[0], co[1]['ftLoadCommonData'] + 0x10) + kind * 4)
+    assert f.u32(co[0], table + 8) == joints + len(reserved), kind
+    return part_joint, part_joint[co[0][f.u32(co[0], table + 4) + TRANSN]]
 
 
 def mat_identity():
@@ -61,14 +93,14 @@ class Pose:
         common, table = f.u32(body, ft), f.u32(body, ft + 0x0C)
         self.scale = f.f32(body, common + 0x8C)
         x44 = f.u32(body, ft + 0x44)
-        self.ids = struct.unpack_from('>6h', body, x44)
         self.x124, *self.snap = struct.unpack_from('>4f', body, x44 + 0xC)
         mb, mr = f.archive(model)
         root = next(off for name, off in mr.items()
                     if name.endswith('_joint') and 'matanim' not in name and 'shapeanim' not in name)
         self.joints = []
         joints(mb, root, -1, self.joints)
-        self.transn = TRANSN.get(char, 1)
+        part_joint, self.transn = part_joints(f.archive(f.read_file(iso, 'PlCo.dat')), CAST.index(char), len(self.joints))
+        self.ids = [part_joint[part] for part in struct.unpack_from('>6h', body, x44)]
         self.needed = set()  # The six joints, and what they hang from.
         for j in self.ids:
             while j >= 0:

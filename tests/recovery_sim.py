@@ -42,7 +42,7 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
         'Pichu': 'Pc', 'Ganondorf': 'Gn', 'Roy': 'Fe', 'Mario': 'Mr', 'Mr. Game & Watch': 'Gw',
         'Zelda': 'Zd', 'Mewtwo': 'Mt', 'Donkey Kong': 'Dk',
-        'Link': 'Lk', 'Young Link': 'Cl', 'Bowser': 'Kp'}
+        'Link': 'Lk', 'Young Link': 'Cl', 'Bowser': 'Kp', 'Kirby': 'Kb'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
@@ -275,8 +275,8 @@ class Fighter(sim.Sim):
             self.put(offset, value, fmt)
         uc.mem_write(sim.FIGHTER + COLL + 0x54, struct.pack('>3f', *self.pose.snap))
         self.put(0x2D0, sim.SPECIAL, '>I')
-        if self.name == 'Jigglypuff':
-            self.flag(0x2222, 0x40, True)  # Her jumps in the air are her own.
+        if self.name in ('Jigglypuff', 'Kirby'):
+            self.flag(0x2222, 0x40, True)  # Their jumps in the air are their own.
         if self.name == 'Peach':
             self.put(VAR1, 1, '>I')  # Her float, back since she last stood.
         self.box = self.lock = None

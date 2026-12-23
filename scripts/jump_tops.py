@@ -42,11 +42,7 @@ import fighter_move_data as f  # noqa: E402
 import fighter_ecb_pose as pose  # noqa: E402
 
 
-# Every character a player can pick, by internal kind (MexTK's FTKIND_*): Nana is Popo's
-# partner and never the player, so her row is Popo's.
-CAST = ['PlMr', 'PlFx', 'PlCa', 'PlDk', 'PlKb', 'PlKp', 'PlLk', 'PlSk', 'PlNs', 'PlPe', 'PlPp', None,
-        'PlPk', 'PlSs', 'PlYs', 'PlPr', 'PlMt', 'PlLg', 'PlMs', 'PlZd', 'PlCl', 'PlDr', 'PlFc', 'PlPc',
-        'PlGw', 'PlGn', 'PlFe']
+CAST = pose.CAST  # By internal kind.
 NAMES = ['Mario', 'Fox', 'Captain Falcon', 'Donkey Kong', 'Kirby', 'Bowser', 'Link', 'Sheik', 'Ness',
          'Peach', 'Popo', 'Nana', 'Pikachu', 'Samus', 'Yoshi', 'Jigglypuff', 'Mewtwo', 'Luigi', 'Marth',
          'Zelda', 'Young Link', 'Dr. Mario', 'Falco', 'Pichu', 'Mr. Game & Watch', 'Ganondorf', 'Roy']
@@ -57,7 +53,6 @@ ROOT_MOTION = 0x80000000  # The action's x594_b0.
 LAND_FRAMES = 200
 FALLEN = 40.  # Taller than anyone: a jump this far under its peak has no higher top to come.
 JOBJ_INSTANCE = 0x1000
-TRANSN = 1  # The common part (FtPart_TransN).
 
 
 def game_joints(body, at, parent, out, flags):
@@ -73,19 +68,6 @@ def game_joints(body, at, parent, out, flags):
         if child and not flag & JOBJ_INSTANCE:
             game_joints(body, child, index, out, flags)
         at = nxt
-
-
-def reserved_parts(co, kind):
-    """The kind's parts left empty for joints added later (ftParts_8007506C): PlCo's
-    ftLoadCommonData + 0x14 points to one list per kind, its entries 4 bytes each, the
-    part first."""
-    body, roots = co
-    lists = f.u32(body, roots['ftLoadCommonData'] + 0x14)
-    entry = f.u32(body, lists + kind * 4)
-    if not entry:
-        return set()
-    at, count = f.u32(body, entry), f.u32(body, entry + 4)
-    return {body[at + 4 * i] for i in range(count)}
 
 
 class Fighter:
@@ -120,22 +102,9 @@ class Fighter:
                     if n.endswith('_joint') and 'matanim' not in n and 'shapeanim' not in n)
         self.joints, self.flags = [], []
         game_joints(mb, root, -1, self.joints, self.flags)
-        # A hurtbox's bone is a part (fp->parts): ftParts_SetupParts numbers the joints in
-        # that order but leaves the kind's reserved parts (PlCo's ftLoadCommonData + 0x14,
-        # Kirby's hats) empty.
-        reserved = reserved_parts(co, kind)
-        self.part_joint, j = {}, 0
-        for part in range(len(self.joints) + len(reserved)):
-            if part not in reserved:
-                self.part_joint[part] = j
-                j += 1
+        # A hurtbox's bone is a part.
+        self.part_joint, self.transn = pose.part_joints(co, kind, len(self.joints))
         assert all(h[0] in self.part_joint for h in self.hurtboxes), prefix
-        # TransN, the root motion's joint: PlCo's parts table (ftLoadCommonData + 0x10) maps
-        # the common parts to the kind's (ftParts_GetBoneIndex). Mewtwo's is 2, not 1. Its
-        # parts_num is every joint and every reserved part, as ftParts_SetupParts checks.
-        table = f.u32(co[0], f.u32(co[0], co[1]['ftLoadCommonData'] + 0x10) + kind * 4)
-        assert f.u32(co[0], table + 8) == len(self.joints) + len(reserved), prefix
-        self.transn = self.part_joint[co[0][f.u32(co[0], table + 4) + TRANSN]]
         self.anims = {}
 
     def anim(self, move):

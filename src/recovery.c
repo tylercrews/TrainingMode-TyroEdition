@@ -22,6 +22,7 @@ static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
 static void Think_DK(GOBJ *cpu, u32 opt_flags);
 static void Think_Link(GOBJ *cpu, u32 opt_flags);
 static void Think_Bowser(GOBJ *cpu, u32 opt_flags);
+static void Think_Kirby(GOBJ *cpu, u32 opt_flags);
 static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
@@ -36,7 +37,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Spacies, // FOX
     Think_Falcon, // FALCON
     Think_DK, // DK
-    0, // KIRBY
+    Think_Kirby, // KIRBY
     Think_Bowser, // BOWSER
     Think_Link, // LINK
     Think_Sheik, // SHEIK
@@ -363,6 +364,17 @@ enum options_bowser {
     OPT_BOWSER_AIRDODGE,
 
     OPT_BOWSER_COUNT
+};
+
+enum options_kirby {
+    OPT_KIRBY_JUMP_HIGH,
+    OPT_KIRBY_JUMP_LOW,
+    OPT_KIRBY_CUTTER,
+    OPT_KIRBY_CUTTER_EARLY,
+    OPT_KIRBY_AERIALS,
+    OPT_KIRBY_AIRDODGE,
+
+    OPT_KIRBY_COUNT
 };
 
 // Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
@@ -1432,6 +1444,59 @@ static EventMenu RecMenu_Bowser = {
     .options = RecOptions_Bowser,
 };
 
+// Kirby ---------------------------------
+
+static EventOption RecOptions_Kirby[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Jump High",
+        .desc = {"Allow Kirby to jump above the ledge",
+                 "and drift onto the stage."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Jump Low",
+        .desc = {"Allow Kirby to save jumps and stay",
+                 "near ledge height."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Final Cutter",
+        .desc = {"Allow Kirby to up special to the ledge",
+                 "from under it, sometimes with jumps",
+                 "still left."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Final Cutter Early",
+        .desc = {"Allow Kirby to up special onto the",
+                 "stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Aerials",
+        .desc = {"Allow Kirby to attack the player",
+                 "when they get close."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Kirby to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Kirby = {
+    .name = "Kirby Recovery",
+    .option_num = sizeof(RecOptions_Kirby) / sizeof(EventOption),
+    .options = RecOptions_Kirby,
+};
+
 // Zelda ---------------------------------------------
 
 static EventOption RecOptions_Zelda[] = {
@@ -1527,7 +1592,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Fox,
     &RecMenu_Falcon,
     &RecMenu_DK,
-    0, // KIRBY
+    &RecMenu_Kirby,
     &RecMenu_Bowser,
     &RecMenu_Link,
     &RecMenu_Sheik,
@@ -2409,6 +2474,7 @@ static int DodgeRow(int kind) {
         case FTKIND_LINK:
         case FTKIND_YOUNGLINK: return OPT_LINK_AIRDODGE;
         case FTKIND_BOWSER: return OPT_BOWSER_AIRDODGE;
+        case FTKIND_KIRBY: return OPT_KIRBY_AIRDODGE;
         case FTKIND_ZELDA:
         case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
@@ -3573,6 +3639,7 @@ static const UpBReach gw_reach_in[] = { {0, 43}, {4, 49}, {10, 61}, {12, 62}, {2
 static const UpBReach dk_reach[] = { {0, 42}, {72, 42}, {78, 41}, {81, 39}, {84, 36}, {90, 34}, {93, 28}, {96, 23}, {99, 20}, {102, 15}, {105, 12}, {108, 9}, {111, 5}, {114, 2}, {255, 0} };
 static const UpBReach lk_reach[] = { {0, 65}, {36, 65}, {39, 64}, {42, 61}, {45, 56}, {48, 49}, {51, 43}, {54, 32}, {57, 22}, {60, 16}, {63, 7}, {66, 1}, {255, 0} };
 static const UpBReach cl_reach[] = { {0, 65}, {39, 65}, {42, 64}, {45, 63}, {48, 61}, {51, 58}, {54, 54}, {57, 50}, {60, 44}, {63, 39}, {66, 32}, {69, 24}, {72, 16}, {75, 11}, {78, 5}, {80, 1}, {255, 0} };
+static const UpBReach kb_reach[] = { {0, 55}, {25, 55}, {26, 53}, {28, 38}, {29, 13}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3592,7 +3659,7 @@ static bool ReachesFrom(const UpBReach *r, float out, float h) { return -h <= Re
 
 static SpacieGeo Settled(const SpacieGeo *g);
 
-// Mr. Game & Watch's either way, from where the knockback that's left takes him.
+// Mr. Game & Watch's either way, and Kirby's, from where the knockback that's left takes him.
 static bool FireReaches(const UpBReach *r, const SpacieGeo *g) {
     SpacieGeo s = Settled(g);
     return ReachesFrom(r, s.out, s.h);
@@ -3655,6 +3722,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_LINK: return SpinReaches(ft, lk_reach, g);
         case FTKIND_YOUNGLINK: return SpinReaches(ft, cl_reach, g);
         case FTKIND_BOWSER: return FlyFortress(ft, g, true) > SIDEB_MISS;
+        case FTKIND_KIRBY: return FireReaches(kb_reach, g);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -4266,7 +4334,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // Newer recoveries ---------------------------------------------------------
 //
 // Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
-// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links and Bowser. They set every button and stick themselves each frame (Recovery_Think
+// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links, Bowser and Kirby. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -4309,7 +4377,8 @@ static int mash_timer = 0;
 static bool lg_flick;
 static LuigiPlan lg_plan = { LG_PLAN_NONE };
 static bool pe_float_after_jump = false;
-static int pr_high = -1; // Jigglypuff's plan this attempt: 1 high, 0 low, -1 undecided
+static int pr_high = -1; // Jigglypuff's and Kirby's plan this attempt: 1 high, 0 low, -1 undecided
+static int kb_cutter = -1; // whether Kirby saves his jumps and goes under the ledge for Final Cutter, or -1 undecided
 static int vn_skips = -1; // Zelda and Mewtwo's: vanishes with its double jump unused, or -1 undecided
 static bool vn_to_ledge;  // this one comes back down to the ledge, not the stage
 
@@ -4320,7 +4389,8 @@ static bool RecoveryAssignsInputs(int kind) {
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
         || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK
-        || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK || kind == FTKIND_BOWSER;
+        || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK || kind == FTKIND_BOWSER
+        || kind == FTKIND_KIRBY;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -4330,6 +4400,7 @@ static void ResetRecoveryPlans(void) {
     lg_plan.kind = LG_PLAN_NONE;
     pe_float_after_jump = false;
     pr_high = -1;
+    kb_cutter = -1;
     vn_skips = -1;
     dodge_plan = -1;
     ledge_jump = -1;
@@ -5421,6 +5492,27 @@ static void Think_IceClimbers(GOBJ *cpu, u32 opt_flags) {
 #define PR_STATE_JUMP_LAST 345
 #define PR_STATE_POUND 364
 
+// Whether to jump high this attempt, picked once.
+static bool JumpsHigh(bool high, bool low) {
+    if (pr_high < 0)
+        pr_high = high && (!low || HSD_Randi(2));
+    return pr_high;
+}
+
+// Back air at a player behind, forward or neutral air in front.
+static bool AerialAtPlayer(FighterData *ft, const RecoveryInfo *r) {
+    FighterData *hmn = Fighter_GetGObj(0)->userdata;
+    float facing = ft->facing_direction;
+    if (!PlayerInReach(ft, PR_AERIAL_SIZE, 6) || !OneIn(PR_AERIAL_CHANCE))
+        return false;
+    Press(ft, PAD_BUTTON_A);
+    if ((hmn->phys.pos.X - r->pos.X) * facing < 0.f)
+        SetStick(ft, -facing, 0.f);
+    else if (OneIn(2))
+        SetStick(ft, facing, 0.f);
+    return true;
+}
+
 static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
     RecoveryInfo r = GetRecoveryInfo(ft, PR_GRAB_X, PR_GRAB_Y);
@@ -5428,11 +5520,8 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
     bool actionable = IsAirActionable(cpu)
         || (PR_STATE_JUMP_FIRST <= state && state <= PR_STATE_JUMP_LAST);
 
-    if (pr_high < 0) {
-        bool high = OptEnabled(OPT_PUFF_JUMP_HIGH), low = OptEnabled(OPT_PUFF_JUMP_LOW);
-        pr_high = high && (!low || HSD_Randi(2));
-    }
-    float hold_y = pr_high ? r.ledge.Y + PR_HIGH_ABOVE : r.ledge.Y - PR_GRAB_Y;
+    bool high = JumpsHigh(OptEnabled(OPT_PUFF_JUMP_HIGH), OptEnabled(OPT_PUFF_JUMP_LOW));
+    float hold_y = high ? r.ledge.Y + PR_HIGH_ABOVE : r.ledge.Y - PR_GRAB_Y;
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
@@ -5443,19 +5532,8 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
         SetStick(ft, r.dir, 0.5f);
 
     } else if (actionable) {
-        FighterData *hmn = Fighter_GetGObj(0)->userdata;
-        float facing = ft->facing_direction;
-
-        // AERIAL: back air at a player behind, forward or neutral air in front
-        if (
-            OptEnabled(OPT_PUFF_AERIALS)
-            && PlayerInReach(ft, PR_AERIAL_SIZE, 6) && OneIn(PR_AERIAL_CHANCE)
-        ) {
-            Press(ft, PAD_BUTTON_A);
-            if ((hmn->phys.pos.X - r.pos.X) * facing < 0.f)
-                SetStick(ft, -facing, 0.f);
-            else if (OneIn(2))
-                SetStick(ft, facing, 0.f);
+        // AERIAL
+        if (OptEnabled(OPT_PUFF_AERIALS) && AerialAtPlayer(ft, &r)) {
 
         // JUMP back up to the planned height
         } else if (
@@ -5703,6 +5781,105 @@ static void Think_Link(GOBJ *cpu, u32 opt_flags) {
         SetStick(ft, lk_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
     } else {
         SteerHome(ft, &g);
+    }
+}
+
+// Kirby ----------------------------------------------------------------
+//
+// Five jumps in the air like Jigglypuff's, which rise 24, 24, 18, 14 and 10 and
+// drift 10 to 15 each. Then Final Cutter: 22 frames where he doesn't fall, up 45.5
+// by frame 40, and down 4 a frame until he lands or grabs a ledge he faces. It only
+// drifts 0.32 a frame until he drops, so it's for close in.
+
+#define KB_GRAB_X 10.f
+#define KB_GRAB_Y 8.f
+#define KB_HIGH_ABOVE 25.f
+#define KB_JUMP_CHANCE 6
+#define KB_CUTTER_PLAN 3    // on one attempt in 3 he goes under for it with his jumps left
+#define KB_CUTTER_UNDER 13.f // the highest he does from
+#define KB_CUTTER_CHANCE 15
+#define KB_CUTTER_NEAR 15.f // where he lines up, past where he'd grab the ledge as he falls
+#define KB_CUTTER_FAR 20.f
+#define KB_CUTTER_EARLY_CHANCE 25
+#define KB_CUTTER_IN 12.f // out: from this close it lands on the stage, held in
+#define KB_STATE_JUMP_FIRST 341
+#define KB_STATE_JUMP_LAST 345
+#define KB_STATE_CUTTER 389
+#define KB_STATE_CUTTER_DROP 391
+
+static bool kb_to_ledge; // This one comes back down to the ledge, not the stage.
+
+static void Cutter(FighterData *ft, bool to_ledge) {
+    Press(ft, PAD_BUTTON_B);
+    SetStick(ft, 0.f, 1.f);
+    kb_to_ledge = to_ledge;
+}
+
+static void Think_Kirby(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, KB_GRAB_X, KB_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool actionable = IsAirActionable(cpu)
+        || (KB_STATE_JUMP_FIRST <= state && state <= KB_STATE_JUMP_LAST);
+    bool high = JumpsHigh(OptEnabled(OPT_KIRBY_JUMP_HIGH), OptEnabled(OPT_KIRBY_JUMP_LOW));
+    float hold_h = high ? KB_HIGH_ABOVE : -KB_GRAB_Y;
+    bool cutter = OptEnabled(OPT_KIRBY_CUTTER);
+    bool last_call = cutter && UpBLastCall(ft, opt_flags, &g) && actionable;
+    if (kb_cutter < 0) // Always with neither jump row on.
+        kb_cutter = cutter && ((!OptEnabled(OPT_KIRBY_JUMP_HIGH) && !OptEnabled(OPT_KIRBY_JUMP_LOW)) || OneIn(KB_CUTTER_PLAN));
+    bool going_under = kb_cutter > 0 && UpBReaches(ft, opt_flags, &g);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    } else if (actionable) {
+        // AERIAL
+        if (OptEnabled(OPT_KIRBY_AERIALS) && AerialAtPlayer(ft, &r)) {
+
+        // FINAL CUTTER to the ledge from under it
+        } else if (
+            r.vel.Y < 0.f
+            && (
+                (last_call && (going_under || !r.can_jump))
+                || (going_under && g.h < -KB_CUTTER_UNDER && OneIn(KB_CUTTER_CHANCE))
+            )
+        ) {
+            Cutter(ft, true);
+
+        // FINAL CUTTER EARLY onto the stage
+        } else if (
+            OptEnabled(OPT_KIRBY_CUTTER_EARLY) && r.vel.Y < 0.f && 0.f < g.h && g.h < 40.f
+            && g.out < KB_CUTTER_IN && OneIn(KB_CUTTER_EARLY_CHANCE)
+        ) {
+            Cutter(ft, false);
+
+        // JUMP back up to the planned height
+        } else if (
+            r.can_jump && !going_under && r.vel.Y < -0.3f && g.h < hold_h
+            && (last_call || OneIn(KB_JUMP_CHANCE) || r.to_grab.Y > 15.f)
+        ) {
+            Press(ft, PAD_BUTTON_Y);
+            SetStick(ft, r.dir, 0.f);
+
+        // DOWN UNDER THE LEDGE
+        } else if (going_under) {
+            SetStick(ft, g.out > KB_CUTTER_FAR ? g.dir : g.out < KB_CUTTER_NEAR ? -g.dir : 0.f, 0.f);
+
+        // WAIT
+        } else {
+            DriftHome(ft, &r, 0.f);
+        }
+
+    } else if (KB_STATE_CUTTER <= state && state <= KB_STATE_CUTTER_DROP) {
+        SpacieGeo s = Settled(&g);
+        float x = kb_to_ledge ? WaitStick(ft, &s) : g.dir;
+        if (state == KB_STATE_CUTTER && x * g.dir < 0.f)
+            x = 0.f; // Holding away turns him around while it starts.
+        SetStick(ft, x, 0.f);
+    } else {
+        DriftHome(ft, &r, 0.f);
     }
 }
 

@@ -6314,7 +6314,8 @@ typedef char lab_recovery_capacity[(countof(RecOptions_Fox) <= LAB_RECOVERY_MAX 
     countof(RecOptions_Mario) <= LAB_RECOVERY_MAX && countof(RecOptions_GameWatch) <= LAB_RECOVERY_MAX &&
     countof(RecOptions_Zelda) <= LAB_RECOVERY_MAX && countof(RecOptions_Mewtwo) <= LAB_RECOVERY_MAX &&
     countof(RecOptions_DK) <= LAB_RECOVERY_MAX && countof(RecOptions_Link) <= LAB_RECOVERY_MAX &&
-    countof(RecOptions_Bowser) <= LAB_RECOVERY_MAX) ? 1 : -1];
+    countof(RecOptions_Bowser) <= LAB_RECOVERY_MAX &&
+    countof(RecOptions_Kirby) <= LAB_RECOVERY_MAX) ? 1 : -1];
 
 static EventOption *lab_session[LAB_SESSION_MAX];
 static s16 lab_session_defaults[LAB_SESSION_MAX];

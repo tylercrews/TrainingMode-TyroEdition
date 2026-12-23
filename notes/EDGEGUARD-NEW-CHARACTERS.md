@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link), [Bowser](#bowser) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link), [Bowser](#bowser), [Kirby](#kirby) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -54,6 +54,8 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Link's and Young Link's up B (Spin Attack) in the air | rises 47 by frame 41 at half gravity, and ends on frame 80, 6 over where it started. Sideways it keeps half the drift and speeds up to 0.6 a frame (Young Link's 0.8) | How low they can start |
 | Bowser up B (Whirling Fortress) in the air | rises 31 by frame 35 at 0.05 gravity, falls at 1.0 at most, and he's helpless from frame 50. Sideways he keeps all his drift and speeds up 0.02 a frame to 1.6 | Flown in his head |
 | Bowser down B (Bowser Bomb) in the air | hangs 31 frames, falling 0.4 a frame and slowing down, then drops 7.5 a frame. It grabs while it drops, facing the ledge | Flown in his head |
+| Kirby's five jumps in the air | rise 24, 24, 18, 14 and 10, and drift 10 to 15 each | How long he can wait |
+| Kirby up B (Final Cutter) | 22 frames where he doesn't fall, up 45.5 by frame 40, then down 4 a frame until he lands or grabs a ledge he faces. Drifts 0.32 a frame, then 0.78 as he drops. Held away while it starts, it turns him around | How low he can start |
 | Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
 | Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
 | Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
@@ -344,6 +346,21 @@ Added in T14, with his own code (`Think_Bowser`).
 - **How often he makes it:** 100%. He died in none of 1,920 attempts with the default rows, and none with all four on. With Double Jump off he dies in 30%, when he comes out of hitstun about 60 out and 30 under with no drift to carry in.
 - **Checked against the game's code:** from 12,000 random starts each, with every mix of drift and knockback left, none of the 4,350 Fortresses and 2,378 Bowser Bombs he said would work got him killed.
 
+## Kirby
+
+Added in T14, with his own code (`Think_Kirby`), like Jigglypuff's. They share how they pick a height and how they attack you (`JumpsHigh`, `AerialAtPlayer`).
+
+- **Jump High and Jump Low** are Jigglypuff's: 25 over the ledge, to drift onto the stage, or right at it, to grab.
+- **Final Cutter** goes nearly straight up, so it only works from 25 out or closer, from as low as 55 under. It's the same on all six stages. He uses it when he's out of jumps. On one attempt in 3 (every attempt with both jump rows Off) he saves his jumps as soon as it'd reach, lines up 15 to 20 out, drops at least 13 under the ledge and goes from there.
+- **Right by the ledge** he doesn't steer out until he's in the air, since holding away while it starts turns him around, and then he can't grab.
+- **Final Cutter Early** (Off to start) is from up to 40 over the ledge and 12 out, onto the stage.
+- **Aerials** are Jigglypuff's: when you're close, a back air if you're behind him and a neutral or forward air if you're not.
+- **Hitting him:** the cutter hits on frames 23 to 24 and 47 to 56. He's open the 22 frames before it, when he doesn't fall, between the two hits, and all the way down. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows it. If he lands on the stage, the wave flies forward and can still hit you.
+- **How often he makes it:** 100% with the default rows (1,920 of 1,920, 530 of them with Final Cutter), with all six On, and with only Final Cutter, Final Cutter Early or Air Dodge to Ledge On.
+- **Checked against the game's code:** from 12,000 random starts, all 2,204 where he counts on Final Cutter made it. Another 139 would've made it where he doesn't count on it, so he's a little careful. His jumps, his turn as it starts, the drop and the grab are all the game's own code.
+
+**What adding him fixed:** the scripts that pose a skeleton for its ECB (`scripts/fighter_ecb_pose.py`) couldn't read Kirby's, which has 13 parts left empty for his hats. They also took Mewtwo's second joint for the one that carries his movement, when it's his third. That only changed his poses on the ledge, in throws, turning around and a few others, and none of his recovery.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -369,6 +386,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Link | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Young Link | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Bowser | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Kirby | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
