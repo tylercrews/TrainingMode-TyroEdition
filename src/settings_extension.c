@@ -671,12 +671,16 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 /* The third global word is the 4 bytes before the second (TM_GLOBALS3_OFFSET),
  * which only a version 30 record owns. Its byte 0 is Edgeguard's rows for
  * Pikachu (T14), stored as what's different from their defaults, so the word's
- * zeros and a record that doesn't own the word read as those. Bytes 1..3 are
- * free. */
+ * zeros and a record that doesn't own the word read as those. Bytes 1..3 are the
+ * rows added to the other CPUs' menus (TM_EG_RECOVERY_MORE, T14, no version
+ * bump), byte 3 the first eight, Off as 0. */
 static uint8_t *globals3(uint8_t *r) { return globals2(r)-TM_GLOBALS3_SIZE; }
 #define PIKACHU_BYTE 0
 typedef char TMExtension_PikachuRows[(PIKACHU_BYTE<TM_GLOBALS3_SIZE && TM_EG_PIKACHU_DEFAULT<0x100u &&
-    TM_EG_RECOVERY_PIKACHU==TM_EG_PREF_COUNT-1) ? 1 : -1];
+    TM_EG_RECOVERY_PIKACHU==TM_EG_PREF_COUNT-2 && TM_EG_RECOVERY_MORE==TM_EG_PREF_COUNT-1 &&
+    TM_EG_RECOVERY_MORE_COUNT==1u<<(8*(TM_GLOBALS3_SIZE-1))) ? 1 : -1];
+static int global_eg_more(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_MORE; }
+static unsigned eg_more(uint8_t *r) { uint8_t *g=globals3(r); return g[1]<<16|g[2]<<8|g[3]; }
 static int global_pikachu(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_PIKACHU; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -1285,6 +1289,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * the second global word, and only a version 30 one the third. */
     if(global_pikachu(field,index))
         return (supported(r)?globals3((uint8_t *)r)[PIKACHU_BYTE]:0)^TM_EG_PIKACHU_DEFAULT;
+    if(global_eg_more(field,index)) return supported(r)?eg_more((uint8_t *)r):0;
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(field==TM_SETTING_EVENT_FAVORITE_SLOT)
@@ -1489,14 +1494,15 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int tc_face=global_tc_face(field,index);
     unsigned threat2=global2_bit(field,index);
     int pikachu=global_pikachu(field,index);
+    int more=global_eg_more(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1512,6 +1518,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t tc_face_before=tc_face?globals2(r)[TC_FACE_BYTE]:0;
     uint8_t threat2_before=threat2?globals2(r)[global2_byte(index)]:0;
     uint8_t pikachu_before=pikachu?globals3(r)[PIKACHU_BYTE]:0;
+    unsigned more_before=more?eg_more(r):0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1554,6 +1561,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         *byte=(*byte&~threat2)|((value!=0)!=(TM_THREAT_LINE_FLAG(index)!=0)?threat2:0);
     }
     else if(pikachu) globals3(r)[PIKACHU_BYTE]=value^TM_EG_PIKACHU_DEFAULT;
+    else if(more) { uint8_t *g=globals3(r); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1576,6 +1584,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(tc_face && globals2(r)[TC_FACE_BYTE]!=tc_face_before) return 1;
     if(threat2 && globals2(r)[global2_byte(index)]!=threat2_before) return 1;
     if(pikachu && globals3(r)[PIKACHU_BYTE]!=pikachu_before) return 1;
+    if(more && eg_more(r)!=more_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

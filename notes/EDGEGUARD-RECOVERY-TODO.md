@@ -81,7 +81,7 @@ Flying them for real showed a few more, fixed too:
 
 The CPUs don't go for these yet. Each one is a new row, except where it says otherwise.
 
-- [ ] **Air dodge to the ledge**, for everyone but Yoshi, who has it. They can't be hit on frames 4 to 29 (Peach's 4 to 19), then they're open. The lowest each makes it from:
+- [x] **Air dodge to the ledge**, for everyone but Yoshi, who has it, Pikachu too. Each has a row, Off until it's turned on, and [does it](EDGEGUARD-NEW-CHARACTERS.md#how-these-recoveries-are-built) on some attempts. They can't be hit on frames 4 to 29 (Peach's 4 to 19), then they're open. The lowest each makes it from:
 
     | | Straight in | Halfway up (45 degrees) | Straight up |
     | --- | --- | --- | --- |
@@ -168,7 +168,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 
 ## To decide
 
-- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out.
+- **Memory for the new rows: decided.** Sections 1 to 4 and 8 need none. Sections 5 to 7 need a saved bit for each new row, and the user approved the memory for them. They use the 24 bits left in Pikachu's word (score slot 17) first, which needs no version bump, and another free score slot only if those run out. The air dodge rows took 11 of those 24 bits, one for each CPU but Yoshi and Pikachu (his has a bit in his own byte), so 13 are left.
 - **Which new CPUs matter most.** Pikachu is first. Until the rest is decided: section 7's order, easiest first.
 
 ## To check in Dolphin
@@ -181,6 +181,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Yoshi's Air Dodge to Ledge**: he goes for it on about a third of his attempts, with his jump still unused. Does the fall after it grab?
 - **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
 - **What you hit them out of**, with Recovery Punish Timing On: does the frame match the fuse, and is "open" there when he was green?
+- **Air Dodge to Ledge**, on a few CPUs: does the tap get them out of tumble, and does the fall after the dodge grab? Does it come up often enough, or too often?
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pikachu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?

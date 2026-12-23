@@ -114,13 +114,13 @@ class LabSessionTests(unittest.TestCase):
     def test_session_lists_only_unsaved_lab_rows(self):
         lab = Lab(); lab.init()
         # General 13 (no Input Display; Timer 8m Inf Loop is one), CPU 18, Tech 16, Info 2x10,
-        # Trails 2, Peach RNG 2, Fox recovery 12, Advanced Counter 10x8, Action Log 10x7.
+        # Trails 2, Peach RNG 2, Fox recovery 13, Advanced Counter 10x8, Action Log 10x7.
         # Reset adds Stadium's row.
-        self.assertEqual((lab.info(20), lab.info(21)), (233, 234))
+        self.assertEqual((lab.info(20), lab.info(21)), (234, 235))
         # On Yoshi's Story, Reset adds only the Lab's own Randall row: Randall
         # Overlay and Randall Timer Minimap are saved Global settings.
         lab.call('TestLabRandallInit', 1)
-        self.assertEqual((lab.info(20), lab.info(21)), (233, 234))
+        self.assertEqual((lab.info(20), lab.info(21)), (234, 235))
         self.assertEqual(lab.call('TestLabRandall', 11), GEN_TIMER_LOOP)
 
     def test_timer_loop_is_an_unsaved_session_row_that_starts_off(self):

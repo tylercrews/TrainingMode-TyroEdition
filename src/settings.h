@@ -516,7 +516,8 @@ enum TMAttackShieldPreference {
  * Sweetspots (T10's Up-B Overlays until T14) are word 12's bits 16 and 17, Off
  * as 0, owned from version 24 on.
  * Pikachu's rows (T14) are the third global word's byte 0, stored as what's
- * different from TM_EG_PIKACHU_DEFAULT, so 0 reads as the defaults. */
+ * different from TM_EG_PIKACHU_DEFAULT, so 0 reads as the defaults. Bytes 1-3 are
+ * the rows added to the other CPUs' menus since (TM_EG_RECOVERY_MORE). */
 enum TMEdgeguardPreference {
     TM_EG_KB_MIN, TM_EG_KB_MAX, TM_EG_ANGLE_MIN, TM_EG_ANGLE_MAX,
     TM_EG_PLAYER_PERCENT, TM_EG_CPU_PERCENT_MIN, TM_EG_CPU_PERCENT_MAX,
@@ -527,8 +528,12 @@ enum TMEdgeguardPreference {
     TM_EG_PLAYER_POSITION, TM_EG_CAMERA, TM_EG_SIDE,
     TM_EG_RECOVERY_FOX_SIDEB, TM_EG_RECOVERY_FALCO_SIDEB, TM_EG_KB_DISTANCE,
     TM_EG_RECOVERY_FOX_UPB, TM_EG_RECOVERY_FALCO_UPB, TM_EG_RECOVERY_LUIGI2,
-    TM_EG_SPOTS_PLAYER, TM_EG_SPOTS_CPU, TM_EG_RECOVERY_PIKACHU, TM_EG_PREF_COUNT
+    TM_EG_SPOTS_PLAYER, TM_EG_SPOTS_CPU, TM_EG_RECOVERY_PIKACHU,
+    TM_EG_RECOVERY_MORE, TM_EG_PREF_COUNT
 };
+/* The recovery rows added once a CPU's own mask was full, a bit each (T14). The
+ * event has which is whose (Recovery_MoreRows). 0 is Off, their default. */
+#define TM_EG_RECOVERY_MORE_COUNT 0x1000000u
 /* Double Jump, Skull Bash and Quick Attack's Over the Ledge, Under the Ledge and One Zip. */
 #define TM_EG_PIKACHU_DEFAULT 0x1Fu
 /* Side-B Sweetspot: Success Criteria in word 20 bit 26, Knockback in bits

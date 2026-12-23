@@ -189,6 +189,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
             - Captain Falcon only drifts back or fast falls when he can still make it.
             - Samus hangs on her grapple for a random time before she reels in, since she can be hit the whole time and never gave you the chance.
         - **What you hit them out of**: with Recovery Punish Timing On, a hit shows the move, its frame and whether it was open, like "Firefox Charge, Frame 36: open", so you know if you timed it or got lucky. Trades and hits you take show too.
+        - **Air Dodge to Ledge** is a new recovery row (Off to start) for every CPU but Yoshi, who already had it. On some attempts they air dodge straight in to the ledge, or up to it from under, after their double jump or by tapping out of tumble, since people recover like that and you need to practice waiting it out.
         - **Sweetspot** is a new Knockback Height: the CPU comes out of hitstun right where one of its checked recoveries can just make the ledge, and goes right away. That way you can practice hitting the same windows over and over, instead of waiting for it to drift down to where it has to go ([where each one goes from](notes/EDGEGUARD-KNOCKBACK.md#sweetspot)). Knockback Distance still sets how far out.
 
 - **Program changes**

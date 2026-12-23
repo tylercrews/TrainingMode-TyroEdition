@@ -20,6 +20,7 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags);
 static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
+static bool AirDodgeHome(GOBJ *cpu, u32 opt_flags);
 static void Press(FighterData *ft, int buttons);
 static void SetStick(FighterData *ft, float x, float y);
 
@@ -158,7 +159,8 @@ static void RecoveryThink(GOBJ *cpu, u32 opt_flags) {
     
     ThinkFn think_fn = ThinkFnLookup[cpu_data->kind];
     if (think_fn) {
-        think_fn(cpu, opt_flags);
+        if (!AirDodgeHome(cpu, opt_flags))
+            think_fn(cpu, opt_flags);
     } else {
         cpu_data->cpu.ai = 0;
     }
@@ -191,6 +193,7 @@ enum options_spacies {
     OPT_SPACIES_SIDEB_TO_STAGE,
     OPT_SPACIES_SIDEB_TO_PLAT,
     OPT_SPACIES_SIDEB_SHORTEN,
+    OPT_SPACIES_AIRDODGE,
 
     OPT_SPACIES_COUNT
 };
@@ -202,7 +205,8 @@ enum options_sheik {
     OPT_SHEIK_JUMP,
     OPT_SHEIK_FAIR,
     OPT_SHEIK_AMSAH_TECH,
-    
+    OPT_SHEIK_AIRDODGE,
+
     OPT_SHEIK_COUNT
 };
 
@@ -212,6 +216,7 @@ enum options_falcon {
     OPT_FALCON_JUMP,
     OPT_FALCON_FASTFALL,
     OPT_FALCON_DOWNB,
+    OPT_FALCON_AIRDODGE,
 
     OPT_FALCON_COUNT
 };
@@ -221,6 +226,7 @@ enum options_marth {
     OPT_MARTH_JUMP,
     OPT_MARTH_SIDEB,
     OPT_MARTH_FAIR,
+    OPT_MARTH_AIRDODGE,
 
     OPT_MARTH_COUNT
 };
@@ -243,6 +249,7 @@ enum options_peach {
     OPT_PEACH_PARASOL,
     OPT_PEACH_BOMBER,
     OPT_PEACH_FLOAT_AERIALS,
+    OPT_PEACH_AIRDODGE,
 
     OPT_PEACH_COUNT
 };
@@ -255,6 +262,7 @@ enum options_luigi {
     OPT_LUIGI_UPB_SWEETSPOT,
     OPT_LUIGI_BACKFLIP,
     OPT_LUIGI_FAST_MASH,
+    OPT_LUIGI_AIRDODGE,
 
     OPT_LUIGI_COUNT
 };
@@ -265,6 +273,7 @@ enum options_drmario {
     OPT_DRMARIO_CAPE,
     OPT_DRMARIO_UPB_EARLY,
     OPT_DRMARIO_FAST_MASH,
+    OPT_DRMARIO_AIRDODGE,
 
     OPT_DRMARIO_COUNT
 };
@@ -273,6 +282,7 @@ enum options_iceclimbers {
     OPT_ICS_BELAY,
     OPT_ICS_SQUALL,
     OPT_ICS_FAST_MASH,
+    OPT_ICS_AIRDODGE,
 
     OPT_ICS_COUNT
 };
@@ -282,6 +292,7 @@ enum options_puff {
     OPT_PUFF_JUMP_LOW,
     OPT_PUFF_POUND,
     OPT_PUFF_AERIALS,
+    OPT_PUFF_AIRDODGE,
 
     OPT_PUFF_COUNT
 };
@@ -292,6 +303,7 @@ enum options_samus {
     OPT_SAMUS_GRAPPLE,
     OPT_SAMUS_SCREW,
     OPT_SAMUS_SCREW_HIGH,
+    OPT_SAMUS_AIRDODGE,
 
     OPT_SAMUS_COUNT
 };
@@ -305,6 +317,7 @@ enum options_pikachu {
     OPT_PIKACHU_ONE,
     OPT_PIKACHU_FALL,
     OPT_PIKACHU_STAGE,
+    OPT_PIKACHU_AIRDODGE,
 
     OPT_PIKACHU_COUNT
 };
@@ -388,6 +401,13 @@ static EventOption RecOptions_Fox[] = {
         .desc = {"Allow Fox to jump up close to the ledge and",
                  "side special with the earliest shorten,",
                  "grabbing the ledge out of it."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Fox to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 static EventMenu RecMenu_Fox = {
@@ -476,6 +496,13 @@ static EventOption RecOptions_Falco[] = {
                  "side special with the earliest shorten,",
                  "grabbing the ledge out of it."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Falco to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 static EventMenu RecMenu_Falco = {
     .name = "Falco Recovery",
@@ -521,6 +548,13 @@ static EventOption RecOptions_Sheik[] = {
         .name = "Amsah Tech",
         .desc = {"Allow Sheik to Amsah Tech."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Sheik to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 
 static EventMenu RecMenu_Sheik = {
@@ -559,6 +593,13 @@ static EventOption RecOptions_Falcon[] = {
         .name = "Falcon Kick",
         .desc = {"Allow Falcon to Down B."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Captain Falcon to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 
 static EventMenu RecMenu_Falcon = {
@@ -592,6 +633,13 @@ static EventOption RecOptions_Marth[] = {
         .kind = OPTKIND_TOGGLE,
         .name = "Fair",
         .desc = {"Allow Marth to fair the player."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Marth to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 
@@ -678,6 +726,13 @@ static EventOption RecOptions_Peach[] = {
         .desc = {"Allow Peach to attack the player while",
                  "floating."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Peach to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 
 static EventMenu RecMenu_Peach = {
@@ -737,6 +792,13 @@ static EventOption RecOptions_Luigi[] = {
         .desc = {"Mash B about 20 times a second instead",
                  "of about 15, for more Cyclone height."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Luigi to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 
 static EventMenu RecMenu_Luigi = {
@@ -780,6 +842,13 @@ static EventOption RecOptions_DrMario[] = {
         .desc = {"Mash B about 15 times a second instead",
                  "of about 10."},
     },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Dr. Mario to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
 };
 
 static EventMenu RecMenu_DrMario = {
@@ -811,6 +880,13 @@ static EventOption RecOptions_IceClimbers[] = {
         .desc = {"Mash B about 15 times a second instead",
                  "of about 10. Squall Hammer can't lift",
                  "more than once every 7 frames."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow the Ice Climbers to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 
@@ -850,6 +926,13 @@ static EventOption RecOptions_Puff[] = {
         .desc = {"Allow Jigglypuff to attack the player",
                  "when they get close."},
         .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Jigglypuff to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 
@@ -894,6 +977,13 @@ static EventOption RecOptions_Samus[] = {
         .name = "Screw Attack High",
         .desc = {"Allow Samus to up special onto the stage",
                  "from near ledge height."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Samus to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 
@@ -953,6 +1043,13 @@ static EventOption RecOptions_Pikachu[] = {
         .name = "Up B To Stage",
         .desc = {"Allow Pikachu to up special onto the stage",
                  "or a side platform."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Pikachu to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
     },
 };
 
@@ -1663,26 +1760,123 @@ static bool DodgePlanned(void) {
 #define DODGE_FAR 60.f
 #define DODGE_LOW -45.f
 
-static bool DodgeThink(FighterData *ft, const SpacieGeo *g, bool to_ledge, int chance, bool last) {
+// The angles that work, once it's time to go.
+static u32 DodgeTime(FighterData *ft, const SpacieGeo *g, bool to_ledge, int chance, bool last) {
     if (g->out > DODGE_FAR || g->h < DODGE_LOW || g->out < 0.f)
-        return false;
+        return 0;
     bool now = OneIn(chance);
     if (!now && !last)
-        return false;
+        return 0;
     u32 works = Dodges(ft, g, to_ledge);
-    if (!works)
-        return false;
-    if (!now) {
+    if (works && !now) {
         SpacieGeo soon = FallAhead(ft, g, GO_LAST_FRAMES, 10.f);
         if (Dodges(ft, &soon, to_ledge))
-            return false;
+            return 0;
     }
+    return works;
+}
+
+static bool DodgeThink(FighterData *ft, const SpacieGeo *g, bool to_ledge, int chance, bool last) {
+    u32 works = DodgeTime(ft, g, to_ledge, chance, last);
+    if (!works)
+        return false;
     int angle;
     do angle = HSD_Randi(DODGE_ANGLES); while (!(works & 1 << angle));
     Vec2 aim = DodgeAim(angle);
     Press(ft, PAD_TRIGGER_R);
     SetStick(ft, aim.X * g->dir, aim.Y);
     return true;
+}
+
+static void SteerHome(FighterData *ft, const SpacieGeo *g);
+
+static bool DodgeState(int state) {
+    return state == ASID_ESCAPEAIR || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB);
+}
+
+// In the dodge and the fall after it: in, as FlyDodge has it, until the ledge is
+// over his grab box.
+static void DodgeSteer(FighterData *ft, const SpacieGeo *g) {
+    if (g->h + ft->coll_data.cliffgrab_y_offset + ft->coll_data.cliffgrab_height * 0.5f > 0.f)
+        SetStick(ft, g->dir, 0.f);
+    else
+        SteerHome(ft, g);
+}
+
+// Everyone's Air Dodge to Ledge row but Yoshi's, whose own code has it. He goes
+// after his double jump, or taps out of tumble first, since he can't air dodge in it.
+#define DODGE_HOME_CHANCE 8
+#define DODGE_TAP_FRAMES 2 // the stick let go of, then tapped in
+static bool dodging;
+static int dodge_tap; // frames left of tapping out
+
+static int DodgeRow(int kind) {
+    switch (kind) {
+        case FTKIND_FOX:
+        case FTKIND_FALCO: return OPT_SPACIES_AIRDODGE;
+        case FTKIND_SHEIK: return OPT_SHEIK_AIRDODGE;
+        case FTKIND_FALCON: return OPT_FALCON_AIRDODGE;
+        case FTKIND_MARTH: return OPT_MARTH_AIRDODGE;
+        case FTKIND_PEACH: return OPT_PEACH_AIRDODGE;
+        case FTKIND_LUIGI: return OPT_LUIGI_AIRDODGE;
+        case FTKIND_DRMARIO: return OPT_DRMARIO_AIRDODGE;
+        case FTKIND_POPO: return OPT_ICS_AIRDODGE;
+        case FTKIND_JIGGLYPUFF: return OPT_PUFF_AIRDODGE;
+        case FTKIND_SAMUS: return OPT_SAMUS_AIRDODGE;
+        case FTKIND_PIKACHU: return OPT_PIKACHU_AIRDODGE;
+    }
+    return -1;
+}
+
+static void ClearInputs(FighterData *ft) {
+    ft->cpu.held = 0;
+    ft->cpu.lstickX = ft->cpu.lstickY = 0;
+    ft->cpu.cstickX = ft->cpu.cstickY = 0;
+}
+
+// Whether he's doing it, instead of the rest of his recovery.
+static bool AirDodgeHome(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    int state = ft->state_id, row = DodgeRow(ft->kind);
+    if (row < 0)
+        return false;
+    if (ft->flags.hitlag || ft->phys.air_state == 0) {
+        dodge_plan = -1;
+        dodge_tap = 0;
+        dodging = false;
+        return false;
+    }
+    if (!OptEnabled(row))
+        return false;
+
+    SpacieGeo g = SpacieGetGeo(ft);
+    if (dodging && DodgeState(state)) {
+        ClearInputs(ft);
+        DodgeSteer(ft, &g);
+        return true;
+    }
+    dodging = false;
+    if (!IsAirActionable(cpu) || !DodgePlanned())
+        return false;
+
+    if (state == ASID_DAMAGEFALL || InHitstunAnim(state)) {
+        SpacieGeo out = FallAhead(ft, &g, DODGE_TAP_FRAMES + 1, 10.f);
+        if (dodge_tap == 0 && DodgeTime(ft, &out, true, DODGE_HOME_CHANCE, true))
+            dodge_tap = DODGE_TAP_FRAMES;
+        if (dodge_tap == 0)
+            return false;
+        ClearInputs(ft);
+        if (--dodge_tap == 0)
+            SetStick(ft, g.dir, 0.f);
+        return true;
+    }
+    dodge_tap = 0;
+    int held = ft->cpu.held;
+    ft->cpu.held = 0;
+    dodging = DodgeThink(ft, &g, true, DODGE_HOME_CHANCE, true);
+    if (!dodging)
+        ft->cpu.held = held;
+    return dodging;
 }
 
 // Where a side-B started this frame ends: a ledge grab (in the startup, dash
@@ -3316,6 +3510,8 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
             SteerHome(ft, &g);
         }
 
+    } else if (DodgeState(state)) {
+        DodgeSteer(ft, &g);
     } else {
         SteerHome(ft, &g);
     }

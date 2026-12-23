@@ -1,5 +1,6 @@
 """Exercise the independently versioned score-region preference extension."""
 from pathlib import Path
+import re
 import struct
 import unittest
 import test_settings as fixtures
@@ -132,9 +133,9 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Recovery Sweetspots (T10) in word 12's retired bits 16-17, owned from version 24, and
 # Pikachu's rows (T14) in the third global word's byte 0, owned from version 30.
 EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 8, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
-                    2, 2, 256)
+                    2, 2, 256, 1 << 24)
 EDGEGUARD_DEFAULTS = (100, 120, 45, 60, 0, 50, 80, 1, 1, 1, 7, 3, 3, 7, 7, 7, 3, 3, 15, 15, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0x1F)
+                      0, 0, 0x1F, 0)
 EG_COUNT = len(EDGEGUARD_COUNTS)
 EG_FIRST_NEW = 13  # TM_EG_RECOVERY_YOSHI: the first index added after version 18
 EG_POSITION = 20  # TM_EG_PLAYER_POSITION
@@ -148,6 +149,7 @@ EG_KB_DISTANCE = 25  # TM_EG_KB_DISTANCE
 EG_FOX_UPB, EG_FALCO_UPB, EG_LUIGI2 = 26, 27, 28  # TM_EG_RECOVERY_FOX_UPB, _FALCO_UPB, _LUIGI2
 EG_UPB_PLAYER, EG_UPB_CPU = 29, 30  # TM_EG_SPOTS_PLAYER, _CPU: word 12 bits 16 and 17.
 EG_PIKACHU = 31  # TM_EG_RECOVERY_PIKACHU: the third global word's byte 0.
+EG_MORE = 32  # TM_EG_RECOVERY_MORE: its bytes 1-3, the rows added to the other CPUs' menus.
 EDGEGUARD_BYTES = bytes.fromhex('64f0b47800c800050982630c')
 EDGEGUARD2_BYTES = bytes.fromhex('e79cb17f')
 # Word 68, appended by version 20: 2v1 Grab Punish (Random, Random, 60%, Medium
@@ -2311,10 +2313,23 @@ class ExtensionTests(unittest.TestCase):
         # (row 3) a bit of its own (SpacieSavedRows in edgeguard.c). Luigi's first
         # mask keeps Fast Mashing (now row 6) in bit 4, and rows 4-5 are a second.
         spacie_first, spacie_sideb, spacie_upb = (0, 1, 2, 4, 6, 5), range(7, 12), (3,)
+        table = (ROOT / 'src' / 'edgeguard.c').read_text().split('Recovery_MoreRows[] = {', 1)[1].split('};', 1)[0]
+        enums = {match[1]: [name.strip() for name in re.sub('//.*', '', match[2]).split(',') if name.strip()]
+                 for match in re.finditer(r'enum (options_\w+) \{(.*?)\n\};', source, re.S)}
+        row_of = {name: i for names in enums.values() for i, name in enumerate(names)}
+        more = {}
+        for menu, name in re.findall(r'\{ &RecMenu_(\w+), (\w+) \}', table):
+            more.setdefault(menu, []).append(row_of[name])
+        self.assertEqual(sum(map(len, more.values())), table.count('RecMenu_'))
         for offset, menu in enumerate(menus):
             body = source.split('static EventOption RecOptions_%s[] = {' % menu, 1)[1].split('\n};', 1)[0]
             rows = body.split('.kind = OPTKIND_TOGGLE')[1:]
             on = [('.val = 1' in text) for text in rows]
+            # The rows added since T14 are in TM_EG_RECOVERY_MORE, all Off.
+            added = more.get(menu, [])
+            self.assertEqual(added, list(range(len(rows) - len(added), len(rows))), menu)
+            self.assertFalse(any(on[row] for row in added), menu)
+            rows = rows[:len(rows) - len(added)]
             index = 8 + offset
             masks = [(range(len(rows)), index)]
             if menu in ('Fox', 'Falco'):
@@ -2363,6 +2378,27 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT + 56, word.to_bytes(4, 'little'))
         self.assertEqual(m.call('Settings_Get', EDGEGUARD, 4), 0)
         self.assertEqual(tuple(m.call('Settings_Get', EDGEGUARD, i) for i in (5, 6)), tuple(values[5:7]))
+
+    def test_added_recovery_rows_take_the_third_global_words_bytes_1_to_3(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, 0x1E)  # Its byte 0.
+        word = EXT - LOWEST
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        above = bytes(m.cpu.mem_read(EXT - BELOW, BELOW))
+        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_MORE), 0)
+        for value in (1, 0x7FF, 0x800000, 0x123456, 0xFFFFFF, 0):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', EDGEGUARD, EG_MORE, value)
+            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_MORE)), (1, value))
+            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS3)), b'\x01' + value.to_bytes(3, 'big'))
+        m.call('TestClearDirty')
+        for value in (0, 0x1000000, 0xFFFFFFFF):  # No change, then out of range.
+            m.call('Settings_Set', EDGEGUARD, EG_MORE, value)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_MORE)), (0, 0))
+        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_PIKACHU), 0x1E)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(EXT - BELOW, BELOW))), (record, above))
+        self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
 
     def test_pikachus_rows_take_the_third_global_words_byte_0_as_their_difference_from_the_defaults(self):
         m = self.m
@@ -4851,6 +4887,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 31, PS_CPU_VULN, 0)
         m.call('Settings_Set', 31, PS_BUBBLE, PS_BUBBLE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_PIKACHU, EDGEGUARD_DEFAULTS[EG_PIKACHU])
+        m.call('Settings_Set', EDGEGUARD, EG_MORE, EDGEGUARD_DEFAULTS[EG_MORE])
         m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
@@ -5006,6 +5043,7 @@ class EventColorTests(unittest.TestCase):
                 self.assertEqual(m.call('TMExtension_Read', EXT, 11, THREAT_LINES), 0)
                 self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_CPU_LINES), 0)
                 self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_PIKACHU), EDGEGUARD_DEFAULTS[EG_PIKACHU])
+                self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_MORE), EDGEGUARD_DEFAULTS[EG_MORE])
                 m.call('Settings_Get', 27, 0)  # Reading migrates.
                 self.assertEqual(bytes(m.cpu.mem_read(EXT, 8)), HEADER)
                 self.assertEqual(self.colors(m), bytes(COLORS))

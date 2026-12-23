@@ -630,7 +630,7 @@ Move heights come from the moves' TransN root motion (velocity is the per-frame 
 
 **Full tilt is 127, or -128 (T14).** The game reads a CPU's stick as `x / 127` to the right and up, but `x / 128` to the left and down, so -127 is only 99.2% there, and every CPU drifted slower toward the right ledge. `SetStick` scales for it, and `Recovery_Think` turns any -127 into -128 at the end.
 
-Row bits: `opt_flags` follows menu rows, but saved bits don't. Fox's and Falco's rows live in three places (`SpacieSavedRows`, word 68 and word 72), Luigi's in two and Pikachu's in the third global word, so adding a row means changing `LoadRecoveryRows`, `SaveRecoveryRows` and `test_recovery_menu_defaults_match_saved_initial_masks`, and `LAB_RECOVERY_MAX` if it's the longest menu.
+Row bits: `opt_flags` follows menu rows, but saved bits don't. Fox's and Falco's rows live in three places (`SpacieSavedRows`, word 68 and word 72), Luigi's in two and Pikachu's in the third global word. A row added since T14 goes last in its menu, Off, with a bit at the end of `Recovery_MoreRows` (`src/edgeguard.c`, saved as `TM_EG_RECOVERY_MORE`, 24 bits), which `LoadRecoveryRows` and `SaveRecoveryRows` take out of the menu's own mask. Raise `LAB_RECOVERY_MAX` if it's the longest menu.
 
 ## Edgeguard's Sweetspot launches (T14)
 

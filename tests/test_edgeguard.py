@@ -568,6 +568,50 @@ class MakeItBackTests(ClosedLoop):
 SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE = range(1, 6)
 
 
+class AirDodgeTests(ClosedLoop):
+    """Air Dodge to Ledge, on everyone's menu but Yoshi's, who's had his own."""
+    ROWS = {'Fox': 12, 'Falco': 12, 'Sheik': 6, 'Falcon': 5, 'Marth': 4, 'Peach': 5, 'Luigi': 7, 'Dr. Mario': 5,
+            'Ice Climbers': 3, 'Jigglypuff': 4, 'Samus': 5, 'Pikachu': 7}
+    JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1}  # The Double Jump rows that start Off.
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.jobs = {}
+        for name, row in cls.ROWS.items():
+            cpu = sim.fighter(name, 'Battlefield')
+            rows = cpu.m.call('TestDefaultRows', cpu.kind) | (1 << cls.JUMPS[name] if name in cls.JUMPS else 0)
+            for on in False, True:
+                cls.jobs[name, on] = (name, 'Battlefield', rows | on << row, 4)
+        cls.ends = dict(zip(cls.jobs, ([a for _, a in out] for out in sim.in_parallel(list(cls.jobs.values())))))
+
+    def test_only_with_the_row_on(self):
+        for name in self.ROWS:
+            self.assertFalse(any(a.did(ESCAPE_AIR) for a in self.ends[name, False]), name)
+            self.assertGreaterEqual(sum(bool(a.did(ESCAPE_AIR)) for a in self.ends[name, True]), 3, name)
+
+    def test_it_gets_them_to_the_ledge(self):
+        dodged = [(name, a) for (name, on), out in self.ends.items() if on for a in out if a.did(ESCAPE_AIR)]
+        grabbed = sum(a.result == 'ledge' for _, a in dodged)
+        self.assertGreater(grabbed / len(dodged), .9, [(name, a.result, a.entered) for name, a in dodged if a.result != 'ledge'])
+
+    def test_it_never_costs_them_the_recovery(self):
+        for name in self.ROWS:
+            without, dodging = (sum(a.back for a in self.ends[name, on]) for on in (False, True))
+            self.assertGreaterEqual(dodging, without - 2, name)
+
+    def test_they_tap_out_of_tumble_or_jump_first(self):
+        """The game doesn't let anyone air dodge in tumble."""
+        before = {'tap': 0, 'jump': 0}
+        for (_, on), out in self.ends.items():
+            for a in out if on else ():
+                for (state, *_), (after, *_) in zip(a.entered, a.entered[1:]):
+                    if after == ESCAPE_AIR:
+                        self.assertNotEqual(state, sim.TUMBLE)
+                        before['tap' if state == sim.FALL else 'jump'] += 1
+        self.assertGreater(min(before.values()), 10, before)
+
+
 class SweetspotLaunchTests(ClosedLoop):
     """Knockback Height's Sweetspot: hitstun ends on a recovery mark, and it goes."""
     # One row on: what it goes with.
@@ -873,11 +917,18 @@ class RecoveryRowSaveTests(unittest.TestCase):
         load_probe(self.m, 'edgeguard-probe.elf', 'TestEdgeguardInit')
 
     def test_every_row_saves_and_loads(self):
-        for menu, count in ((0, 12), (1, 12), (2, 7), (3, 7)):
+        MORE = 32  # TM_EG_RECOVERY_MORE
+        menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(13)]
+        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 6, 5, 5, 6, 6, 4, 5, 6])
+        self.m.call('TestPreference', MORE, 0xFFF800)  # Rows a later build added stay as they are.
+        for menu, count in menus:
             for row in range(count):
                 self.m.call('TestSaveRows', menu, 1 << row)
                 self.assertEqual(self.m.call('TestLoadRows', menu), 1 << row, (menu, row))
             self.m.call('TestSaveRows', menu, (1 << count) - 1)
+            self.assertEqual(self.m.call('TestLoadRows', menu), (1 << count) - 1, menu)
+        self.assertEqual(self.m.call('TestReadPreference', MORE), 0xFFFFFF)  # One menu's rows never touch another's.
+        for menu, count in menus:
             self.assertEqual(self.m.call('TestLoadRows', menu), (1 << count) - 1, menu)
 
     def test_old_saves_keep_their_rows_where_they_were(self):

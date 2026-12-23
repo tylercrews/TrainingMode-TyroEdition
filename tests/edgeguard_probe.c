@@ -278,14 +278,17 @@ int TestDefaultRows(int kind) {
     GOBJ gobj = { .userdata = &ft };
     return RecoveryMenuOptFlags(&gobj);
 }
+static EventMenu *const row_menus[] = {
+    &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu, &RecMenu_Sheik, &RecMenu_Falcon, &RecMenu_Marth,
+    &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
+};
+int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
 int TestLoadRows(int menu) {
-    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu };
-    return LoadRecoveryRows(menus[menu], RecoveryPref(menus[menu]));
+    return LoadRecoveryRows(row_menus[menu], RecoveryPref(row_menus[menu]));
 }
 void TestSaveRows(int menu, int rows) {
-    EventMenu *menus[] = { &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu };
-    SaveRecoveryRows(menus[menu], RecoveryPref(menus[menu]), rows);
+    SaveRecoveryRows(row_menus[menu], RecoveryPref(row_menus[menu]), rows);
 }
 /* The side-B simulation at a dash height, on the configured stage. */
 int TestSideBResult(int out, int h, int kby) {

@@ -59,13 +59,30 @@ static const u8 SpacieSavedRows[] = {
 };
 #define SPACIE_SIDEB_FIRST OPT_SPACIES_SIDEB_SWEETSPOT
 typedef char edgeguard_spacie_masks[(countof(SpacieSavedRows) + 1 == SPACIE_SIDEB_FIRST &&
-    OPT_SPACIES_COUNT - SPACIE_SIDEB_FIRST == 5) ? 1 : -1];
+    OPT_SPACIES_AIRDODGE - SPACIE_SIDEB_FIRST == 5) ? 1 : -1];
 
 /* Luigi's first mask keeps its five bits, Fast Mashing still bit 4. The rows
  * added above that row are a second mask, in row order. */
 #define LUIGI_ROWS2_FIRST OPT_LUIGI_UPB_SWEETSPOT
 typedef char edgeguard_luigi_masks[(OPT_LUIGI_FAST_MASH == LUIGI_ROWS2_FIRST + 2 &&
-    OPT_LUIGI_COUNT == OPT_LUIGI_FAST_MASH + 1) ? 1 : -1];
+    OPT_LUIGI_AIRDODGE == OPT_LUIGI_FAST_MASH + 1) ? 1 : -1];
+
+/* The rows added since T14, in their saved bit order (TM_EG_RECOVERY_MORE): only
+ * ever add to the end. Pikachu's own mask has room for his. */
+static const struct { EventMenu *menu; u8 row; } Recovery_MoreRows[] = {
+    { &RecMenu_Fox, OPT_SPACIES_AIRDODGE },
+    { &RecMenu_Falco, OPT_SPACIES_AIRDODGE },
+    { &RecMenu_Sheik, OPT_SHEIK_AIRDODGE },
+    { &RecMenu_Falcon, OPT_FALCON_AIRDODGE },
+    { &RecMenu_Marth, OPT_MARTH_AIRDODGE },
+    { &RecMenu_Peach, OPT_PEACH_AIRDODGE },
+    { &RecMenu_Luigi, OPT_LUIGI_AIRDODGE },
+    { &RecMenu_DrMario, OPT_DRMARIO_AIRDODGE },
+    { &RecMenu_IceClimbers, OPT_ICS_AIRDODGE },
+    { &RecMenu_Puff, OPT_PUFF_AIRDODGE },
+    { &RecMenu_Samus, OPT_SAMUS_AIRDODGE },
+};
+typedef char edgeguard_more_rows[(1u << countof(Recovery_MoreRows) <= TM_EG_RECOVERY_MORE_COUNT) ? 1 : -1];
 
 static int RecoveryPrefSideB(EventMenu *menu) {
     if (menu == &RecMenu_Fox) return TM_EG_RECOVERY_FOX_SIDEB;
@@ -77,8 +94,8 @@ static int RecoveryPrefUpB(EventMenu *menu) {
     return menu == &RecMenu_Fox ? TM_EG_RECOVERY_FOX_UPB : TM_EG_RECOVERY_FALCO_UPB;
 }
 
-/* The saved rows of a recovery menu: bit N is row N. */
-static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
+/* A menu's rows from its own masks, without the ones in Recovery_MoreRows. */
+static u32 LoadOwnRows(EventMenu *menu, int pref) {
     u32 mask = TM_GetSetting(TM_SETTING_EDGEGUARD, pref);
     if (menu == &RecMenu_Luigi)
         return (mask & 0xF) | (((mask >> 4) & 1) << OPT_LUIGI_FAST_MASH)
@@ -93,7 +110,27 @@ static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
     return rows;
 }
 
+/* The saved rows of a recovery menu: bit N is row N. */
+static u32 LoadRecoveryRows(EventMenu *menu, int pref) {
+    u32 rows = LoadOwnRows(menu, pref);
+    u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
+    for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit)
+        if (Recovery_MoreRows[bit].menu == menu)
+            rows |= ((more >> bit) & 1) << Recovery_MoreRows[bit].row;
+    return rows;
+}
+
 static void SaveRecoveryRows(EventMenu *menu, int pref, u32 rows) {
+    u32 more = TM_GetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE);
+    for (u32 bit = 0; bit < countof(Recovery_MoreRows); ++bit) {
+        if (Recovery_MoreRows[bit].menu != menu)
+            continue;
+        u32 row = 1u << Recovery_MoreRows[bit].row;
+        more = (more & ~(1u << bit)) | (rows & row ? 1u << bit : 0);
+        rows &= ~row; // not in its own mask
+    }
+    TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_MORE, more);
+
     int sideb = RecoveryPrefSideB(menu);
     if (menu == &RecMenu_Luigi) {
         TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_RECOVERY_LUIGI2, (rows >> LUIGI_ROWS2_FIRST) & 3);

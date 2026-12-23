@@ -41,6 +41,7 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
+TUMBLE = 38
 FIRST_SPECIAL = 341  # Every state from here is the character's own.
 PERCENT = 0x1830
 FOX_SIDEB_START, FOX_SIDEB_DASH = 350, 351
