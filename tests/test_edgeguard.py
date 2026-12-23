@@ -19,7 +19,7 @@ _spec.loader.exec_module(numbers)
 sys.path.insert(0, str(ROOT / 'scripts'))
 import move_sim  # noqa: E402
 import recovery_spots  # noqa: E402
-RANDOM, VERY_HIGH, HIGH, LEVEL, LOW, VERY_LOW, CUSTOM = range(7)
+RANDOM, VERY_HIGH, HIGH, LEVEL, LOW, VERY_LOW, CUSTOM, SWEETSPOT = range(8)
 HEIGHTS = {VERY_HIGH: (51, 61), HIGH: (23, 33), LEVEL: (-5, 5), LOW: (-33, -23), VERY_LOW: (-61, -51)}
 CLOSE, NEAR, MEDIUM, FAR = 1, 2, 3, 4
 DISTANCES = {CLOSE: (20, 30), NEAR: (40, 50), MEDIUM: (60, 70), FAR: (80, 90)}
@@ -153,7 +153,7 @@ class KnockbackTests(unittest.TestCase):
             self.assertEqual(self.m.call('TestRow', 2), int(hit_strength == 4))
 
     def test_every_choice_saves_and_loads_including_random(self):
-        for height in range(7):
+        for height in range(8):
             for distance in range(5):
                 self.m.call('TestRows', height, distance)
                 self.m.call('TestChangeHeight', height)
@@ -166,8 +166,9 @@ class KnockbackTests(unittest.TestCase):
     def test_distance_is_greyed_out_only_while_custom(self):
         self.m.call('TestChangeHeight', CUSTOM)
         self.assertEqual(self.m.call('TestRow', 2), 1)
-        self.m.call('TestChangeHeight', LEVEL)
-        self.assertEqual(self.m.call('TestRow', 2), 0)
+        for height in LEVEL, SWEETSPOT:
+            self.m.call('TestChangeHeight', height)
+            self.assertEqual(self.m.call('TestRow', 2), 0)
         self.m.call('TestChangeCustom')  # Editing a custom value selects Custom, as Hit Strength did.
         self.assertEqual((self.m.call('TestRow', 0), self.m.call('TestRow', 2)), (CUSTOM, 1))
 
@@ -179,7 +180,7 @@ class KnockbackTests(unittest.TestCase):
             self.assertNotIn(name, header)
         table = re.search(r'Values_KnockbackHeight\[\] = \{(.*?)\};', header).group(1)
         self.assertEqual(re.findall(r'"([^"]+)"', table),
-                         ['Random', 'Very High', 'High', 'Level', 'Low', 'Very Low', 'Custom'])
+                         ['Random', 'Very High', 'High', 'Level', 'Low', 'Very Low', 'Custom', 'Sweetspot'])
         table = re.search(r'Values_KnockbackDistance\[\] = \{(.*?)\};', header).group(1)
         self.assertEqual(re.findall(r'"([^"]+)"', table), ['Random', 'Close', 'Near', 'Medium', 'Far'])
 
@@ -562,6 +563,72 @@ class MakeItBackTests(ClosedLoop):
         self.assertGreater(len(dodged), 5)
         for a in dodged:
             self.assertEqual(a.result, 'ledge')
+
+
+SWEET_UPB, SWEET_SIDEB, SWEET_JUMP, SWEET_BELAY, SWEET_BELAY_ALONE = range(1, 6)
+
+
+class SweetspotLaunchTests(ClosedLoop):
+    """Knockback Height's Sweetspot: hitstun ends on a recovery mark, and it goes."""
+    # One row on: what it goes with.
+    ROWS = (('Fox', 1, SWEET_UPB), ('Fox', SIDEB_SWEETSPOT, SWEET_SIDEB), ('Falco', SIDEB_TO_LEDGE, SWEET_SIDEB),
+            ('Fox', 1 << 30, SWEET_JUMP), ('Sheik', 1 << 1, SWEET_UPB), ('Samus', 1 << 2, SWEET_JUMP),
+            ('Luigi', LG_SWEETSPOT, SWEET_UPB), ('Pikachu', 1 << 3, SWEET_UPB), ('Pikachu', 1 << 5, SWEET_UPB))
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        spots = [(name, rows, side, distance, seed) for name, rows in
+                 [(name, None) for name in sim.CPUS] + [(name, rows) for name, rows, _ in cls.ROWS]
+                 for side in (1, -1) for distance in sim.DISTANCES for seed in (1, 4, 7)]
+        cls.runs = {}
+        for key, run in zip(spots, sim.sweetspots(spots)):
+            cls.runs.setdefault(key[:2], []).append((key, run))
+
+    def test_every_cpu_goes_right_away_and_makes_it(self):
+        for (name, _), runs in self.runs.items():
+            for key, (move, spot, waited, result) in runs:
+                self.assertNotEqual(move, 0, key)
+                self.assertIsNotNone(waited, (key, spot))
+                # Pikachu rolls his second zips, so the one that worked can take a few frames to come up again.
+                self.assertLessEqual(waited, 3 if name == 'Pikachu' else 1, (key, spot))
+                self.assertIn(result, ('ledge', 'stage'), (key, spot))
+        waits = [run[2] for runs in self.runs.values() for _, run in runs]
+        self.assertGreater(waits.count(0) / len(waits), .9)
+
+    def test_each_row_goes_with_its_own_move(self):
+        for name, rows, move in self.ROWS:
+            self.assertEqual({run[0] for _, run in self.runs[name, rows]}, {move}, (name, rows))
+
+    def test_it_is_as_low_as_the_move_goes(self):
+        """Not just anywhere it makes it from: the up-Bs are well under the ledge."""
+        for name in 'Fox', 'Falcon', 'Marth', 'Dr. Mario', 'Samus', 'Pikachu', 'Luigi':
+            close = [run[1][1] for key, run in self.runs[name, None] if key[3] == 'Close']
+            self.assertLess(max(close), -35, (name, close))
+
+    def test_knockback_distance_still_counts(self):
+        for name in 'Fox', 'Falco', 'Sheik', 'Pikachu':  # The ones whose recoveries go that far.
+            for distance, (low, high) in sim.DISTANCES.items():
+                outs = [run[1][0] for key, run in self.runs[name, None] if key[3] == distance]
+                if (name, distance) != ('Falco', 'Far'):
+                    self.assertTrue(all(low - 2 < out < high + 2 for out in outs), (name, distance, outs))
+
+    def test_popo_belays_with_nana(self):
+        for seed in 1, 4, 7:
+            move, spot, waited, _ = sim.sweetspot('Ice Climbers', None, 1, 'Near', seed, nana=True)
+            self.assertEqual((move, waited), (SWEET_BELAY, 0), spot)
+        self.assertEqual({run[0] for _, run in self.runs['Ice Climbers', None]}, {SWEET_BELAY_ALONE})
+
+    def test_a_hit_before_it_goes_leaves_it_to_the_cpu(self):
+        for percent, planned in (0, True), (200, False):
+            cpu = sim.fighter('Fox', 'Battlefield')
+            cpu.m.call('TestLaunchRows', 1)
+            cpu.launch('Sweetspot', 'Near', .5)
+            cpu.put(sim.PERCENT, percent, '>f')
+            for _ in range(10):
+                cpu.step(1)
+            self.assertGreater(cpu.hitstun, 0)
+            self.assertEqual(cpu.m.call('TestSweetMove') != 0, planned)
 
 
 class HeldZips(sim.Fighter):

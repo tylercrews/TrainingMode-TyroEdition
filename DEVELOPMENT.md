@@ -632,6 +632,14 @@ Move heights come from the moves' TransN root motion (velocity is the per-frame 
 
 Row bits: `opt_flags` follows menu rows, but saved bits don't. Fox's and Falco's rows live in three places (`SpacieSavedRows`, word 68 and word 72), Luigi's in two and Pikachu's in the third global word, so adding a row means changing `LoadRecoveryRows`, `SaveRecoveryRows` and `test_recovery_menu_defaults_match_saved_initial_masks`, and `LAB_RECOVERY_MAX` if it's the longest menu.
 
+## Edgeguard's Sweetspot launches (T14)
+
+Knockback Height's Sweetspot (`src/edgeguard_sweetspot.h`, only in Edgeguard) ends hitstun where a checked recovery just makes the ledge. `Sweet_Choose` runs inside `ChooseLaunch`, before `Reset_CPU`, and sets the CPU's facing and position so `SpacieGetGeo` reads them, since `Reset_CPU` writes them again after. It asks the CPUs' own checks (`SpacieShotsPressed`, `SheikVanishesPressed`, `UpBReaches`, `PikaScanFrom`, `LuigiMakePlan`, `SimulateSideB`) with the fall speed and leftover knockback it'll have by then. `UpBReaches` and the marks count from a standstill, so `SweetSettled` adds where the knockback will take it. `Sweet_Think` goes in place of `Recovery_Think` until the move is in, then never again that attempt.
+
+- A new CPU needs its case in `SweetMoves`, or it uses its double jump, and in `SweetPress` if its up special needs more than up and B.
+- It scans up to 5 distances by 36 heights on the reset's frame. `launch()` in `tests/recovery_sim.py` stops one at 8 million instructions, about a frame.
+- The launch rolls the RNG until it gets a checked row, so a test has to seed it (`TestSeed`) instead of holding `HSD_Randi` still, or it never returns.
+
 ## Edgeguard's hit message (T14)
 
 With Recovery Punish Timing On, `src/edgeguard.c` says what a hit landed on: the move, its frame and how it went. It includes `recovery_punish.h` for the same tables the fuses use, with `RECOVERY_SHOW_VANISHED`.

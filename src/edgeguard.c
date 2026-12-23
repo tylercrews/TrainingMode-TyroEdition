@@ -398,19 +398,19 @@ static void SolveLaunch(FighterData *ft, float x, float y, float *mag, float *an
     float speed = (*stc_ftcommon)->force_applied_to_kb_mag_multiplier;
     float rate = (*stc_ftcommon)->x154;
     float decay = (*stc_ftcommon)->kb_frameDecay;
-    float fall = 0.f, fall_speed = 0.f;
+    float fall = 0.f, fall_speed = 0.f, rise = y;
     for (int frames = 1; frames < 300; ++frames) {
         fall_speed = fmin(fall_speed + ft->attr.gravity, ft->attr.terminal_velocity);
         fall += fall_speed;
-        float rise = y + fall;
+        rise = y + fall;
         float distance = sqrtf(x * x + rise * rise);
         *mag = (distance / frames + decay * (frames + 1) * 0.5f) / speed;
-        *angle = atan2(rise, x) / M_1DEGREE;
         if ((int)(rate * *mag) <= frames) {
             *mag = fmax(*mag, (frames + 0.01f) / rate); // exactly `frames` of hitstun
-            return;
+            break;
         }
     }
+    *angle = atan2(rise, x) / M_1DEGREE;
 }
 
 /* Whether a launch from `inland` of the ledge stays off the stage. Landing in
@@ -432,12 +432,15 @@ static bool LaunchClearsStage(FighterData *ft, float inland, float mag, float an
     return true;
 }
 
+#include "edgeguard_sweetspot.h"
+
 /* This attempt's knockback and angle, from `distance` inland of the ledge or,
  * if that launch would touch the stage, from just off it. Floaty CPUs need that
  * to end low: they fall too little in hitstun for an upward launch to get
  * there. Returns the CPU's percent. */
-static int ChooseLaunch(FighterData *ft, int side_idx, float *distance, float *mag, float *angle) {
+static int ChooseLaunch(FighterData *ft, u32 opt_flags, int side_idx, float *distance, float *mag, float *angle) {
     int height = Options_Main[OPT_MAIN_KB_HEIGHT].val;
+    sweet_move = SWEET_NONE;
     if (height == KB_HEIGHT_CUSTOM) {
         EventOption *custom = Options_CustomKnockback;
         int mag_min = custom[OPT_CUSTOMKB_MAGMIN].val, mag_max = custom[OPT_CUSTOMKB_MAGMAX].val;
@@ -450,6 +453,15 @@ static int ChooseLaunch(FighterData *ft, int side_idx, float *distance, float *m
     if (height == KB_HEIGHT_RANDOM)
         height = KB_HEIGHT_VERY_HIGH + HSD_Randi(KB_HEIGHT_CUSTOM - KB_HEIGHT_VERY_HIGH);
     int spot = Options_Main[OPT_MAIN_KB_DISTANCE].val;
+    int percent = KB_PERCENT_MIN + HSD_Randi(KB_PERCENT_MAX - KB_PERCENT_MIN);
+    if (height == KB_HEIGHT_SWEETSPOT) {
+        float start = *distance;
+        sweet_percent = percent;
+        if (Sweet_Choose(ft, opt_flags, side_idx, spot, distance, mag, angle))
+            return percent;
+        *distance = start;
+        height = KB_HEIGHT_LOW;
+    }
     if (spot == KB_DISTANCE_RANDOM)
         spot = KB_DISTANCE_CLOSE + HSD_Randi(KB_DISTANCE_COUNT - KB_DISTANCE_CLOSE);
 
@@ -462,7 +474,7 @@ static int ChooseLaunch(FighterData *ft, int side_idx, float *distance, float *m
         *distance = -LAUNCH_OFF_LEDGE;
         SolveLaunch(ft, out + *distance, y, mag, angle);
     }
-    return KB_PERCENT_MIN + HSD_Randi(KB_PERCENT_MAX - KB_PERCENT_MIN);
+    return percent;
 }
 
 /* This attempt's ledge index: Left and Right are rows 0 and 1. */
@@ -495,7 +507,7 @@ static void Reset(void) {
     GOBJ *hmn = Fighter_GetSubcharGObj(0, 0);
     GOBJ *cpu = Fighter_GetSubcharGObj(1, 0);
     float kb_mag, kb_angle;
-    int cpu_dmg = ChooseLaunch(cpu->userdata, side_idx, &cpu_distance, &kb_mag, &kb_angle);
+    int cpu_dmg = ChooseLaunch(cpu->userdata, RecoveryMenuOptFlags(cpu), side_idx, &cpu_distance, &kb_mag, &kb_angle);
     Reset_HMN(hmn, side_idx, hmn_dmg, hmn_distance);
     Reset_CPU(cpu, side_idx, cpu_dmg, kb_mag, kb_angle, cpu_distance);
     
@@ -890,5 +902,6 @@ void Event_Think(GOBJ *menu) {
 
     u32 opt_flags = RecoveryMenuOptFlags(cpu);
     SaveRecovery(cpu, opt_flags);
-    Recovery_Think(cpu, opt_flags);
+    if (!Sweet_Think(cpu, opt_flags))
+        Recovery_Think(cpu, opt_flags);
 }

@@ -131,7 +131,7 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Up B Sweetspot and Backflip Jump Sweetspot in 12-13. Then the Player and CPU
 # Recovery Sweetspots (T10) in word 12's retired bits 16-17, owned from version 24, and
 # Pikachu's rows (T14) in the third global word's byte 0, owned from version 30.
-EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 7, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
+EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 8, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
                     2, 2, 256)
 EDGEGUARD_DEFAULTS = (100, 120, 45, 60, 0, 50, 80, 1, 1, 1, 7, 3, 3, 7, 7, 7, 3, 3, 15, 15, 1, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0, 0x1F)

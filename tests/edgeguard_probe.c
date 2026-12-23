@@ -109,9 +109,13 @@ void TestRows(int height, int distance) {
     Options_Main[OPT_MAIN_KB_DISTANCE].val = distance;
 }
 void TestCustom(int row, int value) { Options_CustomKnockback[row].val = value; }
+/* The CPU's checked rows, for Sweetspot. */
+static u32 launch_rows;
+void TestLaunchRows(u32 rows) { launch_rows = rows; }
+int TestSweetMove(void) { return sweet_move; }
 void TestLaunch(int side_idx, int inland) {
     launch_distance = inland;
-    launch_percent = ChooseLaunch(&fighters[1], side_idx, &launch_distance, &launch_mag, &launch_angle);
+    launch_percent = ChooseLaunch(&fighters[1], launch_rows, side_idx, &launch_distance, &launch_mag, &launch_angle);
 }
 int TestLaunchInfo(int key) {
     switch (key) {
@@ -243,12 +247,13 @@ void TestSimThink(int opt_flags, int frame, int hitlag) {
     ft->flags.hitlag = hitlag;
     ft->cpu.held = 0; /* The game's CPU clears them all before the event's think. */
     ft->cpu.lstickX = ft->cpu.lstickY = ft->cpu.cstickX = ft->cpu.cstickY = 0;
-    Recovery_Think(&gobjs[1], opt_flags);
+    if (!Sweet_Think(&gobjs[1], opt_flags))
+        Recovery_Think(&gobjs[1], opt_flags);
     sim_out = (SimOut) {
         ft->cpu.held, ft->cpu.lstickX, ft->cpu.lstickY, ft->cpu.cstickX, ft->cpu.cstickY, ft->fighter_var.ft_var1,
     };
 }
-/* Popo's Nana: beside him, or not there. */
+/* Popo's Nana: beside him, or not there. The simulator's Popo has no port. */
 static bool sim_nana;
 GOBJ *Fighter_GetSubcharGObj(int ply, int sub) {
     static FighterData nana;
@@ -256,7 +261,7 @@ GOBJ *Fighter_GetSubcharGObj(int ply, int sub) {
     if (!sub) return &gobjs[ply];
     gobj.userdata = &nana;
     nana.phys.pos = fighters[1].phys.pos;
-    return ply == 1 && sim_nana ? &gobj : 0;
+    return sim_nana ? &gobj : 0;
 }
 void TestSimNana(int there) { sim_nana = there; }
 int TestPlan(void) {

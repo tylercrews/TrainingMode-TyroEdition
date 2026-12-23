@@ -774,7 +774,7 @@ enum TMUpBMarth { TM_UPB_MARTH_FSMASH, TM_UPB_MARTH_DTILT, TM_UPB_MARTH_OFF, TM_
 /* Edgeguard Side choices as saved: which ledge each attempt uses. The menu lists
  * them Left, Right, Random (edgeguard.h), but 0 stays Random for older saves. */
 enum { TM_EG_SIDE_RANDOM, TM_EG_SIDE_LEFT, TM_EG_SIDE_RIGHT, TM_EG_SIDE_COUNT };
-#define TM_EG_KB_HEIGHT_COUNT 7 /* Random, five heights, Custom. */
+#define TM_EG_KB_HEIGHT_COUNT 8 /* Random, five heights, Custom, Sweetspot (T14). */
 #define TM_EG_KB_DISTANCE_COUNT 5 /* Random, four distances. */
 /* Edgeguard Camera choices, in menu order. Zoomed Out was the only zoom until
  * T11, so it keeps its stored 1 and Half Zoomed Out is stored as 2

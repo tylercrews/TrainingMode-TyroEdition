@@ -41,6 +41,8 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
+FIRST_SPECIAL = 341  # Every state from here is the character's own.
+PERCENT = 0x1830
 FOX_SIDEB_START, FOX_SIDEB_DASH = 350, 351
 FOX_FF_CHARGE, FOX_FF_TRAVEL = 354, 356
 LG_UPB, LG_CYCLONE = 356, 358
@@ -73,7 +75,7 @@ STAGES = {
 }
 HEIGHTS = {'Very High': (51, 61), 'High': (23, 33), 'Level': (-5, 5), 'Low': (-33, -23), 'Very Low': (-61, -51)}
 DISTANCES = {'Close': (20, 30), 'Near': (40, 50), 'Medium': (60, 70), 'Far': (80, 90)}
-HEIGHT_ROWS = {'Very High': 1, 'High': 2, 'Level': 3, 'Low': 4, 'Very Low': 5}
+HEIGHT_ROWS = {'Very High': 1, 'High': 2, 'Level': 3, 'Low': 4, 'Very Low': 5, 'Sweetspot': 7}
 DISTANCE_ROWS = {'Close': 1, 'Near': 2, 'Medium': 3, 'Far': 4}
 SPOTS = [(height, distance) for height in HEIGHTS for distance in DISTANCES]
 
@@ -285,7 +287,12 @@ class Fighter(sim.Sim):
         self.show()
         m.call('TestRows', HEIGHT_ROWS[height], DISTANCE_ROWS[distance])
         m.call('TestRand', round(rand * 1000), 0)
+        if height == 'Sweetspot':  # It flies the recoveries, which reroll until they get a checked one.
+            m.call('TestSeed', 1 + round(rand * 1000003))
+        limit = m.CALL_LIMIT
+        m.CALL_LIMIT = 8000000  # Once a reset, but still no more than about a frame: 5 million at most so far.
         m.call('TestLaunch', 1, inland)
+        m.CALL_LIMIT = limit
         signed = lambda v: (v if v < 0x80000000 else v - 0x100000000) / 1000  # noqa: E731
         mag, angle, start = (signed(m.call('TestLaunchInfo', k)) for k in range(3))
         speed, angle = mag * .03, math.radians(angle)
@@ -549,6 +556,7 @@ class Fighter(sim.Sim):
 
     def attempt(self, rows, height, distance, rand=.5, seed=1):
         """A hitstun launch and what the CPU makes of it."""
+        self.m.call('TestLaunchRows', rows)
         self.launch(height, distance, rand)
         self.m.call('TestSeed', seed)
         self.run(rows)
@@ -588,6 +596,39 @@ def in_parallel(jobs):
     # A few of one CPU's at a time: a process that's flown it has already posed its animations.
     with ProcessPoolExecutor(workers) as pool:
         return list(pool.map(attempts, *zip(*jobs), chunksize=max(1, len(jobs) // workers // 2)))
+
+
+def sweetspot(name, rows, side, distance, seed, nana=False):
+    """A launch from Knockback Height's Sweetspot: its move, where hitstun ended, how many frames it
+    waited before it went, and how it ended. Move 0 is one with no spot, or that's already gone."""
+    cpu = fighter(name, 'Battlefield', side)
+    m = cpu.m
+    if rows is None:
+        rows = m.call('TestDefaultRows', cpu.kind)
+    m.call('TestSimNana', int(nana))
+    m.call('TestLaunchRows', rows)
+    cpu.launch('Sweetspot', distance, seed / 8)
+    move = m.call('TestSweetMove')
+    m.call('TestSeed', seed)
+    free = went = spot = result = None
+    for frame in range(600):
+        result = cpu.step(rows)
+        if free is None and cpu.hitlag <= 0 and cpu.hitstun <= 0:
+            free, spot = frame, (cpu.out, cpu.h)
+        if went is None and any(state in (JUMP_F, JUMP_B) or state >= FIRST_SPECIAL for state, *_ in cpu.entered):
+            went = frame
+        if result:
+            break
+    m.call('TestSimNana', 0)
+    return move, spot, None if went is None or free is None else went - free, result
+
+
+def sweetspots(jobs):
+    """sweetspot(*job) for each, over the processors."""
+    build()
+    workers = max(1, os.cpu_count() * 3 // 4)
+    with ProcessPoolExecutor(workers) as pool:
+        return list(pool.map(sweetspot, *zip(*jobs), chunksize=max(1, len(jobs) // workers // 2)))
 
 
 PARTS = 10

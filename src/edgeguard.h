@@ -46,6 +46,7 @@ enum knockback_height {
     KB_HEIGHT_LOW,
     KB_HEIGHT_VERY_LOW,
     KB_HEIGHT_CUSTOM,
+    KB_HEIGHT_SWEETSPOT, // on one of its own recovery marks (edgeguard_sweetspot.h)
 
     KB_HEIGHT_COUNT
 };
@@ -88,7 +89,7 @@ static const KBRange Knockback_Distances[KB_DISTANCE_COUNT] = {
 #define CUSTOMKB_INIT_DMGMIN 50
 #define CUSTOMKB_INIT_DMGMAX 80
 
-static const char *Values_KnockbackHeight[] = {"Random", "Very High", "High", "Level", "Low", "Very Low", "Custom"};
+static const char *Values_KnockbackHeight[] = {"Random", "Very High", "High", "Level", "Low", "Very Low", "Custom", "Sweetspot"};
 typedef char edgeguard_height_names[(countof(Values_KnockbackHeight) == KB_HEIGHT_COUNT && KB_HEIGHT_COUNT == TM_EG_KB_HEIGHT_COUNT) ? 1 : -1];
 static const char *Values_KnockbackDistance[] = {"Random", "Close", "Near", "Medium", "Far"};
 typedef char edgeguard_distance_names[(countof(Values_KnockbackDistance) == KB_DISTANCE_COUNT && KB_DISTANCE_COUNT == TM_EG_KB_DISTANCE_COUNT) ? 1 : -1];
@@ -163,10 +164,10 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_STRING,
         .name = "Knockback Height",
-        .desc = {"How high above or below the ledge the CPU is",
-                 "when it can act again after hitstun. Random picks",
-                 "one each reset. Custom uses Customize Knockback.",
-                 "This setting is saved."},
+        .desc = {"How high above or below the ledge the CPU is when",
+                 "it can act again. Custom uses Customize Knockback.",
+                 "Sweetspot is right where it can just make the ledge,",
+                 "and it goes right away. This setting is saved."},
         .values = Values_KnockbackHeight,
         .value_num = countof(Values_KnockbackHeight),
         .val = KB_HEIGHT_LOW,

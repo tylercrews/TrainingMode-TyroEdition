@@ -25,6 +25,8 @@ That's 20 spots from two short rows. **Random** on either row picks one of that 
 
 **Custom** is on Knockback Height. It uses the Customize Knockback submenu (the old Customize Hit Strength: knockback, angle and percent ranges) and greys out Knockback Distance, which it doesn't use. Changing a custom value selects Custom, as before.
 
+**Sweetspot** (T14) is on Knockback Height too: see [below](#sweetspot).
+
 The default, Low and Near, is the spot closest to the old default, Normal. The CPU's percent is 50-80 on every spot, Normal's range.
 
 ## How a spot becomes a launch
@@ -62,9 +64,36 @@ Which spots need it (from 15 inland, with C, N, M and F for the distances):
 
 Floaty CPUs need it most because they barely fall during hitstun, so the only way to end low is to be sent there. It reads as a spike off the ledge, away from the player's bair. The launch is already hand-placed, so nothing depends on the bair reaching the CPU.
 
+## Sweetspot
+
+Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one of its checked recoveries still makes the ledge from, and it goes on its first free frame. So it's always the same few windows, and you don't wait for it to fall to them. The code is [src/edgeguard_sweetspot.h](../src/edgeguard_sweetspot.h).
+
+- **The spot.** `Sweet_Choose` picks a checked move and a distance from Knockback Distance's range, then goes up from 78 under the ledge in steps of 3. At each height it works out the launch (`SolveLaunch`), and from that how fast the CPU will be falling and what's left of the knockback as hitstun ends. The first height the move works from is the one, by the same checks the CPU recovers with (`recovery.c`). It has to work a frame later and 3 farther out too, so it isn't a spot that only works on paper.
+- **Knockback Distance** still counts. If nothing makes it from there, it tries the other distances, nearer ones first. Luigi's up-B goes straight up, and a Belay and most double jumps don't go far, so those have their own.
+- **What it goes with.** Fox and Falco: an up-B row (Low, Mid or High) or a side-B row. Sheik, Falcon, Peach and Samus: the up-B. Marth, Dr. Mario, Luigi and Pikachu: the up-B, always, since it's what they have left. The Ice Climbers: Belay, from low with Nana or close without her. Everyone else, and anyone with none of those checked: the double jump. No air dodges, since you can't air dodge out of tumble.
+- **After that** it's the CPU's own code, like any other attempt. A hit before it goes calls it off, and it recovers as usual.
+
+| CPU | Close: feet under the ledge | The farthest it goes from |
+| --- | --- | --- |
+| Fox | 58 to 75 | 88 out, 28 to 44 under |
+| Falco | 51 to 62 | 69 out, 10 to 24 under |
+| Sheik | 58 to 72 | 88 out, 13 to 34 over |
+| Captain Falcon | 43 to 45 | 69 out, 30 to 33 under |
+| Marth | 52 to 55 | 32 out |
+| Yoshi (double jump) | 59 to 63 | 62 out |
+| Peach | 27 to 31 | 48 out, 15 to 25 under |
+| Luigi | 43 to 48, from 5 to 8 out | the same |
+| Dr. Mario | 39 to 45 | 31 out |
+| Ice Climbers, no Nana | 21 to 25, from 3 to 10 out | the same |
+| Jigglypuff (double jump) | 26 to 30 | 25 out |
+| Samus | 36 to 43 | 47 out, 6 under |
+| Pikachu | 53 to 60 | 88 out, 26 to 39 under |
+
+With the default rows, on the six legal stages at both ledges, it found a spot in all 4,992 attempts flown in the game's own code, went within a frame, and made it back in 4,990. Working out the spot takes the reset's frame up to about 5 million instructions (Pikachu and Sheik), and usually under 2 million.
+
 ## Saves
 
-No version bump. Knockback Height took over Hit Strength's field (word 60 bits 0-2), and Knockback Distance uses word 68's spare bits 29-31, stored plus 1. Those bits are 0 in every older record, so 0 means the height field still holds Hit Strength, and `LoadKnockback` converts it. The first save writes both new values.
+No version bump. Sweetspot is the height field's last value (7). Knockback Height took over Hit Strength's field (word 60 bits 0-2), and Knockback Distance uses word 68's spare bits 29-31, stored plus 1. Those bits are 0 in every older record, so 0 means the height field still holds Hit Strength, and `LoadKnockback` converts it. The first save writes both new values.
 
 | Old Hit Strength | Height, Distance | Why |
 | --- | --- | --- |

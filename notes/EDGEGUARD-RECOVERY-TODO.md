@@ -63,7 +63,7 @@ Flying them for real showed a few more, fixed too:
 
 ## 4. Practice hitting the windows
 
-- [ ] **Sweetspot**, a new Knockback Height: hitstun ends with the CPU right on one of its own recovery marks, so it recovers right away and you get the same green and magenta windows over and over. It fits in the setting's last free value, so it needs no new memory.
+- [x] **Sweetspot**, a new Knockback Height: hitstun ends with the CPU right on one of its own recovery marks, so it recovers right away and you get the same green and magenta windows over and over. It took the setting's last free value, so it needed no new memory. [Where each one goes from](EDGEGUARD-KNOCKBACK.md#sweetspot).
 - [x] **What you hit them out of**: after a hit, the move, its frame and how it went, like "Firefox Charge" over "Frame 36: open". It shows while Recovery Punish Timing is On, so it needed no setting.
 
     | You see | What happened |
@@ -181,6 +181,7 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Yoshi's Air Dodge to Ledge**: he goes for it on about a third of his attempts, with his jump still unused. Does the fall after it grab?
 - **Samus's bombs**: they launch her in the game, which the tests can't do. Does she still make it back after them?
 - **What you hit them out of**, with Recovery Punish Timing On: does the frame match the fuse, and is "open" there when he was green?
+- **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pikachu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does the reel still end on the ledge after a long one?
 - **Player and CPU Recovery Sweetspots** both On: can you still tell yours from the CPU's, or is it too much at once?
 - **Speed**: does anything slow down with a few recovering CPUs in the Training Lab? Sheik flies up to 5 up-Bs in her head on a frame, and Yoshi up to 13 air dodges.
