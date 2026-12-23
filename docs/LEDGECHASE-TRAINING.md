@@ -5,11 +5,12 @@ skipping stage selection. Each attempt brings the CPU to the selected ledge
 using the chosen entry method. The player starts grounded on
 stage, facing the CPU. Both damage values use the native percent HUD.
 
-The event saves these eleven choices (what it might get next is in [the working list](../notes/LEDGECHASE-TODO.md)):
+The event saves these choices (what it might get next is in [the working list](../notes/LEDGECHASE-TODO.md)):
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Ledge Option Chances | Fifteen presets and session-only percentage edits | All Normal Options |
+| Ledge Option Chances | Sixteen presets and session-only percentage edits | All Normal Options |
+| Ledge Options | On/Off rows for Jigglypuff, Fox, Falco and Marth | [Each row's](../notes/LEDGECHASE-TODO.md#ledge-options) |
 | Ledge Side | Left, Right, Swap on Success, Random | Left |
 | CPU 100% | Off / On; sets exactly 0% / 100% | Off |
 | Player Percent | 0%, 25%, 50%, 75%, 100%, 125%, 150% | 0% |
@@ -60,9 +61,17 @@ and hurtbox coverage still need live roster verification.
 | Hop / Dash | 0 | 0 | 0 | 0 | 50 | 50 |
 | Dash 50 / Others 10 | 10 | 10 | 10 | 10 | 10 | 50 |
 
+A sixteenth, **Character Options Only**, is 100% Character Options, which is 0
+in every other preset. It picks evenly among the CPU's own **Ledge Options**
+rows that are On. Each does a ledge option with its own attack, in place of
+CPU Action (Jumping). With none On, or a CPU that has no rows yet (its Ledge
+Options and Character Options Chance are grayed out), the CPU uses the other
+six chances, or the normal four options evenly if those are all 0.
+
 Changing an individual percentage rebalances the remaining choices to 100%.
 Only the selected preset is saved. Ledge Hop Chance and Ledge Dash Chance now
-participate in the same six-way rebalance. The seven original presets retain
+participate in the same rebalance, and so does Character Options Chance if
+the CPU has any. The seven original presets retain
 their distributions and identities. All Six Even samples each option with
 exactly 1/6 probability; its integer rows display 17/17/17/17/16/16. Editing
 any chance switches to the displayed whole-percent distribution for this

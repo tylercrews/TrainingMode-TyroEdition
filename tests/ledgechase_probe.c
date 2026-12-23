@@ -138,7 +138,7 @@ int GrColl_RaycastGround(Vec3 *position, int *line, int *kind, Vec3 *slope, int 
 void Match_CorrectCamera(void) { }
 int Pause_CheckStatus(int kind) { return paused; }
 int HSD_Randi(int maximum) {
-    if (forced_roll >= 0 && (maximum == 100 || maximum == LC_OPTION_COUNT)) return forced_roll % maximum;
+    if (forced_roll >= 0 && (maximum == 100 || maximum == LC_SHARED_COUNT)) return forced_roll % maximum;
     random_roll = (unsigned)random_roll * 1664525u + 1013904223u;
     return ((unsigned)random_roll >> 16) % maximum;
 }
@@ -404,7 +404,7 @@ int TestLCJumpKind(int index, int kind) {
     return kind;
 }
 int TestLCSelect(int a, int b, int c, int d, int e, int f, int roll) {
-    int chances[] = {a,b,c,d,e,f};
+    int chances[LC_OPTION_COUNT] = {a,b,c,d,e,f};
     return LC_SelectOption(chances, roll);
 }
 int TestLCNativeFallEnter(GOBJ *fighter) { return TestLCNativeEntry(fighter, ASID_FALL); }
@@ -455,4 +455,25 @@ int TestLCJumpAttributes(int velocity, int gravity, int terminal) {
     test_ft[2].attr.gravity = gravity/1000.f;
     test_ft[2].attr.terminal_velocity = terminal/1000.f;
     return 1;
+}
+int TestLCLedgeRowCount(void) { return countof(Ledge_Rows); }
+int TestLCLedgeRow(int index, int field) {
+    static const u8 kinds[] = {FTKIND_JIGGLYPUFF, FTKIND_FOX, FTKIND_FALCO, FTKIND_MARTH};
+    const LedgeRow *row = &Ledge_Rows[index];
+    int kind = -1;
+    for (unsigned i = 0; i < countof(kinds); ++i) if (LedgeMenu(kinds[i]) == row->menu) kind = kinds[i];
+    int values[] = {kind, row->row, row->on, row->option, row->action};
+    return values[field];
+}
+int TestLCMenuDisabled(int row) { return Options_Main[row].disable; }
+int TestLCOwnRow(int row) { return ledge_menu->options[row].val; }
+int TestLCChangeOwnRow(int row, int value) {
+    ledge_menu->options[row].val = value;
+    ledge_menu->options[row].OnChange((GOBJ *)1, value);
+    return writes;
+}
+int TestLCPreferenceValue(int index) { return preferences[index]; }
+int TestLCSelectShared(int a, int b, int c, int d, int e, int f, int g, int roll) {
+    int chances[LC_OPTION_COUNT] = {a,b,c,d,e,f,g};
+    return LC_SelectShared(chances, roll);
 }

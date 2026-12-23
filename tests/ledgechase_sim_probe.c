@@ -84,7 +84,23 @@ int SimLedge(int x, int y) {
 int SimSeed(int seed) { sim_seed = seed * 2654435761u; return seed; } // Mixed, so neighbors differ.
 int SimSetup(int row, int value) { Options_Setup[row].val = value; return value; }
 int SimMain(int row, int value) { Options_Main[row].val = value; return value; }
-/* A new attempt on the ledge `side`, 1 the right one, with this ledge option and aerial, on its first frame. */
+/* Which of Ledge_Rows are this CPU's, their place in its menu, and only one of them On. */
+int SimRow(int index, int field) {
+    LoadLedgeRows(); // It's known who the CPU is by now.
+    if (index >= countof(Ledge_Rows)) return -1;
+    const LedgeRow *row = &Ledge_Rows[index];
+    if (row->menu != ledge_menu) return 0;
+    return field == 0 ? 1 : field == 1 ? (int)ledge_menu->options[row->row].name : row->on;
+}
+int SimOnly(int index) {
+    for (int i = 0; i < ledge_menu->option_num; ++i) ledge_menu->options[i].val = 0;
+    ledge_menu->options[Ledge_Rows[index].row].val = 1;
+    ApplyPreset(LC_PRESET_CHARACTER);
+    Options_Chances[CHANCE_PRESET].val = LC_PRESET_CHARACTER;
+    return index;
+}
+/* A new attempt on the ledge `side`, 1 the right one, with this ledge option and aerial, on its first frame.
+ * With option -1 it's whatever the event picks. */
 int SimStart(int side, int option, int air) {
     LedgechaseData *data = Data();
     Options_Main[OPT_SIDE].val = side;
@@ -92,7 +108,7 @@ int SimStart(int side, int option, int air) {
     Options_Setup[SETUP_ENTRY].val = LC_ENTRY_SPAWN;
     data->initialized = 1;
     ResetAttempt(0);
-    data->option = option;
+    if (option >= 0) data->option = option;
     data->act_frame = 1;
     float distance = LC_Distance(Options_Main[OPT_DISTANCE].val);
     sim_human_data.phys.pos = data->ledge;

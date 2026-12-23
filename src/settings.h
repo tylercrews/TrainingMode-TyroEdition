@@ -451,8 +451,14 @@ enum TMLedgechasePreference {
     TM_LEDGECHASE_CPU_ACTION, TM_LEDGECHASE_AIR_ATTACK,
     TM_LEDGECHASE_ENTRY, TM_LEDGECHASE_HOP_HEIGHT,
     TM_LEDGECHASE_LASER, /* The fourth global word's byte 0 bits 0-2 (T14), no version bump. */
+    /* Ledge Options' rows (T14, version 32), a bit each, in score slots 7..9: four
+     * settings of 24. The event has which is whose (Ledge_Rows in ledgechase.c). 0 is
+     * the row's default. */
+    TM_LEDGECHASE_ROWS, TM_LEDGECHASE_ROWS2, TM_LEDGECHASE_ROWS3, TM_LEDGECHASE_ROWS4,
     TM_LEDGECHASE_PREF_COUNT,
 };
+#define TM_LEDGECHASE_ROWS_EACH 24
+#define TM_LEDGECHASE_ROWS_COUNT 0x1000000
 #define TM_LEDGECHASE_LASER_COUNT 4 /* Random, Both Low, First Mid, First High; 3 bits hold up to 8. */
 enum TMUnderFirePreference {
     TM_UNDERFIRE_ATTACK_PARTICLES,

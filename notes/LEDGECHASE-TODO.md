@@ -18,7 +18,7 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 
 - [x] **1. This list and a simulator.** [tests/ledgechase_sim.py](../tests/ledgechase_sim.py) runs the event's own compiled code beside the game's, on the same fighter, from either ledge of all six legal stages. `python tests/ledgechase_sim.py [character ...]` prints every ledge hop.
 - [x] **2. Natural ledge hops** ([below](#ledge-hops)), with **Double Laser Height**.
-- [ ] **3. Ledge Options menu:** On/Off rows for each character, like Edgeguard's, with a **Character Options** chance beside the current six.
+- [x] **3. Ledge Options menu** ([below](#ledge-options)): On/Off rows for each character, like Edgeguard's, with a **Character Options Chance** beside the current six.
 - [ ] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes**.
 - [ ] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
 - [ ] **6. Fox and Falco:** ledge hop aerials and lasers as rows, ledgedash into shine, up-B stall, side-B onto the stage.
@@ -29,6 +29,21 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [ ] **11. Side platform start** for you, on the platform near the CPU's ledge. Final Destination uses your normal distance.
 - [ ] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, a laser, or an attack or drop through once it lands.
 - [ ] **13. Everyone else.** Includes the Yoshi and Mewtwo fix below.
+
+## Ledge Options
+
+Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)), all ledge hops for now. Bold ones are On to start.
+
+| CPU | Rows |
+| --- | --- |
+| Jigglypuff | **Back Air Refresh**, **Forward Air**, **Up Air**, **Down Air**, Neutral Air |
+| Fox | **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air, Forward Air |
+| Falco | **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air, Forward Air |
+| Marth | **Forward Air**, **Neutral Air**, **Down Air**, Up Air, Back Air |
+
+- When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
+- With none On, or a CPU with no rows yet, the other chances are used, or the normal four if those are all 0.
+- **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking** (step 5) needs a bit more, and the fourth global word has 5 free.
 
 ## Ledge hops
 
@@ -97,5 +112,6 @@ With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's
 - [ ] Fox's too.
 - [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
 - [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
+- [ ] Ledge Options opens the CPU's own rows, they stay saved, and it's grayed out for everyone else.
 - [ ] The CPU L-cancels them.
 - [ ] Nobody bumps the underside of the ledge on the way up.

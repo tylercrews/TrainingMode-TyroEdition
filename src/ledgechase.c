@@ -24,6 +24,8 @@ static void ChangeRollChance(GOBJ *menu, int value);
 static void ChangeAttackChance(GOBJ *menu, int value);
 static void ChangeHopChance(GOBJ *menu, int value);
 static void ChangeDashChance(GOBJ *menu, int value);
+static void ChangeCharacterChance(GOBJ *menu, int value);
+static void ChangeLedgeRow(GOBJ *menu, int value);
 static bool CheckHasJump(GOBJ *cpu);
 static int AirReady(FighterData *ft);
 
@@ -31,7 +33,7 @@ static const char *SideNames[] = {"Left", "Right", "Swap on Success", "Random"};
 static const char *PercentNames[] = {"0%", "25%", "50%", "75%", "100%", "125%", "150%"};
 static const char *PresetNames[] = {"All Normal Options", "Getup Only", "Jump Only", "Roll Only", "Attack Only", "Tyro setting", "Getup / Roll",
     "Ledge Hop Only", "Ledge Dash Only", "Regular Four + Hop", "Regular Four + Dash", "All Six Even",
-    "Dash 75 / Jump 25", "Hop / Dash", "Dash 50 / Others 10"};
+    "Dash 75 / Jump 25", "Hop / Dash", "Dash 50 / Others 10", "Character Options Only"};
 static const char *EntryNames[] = {"Spawn on Ledge", "Fall to Ledge", "Jump to Ledge"};
 static const char *HopHeightNames[] = {"Low (Auto)", "Medium (Auto)", "Original"};
 static const char *LaserNames[] = {"Random", "Both Low", "First Mid", "First High"};
@@ -47,8 +49,8 @@ typedef char followup_count_matches[(countof(FollowupActions) == CPU_GROUND_ACTI
 typedef char air_count_matches[(countof(AirActions) == CPU_AIR_ATTACK_COUNT) ? 1 : -1];
 typedef char preset_count_matches[(countof(PresetNames) == LC_PRESET_COUNT) ? 1 : -1];
 
-enum { OPT_CHANCES, OPT_SIDE, OPT_CPU_PERCENT, OPT_PLAYER_PERCENT, OPT_DISTANCE, OPT_COLOR, OPT_FOLLOWUP, OPT_AIR, OPT_SETUP, OPT_EXIT };
-enum { CHANCE_PRESET, CHANCE_GETUP, CHANCE_JUMP, CHANCE_ROLL, CHANCE_ATTACK, CHANCE_HOP, CHANCE_DASH };
+enum { OPT_CHANCES, OPT_CHARACTER, OPT_SIDE, OPT_CPU_PERCENT, OPT_PLAYER_PERCENT, OPT_DISTANCE, OPT_COLOR, OPT_FOLLOWUP, OPT_AIR, OPT_SETUP, OPT_EXIT };
+enum { CHANCE_PRESET, CHANCE_GETUP, CHANCE_JUMP, CHANCE_ROLL, CHANCE_ATTACK, CHANCE_HOP, CHANCE_DASH, CHANCE_CHARACTER };
 enum { SETUP_ENTRY, SETUP_HEIGHT, SETUP_ADJUST, SETUP_LASER };
 
 static EventOption Options_Setup[] = {
@@ -76,9 +78,77 @@ static EventOption Options_Setup[] = {
 };
 static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, .option_num = countof(Options_Setup)};
 
+/* Ledge Options: what each CPU does from the ledge that's its own, a row each. */
+#define LEDGE_ROW(label, ...) {.kind = OPTKIND_TOGGLE, .name = label, .desc = {__VA_ARGS__}, .OnChange = ChangeLedgeRow}
+enum { PUFF_BAIR, PUFF_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_NAIR };
+enum { SPACIE_LASERS, SPACIE_NAIR, SPACIE_BAIR, SPACIE_DAIR, SPACIE_UAIR, SPACIE_FAIR };
+enum { MARTH_FAIR, MARTH_NAIR, MARTH_DAIR, MARTH_UAIR, MARTH_BAIR };
+static EventOption Options_Puff[] = {
+    LEDGE_ROW("Back Air Refresh", "Jump turned away, back air toward the stage, then", "back to the ledge with Sing, a jump, or both."),
+    LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."),
+    LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."),
+    LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."),
+    LEDGE_ROW("Ledge Hop Neutral Air", "Double jump onto the stage with a neutral air."),
+};
+#define SPACIE_LEDGE_ROWS { \
+    LEDGE_ROW("Ledge Hop Double Laser", "Double jump onto the stage with two lasers.", "Ledge Setup has their height."), \
+    LEDGE_ROW("Ledge Hop Neutral Air", "Double jump onto the stage with a neutral air."), \
+    LEDGE_ROW("Ledge Hop Back Air", "Double jump past you with a back air."), \
+    LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."), \
+    LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."), \
+    LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."), \
+}
+static EventOption Options_Fox[] = SPACIE_LEDGE_ROWS, Options_Falco[] = SPACIE_LEDGE_ROWS;
+static EventOption Options_Marth[] = {
+    LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."),
+    LEDGE_ROW("Ledge Hop Neutral Air", "Double jump onto the stage with a neutral air."),
+    LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."),
+    LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."),
+    LEDGE_ROW("Ledge Hop Back Air", "Double jump past you with a back air."),
+};
+static EventMenu Menu_Puff = {.name = "Jigglypuff's Ledge Options", .options = Options_Puff, .option_num = countof(Options_Puff)};
+static EventMenu Menu_Fox = {.name = "Fox's Ledge Options", .options = Options_Fox, .option_num = countof(Options_Fox)};
+static EventMenu Menu_Falco = {.name = "Falco's Ledge Options", .options = Options_Falco, .option_num = countof(Options_Falco)};
+static EventMenu Menu_Marth = {.name = "Marth's Ledge Options", .options = Options_Marth, .option_num = countof(Options_Marth)};
+
+/* Every row, in its saved bit order (TM_LEDGECHASE_ROWS and the three after it): only ever add to the end, whatever
+ * its place in its menu. A bit is what's different from the row's default, so they all start at 0. `option` is
+ * the LCOption it does, with `action` (a CPUACT) in the air. */
+typedef struct LedgeRow { EventMenu *menu; u8 row, on, option, action; } LedgeRow;
+static const LedgeRow Ledge_Rows[] = {
+    {&Menu_Puff, PUFF_BAIR, 1, LC_HOP, CPUACT_BAIR},
+    {&Menu_Puff, PUFF_FAIR, 1, LC_HOP, CPUACT_FAIR},
+    {&Menu_Puff, PUFF_UAIR, 1, LC_HOP, CPUACT_UAIR},
+    {&Menu_Puff, PUFF_DAIR, 1, LC_HOP, CPUACT_DAIR},
+    {&Menu_Puff, PUFF_NAIR, 0, LC_HOP, CPUACT_NAIR},
+    {&Menu_Fox, SPACIE_LASERS, 1, LC_HOP, CPUACT_NEUTRALB},
+    {&Menu_Fox, SPACIE_NAIR, 1, LC_HOP, CPUACT_NAIR},
+    {&Menu_Fox, SPACIE_BAIR, 1, LC_HOP, CPUACT_BAIR},
+    {&Menu_Fox, SPACIE_DAIR, 0, LC_HOP, CPUACT_DAIR},
+    {&Menu_Fox, SPACIE_UAIR, 0, LC_HOP, CPUACT_UAIR},
+    {&Menu_Fox, SPACIE_FAIR, 0, LC_HOP, CPUACT_FAIR},
+    {&Menu_Falco, SPACIE_LASERS, 1, LC_HOP, CPUACT_NEUTRALB},
+    {&Menu_Falco, SPACIE_NAIR, 1, LC_HOP, CPUACT_NAIR},
+    {&Menu_Falco, SPACIE_BAIR, 1, LC_HOP, CPUACT_BAIR},
+    {&Menu_Falco, SPACIE_DAIR, 1, LC_HOP, CPUACT_DAIR},
+    {&Menu_Falco, SPACIE_UAIR, 0, LC_HOP, CPUACT_UAIR},
+    {&Menu_Falco, SPACIE_FAIR, 0, LC_HOP, CPUACT_FAIR},
+    {&Menu_Marth, MARTH_FAIR, 1, LC_HOP, CPUACT_FAIR},
+    {&Menu_Marth, MARTH_NAIR, 1, LC_HOP, CPUACT_NAIR},
+    {&Menu_Marth, MARTH_DAIR, 1, LC_HOP, CPUACT_DAIR},
+    {&Menu_Marth, MARTH_UAIR, 0, LC_HOP, CPUACT_UAIR},
+    {&Menu_Marth, MARTH_BAIR, 0, LC_HOP, CPUACT_BAIR},
+};
+#define LEDGE_ROW_PREF(i) (TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH)
+#define LEDGE_ROW_BIT(i) (1u << (i) % TM_LEDGECHASE_ROWS_EACH)
+typedef char ledge_rows_fit[(countof(Ledge_Rows) <= 4 * TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
+static EventMenu *ledge_menu; // The CPU's, or 0 if it has none yet.
+
 static EventOption Options_Main[] = {
     {.kind = OPTKIND_MENU, .name = "Ledge Option Chances", .menu = &Menu_Chances,
      .desc = {"Choose a saved preset or edit chances", "for this session."}},
+    {.kind = OPTKIND_MENU, .name = "Ledge Options",
+     .desc = {"The CPU's own ledge options. The Character Options", "chance picks one that's On."}},
     {.kind = OPTKIND_STRING, .name = "Ledge Side", .values = SideNames, .value_num = LC_SIDE_COUNT,
      .desc = {"Choose a ledge. Swap changes sides only", "after you hit or grab the CPU."}, .OnChange = ChangeSide},
     {.kind = OPTKIND_TOGGLE, .name = "CPU 100%",
@@ -123,6 +193,10 @@ static EventOption Options_Chances[] = {
               "Waits for clearance; does not optimize GALINT.",
               "Needs in-game roster testing. Misses retry normally.",
               "Set to 100% to test the selected character."}, .OnChange = ChangeDashChance},
+    {.kind = OPTKIND_INT, .name = "Character Options Chance", .value_num = 101, .format = "%d%%",
+     .desc = {"Chance of one of the CPU's own Ledge Options that's",
+              "On, each as likely as the others. With none On, or",
+              "a CPU without any, the other chances are used."}, .OnChange = ChangeCharacterChance},
 };
 static EventMenu Menu_Main = {.name = "Ledgechase Training", .options = Options_Main, .option_num = countof(Options_Main), .on_exit = Exit};
 static EventMenu Menu_Chances = {.name = "Ledge Option Chances", .options = Options_Chances, .option_num = countof(Options_Chances)};
@@ -170,7 +244,8 @@ static void ReboundChances(int changed) {
     custom_chances = 1;
     int chances[LC_OPTION_COUNT];
     for (int i = 0; i < LC_OPTION_COUNT; ++i) chances[i] = Options_Chances[CHANCE_GETUP + i].val;
-    LC_Rebound(chances, changed);
+    if (!ledge_menu) chances[LC_CHARACTER] = 0;
+    LC_Rebound(chances, changed, ledge_menu ? LC_OPTION_COUNT : LC_SHARED_COUNT);
     for (int i = 0; i < LC_OPTION_COUNT; ++i) Options_Chances[CHANCE_GETUP + i].val = chances[i];
 }
 static void ChangeGetupChance(GOBJ *menu, int value) { ReboundChances(LC_GETUP); }
@@ -179,6 +254,49 @@ static void ChangeRollChance(GOBJ *menu, int value) { ReboundChances(LC_ROLL); }
 static void ChangeAttackChance(GOBJ *menu, int value) { ReboundChances(LC_ATTACK); }
 static void ChangeHopChance(GOBJ *menu, int value) { ReboundChances(LC_HOP); }
 static void ChangeDashChance(GOBJ *menu, int value) { ReboundChances(LC_DASH); }
+static void ChangeCharacterChance(GOBJ *menu, int value) { ReboundChances(LC_CHARACTER); }
+
+static EventMenu *LedgeMenu(int kind) {
+    return kind == FTKIND_JIGGLYPUFF ? &Menu_Puff : kind == FTKIND_FOX ? &Menu_Fox :
+        kind == FTKIND_FALCO ? &Menu_Falco : kind == FTKIND_MARTH ? &Menu_Marth : 0;
+}
+/* The CPU's rows as they're saved, or their defaults. */
+static void LoadLedgeRows(void) {
+    ledge_menu = LedgeMenu(((FighterData *)Fighter_GetGObj(1)->userdata)->kind);
+    Options_Main[OPT_CHARACTER].menu = ledge_menu;
+    Options_Main[OPT_CHARACTER].disable = Options_Chances[CHANCE_CHARACTER].disable = !ledge_menu;
+    for (unsigned i = 0; i < countof(Ledge_Rows); ++i) {
+        const LedgeRow *row = &Ledge_Rows[i];
+        if (row->menu != ledge_menu) continue;
+        int changed = (TM_GetSetting(TM_SETTING_LEDGECHASE, LEDGE_ROW_PREF(i)) & LEDGE_ROW_BIT(i)) != 0;
+        EventOption *option = &ledge_menu->options[row->row];
+        option->val = option->val_prev = changed ^ row->on;
+    }
+}
+static void SaveLedgeRows(void) {
+    for (unsigned i = 0; i < countof(Ledge_Rows); ++i) {
+        const LedgeRow *row = &Ledge_Rows[i];
+        if (row->menu != ledge_menu) continue;
+        unsigned bits = TM_GetSetting(TM_SETTING_LEDGECHASE, LEDGE_ROW_PREF(i)) & ~LEDGE_ROW_BIT(i);
+        if (!!ledge_menu->options[row->row].val != row->on) bits |= LEDGE_ROW_BIT(i);
+        TM_SetSetting(TM_SETTING_LEDGECHASE, LEDGE_ROW_PREF(i), bits);
+    }
+}
+/* One of the CPU's rows that are On, or 0. */
+static const LedgeRow *PickLedgeRow(void) {
+    int on = 0;
+    for (int pass = 0, pick = 0; pass < 2; ++pass) {
+        for (unsigned i = 0; ledge_menu && i < countof(Ledge_Rows); ++i) {
+            const LedgeRow *row = &Ledge_Rows[i];
+            if (row->menu != ledge_menu || !ledge_menu->options[row->row].val) continue;
+            if (!pass) ++on;
+            else if (!pick--) return row;
+        }
+        if (!on) return 0;
+        pick = HSD_Randi(on);
+    }
+    return 0;
+}
 
 static void ClearProtection(GOBJ *fighter) {
     FighterData *ft = fighter->userdata;
@@ -284,7 +402,12 @@ static void PickOption(LedgechaseData *data) {
     int chances[LC_OPTION_COUNT];
     for (int i = 0; i < LC_OPTION_COUNT; ++i) chances[i] = Options_Chances[CHANCE_GETUP + i].val;
     data->option = !custom_chances && Options_Chances[CHANCE_PRESET].val == LC_PRESET_ALL ?
-        HSD_Randi(LC_OPTION_COUNT) : LC_SelectOption(chances, HSD_Randi(100));
+        HSD_Randi(LC_SHARED_COUNT) : LC_SelectOption(chances, HSD_Randi(100));
+    const LedgeRow *row = 0;
+    if (data->option == LC_CHARACTER) {
+        row = PickLedgeRow();
+        data->option = row ? row->option : LC_SelectShared(chances, HSD_Randi(100));
+    }
     data->act_frame = LC_ActFrame(HSD_Randi(100), HSD_Randi((*stc_ftcommon)->cliff_invuln_time + 5),
         (*stc_ftcommon)->cliff_invuln_time + 1);
     data->legal_frames = data->vulnerable_frames = data->option_started = data->elapsed = 0;
@@ -300,7 +423,7 @@ static void PickOption(LedgechaseData *data) {
         memset(&data->air[ms], 0, sizeof(data->air[ms]));
         int aerial = AirActions[Options_Main[OPT_AIR].val];
         if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
-        data->air[ms].action = aerial;
+        data->air[ms].action = row ? row->action : aerial;
         data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
     }
     data->punish_timer = -1;
@@ -864,11 +987,11 @@ void Event_Init(GOBJ *gobj) {
     memset(data, 0, sizeof(*data));
     data->desc = desc;
     data->reset_timer = data->punish_timer = -1;
-    static const unsigned fields[] = {TM_LEDGECHASE_PRESET, TM_LEDGECHASE_SIDE, TM_LEDGECHASE_CPU_100,
+    LoadLedgeRows();
+    static const unsigned fields[] = {TM_LEDGECHASE_SIDE, TM_LEDGECHASE_CPU_100,
         TM_LEDGECHASE_PLAYER_PERCENT, TM_LEDGECHASE_DISTANCE, TM_LEDGECHASE_CPU_COLOR, TM_LEDGECHASE_CPU_ACTION, TM_LEDGECHASE_AIR_ATTACK};
-    for (int i = 0; i < OPT_SETUP; ++i) {
-        if (i == OPT_CHANCES) continue;
-        Options_Main[i].val = TM_GetSetting(TM_SETTING_LEDGECHASE, fields[i]);
+    for (int i = OPT_SIDE; i < OPT_SETUP; ++i) {
+        Options_Main[i].val = TM_GetSetting(TM_SETTING_LEDGECHASE, fields[i - OPT_SIDE]);
         Options_Main[i].val_prev = Options_Main[i].val;
     }
     static const unsigned setup_fields[] = {TM_LEDGECHASE_ENTRY, TM_LEDGECHASE_HOP_HEIGHT};
@@ -981,6 +1104,7 @@ static void ChangeAirAttack(GOBJ *menu, int value) { ChangePreference(TM_LEDGECH
 static void ChangeEntry(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_ENTRY, value, 1); }
 static void ChangeHopHeight(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_HOP_HEIGHT, value, 1); }
 static void ChangeDropAdjust(GOBJ *menu, int value) { ResetAttempt(0); }
+static void ChangeLedgeRow(GOBJ *menu, int value) { SaveLedgeRows(); ResetAttempt(0); }
 static void ChangeLaser(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_LASER, value, 1); }
 static void ChangePreset(GOBJ *menu, int value) {
     ApplyPreset(value);

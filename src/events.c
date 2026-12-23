@@ -1218,7 +1218,8 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
      * global flags since T11 (TM_GLOBALS_OFFSET), slot 18 (event 13's) its
      * second global word (TM_GLOBALS2_OFFSET), and slots 17 and 16
      * (events 12's and 11's) its third and fourth since T14
-     * (TM_GLOBALS3_OFFSET, TM_GLOBALS4_OFFSET). */
+     * (TM_GLOBALS3_OFFSET, TM_GLOBALS4_OFFSET). Slots 7..9 (events 2 to 4's)
+     * hold Ledgechase's rows since T14 (TM_LEDGE_ROWS_OFFSET). */
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were

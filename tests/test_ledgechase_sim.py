@@ -17,7 +17,7 @@ BATCH = ('Jigglypuff', 'Fox', 'Falco', 'Marth')
 AERIALS = sim.AIR[1:6]
 HEIGHTS = {'Both Low': (8, 8), 'First Mid': (17, 8), 'First High': (26, 8)}  # LedgeLaser_Heights
 HOP_ADJUST = 2  # SETUP_ADJUST
-DISTANCE_ROW, DISTANCES = 4, {0: 4, 1: 12, 4: 80}  # OPT_DISTANCE, and LC_Distance's At Ledge, Close and Safe.
+DISTANCE_ROW, DISTANCES = 5, {0: 4, 1: 12, 4: 80}  # OPT_DISTANCE, and LC_Distance's At Ledge, Close and Safe.
 BAIR, MULTIJUMPS, SINGS = 67, range(341, 346), {366, 368}  # Sing facing either way.
 BAIR_REACH = 12.7 + 3.9  # Behind her, from its hitboxes (scripts/techchase_distances.py), at its longest.
 LCANCEL = 0x67F, 7  # Frames since the last trigger press, and how many still L-cancel.
@@ -44,6 +44,14 @@ def refreshes(job):
         hop = cpu.climb(sim.HOP, 'Back Air', rows=((DISTANCE_ROW, distance),), seed=seed)
         out.append(((stage, side, distance, seed), hop, [f.state for f in hop.frames]))
     return out
+
+
+STATES = {'Neutral': 65, 'Forward': 66, 'Back': BAIR, 'Up': 68, 'Down': 69}
+
+
+def own_rows(name):
+    cpu = sim.climber(name)
+    return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows() for seed in SEEDS]
 
 
 def lasers(job):
@@ -114,6 +122,21 @@ class LedgeHopTests(unittest.TestCase):
             backs[back] += times
         self.assertEqual([backs[i] * 4 // sum(backs.values()) for i in range(3)], [2, 1, 1])
         self.assertEqual({times for (_, _, back, _), times in plans.items()}, {1, 2})
+
+    def test_each_ledge_options_row_does_what_it_says(self):
+        count = {}
+        for name, climbs in self.pool.map(own_rows, BATCH):
+            count[name] = len({label for label, _ in climbs})
+            for label, hop in climbs:
+                with self.subTest(name=name, row=label):
+                    self.assertEqual(hop.result, 'ledge' if 'Refresh' in label else 'stage')
+                    if 'Laser' in label:
+                        self.assertEqual(len(hop.shots), 2)
+                        continue
+                    want = STATES[label.replace('Ledge Hop ', '').split()[0]]
+                    self.assertEqual({f.state for f in hop.frames} & set(STATES.values()), {want})
+        self.assertEqual(count, {'Jigglypuff': 5, 'Fox': 6, 'Falco': 6, 'Marth': 5})
+        self.assertEqual(sim.climber('Sheik').own_rows(), [])  # Not yet.
 
     def test_both_lasers_come_out_at_their_heights_from_both_ledges_of_every_stage(self):
         for found in self.pool.map(lasers, [(n, t, s) for n in ('Fox', 'Falco') for t in base.STAGES for s in (1, -1)]):

@@ -216,11 +216,12 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Attacks from a ledge hop** are timed like a player's now, so they hit around when the CPU lands next to you, not the same every time, and it L-cancels them. Marth, Roy, Link, Samus and Zelda never attacked from one before, since their jumps barely get over the ledge.
         - Jigglypuff's ledge hop **Back Air** hits toward the stage now instead of away from it, then she goes back to the ledge with Sing, another jump, or both, like a planking Puff.
         - A CPU that takes the ledge back picks another ledge option, until you hit it or it's on stage. It used to hang there until the attempt reset.
+        - **Ledge Options** (saved): Jigglypuff, Fox, Falco and Marth each have their own list of On/Off options from the ledge now, like Edgeguard's Recovery Options, so you can practice against what each character really does. A new **Character Options Chance** in Ledge Option Chances is how often the CPU picks one, and the **Character Options Only** preset is nothing else. For now they're each character's ledge hop attacks, and Jigglypuff's Back Air Refresh.
         - Fox's and Falco's **ledge hop double lasers** look more natural, and Falco gets both out now. He used to land before the second one.
         - **Double Laser Height** (saved), in Ledge Setup, is how high they shoot them: Both Low, First Mid, First High or Random.
 
 - **Program changes**
-    - The save record is now version 31, which gives 8 more bytes to settings (mostly the new CPUs' rows), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
+    - The save record is now version 32, which gives 20 more bytes to settings (mostly the new CPUs' rows, and 12 for Ledgechase's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

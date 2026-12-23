@@ -155,8 +155,20 @@ class Climber(base.Fighter):
         if self.ask('SimThink'):
             self.result = 'reset'
 
-    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200):
-        """One attempt. setup and rows are ((row, value), ...) of Ledge Setup and the main menu."""
+    def own_rows(self):
+        """The Ledge Options rows this character has: [(place in Ledge_Rows, name, On to start)]."""
+        self.ask('SimInit')
+        out, i = [], 0
+        while (mine := self.ask('SimRow', i, 0)) >= 0:
+            if mine:
+                name = bytes(self.uc.mem_read(self.ask('SimRow', i, 1) & 0xFFFFFFFF, 64)).split(b'\0')[0].decode()
+                out.append((i, name, bool(self.ask('SimRow', i, 2))))
+            i += 1
+        return out
+
+    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200, only=None):
+        """One attempt. setup and rows are ((row, value), ...) of Ledge Setup and the main menu.
+        With `only`, it picks from Ledge Options with just that one of Ledge_Rows On, and option isn't used."""
         self.reset()
         self.ask('SimInit')
         self.ask('SimLedge', round(self.ledge[0] * 1000), round(self.ledge[1] * 1000))
@@ -165,6 +177,9 @@ class Climber(base.Fighter):
             self.ask('SimSetup', row, value)
         for row, value in rows:
             self.ask('SimMain', row, value)
+        if only is not None:
+            option = -1
+            self.ask('SimOnly', only)
         up, ahead = self.hang
         self.x, self.y = self.side * (self.ledge[0] - ahead), self.ledge[1] + up
         for offset, value in ((base.POS, self.x), (base.POS + 4, self.y), (base.PREV_POS, self.x), (base.PREV_POS + 4, self.y),

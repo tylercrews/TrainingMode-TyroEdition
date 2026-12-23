@@ -205,7 +205,7 @@ class LedgechaseTests(unittest.TestCase):
 
     def test_menu_order_and_none_default_start_normal_punish_window(self):
         self.assertEqual(self.m.text(self.m.call('TestLCMenuName', 0)), 'Ledge Option Chances')
-        self.assertEqual(self.m.call('TestLCMenuValue', 6), 0)
+        self.assertEqual(self.m.call('TestLCMenuValue', 7), 0)
         self.m.step()
         self.m.call('TestLCPrepared', 0, 1)
         self.m.step()
@@ -245,11 +245,12 @@ class LedgechaseTests(unittest.TestCase):
                     (0, 0, 100, 0), (0, 0, 0, 100), (60, 10, 15, 15), (50, 0, 50, 0)]
         expected = [row + (0, 0) for row in old] + [(0,0,0,0,100,0), (0,0,0,0,0,100),
             (20,20,20,20,20,0), (20,20,20,20,0,20), (17,17,17,17,16,16), (0,25,0,0,0,75), (0,0,0,0,50,50),
-            (10,10,10,10,10,50)]
+            (10,10,10,10,10,50), (0,) * 6]
         self.assertEqual(self.m.call('TestLCPresetCount'), len(expected))
         for preset, chances in enumerate(expected):
             self.assertEqual(self.m.call("TestLCChangePreset", preset), preset)
             self.assertEqual(tuple(self.m.call("TestLCChance", i) for i in range(6)), chances)
+            self.assertEqual(self.m.call("TestLCChance", 6), 100 * (preset == 15))  # Character Options Only.
         writes = self.m.info(0)
         for i, value in enumerate((95, 0, 100, 17, 100, 100)):
             self.m.call("TestLCChangeChance", i, value)
@@ -267,6 +268,68 @@ class LedgechaseTests(unittest.TestCase):
         self.m.call("TestLCInit")
         self.assertEqual(tuple(self.m.call("TestLCChance", i) for i in range(6)), expected[-1])
         self.assertEqual(self.m.info(0), writes)  # Read/load never writes settings.
+
+    def test_character_options_pick_one_of_the_rows_that_are_on(self):
+        rows = self.m.call('TestLCLedgeRowCount')
+        self.assertEqual(rows, 22)
+        info = lambda i, field: self.m.call('TestLCLedgeRow', i, field)  # 0 kind, 1 row, 2 on, 3 option, 4 action.
+        for kind, count in ((15, 5), (1, 6), (22, 6), (18, 5)):  # Jigglypuff, Fox, Falco and Marth.
+            with self.subTest(kind=kind):
+                self.m = Machine()
+                self.m.call('TestLCSetKind', kind)
+                self.m.call('TestLCPreference', 3, 15)  # Character Options Only.
+                self.m.step()
+                own = [i for i in range(rows) if info(i, 0) == kind]
+                self.assertEqual((len(own), sorted(info(i, 1) for i in own)), (count, list(range(count))))
+                self.assertEqual((self.m.call('TestLCMenuDisabled', 1), self.m.call('TestLCChanceDisabled', 7)), (0, 0))
+                self.assertEqual([self.m.call('TestLCOwnRow', info(i, 1)) for i in own], [info(i, 2) for i in own])
+                on = {(info(i, 3), info(i, 4)) for i in own if info(i, 2)}
+                picked = set()
+                for _ in range(60):
+                    self.m.call('TestLCReset', 0)
+                    picked.add((self.m.info(5), self.m.call('TestLCAirInfo', 0, 0)))
+                self.assertEqual(picked, on)
+                # Turning a row saves only its own bit, as what's different from its default, and restarts.
+                for i in own:
+                    loads = self.m.info(2)
+                    self.m.call('TestLCChangeOwnRow', info(i, 1), 1 - info(i, 2))
+                    self.assertEqual((self.m.call('TestLCPreferenceValue', 11), self.m.info(2)), (1 << i, loads + 1))
+                    self.m.call('TestLCInit'); self.m.call('TestLCSetKind', kind); self.m.call('TestLCPreference', 3, 15); self.m.step()
+                    self.assertEqual(self.m.call('TestLCOwnRow', info(i, 1)), 1 - info(i, 2))  # And it loads back.
+                    self.m.call('TestLCChangeOwnRow', info(i, 1), info(i, 2))
+                    self.assertEqual(self.m.call('TestLCPreferenceValue', 11), 0)
+                # With none On it's one of the normal four, since every other chance is 0.
+                for row in range(count):
+                    self.m.call('TestLCChangeOwnRow', row, 0)
+                picked = set()
+                for roll in range(100):
+                    self.m.call('TestLCForceRoll', roll)
+                    self.m.call('TestLCReset', 0)
+                    picked.add(self.m.info(5))
+                self.assertEqual(picked, {0, 1, 2, 3})
+
+    def test_a_cpu_with_no_rows_never_gets_a_character_chance_but_can_have_its_preset(self):
+        self.m.call('TestLCPreference', 3, 15)
+        self.m.step()
+        self.assertEqual((self.m.call('TestLCMenuDisabled', 1), self.m.call('TestLCChanceDisabled', 7)), (1, 1))
+        for roll in range(100):
+            self.m.call('TestLCForceRoll', roll)
+            self.m.call('TestLCReset', 0)
+            self.assertIn(self.m.info(5), range(4))
+        self.m.call('TestLCChangeChance', 4, 40)  # An edit gives what's left to the others.
+        chances = [self.m.call('TestLCChance', i) for i in range(7)]
+        self.assertEqual((sum(chances), chances[4], chances[6]), (100, 40, 0))
+        # One with rows shares it with the others.
+        self.m = Machine()
+        self.m.call('TestLCSetKind', 1)
+        self.m.call('TestLCPreference', 3, 8)  # Ledge Dash Only.
+        self.m.step()
+        self.m.call('TestLCChangeChance', 5, 30)
+        self.assertEqual([self.m.call('TestLCChance', i) for i in range(7)], [0] * 5 + [30, 70])
+
+    def test_shared_chances_stand_in_for_character_options_in_their_own_proportions(self):
+        found = [self.m.call('TestLCSelectShared', 10, 0, 0, 0, 30, 0, 60, roll) for roll in range(100)]
+        self.assertEqual((found.count(0), found.count(4), len(found)), (25, 75, 100))
 
     def prepare_return(self, option=5, side=0, followers=0):
         self.m.call('TestLCFollowers', followers)
@@ -647,7 +710,7 @@ class LedgechaseTests(unittest.TestCase):
                     "Wavedash Down", "Dash Back", "Dash Through", "Random"]
         self.assertEqual(self.m.call("TestLCActionCount"), len(expected))
         self.assertEqual([self.m.text(self.m.call("TestLCActionName", i)) for i in range(len(expected))], expected)
-        self.assertEqual(self.m.text(self.m.call("TestLCMenuName", 2)), "CPU 100%")
+        self.assertEqual(self.m.text(self.m.call("TestLCMenuName", 3)), "CPU 100%")
 
     def test_shared_ground_actions_supply_buttons_sticks_and_multiframe_sequences(self):
         self.m.step()
@@ -713,7 +776,7 @@ class LedgechaseTests(unittest.TestCase):
         self.assertEqual(self.m.call("TestLCProtection", 0), 0)
         self.assertEqual(self.m.call("TestLCProtection", 2), 1)
         self.assertEqual(self.m.info(0), 0)
-        self.m.call("TestLCMenu", 1, 2)  # Swap mode stays on current side.
+        self.m.call("TestLCMenu", 2, 2)  # Swap mode stays on current side.
         self.assertEqual(self.m.info(4), 1)
         for success, expected in [(0, 1), (1, 0), (0, 0), (1, 1)]:
             self.m.call("TestLCReset", success)
@@ -738,9 +801,9 @@ class LedgechaseTests(unittest.TestCase):
         self.assertEqual(self.m.call("TestLCFollowerLog", 1), 1)
         self.assertEqual(self.m.call("TestLCFollowerLog", 3), 1)
         for side in (0, 1):
-            self.m.call("TestLCMenu", 1, side)
+            self.m.call("TestLCMenu", 2, side)
             for option, distance in enumerate((4, 12, 24, 40, 80)):
-                self.m.call("TestLCMenu", 4, option)
+                self.m.call("TestLCMenu", 5, option)
                 x = self.m.call("TestLCPosition", 0, 0) / 1000
                 self.assertAlmostEqual(x, (85.5657 - distance) * (1 if side else -1), places=2)
                 self.assertEqual(self.m.call("TestLCPosition", 0, 1), 0)
@@ -939,14 +1002,14 @@ class LedgechaseTests(unittest.TestCase):
     def test_optimized_dat_initialization_reset_and_menu_with_real_relocations(self):
         self.m.relocated_dat()
         self.assertEqual(self.m.info(0), 0)
-        self.assertEqual(self.m.call("TestLCAnyOptionValue", self.m.dat_option(4)), 1)
-        self.assertEqual(self.m.call("TestLCAnyOptionValue", self.m.dat_option(5)), 7)
+        self.assertEqual(self.m.call("TestLCAnyOptionValue", self.m.dat_option(5)), 1)
+        self.assertEqual(self.m.call("TestLCAnyOptionValue", self.m.dat_option(6)), 7)
         self.m.step()
         self.assertEqual((self.m.info(1), self.m.info(2), self.m.info(3)), (1, 1, 1))
-        self.m.call("TestLCAnyOptionChange", self.m.dat_option(1), 1)
-        self.assertEqual((self.m.info(4), self.m.info(19)), (1, 2))
         self.m.call("TestLCAnyOptionChange", self.m.dat_option(2), 1)
-        self.m.call("TestLCAnyOptionChange", self.m.dat_option(3), 6)
+        self.assertEqual((self.m.info(4), self.m.info(19)), (1, 2))
+        self.m.call("TestLCAnyOptionChange", self.m.dat_option(3), 1)
+        self.m.call("TestLCAnyOptionChange", self.m.dat_option(4), 6)
         self.assertEqual((self.m.info(17), self.m.info(18)), (150, 100))
         self.assertEqual(self.m.call("TestLCProtection", 0), 0)
         submenu = self.m.call("TestLCAnySubmenu", self.m.dat_option(0))
@@ -960,7 +1023,7 @@ class LedgechaseTests(unittest.TestCase):
         for row, chance in enumerate((50,0,50,0), 1):
             option = self.m.call("TestLCAnyOption", submenu, row)
             self.assertEqual(self.m.call("TestLCAnyOptionValue", option), chance)
-        self.m.call("TestLCAnyOptionChange", self.m.dat_option(6), 11)
+        self.m.call("TestLCAnyOptionChange", self.m.dat_option(7), 11)
         self.m.call("TestLCPrepared", 0, 1)
         self.m.step()
         self.m.call("TestLCState", 2, 14, 0, 1)
@@ -982,7 +1045,7 @@ class LedgechaseTests(unittest.TestCase):
                 row = self.m.call('TestLCAnyOption', submenu, i + 1)
                 self.assertEqual(self.m.call('TestLCAnyOptionValue', row), 100 if i == option else 0)
             for side in (0, 1):
-                self.m.call('TestLCAnyOptionChange', self.m.dat_option(1), side)
+                self.m.call('TestLCAnyOptionChange', self.m.dat_option(2), side)
                 self.assertEqual(self.m.info(5), option)
                 self.m.call('TestLCPrepared', option, 1)
                 self.m.step(); self.m.step()
@@ -995,7 +1058,7 @@ class LedgechaseTests(unittest.TestCase):
     def test_optimized_dat_saved_aerial_setting_executes_shared_air_command(self):
         self.m.relocated_dat()
         self.m.step()
-        self.m.call('TestLCAnyOptionChange', self.m.dat_option(7), 1)
+        self.m.call('TestLCAnyOptionChange', self.m.dat_option(8), 1)
         self.assertEqual(self.m.call('TestLCAirInfo', 0, 0), self.m.call('TestLCAirActionID', 1))
         self.m.call('TestLCPrepared', 4, 1)
         self.m.step(); self.m.step()
@@ -1007,7 +1070,7 @@ class LedgechaseTests(unittest.TestCase):
     def test_optimized_dat_setup_menu_drives_approach_and_saved_low_height(self):
         self.m.relocated_dat()
         self.m.step()
-        submenu = self.m.call('TestLCAnySubmenu', self.m.dat_option(8))
+        submenu = self.m.call('TestLCAnySubmenu', self.m.dat_option(9))
         entry = self.m.call('TestLCAnyOption', submenu, 0)
         height = self.m.call('TestLCAnyOption', submenu, 1)
         self.m.call('TestLCAnyOptionChange', entry, 1)
