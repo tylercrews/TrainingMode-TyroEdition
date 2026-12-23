@@ -6432,12 +6432,14 @@ class RecoveryPunishTintTests(unittest.TestCase):
         m.call("TestCueCapsules", 0, 3, 2)
         self.assertEqual([self.charge(frame) for frame in (5, 25)], [self.CYAN, self.MAGENTA])
 
-    def test_an_air_dodge_is_only_tinted_with_no_floor_under_it(self):
-        m, air_dodge = self.m, 236
-        for floor, colors in ((0, [self.GREEN, self.CYAN, self.CYAN, self.GREEN]), (1, [0] * 4)):
+    def test_an_air_dodge_is_tinted_over_a_floor_too_until_it_lands(self):
+        m, air_dodge, landing = self.m, 236, 43
+        for floor in (0, 1):
             m.call("TestCueFloor", floor)
-            self.assertEqual([self.charge(frame, air_dodge) for frame in (3, 4, 29, 30)], colors)
-            self.assertEqual(self.charge(25), self.MAGENTA)  # A recovery shows over a floor or not.
+            self.assertEqual([self.charge(frame, air_dodge) for frame in (3, 4, 29, 30)],
+                             [self.GREEN, self.CYAN, self.CYAN, self.GREEN])
+            self.assertEqual(self.charge(1, landing), 0)
+            self.assertEqual(self.charge(25), self.MAGENTA)  # Every other recovery shows over a floor or not too.
 
     def test_cyan_and_magenta_show_over_the_stoplight(self):
         m = self.m
