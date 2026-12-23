@@ -53,7 +53,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Pikachu, // PICHU
     0, // GAW,
     Think_Falcon, // GANONDORF
-    0, // ROY
+    Think_Marth, // ROY
 };
 
 static Vec2 ledge_positions[2];
@@ -712,6 +712,49 @@ static EventMenu RecMenu_Marth = {
     .options = RecOptions_Marth,
 };
 
+// Roy ------------------------------------------
+
+// Marth's rows with his moves' names, and what's saved of them.
+static EventOption RecOptions_Roy[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Blazer Early",
+        .desc = {"Allow Roy to Up B above the ledge."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Roy to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double-Edge Dance",
+        .desc = {"Allow Roy to use SideB to recover and",
+                 "delay his timing."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Fair",
+        .desc = {"Allow Roy to fair the player."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Roy to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+typedef char roy_rows[(countof(RecOptions_Roy) == countof(RecOptions_Marth)) ? 1 : -1];
+
+static EventMenu RecMenu_Roy = {
+    .name = "Roy Recovery",
+    .option_num = sizeof(RecOptions_Roy) / sizeof(EventOption),
+    .options = RecOptions_Roy,
+};
+
 // Yoshi --------------------------------------
 
 static EventOption RecOptions_Yoshi[] = {
@@ -1156,7 +1199,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Pichu,
     0, // GAW,
     &RecMenu_Ganondorf,
-    0, // ROY
+    &RecMenu_Roy,
 };
 
 // Helper FNs ---------------------------------------------
@@ -1809,6 +1852,9 @@ static int FlyDodge(FighterData *ft, const SpacieGeo *g, Vec2 aim) {
         return SIDEB_MISS;
     SideBSim s = FlyFrom(ft, g, g->out, g->h, dodge_ecb);
     s.no_grab = true;
+    s.kbx = g->kbx; // The dodge keeps what's left of it.
+    s.kby = g->kby;
+    s.decay = (*stc_ftcommon)->kb_frameDecay;
     Vec2_Normalize(&aim);
     float vx = DODGE_SPEED * aim.X, vy = DODGE_SPEED * aim.Y;
     int result;
@@ -1914,7 +1960,8 @@ static int DodgeRow(int kind) {
         case FTKIND_SHEIK: return OPT_SHEIK_AIRDODGE;
         case FTKIND_FALCON:
         case FTKIND_GANONDORF: return OPT_FALCON_AIRDODGE;
-        case FTKIND_MARTH: return OPT_MARTH_AIRDODGE;
+        case FTKIND_MARTH:
+        case FTKIND_ROY: return OPT_MARTH_AIRDODGE;
         case FTKIND_PEACH: return OPT_PEACH_AIRDODGE;
         case FTKIND_LUIGI: return OPT_LUIGI_AIRDODGE;
         case FTKIND_DRMARIO: return OPT_DRMARIO_AIRDODGE;
@@ -2960,8 +3007,11 @@ typedef struct UpBReach { u8 out, under; } UpBReach; // up to 255 out, which end
 
 static const UpBReach cf_reach[] = { {6, 20}, {8, 56}, {65, 56}, {70, 44}, {75, 38}, {80, 35}, {85, 32}, {90, 23}, {255, 0} };
 static const UpBReach gn_reach[] = { {6, 20}, {8, 61}, {50, 61}, {55, 58}, {60, 49}, {65, 41}, {70, 35}, {75, 29}, {80, 27}, {85, 13}, {255, 0} };
-static const UpBReach ms_reach[] = { {0, 44}, {2, 47}, {5, 56}, {8, 62}, {12, 71}, {20, 71}, {25, 65}, {30, 50}, {35, 20}, {255, 0} };
-static const UpBReach ms_reach_in[] = { {2, 14}, {5, 23}, {8, 32}, {12, 44}, {16, 53}, {20, 56}, {25, 65}, {35, 65}, {40, 59}, {45, 38}, {255, 0} };
+static const UpBReach ms_reach[] = { {1, 29}, {2, 47}, {5, 57}, {8, 63}, {9, 64}, {10, 71}, {22, 71}, {25, 66}, {28, 58}, {30, 50}, {33, 34}, {36, 12}, {255, 0} };
+static const UpBReach ms_reach_in[] = { {2, 13}, {6, 21}, {10, 34}, {14, 43}, {20, 52}, {24, 56}, {25, 57}, {26, 65}, {39, 65}, {42, 60}, {45, 51}, {48, 38}, {51, 18}, {255, 0} };
+static const UpBReach fe_reach[] = { {1, 13}, {2, 25}, {5, 41}, {8, 50}, {10, 55}, {11, 56}, {12, 63}, {25, 63}, {28, 57}, {31, 50}, {35, 38}, {38, 23}, {41, 7}, {255, 0} };
+static const UpBReach fe_reach_most[] = { {4, 9}, {8, 15}, {14, 23}, {20, 31}, {26, 37}, {33, 43}, {34, 44}, {35, 51}, {48, 51}, {51, 45}, {55, 33}, {58, 23}, {60, 13}, {255, 0} };
+static const UpBReach fe_reach_in[] = { {5, 7}, {8, 11}, {14, 17}, {20, 25}, {26, 29}, {34, 35}, {38, 37}, {39, 38}, {40, 45}, {53, 45}, {56, 39}, {60, 27}, {64, 11}, {255, 0} };
 static const UpBReach dr_reach[] = { {2, 11}, {5, 23}, {8, 29}, {12, 38}, {16, 44}, {20, 53}, {30, 53}, {35, 47}, {40, 29}, {255, 0} };
 static const UpBReach dr_reach_in[] = { {2, 8}, {8, 20}, {16, 29}, {20, 35}, {25, 47}, {40, 47}, {45, 20}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
@@ -2981,11 +3031,37 @@ static float ReachUnder(const UpBReach *r, float out) {
 
 static bool ReachesFrom(const UpBReach *r, float out, float h) { return -h <= ReachUnder(r, out); }
 
+// Marth's and Roy's up special. They can tilt it before this frame, and turn around on it.
+#define MT_UPB_TURN(ft) ((ft)->kind == FTKIND_ROY ? 9 : 5)
+#define MT_UPB_CARRY 0.65f // of his drift, as it starts
+#define MT_STATE_UPB 0x170
+
+// By how far in it's tilted: 1 is all the way.
+static const struct { u8 kind; float curl; const UpBReach *reach; } Slash_Curls[] = {
+    { FTKIND_MARTH, 0.f, ms_reach },
+    { FTKIND_MARTH, 1.f, ms_reach_in },
+    { FTKIND_ROY, 0.f, fe_reach },
+    { FTKIND_ROY, 0.7f, fe_reach_most },
+    { FTKIND_ROY, 1.f, fe_reach_in },
+};
+
+// Where one going now leaves from: what he's drifting carries on until then, slower.
+// The tables are from a standstill.
+static float SlashOut(FighterData *ft, const SpacieGeo *g) {
+    int left = MT_UPB_TURN(ft);
+    return g->out - g->vx * (ft->state_id == MT_STATE_UPB ? left - 1 - ft->TM.state_frame : MT_UPB_CARRY * left);
+}
+
 static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     switch (ft->kind) {
         case FTKIND_FALCON: return ReachesFrom(cf_reach, g->out, g->h);
         case FTKIND_GANONDORF: return ReachesFrom(gn_reach, g->out, g->h);
-        case FTKIND_MARTH: return ReachesFrom(ms_reach, g->out, g->h) || ReachesFrom(ms_reach_in, g->out, g->h);
+        case FTKIND_MARTH:
+        case FTKIND_ROY:
+            for (int i = 0; i < countof(Slash_Curls); ++i)
+                if (Slash_Curls[i].kind == ft->kind && ReachesFrom(Slash_Curls[i].reach, SlashOut(ft, g), g->h))
+                    return true;
+            return false;
         case FTKIND_DRMARIO: return ReachesFrom(dr_reach, g->out, g->h) || ReachesFrom(dr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
@@ -3026,6 +3102,13 @@ static void SteerMove(FighterData *ft, const SpacieGeo *g) {
     SetStick(ft, g->h > 0.f || g->out > 13.f ? g->dir : g->out < 8.f ? -g->dir : 0.f, 0.f);
 }
 
+// For an up special's first frames: holding away turns its fighter around, and then
+// they come down facing out and can't grab the ledge.
+static void DontTurn(FighterData *ft, const SpacieGeo *g) {
+    if (ft->cpu.lstickX * g->dir < 0.f)
+        ft->cpu.lstickX = 0;
+}
+
 // A double jump leaves as fast as the stick's held, so from close it goes straight up.
 static void JumpHome(FighterData *ft, const SpacieGeo *g) {
     Press(ft, PAD_BUTTON_Y);
@@ -3063,6 +3146,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_FALCON, OPT_FALCON_JUMP, 28.56f, 24.34f },
     { FTKIND_GANONDORF, OPT_FALCON_JUMP, 22.23f, 16.7f },
     { FTKIND_MARTH, OPT_MARTH_JUMP, 25.188f, 23.45f },
+    { FTKIND_ROY, OPT_MARTH_JUMP, 21.82f, 19.85f },
     { FTKIND_LUIGI, OPT_LUIGI_JUMP, 32.736f, 24.07f },
     { FTKIND_DRMARIO, OPT_DRMARIO_JUMP, 26.7f, 22.5f },
     { FTKIND_SAMUS, OPT_SAMUS_JUMP, 26.124f, 25.81f },
@@ -3345,11 +3429,10 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
             drift_back_timer = HSD_Randi(20) + 5;
             // frame with no drift - this allows faster drift change
             cpu_data->cpu.lstickX = 0;
-        } else if (cpu_data->TM.state_frame <= CF_UPB_STARTUP && geo.out < 8.f) {
-            // Holding away from the stage now would turn him around, and he couldn't grab.
-            SetStick(cpu_data, 0.f, 0.f);
         } else {
             SteerMove(cpu_data, &geo);
+            if (cpu_data->TM.state_frame <= CF_UPB_STARTUP)
+                DontTurn(cpu_data, &geo);
         }
     } else if (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB) {
         // FASTFALL
@@ -3368,16 +3451,18 @@ static void Think_Falcon(GOBJ *cpu, u32 opt_flags) {
 }
 
 // Marth ------------------------------------------------
+//
+// Roy too: the same moves with his own numbers.
 
 #define MT_SWEETSPOT_OFFSET_X 12
 #define MT_SWEETSPOT_OFFSET_Y 8
-#define MT_JUMP_HEIGHT 36
+#define MT_JUMP_HEIGHT(ft) ((ft)->kind == FTKIND_ROY ? 33.f : 36.f)
 #define MT_JUMP_DISTANCE 30
-#define MT_UPB_STRAIGHT_HEIGHT 60
+#define MT_UPB_STRAIGHT_HEIGHT(ft) ((ft)->kind == FTKIND_ROY ? 53.f : 60.f)
 #define MT_UPB_CURLED_DISTANCE 25
 #define MT_CURL_VARY_SPARE 10.f
-#define MT_SIDEB_FORWARD 20.f
-#define MT_SIDEB_DROP 26.f
+#define MT_SIDEB_CARRY 20.f // frames' worth of his drift
+#define MT_SIDEB_DROP(ft) ((ft)->kind == FTKIND_ROY ? 37.f : 28.f)
 #define MT_FAIR_SIZE 25
 
 #define MT_JUMP_CHANCE 5
@@ -3410,8 +3495,8 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
     bool can_jump = cpu_data->jump.jumps_used < 2 && OptEnabled(OPT_MARTH_JUMP);
     SpacieGeo geo = SpacieGetGeo(cpu_data);
     SpacieGeo after_sideb = geo; // at worst: only the first one each airtime lifts him
-    after_sideb.out -= MT_SIDEB_FORWARD;
-    after_sideb.h -= MT_SIDEB_DROP;
+    after_sideb.out -= geo.vx * MT_SIDEB_CARRY;
+    after_sideb.h -= MT_SIDEB_DROP(cpu_data);
     bool last_call = UpBLastCall(cpu_data, opt_flags, &geo) && IsAirActionable(cpu);
 
     if (cpu_data->flags.hitlag) {
@@ -3421,7 +3506,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         if (
             OptEnabled(OPT_MARTH_SIDEB)
             && !last_call
-            && (geo.h > MT_SIDEB_DROP || can_jump || UpBReaches(cpu_data, opt_flags, &after_sideb))
+            && (geo.h > MT_SIDEB_DROP(cpu_data) || can_jump || UpBReaches(cpu_data, opt_flags, &after_sideb))
             && fabs(vec_to_ledgegrab.X) > 60.f
             && !past_ledgegrab
             && vel.Y < -0.5f
@@ -3447,8 +3532,8 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         } else if (
             // random chance
             (
-                MT_JUMP_HEIGHT - 5.f < vec_to_ledgegrab.Y
-                && vec_to_ledgegrab.Y < MT_JUMP_HEIGHT
+                MT_JUMP_HEIGHT(cpu_data) - 5.f < vec_to_ledgegrab.Y
+                && vec_to_ledgegrab.Y < MT_JUMP_HEIGHT(cpu_data)
                 && can_jump
                 && fabs(vec_to_ledgegrab.X) < MT_JUMP_DISTANCE
                 && HSD_Randi(MT_JUMP_CHANCE) == 0
@@ -3472,7 +3557,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
             && pos.X * dir < hmn_data->phys.pos.X * dir
             && hmn_data->hurt.intang_frames.ledge < 4
             && ProjectedDistance(hmn_data, cpu_data, 5) < MT_FAIR_SIZE
-            && target_ledge.Y - SimulatePhys(cpu_data, 30).Y < MT_UPB_STRAIGHT_HEIGHT
+            && target_ledge.Y - SimulatePhys(cpu_data, 30).Y < MT_UPB_STRAIGHT_HEIGHT(cpu_data)
             && HSD_Randi(MT_FAIR_CHANCE) == 0
         ) {
             cpu_data->cpu.held |= PAD_BUTTON_A;
@@ -3505,21 +3590,26 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
         }
     
     // DOLPHIN SLASH
-    } else if (state == 0x170) {
+    } else if (state == MT_STATE_UPB) {
         // choose curl
         if (cpu_data->TM.state_frame == 3) {
             float curl; // -1 = full curl backwards, 1 = full curl forwards
             
-            // How much lower each could have started. Either way if both are fine,
-            // and otherwise the better one.
-            float straight = ReachUnder(ms_reach, geo.out) + geo.h;
-            float curled = ReachUnder(ms_reach_in, geo.out) + geo.h;
-            if (fmin(straight, curled) > MT_CURL_VARY_SPARE)
-                curl = HSD_Randi(2) ? 0.f : HSD_Randf() * 0.3f + 0.7f;
-            else if (fmax(straight, curled) > -MT_CURL_VARY_SPARE)
-                curl = curled > straight ? 1.f : 0.f;
-            else
-                curl = geo.out > MT_UPB_CURLED_DISTANCE ? 1.f : -1.f;
+            // How much lower each could have started. Any of them that's fine, and
+            // otherwise the best one.
+            float best = -MT_CURL_VARY_SPARE;
+            int fine = 0;
+            curl = geo.out > MT_UPB_CURLED_DISTANCE ? 1.f : -1.f;
+            for (int i = 0; i < countof(Slash_Curls); ++i) {
+                if (Slash_Curls[i].kind != cpu_data->kind)
+                    continue;
+                float spare = ReachUnder(Slash_Curls[i].reach, SlashOut(cpu_data, &geo)) + geo.h;
+                if (spare > MT_CURL_VARY_SPARE ? HSD_Randi(++fine) == 0 : fine == 0 && spare > best)
+                    curl = Slash_Curls[i].curl;
+                best = fmax(best, spare);
+            }
+            if (fine > 1 && curl == 1.f)
+                curl = HSD_Randf() * 0.3f + 0.7f;
             
             // curl starts from the opposite diagonal notch
             if (curl < 0.f)
@@ -3530,8 +3620,13 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
             cpu_data->cpu.lstickY = 127.f * cos(ang);
         }
         
-        else if (cpu_data->TM.state_frame == 5) {
+        else if (cpu_data->TM.state_frame == MT_UPB_TURN(cpu_data)) {
             cpu_data->cpu.lstickX = 127.f * dir;
+        }
+
+        // coming down
+        else if (cpu_data->TM.state_frame > MT_UPB_TURN(cpu_data)) {
+            SteerHome(cpu_data, &geo);
         }
 
     } else if (ASID_ATTACKAIRN <= state && state <= ASID_ATTACKAIRLW) {
@@ -3770,6 +3865,8 @@ static void Think_Yoshi(GOBJ *cpu, u32 opt_flags) {
 #define PE_FLOAT_AERIAL_CHANCE 3
 
 #define PE_STATE_FLOAT 341
+#define PE_STATE_PARASOL 363
+#define PE_PARASOL_TURN 5 // the frame the stick can turn her around
 
 static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
@@ -3863,6 +3960,8 @@ static void Think_Peach(GOBJ *cpu, u32 opt_flags) {
     } else {
         // parasol, bomber, float fall and helpless: steer home
         SteerHome(ft, &g);
+        if (state == PE_STATE_PARASOL && ft->TM.state_frame <= PE_PARASOL_TURN)
+            DontTurn(ft, &g);
     }
 }
 

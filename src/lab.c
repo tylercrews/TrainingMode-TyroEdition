@@ -6310,7 +6310,7 @@ typedef char lab_recovery_capacity[(countof(RecOptions_Fox) <= LAB_RECOVERY_MAX 
     countof(RecOptions_Luigi) <= LAB_RECOVERY_MAX && countof(RecOptions_DrMario) <= LAB_RECOVERY_MAX &&
     countof(RecOptions_IceClimbers) <= LAB_RECOVERY_MAX && countof(RecOptions_Puff) <= LAB_RECOVERY_MAX &&
     countof(RecOptions_Samus) <= LAB_RECOVERY_MAX && countof(RecOptions_Pikachu) <= LAB_RECOVERY_MAX &&
-    countof(RecOptions_Ganondorf) <= LAB_RECOVERY_MAX) ? 1 : -1];
+    countof(RecOptions_Ganondorf) <= LAB_RECOVERY_MAX && countof(RecOptions_Roy) <= LAB_RECOVERY_MAX) ? 1 : -1];
 
 static EventOption *lab_session[LAB_SESSION_MAX];
 static s16 lab_session_defaults[LAB_SESSION_MAX];

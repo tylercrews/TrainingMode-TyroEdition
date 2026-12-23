@@ -40,7 +40,7 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_FPR0
 # The CPUs, by the name their menus give them.
 CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms', 'Yoshi': 'Ys', 'Peach': 'Pe',
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
-        'Pichu': 'Pc', 'Ganondorf': 'Gn'}
+        'Pichu': 'Pc', 'Ganondorf': 'Gn', 'Roy': 'Fe'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38

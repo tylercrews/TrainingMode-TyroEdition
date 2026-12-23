@@ -94,6 +94,8 @@ def script_flags(body, p):
             continue
         elif op == 19:
             out.append((max(now, 0), (word >> 24) & 3, word & 0xFFFFFF))
+        elif op == 20 and low == 0:  # The frame the stick can turn it around: 0x2210's bit, as if a fifth flag.
+            out.append((max(now, 0), 4, 0x10000000))
         p += 4 * (r.WORDS[op - 10] if op >= 10 else 1)
     return out
 

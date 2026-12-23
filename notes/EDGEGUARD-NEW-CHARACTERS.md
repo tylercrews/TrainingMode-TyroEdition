@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu) and [Ganondorf](#ganondorf) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf) and [Roy](#roy) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -207,6 +207,24 @@ Added in T14. He's Captain Falcon's code (`Think_Falcon`) with his own numbers, 
 
 Testing him turned up a bug Falcon had too: an up B from within 8 of the ledge held away from the stage from its first frame, which turned him around, so he came down facing out and couldn't grab.
 
+## Roy
+
+Added in T14. He's Marth's code (`Think_Marth`) with his own numbers:
+
+- **Blazer** straight up makes it from up to 63 under, from 12 to 25 out. Marth's Dolphin Slash does from 71. Tilted in, it goes farther and not as low: 51 under from 35 to 48 out at 0.7 of the way in, and 45 from 40 to 53 all the way in. So he has three tables (`fe_reach`), and picks any that has 10 to spare, or the best one.
+- **He can tilt it until frame 9**, and turns around on that frame if the stick is held. Marth's is frame 5.
+- **Double jump** rises 22 and drifts 20, less than Marth's 25 and 23.
+- **Double-Edge Dance** drops him up to 37 once he's used the first one that lifts him, where Dancing Blade drops 28. Neither goes anywhere itself, so it only takes him as far in as he was already drifting.
+- **Options:** Marth's, under his own moves' names, and what's checked for one goes for both.
+- **How often he makes it:** 95% with the default rows, the same as Marth. What's left is all Very Low and Far.
+
+Testing him changed a few others too:
+
+- **Marth and Roy steer in as the up B comes down.** Marth let go of the stick from frame 6 until he was helpless, so he came down short from 26 to 30 out.
+- **Both count on their drift.** The tables are from a standstill, but what they're moving carries on until the up B leaves, which could take a tilted one in under the lip.
+- **Peach's Parasol turned her around** from close in, since she holds away from the stage when she's drifting in too fast, and she couldn't grab. The simulator didn't have the script flag that does it, so it said she always made it. With the flag she died in 4% of attempts, all from Very Low and Medium. Now she lets go of the stick until it's past.
+- **Air dodges count on the knockback that's left.** The game keeps it through the dodge, so they went higher and less far in than planned, and some landed on the stage instead of the ledge.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -219,13 +237,14 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Falcon | 88 | 88 | 100 | 100 | 100 | 93 | 49 | 99 | 100 | 80 | 74 |
 | Ganondorf | 82 | 82 | 100 | 100 | 88 | 75 | 50 | 100 | 100 | 80 | 50 |
 | Marth | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Roy | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Yoshi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Peach | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
-| Luigi | 99.8 | 99.8 | 100 | 100 | 99 | 100 | 100 | 100 | 100 | 99 | 100 |
-| Dr. Mario | 94 | 94 | 100 | 100 | 100 | 100 | 70 | 100 | 100 | 96 | 80 |
+| Luigi | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Dr. Mario | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
-| Samus | 94 | 94 | 100 | 100 | 94 | 100 | 75 | 100 | 100 | 99 | 76 |
+| Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
 | Pikachu | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Pichu | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 

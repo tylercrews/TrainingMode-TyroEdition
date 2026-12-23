@@ -82,7 +82,8 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 | His Raptor Boost | 28 to 29 over, from 54 to 59 out | the same |
 | Ganondorf | 49 to 52 | 69 out, 17 to 29 under |
 | His Gerudo Dragon | 39 to 41 over, from 49 to 53 out | the same |
-| Marth | 52 to 55 | 32 out |
+| Marth | 52 to 55 | 42 out, 20 under |
+| Roy | 34 to 54 | 49 out, 24 under |
 | Yoshi (double jump) | 59 to 63 | 62 out |
 | Peach | 27 to 31 | 48 out, 15 to 25 under |
 | Luigi | 43 to 48, from 5 to 8 out | the same |
@@ -94,7 +95,7 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 | Pikachu | 48 to 61 | 89 out, 18 to 37 under |
 | Pichu | 35 to 51 | 89 out, 13 to 30 under |
 
-With the default rows, on the six legal stages at both ledges, it found a spot in all 4,992 attempts flown in the game's own code, went within a frame, and made it back in 4,990. Pikachu and Pichu were flown again once Pichu was in, and made it in all 768, and so did Ganondorf in all 192. Working out the spot takes the reset's frame up to about 3.5 million instructions (Sheik), and usually under 1.5 million. The most is 6.2 million, for Pichu with only Up B Under the Ledge on.
+With the default rows, on the six legal stages at both ledges, it found a spot in all 4,992 attempts flown in the game's own code, went within a frame, and made it back in 4,990. Pikachu and Pichu were flown again once Pichu was in, and made it in all 768, and so did Ganondorf in all 192. Marth and Roy were flown again once Roy was in, and made it in all 768. Working out the spot takes the reset's frame up to about 3.5 million instructions (Sheik), and usually under 1.5 million. The most is 6.2 million, for Pichu with only Up B Under the Ledge on.
 
 ## Saves
 

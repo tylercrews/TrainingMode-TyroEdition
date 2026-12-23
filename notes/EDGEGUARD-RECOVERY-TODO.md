@@ -33,14 +33,15 @@ How often each one makes it back with its default options and nobody hitting it.
 | Marth | 88.5 / 88.3 | 95.0 / 95.0 |
 | Yoshi | 93.5 / 93.1 | 100.0 / 100.0 |
 | Peach | 85.0 / 85.8 | 100.0 / 100.0 |
-| Luigi | 98.8 / 99.6 | 99.8 / 99.8 |
-| Dr. Mario | 90.0 / 90.2 | 94.0 / 94.0 |
+| Luigi | 98.8 / 99.6 | 100.0 / 100.0 |
+| Dr. Mario | 90.0 / 90.2 | 95.0 / 95.0 |
 | Ice Climbers | 89.8 / 89.6 | 90.2 / 90.2 |
 | Jigglypuff | 100.0 / 100.0 | 100.0 / 100.0 |
-| Samus | 86.2 / 86.2 | 93.8 / 93.8 |
+| Samus | 86.2 / 86.2 | 95.0 / 95.0 |
 | Pikachu | 100.0 / 100.0 | 100.0 / 100.0 |
 | Pichu | | 100.0 / 100.0 |
 | Ganondorf | | 82.5 / 82.5 |
+| Roy | | 95.0 / 95.0 |
 
 - [x] **Fox, Falco and Sheik aimed wrong at the right ledge.** From too far out, the high target's math went negative, but only on the right, so they up-B'd down instead of up. Now they fly each checked aim in their head first and only go with one that makes it.
 - [x] **Firefox and Firebird Low, Mid and High started too late.** They counted on 80 for Fox and 70 for Falco. The moves go 81.5 and 60.1, and both fall while they charge.
@@ -156,7 +157,7 @@ The stage is a straight wall in these numbers, so each stage's own shape still n
 Their moves are all measured now. The first three can use a CPU that's already here, and share its saved options.
 
 - [x] **Ganondorf**, from Captain Falcon ([his numbers](EDGEGUARD-NEW-CHARACTERS.md#ganondorf)): the same rows under his own moves' names, and he shares Falcon's saved options, so no new memory. Falcon and he also turned around on an up-B right by the ledge, and couldn't grab. Fixed.
-- [ ] **Roy**, from Marth: his up-B rises 43.8, but only 26.0 turned in.
+- [x] **Roy**, from Marth ([his numbers, and what testing him fixed](EDGEGUARD-NEW-CHARACTERS.md#roy)): the same rows under his own moves' names, sharing Marth's saved options, so no new memory. Peach's Parasol turned her around by the ledge, Marth didn't steer his up-B on the way down, and air dodges didn't count on the knockback that was left. Fixed.
 - [ ] **Mario**, from Dr. Mario: the same tornado, and an up-B that rises 30.3.
 - [ ] **Mr. Game & Watch**: an up-B that rises 75.6. The simplest new one, and already asked for.
 - [ ] **Zelda and Mewtwo**, from Sheik's Vanish. Neither one's hits like hers does, and Zelda's goes twice as far.
@@ -189,6 +190,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Double jumps right to the ledge**: do they grab, and is it mixed in about right with the up-Bs?
 - **Captain Falcon's Raptor Boost**, with its row on, from High or Very High and Medium: does it fall right to the ledge?
 - **Ganondorf**: does he make it back about as often as you'd expect, and does his Gerudo Dragon (Off to start) fall right to the ledge from High or Very High and Near?
+- **Roy**: does his Blazer get tilted in from farther out, and does he make it about as often as Marth?
+- **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
 - **Samus's grapple** from 50 or more out: does it latch, and does the reel still end on the ledge?
 - **The Belay from low down**: does Nana pull Popo all the way up, and does she get stuck on the stage if he's under it?
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pichu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?

@@ -76,7 +76,8 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
             if (OptEnabled(OPT_ICS_BELAY))
                 moves[n++] = SweetNana(ft) ? SWEET_BELAY : SWEET_BELAY_ALONE;
             break;
-        case FTKIND_MARTH: // These always up special when it's all that's left.
+        case FTKIND_MARTH:
+        case FTKIND_ROY: // These always up special when it's all that's left.
         case FTKIND_DRMARIO:
         case FTKIND_LUIGI:
         case FTKIND_PIKACHU:

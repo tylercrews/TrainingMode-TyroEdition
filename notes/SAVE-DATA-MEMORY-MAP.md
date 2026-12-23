@@ -364,8 +364,8 @@ Each recovery mask has one bit per row of that CPU's Recovery Options menu, in r
 | 3-8 | Fox recovery, first six bits (default Firefox Low). Since T9 these are Firefox Low, Mid and High (rows 1-3), Double Jump (row 5), Illusion Instant (row 7, the old Illusion bit), then Fast Fall (row 6); the other side-B rows are in word 68, and Firefox To Ledge (row 4) in word 72 |
 | 9-14 | Falco recovery, first six bits (default Firebird Low), laid out like Fox's |
 | 15-20 | Sheik recovery (6 rows, default the three Vanish rows) |
-| 21-25 | Captain Falcon recovery (5 rows, default Falcon Dive + Drift Back) |
-| 26-29 | Marth recovery (4 rows, default Dolphin Slash Early + Double Jump) |
+| 21-25 | Captain Falcon recovery (5 rows, default Falcon Dive + Drift Back), and Ganondorf's |
+| 26-29 | Marth recovery (4 rows, default Dolphin Slash Early + Double Jump), and Roy's |
 | 30-31 | Player Position (T7), stored as an offset from Close: 0 Close (default), 1 Halfway, 2 Mid Stage, 3 At Ledge. Every record that owned word 60 had these bits clear, so older saves read as Close with no version bump. |
 
 **Word 64: recovery options of the later Edgeguard CPUs** (fully used)

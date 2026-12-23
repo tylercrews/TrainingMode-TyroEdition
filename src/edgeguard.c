@@ -37,6 +37,7 @@ static const u8 Side_Saved[EG_SIDE_COUNT] = {
 static EventMenu *SavedAs(EventMenu *menu) {
     if (menu == &RecMenu_Pichu) return &RecMenu_Pikachu;
     if (menu == &RecMenu_Ganondorf) return &RecMenu_Falcon;
+    if (menu == &RecMenu_Roy) return &RecMenu_Marth;
     return menu;
 }
 
@@ -678,6 +679,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_DRMARIO_UPB] = "Super Jump Punch",
     [MOVE_LUIGI_UPB] = "Super Jump Punch",
     [MOVE_MARTH_UPB] = "Dolphin Slash",
+    [MOVE_ROY_UPB] = "Blazer",
     [MOVE_SAMUS_UPB] = "Screw Attack",
     [MOVE_SAMUS_UPB_AIR] = "Screw Attack",
     [MOVE_FALCON_UPB] = "Falcon Dive",
@@ -732,6 +734,8 @@ static const char *RecoveryName(int kind, const RecoveryMove *move) {
     u32 id = move - recovery_moves;
     if (kind == FTKIND_GANONDORF && id < countof(Ganondorf_Names) && Ganondorf_Names[id])
         return Ganondorf_Names[id];
+    if (kind == FTKIND_ROY && id == MOVE_MARTH_ROY_SIDE_B)
+        return "Double-Edge Dance";
     return id < countof(Recovery_Names) && Recovery_Names[id] ? Recovery_Names[id] : "Recovery";
 }
 
