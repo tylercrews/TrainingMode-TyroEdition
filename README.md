@@ -126,7 +126,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - double jump sweet spot event (really good for luigi where you have to do like a reverse double jump in a specific spot)
 - new objects in eggsercise. practice hitting in other spots other than on the floor
 - expand the edgeguarding event, i want at least doc and game and watch if I didn't already do doc. get some more in there like dk and all the mid tiers
-- test pikachu's recovery in both the up b sweet spot event and the recovery event. It might be too much for me to try to build out as a non-pika player, but would be nice to expand
 - set up the Training Lab settings to save now that we have the memory available to use. XX Actually, there are about 100 settings in Training Lab, and so that would take 100 bytes, but we only have 52 remaining. We can either start cannibalizing the event high scores or leave as is. (T11: the high-score audit freed 21 unused slots, 84 bytes, the event name colors took 32 of them and the global flags word 4, leaving 48. See [the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots).)
 - Similar Actionable X>Green for hitstun ending?
 - change name of low laser puff practice to frozen puff (low laser?) practice
@@ -174,6 +173,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Everyone** draws whoever's in the match, CPUs too, in their port's color.
         - The [Gecko codes](slippi-gecko-codes/recovery-sweetspots/README.md) come in two versions, one for whoever's on screen and one for each character. They replace the Up-B Overlay codes, except for the B0XX ones.
         - Donkey Kong, Bowser, Link, Young Link, Ness and a solo Popo get an up-B mark now, which they never had.
+        - Pikachu and Pichu get [a second line](docs/RECOVERY-SWEETSPOTS.md#both-zips) for how far away both zips can sweetspot the ledge from, like the deepest you can recover with a narrow zip up toward it and then one straight up. The ring only shows how far the first zip gets you. It's in Edgeguard Training and Up-B Sweetspot too.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
 

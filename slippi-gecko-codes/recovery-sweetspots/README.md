@@ -18,6 +18,7 @@ They only draw: they read the stage's ledges and who's playing, and never change
 | Move | Looks like | Per character |
 | --- | --- | --- |
 | Up-B you aim (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu, Ness) | a ring: up-B from it, straight at the X | blue |
+| Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
 | Side-B | a thick bar | yellow |
 | Double jump | a dotted line, where the jump's rings show | light red |
@@ -31,6 +32,7 @@ They only draw: they read the stage's ledges and who's playing, and never change
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
 - **Dim marks** are a shorter version of the move, or an up-B held toward the stage: Fox's and Falco's three shortened side-Bs, an unsmashed Green Missile or Skull Bash, and Mario's up-B turned in.
 - **The X** is where the up-B has to put you, and the bar over it where one coming down grabs. The ring's gaps are angles the stick can't aim, [as before](../up-b-overlay/README.md#the-gaps), with a tick for holding straight.
+- **Both zips:** Pikachu's and Pichu's ring is only how far the first zip goes. The line outside it is the farthest both can sweetspot the ledge from, [with the right two angles](../../docs/RECOVERY-SWEETSPOTS.md#both-zips).
 - **The Landing Line** is the lowest Fox or Falco can up-B from and still land on the stage, for each angle up toward it. From above it, aim just over the ledge.
 - Kirby's and Jigglypuff's double jump line is for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
@@ -85,7 +87,7 @@ On other stages they do nothing. Every code has its own hook, so they run alongs
 ## How it works
 
 - **The marks** are [src/recovery_spots.h](../../src/recovery_spots.h)'s, which Training Mode draws, so they're always the same. `scripts/recovery_spots.py` measures them by flying each move with the game's own code.
-- **On screen** is that header compiled as it is ([overlay.c](overlay.c)), 8.9 KB with all 26 characters' numbers. It hooks `80036DD8`, the first instruction (`mflr r0`) of loadFile_PdPm.dat, which only StartMelee calls (`8016E7E0`), once per match. It runs the whole original, then makes one GObj with a draw. The draw reads each fighter's ledge-grab box and up-B attributes live.
+- **On screen** is that header compiled as it is ([overlay.c](overlay.c)), 9.3 KB with all 26 characters' numbers. It hooks `80036DD8`, the first instruction (`mflr r0`) of loadFile_PdPm.dat, which only StartMelee calls (`8016E7E0`), once per match. It runs the whole original, then makes one GObj with a draw. The draw reads each fighter's ledge-grab box and up-B attributes live.
 - **Per character** codes hold their shapes as points, 1.5 to 3.2 KB each, and draw them with [up-b-overlay.inc](../up-b-overlay/up-b-overlay.inc), as the Up-B Overlay codes did. The build script records the points by running the same header. 26 copies of the C would have been 5 to 9 KB each.
 - **Their hooks** each run once per match and aren't branches, with no float register or compare live across them that the code doesn't put back. The first 17 are in StartMelee, and are the ones those characters' Up-B Overlay codes had, so an old one left on can't run alongside its new one. The other 9 are in InitalizeCamera (`80030688`), which only StartMelee calls (`8016E7B8`).
 - **Drawing** is on GX link 4's first pass, which the match camera draws before the fighters (link 5) and items (6). Depth testing is off, so the stage never hides them, except for the faint red in Fox's and Falco's gaps.

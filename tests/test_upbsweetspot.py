@@ -18,7 +18,7 @@ DPAD_LEFT = 1
 FSMASH_FRAME, DTILT_FRAME = 13, 7  # MARTH_FSMASH_FRAME, MARTH_DTILT_FRAME
 FSMASH, DTILT, OFF = 0, 1, 2  # TMUpBMarth
 FOX_UP_B = 354
-FTKIND_FOX, FTKIND_FALCON, FTKIND_SHEIK, FTKIND_FALCO = 1, 2, 7, 22
+FTKIND_FOX, FTKIND_FALCON, FTKIND_SHEIK, FTKIND_PIKACHU, FTKIND_FALCO = 1, 2, 7, 12, 22
 FALCON_UP_B = 354
 FALCON_PATH = 37.6, 11.9  # UpB_Info's rise and forward.
 FALL_SPECIAL = 35
@@ -353,7 +353,8 @@ class UpBLineTests(unittest.TestCase):
     # ledge, Firefox's 81.6 for any stick past 0.5 of |x| + |y|, and Sheik's
     # 20 * (tilt + 1) past a 0.5 tilt, with PlCo.dat's 0.28 deadzones.
     FIXTURES = {FTKIND_FOX: ('fox', lambda tilt: 81.6), FTKIND_FALCO: ('falco', lambda tilt: 81.6),
-                FTKIND_SHEIK: ('sheik', lambda tilt: 20 * (tilt + 1))}
+                FTKIND_SHEIK: ('sheik', lambda tilt: 20 * (tilt + 1)),
+                FTKIND_PIKACHU: ('pikachu', lambda tilt: 5 * (4 * tilt + 5.9))}
 
     def generated(self, kind, b0xx, box=None):
         """What the Gecko generator draws for the fixture: points by color, in
@@ -468,6 +469,21 @@ class UpBLineTests(unittest.TestCase):
         self.writes.clear()
         self.m.call('TestUpBDrawPass', 0)
         self.assertEqual(self.writes, [])
+
+    def test_pikachus_second_line_is_how_far_both_zips_go(self):
+        self.m.call('TestUpBAimed', FTKIND_PIKACHU)
+        drawn = self.drawn(BLUE)
+        self.assert_at(drawn, self.generated(FTKIND_PIKACHU, False)[BLUE])
+        far = numbers.two_zips('pikachu')
+        self.assertEqual(len(far), 46)
+        self.assert_at(drawn[:46], [self.at_angle(90 - 4 * i, r) for i, r in enumerate(far)])
+        self.assertEqual({round(math.hypot(x + 85, y), 1) for x, y in drawn[46:]}, {49.5})  # The first zip's ring.
+        self.assertEqual(self.on_top(), 0)
+        self.m.call('TestUpBAimed', FTKIND_SHEIK)
+        self.assertEqual(len(self.drawn(BLUE)), len(self.generated(FTKIND_SHEIK, False)[BLUE]))
+        self.m.call('TestUpBAimed', FTKIND_PIKACHU)
+        self.m.call('TestUpBB0XX', 1)  # Those have dots of their own.
+        self.assertFalse(any(math.hypot(x + 85, y) > 60 for x, y in self.drawn(BLUE)))
 
     def test_only_fox_and_falcos_ring_gets_gap_fill(self):
         self.m.call('TestUpBAimed', FTKIND_SHEIK)

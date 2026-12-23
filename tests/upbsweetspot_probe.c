@@ -199,6 +199,10 @@ void TestUpBAimed(int kind) {
     attributes[0x40 / 4] = .5f;
     attributes[0x44 / 4] = 1;
     attributes[0x48 / 4] = 1;
+    ((int *)attributes)[0x60 / 4] = 5; /* Pikachu's. */
+    attributes[0x8C / 4] = .5f;
+    attributes[0x90 / 4] = 4;
+    attributes[0x94 / 4] = 5.9f;
     ft[HMN].special_attributes = attributes;
     TestUpBKind(kind);
 }

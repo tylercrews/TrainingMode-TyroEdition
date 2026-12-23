@@ -52,6 +52,7 @@ from collections import namedtuple
 import importlib.util
 import math
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -123,6 +124,7 @@ SPACIES = ('fox', 'falco')
 # doesn't stick up into it, and on past straight up over the stage to 2 short
 # of 45 degrees past it, as the event gives Fox and Falco (UpB_Span).
 UNDER_STAGE = ('fox', 'falco')
+TWO_ZIPS = ('pikachu', 'pichu')  # Quick Attack's second line (DrawTwoZips in the event)
 UNDER_STAGE_SWEEP = 240   # as in the event
 OVER_STAGE_ARC = 43       # as in the event
 LEVEL_TICK = 6      # LEVEL_TICK in the event: half a tick's length
@@ -350,6 +352,14 @@ def numbers(slug, dat, ecb, stick_numbers):
     return result
 
 
+def two_zips(slug):
+    """Pikachu's or Pichu's second line, from the event's table (scripts/recovery_spots.py measures it): how far
+    from the X, every ARC_STEP degrees from straight above it to straight below."""
+    text = (ROOT / 'src/upb_guides.h').read_text(encoding='utf-8')
+    row = re.search(r'\{ // ' + slug.title() + r'\n([^}]*)\}', text).group(1)
+    return [int(v) / 10 for v in re.findall(r'\d+', row)]
+
+
 def aimed_shapes(slug, n, b0xx):
     """The ring stretches, their least-tilt edges and the straight marks, or
     the B0XX dots. Above the X, where the up-B comes down and grabs at the
@@ -380,6 +390,10 @@ def aimed_shapes(slug, n, b0xx):
         points = gap_fill(span, n['stick']['gaps'], full, target, snap)
         if points:
             drawn.append(('GX_QUADS', 0, GAP_FILL, points, 'the gaps, filled: no stick aims at the X from in them'))
+    if slug in TWO_ZIPS:
+        far = two_zips(slug)
+        points = arc_points(target, lambda angle: far[round((90 - angle) / ARC_STEP)], 90, -90, len(far) - 1)
+        drawn.append(('GX_LINESTRIP', ARC_WIDTH, BLUE, points, 'the farthest both zips sweetspot the ledge from'))
     if not spacie:
         for start, end in arcs:
             steps = 2 * (int((start - end) / ARC_STEP) + 1)

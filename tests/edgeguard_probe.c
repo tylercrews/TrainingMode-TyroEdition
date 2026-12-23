@@ -389,7 +389,7 @@ void TestOverlayInit(void) {
 /* Fighter `ply` (0 you, 1 the CPU) as `kind`, with a ledge-grab box in tenths
  * (Fox's is 110, 130, 90) and the Up-B Sweetspot probe's attributes: Firefox's
  * 81.6 for any stick past 0.5 of |x| + |y|, and Sheik's 20 * (tilt + 1) past a
- * 0.5 tilt. */
+ * 0.5 tilt. Pikachu's are his own: 5 frames at 4 * tilt + 5.9. */
 void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) {
     FighterData *ft = &fighters[ply];
     float *a = overlay_attributes[ply];
@@ -404,6 +404,11 @@ void TestOverlayFighter(int ply, int kind, int width, int y_offset, int height) 
         a[0x40 / 4] = .5f;
         a[0x44 / 4] = 1;
         a[0x48 / 4] = 1;
+    } else if (kind == FTKIND_PIKACHU) {
+        ((int *)a)[0x60 / 4] = 5;
+        a[0x8C / 4] = .5f;
+        a[0x90 / 4] = 4;
+        a[0x94 / 4] = 5.9f;
     }
     ft->kind = kind;
     ft->special_attributes = a;

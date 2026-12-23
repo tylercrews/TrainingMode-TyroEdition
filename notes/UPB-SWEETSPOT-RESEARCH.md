@@ -435,6 +435,18 @@ A cancelled up-B has no knockback left, and the plain ring is exact. It only wor
 - **When you can act** is what the ring counted from: the next frame out of hitstun, or in hitstun the frame it ends. `ftCo_8008F744` counts hitstun down in the animation proc, before the IASA reads the stick, so you act on the frame it reaches 0, after ceil(hitstun) − 1 more frames of decay.
 - **Only Fox and Falco** had it. The teleports' and Quick Attack's startups (8 to 36 frames) can be shorter than the carry lasts, and some can drift, so how much of it lands before their travel depends on both. The path up-Bs grab partway up their path, so only part of the carry has landed by then.
 
+## Quick Attack's second line (T14)
+
+The ring is the first zip's 49.5 around the X (Pichu's 35.2). The line outside it is the farthest Pikachu and Pichu can start, each way, and still sweetspot the ledge with the second zip. `python scripts/recovery_spots.py` prints it with the two angles for each spot, and `--write` updates `UpB_TwoZips` in [upb_guides.h](../src/upb_guides.h).
+
+- **Flown by the game's code.** Every zip starts from a standstill, so each first zip (with the 8 frames of coasting after it) and each second one is flown once, at every whole degree the stick can aim: straight, and 17 to 73 off it. Then every pair the game takes is put together: more than 38 degrees apart for Pikachu and 5 for Pichu (0xA8).
+- **What counts as a sweetspot:** the grab box holds the ledge on a frame of the second zip, or the 8 after it, that moves down. For a second zip that isn't aimed down, it's the first frame he falls. The box reaches 2.5 + 9 out in a zip and 5 + 9 after it (Pichu's 2 + 9 in both).
+- **He has to face the ledge**, so the last zip that isn't straight up or down goes toward the stage. From right under the ledge the first one goes out, and the second back in.
+- **The limit, not the middle.** The ring is for ending at the X, the middle of the box. This is as far as any part of the box still holds the ledge, since it's for how far away he can be.
+- **No gaps.** Some pair works every way around, though it dips where the best one would need an angle the stick can't aim.
+- **Only drawn with the ring.** B0XX Angles leaves it out, since those are dots for each angle the controller has.
+- **Checks:** `tests/test_recovery_spots.py` measures it again, and `tests/test_edgeguard.py` flies its pairs on all six stages with their real walls: they grab from half a unit inside the line, and nothing near them does from 2 outside.
+
 ## Air up-Bs and the animation numbers
 
 `UpB_Info`'s rise and forward were the animation's whole root motion until T14, and the air versions don't all follow it. Mario, Dr. Mario, Luigi, Marth, Roy and Peach only apply root motion once `cmd_var0` sets. Before that they fall (Mario, Dr. Mario and Peach at 0.5 a frame) and the root motion is lost, and after it the speed is scaled (0.95, or 1.1 for Marth and Roy). Falcon, Ganondorf and Game & Watch apply it from frame 1, unscaled, so their numbers are right.

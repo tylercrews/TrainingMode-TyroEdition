@@ -18,9 +18,12 @@ and air dodges from airdodge_ledge_lines.py.
   for the ledge themselves. The rest grab from the fall right after, like an air dodge.
 - The stick's held toward the stage, but for an up-B's own mark, which is with it up.
   Their dim marks are the ones with it toward the stage, for the up-Bs that turn.
+- Pikachu's and Pichu's up-B has a second line (two_zips), for how far both zips go: the farthest
+  they can start, each way from the X, and still sweetspot the ledge with the second one.
 
 Run: python scripts/recovery_spots.py [melee.iso]           print every mark
-     python scripts/recovery_spots.py --write               update src/recovery_spots.h's table
+     python scripts/recovery_spots.py --write               update src/recovery_spots.h's table and src/upb_guides.h's
+                                                        two-zip lines
 """
 from concurrent.futures import ProcessPoolExecutor
 import math
@@ -38,6 +41,8 @@ import recovery_windows as r  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / 'src/recovery_spots.h'
 BEGIN, END = "// The rows are scripts/recovery_spots.py --write's.", '// End of the table.'
+GUIDES = ROOT / 'src/upb_guides.h'
+ZIPS_BEGIN, ZIPS_END = "// The lines are scripts/recovery_spots.py --write's.", '// End of the lines.'
 MOVES = ['UP_B', 'SIDE_B', 'DOUBLE_JUMP', 'AIR_DODGE', 'GRAPPLE', 'DOWN_B']  # The header's enum, less its RING.
 # How far the ECB reaches toward the ledge standing (upb_guides.h's UpB_StandingFront): at least 2.
 FRONT = {'Fx': 2.00, 'Fc': 2.30, 'Ms': 2.00, 'Sk': 3.07, 'Ca': 4.07, 'Pe': 2.00, 'Pk': 2.00, 'Ss': 2.03,
@@ -45,6 +50,13 @@ FRONT = {'Fx': 2.00, 'Fc': 2.30, 'Ms': 2.00, 'Sk': 3.07, 'Ca': 4.07, 'Pe': 2.00,
          'Kb': 2.00, 'Gw': 2.18}
 PATHS = ('Dk', 'Kp', 'Lk', 'Cl', 'Pp')  # The up-Bs whose marks are in the table, not upb_guides.h.
 RINGS = ('Fx', 'Fc', 'Sk', 'Zd', 'Mt', 'Pk', 'Pc', 'Ns')  # Their up-Bs are rings: upb_guides.h draws them.
+# Quick Attack, for two_zips: its states, the frames after each zip that coast at a tenth of its speed or so,
+# and how far the ECB reaches toward the ledge in a zip (posed by fighter_ecb_pose.py, at least 2). After one
+# it's the attribute at 0xE8.
+ZIP, ZIP_END, ZIP_COAST = 357, 358, 8
+ZIP_FRONT = {'Pk': 2.5, 'Pc': 2.0}
+STICK_GAP = 17  # The least whole degrees off straight the stick can aim (16.8: upb_guides.h's GetStick).
+ZIP_STEP = 4    # Degrees between the line's points, upb_guides.h's ARC_STEP.
 UP = lambda n: (0, 1)  # noqa: E731
 TOWARD = lambda n: (1, 0)  # noqa: E731
 PRESSES = 6  # Frames between a mashed move's B presses: 10 a second, as Edgeguard's CPU mashes.
@@ -212,6 +224,112 @@ def ness():
     return travel, drop
 
 
+def turn(degrees):
+    """The same angle, from -180 up to 180."""
+    return (degrees + 180) % 360 - 180
+
+
+def zips(fighter):
+    """Every first and second zip on its own, flown by the game at every whole degree the stick can aim, 0 toward
+    the stage and 90 up: {angle: the path up to the frame the second leaves}, and {angle: (the path from there,
+    the frames it zips for)}. A zip starts from a standstill, so what one does never depends on the other."""
+    quarter = range(STICK_GAP, 91 - STICK_GAP)
+    aims = [0, 90, -90, *quarter, *(-a for a in quarter)]
+    first, second = {}, {}
+    joints = lambda s: s.uc.mem_write(sim.PARTS, struct.pack('>I', sim.JOBJ) * 64)  # noqa: E731
+    way = lambda a: (math.cos(math.radians(a)), math.sin(math.radians(a)))  # noqa: E731
+    for a in aims:
+        b = turn(a + 90) if turn(a + 90) in aims else turn(a - 90)
+
+        def stick(n):
+            ends = sum(state == ZIP_END for _, state, _ in fighter.names)
+            return way(a) if not ends else way(b) if ends == 1 else (0, 0)
+        path = fighter.fly('Hi', 75, stick, setup=joints)
+        states = [state for *_, state in path]
+        leaves = states.index(ZIP, states.index(ZIP_END))
+        x, y, _ = path[leaves - 1]
+        first[a] = [at[:2] for at in path[:leaves]]
+        if a not in (90, -90):  # Away from the stage is the mirror image.
+            first[turn(180 - a)] = [(-px, py) for px, py in first[a]]
+        second[b] = [(px - x, py - y) for px, py, _ in path[leaves - 1:]], states.index(ZIP_END, leaves) - leaves
+    return first, second
+
+
+def zip_grabs(prefix, box, fighter, first, second):
+    """Every spot both zips sweetspot the ledge from, as (out from, out to, up from, up to, first angle, second),
+    relative to the ledge: for each pair the game takes, where the box holds the ledge on a frame of the second
+    zip, or the coast after it, that moves down. One that isn't aimed down gets the first frame it falls, so the
+    ledge has to be in the box already. Falling any farther to it is another way back, not a sweetspot."""
+    apart = fighter.ft.attribute(0xA8, lambda b, o: struct.unpack_from('>i', b, o)[0])
+    zip_reach, end_reach = box.width + ZIP_FRONT[prefix], box.width - fighter.ft.attribute(0xE8, f.f32)
+    for a, one in first.items():
+        x1, y1 = one[-1]
+        for b, (two, frames) in second.items():
+            # They grab what they face, the way of the last zip that isn't straight up or down.
+            if abs(turn(a - b)) <= apart or (abs(b) == 90 and abs(a) >= 90):
+                continue
+            far = max(x for x, _ in one)  # The side of the stage is in the way of anything past the ledge.
+            for n, ((px, py), (x, y)) in enumerate(zip(two, two[1:]), 1):
+                far = max(far, x1 + x)
+                if y < py:
+                    reach = zip_reach if n <= frames else end_reach
+                    yield (far + ZIP_FRONT[prefix], x1 + max(x, px) + reach, -box.top - y1 - py,
+                           box.height - box.top - y1 - y, a, b)
+                if (b >= 0 and y < py) or (b < 0 and n >= frames + ZIP_COAST):
+                    break
+
+
+def ray(x, y, dx, dy, area):
+    """How far along a direction from (x, y) an area goes, or 0 if it doesn't."""
+    near, far = 0, math.inf
+    for at, step, low, high in ((x, dx, area[0], area[1]), (y, dy, area[2], area[3])):
+        if abs(step) < 1e-9:
+            if not low <= at <= high:
+                return 0
+            continue
+        ends = sorted(((low - at) / step, (high - at) / step))
+        near, far = max(near, ends[0]), min(far, ends[1])
+    return far if near <= far else 0
+
+
+def two_zips(prefix, path=ROOT / 'melee.iso'):
+    """How far away both zips can sweetspot the ledge from: [(ring angle, how far from the X, first zip, second)],
+    from straight above it (90) out past the ledge to straight below (-90)."""
+    with open(path, 'rb') as iso:
+        fighter = sim.Sim(iso, prefix)
+    box = Box(fighter)
+    x, y = box.reach / 2, -box.y
+    far = lambda area: math.hypot(max(abs(area[0] - x), abs(area[1] - x)),  # noqa: E731
+                                  max(abs(area[2] - y), abs(area[3] - y)))
+    areas = sorted(((far(area), area) for area in zip_grabs(prefix, box, fighter, *zips(fighter))
+                    if area[0] <= area[1]), reverse=True)
+    line = []
+    for angle in range(90, -91, -ZIP_STEP):
+        dx, dy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        best = 0, None, None
+        for most, area in areas:
+            if most <= best[0]:
+                break
+            best = max(best, (ray(x, y, dx, dy, area), *area[4:]), key=lambda found: found[0])
+        line.append((angle, *best))
+    return line
+
+
+def zip_table(lines):
+    """src/upb_guides.h's two lines, in tenths."""
+    rows = ['static const u16 UpB_TwoZips[2][TWO_ZIPS_POINTS] = {']
+    for name, line in zip(('Pikachu', 'Pichu'), lines):
+        tenths = [round(far * 10) for _, far, *_ in line]
+        rows += [f'    {{ // {name}', *('        ' + ' '.join(f'{v},' for v in tenths[i:i + 16])
+                                        for i in range(0, len(tenths), 16)), '    },']
+    return '\n'.join(rows + ['};'])
+
+
+def zip_lines(path=ROOT / 'melee.iso'):
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        return list(pool.map(two_zips, ('Pk', 'Pc'), (path, path)))
+
+
 def character(job):
     """One character's specials, for a pool: each opens the ISO itself."""
     path, prefix = job
@@ -261,23 +379,34 @@ def table(marks):
     return '\n'.join(lines + ['};'])
 
 
-def write(marks):
-    text = HEADER.read_text(encoding='utf-8')
-    start, end = text.index('\n', text.index(BEGIN)) + 1, text.index(END)
-    HEADER.write_text(text[:start] + table(marks) + '\n' + text[end:], encoding='utf-8', newline='\n')
+def replace(header, begin, end, rows):
+    text = header.read_text(encoding='utf-8')
+    start, stop = text.index('\n', text.index(begin)) + 1, text.index(end)
+    header.write_text(text[:start] + rows + '\n' + text[stop:], encoding='utf-8', newline='\n')
+
+
+def write(marks, lines):
+    replace(HEADER, BEGIN, END, table(marks))
+    replace(GUIDES, ZIPS_BEGIN, ZIPS_END, zip_table(lines))
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    marks = measure(args[0] if args else ROOT / 'melee.iso')
+    marks, lines = (measured(args[0] if args else ROOT / 'melee.iso') for measured in (measure, zip_lines))
     if '--write' in sys.argv:
-        write(marks)
+        write(marks, lines)
         return
     for kind, rows in marks.items():
         print(r.CAST[kind][1])
         for move, dim, x0, y0, x1, y1 in rows:
             print(f"    {move.lower().replace('_', ' '):12} {'dim ' if dim else '    '}"
                   f'out {x0:6.1f} up {y0:6.1f}  to  out {x1:6.1f} up {y1:6.1f}')
+    for name, y, line in zip(('Pikachu', 'Pichu'), (-11, -6), lines):
+        print(f'{name}, both zips (from the X, 5.5 out and {-y} under; 0 is toward the stage and 90 up)')
+        for angle, far, a, b in line:
+            a, b = (f'{v if abs(v) <= 90 else 180 - v if v > 0 else -180 - v:4}{" out" if abs(v) > 90 else "    "}' for v in (a, b))
+            out, up = 5.5 + far * math.cos(math.radians(angle)), y + far * math.sin(math.radians(angle))
+            print(f'    {angle:4} {far:6.1f}  out {out:6.1f} up {up:7.1f}  zips {a}, {b}')
 
 
 if __name__ == '__main__':

@@ -398,6 +398,47 @@ static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, const
     GapFill(stick, target, snap, ring, travel, outward, color, true);
 }
 
+/* How far both of Quick Attack's zips go (T14): the farthest Pikachu and Pichu can
+ * start, each way around the X, and still sweetspot the ledge with the second one.
+ * The ring is only as far as the first goes. It's the limit, for full tilt and the
+ * best pair of angles, like a narrow zip up toward the ledge and then one straight
+ * up for the deepest ones out from it. The second has to be more than 38 degrees off
+ * the first (Pichu's 5), and grab on its way down or as soon as they stop rising.
+ * Falling farther to the ledge doesn't count. From nearly everywhere between it and
+ * the ring some other pair makes it too. Unlike the ring it has no gaps: some pair
+ * works every way.
+ * These are how far from the X, in tenths, every ARC_STEP degrees from straight
+ * above it out past the ledge to straight below. scripts/recovery_spots.py flies
+ * every pair with the game's own code. */
+#define TWO_ZIPS_POINTS (180 / ARC_STEP + 1)
+// The lines are scripts/recovery_spots.py --write's.
+static const u16 UpB_TwoZips[2][TWO_ZIPS_POINTS] = {
+    { // Pikachu
+        1024, 1027, 1020, 993, 1004, 1037, 1049, 1022, 989, 1044, 1078, 1086, 1093, 1094, 1101, 1057,
+        1042, 1083, 1107, 1085, 1085, 1111, 1117, 1117, 1106, 1075, 1096, 1118, 1092, 1051, 1072, 1108,
+        1105, 1095, 1088, 1086, 1041, 1019, 1040, 1054, 1036, 976, 1002, 1024, 1027, 1024,
+    },
+    { // Pichu
+        951, 948, 981, 994, 990, 984, 1022, 1037, 1046, 1056, 1068, 1081, 1096, 1104, 1118, 1131,
+        1141, 1151, 1161, 1127, 1154, 1155, 1134, 1139, 1171, 1174, 1153, 1178, 1178, 1171, 1163, 1155,
+        1144, 1137, 1125, 1116, 1104, 1094, 1083, 1061, 1032, 1039, 1034, 1022, 989, 982,
+    },
+};
+// End of the lines.
+
+static inline bool UpB_HasTwoZips(FighterData *ft) {
+    return ft->kind == FTKIND_PIKACHU || ft->kind == FTKIND_PICHU;
+}
+
+static inline void DrawTwoZips(FighterData *ft, Vec2 target, float outward, GXColor color) {
+    const u16 *far = UpB_TwoZips[ft->kind == FTKIND_PICHU];
+    GUIDE_START(TWO_ZIPS_POINTS, (GFX_Params) { .shape = GX_LINESTRIP, .size = 10 });
+    for (int i = 0; i < TWO_ZIPS_POINTS; i++) {
+        float a = (90 - i * ARC_STEP) * M_1DEGREE, radius = far[i] * 0.1f;
+        GFX_AddVtx(target.X + outward * cos(a) * radius, target.Y + sin(a) * radius, 0, color);
+    }
+}
+
 /* The ring at the travel around the X, over the span (UpB_Span) from straight
  * above it, or a little past, out past the ledge and down, less the angles the
  * stick can't aim: a gap either side of each straight direction, which Fox's
@@ -407,7 +448,8 @@ static inline void DrawGapFill(const Stick *stick, Vec2 target, Vec2 snap, const
  * inside follows the least tilt that aims each way, and their marks run
  * between the two, with a bit of each at its ends.
  * Above the X the up-B comes down, and grabs at the snap on its way to the X,
- * so the ring above level, and the mark straight above, go around the snap. */
+ * so the ring above level, and the mark straight above, go around the snap.
+ * Quick Attack's second line, for both zips, is outside it (DrawTwoZips). */
 static inline void UpB_DrawRing(FighterData *ft, Vec2 target, Vec2 snap, float outward, const UpBColors *colors) {
     Stick stick = GetStick();
     RingSpan span = UpB_Span(ft), *ring = &span;
@@ -416,6 +458,8 @@ static inline void UpB_DrawRing(FighterData *ft, Vec2 target, Vec2 snap, float o
     float travel = AimedDistance(ft, 1), least = spacie ? travel : AimedDistance(ft, AimedThreshold(ft));
     if (spacie && colors->gap.a)
         DrawGapFill(&stick, target, snap, ring, travel, outward, colors->gap);
+    if (UpB_HasTwoZips(ft))
+        DrawTwoZips(ft, target, outward, colors->full);
     for (int full = spacie || !colors->dim.a; full < 2; full++) {
         GXColor color = full ? colors->full : colors->dim;
         for (int top = 180; top > ring->bottom; top -= 90)

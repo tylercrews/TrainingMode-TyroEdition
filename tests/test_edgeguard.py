@@ -18,6 +18,7 @@ numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
 sys.path.insert(0, str(ROOT / 'scripts'))
 import move_sim  # noqa: E402
+import recovery_spots  # noqa: E402
 RANDOM, VERY_HIGH, HIGH, LEVEL, LOW, VERY_LOW, CUSTOM = range(7)
 HEIGHTS = {VERY_HIGH: (51, 61), HIGH: (23, 33), LEVEL: (-5, 5), LOW: (-33, -23), VERY_LOW: (-61, -51)}
 CLOSE, NEAR, MEDIUM, FAR = 1, 2, 3, 4
@@ -508,6 +509,29 @@ class ClosedLoopTests(ClosedLoop):
         self.assertGreater(flips, 10)
 
 
+class HeldZips(sim.PikaSim):
+    """Two zips along set angles, from a spot in the air, with the stick let go after them."""
+
+    def think(self, opt_flags):
+        a = math.radians(self.aims[min(self.zips, 1)])
+        return (0, math.cos(a), math.sin(a)) if self.zips < 2 else (0, 0., 0.)
+
+    def sweetspots(self, out, h, first, second):
+        """Whether the second zip takes him to the ledge, before he falls any farther to it."""
+        self.aims = first, second
+        self.begin(out, h)
+        self.hitlag = 0
+        self.up_b()
+        for _ in range(60):
+            before = self.h
+            result = self.step(0)
+            if result:
+                return result == 'ledge' and self.zips == 2
+            if self.zips == 2 and (self.h < before if second >= 0 else self.state == sim.PK_END and self.frame >= 8):
+                return False
+        return False
+
+
 class PikachuTests(ClosedLoop):
     """Quick Attack: he flies each one in his head before he goes."""
     SPOT_SEED = 104729
@@ -535,6 +559,29 @@ class PikachuTests(ClosedLoop):
             for i, frame in enumerate((13, 26, 39)):
                 for axis in range(2):
                     self.assertAlmostEqual(flight[i * 2 + axis], path[frame - 1][axis], 2, (first, second, frame))
+
+    def test_the_second_line_is_as_far_as_both_zips_sweetspot(self):
+        """recovery_spots.two_zips, which the overlay draws, against this file's collision on every legal stage:
+        its zips make it from just inside the line, and nothing near them does from just outside. The deepest are
+        under some stages' blast zones, where he can't be."""
+        line = recovery_spots.two_zips('Pk')
+        self.assertEqual(len(line), 46)
+        spot = lambda angle, far: (5.5 + far * math.cos(math.radians(angle)), -11 + far * math.sin(math.radians(angle)))
+        for stage in sim.STAGES:
+            cpu = HeldZips(self.m, 'Pikachu', stage)
+            tried = 0
+            for angle, far, first, second in line:
+                out, h = spot(angle, far - .5)
+                if cpu.ledge[1] + h > cpu.blast + 1:
+                    tried += 1
+                    self.assertTrue(cpu.sweetspots(out, h, first, second), (stage, angle, far, first, second))
+            self.assertGreater(tried, 30, stage)
+        # The stick can't aim just off straight, so those would really be straight.
+        near = lambda aim: [a for a in range(aim - 4, aim + 5, 2) if a % 90 == 0 or 17 <= a % 90 <= 73]
+        for angle, far, first, second in line[::3]:
+            for a in near(first):
+                for b in near(second):
+                    self.assertFalse(cpu.sweetspots(*spot(angle, far + 2), a, b), (angle, far, a, b))
 
     def test_he_makes_it_back_from_everywhere(self):
         for stage in ('Final Destination', 'Battlefield', "Yoshi's Story"):
@@ -644,10 +691,12 @@ class UpBOverlayTests(unittest.TestCase):
     Up-B Overlay codes draw them, at both ledges."""
     GX_PIPE = 0xCC008000
     PLAYER, CPU = 0, 1
-    MARIO, FOX, FALCON, SHEIK, POPO, YOSHI, GAW = 0, 1, 2, 7, 10, 14, 24
+    MARIO, FOX, FALCON, SHEIK, POPO, PIKACHU, YOSHI, GAW = 0, 1, 2, 7, 10, 12, 14, 24
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
-    BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100)}
-    SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario'}
+    BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100),
+             PIKACHU: (90, 110, 100)}
+    SLUGS = {FOX: 'fox', SHEIK: 'sheik', FALCON: 'falcon', MARIO: 'mario', PIKACHU: 'pikachu'}
+    DISTANCES = {FOX: lambda tilt: 81.6, SHEIK: lambda tilt: 20 * (tilt + 1), PIKACHU: lambda tilt: 5 * (4 * tilt + 5.9)}
     # UpB_Info's, up and toward the stage (test_recovery_spots.py checks them against the game's own code).
     PATHS = {FALCON: ((37.6, 11.9, 14.4, 19.8), None), MARIO: ((30.3, 16.7, 24.7, 19.7), (23.4, 26.9, 17.0, 28.9))}
     # Both fill Fox's and Falco's gaps the same faint red (premultiplied).
@@ -696,8 +745,8 @@ class UpBOverlayTests(unittest.TestCase):
         ecb = next(c[4] for c in numbers.CHARACTERS if c[0] == slug)
         target = ((ecb + width) / 2, -y_offset)
         n = {'target': target, 'snap': (target[0], target[1] + height / 2)}
-        if kind in (self.FOX, self.SHEIK):
-            distance = (lambda tilt: 81.6) if kind == self.FOX else (lambda tilt: 20 * (tilt + 1))
+        if kind in self.DISTANCES:
+            distance = self.DISTANCES[kind]
             n.update(distance=distance, threshold=.5, stick=numbers.stick(.28, .28), rings=[distance(1)])
         else:
             up, toward = self.PATHS[kind]
@@ -759,6 +808,16 @@ class UpBOverlayTests(unittest.TestCase):
         crosses = [v[:2] for v in drawn if v[2] == self.YOURS[numbers.WHITE]][-4:]
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
         self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
+
+    def test_pikachu_gets_a_second_line_for_both_zips(self):
+        self.fighter(self.PLAYER, self.PIKACHU)
+        self.fighter(self.CPU, self.PIKACHU)
+        self.m.call('TestOverlayRows', 1, 1)
+        drawn = self.drawn()
+        self.assert_draws(drawn, (self.PIKACHU, self.CPUS), (self.PIKACHU, self.YOURS))
+        # Straight down from the X: 49.5 for one zip, and about twice that for both.
+        below = [-11 - y for x, y, c in drawn if c == self.YOURS[numbers.BLUE] and abs(x - 90.5) < .01 and y < -11]
+        self.assertEqual([round(v, 1) for v in sorted(below)], [49.5, 102.4])
 
     def test_the_rows_leave_a_fighter_to_recovery_sweetspots(self):
         """The global Recovery Sweetspots draws the same up-B itself, so yours stops while it's On, and

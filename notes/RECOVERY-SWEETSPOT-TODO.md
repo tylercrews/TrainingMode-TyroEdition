@@ -37,6 +37,7 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **Mario's and Peach's up-B dots**, which moved the most (up to 10 units): the top of the rise puts the X at the middle of your grab, not over your head.
 - [ ] **Donkey Kong, Bowser, Link and Young Link**, held toward the stage all the way from the dot.
 - [ ] **Ness's ring**: PK Thunder 2 from it, straight at the X, ends at the ledge.
+- [ ] **Pikachu's second line**: from 48 out and 107 under (Final Destination, Dream Land or Fountain of Dreams), 51 degrees up toward the ledge and then straight up grabs. A 45 degree notch instead of 51 loses 4 units of height, so start that much higher.
 - [ ] **The grapples**: does the head reach the wall from the line, and does the reel end on the ledge from its top and its bottom? The Links' reach is the least certain.
 - [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
@@ -68,6 +69,7 @@ Marks are relative to the ledge: out from the stage, and up. `scripts/recovery_s
 
 - [x] **Rings, from `src/upb_guides.h`**: Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu.
     - **No 2/3 ring for Sheik, Zelda, Mewtwo, Pikachu and Pichu.** It isn't true for any of them. They turn to face the stick as they aim (`ftCommon_UpdateFacing`) and only grab a ledge they face, so aiming up and out from under the stage turns their back to it. They keep the half ring.
+    - **A second line for Pikachu and Pichu**, how far both zips go (`two_zips` in `scripts/recovery_spots.py`, `DrawTwoZips`): 98 to 112 from the X for Pikachu, against the ring's 49.5, and 95 to 118 for Pichu, against 35.2. The user tried the ring in Dolphin and asked for it, since that's only the first zip. How it's worked out is in [the up-B notes](UPB-SWEETSPOT-RESEARCH.md#quick-attacks-second-line-t14).
 - [x] **Dots, from `src/upb_guides.h`**: Mario, Dr. Mario, Luigi, Marth, Roy, Captain Falcon, Ganondorf, Peach, Kirby, Samus, Mr. Game & Watch. The dots were the animation's whole rise, but Mario, Dr. Mario, Luigi, Marth, Roy, Peach, Kirby and Samus don't get all of it in the air, so they were up to 10 off. They're the simulator's now.
 - [x] **Donkey Kong, Bowser, Link, Young Link**: a dot and a curve, held toward the stage all the way.
     - Donkey Kong rises 25.2 by frame 53, not 16.5 by frame 31. His script loops before it lets go of his fall (frame 51, not 27). That's why Dolphin showed him going farther than the first simulations said.

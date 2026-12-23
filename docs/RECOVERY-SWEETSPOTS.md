@@ -10,6 +10,7 @@
 | Move | Looks like | Color (You) |
 | --- | --- | --- |
 | Up-B you aim (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu, Ness) | a ring: up-B from it, straight at the X | blue |
+| Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
 | Side-B | a thick bar | yellow |
 | Double jump | a dotted line, where the jump's rings show | light red |
@@ -27,6 +28,26 @@
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
 In Edgeguard Training, the **Player** and **CPU Up-B Overlay** rows still draw just the up-Bs. They stop for a fighter Recovery Sweetspots is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
+
+## Both zips
+
+Pikachu's and Pichu's ring is only how far the first zip goes. The line outside it is how far away both can sweetspot the ledge from. It's the limit: from right on it you need full tilt and the right two angles. From nearly everywhere between it and the ring, some other pair works too.
+
+Some of Pikachu's farthest spots, and how he makes it from them (degrees up from level, toward the stage unless it says out):
+
+| From | First zip | Second zip |
+| --- | --- | --- |
+| 5 out, 113 under | 71 up, out | 70 up |
+| 41 out, 108 under | straight up | 51 up |
+| 48 out, 107 under | 51 up | straight up |
+| 60 out, 97 under | 37 up | straight up |
+| 81 out, 89 under | 30 up | 70 up |
+| 98 out, 65 under | 17 up | 56 up |
+| 112 out, 46 under | level | 39 up |
+
+- **What counts:** the second zip grabs on its way down, or as soon as he stops rising. Zipping close and then falling to the ledge reaches farther out, but it isn't a sweetspot, so the line leaves it out.
+- **The second zip** has to be more than 38 degrees off the first (Pichu's 5), or it doesn't come out. That's what keeps the line short of twice the ring.
+- **Blast zones:** on Yoshi's Story, Battlefield and Pokemon Stadium the bottom of the line is under the blast zone, so over that stretch he can make it from as low as he can be alive.
 
 ## In any match
 

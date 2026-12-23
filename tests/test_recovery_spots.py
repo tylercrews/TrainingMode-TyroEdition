@@ -119,6 +119,19 @@ class TableTest(unittest.TestCase):
         text = spots.HEADER.read_text(encoding='utf-8')
         self.assertIn(spots.table(self.marks), text, 'run python scripts/recovery_spots.py --write')
 
+    def test_two_zip_lines_are_current(self):
+        """Pikachu's and Pichu's second line: how far both zips go."""
+        lines = spots.zip_lines()
+        self.assertIn(spots.zip_table(lines), spots.GUIDES.read_text(encoding='utf-8'),
+                      'run python scripts/recovery_spots.py --write')
+        for line, apart in zip(lines, (38, 5)):
+            self.assertEqual([angle for angle, *_ in line], list(range(90, -91, -4)))
+            for angle, far, first, second in line:
+                self.assertGreater(abs(spots.turn(first - second)), apart, angle)
+                self.assertGreater(far, 90)  # The first zip alone goes 49.5, and Pichu's 35.2.
+        # A narrow zip up toward the ledge and then one straight up is the farthest from some spots under it.
+        self.assertIn((51, 90), [at[2:] for at in lines[0]])
+
     def test_up_b_paths_are_current(self):
         """UpB_Info's rise and forward at the peak and at the end, up and toward the stage."""
         names = {'MARIO': 'Mr', 'DRMARIO': 'Dr', 'LUIGI': 'Lg', 'MARTH': 'Ms', 'ROY': 'Fe', 'FALCON': 'Ca',
@@ -309,6 +322,24 @@ class DrawTest(unittest.TestCase):
             crosses = [b for b in self.m.draw(kind) if len(b[0]) == 4 and {c for *_, c in b[0]} == {WHITE}]
             with self.subTest(kind=kind):
                 self.assertEqual(len(crosses), 0 if kind in (YOSHI, 15) else 1)  # Yoshi and Jigglypuff have none.
+
+    def test_quick_attack_has_a_second_line_for_both_zips(self):
+        table = spots.GUIDES.read_text(encoding='utf-8')
+        for kind, name, y in ((12, 'Pikachu', -11), (23, 'Pichu', -6)):
+            row = re.search(r'\{ // ' + name + r'\n([^}]*)\}', table).group(1)
+            far = [int(v) / 10 for v in re.findall(r'\d+', row)]
+            for one in (False, True):
+                with self.subTest(name=name, one=one):
+                    found = [b for b in self.m.draw(kind, one=one) if len(b[0]) == len(far) == 46]
+                    self.assertEqual(len(found), 1)
+                    self.assertEqual({c for *_, c in found[0][0]}, {PORT if one else COLORS[UP_B]})
+                    for i, (at, up, _) in enumerate(found[0][0]):
+                        a = math.radians(90 - 4 * i)
+                        self.assertAlmostEqual(at, 5.5 + far[i] * math.cos(a), delta=.01)
+                        self.assertAlmostEqual(up, y + far[i] * math.sin(a), delta=.01)
+        for kind in self.marks:  # Nobody else's up-B goes twice.
+            if kind not in (12, 23):
+                self.assertFalse([b for b in self.m.draw(kind) if b[1] == 0xB0 and len(b[0]) == 46], kind)
 
     def test_skipping_a_move(self):
         for move in (DOUBLE_JUMP, AIR_DODGE):
