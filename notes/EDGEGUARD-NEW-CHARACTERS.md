@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong), [Link and Young Link](#link-and-young-link) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -51,6 +51,7 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Mr. Game & Watch up B (Fire) | rises 75.6 by frame 30, 9.1 forward, or 66.3 and 37.4 held in; ledge only on the way down. His TransN is joint 2, not 1 | How low he can start |
 | Donkey Kong up B (Spinning Kong) | rises 25.2 by frame 53, then falls at full gravity until it ends on frame 85. Sideways it speeds up 0.05 a frame to 1.4, from up to 0.85 of his drift: 100 across from a standstill | How low he can start |
 | Donkey Kong side B (Headbutt) | stops his fall, then half gravity: drops 41 in 58 frames, no steering | Headbutt Stall |
+| Link's and Young Link's up B (Spin Attack) in the air | rises 47 by frame 41 at half gravity, and ends on frame 80, 6 over where it started. Sideways it keeps half the drift and speeds up to 0.6 a frame (Young Link's 0.8) | How low they can start |
 | Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
 | Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
 | Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
@@ -139,10 +140,11 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
     - **Grapple:** Z (L/R + A), facing the stage. Once per airtime (`used_tether`), and **a miss leaves her helpless** (`ftCo_800968C8`). From `ftCo_AirCatch.c`, `itsamusgrapple.c` and `PlSs.dat`:
         - The head leaves her hand on frame 7 of AirCatch, about 9 up and 9 forward (the arm's pose that frame), and flies **straight out** at 1.7 a frame. The air chain is 45 links of 1.0 (the base 30, times 1.5 for the air version; T14: it isn't scaled by her model, which this had as 0.88), so it reaches 44 from the hand. It retracts from frame 40.
         - It only latches onto a **wall** (floors bounce it off), so it has to fly into the side of the stage, under the ledge. If the hand is already past the wall on frame 7, the game cancels it.
-        - Once latched (AirCatchHit, 358) she **hangs until A is pressed**, then reels in. Without a press she drops into tumble after 180 frames (`ftSs_DatAttrs` xD0).
-        - At the end of the reel she grabs the ledge if it's in her grab box, widened by 5 (`ftCo_800C3A14`): 7.3 to 20.3 above her feet, so the head hit 0 to 11 under the ledge. Otherwise she hops up like a ledge jump (`ftCo_8009B390`) and can still act.
+        - A **ceiling** doesn't hold it either, only turns it down. Battlefield's side is one from 6 under the ledge.
+        - Once latched (AirCatchHit, 358) she **hangs until A is pressed**, then reels in at 3.6 a frame (`it_802A3828`). Without a press she drops into tumble after 180 frames (`ftSs_DatAttrs` xD0).
+        - The reel ends with her hand at the head, so where her feet end up depends on her pose, and the hand goes higher over her head the longer she hangs: from 9 over her feet to 17 by frame 25 (Link's from 10 to 31 by frame 30, Young Link's from 8 to 24). She grabs the ledge if it's in her grab box then, which is 5 taller and 5 higher for this (`ftCo_800C3A14`). Otherwise she hops up the wall like a ledge jump (`ftCo_8009B390`), rises about 34, often right to the ledge, and can act after it.
     - **Screw Attack:** grabs only on the way down.
-- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge, falling, and where the head will leave from (8 frames ahead) is at least 13 outside the ledge and 4 to 11 under it, so the reel ends on the ledge. How far out depends on how fast she's falling and drifting in, since the head goes until it's 44 from her hand (`SamusGrappleReach`): up to about 63 (T14, it was always 40). From past 40 it aims for the top 8.5, since most stages slope in under that. All 207 grapples flown on the six legal stages grabbed. Without a double jump it always takes the last frames of that window. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
+- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge and falling, and only when the grapple works: every frame it flies one in its head (`TetherLatches`, shared with the Links), 7 frames falling and drifting in and then the head going out, until it hits a wall between 2 and 11 under the ledge or runs out of chain. That's from up to about 63 out. Without a double jump it always takes the last frame that works. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
 - **Options:** Double Jump, Bomb Jumps, Grapple, Screw Attack (on); Screw Attack High (off).
 
 ## Pikachu
@@ -309,6 +311,24 @@ Added in T14, with his own code (`Think_DK`).
 - **How often he makes it:** 100%. He died in none of 5,760 attempts with the default rows, on the six stages. With Double Jump off he dies from Very Low, where nothing reaches.
 - **Checked against the game's code:** of 6,699 up Bs flown from where he said it'd work, with every mix of drift and knockback left, none died.
 
+## Link and Young Link
+
+Added in T14. They have the same moves with their own numbers, so they share a menu, their saved options and their code (`Think_Link`), and the grapple's is Samus's too (`Tethers`).
+
+- **The grapple** leaves the hand 10 frames after the press, 16 ahead of Link's feet and 10 over them (Young Link's 12 and 8), and flies level at 4.05 a frame plus their own speed. Link's chain is 37.8 long and Young Link's 25.2. Link throws it from up to 67 out, and Young Link from 48.
+- **They only throw it when it works**, flown in their heads first. Without a jump they always throw by the last frame it does.
+- **Then they hang** for a random time, like Samus, before they reel in. Link's reach is long and his hand goes high over his head, so his reel nearly always ends in the hop up the wall, not straight on the ledge. The hop rises about 32 and grabs on the way, or he has Spin Attack left after it.
+- **Spin Attack** grabs once they're coming down, facing either way. It makes it from 65 under the ledge, on all six stages, but not from far out. Link has that to 36 out, 43 under at 51 and about level at 66. Young Link has it to 39 out, 44 under at 60 and about level at 80 (`lk_reach`, `cl_reach`).
+- **Spin Attack Early** (Off to start) is from up to 30 over the ledge and 35 out, onto the stage.
+- **Hitting them:** the spin hits on frames 8 to 37 and 46 to 50, and they're open for the 30 after that. The grapple's head hits on frames 10 to 17, and they can be hit the whole time they hang. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows both.
+- **How often they make it:** Link 95% and Young Link 100%. Link only dies from Very Low at Far, where his jump and Spin Attack come up short.
+- **Checked against the game's code:** none of 11,858 grapples (Samus's too) missed or got them killed, and none of 13,096 Spin Attacks flown from where they said it'd work did either.
+
+**What testing them fixed:**
+
+- **Samus threw her grapple at Battlefield's underside**, which is a ceiling, and died. She lost 17 of 39 grapples there.
+- **The simulator** (`tests/recovery_sim.py`) let a grapple latch onto a ceiling, and took a reel from the throwing pose. It has the real hang, reel and hop now. It also stopped anyone rising under a sloped side, which pushes them out if it's a wall (`mpColl_80044E10_RightWall`). Nobody else's rates changed but the Ice Climbers', from 90.2 to 90.4%.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -331,6 +351,8 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Zelda | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Mewtwo | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Donkey Kong | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Link | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
+| Young Link | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |
@@ -352,6 +374,6 @@ For each character, run Edgeguard with the default options and **don't** hit the
    **Dr. Mario:** does the up B start about 15 out? With Fast Mashing off, does the tornado leave him able to up B?
 4. **Ice Climbers:** does Nana follow Popo after a reset? Does Belay fire with her close and give full height?
 5. **Jigglypuff:** do the jumps space out, or does she burn them early? Do the aerials hit a player standing at the ledge?
-6. **Samus:** does the grapple connect, and does the reel end on the ledge? If it hits the wall but she hops up instead of grabbing, `SS_GRAPPLE_MAX_DEPTH` is too deep for that stage; if it flies over the stage, raise `SS_GRAPPLE_MIN_DEPTH` or `SS_GRAPPLE_HAND_Y`. If it falls short from far out, raise `SS_GRAPPLE_SPARE`.
+6. **Samus:** does the grapple latch every time, and does she get back after the hop when the reel doesn't end on the ledge? If it hits the wall but slides off, or falls short from far out, raise `GRAPPLE_SPARE`; if it flies over the stage, raise her `min_depth` in `Tethers`.
 7. **Pikachu and Pichu:** does each Up B row go the way it says, and does the second zip grab the ledge instead of going past it? Does he let go of down in time to grab? Does Skull Bash get him in from far out without going under the stage?
 8. **High recoveries:** with "high" options on (Jump High, Float to Stage, Up B Early, Screw Attack High), does the CPU land on the stage rather than on the ledge?

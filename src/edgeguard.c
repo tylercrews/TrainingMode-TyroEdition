@@ -39,6 +39,7 @@ static EventMenu *SavedAs(EventMenu *menu) {
     if (menu == &RecMenu_Ganondorf) return &RecMenu_Falcon;
     if (menu == &RecMenu_Roy) return &RecMenu_Marth;
     if (menu == &RecMenu_Mario) return &RecMenu_DrMario;
+    if (menu == &RecMenu_YoungLink) return &RecMenu_Link;
     return menu;
 }
 
@@ -60,7 +61,8 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
     if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
-    if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo || menu == &RecMenu_DK)
+    if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo || menu == &RecMenu_DK
+        || menu == &RecMenu_Link)
         return PREF_MORE_ROWS;
     return -1;
 }
@@ -117,6 +119,10 @@ static const struct { EventMenu *menu; u8 row, on; } Recovery_MoreRows[] = {
     { &RecMenu_DK, OPT_DK_SPIN_EARLY },
     { &RecMenu_DK, OPT_DK_HEADBUTT },
     { &RecMenu_DK, OPT_DK_AIRDODGE },
+    { &RecMenu_Link, OPT_LINK_JUMP, 1 },
+    { &RecMenu_Link, OPT_LINK_GRAPPLE, 1 },
+    { &RecMenu_Link, OPT_LINK_SPIN_EARLY },
+    { &RecMenu_Link, OPT_LINK_AIRDODGE },
 };
 #define MORE_PREF(row) (TM_EG_RECOVERY_MORE + (row) / TM_EG_RECOVERY_MORE_ROWS)
 #define MORE_BIT(row) (1u << (row) % TM_EG_RECOVERY_MORE_ROWS)
@@ -724,6 +730,9 @@ static const char *const Recovery_Names[] = {
     [MOVE_GAW_UPB] = "Fire",
     [MOVE_DK_UPB] = "Spinning Kong",
     [MOVE_DK_UPB_AIR] = "Spinning Kong",
+    [MOVE_LINK_UPB] = "Spin Attack",
+    [MOVE_YOUNGLINK_UPB] = "Spin Attack",
+    [MOVE_LINKS_UPB_AIR] = "Spin Attack",
     [MOVE_FALCON_UPB] = "Falcon Dive",
     [MOVE_PEACH_PARASOL] = "Parasol",
     [MOVE_PIKACHU_QUICK_ATTACK] = "Quick Attack",
@@ -764,6 +773,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_LUIGI_CYCLONE] = "Luigi Cyclone",
     [MOVE_FALCON_KICK] = "Falcon Kick",
     [MOVE_FALCON_KICK_LANDING] = "Falcon Kick Landing",
+    [MOVE_LINKS_GRAPPLE] = "Grapple",
     [MOVE_SAMUS_GRAPPLE] = "Grapple",
     [MOVE_GRAPPLE_LATCHED] = "Grapple",
     [MOVE_GRAPPLE_HANG] = "Grapple Hang",

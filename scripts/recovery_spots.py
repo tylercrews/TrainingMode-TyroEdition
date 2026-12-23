@@ -70,6 +70,7 @@ MASH = lambda n: sim.B if n % PRESSES < 2 else 0  # noqa: E731
 # along it, times their model scale). The chain isn't scaled by the model.
 GRAPPLE = {'Ss': (3, 0xC0, 0x18, 0x60, 1.5, 7.62, 9.15), 'Lk': (2, 0xA8, 0x18, 0x50, 1.0, 15.73, 10.45),
            'Cl': (2, 0xA8, 0x18, 0x50, 1.0, 11.94, 7.90)}
+GRAPPLE_HANDS = {'Ss': (56, 0.), 'Lk': (64, 6.), 'Cl': (68, 6.)}  # Those joints, and how far along them.
 # It only latches onto a wall, so the head has to hit under the ledge, and reeling in ends in a grab when the
 # ledge is in the box then, which is 5 taller and 5 higher for it (ftCo_800C3A14). The hand's at the head.
 GRAPPLE_EXTRA, GRAPPLE_UNDER = 5.0, 1.0

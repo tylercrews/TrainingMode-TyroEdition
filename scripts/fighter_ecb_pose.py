@@ -105,8 +105,20 @@ class Pose:
             self.anims[action] = frames, tr
         return self.anims[action]
 
-    def ecb(self, action, frame):
-        """(back, front, bottom, top, the sides' height) on a frame."""
+    def follow(self, joint):
+        """Pose this joint too, for `point`."""
+        while joint >= 0:
+            self.needed.add(joint)
+            joint = self.joints[joint][0]
+        self.anims = {}
+
+    def point(self, action, frame, joint, along=0.):
+        """How far ahead of the feet and over them a followed joint is, or a spot along its Z axis."""
+        m = self.world(action, frame)[joint]
+        return m[2][3] + m[2][2] * along, m[1][3] + m[1][2] * along
+
+    def world(self, action, frame):
+        """Each needed joint's matrix on a frame."""
         _, tr = self.anim(action)
         moves = self.actions[action][2] >> 31  # Its animation moves the fighter: all of TransN's is taken out.
         world = [None] * len(self.joints)
@@ -124,6 +136,11 @@ class Pose:
                 ss, rr, tt = (self.scale,) * 3, (0, 0, 0), [0, 0, 0]
             m = local(tt, rr, ss)
             world[j] = m if p < 0 else mul(world[p], m)
+        return world
+
+    def ecb(self, action, frame):
+        """(back, front, bottom, top, the sides' height) on a frame."""
+        world = self.world(action, frame)
         xs, ys = [world[i][2][3] for i in self.ids], [world[i][1][3] for i in self.ids]  # forward is +Z, up is +Y
         l, r_, b, t2 = min(xs), max(xs), min(ys), max(ys)
         size = abs(r_ - l)

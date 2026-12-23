@@ -20,6 +20,7 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags);
 static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
 static void Think_DK(GOBJ *cpu, u32 opt_flags);
+static void Think_Link(GOBJ *cpu, u32 opt_flags);
 static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
@@ -36,7 +37,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_DK, // DK
     0, // KIRBY
     0, // BOWSER
-    0, // LINK
+    Think_Link, // LINK
     Think_Sheik, // SHEIK
     0, // NESS
     Think_Peach, // PEACH
@@ -50,7 +51,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_Luigi, // LUIGI
     Think_Marth, // MARTH
     Think_Vanish, // ZELDA
-    0, // YOUNGLINK
+    Think_Link, // YOUNGLINK
     Think_DrMario, // DRMARIO
     Think_Spacies, // FALCO
     Think_Pikachu, // PICHU
@@ -343,6 +344,15 @@ enum options_dk {
     OPT_DK_AIRDODGE,
 
     OPT_DK_COUNT
+};
+
+enum options_link {
+    OPT_LINK_JUMP,
+    OPT_LINK_GRAPPLE,
+    OPT_LINK_SPIN_EARLY,
+    OPT_LINK_AIRDODGE,
+
+    OPT_LINK_COUNT
 };
 
 // Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
@@ -1330,6 +1340,51 @@ static EventMenu RecMenu_DK = {
     .options = RecOptions_DK,
 };
 
+// Link and Young Link --------------------------------
+
+static EventOption RecOptions_Link[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow the CPU to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Grapple",
+        .desc = {"Allow the CPU to tether to the ledge. A",
+                 "miss leaves him helpless, so it's only",
+                 "used from where it reaches."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Spin Attack Early",
+        .desc = {"Allow the CPU to up special onto the",
+                 "stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow the CPU to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_Link = {
+    .name = "Link Recovery",
+    .option_num = sizeof(RecOptions_Link) / sizeof(EventOption),
+    .options = RecOptions_Link,
+};
+
+// Young Link has the same moves, so he shares Link's rows, and what's saved of them.
+static EventMenu RecMenu_YoungLink = {
+    .name = "Young Link Recovery",
+    .option_num = sizeof(RecOptions_Link) / sizeof(EventOption),
+    .options = RecOptions_Link,
+};
+
 // Zelda ---------------------------------------------
 
 static EventOption RecOptions_Zelda[] = {
@@ -1427,7 +1482,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_DK,
     0, // KIRBY
     0, // BOWSER
-    0, // LINK
+    &RecMenu_Link,
     &RecMenu_Sheik,
     0, // NESS
     &RecMenu_Peach,
@@ -1441,7 +1496,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Luigi,
     &RecMenu_Marth,
     &RecMenu_Zelda,
-    0, // YOUNGLINK
+    &RecMenu_YoungLink,
     &RecMenu_DrMario,
     &RecMenu_Falco,
     &RecMenu_Pichu,
@@ -2225,6 +2280,8 @@ static int DodgeRow(int kind) {
         case FTKIND_PICHU: return OPT_PIKACHU_AIRDODGE;
         case FTKIND_GAW: return OPT_GAW_AIRDODGE;
         case FTKIND_DK: return OPT_DK_AIRDODGE;
+        case FTKIND_LINK:
+        case FTKIND_YOUNGLINK: return OPT_LINK_AIRDODGE;
         case FTKIND_ZELDA:
         case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
@@ -3387,6 +3444,8 @@ static const UpBReach mr_reach_in[] = { {4, 7}, {8, 13}, {14, 19}, {20, 25}, {27
 static const UpBReach gw_reach[] = { {0, 70}, {4, 70}, {6, 80}, {10, 80}, {12, 84}, {27, 84}, {30, 72}, {34, 64}, {40, 52}, {46, 42}, {50, 35}, {56, 25}, {60, 18}, {66, 8}, {70, 1}, {255, 0} };
 static const UpBReach gw_reach_in[] = { {0, 43}, {4, 49}, {10, 61}, {12, 62}, {29, 62}, {30, 69}, {37, 73}, {38, 83}, {47, 83}, {48, 43}, {50, 40}, {56, 25}, {60, 17}, {66, 6}, {68, 3}, {255, 0} };
 static const UpBReach dk_reach[] = { {0, 42}, {72, 42}, {78, 41}, {81, 39}, {84, 36}, {90, 34}, {93, 28}, {96, 23}, {99, 20}, {102, 15}, {105, 12}, {108, 9}, {111, 5}, {114, 2}, {255, 0} };
+static const UpBReach lk_reach[] = { {0, 65}, {36, 65}, {39, 64}, {42, 61}, {45, 56}, {48, 49}, {51, 43}, {54, 32}, {57, 22}, {60, 16}, {63, 7}, {66, 1}, {255, 0} };
+static const UpBReach cl_reach[] = { {0, 65}, {39, 65}, {42, 64}, {45, 63}, {48, 61}, {51, 58}, {54, 54}, {57, 50}, {60, 44}, {63, 39}, {66, 32}, {69, 24}, {72, 16}, {75, 11}, {78, 5}, {80, 1}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3412,16 +3471,22 @@ static bool FireReaches(const UpBReach *r, const SpacieGeo *g) {
     return ReachesFrom(r, s.out, s.h);
 }
 
-// Donkey Kong's Spinning Kong. He keeps up to 0.85 of his drift and speeds up to 1.4
-// from there, so what he goes in with takes him farther.
+// Donkey Kong's Spinning Kong and the Links' Spin Attack. One keeps some of the drift
+// it starts with and speeds up to its own from there, so drifting in takes it farther.
+// Donkey Kong keeps up to 0.85, and the Links half.
 #define DK_SPIN_KEEPS(ft) SP_ATTR(ft, 0x54)
 #define DK_SPIN_SPEED(ft) SP_ATTR(ft, 0x58)
 #define DK_SPIN_ACCEL(ft) SP_ATTR(ft, 0x60)
-static bool SpinReaches(FighterData *ft, const SpacieGeo *g) {
+#define LK_SPIN_KEEPS(ft) SP_ATTR(ft, 0x34)
+#define LK_SPIN_SPEED(ft) (ft->attr.aerial_drift_max * SP_ATTR(ft, 0x3C))
+#define LK_SPIN_ACCEL(ft) (ft->attr.aerial_drift_stick_mult * SP_ATTR(ft, 0x38))
+static bool SpinReaches(FighterData *ft, const UpBReach *r, const SpacieGeo *g) {
     SpacieGeo s = Settled(g);
-    float vx = fclamp(g->vx, -DK_SPIN_KEEPS(ft), DK_SPIN_KEEPS(ft)), max = DK_SPIN_SPEED(ft);
-    float farther = (max * max - (max - vx) * (max - vx)) / (2.f * DK_SPIN_ACCEL(ft));
-    return ReachesFrom(dk_reach, fmax(s.out - farther, fmin(s.out, UPB_LINEUP)), s.h);
+    bool dk = ft->kind == FTKIND_DK;
+    float vx = dk ? fclamp(g->vx, -DK_SPIN_KEEPS(ft), DK_SPIN_KEEPS(ft)) : g->vx * LK_SPIN_KEEPS(ft);
+    float max = dk ? DK_SPIN_SPEED(ft) : LK_SPIN_SPEED(ft), accel = dk ? DK_SPIN_ACCEL(ft) : LK_SPIN_ACCEL(ft);
+    float farther = (max * max - (max - vx) * (max - vx)) / (2.f * accel);
+    return ReachesFrom(r, fmax(s.out - farther, fmin(s.out, UPB_LINEUP)), s.h);
 }
 
 // Marth's and Roy's up special. They can tilt it before this frame, and turn around on it.
@@ -3459,7 +3524,9 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_MARIO: return ReachesFrom(mr_reach, g->out, g->h) || ReachesFrom(mr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
         case FTKIND_GAW: return FireReaches(gw_reach, g) || FireReaches(gw_reach_in, g);
-        case FTKIND_DK: return SpinReaches(ft, g);
+        case FTKIND_DK: return SpinReaches(ft, dk_reach, g);
+        case FTKIND_LINK: return SpinReaches(ft, lk_reach, g);
+        case FTKIND_YOUNGLINK: return SpinReaches(ft, cl_reach, g);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -3577,6 +3644,8 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_PICHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_GAW, OPT_GAW_JUMP, 26.7f, 24.95f },
     { FTKIND_DK, OPT_DK_JUMP, 28.968f, 25.f },
+    { FTKIND_LINK, OPT_LINK_JUMP, 20.9f, 21.f },
+    { FTKIND_YOUNGLINK, OPT_LINK_JUMP, 23.012f, 21.f },
     { FTKIND_ZELDA, OPT_VANISH_JUMP, 21.444f, 23.748f },
     { FTKIND_MEWTWO, OPT_VANISH_JUMP, 59.0319f, 52.05f },
 };
@@ -4067,7 +4136,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // Newer recoveries ---------------------------------------------------------
 //
 // Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
-// Mr. Game & Watch, Zelda, Mewtwo and Donkey Kong. They set every button and stick themselves each frame (Recovery_Think
+// Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong and the Links. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -4120,7 +4189,8 @@ static bool RecoveryAssignsInputs(int kind) {
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
-        || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK;
+        || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK
+        || kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -5283,6 +5353,229 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
     }
 }
 
+// Grapples: Samus's and the Links' ---------------------------------------
+//
+// The head leaves the hand some frames after the press and flies level, at its own
+// speed and as fast as they were going, until the hand's more than a chain away
+// (scripts/recovery_spots.py), and only latches onto a wall: a ceiling, like the
+// underside Battlefield has from 6 under the ledge, just turns it down. A miss is
+// helpless, so it's flown in his head first, every frame. Too close and the hand's
+// already past the wall, which cancels it.
+//
+// Reeling in, they end up a hand under where it hit, or more: the longer they've hung,
+// the farther the hand is over their head. That's the ledge if it's in their grab box,
+// which is 5 taller and 5 higher for this, and otherwise a hop up the wall, which is
+// often the ledge too, and they can act after it.
+typedef struct Tether {
+    u8 kind;
+    u8 frames;               // from the press to the throw
+    u16 state, latched;
+    float hand_x, hand_y;    // where it leaves from
+    float speed, chain;
+    float head;              // how far ahead it reaches
+    float min_x;
+    float min_depth, max_depth;
+} Tether;
+static const Tether Tethers[] = {
+    { FTKIND_SAMUS, 7, 357, 358, 7.62f, 9.15f, 1.95f, 44.f, 1.5f, 13.f, 2.f, 11.f },
+    { FTKIND_LINK, 10, 360, 361, 15.73f, 10.45f, 4.05f, 37.8f, 1.f, 21.f, 2.f, 14.f },
+    { FTKIND_YOUNGLINK, 10, 360, 361, 11.94f, 7.9f, 4.05f, 25.2f, 1.f, 17.f, 2.f, 14.f },
+};
+#define GRAPPLE_SPARE 2.f      // of the chain
+#define GRAPPLE_WALL_SPARE 1.f // it's a wall this far over and under where it hits, too
+#define GRAPPLE_SLOW_FRAMES 20 // they only fall at a fifth of their gravity for these
+#define TETHER_DRIFT_OUT 20.f  // they drift in after it from farther out than this
+#define GRAPPLE_CHANCE 6
+// Once latched, A reels them in. They can hang for 180 frames before the grapple
+// lets go, open to be hit the whole time, so one in REEL_NOW_CHANCE they reel
+// in right away, and otherwise somewhere in the first HANG_MAX frames.
+#define REEL_FRAME 4
+#define REEL_NOW_CHANCE 3
+#define HANG_MAX 150
+static int tether_hang = -1; // this grapple's, in frames since it latched, -1 until it does
+
+static const Tether *TetherOf(int kind) {
+    for (int i = 0; i < countof(Tethers); ++i)
+        if (Tethers[i].kind == kind)
+            return &Tethers[i];
+    return 0;
+}
+
+// Whether the side of the stage is a wall at `h`, under the ledge, not a ceiling.
+static bool WallAt(const SpacieGeo *g, float h) {
+    CollDataStage *stage = *stc_colldata;
+    CollLine *lines = *stc_collline;
+    CollVert *verts = *stc_collvert;
+    if (!stage || !lines || !verts)
+        return false;
+    float inset = 1000.f;
+    bool wall = false;
+    for (int i = 0; i < stage->line_num; ++i) {
+        CollLineDesc *line = lines[i].desc;
+        if (!line || line->is_floor || line->disabled || (((u8 *)line)[0xE] & 1)
+            || !GrColl_CheckIfLineEnabled(i)
+            || line->vert_prev < 0 || line->vert_next < 0
+            || line->vert_prev >= stage->vert_num || line->vert_next >= stage->vert_num)
+            continue;
+        Vec2 a = verts[line->vert_prev].pos_curr;
+        Vec2 b = verts[line->vert_next].pos_curr;
+        float ya = a.Y - g->ledge.Y, yb = b.Y - g->ledge.Y;
+        if (ya == yb || fmin(ya, yb) > h || fmax(ya, yb) < h)
+            continue;
+        float at = (a.X + (b.X - a.X) * (h - ya) / (yb - ya) - g->ledge.X) * g->dir;
+        if (at < inset) {
+            inset = at;
+            wall = !line->is_ceil;
+        }
+    }
+    return wall;
+}
+
+// Whether one thrown now latches on.
+static u32 TetherLatches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
+    const Tether *t = TetherOf(ft->kind);
+    float out = g->out, h = g->h, vx = g->vx, vy = g->vy, kbx = g->kbx, kby = g->kby;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
+    float head = 0.f, head_h = 0.f, speed = 0.f, chain = t->chain - GRAPPLE_SPARE;
+    if (ft->flags.used_tether || ft->facing_direction * g->dir <= 0.f)
+        return false;
+    for (int i = 0; ; ++i) {
+        if (i == t->frames) {
+            head = out - t->hand_x;
+            head_h = h + t->hand_y;
+            speed = t->speed + vx + kbx;
+            if (out < t->min_x || -head_h < t->min_depth || -head_h > t->max_depth
+                || !WallAt(g, head_h - GRAPPLE_WALL_SPARE) || !WallAt(g, head_h + GRAPPLE_WALL_SPARE))
+                return false;
+        }
+        if (i >= t->frames) {
+            float x = out - t->hand_x - (head -= speed), y = h + t->hand_y - head_h;
+            if (speed <= 0.f || x * x + y * y > chain * chain)
+                return false;
+            if (head - t->head <= -EdgeWall(g, head_h))
+                return true;
+        }
+        float gravity = ft->attr.gravity;
+        if (i < GRAPPLE_SLOW_FRAMES && vy + kby < 0.f)
+            gravity *= 0.2f;
+        vy = fmax(vy - gravity, -ft->attr.terminal_velocity);
+        vx = out > TETHER_DRIFT_OUT ? fmin(vx + accel, ft->attr.aerial_drift_max) : SpacieSlow(vx, ft->attr.aerial_friction);
+        SpacieKnockbackStep(&kbx, &kby, (*stc_ftcommon)->kb_frameDecay);
+        out -= vx + kbx;
+        h += vy + kby;
+    }
+}
+
+// Whether to go with one now, to a ledge in front of them. Without a jump, always by
+// the last chance there is.
+static bool TetherNow(FighterData *ft, u32 opt_flags, const SpacieGeo *g, bool jump) {
+    if (g->vy + g->kby >= 0.f || !TetherLatches(ft, opt_flags, g))
+        return false;
+    if (OneIn(GRAPPLE_CHANCE))
+        return true;
+    SpacieGeo soon = FallAhead(ft, g, 1, UPB_LINEUP);
+    return !jump && !TetherLatches(ft, opt_flags, &soon);
+}
+
+// In the grapple's own states: whether that's all there is to do this frame.
+static bool TetherThink(FighterData *ft, const Tether *t, const SpacieGeo *g) {
+    int state = ft->state_id;
+    if (state == t->latched) {
+        // press A to reel in; the reel ends on the ledge or in a hop up the wall
+        if (tether_hang < 0)
+            tether_hang = OneIn(REEL_NOW_CHANCE) ? REEL_FRAME : REEL_FRAME + HSD_Randi(HANG_MAX - REEL_FRAME);
+        // every other frame, since only a new press counts
+        int late = ft->TM.state_frame - tether_hang;
+        if (late >= 0 && !(late & 1))
+            Press(ft, PAD_BUTTON_A);
+        return true;
+    }
+    if (state == t->state) {
+        // drifting in after it, the head gets farther before the chain runs out
+        SetStick(ft, g->out > TETHER_DRIFT_OUT ? g->dir : 0.f, 0.f);
+        tether_hang = -1;
+        return true;
+    }
+    return false;
+}
+
+// Link and Young Link --------------------------------------------------
+//
+// Their up special, Spin Attack, rises 47 in 41 frames but only comes in at 0.6 a
+// frame (Young Link's 0.8), so the grapple's what gets them back from far out. It
+// grabs facing either way, once it's coming down.
+
+#define LK_GRAB_X 13.f
+#define LK_GRAB_Y 15.f
+#define LK_JUMP_CHANCE 25
+#define LK_SPIN_CHANCE 20
+#define LK_SPIN_EARLY_CHANCE 20
+#define LK_SPIN_LEDGE_CHANCE 2 // that he comes back down to the ledge, not the stage
+#define LK_STATE_UPB 357
+
+static bool lk_to_ledge;
+
+static void Think_Link(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, LK_GRAB_X, LK_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_LINK_JUMP) && r.can_jump;
+    const Tether *grapple = TetherOf(ft->kind);
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    } else if (IsAirActionable(cpu)) {
+        // GRAPPLE
+        if (OptEnabled(OPT_LINK_GRAPPLE) && TetherNow(ft, opt_flags, &g, jump)) {
+            Press(ft, PAD_TRIGGER_Z);
+
+        // JUMP
+        } else if (
+            jump && r.vel.Y < 0.5f
+            && (
+                last_call
+                || (r.to_grab.Y > 5.f && OneIn(LK_JUMP_CHANCE))
+                || (r.out > 50.f && r.to_grab.Y > -20.f && OneIn(LK_JUMP_CHANCE))
+            )
+        ) {
+            JumpHome(ft, &g);
+
+        // SPIN ATTACK back down to the ledge, or onto the stage
+        } else if (
+            !jump && r.vel.Y < 0.f
+            && (last_call || (UpBReaches(ft, opt_flags, &g) && r.to_grab.Y > 0.f && OneIn(LK_SPIN_CHANCE)))
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, 1.f);
+            lk_to_ledge = OneIn(LK_SPIN_LEDGE_CHANCE);
+
+        // SPIN ATTACK EARLY onto the stage
+        } else if (
+            OptEnabled(OPT_LINK_SPIN_EARLY) && r.vel.Y < 0.f && 0.f < g.h && g.h < 30.f
+            && r.out < 35.f && OneIn(LK_SPIN_EARLY_CHANCE)
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, 0.f, 1.f);
+            lk_to_ledge = false;
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (TetherThink(ft, grapple, &g)) {
+        return;
+    } else if (state == LK_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
+        SetStick(ft, lk_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
+    }
+}
+
 // Samus ----------------------------------------------------------------
 
 #define SS_GRAB_X 14.f
@@ -5290,50 +5583,14 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 // A bomb stalls her, but if it doesn't launch her she's this much lower after it.
 #define SS_BOMB_DROP 38.f
 #define SS_JUMP_RISE 25.f
-// The grapple head leaves her hand (9 up, 9 forward) about 8 frames after
-// the press and flies level, 1.95 a frame and as fast as she was going, until it's
-// 44 from her hand (scripts/recovery_spots.py), and only latches onto a wall. A
-// miss is helpless, so aim it at the wall just under the ledge: the
-// reel then ends with the ledge in her grab box (0 to 11 under it). Too close
-// and the hand is already past the wall, which cancels the grapple.
-#define SS_GRAPPLE_FRAMES 8.f
-#define SS_GRAPPLE_HAND_Y 9.f
-#define SS_GRAPPLE_MIN_X 13.f
-#define SS_GRAPPLE_SPEED 1.95f
-#define SS_GRAPPLE_CHAIN 44.f
-#define SS_GRAPPLE_HAND_X 9.f
-#define SS_GRAPPLE_SPARE 4.f
-// From farther than this it's aimed higher: the stage's side slopes in under that.
-#define SS_GRAPPLE_FAR 40.f
-#define SS_GRAPPLE_FAR_DEPTH 8.5f
-#define SS_GRAPPLE_MIN_DEPTH 4.f // it can leave 2 frames sooner, and has to hit at least 1 under
-#define SS_GRAPPLE_MAX_DEPTH 11.f
-// Once latched, A reels her in. She can hang for 180 frames before the grapple
-// lets go, open to be hit the whole time, so one in SS_REEL_NOW_CHANCE she reels
-// in right away, and otherwise somewhere in the first SS_HANG_MAX frames.
-#define SS_REEL_FRAME 4
-#define SS_REEL_NOW_CHANCE 3
-#define SS_HANG_MAX 150
-static int ss_hang = -1; // this grapple's, in frames since it latched, -1 until it does
-
 #define SS_JUMP_CHANCE 30
 #define SS_BOMB_CHANCE 8
-#define SS_GRAPPLE_CHANCE 6
 #define SS_SCREW_CHANCE 10
 #define SS_SCREW_HIGH_CHANCE 25
 
 #define SS_STATE_BOMB_JUMP 342
 #define SS_STATE_SCREW 354
 #define SS_STATE_BOMB 356
-#define SS_STATE_GRAPPLE 357
-#define SS_STATE_GRAPPLE_HIT 358
-
-// How far out the grapple gets to the wall from: she falls and drifts in as it flies.
-static float SamusGrappleReach(FighterData *ft, const SpacieGeo *g) {
-    float fall = fmin(fabs(g->vy + g->kby) + ft->attr.gravity * SS_GRAPPLE_FRAMES, ft->attr.terminal_velocity);
-    float frames = SS_GRAPPLE_CHAIN / sqrtf(SS_GRAPPLE_SPEED * SS_GRAPPLE_SPEED + fall * fall);
-    return SS_GRAPPLE_HAND_X - SS_GRAPPLE_SPARE + frames * (SS_GRAPPLE_SPEED + g->vx + g->kbx);
-}
 
 static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
     FighterData *ft = cpu->userdata;
@@ -5347,9 +5604,7 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
     // Where a bomb that never hits her leaves her, with a jump to make up for it.
     SpacieGeo bombed = g;
     bombed.h += (jump ? SS_JUMP_RISE : 0.f) - SS_BOMB_DROP;
-    // Where the grapple head would leave from: outside the ledge, and under it.
-    float grapple_out = (r.to_ledge.X - SS_GRAPPLE_FRAMES * (r.vel.X + ft->phys.kb_vel.X)) * r.dir;
-    float grapple_depth = r.to_ledge.Y - SS_GRAPPLE_HAND_Y - SS_GRAPPLE_FRAMES * (r.vel.Y + ft->phys.kb_vel.Y);
+    const Tether *grapple = TetherOf(FTKIND_SAMUS);
 
     if (ft->flags.hitlag) {
         ResetRecoveryPlans();
@@ -5368,16 +5623,8 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
         ) {
             JumpHome(ft, &g);
 
-        // GRAPPLE: Z tethers to the wall under a ledge in front of her.
-        // Without a jump, take the last chance before it would hit too deep.
-        } else if (
-            OptEnabled(OPT_SAMUS_GRAPPLE) && !ft->flags.used_tether
-            && ft->facing_direction * r.dir > 0.f && r.vel.Y < 0.f
-            && grapple_out > SS_GRAPPLE_MIN_X && grapple_out < SamusGrappleReach(ft, &g)
-            && grapple_depth > SS_GRAPPLE_MIN_DEPTH
-            && grapple_depth < (grapple_out > SS_GRAPPLE_FAR ? SS_GRAPPLE_FAR_DEPTH : SS_GRAPPLE_MAX_DEPTH)
-            && (OneIn(SS_GRAPPLE_CHANCE) || (!jump && grapple_depth > SS_GRAPPLE_MAX_DEPTH - 3.f))
-        ) {
+        // GRAPPLE
+        } else if (OptEnabled(OPT_SAMUS_GRAPPLE) && TetherNow(ft, opt_flags, &g, jump)) {
             Press(ft, PAD_TRIGGER_Z);
 
         // BOMBS to stall and drift in
@@ -5413,21 +5660,7 @@ static void Think_Samus(GOBJ *cpu, u32 opt_flags) {
             SteerHome(ft, &g);
         }
 
-    } else if (state == SS_STATE_GRAPPLE_HIT) {
-        // press A to reel in; the reel ends on the ledge or in a hop up the wall
-        if (ss_hang < 0)
-            ss_hang = OneIn(SS_REEL_NOW_CHANCE) ? SS_REEL_FRAME : SS_REEL_FRAME + HSD_Randi(SS_HANG_MAX - SS_REEL_FRAME);
-        // every other frame, since only a new press counts
-        int late = ft->TM.state_frame - ss_hang;
-        if (late >= 0 && !(late & 1))
-            Press(ft, PAD_BUTTON_A);
-
-    } else if (state == SS_STATE_GRAPPLE) {
-        // drifting in after it, the head gets farther before the chain runs out
-        SetStick(ft, r.out > 20.f ? r.dir : 0.f, 0.f);
-        ss_hang = -1;
-
-    } else {
+    } else if (!TetherThink(ft, grapple, &g)) {
         // Screw attack and helpless falls. Back turns the screw attack around, and
         // she only grabs a ledge she faces.
         float x = HomeStick(ft, &g);

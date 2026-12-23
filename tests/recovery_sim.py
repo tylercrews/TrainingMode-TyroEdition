@@ -9,8 +9,8 @@ whether a press counts and whether it can take a ledge.
 
 What isn't the game's is the stage: `Fighter.touch` answers its collision calls (mpColl_*) from
 the ISO's collision lines and each animation's ECB (scripts/fighter_ecb_pose.py). There's no
-player. Samus's bombs never go off, her grapple only latches if its head would hit the wall
-under the ledge, and Nana, when she's there, only stays with Popo, joins his Squall Hammer and
+player. Samus's bombs never go off, grapples hang still until they're reeled in
+(Fighter.reel), and Nana, when she's there, only stays with Popo, joins his Squall Hammer and
 flies up out of a Belay (Fighter.carry). A pass here means the plan works against those rules, not that it was seen
 working in Dolphin.
 
@@ -41,7 +41,8 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_FPR0
 CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms', 'Yoshi': 'Ys', 'Peach': 'Pe',
         'Luigi': 'Lg', 'Dr. Mario': 'Dr', 'Ice Climbers': 'Pp', 'Jigglypuff': 'Pr', 'Samus': 'Ss', 'Pikachu': 'Pk',
         'Pichu': 'Pc', 'Ganondorf': 'Gn', 'Roy': 'Fe', 'Mario': 'Mr', 'Mr. Game & Watch': 'Gw',
-        'Zelda': 'Zd', 'Mewtwo': 'Mt', 'Donkey Kong': 'Dk'}
+        'Zelda': 'Zd', 'Mewtwo': 'Mt', 'Donkey Kong': 'Dk',
+        'Link': 'Lk', 'Young Link': 'Cl'}
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
@@ -54,6 +55,8 @@ PK_BASH_START, PK_ZIP, PK_END = 348, 357, 358
 CF_DIVE = 354  # Captain Falcon's and Ganondorf's up-B in the air.
 PP_THROW, PP_PULLED = 353, 354
 SS_GRAPPLE, SS_GRAPPLE_HIT = 357, 358
+LK_GRAPPLE, LK_GRAPPLE_HIT = 360, 361
+TETHERS = {'Ss': (SS_GRAPPLE, SS_GRAPPLE_HIT), 'Lk': (LK_GRAPPLE, LK_GRAPPLE_HIT), 'Cl': (LK_GRAPPLE, LK_GRAPPLE_HIT)}
 
 # The right side of each legal stage, from the ISO: (ledge), bottom blast zone,
 # then the walls and undersides down from the ledge. 4 right wall, 2 ceiling.
@@ -100,7 +103,7 @@ AIR_CHECKS = {0x800471F8: 0, 0x8004730C: 0, 0x800473CC: 4, 0x800474E0: 4, 0x8004
 BOXED = (0x8004730C, 0x800475F4, 0x80047A08)
 GAME = [(0x800436D8, 0x800436E4), (0x8006ABEC, 0x8006C0F0), (0x8007E2D0, 0x8007E358), (0x80081298, 0x80081370),
         (0x80081D0C, 0x80084A18), (0x8008CD68, 0x8008D5FC), (0x8008F744, 0x800909D0), (0x8009665C, 0x80096D9C), (0x80099A58, 0x80099D9C), (0x800A17E4, 0x800A1AB4),
-        (0x8009EF68, 0x8009F184), (0x800C3B10, 0x800C44CC), (0x800CAE80, 0x800CAF78), (0x800CB6EC, 0x800CCF58),
+        (0x8009B390, 0x8009B500), (0x8009EF68, 0x8009F184), (0x800C3B10, 0x800C44CC), (0x800CAE80, 0x800CAF78), (0x800CB6EC, 0x800CCF58),
         (0x800CEE70, 0x800CF594), (0x800D730C, 0x800D7830)]
 # What always answers the same, as code: nearly every stub, every frame, and Python's slow to answer.
 def returns(value):  # li r3, value; blr
@@ -128,7 +131,11 @@ PATCHES |= {  # Nana's part in Popo's specials.
 }
 KEEP_FASTFALL, SKIP_HITSTUN = 1, 1 << 28
 SUBCHARACTER, NANA_GOBJ, NANA = 0x8003418C, 0x81200000, 0x81201000
-GRAPPLE_ITEM, GRAPPLE_THROW, GRAPPLE_LATCH, ITEM = 0x802B7C18, 0x802BAAE4, 0x800C3CC0, sim.PARTS + 0x7000
+# Samus's and the Links'.
+GRAPPLE_ITEMS, GRAPPLE_THROWS = (0x802B7C18, 0x802A2BA4), (0x802BAAE4, 0x802A78B8)
+WALL_JUMP = 261  # The hop's state.
+GRAPPLE_LATCH, WALL_HOP, ITEM = 0x800C3CC0, 0x8009B390, sim.PARTS + 0x7000
+REEL_SPEED = 3.6  # The grapples' own, all the same.
 
 
 built = False
@@ -170,12 +177,13 @@ def set_stage(m, stage):
 
 class Attempt(NamedTuple):
     """How one attempt went. The heights and distances are from the ledge, out from the stage and up."""
-    result: str     # 'ledge', 'stage', 'dead', 'timeout', or 'hop' for a grapple too low to reel in to the ledge.
+    result: str     # 'ledge', 'stage', 'dead' or 'timeout'.
     plan: int       # recovery.c's plan for it, for the CPUs that make one.
     entered: tuple  # Each state it went into, as (state, out, h, how high it got in it).
     out: float      # Where it ended, and how long it had been in that state.
     h: float
     frames: int
+    hung: int       # How long it hung from a grapple before it reeled in, or None.
 
     def did(self, *states):
         """Each time it went into any of these states."""
@@ -226,6 +234,9 @@ class Fighter(sim.Sim):
         self.at = {name: m.symbols[name] for name in ('sim_out', 'fighters', 'attributes')}
         self.at['fighter'] = struct.unpack('>I', m.cpu.mem_read(m.symbols['sim_fighter'], 4))[0]
         self.gravity, self.terminal = struct.unpack_from('>2f', self.attributes, 0x5C)
+        self.tether, self.latched = TETHERS.get(self.prefix, (None, None))
+        if self.tether:
+            self.pose.follow(recovery_spots.GRAPPLE_HANDS[self.prefix][0])
         if stage:
             self.place(stage, side)
 
@@ -272,7 +283,7 @@ class Fighter(sim.Sim):
         self.result, self.hitlag, self.count, self.now = None, 0, 0, 0
         uc.mem_write(sim.FIGHTER + FLOOR_NORMAL, struct.pack('>3f', 0, 1, 0))
         uc.mem_write(sim.FIGHTER + CEILING_NORMAL, struct.pack('>3f', 0, -1, 0))
-        self.names, self.entered, self.head = [], [], None
+        self.names, self.entered, self.head, self.reeling, self.hung = [], [], None, None, None
         self.state = self.length = self.frame = 0
         self.flags, self.track, self.speed = [], None, 1
 
@@ -368,9 +379,9 @@ class Fighter(sim.Sim):
             self.result, r3 = 'ledge', 0
         elif address == SUBCHARACTER:
             r3 = NANA_GOBJ if self.nana and uc.reg_read(UC_PPC_REG_0 + 4) == 1 else 0
-        elif address == GRAPPLE_ITEM:
+        elif address in GRAPPLE_ITEMS:
             r3 = ITEM
-        elif address == GRAPPLE_THROW:
+        elif address in GRAPPLE_THROWS:
             self.throw()
             r3 = 0
         if r3 is None:
@@ -391,6 +402,16 @@ class Fighter(sim.Sim):
                 best = min(best, self.ledge[0] - (ax + (bx - ax) * t))
         return best
 
+    def wall(self, depth):
+        """The same, but None if that's a ceiling, which is no use to a grapple."""
+        inset = self.inset(depth)
+        for ax, ay, bx, by, kind in self.lines:
+            ya, yb = ay - self.ledge[1], by - self.ledge[1]
+            if min(ya, yb) <= depth <= max(ya, yb) and ya != yb \
+                    and abs(self.ledge[0] - (ax + (bx - ax) * (depth - ya) / (yb - ya)) - inset) < .01:
+                return inset if kind == 4 else None
+        return None
+
     def normal(self, depth):
         """Which way the side of the stage faces there: (out, up)."""
         for ax, ay, bx, by, kind in self.lines:
@@ -400,9 +421,11 @@ class Fighter(sim.Sim):
         return 1., 0.
 
     def ceiling(self, out):
-        """The underside's height over a point under the stage."""
+        """The underside's height over a point under the stage. A side that slopes in is a wall, not this."""
         best = 1000.
-        for ax, ay, bx, by, _ in self.lines:
+        for ax, ay, bx, by, kind in self.lines:
+            if kind != 2:
+                continue
             xa, xb = self.ledge[0] - ax, self.ledge[0] - bx
             if min(xa, xb) <= -out <= max(xa, xb):
                 t = 0 if xa == xb else (-out - xa) / (xb - xa)
@@ -430,11 +453,16 @@ class Fighter(sim.Sim):
         self.ecb = front, bottom, side, top = ecb or self.posed()
         self.uc.mem_write(sim.FIGHTER + COLL + 0x84, struct.pack('>8f', 0, top, 0, bottom, front, side, -front, side))
 
-    def closest(self, h, front, bottom, side):
-        """How close the ECB can be at this height: its front point against the side of the stage, or its
-        lower edge against the corner at the ledge."""
+    def closest(self, h, front, bottom, side, top):
+        """How close the ECB can be at this height: its front point, its top or the edge between them against
+        the side of the stage (mpColl_80044E10_RightWall), or its lower edge against the corner at the ledge."""
         if h + side < 0.:
-            return front - self.inset(h + side)
+            stop = front - self.inset(h + side)
+            for ahead, up in (front / 2, (side + top) / 2), (0., top):
+                wall = self.wall(h + up) if h + up < 0. else None
+                if wall is not None:  # Under a ceiling, the top's stopped by that instead.
+                    stop = max(stop, ahead - wall)
+            return stop
         return front * -(h + bottom) / (side - bottom) if h + bottom < 0. else -1000.
 
     def touch(self, flags, box):
@@ -455,7 +483,7 @@ class Fighter(sim.Sim):
                 at = (step * fine + n + 1) / (steps * fine)
                 front, bottom, side, top = (a + (b - a) * at for a, b in zip(old, new))
                 feet = h + old[1] + (new[1] - old[1]) * (at - 1 / (steps * fine))
-                outside = out > -1. or out >= self.closest(h, front, bottom, side) - .5
+                outside = out > -1. or out >= self.closest(h, front, bottom, side, top) - .5
                 out, h = out + dx / steps / fine, h + dy / steps / fine
                 if out <= 0. and feet >= -1e-4 and h + bottom < 0.:
                     h = -bottom
@@ -463,7 +491,7 @@ class Fighter(sim.Sim):
                         self.result = 'stage'
                         env |= 0x8000
                     break
-                stop = self.closest(h, front, bottom, side)
+                stop = self.closest(h, front, bottom, side, top)
                 if out < stop and outside:
                     out = stop
                     env |= 0x840 if self.side > 0 else 0x21
@@ -489,30 +517,63 @@ class Fighter(sim.Sim):
         return int(self.result == 'stage')
 
     def throw(self):
-        """Samus's grapple leaves her hand (scripts/recovery_spots.py has how it flies)."""
+        """A grapple leaves the hand (scripts/recovery_spots.py has how it flies)."""
         article, _, speed, more, head, out, up = recovery_spots.GRAPPLE[self.prefix]
         links = sim.f.u32(self.ft.body, self.ft.article(article) + 4)
         value = lambda at: sim.f.f32(self.ft.body, links + at)  # noqa: E731
-        chain = (int(sim.f.u32(self.ft.body, links + 0xC) * value(more)) - 1) * value(0x10)
+        self.link = value(0x10)
+        chain = (int(sim.f.u32(self.ft.body, links + 0xC) * value(more)) - 1) * self.link
         toward = self.get(FACING) * -self.side
-        self.head = [self.out - out * toward, self.h + up, value(speed) * value(more) * toward + self.velocity[0], chain, head, out, up]
+        self.head = [self.out - out * toward, self.h + up, value(speed) * value(more) * toward - self.side * self.get(POS_DELTA), chain, head, out, up]
+        self.reeling = None
 
     def reel(self):
-        """The grapple's frame: it latches onto a wall under the ledge, and A reels her in to it."""
-        if self.state == SS_GRAPPLE_HIT:
-            if self.get(CPU, '>I') & sim.A:
-                box = recovery_spots.Box(self)
-                low = box.y + recovery_spots.GRAPPLE_EXTRA - (box.height + recovery_spots.GRAPPLE_EXTRA) / 2
-                self.result = 'ledge' if low <= -self.head[1] + self.head[6] <= low + box.height + recovery_spots.GRAPPLE_EXTRA else 'hop'
-        elif self.state != SS_GRAPPLE:
+        """The grapple's frame: it latches onto a wall under the ledge, and A reels them in to it."""
+        if self.state == self.latched:
+            if self.reeling is None and self.get(CPU, '>I') & sim.A:
+                self.hung = self.count
+                self.reeling = math.ceil((self.length_out - self.link) / REEL_SPEED)
+            elif self.reeling:
+                self.reeling -= 1
+            if self.reeling == 0:
+                self.reeled()
+        elif self.state != self.tether:
             self.head = None
         else:
             self.head[0] -= self.head[2]
             at, h, _, chain, width, out, up = self.head
-            if at - width <= -self.inset(h) and h < -recovery_spots.GRAPPLE_UNDER:
+            flown = math.hypot(self.out - out - at, self.h + up - h)
+            wall = self.wall(h) if h < -recovery_spots.GRAPPLE_UNDER else None
+            if at - width <= -self.inset(h):
+                if wall is None:  # Over the stage, or a ceiling, which it slides along until the chain's out.
+                    self.head = None
+                    return
+                self.length_out = math.ceil(flown / self.link) * self.link
+                self.head[0] = width - wall
                 self.call(GRAPPLE_LATCH, sim.GOBJ)
-            elif math.hypot(self.out - out - at, self.h + up - h) > chain:
+            elif flown > chain:
                 self.head = None
+
+    def reeled(self):
+        """The reel's end (it_802A3828): the hand's a link from the head, and they're under it, where that frame of
+        the hang has them. That's the ledge if it's in their box, which is 5 taller and 5 higher for this, and
+        a hop up the wall if it's not. A link lower than it can be, for the longest reach up."""
+        (joint, along), hang = recovery_spots.GRAPPLE_HANDS[self.prefix], self.ft.states[self.latched]
+        ahead, over = self.pose.point(hang, min(self.count, self.pose.anim(hang)[0]), joint, along)
+        out, h = self.head[0] + ahead, self.head[1] - self.link - over
+        box, (_, front, bottom, top, side) = recovery_spots.Box(self), self.pose.ecb(hang, self.count)
+        out = max(out, self.closest(h, front, bottom, side, top))  # The side of the stage keeps them out of it.
+        self.reel_end = self.count, round(out, 1), round(h, 1)
+        self.head = self.reeling = None
+        self.x, self.y = self.side * (self.ledge[0] + out), self.ledge[1] + h
+        for offset, value in ((POS, self.x), (POS + 4, self.y), (PREV_POS, self.x), (PREV_POS + 4, self.y), (COLL + 4, self.x), (COLL + 8, self.y)):
+            self.put(offset, value)
+        if 0 < out <= front + box.width and abs(-h - (box.y + recovery_spots.GRAPPLE_EXTRA)) <= (box.height + recovery_spots.GRAPPLE_EXTRA) / 2:
+            self.result = 'ledge'
+        else:
+            self.uc.mem_write(sim.FIGHTER + VEL, bytes(8))
+            self.uc.reg_write(UC_PPC_REG_FPR0 + 1, struct.unpack('>Q', struct.pack('>d', 1.))[0])
+            self.call(WALL_HOP, sim.GOBJ)
 
     def carry(self):
         """Nana's frame, for the game's Belay to pull Popo to: with him, then thrown from his hands
@@ -568,7 +629,7 @@ class Fighter(sim.Sim):
         self.think(rows)
         if self.head:
             self.reel()
-            if self.state == SS_GRAPPLE_HIT:  # She hangs there.
+            if self.state == self.latched:  # They hang there.
                 return self.result
         self.call(INPUT, sim.GOBJ)
         self.call(UPDATE, sim.GOBJ)
@@ -599,7 +660,7 @@ class Fighter(sim.Sim):
         return self.ended()
 
     def ended(self):
-        return Attempt(self.result or 'timeout', self.m.call('TestPlan'), tuple(map(tuple, self.entered)), self.out, self.h, self.count)
+        return Attempt(self.result or 'timeout', self.m.call('TestPlan'), tuple(map(tuple, self.entered)), self.out, self.h, self.count, self.hung)
 
 
 # One each in every process, since the game's code takes a moment to load.

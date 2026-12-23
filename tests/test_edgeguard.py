@@ -37,7 +37,6 @@ SPEED, RATE, DECAY = .03, .4, .051
 DASH = 3 * 78 / 4 * .96  # Fox's full side-B dash
 
 MISSILE_FLIGHT = 351  # Luigi's Green Missile.
-SAMUS_HANG = 358  # Her grapple, latched on.
 ESCAPE_AIR = 236
 
 
@@ -394,6 +393,35 @@ class ClosedLoop(unittest.TestCase):
         return sim.spread(name, stage, rows, samples, **more)
 
 
+    def up_b_works(self, name, lows, farther, drift):
+        """Its up-B, pressed as low as the CPU's table goes ({how far out: how far under}) and from other spots, with
+        drift and knockback left, always makes it from where the CPU counts on it."""
+        for stage, side in ('Battlefield', 1), ("Yoshi's Story", -1):
+            cpu = sim.fighter(name, stage, side)
+            think = cpu.think
+            for out in *lows, *farther:
+                for h in -lows.get(out, 0), -30, -15, 0:
+                    for vx, kbx in (0, 0), (drift, 0), (-drift, 0), (0, -1.2):
+                        cpu.m.call('TestSeed', out * 7919 - h)
+                        cpu.begin(out, h, vx=vx, vy=-cpu.terminal, kbx=kbx, state=sim.FALL, jumps=2)
+                        cpu.hitlag = 0
+
+                        def press(rows):
+                            think(rows)
+                            if cpu.now == 1:
+                                cpu.works = cpu.m.call('TestUpBReaches')
+                                cpu.press(sim.sim.B, 0, 127)
+                        cpu.think = press
+                        try:
+                            result = cpu.run(0)
+                        finally:
+                            del cpu.think
+                        if not vx and not kbx and out in lows and -h <= lows[out]:
+                            self.assertTrue(cpu.works, (name, stage, out, h))
+                        if cpu.works:
+                            self.assertIn(result, ('ledge', 'stage'), (name, stage, out, h, vx, kbx))
+
+
 class ClosedLoopTests(ClosedLoop):
     def test_ledge_sweetspot_never_goes_under_the_stage(self):
         for name in ('Fox', 'Falco'):
@@ -498,13 +526,15 @@ class MakeItBackTests(ClosedLoop):
     # Of 40 attempts on two stages with the default rows, from every Knockback Height and Distance.
     DEATHS = {'Fox': 2, 'Falco': 8, 'Sheik': 4, 'Falcon': 6, 'Marth': 2, 'Yoshi': 0, 'Peach': 0, 'Luigi': 1,
               'Dr. Mario': 2, 'Ice Climbers': 5, 'Jigglypuff': 0, 'Samus': 2, 'Pikachu': 0, 'Pichu': 0, 'Ganondorf': 7,
-              'Roy': 2, 'Mario': 2, 'Mr. Game & Watch': 0, 'Zelda': 0, 'Mewtwo': 0, 'Donkey Kong': 0}
+              'Roy': 2, 'Mario': 2, 'Mr. Game & Watch': 0, 'Zelda': 0, 'Mewtwo': 0, 'Donkey Kong': 0,
+              'Link': 2, 'Young Link': 0}
     STAGES = 'Battlefield', "Yoshi's Story"
     # More rows on, on Battlefield: (rows, deaths of 40).
     MORE = {'Fox': (0x11, 0), 'Falco': (0x11, 0), 'Falcon': (0x1F, 2), 'Ganondorf': (0x1F, 2), 'Marth': (0xF, 2), 'Roy': (0xF, 2),
             'Yoshi': (0x1F, 0), 'Peach': (0x1F, 0), 'Luigi': (0x7F, 1), 'Samus': (0x1F, 2), 'Sheik': (8 | 4, 0),
             'Dr. Mario': (0x1F, 2), 'Mario': (0x1F, 2), 'Mr. Game & Watch': (7, 0),
-            'Zelda': (0x1F, 0), 'Mewtwo': (0x1F, 0), 'Donkey Kong': (0xF, 0)}
+            'Zelda': (0x1F, 0), 'Mewtwo': (0x1F, 0), 'Donkey Kong': (0xF, 0),
+            'Link': (0xF, 2), 'Young Link': (0xF, 0)}
 
     @classmethod
     def setUpClass(cls):
@@ -561,7 +591,7 @@ class MakeItBackTests(ClosedLoop):
         self.assertGreater(min(went), 55)  # Held in, it only goes 46.
 
     def test_samus_hangs_on_her_grapple_for_a_random_time(self):
-        hung = [a.frames for _, a in self.ends['Samus', 'Battlefield', 1 | 1 << 2, 4] if a.entered[-1][0] == SAMUS_HANG]
+        hung = [a.hung for _, a in self.ends['Samus', 'Battlefield', 1 | 1 << 2, 4] if a.hung is not None]
         self.assertGreater(len(hung), 8, hung)
         self.assertGreater(sum(count < 8 for count in hung), 1, hung)  # Right away.
         self.assertGreater(sum(count > 40 for count in hung), 2, hung)
@@ -581,7 +611,8 @@ class AirDodgeTests(ClosedLoop):
     """Air Dodge to Ledge, on everyone's menu but Yoshi's, who's had his own."""
     ROWS = {'Fox': 12, 'Falco': 12, 'Sheik': 6, 'Falcon': 5, 'Marth': 4, 'Peach': 5, 'Luigi': 7, 'Dr. Mario': 5,
             'Ice Climbers': 3, 'Jigglypuff': 4, 'Samus': 5, 'Pikachu': 7, 'Pichu': 7, 'Ganondorf': 5, 'Roy': 4,
-            'Mario': 5, 'Mr. Game & Watch': 3, 'Zelda': 4, 'Mewtwo': 4, 'Donkey Kong': 3}
+            'Mario': 5, 'Mr. Game & Watch': 3, 'Zelda': 4, 'Mewtwo': 4, 'Donkey Kong': 3,
+            'Link': 3, 'Young Link': 3}
     JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1, 'Ganondorf': 2, 'Roy': 1}  # The Double Jump rows that start Off.
 
     @classmethod
@@ -641,10 +672,12 @@ class AirDodgeTests(ClosedLoop):
 
 class RightToTheLedgeTests(ClosedLoop):
     """The recoveries that end on the ledge with nothing after them: a saved double jump, Falcon's Raptor
-    Boost, Samus's grapple from as far as it goes, a Belay from under 66, and Dr. Mario's Tornado."""
+    Boost, a grapple from as far as it goes, a Belay from under 66, and Dr. Mario's Tornado."""
     JUMPS = {'Fox': 4, 'Falco': 4, 'Sheik': 3, 'Falcon': 2, 'Marth': 1, 'Luigi': 0, 'Dr. Mario': 0, 'Samus': 0,
              'Pikachu': 0, 'Pichu': 0, 'Ganondorf': 2, 'Roy': 1, 'Mario': 0,
-             'Mr. Game & Watch': 0, 'Zelda': 3, 'Mewtwo': 3, 'Donkey Kong': 0}
+             'Mr. Game & Watch': 0, 'Zelda': 3, 'Mewtwo': 3, 'Donkey Kong': 0,
+             'Link': 0, 'Young Link': 0}
+    GRAPPLES = {'Samus': 55, 'Link': 45, 'Young Link': 35}  # And how far out it at least goes from.
     RAPTOR_BOOST = 351, 352
     DR_UPB, DR_TORNADO = 348, 350
     WAIT, CLIFF_WAIT = 14, 253
@@ -656,7 +689,7 @@ class RightToTheLedgeTests(ClosedLoop):
         jobs = {('jump', name): (name, 'Battlefield', 1 << row, 6) for name, row in cls.JUMPS.items()}
         jobs |= {('raptor', name, on): (name, 'Battlefield', 1 | on << 6, 24, 1, [('Very High', distance)])
                  for name, distance in (('Falcon', 'Medium'), ('Ganondorf', 'Near')) for on in (0, 1)}
-        jobs |= {('grapple', stage): ('Samus', stage, 1 << 2, 4) for stage in sim.STAGES}
+        jobs |= {('grapple', name, stage): (name, stage, 1 << 2 if name == 'Samus' else 1 << 1, 4) for name in cls.GRAPPLES for stage in sim.STAGES}
         jobs |= {('belay', side): ('Ice Climbers', 'Final Destination', None, 8, side, low, 104729, (0, 1), True) for side in (1, -1)}
         jobs |= {('tornado', name): (name, 'Battlefield', None, 6) for name in ('Dr. Mario', 'Mario')}
         cls.ends = dict(zip(jobs, ([a for _, a in out] for out in sim.in_parallel(list(jobs.values())))))
@@ -669,7 +702,7 @@ class RightToTheLedgeTests(ClosedLoop):
         names = {'FOX': 'Fox', 'FALCO': 'Falco', 'SHEIK': 'Sheik', 'FALCON': 'Captain Falcon', 'MARTH': 'Marth', 'LUIGI': 'Luigi',
                  'DRMARIO': 'Dr. Mario', 'SAMUS': 'Samus', 'PIKACHU': 'Pikachu', 'PICHU': 'Pichu', 'GANONDORF': 'Ganondorf',
                  'ROY': 'Roy', 'MARIO': 'Mario', 'GAW': 'Mr. Game & Watch', 'ZELDA': 'Zelda', 'MEWTWO': 'Mewtwo',
-                 'DK': 'Donkey Kong'}
+                 'DK': 'Donkey Kong', 'LINK': 'Link', 'YOUNGLINK': 'Young Link'}
         ours = re.findall(r'\{ FTKIND_(\w+), OPT_\w+_JUMP, ([\d.]+)f, ([\d.]+)f \}', (ROOT / 'src/recovery.c').read_text(encoding='utf-8'))
         self.assertEqual({names[kind]: (float(rise), float(drift)) for kind, rise, drift in ours},
                          {name: jumps[name] for name in names.values()})
@@ -736,16 +769,24 @@ class RightToTheLedgeTests(ClosedLoop):
                     for spot, a in sim.spread(name, stage, rows, 8, spots=[(h, d) for h in ('Very High', 'High', 'Level') for d in sim.DISTANCES]):
                         self.assertTrue(a.back, (name, stage, rows, spot, a.entered))
 
-    def test_the_grapple_never_misses_and_goes_from_far_out(self):
-        outs = []
-        for stage in sim.STAGES:
-            for a in self.ends['grapple', stage]:
-                if a.did(sim.SS_GRAPPLE):
-                    self.assertEqual(a.result, 'ledge', (stage, a.entered))
-                    outs.append(next(out for state, out, *_ in a.entered if state == sim.SS_GRAPPLE))
-        self.assertGreater(len(outs), 60)
-        self.assertGreater(max(outs), 55)
-        self.assertGreater(sum(out > 40 for out in outs), 10)
+    def test_a_grapple_never_misses_and_goes_from_far_out(self):
+        """Even on Battlefield, whose side is a ceiling from 6 under the ledge, which a grapple can't latch onto."""
+        for name, far in self.GRAPPLES.items():
+            throw, latched = sim.TETHERS[sim.CPUS[name]]
+            outs, ends = [], {'reel': 0, 'hop': 0}
+            for stage in sim.STAGES:
+                for a in self.ends['grapple', name, stage]:
+                    if a.did(throw):
+                        self.assertTrue(a.did(latched) and a.back, (name, stage, a.entered))
+                        ends['reel' if a.state == latched else 'hop'] += 1
+                        if not a.did(sim.WALL_JUMP):
+                            self.assertEqual(a.result, 'ledge', (name, stage))
+                        outs.append(next(out for state, out, *_ in a.entered if state == throw))
+                self.assertGreater(sum(bool(a.did(throw)) for a in self.ends['grapple', name, stage]), 6, (name, stage))
+            self.assertGreater(max(outs), far, name)
+            # A hop up the wall, or straight to the ledge, which Link's too far under for unless he reels in at once.
+            self.assertGreater(ends['hop'], 15, (name, ends))
+            self.assertGreater(ends['reel'], 0 if name == 'Link' else 15, (name, ends))
 
     def test_belay_brings_popo_back_from_under_66(self):
         starts = []
@@ -877,31 +918,7 @@ class DonkeyKongTests(ClosedLoop):
 
     def test_he_makes_it_wherever_he_counts_on_it(self):
         """As low as his table goes, right by the ledge and far out, with drift and knockback left."""
-        lows = {2: 42, 30: 42, 60: 42, 72: 42, 90: 34, 105: 12}
-        for stage, side in ('Battlefield', 1), ("Yoshi's Story", -1):
-            cpu = sim.fighter(self.NAME, stage, side)
-            think = cpu.think
-            for out in *lows, 118, 128:
-                for h in -lows.get(out, 0), -30, -15, 0:
-                    for vx, kbx in (0, 0), (.8, 0), (-.8, 0), (0, -1.2):
-                        cpu.m.call('TestSeed', out * 7919 - h)
-                        cpu.begin(out, h, vx=vx, vy=-cpu.terminal, kbx=kbx, state=sim.FALL, jumps=2)
-                        cpu.hitlag = 0
-
-                        def press(rows):
-                            think(rows)
-                            if cpu.now == 1:
-                                cpu.works = cpu.m.call('TestUpBReaches')
-                                cpu.press(sim.sim.B, 0, 127)
-                        cpu.think = press
-                        try:
-                            result = cpu.run(0)
-                        finally:
-                            del cpu.think
-                        if not vx and not kbx and out in lows and -h <= lows[out]:
-                            self.assertTrue(cpu.works, (stage, out, h))
-                        if cpu.works:
-                            self.assertIn(result, ('ledge', 'stage'), (stage, out, h, vx, kbx))
+        self.up_b_works(self.NAME, {2: 42, 30: 42, 60: 42, 72: 42, 90: 34, 105: 12}, (118, 128), .8)
 
     def test_drifting_in_first_takes_him_farther(self):
         cpu = sim.fighter(self.NAME, 'Battlefield')
@@ -938,6 +955,26 @@ class DonkeyKongTests(ClosedLoop):
             self.assertGreater(sum(bool(a.did(self.HEADBUTT)) for a in runs), 8, stage)
             for a in runs:
                 self.assertTrue(a.back, (stage, a.entered))
+
+
+class LinkTests(ClosedLoop):
+    """Link's and Young Link's Spin Attack. Their grapple is in RightToTheLedgeTests."""
+    SPIN = 357
+    JUMP, EARLY = 1, 4
+
+    def test_they_make_it_wherever_they_count_on_it(self):
+        self.up_b_works('Link', {2: 65, 30: 65, 36: 65, 45: 56, 54: 32, 63: 7}, (70, 80), .9)
+        self.up_b_works('Young Link', {2: 65, 30: 65, 39: 65, 51: 58, 60: 44, 72: 16, 78: 5}, (84, 92), .9)
+
+    def test_spin_attack_early_is_from_above_the_ledge_onto_the_stage(self):
+        spots = [(h, d) for h in ('Very High', 'High') for d in ('Close', 'Near', 'Medium')]
+        for name in 'Link', 'Young Link':
+            early = {rows: [a for _, a in sim.spread(name, 'Battlefield', rows, 6, spots=spots) if (a.height_of(self.SPIN) or -1) > 0]
+                     for rows in (self.JUMP, self.JUMP | self.EARLY)}
+            self.assertEqual(early[self.JUMP], [], name)
+            self.assertGreater(len(early[self.JUMP | self.EARLY]), 8, name)
+            for a in early[self.JUMP | self.EARLY]:
+                self.assertEqual(a.result, 'stage', (name, a.entered))
 
 
 class VanishTests(ClosedLoop):
@@ -1051,7 +1088,7 @@ class SweetspotLaunchTests(ClosedLoop):
 
     def test_it_is_as_low_as_the_move_goes(self):
         """Not just anywhere it makes it from: the up-Bs are well under the ledge."""
-        for name in 'Fox', 'Falcon', 'Ganondorf', 'Marth', 'Roy', 'Dr. Mario', 'Mario', 'Samus', 'Pikachu', 'Pichu', 'Luigi', 'Mr. Game & Watch', 'Zelda', 'Mewtwo', 'Donkey Kong':
+        for name in 'Fox', 'Falcon', 'Ganondorf', 'Marth', 'Roy', 'Dr. Mario', 'Mario', 'Samus', 'Pikachu', 'Pichu', 'Luigi', 'Mr. Game & Watch', 'Zelda', 'Mewtwo', 'Donkey Kong', 'Link', 'Young Link':
             close = [run[1][1] for key, run in self.runs[name, None] if key[3] == 'Close']
             # Roy's falls off fast past 30 out, about where the knockback that's left takes him, and Mario's and Donkey Kong's don't go as low.
             self.assertLess(max(close), -30 if name in ('Roy', 'Mario', 'Donkey Kong') else -35, (name, close))
@@ -1329,6 +1366,9 @@ class HitMessageTests(unittest.TestCase):
         DONKEY_KONG = 3
         self.assertEqual(self.hit(DONKEY_KONG, 382, 70), ('Spinning Kong\nFrame 70: open', 'green'))
         self.assertEqual(self.hit(DONKEY_KONG, 380, 40), ('Headbutt\nFrame 40: open', 'green'))
+        for LINK in 6, 20:  # And Young Link.
+            self.assertEqual(self.hit(LINK, 357, 60), ('Spin Attack\nFrame 60: open', 'green'))
+            self.assertEqual(self.hit(LINK, 360, 40), ('Grapple\nFrame 40: open', 'green'))
 
     def test_every_cpus_recovery_has_a_name(self):
         names, i = set(), 0
@@ -1348,7 +1388,7 @@ class CharacterSelectTests(unittest.TestCase):
         event = events[events.index('EventDesc Edgeguard = {'):]
         icons = re.findall(r'CSSID_(\w+)', re.search(r'\.cpu = (.*?)}', event, re.S)[1])
         names = {'SHEIK': 'ZELDA', 'FALCON': 'CAPTAIN_FALCON', 'ICECLIMBERS': 'ICE_CLIMBERS', 'DRMARIO': 'DOCTOR_MARIO',
-                 'GAW': 'GAME_AND_WATCH', 'DK': 'DONKEY_KONG'}
+                 'GAW': 'GAME_AND_WATCH', 'DK': 'DONKEY_KONG', 'YOUNGLINK': 'YOUNG_LINK'}
         self.assertEqual({names.get(kind, kind) for kind in kinds}, set(icons))  # Zelda and Sheik share one.
         self.assertEqual((len(set(kinds)), len(set(icons))), (len(kinds), len(icons)))
         self.assertEqual(len(kinds), len(sim.CPUS))
@@ -1388,9 +1428,9 @@ class RecoveryRowSaveTests(unittest.TestCase):
 
     def test_every_row_saves_and_loads(self):
         MORE, MORE2 = 32, 33  # TM_EG_RECOVERY_MORE, _MORE2
-        menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(21)]
-        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 7, 5, 5, 6, 6, 4, 5, 6, 8, 7, 5, 6, 4, 5, 5, 4])
-        self.m.call('TestPreference', MORE2, 0xFFFFC0)  # Rows a later build added stay as they are.
+        menus = [(menu, self.m.call('TestRowCount', menu)) for menu in range(23)]
+        self.assertEqual([count for _, count in menus], [13, 13, 8, 8, 7, 7, 5, 5, 6, 6, 4, 5, 6, 8, 7, 5, 6, 4, 5, 5, 4, 4, 4])
+        self.m.call('TestPreference', MORE2, 0xFFFC00)  # Rows a later build added stay as they are.
         for menu, count in menus:
             for row in range(count):
                 self.m.call('TestSaveRows', menu, 1 << row)
@@ -1398,19 +1438,20 @@ class RecoveryRowSaveTests(unittest.TestCase):
             self.m.call('TestSaveRows', menu, (1 << count) - 1)
             self.assertEqual(self.m.call('TestLoadRows', menu), (1 << count) - 1, menu)
         # One menu's rows never touch another's. The ones On by default are saved when they're Off: Mr. Game &
-        # Watch's and Donkey Kong's Double Jump, and all of Zelda and Mewtwo's but Air Dodge to Ledge.
+        # Watch's and Donkey Kong's Double Jump, Link's Double Jump and Grapple, and all of Zelda and Mewtwo's but
+        # Air Dodge to Ledge.
         self.assertEqual(self.m.call('TestReadPreference', MORE), 0xFFFFFF & ~(1 << 12 | 0b1111 << 16 | 0b111 << 21))
-        self.assertEqual(self.m.call('TestReadPreference', MORE2), 0xFFFFFF & ~(1 | 1 << 2))
+        self.assertEqual(self.m.call('TestReadPreference', MORE2), 0xFFFFFF & ~(1 | 1 << 2 | 0b11 << 6))
         for menu, count in menus:
             self.assertEqual(self.m.call('TestLoadRows', menu), (1 << count) - 1, menu)
 
     def test_cpus_with_no_mask_of_their_own_start_with_their_default_rows(self):
-        for menu, kind, rows in (17, 24, 1), (18, 19, 0b1111), (19, 16, 0b1111), (20, 3, 1):  # Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong
+        for menu, kind, rows in (17, 24, 1), (18, 19, 0b1111), (19, 16, 0b1111), (20, 3, 1), (21, 6, 0b11), (22, 20, 0b11):  # Mr. Game & Watch, Zelda, Mewtwo, Donkey Kong, the Links
             self.assertEqual((self.m.call('TestLoadRows', menu), self.m.call('TestDefaultRows', kind)), (rows, rows))
 
     def test_a_cpu_with_anothers_moves_shares_its_rows(self):
-        PIKACHU, PICHU, FALCON, GANONDORF, MARTH, ROY, DR_MARIO, MARIO = 3, 13, 5, 14, 6, 15, 9, 16
-        for a, b, count in (PIKACHU, PICHU, 8), (FALCON, GANONDORF, 7), (MARTH, ROY, 5), (DR_MARIO, MARIO, 6):
+        PIKACHU, PICHU, FALCON, GANONDORF, MARTH, ROY, DR_MARIO, MARIO, LINK, YOUNG_LINK = 3, 13, 5, 14, 6, 15, 9, 16, 21, 22
+        for a, b, count in (PIKACHU, PICHU, 8), (FALCON, GANONDORF, 7), (MARTH, ROY, 5), (DR_MARIO, MARIO, 6), (LINK, YOUNG_LINK, 4):
             for rows in 0b10100101 & (1 << count) - 1, 0b01011010 & (1 << count) - 1:
                 for saved, loaded in (a, b), (b, a):
                     self.m.call('TestSaveRows', loaded, 0)
