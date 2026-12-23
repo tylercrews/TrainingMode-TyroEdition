@@ -3,7 +3,7 @@
 #include "action_cues.h"
 #include "asmash_osd.h"
 #include "full_charge.h"
-#include "recovery_punish.h"
+#include "smash_timing.h" // and recovery_punish.h
 #include <stddef.h>
 
 typedef char cue_script_layout[(sizeof(TMCueScript) == 0x24 &&
@@ -200,7 +200,8 @@ static CueFighter *get_fighter(GOBJ *gobj) {
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING) ||
-        Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH);
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH) ||
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_SMASH_TIMING);
     if (gobj->gx_cb && gobj->gx_cb != Cue_Draw) {
         entry->draw = gobj->gx_cb;
         if (wrap) gobj->gx_cb = Cue_Draw;
@@ -456,9 +457,12 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     if (ending < 1 || ending > TM_CUE_ENDING_FRAMES) ending = 0;
     /* Recovery Punish Timing (recovery_punish.h): a character in one of its
      * moves, green while it can be hit, magenta while it would hit back and
-     * cyan while it's protected, as with the Gecko code. */
+     * cyan while it's protected, as with the Gecko code. Smash Attack Timing
+     * (smash_timing.h) is the same for smash attacks. */
     RecoveryNow recovery = {0, 0};
     if (live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH)) recovery = Recovery_Now(data);
+    RecoveryMove smash;
+    if (live && !recovery.move && Settings_Get(TM_SETTING_FLAG, TM_FLAG_SMASH_TIMING)) recovery = Smash_Now(data, &smash);
     if (!cue && !protected && !local && !tangible && !timing_local && !ending && !recovery.move) {
         entry->draw(gobj, pass); return;
     }

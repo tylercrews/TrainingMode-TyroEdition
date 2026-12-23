@@ -5,7 +5,7 @@
  * Floats cross as their bits. */
 #include "../src/recovery_punish_game.c"
 
-static unsigned test_on;
+static unsigned test_on, test_smash_on;
 static EventVars test_event_vars;
 
 /* Each port's fighter and its partner (Nana's slot). */
@@ -24,7 +24,8 @@ static float test_float(uint32_t bits) {
 }
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
-    return field == TM_SETTING_FLAG && index == TM_FLAG_RECOVERY_PUNISH && test_on;
+    return field == TM_SETTING_FLAG && (index == TM_FLAG_RECOVERY_PUNISH ? test_on :
+                                        index == TM_FLAG_SMASH_TIMING && test_smash_on);
 }
 static void TestGFXStart(u16 count, GFX_Params params) {
     if (test_begins >= TEST_BEGINS) return;
@@ -68,7 +69,7 @@ static void TestClear(void *at, unsigned size) {
     for (unsigned i = 0; i < size; ++i) ((volatile unsigned char *)at)[i] = 0;
 }
 int TestInit(void) {
-    test_on = 1;
+    test_on = 1, test_smash_on = 0;
     TestClear(&test_event_vars, sizeof(test_event_vars));
     test_event_vars.GFX_Start = TestGFXStart;
     event_vars = &test_event_vars;
@@ -83,6 +84,7 @@ int TestInit(void) {
     return 1;
 }
 void TestOn(int on) { test_on = on; }
+void TestSmashOn(int on) { test_smash_on = on; }
 void TestMatchStart(void) { RecoveryPunish_MatchStart(); }
 void TestSceneChange(void) { RecoveryPunish_SceneChange(); }
 /* slot: the port times 2, plus 1 for its partner. how: 1 present, 2 dead,
@@ -146,7 +148,7 @@ int TestBegin(int i, int what) { return test_begin[i][what]; }
 enum { INFO_LINKS, INFO_LINK, INFO_CREATES, INFO_LINES_GX_LINK, INFO_LINES_GX_PASS, INFO_GX_QUADS, INFO_FLAG,
        INFO_MAX_VERTICES, INFO_OFF_KIND, INFO_OFF_STATE, INFO_OFF_FRAME, INFO_OFF_POS,
        INFO_INV_MAX_VERTICES, INFO_OFF_LEDGE, INFO_OFF_RESPAWN, INFO_OFF_RATE, INFO_OFF_VARS,
-       INFO_OFF_ECB, INFO_AIR_DODGE };
+       INFO_OFF_ECB, INFO_AIR_DODGE, INFO_SMASH_FLAG };
 int TestInfo(int what) {
     FighterData *ft = &test_data[0][0];
     switch (what) {
@@ -157,6 +159,7 @@ int TestInfo(int what) {
     case INFO_LINES_GX_PASS: return LINES_GX_PASS;
     case INFO_GX_QUADS: return GX_QUADS;
     case INFO_FLAG: return TM_FLAG_RECOVERY_PUNISH;
+    case INFO_SMASH_FLAG: return TM_FLAG_SMASH_TIMING;
     case INFO_MAX_VERTICES: return FUSE_MAX_VERTICES;
     case INFO_OFF_KIND: return (u8 *)&ft->kind - (u8 *)ft;
     case INFO_OFF_STATE: return (u8 *)&ft->state_id - (u8 *)ft;

@@ -17,10 +17,11 @@ typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_T
 /* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
 typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
 /* Recovery Punish Timing (T13) came after Knockback Trajectory, and DJ
- * Sweetspot (You) (T13) after it. */
+ * Sweetspot (You) (T13) and Smash Attack Timing (T14) after it. */
 typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1 &&
-    TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_DJ_SWEETSPOT_ROW + 1] = {
+    TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1 &&
+    TM_GLOBAL_SMASH_TIMING_ROW == TM_GLOBAL_DJ_SWEETSPOT_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_SMASH_TIMING_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -56,6 +57,7 @@ static const char *row_names[TM_GLOBAL_DJ_SWEETSPOT_ROW + 1] = {
     [TM_GLOBAL_KB_TRAJECTORY_ROW] = TM_GLOBAL_KB_TRAJECTORY_NAME,
     [TM_GLOBAL_RECOVERY_PUNISH_ROW] = TM_GLOBAL_RECOVERY_PUNISH_NAME,
     [TM_GLOBAL_DJ_SWEETSPOT_ROW] = TM_GLOBAL_DJ_SWEETSPOT_NAME,
+    [TM_GLOBAL_SMASH_TIMING_ROW] = TM_GLOBAL_SMASH_TIMING_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };

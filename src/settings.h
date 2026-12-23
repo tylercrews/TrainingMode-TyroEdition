@@ -114,13 +114,17 @@
 #define TM_GLOBAL_KB_TRAJECTORY_ROW 59
 #define TM_GLOBAL_KB_TRAJECTORY_NAME "Knockback Trajectory"
 /* Editor-only logical row 60 (T13): Recovery Punish Timing, under
- * Knockback Trajectory, the left column's last row. */
+ * Knockback Trajectory until T14, then the right column's first row. */
 #define TM_GLOBAL_RECOVERY_PUNISH_ROW 60
 #define TM_GLOBAL_RECOVERY_PUNISH_NAME "Recovery Punish Timing"
 /* Editor-only logical row 61 (T13): DJ Sweetspot (You), under Recovery
  * Sweetspots with your own overlays. */
 #define TM_GLOBAL_DJ_SWEETSPOT_ROW 61
 #define TM_GLOBAL_DJ_SWEETSPOT_NAME "DJ Sweetspot (You)"
+/* Editor-only logical row 62 (T14): Smash Attack Timing, under Recovery
+ * Punish Timing at the right column's top. */
+#define TM_GLOBAL_SMASH_TIMING_ROW 62
+#define TM_GLOBAL_SMASH_TIMING_NAME "Smash Attack Timing"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -259,6 +263,10 @@ enum TMSettingsFlag {
      * Sweetspots for everyone in the match, not just you. Off as 0, and it
      * only counts while TM_FLAG_RECOVERY_SPOTS is On. */
     TM_FLAG_RECOVERY_SPOTS_ALL,
+    /* Second global word byte 3 bit 5 (T14, no version bump): Smash Attack
+     * Timing, Recovery Punish Timing's tint and fuse for every fighter's smash
+     * attacks (src/smash_timing.h). Off as 0. */
+    TM_FLAG_SMASH_TIMING,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -270,7 +278,8 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_RECOVERY_SPOTS || (index) == TM_FLAG_THREAT_LINES_TEAM || TM_THREAT_LINE_FLAG(index) || \
     (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
-    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL)
+    (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
+    (index) == TM_FLAG_SMASH_TIMING)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

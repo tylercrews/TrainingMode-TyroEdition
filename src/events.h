@@ -518,7 +518,8 @@ void KnockbackTrajectory_MatchStart(void);
 void KnockbackTrajectory_SceneChange(void);
 /* Global Recovery Punish Timing, TM_FLAG_RECOVERY_PUNISH
  * (recovery_punish_game.c): the fuse's GX callback, made at each match start,
- * behind the fighters. Cue_Draw tints Fox. */
+ * behind the fighters, and Smash Attack Timing's, TM_FLAG_SMASH_TIMING.
+ * Cue_Draw tints them. */
 void RecoveryPunish_MatchStart(void);
 void RecoveryPunish_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);

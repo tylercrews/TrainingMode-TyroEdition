@@ -113,6 +113,8 @@ SLALOM_RCDT_OSDS, SLALOM_CROUCH_DASHBACK = 34, 35
 SLALOM_SQUAT_CUE = 36
 # Recovery Sweetspots' Everyone (TM_FLAG_RECOVERY_SPOTS_ALL, T14), the same byte's bit 4. Off as 0.
 RECOVERY_SPOTS_ALL = 39
+# Smash Attack Timing (TM_FLAG_SMASH_TIMING, T14), a global On/Off: the same byte's bit 5. Off as 0.
+SMASH_TIMING, SMASH_TIMING_ROW = 40, 62
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -4300,6 +4302,34 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, KB_TRAJECTORY), 0)
+
+    def test_smash_attack_timing_takes_the_second_global_words_byte_3_bit_5(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        smash = lambda: m.call('Settings_Get', 11, SMASH_TIMING)
+        self.assertEqual(smash(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, SLALOM_FREE_PRACTICE, 1)  # Makes the record. Its neighbors in byte 3,
+        m.call('Settings_Set', 11, RECOVERY_SPOTS_ALL, 1)
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)  # and byte 2's.
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        before = bytes(m.cpu.mem_read(EXT - 32 - 4 - 4, 4))
+        self.assertEqual((before[2:], smash()), (b'\x80\x11', 0))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, SMASH_TIMING, 1)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT - 32 - 4 - 4, 4)), smash()), (before[:3] + b'\x31', 1))
+        self.assertEqual(m.call('Settings_Get', 16, SMASH_TIMING_ROW), 1)  # Its logical editor row.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (record, core))
+        m.call('Settings_Set', 16, SMASH_TIMING_ROW, 0)  # The editor row turns it Off.
+        self.assertEqual((bytes(m.cpu.mem_read(EXT - 32 - 4 - 4, 4)), smash()), (before, 0))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(EXT - 32 - 4 - 1, b'\xDF')
+        self.assertEqual(smash(), 0)
+        m.call('Settings_Set', 11, SMASH_TIMING, 1)
+        self.assertEqual(m.cpu.mem_read(EXT - 32 - 4 - 1, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, SMASH_TIMING), 0)
 
     def test_recovery_punish_timing_takes_the_second_global_words_byte_2_bit_7(self):
         m = self.m

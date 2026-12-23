@@ -28,18 +28,18 @@ ELF = ROOT / "build/recovery-punish-test.elf"
 FIFO, CAMERA_FLAG = 0xCC008000, 0x80031060
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, GX_QUADS, FLAG, MAX_VERTICES, OFF_KIND, OFF_STATE,
  OFF_FRAME, OFF_POS, INV_MAX_VERTICES, OFF_LEDGE, OFF_RESPAWN, OFF_RATE,
- OFF_VARS, OFF_ECB, AIR_DODGE) = range(19)
+ OFF_VARS, OFF_ECB, AIR_DODGE, SMASH_FLAG) = range(20)
 PRESENT, DEAD, ASLEEP, INVISIBLE = 1, 2, 4, 8
 AT = (10.0, 20.0, 0.0)
 
 
-def build():
+def build(elf=ELF):
     compiler = Path("C:/devkitPro/devkitPPC/bin/powerpc-eabi-gcc.exe")
     subprocess.run([
         str(compiler) if compiler.exists() else "powerpc-eabi-gcc", "-O2", "-w",
         "-ffreestanding", "-fno-builtin", "-msdata=none", "-mcpu=750", "-nostdlib",
         "-Wl,-Ttext=0x80600000,-e,TestInit,--unresolved-symbols=ignore-all",
-        "tests/recovery_punish_probe.c", "-o", str(ELF)
+        "tests/recovery_punish_probe.c", "-o", str(elf)
     ], cwd=ROOT, check=True)
 
 

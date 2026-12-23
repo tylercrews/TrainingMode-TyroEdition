@@ -35,7 +35,7 @@ The fuses draw behind the character they're for, with no depth test, so the stag
 4. Keep Slippi's standard required codes enabled and restart the game.
 5. When the code changes, the version after its name goes up. To update, add the new one and remove the old one.
 
-It hooks `80080E20`, one instruction after the Invincibility Stoplight's, so it runs alongside every other code here but the Fox Up-B Fuse.
+It hooks `80080E20`, one instruction after the Invincibility Stoplight's, so it runs alongside every other code here but the Fox Up-B Fuse. [Smash Attack Timing](../smash-attack-timing/README.md) shows the same thing for smash attacks.
 
 ## How it works
 

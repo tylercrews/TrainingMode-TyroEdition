@@ -1,6 +1,6 @@
 # Recovery Punish Timing
 
-**Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, the left column's last row, under Knockback Trajectory. Edgeguard Training has a row for it too, under CPU Recovery Sweetspots, and both set the same saved setting. It's Off by default. In Edgeguard Training, On also shows what you hit the CPU out of: the move, its frame, and whether it was open, you beat its hit, or you traded.
+**Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, at the top of the right column, over [Smash Attack Timing](SMASH-ATTACK-TIMING.md), which is the same for smash attacks. Edgeguard Training has a row for it too, under CPU Recovery Sweetspots, and both set the same saved setting. It's Off by default. In Edgeguard Training, On also shows what you hit the CPU out of: the move, its frame, and whether it was open, you beat its hit, or you traded.
 
 It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves), and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
 
