@@ -15,7 +15,8 @@
  * The shape says which move it is:
  * - Up-B: a ring, or a dot with a line on from it. The dot is the fastest grab.
  * - Side-B: a solid thick bar. - Double jump: a dotted line, where the rings
- *   show. - Air dodge: a dashed line. - Grapple: a thin upright line.
+ *   show. - Air dodge: a dashed line. - Grapple: a thin slanted line, dim where
+ *   Battlefield's side is a ceiling, which it can't hold onto.
  * - Down-B, mashed: two thin lines.
  * A line's lowest spot is what counts: from over it you still grab, on the way
  * down after, as long as you've still the distance. */
@@ -29,7 +30,8 @@ enum RecoverySpotMove {
 };
 
 /* A mark from (x0, y0) to (x1, y1), in tenths. dim is for a shorter version of
- * a move, or an up-B turned toward the stage. */
+ * a move, an up-B turned toward the stage, or where a grapple can't hold onto
+ * Battlefield. */
 typedef struct RecoverySpot {
     u8 move, dim;
     s16 x0, y0, x1, y1;
@@ -66,7 +68,8 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_UP_B, 0, 282, -404, 320, -380},
     {SPOT_AIR_DODGE, 0, 0, 20, 529, 20}, // Link
     {SPOT_DOUBLE_JUMP, 0, 0, -398, 310, -398},
-    {SPOT_GRAPPLE, 0, 619, -114, 619, -264},
+    {SPOT_GRAPPLE, 0, 618, -93, 591, -136},
+    {SPOT_GRAPPLE, 1, 591, -136, 480, -231},
     {SPOT_UP_B, 0, 269, -629, 329, -604},
     {SPOT_UP_B, 0, 329, -604, 383, -534},
     {SPOT_UP_B, 0, 383, -534, 437, -419},
@@ -90,7 +93,8 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_SIDE_B, 0, 592, 392, 702, 392},
     {SPOT_AIR_DODGE, 0, 0, -6, 472, -6}, // Samus
     {SPOT_DOUBLE_JUMP, 0, 0, -388, 349, -388},
-    {SPOT_GRAPPLE, 0, 688, -94, 688, -213},
+    {SPOT_GRAPPLE, 0, 583, -95, 556, -138},
+    {SPOT_GRAPPLE, 1, 556, -138, 445, -233},
     {SPOT_AIR_DODGE, 0, 0, 40, 537, 40}, // Yoshi
     {SPOT_DOUBLE_JUMP, 0, 0, -694, 742, -694},
     {SPOT_AIR_DODGE, 0, 0, -11, 619, -11}, // Jigglypuff
@@ -110,7 +114,8 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_DOUBLE_JUMP, 0, 0, -320, 319, -320},
     {SPOT_AIR_DODGE, 0, 0, 30, 529, 30}, // Young Link
     {SPOT_DOUBLE_JUMP, 0, 0, -408, 310, -408},
-    {SPOT_GRAPPLE, 0, 441, -104, 441, -254},
+    {SPOT_GRAPPLE, 0, 441, -67, 414, -110},
+    {SPOT_GRAPPLE, 1, 414, -110, 303, -205},
     {SPOT_UP_B, 0, 325, -624, 397, -599},
     {SPOT_UP_B, 0, 397, -599, 477, -519},
     {SPOT_UP_B, 0, 477, -519, 549, -400},
@@ -139,8 +144,8 @@ static const RecoverySpot Recovery_Spots[] = {
 };
 /* Where each character's start in it, by internal kind, and the end. */
 static const u8 Recovery_First[FTKIND_ROY + 2] = {
-    0, 4, 10, 13, 19, 21, 27, 34, 36, 39, 43, 47, 47, 51,
-    54, 56, 59, 61, 66, 69, 71, 78, 81, 87, 91, 93, 96, 99,
+    0, 4, 10, 13, 19, 21, 27, 35, 37, 40, 44, 48, 48, 52,
+    56, 58, 61, 63, 68, 71, 73, 81, 84, 90, 94, 96, 99, 102,
 };
 // End of the table.
 
@@ -199,7 +204,8 @@ static inline GXColor Spot_Dim(GXColor c) {
 /* Every mark of ft's at one ledge, outward being 1 off the right one and -1 off
  * the left. With no `one` color, each move's in its own (Recovery_Colors), with
  * the dim ones, the X and what goes with it. With one, whose they are matters
- * more: all in it, without those. skip is a bit for each move to leave out.
+ * more: all in it, without those but a grapple's dim part, which is dim in it
+ * too. skip is a bit for each move to leave out.
  * Draw with the match camera current. */
 static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip) {
     if (ft->kind < 0 || ft->kind > FTKIND_ROY)
@@ -214,7 +220,7 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
         const RecoverySpot *s = &Recovery_Spots[i];
         bool ring = s->move == SPOT_RING;
         int move = ring ? SPOT_UP_B : s->move;
-        if (skip >> move & 1 || (one && s->dim))
+        if (skip >> move & 1 || (one && s->dim && move != SPOT_GRAPPLE))
             continue;
         GXColor color = one ? *one : Recovery_Colors[move];
         if (s->dim)

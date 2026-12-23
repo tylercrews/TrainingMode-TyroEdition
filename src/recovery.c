@@ -5630,11 +5630,15 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags) {
 // Grapples: Samus's and the Links' ---------------------------------------
 //
 // The head leaves the hand some frames after the press and flies level, at its own
-// speed and as fast as they were going, until the hand's more than a chain away
-// (scripts/recovery_spots.py), and only latches onto a wall: a ceiling, like the
-// underside Battlefield has from 6 under the ledge, just turns it down. A miss is
-// helpless, so it's flown in his head first, every frame. Too close and the hand's
-// already past the wall, which cancels it.
+// speed and as fast as they were going, until the chain runs out, and only latches
+// onto a wall: a ceiling, like the underside Battlefield has from 6 under the ledge,
+// just turns it down. A miss is helpless, so it's flown in their head first, every
+// frame. Too close and the hand's already past the wall, which cancels it.
+//
+// The chain isn't straight: each link's pulled along behind the one ahead of it, so
+// as they fall it curves down from the head to the hand and takes more links than the
+// distance does, 44 to go 36 for Samus. ChainReaches is the game's own loop
+// (it_802B9328 and it_802A4BFC, as in scripts/recovery_spots.py's Chain).
 //
 // Reeling in, they end up a hand under where it hit, or more: the longer they've hung,
 // the farther the hand is over their head. That's the ledge if it's in their grab box,
@@ -5644,18 +5648,22 @@ typedef struct Tether {
     u8 kind;
     u8 frames;               // from the press to the throw
     u16 state, latched;
-    float hand_x, hand_y;    // where it leaves from
-    float speed, chain;
+    u8 links;                // that they count on: a few under what it has
+    bool taut;               // always a whole length apart
+    Vec2 throw, hand;        // where it leaves from, and where the hand is after that
+    float speed, length;     // the head's, and a link's
     float head;              // how far ahead it reaches
     float min_x;
     float min_depth, max_depth;
 } Tether;
 static const Tether Tethers[] = {
-    { FTKIND_SAMUS, 7, 357, 358, 7.62f, 9.15f, 1.95f, 44.f, 1.5f, 13.f, 2.f, 11.f },
-    { FTKIND_LINK, 10, 360, 361, 15.73f, 10.45f, 4.05f, 37.8f, 1.f, 21.f, 2.f, 14.f },
-    { FTKIND_YOUNGLINK, 10, 360, 361, 11.94f, 7.9f, 4.05f, 25.2f, 1.f, 17.f, 2.f, 14.f },
+    { FTKIND_SAMUS, 7, 357, 358, 42, true, { 7.62f, 9.15f }, { 9.f, 8.35f }, 1.95f, 1.f, 1.5f, 13.f, 2.f, 11.f },
+    { FTKIND_LINK, 10, 360, 361, 20, false, { 15.73f, 10.48f }, { 14.66f, 10.f }, 4.05f, 1.8f, 1.f, 21.f, 2.f, 14.f },
+    { FTKIND_YOUNGLINK, 10, 360, 361, 13, false, { 11.94f, 7.9f }, { 11.09f, 7.85f }, 4.05f, 1.8f, 1.f, 17.f, 2.f, 14.f },
 };
-#define GRAPPLE_SPARE 2.f      // of the chain
+#define CHAIN_MAX 42
+#define GRAPPLE_SPARE 1.5f     // the head has to make it this much farther
+#define GRAPPLE_ARM_BACK 30    // Samus pulls her arm back from here
 #define GRAPPLE_WALL_SPARE 1.f // it's a wall this far over and under where it hits, too
 #define GRAPPLE_SLOW_FRAMES 20 // they only fall at a fifth of their gravity for these
 #define TETHER_DRIFT_OUT 20.f  // they drift in after it from farther out than this
@@ -5705,30 +5713,50 @@ static bool WallAt(const SpacieGeo *g, float h) {
     return wall;
 }
 
+static void LinkFollow(const Tether *t, Vec2 ahead, Vec2 *at, bool taut) {
+    float x = at->X - ahead.X, y = at->Y - ahead.Y;
+    float apart = sqrtf(x * x + y * y);
+    if (apart > t->length || (taut && apart > 0.f)) {
+        at->X = ahead.X + x * t->length / apart;
+        at->Y = ahead.Y + y * t->length / apart;
+    }
+}
+
+// A frame of the chain, once the head's moved: whether it still reaches the hand.
+static bool ChainReaches(const Tether *t, Vec2 *links, int *out, Vec2 head, Vec2 hand) {
+    for (int i = 0; i < *out; ++i) {
+        LinkFollow(t, head, &links[i], t->taut);
+        head = links[i];
+    }
+    while (*out < t->links) {
+        Vec2 *link = &links[*out];
+        float x = hand.X - head.X, y = hand.Y - head.Y;
+        *link = hand;
+        if (x * x + y * y <= t->length * t->length) {
+            *out += !t->taut;
+            return true;
+        }
+        LinkFollow(t, head, link, true);
+        head = *link;
+        ++*out;
+    }
+    return false;
+}
+
 // Whether one thrown now latches on.
 static u32 TetherLatches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
     const Tether *t = TetherOf(ft->kind);
     float out = g->out, h = g->h, vx = g->vx, vy = g->vy, kbx = g->kbx, kby = g->kby;
     float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base;
-    float head = 0.f, head_h = 0.f, speed = 0.f, chain = t->chain - GRAPPLE_SPARE;
+    float wall = 0.f, speed = 0.f;
+    static Vec2 links[CHAIN_MAX];
+    Vec2 head = { 0.f, 0.f };
+    int count = 0;
     if (ft->flags.used_tether || ft->facing_direction * g->dir <= 0.f)
         return false;
-    for (int i = 0; ; ++i) {
-        if (i == t->frames) {
-            head = out - t->hand_x;
-            head_h = h + t->hand_y;
+    for (int i = 0; i < GRAPPLE_ARM_BACK; ++i) {
+        if (i == t->frames)
             speed = t->speed + vx + kbx;
-            if (out < t->min_x || -head_h < t->min_depth || -head_h > t->max_depth
-                || !WallAt(g, head_h - GRAPPLE_WALL_SPARE) || !WallAt(g, head_h + GRAPPLE_WALL_SPARE))
-                return false;
-        }
-        if (i >= t->frames) {
-            float x = out - t->hand_x - (head -= speed), y = h + t->hand_y - head_h;
-            if (speed <= 0.f || x * x + y * y > chain * chain)
-                return false;
-            if (head - t->head <= -EdgeWall(g, head_h))
-                return true;
-        }
         float gravity = ft->attr.gravity;
         if (i < GRAPPLE_SLOW_FRAMES && vy + kby < 0.f)
             gravity *= 0.2f;
@@ -5737,7 +5765,24 @@ static u32 TetherLatches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         SpacieKnockbackStep(&kbx, &kby, (*stc_ftcommon)->kb_frameDecay);
         out -= vx + kbx;
         h += vy + kby;
+        if (i < t->frames)
+            continue;
+        if (i == t->frames) {
+            head = (Vec2) { out - t->throw.X, h + t->throw.Y };
+            if (speed <= 0.f || out < t->min_x || -head.Y < t->min_depth || -head.Y > t->max_depth
+                || !WallAt(g, head.Y - GRAPPLE_WALL_SPARE) || !WallAt(g, head.Y + GRAPPLE_WALL_SPARE))
+                return false;
+            // where the wall stops it
+            wall = t->head - EdgeWall(g, head.Y) - GRAPPLE_SPARE;
+        }
+        const Vec2 *hand = i == t->frames ? &t->throw : &t->hand;
+        head.X = fmax(head.X - speed, wall);
+        if (!ChainReaches(t, links, &count, head, (Vec2) { out - hand->X, h + hand->Y }))
+            return false;
+        if (head.X == wall)
+            return true;
     }
+    return false;
 }
 
 // Whether to go with one now, to a ledge in front of them. Without a jump, always by

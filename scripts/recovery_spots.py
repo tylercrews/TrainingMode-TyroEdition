@@ -28,12 +28,14 @@ Run: python scripts/recovery_spots.py [melee.iso]           print every mark
 from concurrent.futures import ProcessPoolExecutor
 import math
 from pathlib import Path
+import random
 import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import airdodge_ledge_lines as air  # noqa: E402
 import dj_sweetspot as dj  # noqa: E402
+import fighter_ecb_pose  # noqa: E402
 import fighter_move_data as f  # noqa: E402
 import move_sim as sim  # noqa: E402
 import recovery_windows as r  # noqa: E402
@@ -65,15 +67,19 @@ MASH = lambda n: sim.B if n % PRESSES < 2 else 0  # noqa: E731
 
 # The grapples, from ftCo_AirCatch_Anim: the place of each character's chain attributes in its articles, the
 # special attribute holding the frame the head's launched on, the chain's own for its speed and for how much
-# more of both the air version has, how wide the head's ECB is, and where the head leaves from that frame, out
-# and up from the feet: the hand's joint posed from the ISO (Samus's ThrowN; the Links' RThumbNb, and 6 more
-# along it, times their model scale). The chain isn't scaled by the model.
-GRAPPLE = {'Ss': (3, 0xC0, 0x18, 0x60, 1.5, 7.62, 9.15), 'Lk': (2, 0xA8, 0x18, 0x50, 1.0, 15.73, 10.45),
-           'Cl': (2, 0xA8, 0x18, 0x50, 1.0, 11.94, 7.90)}
-GRAPPLE_HANDS = {'Ss': (56, 0.), 'Lk': (64, 6.), 'Cl': (68, 6.)}  # Those joints, and how far along them.
-# It only latches onto a wall, so the head has to hit under the ledge, and reeling in ends in a grab when the
-# ledge is in the box then, which is 5 taller and 5 higher for it (ftCo_800C3A14). The hand's at the head.
+# more of both the air version has, and how wide the head's ECB is. The chain isn't scaled by the model.
+GRAPPLE = {'Ss': (3, 0xC0, 0x18, 0x60, 1.5), 'Lk': (2, 0xA8, 0x18, 0x50, 1.0), 'Cl': (2, 0xA8, 0x18, 0x50, 1.0)}
+GRAPPLE_STATE = {'Ss': 357, 'Lk': 360, 'Cl': 360}
+# The hand it leaves from and stays on, posed from the ISO: Samus's ThrowN, and the Links' RThumbNb and 6 along it.
+GRAPPLE_HANDS = {'Ss': (56, 0.), 'Lk': (64, 6.), 'Cl': (68, 6.)}
+# It only latches onto a wall, so the head has to hit at least this far under the ledge. The reel ends in a grab
+# when the ledge is in the box then, which is 5 taller and 5 higher for it (ftCo_800C3A14), and a hop up the wall
+# when it's not, which gets them back too.
 GRAPPLE_EXTRA, GRAPPLE_UNDER = 5.0, 1.0
+# How far in the side of a legal stage goes, that far under the ledge, at the most. The first two are Battlefield's,
+# which is a ceiling from 6 under, so the rest is the other five's: Pokemon Stadium's.
+GRAPPLE_WALLS = (1.2, 0.7), (5.5, 3.42), (15.0, 14.5)
+GRAPPLE_THROWS = 200  # Samus's chain shakes at random, so hers is the least of this many.
 
 
 class Box:
@@ -176,36 +182,91 @@ def down_b(fighter, box):
     return [('DOWN_B', 0, *after(box, fighter.fly('Lw', 250, TOWARD, MASH)))]
 
 
+class Chain:
+    """A grapple's chain in the air, between its head and the hand, as it_802B9328 (Samus) and it_802A4BFC (the
+    Links) have it. Each link that's out follows the one ahead of it, no farther than its length, and more leave
+    the hand until they reach. It's a miss once there's none left to. Samus's are always a whole length apart,
+    and one in ten a frame shakes up or down, which uses the chain up a little sooner."""
+    def __init__(self, ft, prefix, rand):
+        article, _, speed, more, self.wide = GRAPPLE[prefix]
+        links = f.u32(ft.body, ft.article(article) + 4)
+        value = lambda at: f.f32(ft.body, links + at)  # noqa: E731
+        self.left = int(f.u32(ft.body, links + 0xC) * value(more)) - 1
+        self.length, self.speed = value(0x10), value(speed) * value(more)
+        self.shakes, self.rand, self.out = prefix == 'Ss', rand, []
+
+    def follow(self, ahead, at, always):
+        apart = math.dist(ahead, at)
+        if apart <= self.length and not always or not apart:
+            return at
+        return tuple(a + (b - a) * self.length / apart for a, b in zip(ahead, at))
+
+    def reaches(self, head, hand):
+        """The frame's, once the head's where it is: whether it still does."""
+        ahead = head
+        for link in self.out:  # [x, y, how fast it's going up]
+            if self.shakes and self.rand() > .9:
+                link[2] = self.rand() if link[2] < 0 else -self.rand()
+            link[:2] = ahead = self.follow(ahead, (link[0], link[1] + link[2]), self.shakes)
+        while self.left > 0:
+            if math.dist(ahead, hand) <= self.length:
+                if not self.shakes:
+                    self.out.append([*hand, 0.])
+                    self.left -= 1
+                return True
+            ahead = self.follow(ahead, hand, True)
+            self.out.append([*ahead, 0.])
+            self.left -= 1
+        return False
+
+
 def grapple(fighter, box):
-    """How far from the wall and between which heights a grapple ends in a ledge grab. Falling and drifting are
-    ftCo_AirCatch_Phys's: a fifth of the gravity for its first 20 frames, once it's falling. The head flies
-    level from where the hand was, as fast as its launch and the fighter were going, until the hand's more
-    links away than the chain has."""
-    if fighter.prefix not in GRAPPLE:
+    """The farthest from the ledge a grapple latches onto the wall under it, by how far under they start: down
+    Battlefield's side, then, dim, on down the other stages'. Falling and drifting are ftCo_AirCatch_Phys's: a
+    fifth of the gravity for its first 20 frames, once it's falling. The head flies level from the hand, as fast
+    as its launch and the fighter were going. The wall stops it, and then the chain has to reach from the hand."""
+    prefix, ft = fighter.prefix, fighter.ft
+    if prefix not in GRAPPLE:
         return []
-    ft = fighter.ft
-    article, launch, speed, more, head, out, up = GRAPPLE[fighter.prefix]
-    launch = ft.attribute(launch)
-    links = f.u32(ft.body, ft.article(article) + 4)
-    more = f.f32(ft.body, links + more)
-    length, speed = f.f32(ft.body, links + 0x10), f.f32(ft.body, links + speed) * more
-    chain = (int(f.u32(ft.body, links + 0xC) * more) - 1) * length
+    launch, state = ft.attribute(GRAPPLE[prefix][1]), ft.states[GRAPPLE_STATE[prefix]]
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        pose = fighter_ecb_pose.Pose(iso, f'Pl{prefix}')
+    joint, along = GRAPPLE_HANDS[prefix]
+    pose.follow(joint)
     c = air.attributes(ft.archive)
-    x = y = vx = vy = reach = 0.0
-    for n in range(100):
-        if n == launch:
-            hand, fallen, fly = x, y, speed + vx
-        if n > launch:
-            flown = hand + fly * (n - launch)
-            if math.hypot(flown - x, fallen - y) > chain:
-                break
-            reach = flown
+    x = y = vx = vy = 0.0
+    path = []
+    for n in range(launch + 60):  # From the frame Z's pressed, which moves too.
+        going = vx
         vy = air.fall(vy, c['gravity'] * (.2 if vy < 0 and n < 20 else 1), c['terminal'])
         vx = air.drift(vx, c['drift_mult'] + c['drift_base'], c['drift_max'], c['friction'], c['limit'])
         x, y = x + vx, y + vy
-    low = box.y + GRAPPLE_EXTRA - (box.height + GRAPPLE_EXTRA) / 2
-    shallow, deep = max(low - up, GRAPPLE_UNDER), low + box.height + GRAPPLE_EXTRA - up
-    return [('GRAPPLE', 0, reach + out + head, -fallen - up - shallow, reach + out + head, -fallen - up - deep)]
+        if n >= launch:
+            ahead, over = pose.point(state, min(n, pose.anim(state)[0]), joint, along)
+            path.append((x + ahead, y + over, going))
+
+    def latches(wall, rand):
+        chain = Chain(ft, prefix, rand)
+        at, height, going = path[0]
+        for hand_x, hand_y, _ in path:
+            at = min(at + chain.speed + going, wall - chain.wide)
+            if not chain.reaches((at, height), (hand_x, hand_y)):
+                return False
+            if at == wall - chain.wide:
+                return True
+        return False
+
+    far = 1000.
+    for throw in range(GRAPPLE_THROWS if prefix == 'Ss' else 1):
+        near, miss = 0., far
+        if latches(far, random.Random(throw).random):
+            continue
+        while miss - near > .01:
+            middle = (near + miss) / 2
+            near, miss = (middle, miss) if latches(middle, random.Random(throw).random) else (near, middle)
+        far = near
+    spots = [(far - inset, -path[0][1] - under) for under, inset in GRAPPLE_WALLS]
+    return [('GRAPPLE', dim, *spots[dim], *spots[dim + 1]) for dim in (0, 1)]
 
 
 def ness():

@@ -31,7 +31,7 @@ MOVES = spots.MOVES + ['RING']
 UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING = range(7)
 COLORS = {UP_B: 0x30C8FFFF, SIDE_B: 0xFFE000FF, DOUBLE_JUMP: 0xFF8C8CFF, AIR_DODGE: 0x8DFF6EFF,
           GRAPPLE: 0xC8A0FFFF, DOWN_B: 0xFF8C00FF}
-WHITE, PORT, GUIDE_DIM = 0xFFFFFFFF, 0x508CFFFF, 0x1C6C94FF
+WHITE, PORT, PORT_DIM, GUIDE_DIM = 0xFFFFFFFF, 0x508CFFFF, 0x2D4E8FFF, 0x1C6C94FF
 FOX, FALCON, DK, SAMUS, YOSHI, NESS, MARIO, NANA = 1, 2, 3, 13, 14, 8, 0, 11
 MARKS = {}
 CENTER = lambda n: (0, 0)  # noqa: E731
@@ -101,6 +101,54 @@ class SimTest(unittest.TestCase):
         luigi = fighter('Lg')
         self.assertEqual(flags(luigi, 351), [(24, 0, 1)])
         self.assertEqual(flags(luigi, 353), [(4, 0, 1)])
+
+    def test_a_grapples_chain_is_the_games(self):
+        """it_802B9328 (Samus) and it_802A4BFC (the Links), a frame at a time, with the hand falling away from the
+        head until it runs out: the same links out, in the same places."""
+        links, attributes, ft, at, other, stub = (0x80700000 + i * 0x10000 for i in range(6))
+        for prefix, loop, collision, length, out_of_chain in (('Ss', 0x802B9328, 0x802A3D90, 0x38, 3), ('Lk', 0x802A4BFC, 0x802A40D0, 0x30, 2),
+                                                              ('Cl', 0x802A4BFC, 0x802A40D0, 0x30, 2)):
+            for shake in (0., .95) if prefix == 'Ss' else (0.,):
+                chain = spots.Chain(fighter(prefix).ft, prefix, lambda: shake)
+                m = NativeMachine()
+                write, read = m.cpu.mem_write, m.cpu.mem_read
+                pointer = lambda to: struct.pack('>I', to)  # noqa: E731
+                # The head hits nothing, and HSD_Randf is always `shake`.
+                write(collision, struct.pack('>2I', 0x38600000, 0x4E800020))
+                write(0x80380528, struct.pack('>3I', 0x3C600000 | stub >> 16, 0xC0230000, 0x4E800020))
+                write(stub, struct.pack('>f', shake))
+                total = chain.left + 1
+                for i in range(total):  # Each one's the one ahead of it, then the next.
+                    write(links + i * 0x200, pointer(links + (i - 1) * 0x200 if i else 0) + pointer(links + (i + 1) * 0x200 if i + 1 < total else 0))
+                write(attributes + length, struct.pack('>2f', chain.length, chain.length))
+                write(ft + 0xE0, pointer(1))
+                for offset in (0x10C, 0x2238, 0x223C, 0x2240):
+                    write(ft + offset, pointer(other))
+                write(other + 4, pointer(other))
+                write(other + 0x2C, pointer(other + 0x1000))
+                head, hand, fall = [10., 9.], [8., 9.], 0.
+                write(links + 0x14, struct.pack('>3f', head[0] - chain.speed, head[1], 0))
+                write(links + 8, struct.pack('>3f', chain.speed, 0, 0))
+                write(links + 0x2C, b'\x80')
+                for frame in range(40):
+                    write(at, struct.pack('>3f', *hand, 0))
+                    native = m.call(loop, links, at, attributes, ft)
+                    reaches = chain.reaches(tuple(head), tuple(hand))
+                    with self.subTest(prefix=prefix, shake=shake, frame=frame):
+                        self.assertEqual(native, 0 if reaches else out_of_chain)
+                        if reaches:
+                            self.assertEqual(sum(read(links + i * 0x200 + 0x2C, 1)[0] >> 7 for i in range(1, total)), len(chain.out))
+                            for i, (x, y, _) in enumerate(chain.out):
+                                got = struct.unpack('>2f', read(links + (i + 1) * 0x200 + 0x14, 8))
+                                self.assertAlmostEqual(math.dist(got, (x, y)), 0, delta=.01)
+                    if not reaches:
+                        break
+                    head[0] += chain.speed
+                    fall = min(fall + .05, 1.4)
+                    hand = [hand[0] + .7, hand[1] - fall]
+                self.assertFalse(reaches)
+                if prefix == 'Ss':  # Curved, so it covers a lot less than its 44.
+                    self.assertLess(math.dist(head, hand), 36)
 
     def test_ness(self):
         """PK Thunder 2 slows from 3.6 by 0.072 a frame, so it goes 3.6 * 49 / 2."""
@@ -312,7 +360,8 @@ class DrawTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 batches = self.m.draw(kind, one=True)
                 self.assertTrue(batches)
-                self.assertEqual({c for b in batches for *_, c in b[0]}, {PORT})
+                dim = {PORT_DIM} if any(m == GRAPPLE and d for m, d, *_ in self.rows(kind)) else set()
+                self.assertEqual({c for b in batches for *_, c in b[0]}, {PORT} | dim)
                 full = self.m.draw(kind)
                 self.assertLessEqual(len(batches), len(full))
                 self.assertTrue(any(c != PORT for b in full for *_, c in b[0]))

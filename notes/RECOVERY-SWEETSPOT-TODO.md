@@ -12,7 +12,7 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 | Side-B | a solid thick bar | yellow |
 | Double jump | a dotted line, where the rings show | light red |
 | Air dodge | a dashed line | green |
-| Grapple | a thin upright line | lavender |
+| Grapple | a thin slanted line, dim where Battlefield's side is a ceiling | lavender |
 | Down-B | two thin lines | orange |
 
 ## Working through it
@@ -38,7 +38,7 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **Donkey Kong, Bowser, Link and Young Link**, held toward the stage all the way from the dot.
 - [ ] **Ness's ring**: PK Thunder 2 from it, straight at the X, ends at the ledge.
 - [ ] **Pikachu's second line**: from 48 out and 107 under (Final Destination, Dream Land or Fountain of Dreams), 51 degrees up toward the ledge and then straight up grabs. A 45 degree notch instead of 51 loses 4 units of height, so start that much higher.
-- [ ] **The grapples**: does the head reach the wall from the line, and does the reel end on the ledge from its top and its bottom? The Links' reach is the least certain.
+- [ ] **The grapples**: does the head reach the wall from the line, all the way down it, and miss from 5 farther out? Pokemon Stadium is the closest stage lower down. With A as soon as it latches, does the reel or the hop up the wall get you back?
 - [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
 - [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
@@ -97,8 +97,11 @@ Marks are relative to the ledge: out from the stage, and up. `scripts/recovery_s
 
 ### Grapples
 
-- [x] **Samus** (68.8 out, 9.4 to 21.3 under), **Link** (61.9 out, 11.4 to 26.4 under), **Young Link** (44.1 out, 10.4 to 25.4 under). The line is as far as the head reaches the wall from, over the heights where the reel ends in a grab.
-    - The head flies level, at its own speed plus yours, until the hand is more links away than the chain has: 44 for Samus, 37.8 for Link and 25.2 for Young Link. The chain isn't scaled by the model, so the 0.88 links in EDGEGUARD-NEW-CHARACTERS.md are 1.0.
+- [x] **Samus** (58 out and 10 under, in to 45 and 23), **Link** (62 and 9, in to 48 and 23), **Young Link** (44 and 7, in to 30 and 21). The line is as far as the head reaches the wall from.
+    - **The chain isn't straight.** The head flies level, at its own speed plus yours, and each link's pulled along behind the one ahead of it. As you fall it curves down from the head to the hand, so it takes more links than the distance does: Samus runs out of her 44 with the head about 36 away. The line said 69 out before that was in. `Chain` in [scripts/recovery_spots.py](../scripts/recovery_spots.py) is the game's own loop (`it_802B9328` and `it_802A4BFC`), and a test runs both.
+    - **Samus's links also shake** at random, so hers is the least of 200 throws. It's only ever a link or so.
+    - **The side of the stage slopes in,** so from lower down there's farther to go. The line goes by the deepest of the six (`GRAPPLE_WALLS`): Battlefield's to 5.5 under the ledge, then, dim, Pokemon Stadium's to 15. Battlefield's is a ceiling from 6 under.
+    - **How it ends:** pressing A as soon as it latches, everything on the line gets back on every stage, thrown in the game's own code. From the upper part the reel ends on the ledge (not for Link, who's usually too far under), and from the rest it's a hop up the wall. If you hang first, your hand goes higher over your head, so more of them are hops.
 
 ### Double jumps and air dodges
 

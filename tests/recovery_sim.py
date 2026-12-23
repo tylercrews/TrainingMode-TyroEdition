@@ -22,6 +22,7 @@ from concurrent.futures import ProcessPoolExecutor
 import math
 import os
 from pathlib import Path
+import random
 import struct
 import subprocess
 import sys
@@ -46,6 +47,7 @@ CPUS = {'Fox': 'Fx', 'Falco': 'Fc', 'Sheik': 'Sk', 'Falcon': 'Ca', 'Marth': 'Ms'
 # Action states.
 JUMP_F, JUMP_B, FALL, FALL_AERIAL, DAMAGE_FLY = 27, 28, 29, 32, 88
 TUMBLE = 38
+Z = 0x10
 FIRST_SPECIAL = 341  # Every state from here is the character's own.
 PERCENT = 0x1830
 FOX_SIDEB_START, FOX_SIDEB_DASH = 350, 351
@@ -549,42 +551,46 @@ class Fighter(sim.Sim):
         return int(self.result == 'stage')
 
     def throw(self):
-        """A grapple leaves the hand (scripts/recovery_spots.py has how it flies)."""
-        article, _, speed, more, head, out, up = recovery_spots.GRAPPLE[self.prefix]
-        links = sim.f.u32(self.ft.body, self.ft.article(article) + 4)
-        value = lambda at: sim.f.f32(self.ft.body, links + at)  # noqa: E731
-        self.link = value(0x10)
-        chain = (int(sim.f.u32(self.ft.body, links + 0xC) * value(more)) - 1) * self.link
-        toward = self.get(FACING) * -self.side
-        self.head = [self.out - out * toward, self.h + up, value(speed) * value(more) * toward - self.side * self.get(POS_DELTA), chain, head, out, up]
-        self.reeling = None
+        """A grapple's thrown: it leaves the hand at the end of this frame (`fly`), as fast as they were going."""
+        self.chain = recovery_spots.Chain(self.ft, self.prefix, random.Random(f'{self.x} {self.y}').random)
+        self.head, self.reeling = [None, None, self.chain.speed * self.get(FACING) + self.get(POS_DELTA)], None
+
+    def hand(self, state):
+        """Where the hand is, as (out, h)."""
+        joint, along = recovery_spots.GRAPPLE_HANDS[self.prefix]
+        action = self.ft.states[state]
+        ahead, over = self.pose.point(action, min(self.count, self.pose.anim(action)[0]), joint, along)
+        return self.out + ahead * self.get(FACING) * self.side, self.h + over
+
+    def fly(self):
+        """The head's frame, after they've moved: the wall under the ledge stops it, and it latches on if the chain
+        still reaches (scripts/recovery_spots.py's Chain)."""
+        hand = self.hand(self.tether)
+        if self.head[0] is None:
+            self.head[:2] = hand
+        out, h, speed = self.head
+        out += speed * self.side
+        wall = self.wall(h) if h < -recovery_spots.GRAPPLE_UNDER else None
+        hit = out - self.chain.wide <= -self.inset(h)
+        if hit and wall is not None:
+            out = self.chain.wide - wall
+        self.head[0] = out
+        # Over the stage, or a ceiling, it goes on until the chain's out. That's a miss either way.
+        if not self.chain.reaches((out, h), hand) or hit and wall is None:
+            self.head = None
+        elif hit:
+            self.length_out = len(self.chain.out) * self.chain.length
+            self.call(GRAPPLE_LATCH, sim.GOBJ)
 
     def reel(self):
-        """The grapple's frame: it latches onto a wall under the ledge, and A reels them in to it."""
-        if self.state == self.latched:
-            if self.reeling is None and self.get(CPU, '>I') & sim.A:
-                self.hung = self.count
-                self.reeling = math.ceil((self.length_out - self.link) / REEL_SPEED)
-            elif self.reeling:
-                self.reeling -= 1
-            if self.reeling == 0:
-                self.reeled()
-        elif self.state != self.tether:
-            self.head = None
-        else:
-            self.head[0] -= self.head[2]
-            at, h, _, chain, width, out, up = self.head
-            flown = math.hypot(self.out - out - at, self.h + up - h)
-            wall = self.wall(h) if h < -recovery_spots.GRAPPLE_UNDER else None
-            if at - width <= -self.inset(h):
-                if wall is None:  # Over the stage, or a ceiling, which it slides along until the chain's out.
-                    self.head = None
-                    return
-                self.length_out = math.ceil(flown / self.link) * self.link
-                self.head[0] = width - wall
-                self.call(GRAPPLE_LATCH, sim.GOBJ)
-            elif flown > chain:
-                self.head = None
+        """A frame of hanging from it, where A reels them in."""
+        if self.reeling is None and self.get(CPU, '>I') & sim.A:
+            self.hung = self.count
+            self.reeling = math.ceil((self.length_out - self.chain.length) / REEL_SPEED)
+        elif self.reeling:
+            self.reeling -= 1
+        if self.reeling == 0:
+            self.reeled()
 
     def reeled(self):
         """The reel's end (it_802A3828): the hand's a link from the head, and they're under it, where that frame of
@@ -592,7 +598,7 @@ class Fighter(sim.Sim):
         a hop up the wall if it's not. A link lower than it can be, for the longest reach up."""
         (joint, along), hang = recovery_spots.GRAPPLE_HANDS[self.prefix], self.ft.states[self.latched]
         ahead, over = self.pose.point(hang, min(self.count, self.pose.anim(hang)[0]), joint, along)
-        out, h = self.head[0] + ahead, self.head[1] - self.link - over
+        out, h = self.head[0] + ahead, self.head[1] - self.chain.length - over
         box, (_, front, bottom, top, side) = recovery_spots.Box(self), self.pose.ecb(hang, self.count)
         out = max(out, self.closest(h, front, bottom, side, top))  # The side of the stage keeps them out of it.
         self.reel_end = self.count, round(out, 1), round(h, 1)
@@ -697,10 +703,9 @@ class Fighter(sim.Sim):
         if self.nana:
             self.carry()
         self.think(rows)
-        if self.head:
+        if self.head and self.state == self.latched:  # They hang there.
             self.reel()
-            if self.state == self.latched:  # They hang there.
-                return self.result
+            return self.result
         self.call(INPUT, sim.GOBJ)
         self.call(UPDATE, sim.GOBJ)
         if self.life is not None:
@@ -711,6 +716,10 @@ class Fighter(sim.Sim):
         self.env = 0
         self.call(self.get(CALLBACKS + 0xC, '>I'), sim.GOBJ)
         self.x, self.y = self.get(POS), self.get(POS + 4)
+        if self.head and self.state != self.tether:
+            self.head = None
+        elif self.head:
+            self.fly()
         self.entered[-1][3] = max(self.entered[-1][3], self.h)
         if not self.result and (self.y < self.blast or self.out > 260.):
             self.result = 'dead'
@@ -729,6 +738,18 @@ class Fighter(sim.Sim):
         self.launch(height, distance, rand)
         self.m.call('TestSeed', seed)
         self.run(rows)
+        return self.ended()
+
+    def grapple_from(self, out, h):
+        """A grapple thrown from a standstill, held in all the way, that reels in as soon as it's latched on."""
+        self.begin(out, h, state=FALL)
+        self.hitlag, toward, start = 0, -self.side * 127, self.now
+        self.think = lambda rows: self.press(Z if self.state == FALL and self.now < start + 3 else
+                                             sim.A if self.state == self.latched and self.count & 1 else 0, toward)
+        try:
+            self.run(0, 300)
+        finally:
+            del self.think
         return self.ended()
 
     def ended(self):

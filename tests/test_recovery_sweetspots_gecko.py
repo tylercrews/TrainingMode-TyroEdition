@@ -98,12 +98,15 @@ class OnScreen(gecko.Machine):
 
 
 def wanted(machine, kind, color=None):
-    """What Training Mode draws for one character at both ledges, in draw order, in gecko.Machine.drawn's shape."""
+    """What Training Mode draws for one character at both ledges, in draw order, in gecko.Machine.drawn's shape. The
+    probe's one color is port 2's, and a grapple's dim part is 9 sixteenths of it."""
+    dim = lambda c: sum(((c >> at & 0xFF) * 9 // 16) << at for at in (24, 16, 8)) | c & 0xFF  # noqa: E731
+    port = {} if color is None else {PORTS[1]: color, dim(PORTS[1]): dim(color)}
     batches = []
     for out in (-1, 1):
         for vertices, shape, width, _ in machine.draw(kind, out, one=color is not None):
             batches.append((shape, width, len(vertices),
-                            [(out * (100 + x), y, 0.0, c if color is None else color) for x, y, c in vertices]))
+                            [(out * (100 + x), y, 0.0, port.get(c, c)) for x, y, c in vertices]))
     return batches
 
 

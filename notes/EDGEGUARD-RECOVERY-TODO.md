@@ -112,7 +112,7 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 
 - [x] **Double jump right to the ledge** from DJ Sweetspot's line, saving the up-B, on 1 attempt in 4. Part of the Double Jump rows, so it needs no new row. Pikachu never did before, and the others only by luck.
 - [x] **Captain Falcon's Raptor Boost**, from 60 to 70 out and 43 to 80 over. A row of his own, Off until it's turned on. It's open for its last 45 frames if it misses. Sweetspot Knockback Height does it too.
-- [x] **Samus's grapple from farther out**: up to about 63 out, by how fast she's falling and drifting, instead of never past 40. No new row. Every miss was the head going just over the ledge, which was there before too, and that's fixed.
+- [x] **Samus's grapple from farther out**: she used to never throw it past 40. This took it to 63, which the chain doesn't really reach: it curves as she falls and runs out sooner. She goes by the game's own chain now, which is up to about 43 out as she falls. No new row. The head doesn't go over the ledge anymore either.
 - [x] **Belay from lower**: Nana pulls Popo up 115 to 140, so he goes from up to 106 under, instead of 66. No new row. He also doesn't Squall Hammer anymore from where only a Belay makes it.
 - [x] **The Cyclone and Dr. Tornado right to the ledge**, with no up-B after. Luigi already did, from as far as 50 out. Dr. Mario lined up for his up-B the whole time, so he never got there. Now he does, from 4 to 23 under and up to 31 out. No new rows.
 
@@ -180,8 +180,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 ## 8. Already on the README's list, and fits here
 
 - [x] **A shine's distance** ([how it works](EDGEGUARD-KNOCKBACK.md#fox-shine)): Fox Shine is a Knockback Distance that sends the CPU off the edge with the real shine's knockback, and Knockback Trajectory has a row in the event, to see the hitstun. It took one of the setting's 2 free values, so no new memory.
-- [ ] **Luigi's attempts reset a little early.** Not looked into yet.
-- [ ] **Recovery Sweetspots' grapple lines** go by the throwing pose, so how low they go isn't quite right: a reel ends on the ledge from higher up than they show, and in a hop from lower, which usually makes it too ([the reel](EDGEGUARD-NEW-CHARACTERS.md#samus)). Battlefield's stops short, since its side is a ceiling from 6 under.
+- [x] **Luigi's attempts reset a little early.** Looked into, and nothing does it now, so check it in Dolphin before it comes off the README. The reset's the same for everyone: 30 frames after they grab the ledge or can act on the stage. In 960 attempts, with and without every row on, nothing started it while he was still in the air, and he never died. His attempts are some of the longest (180 frames in the middle, against 144 for Fox), and he can't act any sooner after landing. The note is from his first version, which charged Green Missiles that got him killed, and that was rewritten since.
+- [x] **Recovery Sweetspots' grapple lines** ([how they work now](RECOVERY-SWEETSPOT-TODO.md#grapples)) were too far out: 69 for Samus, who makes it from 58. They slant in with the side of the stage now, and the part that doesn't work on Battlefield is dim. The Slippi codes have them too.
 
 ## To decide
 
@@ -216,7 +216,8 @@ Their moves are all measured now. The first three can use a CPU that's already h
 - **Fox Shine**: does the CPU go off the edge like it does after a real shine, with a heavy character and a light one? With Knockback Trajectory On, is it magenta for as long as the CPU's stuck?
 - **Right by the ledge**, on a few CPUs: do they fall and grab it, and still up-B when you're holding it?
 - **Peach's Parasol** from under the ledge and close in: does she keep facing the stage and grab?
-- **Samus's grapple** from 50 or more out, and on Battlefield: does it latch every time?
+- **Samus's, Link's and Young Link's grapples**, and on Battlefield: do they latch every time? The chain should run out before it looks like it would.
+- **Luigi's resets**: do they still feel early? If so, what was he doing when it reset?
 - **The Belay from low down**: does Nana pull Popo all the way up, and does she get stuck on the stage if he's under it?
 - **Sweetspot Knockback Height**, on a few CPUs: does it go the moment hitstun ends, and make the ledge when you leave it alone? With Pichu and Sheik, does the reset hitch? With the Ice Climbers, is Nana close enough for the Belay?
 - **Samus's grapple**: does she hang for a different time each time, and does she make it from the hop up the wall when the reel ends in one? It should after a long hang.

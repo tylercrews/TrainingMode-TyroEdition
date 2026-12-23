@@ -710,7 +710,7 @@ class RightToTheLedgeTests(ClosedLoop):
              'Pikachu': 0, 'Pichu': 0, 'Ganondorf': 2, 'Roy': 1, 'Mario': 0,
              'Mr. Game & Watch': 0, 'Zelda': 3, 'Mewtwo': 3, 'Donkey Kong': 0,
              'Link': 0, 'Young Link': 0, 'Bowser': 0, 'Ness': 0}
-    GRAPPLES = {'Samus': 55, 'Link': 45, 'Young Link': 35}  # And how far out it at least goes from.
+    GRAPPLES = {'Samus': 38, 'Link': 45, 'Young Link': 35}  # And how far out it at least goes from.
     RAPTOR_BOOST = 351, 352
     DR_UPB, DR_TORNADO = 348, 350
     WAIT, CLIFF_WAIT = 14, 253
@@ -815,11 +815,45 @@ class RightToTheLedgeTests(ClosedLoop):
                         if not a.did(sim.WALL_JUMP):
                             self.assertEqual(a.result, 'ledge', (name, stage))
                         outs.append(next(out for state, out, *_ in a.entered if state == throw))
-                self.assertGreater(sum(bool(a.did(throw)) for a in self.ends['grapple', name, stage]), 6, (name, stage))
+                self.assertGreater(sum(bool(a.did(throw)) for a in self.ends['grapple', name, stage]), 3, (name, stage))
             self.assertGreater(max(outs), far, name)
             # A hop up the wall, or straight to the ledge, which Link's too far under for unless he reels in at once.
             self.assertGreater(ends['hop'], 15, (name, ends))
-            self.assertGreater(ends['reel'], 0 if name == 'Link' else 15, (name, ends))
+            self.assertGreater(ends['reel'], 0 if name == 'Link' else 10, (name, ends))
+
+    def test_a_grapple_from_its_mark_makes_it(self):
+        """Recovery Sweetspots' lines: the bright one on every stage, and the dim one on all but Battlefield."""
+        spots = sim.recovery_spots
+        deepest = {}
+        for name, stage in ((name, stage) for name in self.GRAPPLES for stage in sim.STAGES):
+            cpu = sim.fighter(name, stage)
+            if name not in deepest:
+                deepest[name] = spots.grapple(cpu, None)
+            missed = 0
+            for _, dim, x0, y0, x1, y1 in deepest[name]:
+                for t in (0, .25, .5, .75, 1):
+                    out, h = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+                    if dim and stage == 'Battlefield':
+                        continue
+                    for inward in (.3, 5, 12):  # And from closer in.
+                        a = cpu.grapple_from(out - inward, h)
+                        self.assertTrue(a.did(cpu.latched) and a.back, (name, stage, out, h, inward, a.entered))
+                    missed += not cpu.grapple_from(out + 5, h).did(cpu.latched)
+            if stage in ('Battlefield', 'Pokemon Stadium'):  # The ones it's drawn for, so from much farther it's a miss.
+                self.assertGreater(missed, 3, (name, stage))
+
+    def test_the_grapple_marks_go_by_the_deepest_sides(self):
+        """GRAPPLE_WALLS: no stage's side is farther in than the line between them, but Battlefield's under its first."""
+        walls = sim.recovery_spots.GRAPPLE_WALLS
+        for stage in sim.STAGES:
+            cpu = sim.fighter('Samus', stage)
+            for (top, near), (bottom, far) in zip(walls, walls[1:]):
+                if stage == 'Battlefield' and bottom > 6:
+                    self.assertIsNone(cpu.wall(-top - .6))
+                    continue
+                for step in range(21):
+                    under = top + (bottom - top) * step / 20
+                    self.assertLessEqual(cpu.inset(-under), near + (far - near) * step / 20 + .01, (stage, under))
 
     def test_belay_brings_popo_back_from_under_66(self):
         starts = []

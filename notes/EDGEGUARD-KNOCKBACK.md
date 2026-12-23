@@ -128,7 +128,7 @@ Hitstun ends with the CPU on one of its own recovery marks, the lowest spot one 
 | Ice Climbers, with Nana | 75 to 77, from 20 to 29 out | the same |
 | Ice Climbers, no Nana | 21 to 25, from 3 to 10 out | the same |
 | Jigglypuff (double jump) | 26 to 30 | 25 out |
-| Samus | 36 to 43 | 47 out, 6 under |
+| Samus | 34 to 44 | 47 out, 7 under |
 | Pikachu | 48 to 61 | 89 out, 18 to 37 under |
 | Pichu | 35 to 51 | 89 out, 13 to 30 under |
 

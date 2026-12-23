@@ -77,8 +77,11 @@
     point 30.5000, -39.8000
     point 31.0000, -39.8000
     shape GX_LINES, 8, 2, 0xC8A0FFFF
-    point 61.9000, -11.4000
-    point 61.9000, -26.4000
+    point 61.8000, -9.3000
+    point 59.1000, -13.6000
+    shape GX_LINES, 8, 2, 0x705A8FFF
+    point 59.1000, -13.6000
+    point 48.0000, -23.1000
     shape GX_LINES, 12, 2, 0x30C8FFFF
     point 26.9000, -62.9000
     point 32.9000, -60.4000

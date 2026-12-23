@@ -3,7 +3,7 @@
 **Recovery Sweetspots** (Off / You / Everyone, saved) is on the Global Overlays & Gameplay page, in the right column under Hop Peak Lines (You), and in Training Lab's Global Settings. It marks where to start every recovery from to grab the ledge, for all 26 characters, at both ledges of the six legal stages. Put your feet on a mark, do the move toward the stage, and you grab. It was Up-B Overlay (You) until T14, which only had 17 characters' up-Bs, and a save with that On reads as You.
 
 - **You** draws every human player's marks, with a color for each move.
-- **Everyone** draws every fighter's, CPUs too, in their port's color (red, blue, yellow, green). It leaves out the dim marks and the X, so 4 characters at once stay readable. Two on the same character share one set.
+- **Everyone** draws every fighter's, CPUs too, in their port's color (red, blue, yellow, green). It leaves out the X and the dim marks (but a grapple's), so 4 characters at once stay readable. Two on the same character share one set.
 
 ## The marks
 
@@ -15,13 +15,14 @@
 | Side-B | a thick bar | yellow |
 | Double jump | a dotted line, where the jump's rings show | light red |
 | Air dodge | a dashed line | green |
-| Grapple (Samus, Link, Young Link) | a thin upright line | lavender |
+| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | lavender |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
 | [Platform edge cancels](#platform-edge-cancels) (Fox, Falco, Pikachu, Pichu) | a thick bar on the platform by each edge, and an outline in the air for the side-Bs | yellow, or blue for zips |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
 - **Dim marks** are a shorter version of the move, or an up-B held toward the stage: Fox's and Falco's three shortened side-Bs, an unsmashed Green Missile or Skull Bash, and Mario's up-B turned in.
+- **A grapple's line** is the farthest away it reaches the side of the stage from, on whichever stage makes it hardest. It slants because the stage's side goes in as you get lower. Anywhere closer in works too, until you're right by the wall. Press A as soon as it latches: from the top half you grab the ledge, and from lower you hop up the wall. The dim part doesn't work on Battlefield, whose side turns into a ceiling there.
 - **The X** is where the up-B has to put you.
 - The marks draw behind the fighters.
 - While DJ Sweetspot (You) is On, your double jump line is left to it, since it's the same line and follows the jumps you have left.

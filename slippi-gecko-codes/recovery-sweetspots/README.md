@@ -23,14 +23,15 @@ They only draw: they read the stage's ledges and who's playing, and never change
 | Side-B | a thick bar | yellow |
 | Double jump | a dotted line, where the jump's rings show | light red |
 | Air dodge | a dashed line | green |
-| Grapple (Samus, Link, Young Link) | a thin upright line | lavender |
+| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | lavender |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
 | Fox's and Falco's Landing Line | a thin line under the ring | pink |
 
-- **On screen**, the shape is the move and the color is whose it is: red, blue, yellow and green for ports 1 to 4. It leaves out the X, the dim marks and the Landing Line, so 4 characters at once stay readable. Two on the same character share one set, in the first one's color. Zelda's and Sheik's swap as they transform.
+- **On screen**, the shape is the move and the color is whose it is: red, blue, yellow and green for ports 1 to 4. It leaves out the X, the dim marks (but a grapple's) and the Landing Line, so 4 characters at once stay readable. Two on the same character share one set, in the first one's color. Zelda's and Sheik's swap as they transform.
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
 - **Dim marks** are a shorter version of the move, or an up-B held toward the stage: Fox's and Falco's three shortened side-Bs, an unsmashed Green Missile or Skull Bash, and Mario's up-B turned in.
+- **A grapple's line** is the farthest away it reaches the side of the stage from, on whichever stage makes it hardest. It slants because the stage's side goes in as you get lower. Anywhere closer in works too, until you're right by the wall. Press A as soon as it latches: from the top half you grab the ledge, and from lower you hop up the wall. The dim part doesn't work on Battlefield, whose side turns into a ceiling there.
 - **The X** is where the up-B has to put you, and the bar over it where one coming down grabs. The ring's gaps are angles the stick can't aim, [as before](../up-b-overlay/README.md#the-gaps), with a tick for holding straight.
 - **Both zips:** Pikachu's and Pichu's ring is only how far the first zip goes. The line outside it is the farthest both can sweetspot the ledge from, [with the right two angles](../../docs/RECOVERY-SWEETSPOTS.md#both-zips).
 - **The Landing Line** is the lowest Fox or Falco can up-B from and still land on the stage, for each angle up toward it. From above it, aim just over the ledge.

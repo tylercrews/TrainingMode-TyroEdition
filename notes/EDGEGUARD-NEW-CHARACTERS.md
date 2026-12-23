@@ -144,13 +144,13 @@ Luigi now mashes faster than the other two, because the Cyclone needs it. Height
 - **Game facts:**
     - **Bombs:** laying one in the air sets 0.9 upward speed and multiplies air acceleration ×22 (`ftSs_SpecialAirLw_Enter`), so bomb hops travel fast. A bomb going off on her is a 1.7-speed launch at 90° ± up to 45° by her offset, and she can act during it (state 342).
     - **Grapple:** Z (L/R + A), facing the stage. Once per airtime (`used_tether`), and **a miss leaves her helpless** (`ftCo_800968C8`). From `ftCo_AirCatch.c`, `itsamusgrapple.c` and `PlSs.dat`:
-        - The head leaves her hand on frame 7 of AirCatch, about 9 up and 9 forward (the arm's pose that frame), and flies **straight out** at 1.7 a frame. The air chain is 45 links of 1.0 (the base 30, times 1.5 for the air version; T14: it isn't scaled by her model, which this had as 0.88), so it reaches 44 from the hand. It retracts from frame 40.
+        - The head leaves her hand on frame 7 of AirCatch, about 9 up and 9 forward (the arm's pose that frame), and flies **straight out** at 1.7 a frame. The air chain is 45 links of 1.0 (the base 30, times 1.5 for the air version; T14: it isn't scaled by her model, which this had as 0.88), but it hangs in a curve behind the head as she falls, so it runs out about 36 from the hand ([the chain](RECOVERY-SWEETSPOT-TODO.md#grapples)). It retracts from frame 40.
         - It only latches onto a **wall** (floors bounce it off), so it has to fly into the side of the stage, under the ledge. If the hand is already past the wall on frame 7, the game cancels it.
         - A **ceiling** doesn't hold it either, only turns it down. Battlefield's side is one from 6 under the ledge.
         - Once latched (AirCatchHit, 358) she **hangs until A is pressed**, then reels in at 3.6 a frame (`it_802A3828`). Without a press she drops into tumble after 180 frames (`ftSs_DatAttrs` xD0).
         - The reel ends with her hand at the head, so where her feet end up depends on her pose, and the hand goes higher over her head the longer she hangs: from 9 over her feet to 17 by frame 25 (Link's from 10 to 31 by frame 30, Young Link's from 8 to 24). She grabs the ledge if it's in her grab box then, which is 5 taller and 5 higher for this (`ftCo_800C3A14`). Otherwise she hops up the wall like a ledge jump (`ftCo_8009B390`), rises about 34, often right to the ledge, and can act after it.
     - **Screw Attack:** grabs only on the way down.
-- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge and falling, and only when the grapple works: every frame it flies one in its head (`TetherLatches`, shared with the Links), 7 frames falling and drifting in and then the head going out, until it hits a wall between 2 and 11 under the ledge or runs out of chain. That's from up to about 63 out. Without a double jump it always takes the last frame that works. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
+- **AI:** bomb hops toward the stage when far, holding still over the bomb when close so it launches her. It grapples only when facing the ledge and falling, and only when the grapple works: every frame it flies one in its head (`TetherLatches`, shared with the Links), 7 frames falling and drifting in and then the head going out, until it hits a wall between 2 and 11 under the ledge or the chain runs out, link by link as in the game (`ChainReaches`). That's from up to about 43 out as she's usually falling by then, and 58 from a standstill. Without a double jump it always takes the last frame that works. Once latched it presses A 4 frames in to reel in. Otherwise it Screw Attacks.
 - **Options:** Double Jump, Bomb Jumps, Grapple, Screw Attack (on); Screw Attack High (off).
 
 ## Pikachu
@@ -321,18 +321,19 @@ Added in T14, with his own code (`Think_DK`).
 
 Added in T14. They have the same moves with their own numbers, so they share a menu, their saved options and their code (`Think_Link`), and the grapple's is Samus's too (`Tethers`).
 
-- **The grapple** leaves the hand 10 frames after the press, 16 ahead of Link's feet and 10 over them (Young Link's 12 and 8), and flies level at 4.05 a frame plus their own speed. Link's chain is 37.8 long and Young Link's 25.2. Link throws it from up to 67 out, and Young Link from 48.
+- **The grapple** leaves the hand 10 frames after the press, 16 ahead of Link's feet and 10 over them (Young Link's 12 and 8), and flies level at 4.05 a frame plus their own speed. Link's chain is 37.8 long and Young Link's 25.2. Link throws it from up to 53 out, and Young Link from 42.
 - **They only throw it when it works**, flown in their heads first. Without a jump they always throw by the last frame it does.
 - **Then they hang** for a random time, like Samus, before they reel in. Link's reach is long and his hand goes high over his head, so his reel nearly always ends in the hop up the wall, not straight on the ledge. The hop rises about 32 and grabs on the way, or he has Spin Attack left after it.
 - **Spin Attack** grabs once they're coming down, facing either way. It makes it from 65 under the ledge, on all six stages, but not from far out. Link has that to 36 out, 43 under at 51 and about level at 66. Young Link has it to 39 out, 44 under at 60 and about level at 80 (`lk_reach`, `cl_reach`).
 - **Spin Attack Early** (Off to start) is from up to 30 over the ledge and 35 out, onto the stage.
 - **Hitting them:** the spin hits on frames 8 to 37 and 46 to 50, and they're open for the 30 after that. The grapple's head hits on frames 10 to 17, and they can be hit the whole time they hang. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows both.
 - **How often they make it:** Link 95% and Young Link 100%. Link only dies from Very Low at Far, where his jump and Spin Attack come up short.
-- **Checked against the game's code:** none of 11,858 grapples (Samus's too) missed or got them killed, and none of 13,096 Spin Attacks flown from where they said it'd work did either.
+- **Checked against the game's code:** none of 3,095 grapples (Samus's too) missed or got them killed, and none of 13,096 Spin Attacks flown from where they said it'd work did either.
 
 **What testing them fixed:**
 
 - **Samus threw her grapple at Battlefield's underside**, which is a ceiling, and died. She lost 17 of 39 grapples there.
+- **They all counted on a straight chain.** It curves, so it runs out sooner. Once the simulator had the game's own, Samus missed about half of hers, all from 56 out or more, and the Links missed some too. They count links now.
 - **The simulator** (`tests/recovery_sim.py`) let a grapple latch onto a ceiling, and took a reel from the throwing pose. It has the real hang, reel and hop now. It also stopped anyone rising under a sloped side, which pushes them out if it's a wall (`mpColl_80044E10_RightWall`). Nobody else's rates changed but the Ice Climbers', from 90.2 to 90.4%.
 
 ## Bowser
