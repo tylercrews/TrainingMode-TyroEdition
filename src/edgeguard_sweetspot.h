@@ -87,6 +87,7 @@ static int SweetMoves(FighterData *ft, u32 opt_flags, u8 *moves) {
         case FTKIND_PIKACHU:
         case FTKIND_PICHU:
         case FTKIND_GAW:
+        case FTKIND_DK:
             moves[n++] = SWEET_UPB;
             break;
     }
@@ -179,6 +180,9 @@ static void SweetPress(FighterData *ft, u32 opt_flags, const SpacieGeo *g, int m
         case FTKIND_DRMARIO:
         case FTKIND_MARIO:
             dr_tilt_in = DrTiltIn(ft, g);
+            break;
+        case FTKIND_DK:
+            dk_to_ledge = true;
             break;
         case FTKIND_GAW: {
             SpacieGeo lower = *g;

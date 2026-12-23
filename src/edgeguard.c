@@ -60,7 +60,8 @@ static int RecoveryPref(EventMenu *menu) {
     if (menu == &RecMenu_Puff) return TM_EG_RECOVERY_PUFF;
     if (menu == &RecMenu_Samus) return TM_EG_RECOVERY_SAMUS;
     if (menu == &RecMenu_Pikachu) return TM_EG_RECOVERY_PIKACHU;
-    if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo) return PREF_MORE_ROWS;
+    if (menu == &RecMenu_GameWatch || menu == &RecMenu_Zelda || menu == &RecMenu_Mewtwo || menu == &RecMenu_DK)
+        return PREF_MORE_ROWS;
     return -1;
 }
 
@@ -112,6 +113,10 @@ static const struct { EventMenu *menu; u8 row, on; } Recovery_MoreRows[] = {
     { &RecMenu_Mewtwo, OPT_VANISH_HIGH, 1 },
     { &RecMenu_Mewtwo, OPT_VANISH_JUMP, 1 },
     { &RecMenu_Mewtwo, OPT_VANISH_AIRDODGE },
+    { &RecMenu_DK, OPT_DK_JUMP, 1 },
+    { &RecMenu_DK, OPT_DK_SPIN_EARLY },
+    { &RecMenu_DK, OPT_DK_HEADBUTT },
+    { &RecMenu_DK, OPT_DK_AIRDODGE },
 };
 #define MORE_PREF(row) (TM_EG_RECOVERY_MORE + (row) / TM_EG_RECOVERY_MORE_ROWS)
 #define MORE_BIT(row) (1u << (row) % TM_EG_RECOVERY_MORE_ROWS)
@@ -717,6 +722,8 @@ static const char *const Recovery_Names[] = {
     [MOVE_SAMUS_UPB] = "Screw Attack",
     [MOVE_SAMUS_UPB_AIR] = "Screw Attack",
     [MOVE_GAW_UPB] = "Fire",
+    [MOVE_DK_UPB] = "Spinning Kong",
+    [MOVE_DK_UPB_AIR] = "Spinning Kong",
     [MOVE_FALCON_UPB] = "Falcon Dive",
     [MOVE_PEACH_PARASOL] = "Parasol",
     [MOVE_PIKACHU_QUICK_ATTACK] = "Quick Attack",
@@ -725,6 +732,7 @@ static const char *const Recovery_Names[] = {
     [MOVE_POPO_BELAY_ALONE] = "Belay",
     [MOVE_MARTH_ROY_SIDE_B] = "Dancing Blade",
     [MOVE_JIGGLYPUFF_POUND] = "Pound",
+    [MOVE_DK_HEADBUTT] = "Headbutt",
     [MOVE_MARIOS_CAPE] = "Cape",
     [MOVE_LUIGI_MISSILE_CHARGE] = "Green Missile Charge",
     [MOVE_LUIGI_MISSILE] = "Green Missile",

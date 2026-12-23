@@ -19,6 +19,7 @@ static void Think_Puff(GOBJ *cpu, u32 opt_flags);
 static void Think_Samus(GOBJ *cpu, u32 opt_flags);
 static void Think_Pikachu(GOBJ *cpu, u32 opt_flags);
 static void Think_GameWatch(GOBJ *cpu, u32 opt_flags);
+static void Think_DK(GOBJ *cpu, u32 opt_flags);
 static void Think_Vanish(GOBJ *cpu, u32 opt_flags);
 static void PikaReset(void);
 static bool RecoveryAssignsInputs(int kind);
@@ -32,7 +33,7 @@ static ThinkFn ThinkFnLookup[] = {
     Think_DrMario, // MARIO
     Think_Spacies, // FOX
     Think_Falcon, // FALCON
-    0, // DK
+    Think_DK, // DK
     0, // KIRBY
     0, // BOWSER
     0, // LINK
@@ -333,6 +334,15 @@ enum options_gamewatch {
     OPT_GAW_AIRDODGE,
 
     OPT_GAW_COUNT
+};
+
+enum options_dk {
+    OPT_DK_JUMP,
+    OPT_DK_SPIN_EARLY,
+    OPT_DK_HEADBUTT,
+    OPT_DK_AIRDODGE,
+
+    OPT_DK_COUNT
 };
 
 // Zelda's and Mewtwo's. The first three are Sheik's (VanishAims).
@@ -1284,6 +1294,42 @@ static EventMenu RecMenu_GameWatch = {
     .options = RecOptions_GameWatch,
 };
 
+// Donkey Kong ---------------------------------------
+
+static EventOption RecOptions_DK[] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump",
+        .desc = {"Allow Donkey Kong to double jump."},
+        .val = 1,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Spinning Kong Early",
+        .desc = {"Allow Donkey Kong to up special onto the",
+                 "stage from above the ledge."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Headbutt Stall",
+        .desc = {"Allow Donkey Kong to side special to stop",
+                 "his fall and change the timing."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Air Dodge to Ledge",
+        .desc = {"Allow Donkey Kong to air dodge to the",
+                 "ledge on some attempts, straight in from",
+                 "level with it or up from under it."},
+    },
+};
+
+static EventMenu RecMenu_DK = {
+    .name = "Donkey Kong Recovery",
+    .option_num = sizeof(RecOptions_DK) / sizeof(EventOption),
+    .options = RecOptions_DK,
+};
+
 // Zelda ---------------------------------------------
 
 static EventOption RecOptions_Zelda[] = {
@@ -1378,7 +1424,7 @@ EventMenu *RecoveryMenus[] = {
     &RecMenu_Mario,
     &RecMenu_Fox,
     &RecMenu_Falcon,
-    0, // DK
+    &RecMenu_DK,
     0, // KIRBY
     0, // BOWSER
     0, // LINK
@@ -2178,6 +2224,7 @@ static int DodgeRow(int kind) {
         case FTKIND_PIKACHU:
         case FTKIND_PICHU: return OPT_PIKACHU_AIRDODGE;
         case FTKIND_GAW: return OPT_GAW_AIRDODGE;
+        case FTKIND_DK: return OPT_DK_AIRDODGE;
         case FTKIND_ZELDA:
         case FTKIND_MEWTWO: return OPT_VANISH_AIRDODGE;
     }
@@ -3324,6 +3371,7 @@ static void Think_Sheik(GOBJ *cpu, u32 opt_flags) {
 // and lower.
 
 typedef struct UpBReach { u8 out, under; } UpBReach; // up to 255 out, which ends it
+#define UPB_LINEUP 10.f // how far out a CPU waits to use one
 
 static const UpBReach cf_reach[] = { {6, 20}, {8, 56}, {65, 56}, {70, 44}, {75, 38}, {80, 35}, {85, 32}, {90, 23}, {255, 0} };
 static const UpBReach gn_reach[] = { {6, 20}, {8, 61}, {50, 61}, {55, 58}, {60, 49}, {65, 41}, {70, 35}, {75, 29}, {80, 27}, {85, 13}, {255, 0} };
@@ -3338,6 +3386,7 @@ static const UpBReach mr_reach[] = { {2, 7}, {5, 17}, {8, 25}, {12, 33}, {17, 39
 static const UpBReach mr_reach_in[] = { {4, 7}, {8, 13}, {14, 19}, {20, 25}, {27, 31}, {28, 41}, {42, 41}, {43, 39}, {44, 23}, {47, 7}, {255, 0} };
 static const UpBReach gw_reach[] = { {0, 70}, {4, 70}, {6, 80}, {10, 80}, {12, 84}, {27, 84}, {30, 72}, {34, 64}, {40, 52}, {46, 42}, {50, 35}, {56, 25}, {60, 18}, {66, 8}, {70, 1}, {255, 0} };
 static const UpBReach gw_reach_in[] = { {0, 43}, {4, 49}, {10, 61}, {12, 62}, {29, 62}, {30, 69}, {37, 73}, {38, 83}, {47, 83}, {48, 43}, {50, 40}, {56, 25}, {60, 17}, {66, 6}, {68, 3}, {255, 0} };
+static const UpBReach dk_reach[] = { {0, 42}, {72, 42}, {78, 41}, {81, 39}, {84, 36}, {90, 34}, {93, 28}, {96, 23}, {99, 20}, {102, 15}, {105, 12}, {108, 9}, {111, 5}, {114, 2}, {255, 0} };
 static const UpBReach pe_reach[] = { {2, 41}, {5, 47}, {12, 47}, {16, 44}, {20, 44}, {25, 38}, {30, 38}, {35, 35}, {40, 32}, {45, 32}, {50, 29}, {55, 26}, {255, 0} };
 static const UpBReach ss_reach[] = { {0, 56}, {25, 56}, {30, 53}, {35, 47}, {40, 38}, {45, 29}, {50, 23}, {55, 14}, {255, 0} };
 
@@ -3361,6 +3410,18 @@ static SpacieGeo Settled(const SpacieGeo *g);
 static bool FireReaches(const UpBReach *r, const SpacieGeo *g) {
     SpacieGeo s = Settled(g);
     return ReachesFrom(r, s.out, s.h);
+}
+
+// Donkey Kong's Spinning Kong. He keeps up to 0.85 of his drift and speeds up to 1.4
+// from there, so what he goes in with takes him farther.
+#define DK_SPIN_KEEPS(ft) SP_ATTR(ft, 0x54)
+#define DK_SPIN_SPEED(ft) SP_ATTR(ft, 0x58)
+#define DK_SPIN_ACCEL(ft) SP_ATTR(ft, 0x60)
+static bool SpinReaches(FighterData *ft, const SpacieGeo *g) {
+    SpacieGeo s = Settled(g);
+    float vx = fclamp(g->vx, -DK_SPIN_KEEPS(ft), DK_SPIN_KEEPS(ft)), max = DK_SPIN_SPEED(ft);
+    float farther = (max * max - (max - vx) * (max - vx)) / (2.f * DK_SPIN_ACCEL(ft));
+    return ReachesFrom(dk_reach, fmax(s.out - farther, fmin(s.out, UPB_LINEUP)), s.h);
 }
 
 // Marth's and Roy's up special. They can tilt it before this frame, and turn around on it.
@@ -3398,6 +3459,7 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
         case FTKIND_MARIO: return ReachesFrom(mr_reach, g->out, g->h) || ReachesFrom(mr_reach_in, g->out, g->h);
         case FTKIND_PEACH: return ReachesFrom(pe_reach, g->out, g->h);
         case FTKIND_GAW: return FireReaches(gw_reach, g) || FireReaches(gw_reach_in, g);
+        case FTKIND_DK: return SpinReaches(ft, g);
         case FTKIND_SAMUS: return ReachesFrom(ss_reach, g->out, g->h);
     }
     return false;
@@ -3405,7 +3467,6 @@ static u32 UpBReaches(FighterData *ft, u32 opt_flags, const SpacieGeo *g) {
 
 // An actionable frame's last call for the up special: whether it, or a jump first,
 // has to go now. It's also true once it's too low for one, and still falling.
-#define UPB_LINEUP 10.f
 
 // Whether just falling from here grabs the ledge, so there's no last call. Not
 // while you're on it.
@@ -3515,6 +3576,7 @@ static const LedgeJump Ledge_Jumps[] = {
     { FTKIND_PIKACHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_PICHU, OPT_PIKACHU_JUMP, 29.44f, 20.4f },
     { FTKIND_GAW, OPT_GAW_JUMP, 26.7f, 24.95f },
+    { FTKIND_DK, OPT_DK_JUMP, 28.968f, 25.f },
     { FTKIND_ZELDA, OPT_VANISH_JUMP, 21.444f, 23.748f },
     { FTKIND_MEWTWO, OPT_VANISH_JUMP, 59.0319f, 52.05f },
 };
@@ -4005,7 +4067,7 @@ static void Think_Marth(GOBJ *cpu, u32 opt_flags) {
 // Newer recoveries ---------------------------------------------------------
 //
 // Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff, Samus, Pikachu,
-// Mr. Game & Watch, Zelda and Mewtwo. They set every button and stick themselves each frame (Recovery_Think
+// Mr. Game & Watch, Zelda, Mewtwo and Donkey Kong. They set every button and stick themselves each frame (Recovery_Think
 // clears them first). Heights of animated moves come from each move's TransN
 // root motion in the ISO's PlXxAJ.dat (the game moves the fighter by that
 // bone's change every frame); the rest follow the decompiled move code and
@@ -4058,7 +4120,7 @@ static bool RecoveryAssignsInputs(int kind) {
         || kind == FTKIND_YOSHI || kind == FTKIND_PEACH || kind == FTKIND_LUIGI
         || kind == FTKIND_DRMARIO || kind == FTKIND_MARIO || kind == FTKIND_POPO || kind == FTKIND_JIGGLYPUFF
         || kind == FTKIND_SAMUS || kind == FTKIND_PIKACHU || kind == FTKIND_PICHU || kind == FTKIND_GAW
-        || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO;
+        || kind == FTKIND_ZELDA || kind == FTKIND_MEWTWO || kind == FTKIND_DK;
 }
 
 // Every attempt starts in hitlag; forget the last one's plans.
@@ -4859,6 +4921,100 @@ static void Think_GameWatch(GOBJ *cpu, u32 opt_flags) {
 
     } else if (state == GW_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
         SetStick(ft, gw_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
+    } else {
+        SteerHome(ft, &g);
+    }
+}
+
+// Donkey Kong ----------------------------------------------------------
+//
+// His up special, Spinning Kong, only rises 25, but it takes 53 frames to and goes
+// as far as 100 in by the time he's done. He grabs once he's coming down, whichever
+// way he faces, or lands on the stage still spinning.
+
+#define DK_GRAB_X 15.f
+#define DK_GRAB_Y 15.f
+// The Headbutt stops his fall, but it's 58 frames with no steering.
+#define DK_BUTT_DROP 45.f
+#define DK_BUTT_CARRY 11.f // frames' worth of his drift
+
+#define DK_JUMP_CHANCE 25
+#define DK_SPIN_CHANCE 20
+#define DK_SPIN_EARLY_CHANCE 20
+#define DK_SPIN_LEDGE_CHANCE 2 // that he comes back down to the ledge, not the stage
+#define DK_BUTT_CHANCE 30
+
+#define DK_STATE_HEADBUTT 380
+#define DK_STATE_UPB 382
+
+static bool dk_to_ledge;
+
+static void Spin(FighterData *ft, bool to_ledge) {
+    Press(ft, PAD_BUTTON_B);
+    SetStick(ft, 0.f, 1.f);
+    dk_to_ledge = to_ledge;
+}
+
+static void Think_DK(GOBJ *cpu, u32 opt_flags) {
+    FighterData *ft = cpu->userdata;
+    RecoveryInfo r = GetRecoveryInfo(ft, DK_GRAB_X, DK_GRAB_Y);
+    SpacieGeo g = SpacieGetGeo(ft);
+    int state = ft->state_id;
+    bool jump = OptEnabled(OPT_DK_JUMP) && r.can_jump;
+    SpacieGeo butts = g; // where he is after one
+    butts.h -= DK_BUTT_DROP;
+    butts.out -= g.vx * DK_BUTT_CARRY;
+    bool last_call = UpBLastCall(ft, opt_flags, &g) && IsAirActionable(cpu);
+
+    if (ft->flags.hitlag) {
+        ResetRecoveryPlans();
+        DIIn(ft);
+
+    // HEADBUTT: no steering
+    } else if (state == DK_STATE_HEADBUTT) {
+        SetStick(ft, 0.f, 0.f);
+
+    } else if (IsAirActionable(cpu)) {
+        // JUMP
+        if (
+            jump && r.vel.Y < 0.5f
+            && (
+                last_call
+                || (r.to_grab.Y > 5.f && OneIn(DK_JUMP_CHANCE))
+                || (r.out > 70.f && r.to_grab.Y > -20.f && OneIn(DK_JUMP_CHANCE))
+            )
+        ) {
+            JumpHome(ft, &g);
+
+        // HEADBUTT STALL
+        } else if (
+            OptEnabled(OPT_DK_HEADBUTT) && r.vel.Y < 0.f && r.out > 10.f && !last_call
+            && UpBReaches(ft, opt_flags, &butts) && OneIn(DK_BUTT_CHANCE)
+        ) {
+            Press(ft, PAD_BUTTON_B);
+            SetStick(ft, r.dir, 0.f);
+
+        // SPINNING KONG back down to the ledge, or onto the stage
+        } else if (
+            !jump && r.vel.Y < 0.f
+            && (last_call || (UpBReaches(ft, opt_flags, &g) && r.to_grab.Y > 0.f && OneIn(DK_SPIN_CHANCE)))
+        ) {
+            Spin(ft, OneIn(DK_SPIN_LEDGE_CHANCE));
+
+        // SPINNING KONG EARLY onto the stage
+        } else if (
+            OptEnabled(OPT_DK_SPIN_EARLY) && r.vel.Y < 0.f && 0.f < g.h && g.h < 40.f
+            && r.out < 70.f && OneIn(DK_SPIN_EARLY_CHANCE)
+        ) {
+            Spin(ft, false);
+
+        // WAIT
+        } else {
+            SteerHome(ft, &g);
+        }
+
+    } else if (state == DK_STATE_UPB || (ASID_FALLSPECIAL <= state && state <= ASID_FALLSPECIALB)) {
+        SetStick(ft, dk_to_ledge ? WaitStick(ft, &g) : HomeStick(ft, &g), 0.f);
     } else {
         SteerHome(ft, &g);
     }

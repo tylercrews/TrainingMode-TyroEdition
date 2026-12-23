@@ -284,7 +284,7 @@ static EventMenu *const row_menus[] = {
     &RecMenu_Fox, &RecMenu_Falco, &RecMenu_Luigi, &RecMenu_Pikachu, &RecMenu_Sheik, &RecMenu_Falcon, &RecMenu_Marth,
     &RecMenu_Yoshi, &RecMenu_Peach, &RecMenu_DrMario, &RecMenu_IceClimbers, &RecMenu_Puff, &RecMenu_Samus,
     &RecMenu_Pichu, &RecMenu_Ganondorf, &RecMenu_Roy, &RecMenu_Mario, &RecMenu_GameWatch,
-    &RecMenu_Zelda, &RecMenu_Mewtwo,
+    &RecMenu_Zelda, &RecMenu_Mewtwo, &RecMenu_DK,
 };
 int TestRowCount(int menu) { return menu < (int)countof(row_menus) ? row_menus[menu]->option_num : 0; }
 /* Row bits: what Edgeguard loads from what it saved, and back. */
@@ -527,4 +527,10 @@ int TestVanishPressed(int rows) {
     FighterData *ft = &fighters[1];
     SpacieGeo g = SpacieGetGeo(ft);
     return VanishesPressed(ft, rows, &g);
+}
+/* Whether the up-B makes it from here, by the CPU's own table. */
+int TestUpBReaches(void) {
+    FighterData *ft = &fighters[1];
+    SpacieGeo g = SpacieGetGeo(ft);
+    return UpBReaches(ft, 0, &g);
 }

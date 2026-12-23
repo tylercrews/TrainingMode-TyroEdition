@@ -1,6 +1,6 @@
 # Adding CPU Characters to Edgeguard Training
 
-**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
+**Status (October 19, 2026):** seven new CPU recoveries are implemented: Yoshi, Peach, Luigi, Dr. Mario, the Ice Climbers, Jigglypuff and Samus. They compile and the save/menu wiring is tested, but **none of them has been watched in Dolphin yet**. Every threshold below is a starting point to tune. [Pikachu](#pikachu), [Pichu](#pichu), [Ganondorf](#ganondorf), [Roy](#roy), [Mario](#mario), [Mr. Game & Watch](#mr-game--watch), [Zelda and Mewtwo](#zelda-and-mewtwo), [Donkey Kong](#donkey-kong) were added in T14 (December 2026), and haven't been watched in Dolphin yet either.
 
 Sources: the Melee decompilation (doldecomp/melee) for move logic and action state IDs, and the vanilla ISO for numbers. [`scripts/fighter_move_data.py`](../scripts/fighter_move_data.py) prints every move height and timing window used here.
 
@@ -49,6 +49,8 @@ Many recovery moves aren't driven by a velocity number at all. The game sets the
 | Jigglypuff jumps | next jump allowed from frame 28 of the last | Jump spacing |
 | Pound | angle read on frame 12 | Hold the stick up to frame 12 |
 | Mr. Game & Watch up B (Fire) | rises 75.6 by frame 30, 9.1 forward, or 66.3 and 37.4 held in; ledge only on the way down. His TransN is joint 2, not 1 | How low he can start |
+| Donkey Kong up B (Spinning Kong) | rises 25.2 by frame 53, then falls at full gravity until it ends on frame 85. Sideways it speeds up 0.05 a frame to 1.4, from up to 0.85 of his drift: 100 across from a standstill | How low he can start |
+| Donkey Kong side B (Headbutt) | stops his fall, then half gravity: drops 41 in 58 frames, no steering | Headbutt Stall |
 | Zelda up B (Farore's Wind) | 33 frames starting, falling about 19 with no steering, gone for 20 at 2.0 plus 2.2 times the tilt (62 to 84), then 61 back before she's helpless | Flown in her head |
 | Mewtwo up B (Teleport) | 7 frames starting, gone for 10 at 3.0 plus 2.0 times the tilt (40 to 50), then 15 back before he's helpless | Flown in his head |
 | Mewtwo double jump | drops 8 in its first 10 frames, then rises to 58 by frame 60 | No Teleport until it's done |
@@ -294,6 +296,19 @@ Testing them fixed three things for Sheik too:
 
 Now the only attempts she dies on are from Low and Very Low at Far, where nothing she has on reaches.
 
+## Donkey Kong
+
+Added in T14, with his own code (`Think_DK`).
+
+- **Spinning Kong** makes it from 45 under anywhere up to 72 out, then less the farther out he is, and from level with the ledge as far as 114. It's the same on all six stages. He only grabs once he's coming down, but facing either way (`dk_reach`).
+- **His drift counts.** The spin keeps up to 0.85 of it, which takes him 16 farther drifting in and 29 less drifting out (`SpinReaches`).
+- **When he goes:** anywhere from 15 under the ledge down to the last height it works from. Half the time he waits just outside the ledge for it, and half the time he goes for the stage if he comes in high enough.
+- **Spinning Kong Early** (Off to start) is from up to 40 over the ledge and 70 out, onto the stage. He lands still spinning. With it on, he does it on about half the attempts from High or Very High.
+- **Headbutt Stall** (Off to start) stops his fall. It's 58 frames with no steering, and he drops 41 instead of 139. He only does it when he can still make it after, so it's on about half the attempts from High or Very High too, and hardly ever from lower.
+- **Hitting him:** in the air the spin hits on frames 2 to 5 and 11 to 66, and he's open for the 19 after that. [Recovery Punish Timing](../docs/RECOVERY-PUNISH-TIMING.md) shows it.
+- **How often he makes it:** 100%. He died in none of 5,760 attempts with the default rows, on the six stages. With Double Jump off he dies from Very Low, where nothing reaches.
+- **Checked against the game's code:** of 6,699 up Bs flown from where he said it'd work, with every mix of drift and knockback left, none died.
+
 ## How often they make it
 
 With their default options and nobody hitting them, over the six legal stages, 960 attempts each (`python tests/recovery_sim.py --cpus`). The ones left are nearly all from where nothing they have on reaches.
@@ -315,6 +330,7 @@ With their default options and nobody hitting them, over the six legal stages, 9
 | Mr. Game & Watch | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Zelda | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Mewtwo | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Donkey Kong | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Ice Climbers | 90 | 90 | 100 | 100 | 100 | 100 | 51 | 86 | 90 | 90 | 95 |
 | Jigglypuff | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | Samus | 95 | 95 | 100 | 100 | 100 | 100 | 75 | 100 | 100 | 100 | 80 |

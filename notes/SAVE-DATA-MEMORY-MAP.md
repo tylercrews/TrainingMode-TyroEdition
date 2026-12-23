@@ -185,7 +185,8 @@ Score slot 16, Amsah-Tech Training's until T11, which never wrote it. A `TYEX` r
 | Byte | Bit | Setting |
 | --- | --- | --- |
 | 3 | 0-1 | Edgeguard Training: Mewtwo's Double Jump (On to start, so 1 is Off) and Air Dodge to Ledge (Off to start). `TM_EG_RECOVERY_MORE2`, bytes 1-3 as one 24-bit number, goes on where `TM_EG_RECOVERY_MORE` stops: rows 24 to 47 of `Recovery_MoreRows` |
-| 3, 2, 1 | the other 22 | Free, for more recovery rows |
+| 3 | 2-5 | Edgeguard Training: Donkey Kong's Double Jump (On to start, so 1 is Off), Spinning Kong Early, Headbutt Stall and Air Dodge to Ledge (Off to start) |
+| 3, 2, 1 | the other 18 | Free, for more recovery rows |
 | 0 | 0-7 | Free |
 
 - **A new setting** takes free bits here and needs no version bump: every record that owns the word has it zeroed. Store it so 0 is its default, and read and write it in `TMExtension_Read` and `TMExtension_Write` beside `global_pikachu`.
