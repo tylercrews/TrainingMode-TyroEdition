@@ -19,7 +19,7 @@ BUILD = ROOT / 'build/widescreen-zoomed-out-gecko'
 # How much more of the stage shows, in percent, both across and up and down: its text file.
 # 35% was the first, so it keeps the plain name, and its version with it.
 CODES = {25: 'widescreen-zoomed-out-25.txt', 35: 'widescreen-zoomed-out.txt', 50: 'widescreen-zoomed-out-50.txt',
-         75: 'widescreen-zoomed-out-75.txt', 100: 'widescreen-zoomed-out-100.txt'}
+         65: 'widescreen-zoomed-out-65.txt', 75: 'widescreen-zoomed-out-75.txt', 100: 'widescreen-zoomed-out-100.txt'}
 FOV = 30.0  # Most stages' FOV in degrees, where the percent is exact.
 HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
 # "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.

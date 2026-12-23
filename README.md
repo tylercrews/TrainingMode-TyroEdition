@@ -174,6 +174,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Fox, Falco, Pikachu and Pichu get [markers for platform edge cancels](docs/RECOVERY-SWEETSPOTS.md#platform-edge-cancels) on the legal stages: a bar by each platform edge to land in with a side-B or zip, and for Fox and Falco an outline of where to start the side-B from.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
+    - **[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md)** has a 65% Gecko code now, between 50% and 75%, since 50% isn't enough to see the blast zones the way I want.
 
 - **Event changes**
     - **Edgeguard Training**

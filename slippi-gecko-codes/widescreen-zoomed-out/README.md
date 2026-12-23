@@ -1,12 +1,13 @@
 # Widescreen 16:9 Zoomed Out (Slippi Gecko codes)
 
-Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out further, so you see more of the stage to the left, right, top and bottom. There are five, for how far you want it. Enable only one:
+Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out further, so you see more of the stage to the left, right, top and bottom. There are six, for how far you want it. Enable only one:
 
 | Code | You see | Characters look |
 | --- | --- | --- |
 | [Widescreen 16:9 Zoomed Out (25%)](widescreen-zoomed-out-25.txt) | 25% more in every direction | 20% smaller |
 | [Widescreen 16:9 Zoomed Out (35%)](widescreen-zoomed-out.txt) | 35% more in every direction | About 26% smaller |
 | [Widescreen 16:9 Zoomed Out (50%)](widescreen-zoomed-out-50.txt) | 50% more in every direction | About 33% smaller |
+| [Widescreen 16:9 Zoomed Out (65%)](widescreen-zoomed-out-65.txt) | 65% more in every direction | About 39% smaller |
 | [Widescreen 16:9 Zoomed Out (75%)](widescreen-zoomed-out-75.txt) | 75% more in every direction | About 43% smaller |
 | [Widescreen 16:9 Zoomed Out (100%)](widescreen-zoomed-out-100.txt) | 100% more in every direction (twice as much) | Half the size |
 
@@ -37,7 +38,7 @@ Slippi ships the widescreen half and says it won't cause desyncs. The zoom is th
 ## How it works
 
 - **Widescreen:** Slippi's code by Dan Salvato, mirrorbender, Achilles1515 and UnclePunch, unchanged.
-- **Zoom** ([zoom.S](zoom.S)): hooks `8002A74C`, the end of the function that fills in the drawing camera, and multiplies its FOV to match. The percent is exact at the 30° FOV most stages use. Yoshi's Story, the one legal stage that doesn't, uses 20°, so it zooms out slightly less there: 24.1% for 25%, 33.6% for 35%, 47.7% for 50%, 70.7% for 75%, 93% for 100%. The game's magnifying glasses and name tags use the same camera, so they follow. The pause camera zooms out too.
+- **Zoom** ([zoom.S](zoom.S)): hooks `8002A74C`, the end of the function that fills in the drawing camera, and multiplies its FOV to match. The percent is exact at the 30° FOV most stages use. Yoshi's Story, the one legal stage that doesn't, uses 20°, so it zooms out slightly less there: 24.1% for 25%, 33.6% for 35%, 47.7% for 50%, 61.6% for 65%, 70.7% for 75%, 93% for 100%. The game's magnifying glasses and name tags use the same camera, so they follow. The pause camera zooms out too.
 - **Onett** ([onett-range.S](onett-range.S)): hooks `80030828`, in the function that works out how far the camera sees to each side.
 
 ## Rebuild the text codes
@@ -66,5 +67,5 @@ python tests/test_widescreen_zoomed_out_gecko.py -v
 
 ## Known limits
 
-- **Not checked everywhere.** All five have been tried in the real game, but not checked on every stage, or for desyncs in a real online match.
+- **Not checked everywhere.** All but the 65% have been tried in the real game, but none checked on every stage, or for desyncs in a real online match.
 - **Backgrounds.** The view reaches past what Slippi's Widescreen shows, so a stage's background could end before the edge of the screen when the camera is far out. The further the zoom, the likelier that is, and the more the wide angle stretches things near the edges.
