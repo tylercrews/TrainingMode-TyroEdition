@@ -118,6 +118,8 @@ SLALOM_SQUAT_CUE = 36
 RECOVERY_SPOTS_ALL = 39
 # Smash Attack Timing (TM_FLAG_SMASH_TIMING, T14), a global On/Off: the same byte's bit 5. Off as 0.
 SMASH_TIMING, SMASH_TIMING_ROW = 40, 62
+# Home Run Contest Field Play's Max Dash Dance OSDs (TM_FLAG_MAX_DASH_DANCE, T14), the same byte's bit 6. Off as 0.
+MAX_DASH_DANCE = 41
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINES = 6
 # Red, Gray, Sky Blue, Teal, Lavender, Blue: TM_COLOR_* - TM_COLOR_WHITE.
@@ -4358,6 +4360,40 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, SMASH_TIMING), 0)
+
+    def test_max_dash_dance_osds_take_the_second_global_words_byte_3_bit_6(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        osds = lambda: m.call('Settings_Get', 11, MAX_DASH_DANCE)
+        self.assertEqual(osds(), 0)  # No record: Off.
+        m.call('Settings_Set', 11, SLALOM_FREE_PRACTICE, 1)  # Makes the record. Its neighbors in byte 3,
+        m.call('Settings_Set', 11, SMASH_TIMING, 1)
+        m.call('Settings_Set', 11, RECOVERY_PUNISH, 1)  # and byte 2's.
+        word = EXT - BELOW
+        record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        before = bytes(m.cpu.mem_read(word, GLOBALS2))
+        self.assertEqual((before[2:], osds()), (b'\x80\x21', 0))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, MAX_DASH_DANCE, 1)
+        self.assertEqual((m.call('TestDirty'), osds(), m.call('Settings_Get', 11, SMASH_TIMING)), (1, 1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before[:3] + b'\x61')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, MAX_DASH_DANCE, 1)  # No change, no save.
+        for value in (2, 0xFFFFFFFF):  # Out of range is ignored.
+            m.call('Settings_Set', 11, MAX_DASH_DANCE, value)
+        self.assertEqual((m.call('TestDirty'), osds()), (0, 1))
+        m.call('Settings_Set', 11, MAX_DASH_DANCE, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), before)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (record, core))
+        # The byte's other bits: reading ignores them and writing keeps them.
+        m.cpu.mem_write(word + 3, b'\xBF')
+        self.assertEqual(osds(), 0)
+        m.call('Settings_Set', 11, MAX_DASH_DANCE, 1)
+        self.assertEqual(m.cpu.mem_read(word + 3, 1)[0], 0xFF)
+        # A version 28 record doesn't own the word: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, MAX_DASH_DANCE), 0)
 
     def test_recovery_punish_timing_takes_the_second_global_words_byte_2_bit_7(self):
         m = self.m

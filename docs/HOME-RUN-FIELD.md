@@ -12,9 +12,39 @@ Up is still your taunt. Popo brings Nana along, a few units behind him.
 
 - **Going off either end** puts you back at the last spot you picked. On the right, that's 30 units down after you fall off. On the left there's an invisible wall on the ground behind the pillar, so it's when you get to that. A KO does the same.
 - **The timer** counts up at the top of the screen and never runs out. From an hour on it shows the hours. Respawning and the D-pad don't touch it, and it stops while you're paused.
-- **The pause menu** has Help, Retry (the timer starts over; Z while paused does the same) and Exit. Nothing is saved.
+- **The pause menu** has [Max Dash Dance OSDs](#max-dash-dance-osds) (Off by default, saved), Help, Retry (the timer starts over; Z while paused does the same) and Exit.
 
 The contest's bat is still on top of the pillar.
+
+## Max Dash Dance OSDs
+
+For covering ground with a dash dance: dash forward as long as you can without running, and back as short as you can. Dash, dash back, then dash forward again, and as that last dash starts, both show in the middle of the screen, where Slalom's OSDs are:
+
+| OSD | Counts | Cyan | Green | Yellow | Red |
+| --- | --- | --- | --- | --- | --- |
+| **Dash Forward** | How long you dashed before you turned back | Your character's max | 1f off | 2f off | 3f or more off |
+| **Dash Back** | How long you dashed back before you turned forward | 1f | 2f | 3f | 4f or more |
+
+Keep going and they update on every dash forward. The turn between two dashes is 1 frame and isn't in either count. **Max** under Dash Forward is the longest your character can dash:
+
+| Max | Characters |
+| --- | --- |
+| 18f | Mewtwo |
+| 15f | Captain Falcon, Donkey Kong, Ganondorf, Marth, Peach, Roy, Zelda |
+| 13f | Bowser, Ice Climbers, Ness, Pichu, Pikachu, Yoshi |
+| 12f | Jigglypuff, Kirby, Link, Young Link |
+| 11f | Falco, Fox |
+| 10f | Dr. Mario, Luigi, Mario |
+| 8f | Mr. Game & Watch, Samus |
+| 7f | Sheik |
+
+- **The max** is the last frame before you'd run. A dash with the stick held forward runs once its script sets command variable 0, and on that frame the game (`ftCo_Dash_IASA`, `0x800CA230`) still looks for a dashback first. Holding on past it runs, which shows nothing new.
+- **Longer than the max** is possible if you let go of the stick before the run, since the dash coasts on. It's colored by how far off it is, the same as a short one.
+- **Which way is forward** is the way you dash first. If the dash back is the longer one and within 2 frames of the max, that way is forward from then on, so a little dash the wrong way to start doesn't swap the two.
+- **1f back** is the earliest: a dash out of a dashback can turn around on its first frame. Only a dash from standing has to wait (4 frames, PlCo `0x44`).
+- Running, standing, jumping or anything else ends the dash dance. What's shown stays up until the next one.
+
+The counts are Training Mode's state counters, from its timing observer, as [Slalom's](SLALOM.md#how-the-osds-follow-you) are.
 
 ## The field
 

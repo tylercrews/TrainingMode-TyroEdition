@@ -145,6 +145,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **D-pad left** puts you at the start of the flat part (not on top of the pillar), **right** as far right as you can go before the course ends, and **down** in the center.
         - Running off either end puts you back at the last spot you picked, since the map doesn't handle going out of bounds itself.
         - The timer at the top of the screen counts up forever.
+        - **[Max Dash Dance OSDs](docs/HOME-RUN-FIELD.md#max-dash-dance-osds)** (saved, Off by default): dash, dash back, then dash forward again to see how many frames you dashed each way. Dash Forward is cyan at your character's longest dash before they'd run (Fox's is 11f, Marth's 15f), and Dash Back is cyan at 1f, the shortest there is.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:

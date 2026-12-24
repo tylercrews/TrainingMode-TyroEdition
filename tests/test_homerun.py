@@ -11,10 +11,14 @@ import sys
 import unittest
 import test_settings as fixtures  # Puts build/test-deps on sys.path first.
 from test_lowlaser import load_probe
+from test_slalom import (CYAN, DASH, GREEN, NEUTRAL, NativeFighter, RED, RUN, TURN, WAIT, WHITE_RGBA, YELLOW,
+                         DASH_IASA, SMASH_TURN, calls, dol_word, find)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import fighter_move_data as moves
 import legal_stage_positions as stages
+import threat_ranges
 
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
 ASID_WAIT = 14
@@ -127,11 +131,184 @@ class HomeRunFieldTests(unittest.TestCase):
         self.assertAlmostEqual(self.info(13), START - 6000, delta=5)
 
     def test_retry_and_exit_end_the_match(self):
-        self.m.call('TestMenu', 2)
+        self.m.call('TestMenu', 3)
         self.assertEqual((self.info(16), self.info(17)), (1, 0))
-        self.m.call('TestMenu', 1)
+        self.m.call('TestMenu', 2)
         self.assertEqual(self.info(16), 2)
         self.assertNotEqual(self.info(17), 0)
+
+
+# FTKIND_*, and each one's longest dash as the OSD has it.
+FOX, FALCON, SHEIK, MEWTWO, KINDS = 1, 2, 7, 16, 27
+FORWARD, BACK = 0, 1  # The OSDs.
+RIGHT, LEFT = (1.0, 0.0), (-1.0, 0.0)
+
+
+class Dasher(NativeFighter):
+    """Slalom's model of the game's dash, turn and run, as a character who runs `longest` frames in."""
+    def __init__(self, longest, observe):
+        super().__init__(observe)
+        self.RUN_FROM_DASH = longest
+
+
+class MaxDashDanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls): build()
+
+    def setUp(self, kind=FOX, saved=1):
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'homerun-probe.elf', 'TestInit')
+        self.m.call('TestDashOSDs', saved, kind)
+        self.longest = self.info(12 + kind)
+        self.f = Dasher(self.longest, self.observe)
+        self.who = 0
+
+    def observe(self, f, phase, next):
+        if phase == 2: self.m.call('TestDashTiming', f.state, f.count, int(f.facing) & 0xFFFFFFFF, next, self.who)
+
+    def info(self, key): return self.m.call('TestDashInfo', key)
+    def text(self, osd, row):
+        return bytes(self.m.cpu.mem_read(self.m.call('TestDashText', osd, row), 24)).split(b'\0', 1)[0].decode()
+
+    def frame(self, stick):
+        self.f.animate()
+        self.f.read(stick)
+        self.f.iasa()
+
+    def dash(self, *lengths, first=RIGHT):
+        """Dash dance: hold each way until the dash has gone that many frames, then the other."""
+        way = first
+        self.frame(way)
+        for length in lengths:
+            while self.f.state == TURN: self.frame(way)
+            self.assertEqual((self.f.state, self.f.count), (DASH, 0))
+            for _ in range(length - 1): self.frame(way)
+            way = LEFT if way is RIGHT else RIGHT
+            self.frame(way)
+            self.assertEqual(self.f.state, TURN, f'{length} frames in')
+        self.frame(way)
+        self.assertEqual(self.f.state, DASH)
+
+    def shown(self):
+        self.m.call('TestThink', 0)
+        return tuple((self.text(osd, 1), self.info(osd * 3 + 1)) for osd in (FORWARD, BACK))
+
+    def test_the_longest_dash_forward_and_the_shortest_back_are_cyan(self):
+        for kind, longest in ((FOX, 11), (FALCON, 15), (SHEIK, 7), (MEWTWO, 18)):
+            with self.subTest(kind=kind):
+                self.setUp(kind)
+                self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+                self.dash(longest, 1)
+                self.assertEqual(self.shown(), ((f'{longest}f', CYAN), ('1f', CYAN)))
+                self.assertEqual([self.text(osd, row) for osd in (FORWARD, BACK) for row in (0, 2)],
+                                 ['Dash Forward', f'Max {longest}f', 'Dash Back', ''])
+
+    def test_each_frame_off_is_green_then_yellow_then_red(self):
+        for off, color in enumerate((CYAN, GREEN, YELLOW, RED, RED)):
+            with self.subTest(off=off):
+                self.setUp()
+                self.dash(11 - off, 1 + off)
+                self.assertEqual(self.shown(), ((f'{11 - off}f', color), (f'{1 + off}f', color)))
+
+    def test_they_show_only_once_you_dash_forward_again_and_then_every_time(self):
+        self.dash(11)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+        self.setUp()
+        self.dash(10, 2, 11, 1, 9)  # The last dash back is still going: the pair before it shows.
+        self.assertEqual(self.shown(), (('11f', CYAN), ('1f', CYAN)))
+        self.setUp()
+        self.dash(10, 2, 11, 1, 9, 3)
+        self.assertEqual(self.shown(), (('9f', YELLOW), ('3f', YELLOW)))
+
+    def test_it_goes_either_way(self):
+        self.dash(11, 1, first=LEFT)
+        self.assertEqual(self.shown(), (('11f', CYAN), ('1f', CYAN)))
+
+    def test_a_short_dash_the_other_way_to_start_isnt_forward(self):
+        self.dash(5, 11, first=LEFT)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+        self.setUp()
+        self.dash(5, 11, 2, first=LEFT)
+        self.assertEqual(self.shown(), (('11f', CYAN), ('2f', GREEN)))
+        # A dash back that's only too long still shows as one.
+        self.setUp()
+        self.dash(6, 7)
+        self.assertEqual(self.shown(), (('6f', RED), ('7f', RED)))
+
+    def test_letting_go_and_coasting_past_the_longest_is_off_by_as_much(self):
+        self.frame(RIGHT)
+        for _ in range(9): self.frame(RIGHT)
+        for _ in range(2): self.frame(NEUTRAL)  # Its 11th, where it would have run, and 12th.
+        self.frame(LEFT)
+        self.assertEqual(self.f.state, TURN)
+        self.frame(LEFT); self.frame(RIGHT); self.frame(RIGHT)
+        self.assertEqual(self.shown(), (('12f', GREEN), ('1f', CYAN)))
+
+    def test_running_starts_over_and_keeps_whats_shown(self):
+        self.dash(11, 1)
+        before = self.shown()
+        for _ in range(12): self.frame(RIGHT)
+        self.assertEqual(self.f.state, RUN)
+        for _ in range(60): self.frame(NEUTRAL)
+        self.assertEqual(self.f.state, WAIT)
+        self.dash(9)
+        self.assertEqual(self.shown(), before)
+
+    def test_a_restore_drops_the_dash_dance_in_progress(self):
+        self.dash(11)
+        self.m.call('TestDashClear')
+        self.frame(RIGHT); self.frame(RIGHT)
+        self.assertEqual(self.f.state, DASH)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+
+    def test_nana_isnt_followed(self):
+        self.who = 1
+        self.dash(11, 1)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+
+    def test_the_row_is_off_by_default_saved_and_hides_them(self):
+        self.setUp(saved=0)
+        self.dash(11, 1)
+        self.shown()
+        self.assertEqual([self.info(key) for key in (6, 7, 8, 9, 11)], [1, 1, 0, 0, 0])
+        self.m.call('TestDashChange', 1)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))  # Nothing from while it was off.
+        self.assertEqual([self.info(key) for key in (6, 7, 8, 9)], [0, 0, 1, 1])
+        self.setUp(saved=1)
+        self.assertEqual(self.info(11), 1)
+        self.m.call('TestSet', PAUSED, 2)
+        self.m.call('TestThink', 0)
+        self.assertEqual([self.info(key) for key in (6, 7)], [1, 1])
+
+    def test_retry_and_exit_let_go_of_the_observer(self):
+        for row in (2, 3):
+            self.setUp()
+            self.assertEqual(self.info(10), 1)
+            self.m.call('TestMenu', row)
+            self.assertEqual(self.info(10), 0)
+
+    def test_each_characters_longest_dash_is_the_frame_before_its_script_lets_it_run(self):
+        # The animation's frame F is the dash's count F - 1: Fighter_ChangeMotionState runs frame 0
+        # and ftCo_Dash_Enter runs frame 1 before the count's first.
+        popo, nana = 10, 11
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            common = moves.archive(moves.read_file(iso, 'PlCo.dat'))
+            for kind in range(KINDS):
+                prefix = threat_ranges.jt.CAST[popo if kind == nana else kind]
+                fighter = threat_ranges.Fighter(iso, prefix, kind, common)
+                run = fighter.cmd_var0_frame('Dash')
+                with self.subTest(prefix=prefix):
+                    self.assertLess(run, fighter.frames('Dash'))
+                    self.assertEqual(self.info(12 + kind), run - 1)
+
+    def test_a_dash_checks_for_a_dashback_before_it_runs(self):
+        # ftCo_Dash_IASA: the smash turn comes before command variable 0 (lwz r0,0x2200(r31)) and
+        # the run (fn_800CA5F0), so its last frame before a run can still dash back.
+        start, size = DASH_IASA
+        run = next(at for at in range(start, start + size, 4) if dol_word(at) >> 26 == 18 and dol_word(at) & 1
+                   and (at + (dol_word(at) & 0x03FFFFFC) - (0x04000000 if dol_word(at) & 0x02000000 else 0)) == 0x800CA5F0)
+        self.assertIn(SMASH_TURN, calls(DASH_IASA, run))
+        self.assertTrue(any(dol_word(at) & 0xFFE0FFFF == 0x80002200 for at in range(run - 0x20, run, 4)))
 
 
 class GameDataTests(unittest.TestCase):

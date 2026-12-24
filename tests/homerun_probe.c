@@ -2,6 +2,7 @@
  * the stage's lines as the contest leaves them, its camera takeover each frame,
  * and its floor pieces. */
 #include "../src/homerun.c"
+#include <stdarg.h>
 #define LINES 12
 #define SCALE 1000
 static EventVars vars;
@@ -60,6 +61,47 @@ GOBJ *HomeRun_CreateFloorPiece(int index) {
     ++wrong_order; // More pieces alive than the stage ever has.
     return 0;
 }
+/* Max Dash Dance OSDs: the saved flag, TM's observer and the text as drawn. */
+static Text texts[DASH_OSD_COUNT];
+static char osd_lines[DASH_OSD_COUNT][3][24];
+static u32 osd_colors[DASH_OSD_COUNT][3];
+static int text_count, dash_flag, flag_writes;
+static void (*observer_timing)(FighterData *, int, int);
+static void (*observer_clear)(void);
+static u32 Read(unsigned field, unsigned index) {
+    return field == TM_SETTING_FLAG && index == TM_FLAG_MAX_DASH_DANCE ? dash_flag : 0;
+}
+static void Write(unsigned field, unsigned index, u32 value) {
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_MAX_DASH_DANCE) { dash_flag = value; ++flag_writes; }
+}
+static const TMSettingsAPI api = {Read, Write, 0};
+static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void (*timing)(FighterData *, int, int),
+                        void (*clear)(void)) {
+    observer_timing = timing;
+    observer_clear = clear;
+}
+int Text_CreateCanvas(int sis, GOBJ *cam, int entity, int plink, int priority, int gxlink, int gxpri, int cobjpri) { return 1; }
+Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % DASH_OSD_COUNT]; }
+static void Draw(Text *text, int row, const char *fmt, va_list args) {
+    char *out = osd_lines[text - texts][row];
+    for (const char *c = fmt; *c; ++c) {
+        if (c[0] != '%' || c[1] != 'd') { *out++ = *c; continue; }
+        int number = va_arg(args, int), size = 1;
+        while (number / size >= 10) size *= 10;
+        for (; size; size /= 10) *out++ = '0' + number / size % 10;
+        ++c;
+    }
+    *out = 0;
+}
+int Text_AddSubtext(Text *text, float x, float y, char *fmt, ...) {
+    int row = y / 22;
+    va_list args; va_start(args, fmt); Draw(text, row, fmt, args); va_end(args);
+    return row;
+}
+void Text_SetText(Text *text, int row, const char *fmt, ...) {
+    va_list args; va_start(args, fmt); Draw(text, row, fmt, args); va_end(args);
+}
+void Text_SetColor(Text *text, int row, GXColor *color) { osd_colors[text - texts][row] = *(u32 *)color; }
 static void Line(int i, float x0, float y0, float x1, float y1) {
     descs[i].vert_prev = i * 2; descs[i].vert_next = i * 2 + 1; descs[i].is_floor = 1;
     lines[i].desc = &descs[i];
@@ -68,6 +110,8 @@ static void Line(int i, float x0, float y0, float x1, float y1) {
 void TestInit(void) {
     event_vars = &vars;
     vars.game_timer = 1;
+    vars.settings = &api;
+    vars.set_powershield_observer = SetObserver;
     fighters[0].userdata = &ft[0]; fighters[1].userdata = &ft[1];
     for (int i = 0; i < 2; ++i) {
         fighters[i].hsd_object = &joints[i];
@@ -108,6 +152,29 @@ void TestSet(int key, int value) {
     if (key == 1) ft[0].flags.dead = value;
     if (key == 2) ft[0].flags.has_follower = value;
     if (key == 3) ft[0].facing_direction = value;
+}
+/* The event read again with the flag saved, as the fighter `kind`. */
+void TestDashOSDs(int saved, int kind) { dash_flag = saved; ft[0].kind = kind; text_count = 0; Event_Init(&event); }
+void TestDashChange(int value) {
+    Options_Main[OPT_DASH_OSDS].val = value;
+    Options_Main[OPT_DASH_OSDS].OnChange(0, value);
+}
+/* A state change, as ShiftStates.asm reports it, for Popo or you, or Nana. */
+void TestDashTiming(int state, int count, int facing, int next, int who) {
+    ft[who].state_id = state; ft[who].TM.state_frame = count; ft[who].facing_direction = facing;
+    if (observer_timing) observer_timing(&ft[who], 2, next);
+}
+void TestDashClear(void) { observer_clear(); }
+int TestDashText(int osd, int row) { return (int)osd_lines[osd][row]; }
+int TestDashInfo(int key) {
+    if (key < 6) return osd_colors[key / 3][key % 3];
+    if (key < 8) return texts[key - 6].hidden;
+    if (key == 8) return dash_flag;
+    if (key == 9) return flag_writes;
+    if (key == 10) return observer_timing != 0;
+    if (key == 11) return Options_Main[OPT_DASH_OSDS].val == Options_Main[OPT_DASH_OSDS].val_prev ? Options_Main[OPT_DASH_OSDS].val : -1;
+    if (key < 40) return longest_dash[key - 12];
+    return -1;
 }
 void TestMenu(int row) { Options_Main[row].OnSelect(0); }
 int TestInfo(int key) {
