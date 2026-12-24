@@ -190,7 +190,10 @@ Score slots 7..9, which nothing ever wrote. A `TYEX` record of version 32 (T14) 
 | | 17-21 | Marth: Forward Air, Neutral Air, Down Air (On to start), Up Air, Back Air (Off to start) |
 | | 22-23 | Jigglypuff: Empty Refresh, Forward Air Refresh (On to start) |
 | `TM_LEDGECHASE_ROWS2` | 0-3 | Jigglypuff: Falling Forward Air, Pound, Delayed Forward Air (On to start), Delayed Down Air (Off to start) |
-| | 4-23 | Free |
+| | 4-6 | Fox: Ledgedash Shine, Up-B Stall, Side-B Onto Stage (On to start) |
+| | 7-9 | Falco: the same three (On to start) |
+| | 10-13 | Marth: Ledgedash Grab, Ledgedash Forward Air, Side-B Stall, Up-B Stall (On to start) |
+| | 14-23 | Free |
 | `TM_LEDGECHASE_ROWS3` | all 24 | Free |
 | `TM_LEDGECHASE_ROWS4` | 0-2 | Max Refreshes: its place in the menu XOR 2, so 0 is 3 refreshes (the default). Read and written by `LoadMore` and `SaveMore` in the event, not the codec |
 | | 3 | The Planking preset. Word 16's preset holds Character Options Only (15) with it, so an older T14 build reads it as that |

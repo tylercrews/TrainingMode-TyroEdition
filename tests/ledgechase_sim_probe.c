@@ -13,6 +13,7 @@ static union { LedgechaseData data; unsigned char bytes[EVENT_DATASIZE]; } sim_s
 static Vec3 sim_ledge[2];
 static unsigned sim_seed = 1;
 int sim_resets;
+static LedgeDash sim_dash; // One to fly instead of LedgeDashes'.
 
 void memset(void *dest, int value, int size) { u8 *bytes = dest; while (size-- > 0) *bytes++ = value; }
 void memcpy(void *dest, const void *source, int size) {
@@ -115,6 +116,7 @@ int SimStart(int side, int option, int air) {
     sim_human_data.phys.pos.X += data->inward * distance;
     sim_human_data.facing_direction = -data->inward;
     sim_resets = 0;
+    sim_dash.jump = 0;
     return data->ledge_line;
 }
 /* Her refresh's plan for a roll, which is one of LEDGE_REFRESH_ROLLS. */
@@ -123,10 +125,32 @@ int SimRefresh(int roll, int field) {
     int values[] = {plan.jump, plan.attack - plan.jump, plan.back, plan.height, LEDGE_REFRESH_ROLLS};
     return values[field];
 }
+/* What a route or a ledgedash can pick: how many there are, and which one this attempt gets (after SimStart). */
+int SimRoute(int id, int field) {
+    const LedgeRoute *route = &LedgeRoutes[id];
+    int values[] = {route->more_jump + 1, route->more_press + 1, route->flags & LEDGE_ROUTE_STAGE, route->jump};
+    return id < ROUTE_COUNT ? values[field] : -1;
+}
+int SimRouteFrames(int id, int jump, int press) {
+    LedgechaseData *data = Data();
+    data->option = LC_ROUTE;
+    data->route = LedgeRoutes[id];
+    data->route.jump += jump;
+    data->route.press += press;
+    data->air[0].action = data->route.action;
+    return 1;
+}
+int SimDash(int kind, int index, int field) {
+    LedgeDash dash = LedgeDashes[kind][index];
+    return field == 0 ? dash.jump : field == 1 ? dash.dodge : dash.angle;
+}
+int SimDashSet(int jump, int dodge, int angle) { sim_dash = (LedgeDash) {jump, dodge, angle}; return jump; }
+int SimDashPick(int index) { return Data()->air[0].lead = index; }
 int SimThink(void) {
     FighterData *ft = SIM_CPU->userdata;
     ft->cpu.held = 0; // The game's CPU clears them all before the event's think.
     ft->cpu.lstickX = ft->cpu.lstickY = ft->cpu.cstickX = ft->cpu.cstickY = 0;
     Event_Think(&sim_event);
+    if (sim_dash.jump && Data()->hop_frame[0] == 1) Data()->dash[0] = sim_dash;
     return sim_resets;
 }

@@ -21,14 +21,14 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [x] **3. Ledge Options menu** ([below](#ledge-options)): On/Off rows for each character, like Edgeguard's, with a **Character Options Chance** beside the current six.
 - [x] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes** (Ledge Setup, 3 to start). After that it only picks options that come onto the stage.
 - [x] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
-- [ ] **6. Fox and Falco:** ledge hop aerials and lasers as rows, ledgedash into shine, up-B stall, side-B onto the stage.
-- [ ] **7. Marth:** ledge hop fair, nair and dair, ledgedash into grab or fair, up-B and side-B stalls.
-- [ ] **8. Better ledgedashes** for these four, each with its own timing.
+- [x] **6. Fox and Falco** ([below](#fox-falco-and-marth)): ledgedash into shine, up-B stall, side-B onto the stage.
+- [x] **7. Marth** ([below](#fox-falco-and-marth)): ledgedash into grab or fair, up-B and side-B stalls.
+- [x] **8. Better ledgedashes** ([below](#ledgedashes)), each character with its own timing. It ended up being everyone.
 - [ ] **9. Seeing the window:** a Recovery Punish Timing row, and Edgeguard's readout of what you hit them out of and when.
 - [ ] **10. Stages:** all six legal ones, Final Destination still the default.
 - [ ] **11. Side platform start** for you, on the platform near the CPU's ledge. Final Destination uses your normal distance.
 - [ ] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, a laser, or an attack or drop through once it lands.
-- [ ] **13. Everyone else.** Includes the Yoshi and Mewtwo fix below.
+- [ ] **13. Everyone else.** The Yoshi and Mewtwo fix is already in, [below](#ledge-hops).
 
 ## Ledge Options
 
@@ -37,9 +37,9 @@ Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)).
 | CPU | Rows |
 | --- | --- |
 | Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Falling Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air |
-| Fox | **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air, Forward Air |
-| Falco | **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air, Forward Air |
-| Marth | **Forward Air**, **Neutral Air**, **Down Air**, Up Air, Back Air |
+| Fox | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage** |
+| Falco | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage** |
+| Marth | Ledge hop **Forward Air**, **Neutral Air**, **Down Air**, Up Air and Back Air, **Ledgedash Grab**, **Ledgedash Forward Air**, **Side-B Stall**, **Up-B Stall** |
 
 - When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
 - With none On, or a CPU with no rows yet, the other chances are used, or the normal four if those are all 0.
@@ -61,7 +61,16 @@ What was wrong, flown on Final Destination at Low (Auto):
 - **L-cancels** every aerial that's still going when it lands.
 - **Fast falling before the jump** stays for Low and Medium. It makes the arc lower and takes about as long as jumping right away, and it's how the low lasers are possible. Original still jumps right away.
 - Ganondorf's jump peaks 4 under the ledge, so he lands without an aerial. One that hit on the way up dropped him off the stage.
-- **Still wrong, from before:** Yoshi and Mewtwo sometimes can't make it back from a ledge hop, and mostly on Battlefield. Their jumps are animations, which the timing above doesn't cover (nor Ness's and Peach's).
+- **Yoshi, Ness, Peach and Mewtwo double jump cancel.** Their double jump is an animation that speeds up as it goes, and an aerial cancels it at the speed it has. The CPU used to wait until it was 4 over the ledge and going up at full speed. Now it goes on the first frame that still gets it onto the stage, so it stays low and lands with the aerial out:
+
+| | Highest, before | Now | Landed, before | Now |
+| --- | --- | --- | --- | --- |
+| Yoshi | 26 | 8 to 19 | 61-63 | 46-55 |
+| Ness | 27 to 30 | 5 to 15 | 60-64 | 36-48 |
+| Peach | 10 | 4 to 6 | 56-57 | 47-51 |
+| Mewtwo | 37 | 8 to 16 | 78-80 | 52-59 |
+
+- **Under the stage:** Yoshi's, Peach's and Mewtwo's jumps dip before they rise, and holding in took them under Battlefield, where they hit their heads and died. Everyone now steers back out if they're about to go under it, and these three go straight up first.
 
 ### Double lasers
 
@@ -112,6 +121,37 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 - Staying on the ledge is open from frame 38 after the grab.
 - To beat it: something out as she regrabs, or waiting on the side platform for a fall-through bair.
 
+## Fox, Falco and Marth
+
+In the simulator, from both ledges of all six stages, on every frame each can pick:
+
+| Row | Lets go, then | Hits | Over at |
+| --- | --- | --- | --- |
+| Fox's Up-B Stall | up-B on 2 to 4: the charge takes the ledge, so it never launches | 21 to 29, if it's still charging | 30, on the ledge |
+| Falco's Up-B Stall | jumps on 2 to 4, up-B 1 or 2 later. He hangs too low to do it without the jump | never | 30, on the ledge |
+| Side-B Onto Stage | jumps on 2 or 3, side-B 5 to 14 later | the illusion, which the simulator doesn't have | 55-68, on the stage |
+| Marth's Side-B Stall | side-B on 2 to 5 | from 7-10 | 31-32, on the ledge |
+| Marth's Up-B Stall | fast falls, up-B on 16 to 19 | from 20-23 | 40-48, on the ledge |
+
+- 30 is the soonest anyone can take the ledge back, since it can't be grabbed for that long after letting go.
+- Marth's up-B a frame later than 19 misses the ledge on Battlefield.
+- Holding toward the ledge during Dolphin Slash turned it the other way, so the CPU leaves the stick alone in a special.
+
+## Ledgedashes
+
+`LedgeDashes` ([src/ledge_hop.h](../src/ledge_hop.h)) has up to six for each character: the frame it jumps, the one it air dodges and the angle. [scripts/ledge_routes.py](../scripts/ledge_routes.py) (`dashes`) found them by flying the event's own ledgedash, and the CPU picks one each time. The soonest each can land, out of 29 invincible frames and with 10 of landing to sit through:
+
+| Lands on | Characters |
+| --- | --- |
+| 6-8 | Fox, Pichu (6), Falco, Pikachu, Mario, Dr. Mario (7), Luigi, Young Link, Ice Climbers (8) |
+| 9-13 | Kirby (9), Sheik (10), Jigglypuff, Mr. Game & Watch (11), Link, Captain Falcon (13) |
+| 14-18 | Donkey Kong, Bowser (14), Roy (16), Marth, Samus, Ganondorf (17), Ness, Zelda (18) |
+| 23-31 | Yoshi (23), Mewtwo (29), Peach (31), so theirs aren't invincible after landing |
+
+- The rest land up to about 5 frames later each, so they aren't all the same.
+- Each one still works hanging 0.4 off in any direction, and lands at least 1 inside the edge, so it doesn't hang on the last tenth of a unit.
+- The old one waited to be clear of the ledge and always went at 45 degrees. It's still there for a CPU that's late, like one that lost its jump.
+
 ## Onto the side platform
 
 With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's Story's, Battlefield's and Dream Land's, Fox only just on Dream Land. Pokémon Stadium's is about 12 and 8 too far in. Marth can't reach any, and Jigglypuff needs 2 or 3 jumps. The CPU should fly it in its head against the live platform first, Fountain's moving ones too, and only go when it lands.
@@ -123,6 +163,10 @@ With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's
 - [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
 - [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
 - [ ] Jigglypuff's Falling Forward Air, Pound and delayed aerials look like a real Puff's, and the Planking preset feels like one planking.
+- [ ] Fox's, Falco's and Marth's ledgedashes work every time from both ledges, and the shine, grab or forward air comes right out of the landing.
+- [ ] Fox's and Falco's Up-B Stall grabs the ledge instead of launching, and Marth's two stalls look right.
+- [ ] Everyone else's Ledge Dash, a few tries each.
+- [ ] Yoshi's, Ness's, Peach's and Mewtwo's ledge hop aerials stay low and land on the stage.
 - [ ] Ledge Options opens the CPU's own rows, they stay saved, and it's grayed out for everyone else.
 - [ ] The CPU L-cancels them.
 - [ ] With Max Refreshes on 1, Jigglypuff goes back to the ledge once and then comes onto the stage.

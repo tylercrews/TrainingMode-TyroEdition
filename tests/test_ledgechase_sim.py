@@ -13,6 +13,11 @@ import ledge_aerials
 import ledgechase_sim as sim
 import recovery_sim as base
 
+AIR_DODGE = 236
+RISERS = ('Yoshi', 'Ness', 'Peach', 'Mewtwo')  # Their double jumps are animations that speed up.
+NUDGES = (0, 0), (0, .4), (0, -.4), (.4, 0), (-.4, 0)  # Hanging a bit off from where the simulator has it.
+# Which of LedgeRoutes are whose.
+ROUTES = {'Jigglypuff': (0, 1, 2, 3), 'Fox': (4, 6), 'Falco': (5, 6), 'Marth': (7, 8)}
 OWN = ('Jigglypuff', 'Fox', 'Falco', 'Marth')  # Who has Ledge Options.
 BATCH = ('Jigglypuff', 'Fox', 'Falco', 'Marth')
 AERIALS = sim.AIR[1:6]
@@ -52,10 +57,11 @@ STATES = {'Neutral Air': 65, 'Forward Air': 66, 'Back Air': BAIR, 'Up Air': 68, 
 
 # The rows that end back on the ledge, the ones that don't hit, and the frames a row should be over by: what it takes
 # to be the option it says it is.
-BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air'}
-HARMLESS = {'Empty Refresh'}
+BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air', 'Up-B Stall', 'Side-B Stall'}
+HARMLESS = {'Empty Refresh', 'Side-B Onto Stage'}
 ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Falling Forward Air': (75, 86),
-        'Delayed Forward Air': (55, 70), 'Delayed Down Air': (55, 70)}
+        'Delayed Forward Air': (55, 70), 'Delayed Down Air': (55, 70),
+        'Up-B Stall': (29, 50), 'Side-B Stall': (29, 36)}
 
 
 def own_rows(job):
@@ -63,6 +69,31 @@ def own_rows(job):
     cpu = sim.climber(name, stage, side)
     first = 1 + 4 * list(base.STAGES).index(stage) + 2 * (side < 0)  # Different frames on each.
     return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows() for seed in range(first, first + 4)]
+
+
+def routes(job):
+    """Every frame each of a character's routes can pick: [(what it was, whether it ends on the stage, Hop)]."""
+    name, stage, side = job
+    cpu, out = sim.climber(name, stage, side), []
+    for route in ROUTES[name]:
+        jumps, presses, onto, _ = (cpu.ask('SimRoute', route, field) for field in range(4))
+        for jump in range(jumps):
+            for press in range(presses):
+                for nudge in NUDGES if stage == 'Final Destination' and side == 1 else NUDGES[:1]:
+                    hop = cpu.climb(after=('SimRouteFrames', route, jump, press), nudge=nudge)
+                    out.append(((name, stage, side, route, jump, press, nudge), bool(onto), hop))
+    return out
+
+
+def dashes(job):
+    """Every ledgedash in LedgeDashes for a character: [(what it was, its dodge frame, Hop)]."""
+    name, stage, side = job
+    cpu, out = sim.climber(name, stage, side), []
+    for index in range(6):
+        jump, dodge, _ = (cpu.ask('SimDash', cpu.kind, index, field) for field in range(3))
+        if jump:
+            out.append(((name, stage, side, index), dodge, cpu.climb(sim.DASH, frames=60, after=('SimDashPick', index))))
+    return out
 
 
 def lasers(job):
@@ -144,13 +175,55 @@ class LedgeHopTests(unittest.TestCase):
                     if 'Laser' in label:
                         self.assertEqual(len(hop.shots), 2)
                         continue
+                    if 'Ledgedash' in label:
+                        self.assertIn(AIR_DODGE, [f.state for f in hop.frames])
+                        continue
                     want = next((state for move, state in STATES.items() if move in label), None)
                     self.assertEqual({f.state for f in hop.frames} & set(STATES.values()), {want} - {None})
-                    self.assertEqual(bool(hop.hits), label not in HARMLESS)
+                    if (name, label) != ('Falco', 'Up-B Stall'):  # His charge has no fire.
+                        self.assertEqual(bool(hop.hits), label not in HARMLESS)
                     first, last = ENDS.get(label, (0, 200))
                     self.assertTrue(first <= hop.last.n <= last, hop.last.n)
-        self.assertEqual(count, {'Jigglypuff': 11, 'Fox': 6, 'Falco': 6, 'Marth': 5})
+        self.assertEqual(count, {'Jigglypuff': 11, 'Fox': 9, 'Falco': 9, 'Marth': 9})
         self.assertEqual(sim.climber('Sheik').own_rows(), [])  # Not yet.
+
+    def test_a_double_jump_that_speeds_up_is_canceled_low_and_lands_with_the_aerial(self):
+        low = {}
+        for found in self.pool.map(aerials, [(n, t, s, (1, 2, 3)) for n in RISERS for t in base.STAGES for s in (1, -1)]):
+            for *where, hop, trigger in found:
+                with self.subTest(where=where):
+                    if 65 <= hop.last.state <= 69:
+                        self.assertLess(trigger, LCANCEL[1])
+                    self.assertEqual(hop.result, 'stage')
+                    self.assertTrue(hop.hits)
+                    self.assertLess(hop.peak, 21)  # It was up to 26 for Yoshi and 37 for Mewtwo.
+                    self.assertGreater(hop.last.inside, 2)
+                    low.setdefault(where[0], []).append(hop.last.n)
+        self.assertLessEqual(min(low['Yoshi']), 48)
+        self.assertLessEqual(max(low['Ness']), 50)
+
+    def test_every_route_ends_where_it_should_on_every_frame_it_can_pick(self):
+        cpu = sim.climber('Fox')
+        self.assertEqual(sorted({route for each in ROUTES.values() for route in each}),
+                         [i for i in range(64) if cpu.ask('SimRoute', i, 0) > 0])
+        for found in self.pool.map(routes, [(n, t, s) for n in ROUTES for t in base.STAGES for s in (1, -1)]):
+            for where, onto, hop in found:
+                with self.subTest(where=where):
+                    self.assertEqual(hop.result, 'stage' if onto else 'ledge')
+
+    def test_everyones_ledgedashes_land_right_after_the_air_dodge_on_every_stage(self):
+        first = {}
+        for found in self.pool.map(dashes, [(n, t, s) for n in base.CPUS for t in base.STAGES for s in (1, -1)]):
+            for where, dodge, hop in found:
+                with self.subTest(where=where):
+                    self.assertEqual(hop.result, 'stage')
+                    self.assertIn(AIR_DODGE, [f.state for f in hop.frames])
+                    self.assertLessEqual(hop.last.n, dodge + 3)
+                    self.assertGreater(hop.last.inside, 1)
+                    first[where[0]] = min(first.get(where[0], 99), hop.last.n)
+        self.assertEqual(set(first), set(base.CPUS))
+        # Ten frames of landing, and the ledge's invincibility goes through 29.
+        self.assertEqual((first['Fox'], first['Falco'], first['Marth'], first['Jigglypuff']), (6, 7, 17, 11))
 
     def test_both_lasers_come_out_at_their_heights_from_both_ledges_of_every_stage(self):
         for found in self.pool.map(lasers, [(n, t, s) for n in ('Fox', 'Falco') for t in base.STAGES for s in (1, -1)]):
@@ -170,9 +243,8 @@ class LedgeHopTests(unittest.TestCase):
         self.assertLess(first[2], first[1] - 3)
 
     def test_everyone_whose_jump_gets_over_the_ledge_hits_and_lands(self):
-        # Ganondorf's peaks under it, so he lands without one. Yoshi's and Mewtwo's lowered jumps don't always
-        # make it: notes/LEDGECHASE-TODO.md.
-        names = [n for n in base.CPUS if n not in BATCH + ('Ganondorf', 'Yoshi', 'Mewtwo')]
+        # Ganondorf's peaks under it, so he lands without one.
+        names = [n for n in base.CPUS if n not in BATCH + RISERS + ('Ganondorf',)]
         for found in self.pool.map(aerials, [(n, 'Final Destination', 1, (1,)) for n in names]):
             for name, _, _, move, _, hop, _ in found:
                 with self.subTest(name=name, move=move):

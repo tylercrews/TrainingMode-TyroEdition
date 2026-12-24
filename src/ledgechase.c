@@ -88,8 +88,8 @@ static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, 
 /* Ledge Options: what each CPU does from the ledge that's its own, a row each. */
 #define LEDGE_ROW(label, ...) {.kind = OPTKIND_TOGGLE, .name = label, .desc = {__VA_ARGS__}, .OnChange = ChangeLedgeRow}
 enum { PUFF_EMPTY, PUFF_FAIR_REFRESH, PUFF_BAIR, PUFF_FALLING_FAIR, PUFF_FAIR, PUFF_LATE_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_LATE_DAIR, PUFF_NAIR, PUFF_POUND };
-enum { SPACIE_LASERS, SPACIE_NAIR, SPACIE_BAIR, SPACIE_DAIR, SPACIE_UAIR, SPACIE_FAIR };
-enum { MARTH_FAIR, MARTH_NAIR, MARTH_DAIR, MARTH_UAIR, MARTH_BAIR };
+enum { SPACIE_LASERS, SPACIE_NAIR, SPACIE_BAIR, SPACIE_DAIR, SPACIE_UAIR, SPACIE_FAIR, SPACIE_SHINE, SPACIE_STALL, SPACIE_SIDEB };
+enum { MARTH_FAIR, MARTH_NAIR, MARTH_DAIR, MARTH_UAIR, MARTH_BAIR, MARTH_GRAB, MARTH_DASH_FAIR, MARTH_SIDEB, MARTH_UPB };
 static EventOption Options_Puff[] = {
     LEDGE_ROW("Empty Refresh", "Drop, jump and take the ledge back with no attack.", "It's the safest, and leaves the least time to hit her."),
     LEDGE_ROW("Forward Air Refresh", "Forward air over the ledge, then take it back."),
@@ -110,6 +110,9 @@ static EventOption Options_Puff[] = {
     LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."), \
     LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."), \
     LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."), \
+    LEDGE_ROW("Ledgedash Shine", "Ledgedash, then shine as soon as the landing ends."), \
+    LEDGE_ROW("Up-B Stall", "Start an up-B by the ledge, which takes it back", "before the fire goes off."), \
+    LEDGE_ROW("Side-B Onto Stage", "Double jump, then side-B onto the stage."), \
 }
 static EventOption Options_Fox[] = SPACIE_LEDGE_ROWS, Options_Falco[] = SPACIE_LEDGE_ROWS;
 static EventOption Options_Marth[] = {
@@ -118,6 +121,10 @@ static EventOption Options_Marth[] = {
     LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."),
     LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."),
     LEDGE_ROW("Ledge Hop Back Air", "Double jump past you with a back air."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."),
+    LEDGE_ROW("Ledgedash Forward Air", "Ledgedash, then short hop a forward air."),
+    LEDGE_ROW("Side-B Stall", "Side-B under the ledge, then take it back."),
+    LEDGE_ROW("Up-B Stall", "Fast fall, then up-B back to the ledge."),
 };
 static EventMenu Menu_Puff = {.name = "Jigglypuff's Ledge Options", .options = Options_Puff, .option_num = countof(Options_Puff)};
 static EventMenu Menu_Fox = {.name = "Fox's Ledge Options", .options = Options_Fox, .option_num = countof(Options_Fox)};
@@ -126,7 +133,8 @@ static EventMenu Menu_Marth = {.name = "Marth's Ledge Options", .options = Optio
 
 /* Every row, in its saved bit order (TM_LEDGECHASE_ROWS and the three after it): only ever add to the end, whatever
  * its place in its menu. A bit is what's different from the row's default, so they all start at 0. `option` is
- * the LCOption it does, with `action` (a CPUACT) in the air, or which of LedgeRoutes for LC_ROUTE. */
+ * the LCOption it does, with `action` (a CPUACT) in the air, on the ground after a ledgedash, or which of LedgeRoutes
+ * for LC_ROUTE. */
 typedef struct LedgeRow { EventMenu *menu; u8 row, on, option, action; } LedgeRow;
 static const LedgeRow Ledge_Rows[] = {
     {&Menu_Puff, PUFF_BAIR, 1, LC_HOP, CPUACT_BAIR},
@@ -157,6 +165,16 @@ static const LedgeRow Ledge_Rows[] = {
     {&Menu_Puff, PUFF_POUND, 1, LC_ROUTE, ROUTE_PUFF_POUND},
     {&Menu_Puff, PUFF_LATE_FAIR, 1, LC_LATE_HOP, CPUACT_FAIR},
     {&Menu_Puff, PUFF_LATE_DAIR, 0, LC_LATE_HOP, CPUACT_DAIR},
+    {&Menu_Fox, SPACIE_SHINE, 1, LC_DASH, CPUACT_DOWNB},
+    {&Menu_Fox, SPACIE_STALL, 1, LC_ROUTE, ROUTE_FOX_UPB},
+    {&Menu_Fox, SPACIE_SIDEB, 1, LC_ROUTE, ROUTE_SPACIE_SIDEB},
+    {&Menu_Falco, SPACIE_SHINE, 1, LC_DASH, CPUACT_DOWNB},
+    {&Menu_Falco, SPACIE_STALL, 1, LC_ROUTE, ROUTE_FALCO_UPB},
+    {&Menu_Falco, SPACIE_SIDEB, 1, LC_ROUTE, ROUTE_SPACIE_SIDEB},
+    {&Menu_Marth, MARTH_GRAB, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Marth, MARTH_DASH_FAIR, 1, LC_DASH, CPUACT_FAIR},
+    {&Menu_Marth, MARTH_SIDEB, 1, LC_ROUTE, ROUTE_MARTH_SIDEB},
+    {&Menu_Marth, MARTH_UPB, 1, LC_ROUTE, ROUTE_MARTH_UPB},
 };
 #define LEDGE_ROW_PREF(i) (TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH)
 #define LEDGE_ROW_BIT(i) (1u << (i) % TM_LEDGECHASE_ROWS_EACH)
@@ -215,10 +233,9 @@ static EventOption Options_Chances[] = {
      .desc = {"Drop, double jump inward, then fastfall to stage.",
               "Uses the character's native aerial jump."}, .OnChange = ChangeHopChance},
     {.kind = OPTKIND_INT, .name = "Ledge Dash Chance", .value_num = 101, .format = "%d%%",
-     .desc = {"Experimental: drop, double jump, then waveland.",
-              "Waits for clearance; does not optimize GALINT.",
-              "Needs in-game roster testing. Misses retry normally.",
-              "Set to 100% to test the selected character."}, .OnChange = ChangeDashChance},
+     .desc = {"Drop, double jump, then air dodge onto the stage, on",
+              "one of up to six timings each character has. The",
+              "soonest leaves the most invincibility."}, .OnChange = ChangeDashChance},
     {.kind = OPTKIND_INT, .name = "Character Options Chance", .value_num = 101, .format = "%d%%",
      .desc = {"Chance of one of the CPU's own Ledge Options that's",
               "On, each as likely as the others. With none On, or",
@@ -247,6 +264,7 @@ typedef struct LedgechaseData {
     } air[2];
     LedgeRefresh refresh; // Jigglypuff's.
     LedgeRoute route; // LC_ROUTE's, with the frames it picked.
+    LedgeDash dash[2]; // LC_DASH's. A jump of 0 goes when it can.
     int late; // A ledge hop that jumps once more over the stage.
     int refresh_attacked, refresh_jumps; // It has used her Back Air, and how many jumps she had used then.
     int hop_frame[2]; // Since it let go of the ledge, which is 1.
@@ -380,9 +398,12 @@ static void PlaceHuman(GOBJ *fighter, LedgechaseData *data, int follower) {
     SetPercent(fighter, Options_Main[OPT_PLAYER_PERCENT].val * 25);
     Fighter_UpdateCameraBox(fighter);
 }
+/* Whether its double jump is an animation that speeds up as it goes, which an aerial cancels. */
+static int HasAnimatedJump(FighterData *ft) {
+    return ft->kind == FTKIND_NESS || ft->kind == FTKIND_YOSHI || ft->kind == FTKIND_PEACH || ft->kind == FTKIND_MEWTWO;
+}
 static float JumpRise(FighterData *ft) {
-    if (ft->kind == FTKIND_NESS || ft->kind == FTKIND_YOSHI ||
-        ft->kind == FTKIND_PEACH || ft->kind == FTKIND_MEWTWO) return 0;
+    if (HasAnimatedJump(ft)) return 0;
     float velocity = ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier;
     if (ft->flags.is_multijump && ft->multi_jump_desc) velocity = ft->multi_jump_desc->jump_vel_y[0];
     return LC_JumpRise(velocity, ft->attr.gravity);
@@ -465,7 +486,8 @@ static void PickOption(LedgechaseData *data) {
         int action = FollowupActions[Options_Main[OPT_FOLLOWUP].val];
         if (action == CPUACT_RANDOM)
             action = CPUCounterActionsGroundRandom[HSD_Randi(countof(CPUCounterActionsGroundRandom))];
-        data->followup_action[ms] = action;
+        // A ledgedash row brings what it does on the ground.
+        data->followup_action[ms] = row && data->option == LC_DASH ? row->action : action;
         memset(&data->air[ms], 0, sizeof(data->air[ms]));
         int aerial = AirActions[Options_Main[OPT_AIR].val];
         if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
@@ -581,7 +603,10 @@ static int AerialIndex(int action) {
     for (unsigned i = 0; i < countof(aerials); ++i) if (action == aerials[i]) return i;
     return -1;
 }
+// How high over the stage and how far in a canceled jump has to get, and how far out its hit can end.
+enum { LC_CANCEL_PEAK = 4, LC_CANCEL_INSIDE = 4, LC_HIT_OUTSIDE = -3 };
 enum { LC_HIT_DEPTH = -3 }; // How far under the stage the feet can be when an aerial first hits.
+enum { FIRST_SPECIAL = 341 }; // Every state from here is the character's own.
 enum { LC_LIP_DEPTH = 9 }; // How far under the ledge a stage's side can start sloping in, less a little.
 enum { LC_RETURN_LEDGE, LC_RETURN_DROP, LC_RETURN_JUMP, LC_RETURN_DODGE, LC_RETURN_LANDED };
 // Fox and Falco share the native blaster motion-state IDs.
@@ -658,7 +683,12 @@ static int RunEntry(LedgechaseData *data) {
 /* Pick when the attack goes, on the frame it lets go. */
 static void PlanHopAttack(FighterData *ft, LedgechaseData *data) {
     int ms = ft->flags.ms, action = data->air[ms].action, roll = data->air[ms].lead;
-    data->air[ms].laser.jump = 0;
+    data->air[ms].laser.jump = data->dash[ms].jump = 0;
+    if (data->option == LC_DASH && ft->kind <= FTKIND_ROY) {
+        int count = 0;
+        while (count < LEDGE_DASHES && LedgeDashes[ft->kind][count].jump) ++count;
+        if (count) data->dash[ms] = LedgeDashes[ft->kind][roll % count];
+    }
     if (data->option != LC_HOP) return;
     if (IsBlaster(data, ft)) {
         int height = Options_Setup[SETUP_LASER].val;
@@ -669,14 +699,28 @@ static void PlanHopAttack(FighterData *ft, LedgechaseData *data) {
     } else if (AerialIndex(action) >= 0 && ft->kind <= FTKIND_ROY)
         data->air[ms].lead = LedgeHop_Lead(LedgeAerials[ft->kind][AerialIndex(action)], roll);
 }
-/* Which way to hold on the way up and over. From under the stage it only comes in as far as its side, since
- * Final Destination's and others' slope in under the ledge and would shove it back out. Over it, it drifts to
+/* The stick to be `target` inside the ledge. */
+static int DriftTo(FighterData *ft, LedgechaseData *data, float target) {
+    float off = (ft->phys.pos.X + ft->phys.self_vel.X * 4 - data->ledge.X) * data->inward - target;
+    return off > .5f ? -data->inward * 127 : off < -.5f ? data->inward * 127 : 0;
+}
+/* The stick under the ledge, where it could go under the stage: in when it's `out` or more from it, and back out once
+ * it's about to pass it. Yoshi's, Peach's and Mewtwo's jumps dip before they rise, so they go straight up first. */
+static int StickUnderLip(FighterData *ft, LedgechaseData *data, float out) {
+    int dips = ft->kind == FTKIND_YOSHI || ft->kind == FTKIND_PEACH || ft->kind == FTKIND_MEWTWO;
+    float next = (ft->phys.pos.X + ft->phys.self_vel.X * (dips ? 4 : 2) - data->ledge.X) * data->inward;
+    if (dips) out = 4;
+    return next > -1 ? -data->inward * 127 : next < -out ? data->inward * 127 : 0;
+}
+/* Which way to hold on the way up and over. From under the stage it only comes in as far as its side, and back out
+ * past it, since every stage's slopes in under the ledge: Final Destination's shoves it out, but Battlefield's
+ * leaves it under the stage. Over it, it drifts to
  * where its attack reaches you, or just onto the stage. */
 static int HopDrift(FighterData *ft, LedgechaseData *data) {
     float inside = (ft->phys.pos.X - data->ledge.X) * data->inward, speed = ft->phys.self_vel.X * data->inward;
     float height = ft->phys.pos.Y - data->ledge.Y;
     int action = data->air[ft->flags.ms].action, index = AerialIndex(action);
-    if (height < -LC_LIP_DEPTH) return inside + speed * 2 < -ft->coll_data.ecbCurr_right.X ? data->inward * 127 : 0;
+    if (height < -LC_LIP_DEPTH) return StickUnderLip(ft, data, ft->coll_data.ecbCurr_right.X);
     float target = 12;
     if (data->option == LC_HOP && index >= 0) {
         // Forward and neutral airs reach ahead, down and up airs over it, and a back air behind it.
@@ -701,11 +745,6 @@ static int LCancel(FighterData *ft, LedgechaseData *data) {
 }
 static int IsRefresh(LedgechaseData *data, FighterData *ft) {
     return data->option == LC_HOP && ft->kind == FTKIND_JIGGLYPUFF && data->air[ft->flags.ms].action == CPUACT_BAIR;
-}
-/* The stick to be `target` inside the ledge. */
-static int DriftTo(FighterData *ft, LedgechaseData *data, float target) {
-    float off = (ft->phys.pos.X + ft->phys.self_vel.X * 4 - data->ledge.X) * data->inward - target;
-    return off > .5f ? -data->inward * 127 : off < -.5f ? data->inward * 127 : 0;
 }
 /* Jigglypuff's Back Air refresh (ledge_hop.h), from the frame after she lets go until she has the ledge again. */
 static void RunRefresh(GOBJ *cpu, LedgechaseData *data) {
@@ -815,6 +854,7 @@ static void ReturnToLedge(GOBJ *cpu, LedgechaseData *data) {
     LedgeReach reach = LedgeReach_Of(&ft->coll_data);
     float height = ft->phys.pos.Y - data->ledge.Y, vy = ft->phys.self_vel.Y, fast = ft->attr.fastfall_velocity;
     int drift = DriftTo(ft, data, -LEDGE_REFRESH_OUT);
+    if (ft->state_id >= FIRST_SPECIAL && !AirReady(ft)) return; // The stick would steer it: Dolphin Slash goes the other way.
     QueueInput(cpu, 0, drift, 0);
     if (!AirReady(ft) && !ft->flags.past_iasa) return;
     float rise = NextJumpRise(ft);
@@ -862,6 +902,33 @@ static void RunRoute(GOBJ *cpu, LedgechaseData *data) {
         }
     } else ReturnToLedge(cpu, data);
 }
+/* A ledgedash on its own frames (LedgeDashes). 0 once it's late, for one that goes when it can. */
+static int RunDash(GOBJ *cpu, LedgechaseData *data) {
+    FighterData *ft = cpu->userdata;
+    int ms = ft->flags.ms, frame = data->hop_frame[ms];
+    LedgeDash dash = data->dash[ms];
+    if (!dash.jump || frame > dash.dodge || ft->state_id == ASID_CLIFFCATCH || ft->state_id == ASID_CLIFFWAIT) return 0;
+    if (frame < dash.jump) return 1;
+    if (frame < dash.dodge) {
+        int drift = ft->phys.pos.Y - data->ledge.Y < -LC_LIP_DEPTH ? StickUnderLip(ft, data, 1) : data->inward * 127;
+        QueueInput(cpu, frame == dash.jump ? PAD_BUTTON_X : 0, drift, 0);
+        if (frame > dash.jump) return 1;
+        RunNativeIASA(cpu);
+        if (ft->jump.jumps_used <= data->return_jumps[ms]) return 0;
+        data->return_phase[ms] = LC_RETURN_JUMP;
+        QueueInput(cpu, 0, drift, 0); // Let go of jump right away, as below.
+        return 1;
+    }
+    for (unsigned i = 0; i < countof(LedgeDash_Stick); ++i) {
+        if (LedgeDash_Stick[i][0] != dash.angle) continue;
+        QueueInput(cpu, PAD_TRIGGER_R, data->inward * LedgeDash_Stick[i][1], -LedgeDash_Stick[i][2]);
+        RunNativeIASA(cpu);
+    }
+    if (ft->state_id != ASID_ESCAPEAIR) return 0;
+    data->return_phase[ms] = LC_RETURN_DODGE;
+    NeutralCPU(cpu);
+    return 1;
+}
 /* Observe native transitions, including ones consumed between event callbacks.
  * Never change velocity, collision, jump count, or protection to make a return
  * succeed. Each Ice Climber owns a separate sequence. */
@@ -895,6 +962,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
         if (*phase <= LC_RETURN_JUMP && ft->state_id != ASID_CLIFFCATCH && ft->state_id != ASID_CLIFFWAIT) RunRoute(cpu, data);
         return;
     }
+    if (data->option == LC_DASH && *phase <= LC_RETURN_JUMP && RunDash(cpu, data)) return;
     if (*phase == LC_RETURN_DROP) {
         int falling = HasLaserPlan(data, ft) ? data->hop_frame[ft->flags.ms] < data->air[ft->flags.ms].laser.jump :
             ft->phys.pos.Y - data->ledge.Y > data->drop_target[ft->flags.ms];
@@ -1073,6 +1141,16 @@ static void RunAirAttack(GOBJ *cpu, GOBJ *human, LedgechaseData *data) {
     if (HasLaserPlan(data, ft)) {
         // Their jump goes on rising through the blaster, so it can go from under the ledge.
         if (data->return_phase[ms] != LC_RETURN_JUMP || data->hop_frame[ms] < data->air[ms].laser.press) return;
+    } else if (data->option == LC_HOP && index >= 0 && HasAnimatedJump(ft)) {
+        // These jumps speed up as they go, and an aerial cancels one at the speed it has. So it goes on the first
+        // frame that still gets it onto the stage, with the hit out before it lands.
+        LedgeAerial move = LedgeAerials[ft->kind][index];
+        float vy = ft->phys.self_vel.Y, vx = ft->phys.self_vel.X * data->inward, gravity = ft->attr.gravity;
+        float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, most = ft->attr.aerial_drift_max;
+        int lands = LedgeHop_FramesToLand(height, vy, gravity, ft->attr.fastfall_velocity), last = move.last < lands ? move.last : lands;
+        if (data->return_phase[ms] != LC_RETURN_JUMP || vy <= 0 || LedgeHop_Peak(height, vy, gravity) < LC_CANCEL_PEAK ||
+            lands < move.first + 1 + data->air[ms].lead % 3 || LedgeHop_HeightIn(height, vy, gravity, move.first) < LC_HIT_DEPTH ||
+            LedgeHop_InsideIn(inside, vx, accel, most, last) < LC_HIT_OUTSIDE || LedgeHop_InsideIn(inside, vx, accel, most, lands) < LC_CANCEL_INSIDE) return;
     } else if (data->option == LC_HOP && index >= 0 && ft->kind <= FTKIND_ROY && JumpRise(ft) > 0) {
         if (data->late && ft->jump.jumps_used <= data->return_jumps[ms] + 1 && CheckHasJump(cpu)) return;
         // An aerial keeps the jump's speed too. It goes when what's left of the hop is its startup and then the

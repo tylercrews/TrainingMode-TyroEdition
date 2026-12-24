@@ -72,7 +72,9 @@ six chances, or the normal four options evenly if those are all 0.
 The seventeenth, **Planking**, is the same with only the rows that end back on
 the ledge, like Jigglypuff's refreshes, until the CPU is out of Max Refreshes.
 
-Most rows are a ledge hop with an attack. The others are in `LedgeRoutes`
+Most rows are a ledge hop with an attack. A ledgedash row (Fox's and Falco's
+shine, Marth's grab and forward air) brings its own action for after the landing,
+in place of CPU Action (Grounded). The others are in `LedgeRoutes`
 (`src/ledge_hop.h`): an optional jump, one move, then back to the ledge
 (`ReturnToLedge`) or onto the stage, with the jump and the press each on a frame
 picked from a few. A delayed ledge hop jumps once more over the stage before its
@@ -95,14 +97,14 @@ height or None aerial action keeps the immediate double jump. It uses each chara
 aerial jump, including animation-driven and multijump characters. It is
 separate from Jump Chance, which still selects the built-in ledge jump.
 
-Ledge Dash is **experimental**: it uses the same release/jump, then requests
-an inward/down air dodge after a conservative origin/ECB clearance check.
-This is not an optimized GALINT script or a verified roster success matrix.
-Characters can return without useful GALINT, land before dodging, or miss;
-the existing retry rules still apply. Native input/sequence tests cover all
-playable internal kinds, but full animated collision behavior needs in-game
-verification. See [the mechanics investigation](LEDGEDASH-MECHANICS.md) for
-character handling, sources, limitations and a roster verification procedure.
+Ledge Dash jumps and air dodges on the frames and at the angle of one of the
+character's own `LedgeDashes` (`src/ledge_hop.h`), up to six each, picked every
+time it lets go. The soonest lands on frame 6 for Fox and 31 for Peach, with
+invincibility through 29 ([the whole cast](../notes/LEDGECHASE-TODO.md#ledgedashes)).
+`tests/test_ledgechase_sim.py` flies every one from both ledges of the six legal
+stages. A CPU that can't jump on its frame falls back to the older rule, an
+inward/down air dodge once it's clear of the edge. None of it has been checked in
+Dolphin yet. See [the mechanics investigation](LEDGEDASH-MECHANICS.md).
 
 Seventy percent of attempts choose the first legal ledge-action frame. The
 remaining attempts spread their delay through the available ledge protection
@@ -135,8 +137,10 @@ lands are the move's startup plus 3 to 12 more, picked each attempt, as long
 as its first hit would be over the stage's edge (`src/ledge_hop.h`). The hit
 frames come from the ISO (`scripts/ledge_aerials.py`). An aerial still going
 as it lands is L-cancelled. Ganondorf's jump never gets over the ledge, so he
-lands without one. Ness, Yoshi, Peach and Mewtwo, whose jumps are animations,
-and moves that aren't aerials wait until rising, at least one unit inside the
+lands without one. Ness, Yoshi, Peach and Mewtwo double jump cancel: their
+jumps are animations that speed up, and an aerial cancels one at the speed it
+has, so theirs goes on the first frame that still gets them onto the stage.
+Moves that aren't aerials wait until rising, at least one unit inside the
 edge and four above it, with the ECB bottom above the floor.
 Ordinary aerials and directional specials are requested once per attempt.
 Jigglypuff's Back Air from a ledge hop is a refresh instead of a landing: she

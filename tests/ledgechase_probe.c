@@ -478,6 +478,8 @@ int TestLCPicked(void) {
     }
     return -1;
 }
+int TestLCDash(int field) { LedgeDash dash = Data()->dash[0]; return field == 0 ? dash.jump : field == 1 ? dash.dodge : dash.angle; }
+int TestLCClearDash(void) { return Data()->dash[0].jump = Data()->dash[1].jump = 0; } // One that goes when it can.
 int TestLCSetRefreshes(int count) { return Data()->refreshes = count; }
 int TestLCPresetValue(void) { return Options_Chances[CHANCE_PRESET].val; }
 int TestLCLedgeRow(int index, int field) {

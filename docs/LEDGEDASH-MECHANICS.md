@@ -13,7 +13,13 @@ the difficult parts are collision clearance, consistency and remaining
 grounded actionable ledge intangibility (GALINT).
 
 The implementation now offers both options as session-only percentages.
-**Ledgedashing is experimental for every character.** Native input checks
+**Since T14, Ledgechase's CPU has timings of its own for every character**
+(`LedgeDashes` in `src/ledge_hop.h`), found and tested by flying them with the
+game's own code: see [the table](../notes/LEDGECHASE-TODO.md#ledgedashes). The
+clearance check described on this page is only what's used when one is late. The
+rest of this page is the original investigation.
+
+**Ledgedashing was experimental for every character.** Native input checks
 and event sequencing have automated coverage; full animated returns have
 not been certified in Dolphin. There is no measured per-character success
 rate or maximum-GALINT timing table in this change. The conservative dash

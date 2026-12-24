@@ -143,7 +143,10 @@ class Climber(base.Fighter):
         """Whether the move it's in has a hitbox out."""
         action = self.action(self.state)
         if action not in self.windows:
-            self.windows[action] = self.ft.windows(action) if action >= 0 else None
+            try:
+                self.windows[action] = self.ft.windows(action) if action >= 0 else None
+            except ValueError:  # A script that goes on until the move's own code ends it.
+                self.windows[action] = None
         found = self.windows[action]
         return bool(found) and int(self.frame) in found['hit']
 
@@ -166,9 +169,11 @@ class Climber(base.Fighter):
             i += 1
         return out
 
-    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200, only=None):
+    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200, only=None, after=(), nudge=(0, 0)):
         """One attempt. setup and rows are ((row, value), ...) of Ledge Setup and the main menu.
-        With `only`, it picks from Ledge Options with just that one of Ledge_Rows On, and option isn't used."""
+        With `only`, it picks from Ledge Options with just that one of Ledge_Rows On, and option isn't used. `after` is
+        (function, arguments...) of the probe's to call once the attempt has started, and `nudge` moves where it hangs
+        from, out and up."""
         self.reset()
         self.ask('SimInit')
         self.ask('SimLedge', round(self.ledge[0] * 1000), round(self.ledge[1] * 1000))
@@ -180,7 +185,7 @@ class Climber(base.Fighter):
         if only is not None:
             option = -1
             self.ask('SimOnly', only)
-        up, ahead = self.hang
+        up, ahead = self.hang[0] + nudge[1], self.hang[1] - nudge[0]
         self.x, self.y = self.side * (self.ledge[0] - ahead), self.ledge[1] + up
         for offset, value in ((base.POS, self.x), (base.POS + 4, self.y), (base.PREV_POS, self.x), (base.PREV_POS + 4, self.y),
                               (base.COLL + 4, self.x), (base.COLL + 8, self.y), (base.FACING, -self.side),
@@ -190,6 +195,8 @@ class Climber(base.Fighter):
         self.set_ecb()
         self.shots, trail, let_go = [], [], None
         self.ask('SimStart', int(self.side > 0), option, AIR.index(air))
+        if after:
+            self.ask(*after)
         for self.now in range(1, frames):
             self.put(base.POS_DELTA, self.get(base.POS) - self.get(base.PREV_POS))
             self.put(base.POS_DELTA + 4, self.get(base.POS + 4) - self.get(base.PREV_POS + 4))

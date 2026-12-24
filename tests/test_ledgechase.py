@@ -199,8 +199,8 @@ class Machine:
         return self.call("TestLCAnyOption", self.dat_menu, row)
 
 
-OWN_ROWS = {15: 11, 1: 6, 22: 6, 18: 5}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
-PLANKERS = (15,)  # Who has some that go back to the ledge.
+OWN_ROWS = {15: 11, 1: 9, 22: 9, 18: 9}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
+PLANKERS = (15, 1, 22, 18)  # Who has some that go back to the ledge.
 
 
 class LedgechaseTests(unittest.TestCase):
@@ -523,6 +523,7 @@ class LedgechaseTests(unittest.TestCase):
         self.assertEqual(self.m.call('TestLCStateValue', 2), 65)
         self.m = Machine()
         self.prepare_aerial(1, option=5)
+        self.m.call('TestLCClearDash')
         self.m.call('TestLCReturnPosition', 0, 2, 6, 0, 1)
         self.m.step()
         self.assertEqual(self.m.call('TestLCStateValue', 2), 236)
@@ -620,11 +621,15 @@ class LedgechaseTests(unittest.TestCase):
             self.m.step()
             self.assertEqual(self.return_info(), 1, kind)
             self.m.call('TestLCUseNativeIASA', self.m.symbols['TestLCNativeReturnIASA'])
-            self.m.step()
-            self.assertEqual((self.return_info(), self.return_info(1)), (2, 2), kind)
+            # Its soonest ledgedash, on the frames LedgeDashes has.
+            jump, dodge, angle = (self.m.call('TestLCDash', field) for field in range(3))
+            self.assertTrue(2 <= jump < dodge, kind)
             self.m.call('TestLCReturnPosition', 0, 1, 4, 0, 1)
-            self.m.step()
+            for frame in range(2, dodge + 1):
+                self.assertEqual((self.return_info(), self.return_info(1)), (1, 1) if frame <= jump else (2, 2), (kind, frame))
+                self.m.step()
             self.assertEqual((self.return_info(), self.m.call('TestLCStateValue', 2)), (3, 236), kind)
+            self.assertIn(angle, (17, 30, 45, 60))
 
     def test_clearance_uses_both_origin_and_collision_bottom_and_mirrors_dodge(self):
         for side in (0, 1):
@@ -764,6 +769,18 @@ class LedgechaseTests(unittest.TestCase):
                 self.m.call('TestLCInit')
                 self.assertEqual(self.m.call('TestLCPresetValue'), 3)
 
+    def test_a_ledgedash_row_brings_its_own_grounded_action(self):
+        for kind, row, action in ((1, 6, 7), (22, 6, 7), (18, 5, 2), (18, 6, 14)):  # Shine, Marth's grab and his forward air.
+            with self.subTest(kind=kind, row=row):
+                self.m = Machine()
+                self.m.call('TestLCSetKind', kind)
+                self.m.call('TestLCPreference', 3, 15)
+                self.m.step()
+                for other in range(OWN_ROWS[kind]):
+                    self.m.call('TestLCChangeOwnRow', other, int(other == row))
+                self.m.call('TestLCReset', 0)
+                self.assertEqual((self.m.info(5), self.m.call('TestLCChosenAction', 0)), (5, action))
+
     def test_a_shared_ledge_hop_that_refreshes_counts_too(self):
         self.m.call('TestLCSetKind', 15)
         self.m.call('TestLCPreference', 3, 7)  # Ledge Hop Only.
@@ -778,6 +795,7 @@ class LedgechaseTests(unittest.TestCase):
     def test_ice_climbers_keep_independent_returns_and_freeze_together(self):
         self.prepare_return(followers=1)
         self.m.step(); self.m.step()
+        self.m.call('TestLCClearDash')
         self.m.call('TestLCReturnPosition', 0, 1, 4, 0, 1)
         self.m.call('TestLCReturnPosition', 1, -5, -4, 0, 1)
         self.m.call('TestLCNativeFreeze', 3, 1)
@@ -1141,7 +1159,8 @@ class LedgechaseTests(unittest.TestCase):
                 self.assertEqual((self.return_info(), self.return_info(1)), (2, 2))
                 if option == 5:
                     self.m.call('TestLCReturnPosition', 0, 1, 4, 0, 1)
-                    self.m.step()
+                    for _ in range(12):  # Popo's latest is frame 11.
+                        self.m.step()
                     self.assertEqual(self.return_info(), 3)
 
     def test_optimized_dat_saved_aerial_setting_executes_shared_air_command(self):

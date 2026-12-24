@@ -48,6 +48,10 @@ static int LedgeHop_FramesToLand(float height, float vy, float gravity, float fa
     }
     return 60;
 }
+/* The highest it gets from here. */
+static float LedgeHop_Peak(float height, float vy, float gravity) {
+    return vy > 0 ? height + vy * vy / (2 * gravity) - vy * .5f : height;
+}
 /* Its height `frames` from now, with no fastfall. */
 static float LedgeHop_HeightIn(float height, float vy, float gravity, int frames) {
     return height + vy * frames - gravity * frames * (frames + 1) * .5f;
@@ -104,13 +108,56 @@ enum LedgeRouteFlag {
     LEDGE_ROUTE_FAST = 2,   // Fast falls until it goes.
 };
 typedef struct LedgeRoute { u8 action, jump, more_jump, press, more_press, flags; } LedgeRoute; // action is a CPUACT.
-enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_FALLING_FAIR, ROUTE_PUFF_POUND, ROUTE_COUNT };
+enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_FALLING_FAIR, ROUTE_PUFF_POUND,
+    ROUTE_FOX_UPB, ROUTE_FALCO_UPB, ROUTE_SPACIE_SIDEB, ROUTE_MARTH_UPB, ROUTE_MARTH_SIDEB, ROUTE_COUNT };
 static const LedgeRoute LedgeRoutes[ROUTE_COUNT] = {
     [ROUTE_PUFF_EMPTY] = {CPUACT_NONE, 2, 3},
     [ROUTE_PUFF_FAIR] = {CPUACT_FAIR, 2, 2, 1, 8},
     [ROUTE_PUFF_FALLING_FAIR] = {CPUACT_FAIR, 0, 0, 2, 5},
     [ROUTE_PUFF_POUND] = {CPUACT_SIDEBTOWARD, 2, 2, 4, 10, LEDGE_ROUTE_STAGE},
+    [ROUTE_FOX_UPB] = {CPUACT_UPB, 0, 0, 2, 2}, // The fire's charge takes the ledge, so it never goes off.
+    [ROUTE_FALCO_UPB] = {CPUACT_UPB, 2, 2, 1, 1}, // He hangs too low to do it without a jump.
+    [ROUTE_SPACIE_SIDEB] = {CPUACT_SIDEBTOWARD, 2, 1, 5, 9, LEDGE_ROUTE_STAGE},
+    [ROUTE_MARTH_UPB] = {CPUACT_UPB, 0, 0, 16, 3, LEDGE_ROUTE_FAST},
+    [ROUTE_MARTH_SIDEB] = {CPUACT_SIDEBTOWARD, 0, 0, 2, 3},
 };
+/* Ledgedashes, by internal kind: the frame it jumps on, the one it air dodges on, holding in between, and how far down
+ * from flat it aims. The first is the soonest there is, and each one after lands a frame or so later, the most inside
+ * of its frame's. scripts/ledge_routes.py finds these in the game's own code, the same on every legal stage. */
+#define LEDGE_DASHES 6
+typedef struct LedgeDash { u8 jump, dodge, angle; } LedgeDash;
+static const LedgeDash LedgeDashes[FTKIND_ROY + 1][LEDGE_DASHES] = {
+    [0] = {{2, 7, 45}, {2, 7, 30}, {2, 7, 17}, {2, 8, 30}, {3, 9, 30}, {2, 9, 45}}, // Mario, lands on 7, 8, 9, 10, 11, 12 3/4/7/8/8/9 in
+    [1] = {{2, 5, 17}, {2, 6, 45}, {3, 7, 45}, {3, 7, 30}, {3, 8, 60}, {4, 9, 60}}, // Fox, lands on 6, 8, 9, 10, 11, 12 3/5/4/7/5/4 in
+    [2] = {{2, 13, 17}, {2, 14, 45}, {2, 14, 30}, {2, 14, 17}, {2, 15, 30}, {2, 16, 30}}, // Falcon, lands on 13, 14, 15, 16, 17, 18 3/4/5/7/8/10 in
+    [3] = {{2, 14, 30}, {2, 14, 17}, {2, 15, 30}, {2, 16, 45}, {2, 16, 30}, {4, 17, 17}}, // Donkey Kong, lands on 15, 16, 17, 18, 19, 20 4/7/7/7/10/9 in
+    [4] = {{2, 8, 17}, {2, 9, 30}, {3, 10, 30}, {2, 10, 45}, {2, 10, 30}, {3, 12, 45}}, // Kirby, lands on 9, 10, 11, 12, 13, 14 3/4/3/4/7/6 in
+    [5] = {{2, 13, 30}, {2, 13, 17}, {2, 14, 30}, {2, 15, 45}, {2, 15, 30}, {3, 16, 30}}, // Bowser, lands on 14, 15, 16, 17, 18, 19 3/6/6/5/9/8 in
+    [6] = {{2, 11, 17}, {2, 12, 30}, {2, 13, 30}, {3, 14, 30}, {2, 15, 45}, {3, 15, 30}}, // Link, lands on 13, 14, 15, 16, 17, 18 5/5/7/7/8/10 in
+    [7] = {{2, 9, 30}, {3, 10, 30}, {2, 9, 17}, {2, 10, 30}, {2, 11, 45}, {4, 12, 30}}, // Sheik, lands on 10, 11, 12, 13, 14, 15 4/3/8/8/8/8 in
+    [8] = {{2, 17, 45}, {3, 18, 30}, {2, 17, 30}, {2, 18, 45}, {2, 19, 60}, {3, 20, 60}}, // Ness, lands on 18, 19, 20, 21, 22, 23 3/5/8/8/7/7 in
+    [9] = {{2, 31, 45}, {2, 31, 30}, {2, 32, 30}, {3, 33, 30}, {3, 34, 45}, {2, 34, 60}}, // Peach, lands on 31, 32, 33, 34, 35, 36 1/2/5/4/4/4 in
+    [10] = {{2, 7, 30}, {2, 7, 17}, {2, 8, 30}, {3, 9, 30}, {3, 10, 45}, {4, 11, 45}}, // Ice Climbers, lands on 8, 9, 10, 11, 12, 13 2/5/7/7/6/5 in
+    [11] = {{2, 7, 30}, {2, 7, 17}, {2, 8, 30}, {3, 9, 30}, {3, 10, 45}, {4, 11, 45}}, // Nana, lands on 8, 9, 10, 11, 12, 13 2/5/7/7/6/5 in
+    [12] = {{2, 6, 17}, {2, 7, 45}, {2, 7, 30}, {2, 8, 45}, {3, 9, 45}, {5, 10, 17}}, // Pikachu, lands on 7, 8, 9, 10, 11, 12 3/3/6/6/6/6 in
+    [13] = {{2, 17, 17}, {2, 18, 45}, {2, 18, 17}, {2, 19, 17}, {2, 20, 30}, {2, 20, 17}}, // Samus, lands on 17, 18, 19, 20, 21, 22 4/3/6/7/8/9 in
+    [14] = {{2, 21, 30}, {3, 22, 30}, {2, 22, 45}, {3, 23, 45}, {4, 24, 45}, {4, 25, 60}}, // Yoshi, lands on 23, 24, 25, 26, 27, 28 3/3/3/3/2/2 in
+    [15] = {{2, 10, 17}, {2, 11, 30}, {2, 12, 45}, {2, 12, 30}, {3, 12, 17}, {2, 14, 45}}, // Jigglypuff, lands on 11, 12, 13, 14, 15, 16 2/3/3/6/7/7 in
+    [16] = {{2, 27, 30}, {4, 30, 45}, {6, 33, 60}}, // Mewtwo, lands on 29, 33, 36 3/4/2 in
+    [17] = {{2, 8, 60}, {2, 8, 30}, {3, 9, 30}, {2, 9, 45}, {4, 10, 17}, {2, 10, 45}}, // Luigi, lands on 8, 9, 10, 11, 12, 13 2/5/4/6/7/9 in
+    [18] = {{2, 17, 45}, {2, 17, 30}, {2, 18, 45}, {2, 19, 45}, {2, 20, 60}, {2, 20, 45}}, // Marth, lands on 17, 18, 19, 20, 21, 22 3/4/5/7/6/9 in
+    [19] = {{2, 18, 45}, {2, 18, 30}, {2, 19, 30}, {2, 20, 30}, {3, 21, 30}, {2, 22, 45}}, // Zelda, lands on 18, 19, 20, 21, 22, 23 3/4/6/8/7/9 in
+    [20] = {{2, 8, 30}, {2, 8, 17}, {2, 9, 45}, {2, 9, 30}, {3, 10, 17}, {2, 10, 30}}, // Young Link, lands on 8, 9, 10, 11, 12, 13 3/4/4/6/8/9 in
+    [21] = {{2, 7, 45}, {2, 7, 30}, {2, 7, 17}, {2, 8, 30}, {3, 9, 30}, {2, 9, 45}}, // Dr. Mario, lands on 7, 8, 9, 10, 11, 12 3/4/7/8/8/9 in
+    [22] = {{2, 6, 17}, {3, 7, 17}, {2, 7, 45}, {3, 8, 45}, {3, 8, 30}, {5, 10, 30}}, // Falco, lands on 7, 8, 9, 10, 11, 12 4/3/4/4/7/5 in
+    [23] = {{2, 5, 45}, {2, 5, 30}, {2, 6, 45}, {3, 7, 45}, {5, 8, 17}, {3, 8, 60}}, // Pichu, lands on 6, 7, 8, 9, 10, 11 2/4/5/4/6/4 in
+    [24] = {{2, 11, 17}, {2, 12, 45}, {2, 12, 30}, {2, 12, 17}, {2, 13, 30}, {2, 14, 45}}, // Mr. Game & Watch, lands on 11, 12, 13, 14, 15, 16 3/4/5/8/8/8 in
+    [25] = {{2, 17, 17}, {2, 18, 17}, {2, 19, 17}, {2, 20, 17}, {3, 21, 17}, {5, 22, 17}}, // Ganondorf, lands on 17, 18, 19, 20, 21, 22 2/3/3/3/3/2 in
+    [26] = {{2, 16, 30}, {2, 17, 45}, {2, 17, 30}, {2, 18, 45}, {3, 19, 30}, {2, 20, 45}}, // Roy, lands on 16, 17, 18, 19, 20, 21 4/4/6/5/7/8 in
+};
+/* The stick for an angle down from flat, of 127. */
+static const u8 LedgeDash_Stick[][3] = {{17, 121, 37}, {30, 109, 63}, {45, 89, 89}, {60, 63, 109}};
+
 /* How high its feet can be over the ledge to take it, falling, from its ledge grab box. */
 typedef struct LedgeReach { float low, high; } LedgeReach;
 static LedgeReach LedgeReach_Of(CollData *coll) {
