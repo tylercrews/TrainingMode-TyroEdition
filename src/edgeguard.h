@@ -7,7 +7,7 @@
 #include "edge_cancels.h"
 #include "zoom_camera.h"
 #define RECOVERY_SHOW_VANISHED // as the fuses do here (recovery_punish_game.c)
-#include "recovery_punish.h"
+#include "recovery_readout.h"
 
 static void Exit(GOBJ *menu);
 static void Reset(void);

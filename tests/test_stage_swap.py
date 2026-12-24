@@ -65,6 +65,25 @@ class StageSwapTests(unittest.TestCase):
         self.prep(self.slalom)
         self.assertEqual(self.info(0, 1, 2), [BATTLE, FD, 0])
 
+    def test_a_stage_swap_event_starts_on_its_own_stage_and_can_leave_it_until_you_do(self):
+        ledgechase = self.m.symbols['LedgeChase']
+        self.m.call('TestStageSwapQueue', FD)
+        self.enter(ledgechase)
+        self.prep(ledgechase)
+        self.assertEqual(self.info(1, 2), [FD, 0])
+        self.m.call('TestStageSwapRestart', IZUMI)
+        self.prep(ledgechase)
+        self.assertEqual(self.info(0, 1, 2, 15), [IZUMI, IZUMI, 1, 1])
+        # Coming back in is a new start, on Final Destination.
+        self.prep(ledgechase)
+        self.assertEqual(self.info(1), [FD])
+        # And another event doesn't end up on it.
+        self.m.call('TestStageSwapRestart', BATTLE)
+        self.prep(ledgechase)
+        self.enter(self.slalom)
+        self.prep(self.slalom)
+        self.assertEqual(self.info(1), [FD])
+
     def test_carry_survives_only_into_the_restarted_event(self):
         buffer = self.store()
         self.assertNotEqual(buffer, 0)

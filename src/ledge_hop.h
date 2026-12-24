@@ -213,4 +213,88 @@ static int LedgeLaser_Plan(FighterData *ft, float hang, const float *want, Ledge
     return best < 1000;
 }
 
+
+/* How low each character's feet hang from the ledge, by internal kind (tests/ledgechase_sim.py's Climber.hang). */
+static const float LedgeHang[FTKIND_ROY + 1] = {
+    [0] = -11.8f, // Mario
+    [1] = -14.4f, // Fox
+    [2] = -23.1f, // Falcon
+    [3] = -20.0f, // Donkey Kong
+    [4] = -9.2f, // Kirby
+    [5] = -23.5f, // Bowser
+    [6] = -18.8f, // Link
+    [7] = -19.9f, // Sheik
+    [8] = -10.7f, // Ness
+    [9] = -17.2f, // Peach
+    [10] = -12.3f, // Ice Climbers
+    [12] = -10.3f, // Pikachu
+    [13] = -22.9f, // Samus
+    [14] = -13.2f, // Yoshi
+    [15] = -9.4f, // Jigglypuff
+    [16] = -13.8f, // Mewtwo
+    [17] = -13.4f, // Luigi
+    [18] = -23.7f, // Marth
+    [19] = -18.9f, // Zelda
+    [20] = -14.8f, // Young Link
+    [21] = -11.8f, // Dr. Mario
+    [22] = -16.5f, // Falco
+    [23] = -6.2f, // Pichu
+    [24] = -16.1f, // Mr. Game & Watch
+    [25] = -25.7f, // Ganondorf
+    [26] = -22.3f, // Roy
+};
+/* Jumping up to the side platform by the ledge. */
+enum LedgePlatformMove { PLATFORM_AERIAL, PLATFORM_DROP, PLATFORM_LASER };
+enum {
+    PLATFORM_LIP = -5,          // Its feet are this low when its body clears the ledge.
+    PLATFORM_IN = 8,            // How far onto the platform it aims for,
+    PLATFORM_EDGE = 1,          // and the least it can land on.
+    PLATFORM_LAST_JUMP = 5,     // The latest frame it jumps on.
+    PLATFORM_LASER_HEIGHT = 9,  // How high over the stage a laser from the drop flies.
+};
+/* How far the bottom of the ECB is over the feet: at the top of a double jump, falling from it, and in a neutral air.
+ * A multijump doesn't tuck. */
+static const float PLATFORM_TUCK = 5.4f, PLATFORM_TUCK_FALL = 6.4f, PLATFORM_TUCK_NAIR = 3;
+/* A platform from the ledge: its near and far ends inside it, and its height over it. */
+typedef struct LedgePlatform { float near, far, height; } LedgePlatform;
+static float LedgePlatform_Target(const LedgePlatform *platform) {
+    return platform->near + PLATFORM_IN < PLATFORM_IN ? PLATFORM_IN : platform->near + PLATFORM_IN;
+}
+/* The frame it lands on the platform, jumping on `jump` with its feet hanging at `hang`, or 0 if it doesn't. It
+ * holds in as it jumps, which starts it at full drift past the side of the stage. A multijumper goes straight up
+ * first, and goes on jumping until it's high enough. */
+static int LedgePlatform_Lands(FighterData *ft, const LedgePlatform *platform, float hang, int jump, int move) {
+    float height = hang, inside = -3, vy = 0, vx = 0, gravity = ft->attr.gravity, terminal = ft->attr.terminal_velocity;
+    float accel = ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, most = ft->attr.aerial_drift_max;
+    int multi = ft->flags.is_multijump && ft->multi_jump_desc, left = multi ? ft->attr.max_jumps - 1 : 1, used = 0;
+    float feet = multi ? 0 : move == PLATFORM_AERIAL ? PLATFORM_TUCK_NAIR : PLATFORM_TUCK;
+    float falling = feet == PLATFORM_TUCK ? PLATFORM_TUCK_FALL : feet, last = height + feet, target = LedgePlatform_Target(platform);
+    for (int frame = 1; frame < 120; ++frame) {
+        if (frame == jump || (used && used < left && vy <= .5f && height + feet < platform->height)) {
+            if (used >= left) return 0;
+            vy = multi ? ft->multi_jump_desc->jump_vel_y[used < 5 ? used : 4] :
+                ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier;
+            if (!multi) vx = ft->attr.air_jump_h_multiplier;
+            ++used;
+        }
+        vy -= gravity;
+        if (vy < -terminal) vy = -terminal;
+        if (multi ? height > -9 : used) {
+            vx += inside + vx * 4 < target ? accel : -accel;
+            if (vx > most) vx = most;
+        }
+        height += vy;
+        inside += vx;
+        if (height < PLATFORM_LIP && inside > -3) inside = -3; // Against the side of the stage.
+        float now = height + (vy < 0 && last >= platform->height ? falling : feet), was = last;
+        last = now;
+        if (vy < 0 && now < platform->height) {
+            if (was < platform->height) {
+                if (used >= left) return 0;
+            } else return inside >= platform->near + PLATFORM_EDGE && inside <= platform->far - PLATFORM_EDGE ? frame : 0;
+        }
+    }
+    return 0;
+}
+
 #endif

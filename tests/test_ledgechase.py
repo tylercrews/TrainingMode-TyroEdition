@@ -199,7 +199,7 @@ class Machine:
         return self.call("TestLCAnyOption", self.dat_menu, row)
 
 
-OWN_ROWS = {15: 11, 1: 9, 22: 9, 18: 9}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
+OWN_ROWS = {15: 12, 1: 12, 22: 12, 18: 9}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
 PLANKERS = (15, 1, 22, 18)  # Who has some that go back to the ledge.
 
 
@@ -294,7 +294,7 @@ class LedgechaseTests(unittest.TestCase):
                 for _ in range(150):
                     self.m.call('TestLCReset', 0)
                     picked.add(self.m.call('TestLCPicked'))
-                self.assertEqual(picked, on)
+                self.assertEqual(picked, {row for row in on if row // 100 != 9})  # There's no side platform here.
                 # Turning a row saves only its own bit, as what's different from its default, and restarts.
                 for i in own:
                     loads = self.m.info(2)
@@ -762,7 +762,8 @@ class LedgechaseTests(unittest.TestCase):
                         self.m.call('TestLCPick')
                         found[taken].add(self.m.call('TestLCPicked'))
                 self.assertEqual(found[0], back)
-                self.assertEqual(found[3], {info(i, 5) for i in own} - back)
+                # There's no side platform here to jump up to.
+                self.assertEqual(found[3], {info(i, 5) for i in own if info(i, 3) != 9} - back)
                 self.m.call('TestLCInit'); self.m.call('TestLCSetKind', kind); self.m.step()
                 self.assertEqual(self.m.call('TestLCPresetValue'), 16)  # And it's saved.
                 self.m.call('TestLCChangePreset', 3)
@@ -914,6 +915,59 @@ class LedgechaseTests(unittest.TestCase):
                 x = self.m.call("TestLCPosition", 0, 0) / 1000
                 self.assertAlmostEqual(x, (85.5657 - distance) * (1 if side else -1), places=2)
                 self.assertEqual(self.m.call("TestLCPosition", 0, 1), 0)
+
+    def test_side_platform_starts_you_on_the_one_by_the_cpus_ledge(self):
+        BATTLEFIELD, FD = 31, 32
+        self.m.step()
+        self.assertEqual(self.m.call('TestLCStage', BATTLEFIELD, 1), 0 << 8 | 5)
+        for side in (0, 1):
+            self.m.call('TestLCMenu', 2, side)
+            self.m.call('TestLCMenu', 5, 5)
+            self.assertEqual([self.m.call('TestLCPosition', 0, i) for i in (0, 1)], [38500 if side else -38500, 27000])
+            self.assertEqual(self.m.call('TestLCGroundLine'), side)
+        # Final Destination has none, so it's Close.
+        self.assertEqual(self.m.call('TestLCStage', FD, 0), 0 << 8 | 2)
+        self.m.call('TestLCMenu', 5, 5)
+        self.assertAlmostEqual(self.m.call('TestLCPosition', 0, 0) / 1000, 85.5657 - 12, places=2)
+
+    def test_each_stage_has_its_own_ledges_and_change_stage_restarts_on_it(self):
+        ids = (32, 31, 28, 8, 2, 3)  # In Change Stage's order.
+        lines = ((0, 2), (0, 5), (3, 5), (2, 6), (3, 7), (0x33, 0x36))
+        for i, (stage, ledges) in enumerate(zip(ids, lines)):
+            with self.subTest(stage=stage):
+                self.assertEqual(self.m.call('TestLCStage', stage, 0), ledges[0] << 8 | ledges[1])
+                self.assertEqual([self.m.call('TestLCStageGray', j) for j in range(6)], [int(j == i) for j in range(6)])
+                other = (i + 1) % 6
+                self.assertEqual(self.m.call('TestLCSwapStage', other), ids[other])
+
+    def test_a_hit_says_what_it_beat_and_how_long_it_was_open(self):
+        def attempt(on, frames, protected):
+            self.m = Machine()
+            self.m.call('TestLCPunishRow', on)
+            self.m.step()
+            self.m.call('TestLCPrepared', 2, 1)  # A roll.
+            self.m.call('TestLCSetProtected', 1)
+            self.m.step()
+            for frame in range(2, frames + 1):
+                self.m.call('TestLCSetProtected', int(frame <= protected))
+                self.m.step()
+        for on, frames, protected, says in ((1, 20, 12, 'Ledge Roll\nFrame 20: open for 8'), (1, 6, 9, 'Ledge Roll\nFrame 6'),
+                                            (0, 20, 12, None)):
+            with self.subTest(on=on, frames=frames):
+                attempt(on, frames, protected)
+                self.m.call('TestLCHit', 2, 1)
+                self.m.step()
+                self.assertEqual(self.m.call('TestLCMessages'), int(says is not None))
+                if says:
+                    self.assertEqual(self.m.text(self.m.call('TestLCMessage')), says)
+                    self.m.step()
+                    self.assertEqual(self.m.call('TestLCMessages'), 1)
+        # A recovery move already had its own message.
+        attempt(1, 20, 12)
+        self.m.call('TestLCRecoveryHit', 1)
+        self.m.call('TestLCHit', 2, 1)
+        self.m.step()
+        self.assertEqual(self.m.call('TestLCMessages'), 0)
 
     def test_sleeping_zelda_sheik_alternate_is_not_awakened_or_controlled(self):
         for main, alternate in ((19, 7), (7, 19)):

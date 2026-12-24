@@ -14,6 +14,7 @@ import ledgechase_sim as sim
 import recovery_sim as base
 
 AIR_DODGE = 236
+PLATFORM_OPTION = 9  # LC_PLATFORM
 RISERS = ('Yoshi', 'Ness', 'Peach', 'Mewtwo')  # Their double jumps are animations that speed up.
 NUDGES = (0, 0), (0, .4), (0, -.4), (.4, 0), (-.4, 0)  # Hanging a bit off from where the simulator has it.
 # Which of LedgeRoutes are whose.
@@ -64,11 +65,35 @@ ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Falling For
         'Up-B Stall': (29, 50), 'Side-B Stall': (29, 36)}
 
 
+# Who can get up to the side platform with each of their rows (Fox only just misses Dream Land's, and nobody but
+# Jigglypuff makes Pokemon Stadium's). Fountain's move.
+PLATFORM_ROWS = {'Side Platform Aerial': (sim.LANDING, 65), 'Side Platform Drop Aerial': (sim.PASS, None),
+                 'Side Platform Drop Laser': (sim.PASS, None)}
+FOUNTAIN_HEIGHTS = 16, 22, 28
+REACHES = {('Fox', row): {'Battlefield', "Yoshi's Story", 'Fountain of Dreams'} for row in PLATFORM_ROWS}
+REACHES |= {('Falco', row): stages | ({'Dream Land'} if 'Drop' in row else set()) for (_, row), stages in REACHES.items()}
+REACHES['Jigglypuff', 'Side Platform Drop Aerial'] = set(sim.PLATFORMS)
+
+
+def platforms(job):
+    """Each platform row's climbs from one ledge: [(row, Fountain's height, whether it picked it, Hop)]."""
+    name, stage, side = job
+    cpu, out = sim.climber(name, stage, side), []
+    for i, label, _ in cpu.own_rows():
+        if label in PLATFORM_ROWS:
+            for n, nudge in enumerate(NUDGES if side == 1 else NUDGES[:2]):
+                height = FOUNTAIN_HEIGHTS[n % 3] if 'Fountain' in stage else None
+                hop = cpu.climb(only=i, seed=1 + n, frames=130, nudge=nudge, platform=height)
+                out.append((label, height, cpu.ask('SimOption') == PLATFORM_OPTION, hop))
+    return name, stage, side, out
+
+
 def own_rows(job):
     name, stage, side = job
     cpu = sim.climber(name, stage, side)
     first = 1 + 4 * list(base.STAGES).index(stage) + 2 * (side < 0)  # Different frames on each.
-    return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows() for seed in range(first, first + 4)]
+    return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows()
+                  if label not in PLATFORM_ROWS for seed in range(first, first + 4)]
 
 
 def routes(job):
@@ -184,8 +209,44 @@ class LedgeHopTests(unittest.TestCase):
                         self.assertEqual(bool(hop.hits), label not in HARMLESS)
                     first, last = ENDS.get(label, (0, 200))
                     self.assertTrue(first <= hop.last.n <= last, hop.last.n)
+        # And the platform ones, below.
         self.assertEqual(count, {'Jigglypuff': 11, 'Fox': 9, 'Falco': 9, 'Marth': 9})
         self.assertEqual(sim.climber('Sheik').own_rows(), [])  # Not yet.
+
+    def test_the_side_platform_rows_only_go_where_they_land_on_it(self):
+        found = 0
+        for name, stage, side, climbs in self.pool.map(platforms, [(n, t, s) for n in ('Fox', 'Falco', 'Jigglypuff')
+                                                                   for t in base.STAGES for s in (1, -1)]):
+            for label, height, picked, hop in climbs:
+                with self.subTest(name=name, stage=stage, side=side, row=label, height=height):
+                    # Fox's legs hang too low in a neutral air for Fountain's at its highest.
+                    high = (name, label, height) == ('Fox', 'Side Platform Aerial', 28)
+                    self.assertEqual(picked, stage in REACHES[name, label] and not high)
+                    if not picked:
+                        continue
+                    found += 1
+                    states = [f.state for f in hop.frames]
+                    self.assertIn(sim.LANDING, states)
+                    through, move = PLATFORM_ROWS[label]
+                    if through == sim.PASS:
+                        self.assertEqual(hop.result, 'stage')
+                        down = hop.frames[len(states) - 1 - states[::-1].index(sim.SQUAT):]
+                        if 'Laser' in label:
+                            self.assertEqual(len(hop.shots), 1)
+                            self.assertTrue(5 < hop.shots[0][2] < 15, hop.shots[0])
+                        else:
+                            self.assertTrue([f for f in down if f.hitting and f.h < 11])
+                    else:  # It hits on the way up, by the ledge, and stays up there.
+                        self.assertNotIn(sim.PASS, states)
+                        self.assertIn(move, states)
+                        self.assertLess(hop.hits[0].n, 12)
+        self.assertGreater(found, 100)
+
+    def test_the_hang_heights_are_the_games(self):
+        header = (ROOT / 'src/ledge_hop.h').read_text(encoding='utf-8')
+        for name in base.CPUS:
+            cpu = sim.climber(name)
+            self.assertIn(f'    [{cpu.kind}] = {round(cpu.hang[0], 1)}f, // {name}\n', header)
 
     def test_a_double_jump_that_speeds_up_is_canceled_low_and_lands_with_the_aerial(self):
         low = {}

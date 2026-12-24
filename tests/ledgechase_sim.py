@@ -34,6 +34,15 @@ MOVES = {'AttackAirN': 'nair', 'AttackAirF': 'fair', 'AttackAirB': 'bair', 'Atta
 LEDGE_EXISTS, LEDGE_AT, SHOOT = 0x80054ED8, (0x80053ECC, 0x80053DA4), 0x8029C6A4
 LASER = {'Fox': 9.5471, 'Falco': 9.3201}  # src/laser_lines.h, over the feet.
 LASER_ROW, LASERS = 3, ['Random', 'Both Low', 'First Mid', 'First High']  # SETUP_LASER and its choices.
+# The side platforms: near end, far end and height, as (x, x, y) on the right (scripts/legal_stage_positions.py). Fountain's
+# move, so it has a few heights.
+PLATFORMS = {'Battlefield': (57.6, 20., 27.2), 'Dream Land': (63.075, 31.704, 30.243), "Yoshi's Story": (59.5, 28., 23.45),
+             'Pokemon Stadium': (55., 25., 25.), 'Fountain of Dreams': (49.5, 21., 22.125)}
+WAIT, SQUAT, LANDING, PASS = 14, 39, 42, 244
+PASS_STICK, PASS_FRAMES, PASS_SPEED = 0x464, 0x470, 0x46C  # ftCommonData, for dropping through a platform (ftCo_Pass.c).
+STATE, STATE_FRAME, LANDING_LAG, CPU_STICK_Y = 0x10, 0x894, 0x1F4, base.CPU + 5
+STICK_Y, FALL_THROUGH = 0x624, 0x25C
+STAYS = 30  # After this long standing there it isn't coming down.
 INVINCIBLE = 29  # With perfect timing: 30 frames from the first that it hangs, the first of them at rest.
 
 
@@ -74,7 +83,7 @@ class Frame(NamedTuple):
 
 
 class Hop(NamedTuple):
-    result: str     # 'stage', 'ledge', 'dead', 'reset' (the event gave up) or 'timeout'.
+    result: str     # 'stage', 'platform' (it stays up there), 'ledge', 'dead', 'reset' (the event gave up) or 'timeout'.
     frames: list    # Each Frame since it let go.
     shots: list     # Lasers, as (frame, inside, height over the ledge).
 
@@ -94,7 +103,7 @@ class Hop(NamedTuple):
 
 class Climber(base.Fighter):
     """One character hanging from a ledge, with the event playing it."""
-    allowed = base.Fighter.allowed + [(0x80081544, 0x800815E4), (0x8009A804, 0x8009B500), (PROBE, PROBE + 0x100000)]
+    allowed = base.Fighter.allowed + [(0x80081544, 0x800815E4), (0x8009A804, 0x8009B500), (0x8009A2A8, 0x8009A3C8), (PROBE, PROBE + 0x100000)]
 
     def __init__(self, name):
         # The probe recovery_sim copies its fighter to isn't here.
@@ -120,6 +129,7 @@ class Climber(base.Fighter):
     def place(self, stage, side=1):
         self.stage, self.side = stage, side
         self.ledge, self.blast, self.lines = base.STAGES[stage]
+        self.platform = PLATFORMS.get(stage)
         self.reset()
         return self
 
@@ -158,6 +168,41 @@ class Climber(base.Fighter):
         if self.ask('SimThink'):
             self.result = 'reset'
 
+    def stand(self):
+        """A frame on the platform, after the event's think: landing lag, then crouching and dropping through as the game does."""
+        stick = struct.unpack('>b', bytes(self.uc.mem_read(sim.FIGHTER + CPU_STICK_Y, 1)))[0] / 80
+        down = stick <= -struct.unpack('>f', bytes(self.uc.mem_read(sim.COMMON + PASS_STICK, 4)))[0]
+        self.stood += 1
+        if self.standing != SQUAT:
+            lag = self.get(LANDING_LAG)
+            if self.stood > lag and down:
+                self.standing, self.stood = SQUAT, 0
+            elif self.stood > lag + STAYS:
+                self.result = 'platform'
+            state = self.standing
+        else:
+            wait = struct.unpack('>f', bytes(self.uc.mem_read(sim.COMMON + PASS_FRAMES, 4)))[0]
+            state = SQUAT
+            if self.stood > wait:
+                self.standing = None
+                self.enter(PASS, 0, 0, 1)
+                self.put(base.AIR, 1, '>I')
+                self.put(base.VEL + 4, struct.unpack('>f', bytes(self.uc.mem_read(sim.COMMON + PASS_SPEED, 4)))[0])
+                return
+        self.put(STATE, state, '>I')
+        self.put(STATE_FRAME, float(self.stood))
+
+    def lands_on_platform(self, before):
+        """Whether its feet came down on the side platform this frame."""
+        if not self.platform or self.get(base.VEL + 4) >= 0 or self.passed:
+            return False
+        jumping = 25 <= self.state <= 34 or 341 <= self.state <= 345 and self.name == 'Jigglypuff'
+        if jumping and self.get(STICK_Y) <= struct.unpack('>f', bytes(self.uc.mem_read(sim.COMMON + FALL_THROUGH, 4)))[0]:
+            return False  # Holding down goes through (ftCo_80096CC8), but not in an attack.
+        near, far, height = self.platform
+        feet = self.y + self.ecb[1]
+        return before >= height > feet and far <= self.side * self.x <= near
+
     def own_rows(self):
         """The Ledge Options rows this character has: [(place in Ledge_Rows, name, On to start)]."""
         self.ask('SimInit')
@@ -169,14 +214,20 @@ class Climber(base.Fighter):
             i += 1
         return out
 
-    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200, only=None, after=(), nudge=(0, 0)):
+    def climb(self, option=HOP, air='None', setup=(), rows=(), seed=1, frames=200, only=None, after=(), nudge=(0, 0), platform=None):
         """One attempt. setup and rows are ((row, value), ...) of Ledge Setup and the main menu.
         With `only`, it picks from Ledge Options with just that one of Ledge_Rows On, and option isn't used. `after` is
         (function, arguments...) of the probe's to call once the attempt has started, and `nudge` moves where it hangs
-        from, out and up."""
+        from, out and up. `platform` is a height for the side platform instead of the stage's."""
         self.reset()
+        self.standing, self.stood, self.passed = None, 0, False
+        self.platform = PLATFORMS.get(self.stage)
+        if platform is not None:
+            self.platform = (*self.platform[:2], platform)
         self.ask('SimInit')
         self.ask('SimLedge', round(self.ledge[0] * 1000), round(self.ledge[1] * 1000))
+        ends = sorted(self.side * x for x in self.platform[:2]) if self.platform else (0, 0)
+        self.ask('SimPlatform', *(round(x * 1000) for x in (*ends, self.platform[2] if self.platform else 0)))
         self.ask('SimSeed', seed)
         for row, value in setup:
             self.ask('SimSetup', row, value)
@@ -201,6 +252,13 @@ class Climber(base.Fighter):
             self.put(base.POS_DELTA, self.get(base.POS) - self.get(base.PREV_POS))
             self.put(base.POS_DELTA + 4, self.get(base.POS + 4) - self.get(base.PREV_POS + 4))
             self.uc.mem_write(sim.FIGHTER + base.PREV_POS, bytes(self.uc.mem_read(sim.FIGHTER + base.POS, 12)))
+            if self.standing:
+                self.think()
+                self.stand()
+                trail.append(Frame(self.now - let_go + 1, self.standing or PASS, -self.out, self.h, False, False))
+                if self.result:
+                    break
+                continue
             self.advance()
             self.call(self.get(base.CALLBACKS + 4, '>I'), sim.GOBJ)
             self.count += 1
@@ -214,9 +272,20 @@ class Climber(base.Fighter):
             if self.state == CLIFF_WAIT:
                 continue
             let_go = let_go or self.now
+            feet = self.y + self.ecb[1]
             self.call(self.get(base.CALLBACKS + 0xC, '>I'), sim.GOBJ)
             self.x, self.y = self.get(base.POS), self.get(base.POS + 4)
             trail.append(Frame(self.now - let_go + 1, self.state, -self.out, self.h, bool(self.get(0x221A, '>B') & 8), self.hitting()))
+            if self.lands_on_platform(feet):
+                self.y = self.platform[2]
+                self.standing, self.stood, self.passed = LANDING, 0, True
+                self.put(base.POS + 4, self.y)
+                self.put(base.COLL + 8, self.y)
+                self.put(base.AIR, 0, '>I')
+                self.put(STATE, LANDING, '>I')
+                self.put(STATE_FRAME, 0.)
+                for speed in (base.VEL, base.VEL + 4):
+                    self.put(speed, 0.)
             if self.y < self.blast:
                 self.result = 'dead'
             if self.result:

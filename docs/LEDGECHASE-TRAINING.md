@@ -1,7 +1,8 @@
 # Ledgechase Training
 
-General Tech #17 uses selectable human and CPU fighters on Final Destination,
-skipping stage selection. Each attempt brings the CPU to the selected ledge
+General Tech #17 uses selectable human and CPU fighters. It starts on Final
+Destination, skipping stage selection, and **Change Stage** restarts it on any of
+the six legal ones until you leave the event. Each attempt brings the CPU to the selected ledge
 using the chosen entry method. The player starts grounded on
 stage, facing the CPU. Both damage values use the native percent HUD.
 
@@ -14,7 +15,7 @@ The event saves these choices (what it might get next is in [the working list](.
 | Ledge Side | Left, Right, Swap on Success, Random | Left |
 | CPU 100% | Off / On; sets exactly 0% / 100% | Off |
 | Player Percent | 0%, 25%, 50%, 75%, 100%, 125%, 150% | 0% |
-| Player Distance | Edge, Close, Mid, Far, Safe | Close |
+| Player Distance | Edge, Close, Mid, Far, Safe, Side Platform | Close |
 | CPU Invincibility Overlay | Off, Red, Blue, Yellow, Green, Cyan, Magenta, Lavender | Lavender |
 | CPU Action (Grounded) | Training Lab ground counter actions, without Play Slots or Random Advanced | None |
 | CPU Action (Jumping) | Five aerials, Neutral B (Repeat), Up B, Side B Toward/Away, Down B, Random | None |
@@ -22,6 +23,7 @@ The event saves these choices (what it might get next is in [the working list](.
 | Ledge Setup / Ledge Hop Height | Low (Auto), Medium (Auto), Original | Low (Auto) |
 | Ledge Setup / Double Laser Height | Random, Both Low, First Mid, First High | Random |
 | Ledge Setup / Max Refreshes | 1, 2, 3, 4, 5, 7, 10, No Limit | 3 |
+| Recovery Punish Timing | Off / On, the same global setting as [Recovery Punish Timing](RECOVERY-PUNISH-TIMING.md) | Off |
 
 Ledge Setup also has a session-only **Hop Drop Adjustment**, from -12 to +12
 stage units. Positive drops deeper; negative raises the attack arc.
@@ -42,7 +44,15 @@ Native ledge-option selection switches to the slow variants at **100%**.
 The CPU percent toggle sets this value exactly. Player-distance steps are
 4, 12, 24, 40 and 80 stage units inward from the ledge. Safe places the player
 near center stage with a generous margin from ledge attacks; exact spacing
-and hurtbox coverage still need live roster verification.
+and hurtbox coverage still need live roster verification. **Side Platform** puts
+you in the middle of the one by the CPU's ledge, wherever Fountain's is at the time.
+Final Destination has none, so it's Close there.
+
+With **Recovery Punish Timing** On, hitting the CPU shows what you hit it out of,
+the frame of it you hit on (1 is the first after hanging), and how many frames it
+had been vulnerable, like `Ledge Roll / Frame 20: open for 8`. A recovery move
+shows what it does in Edgeguard Training instead: its own frame, and whether it was
+open, you beat its hit, or you traded (`src/recovery_readout.h`).
 
 | Preset | Getup | Jump | Roll | Attack | Hop | Dash |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -78,7 +88,10 @@ in place of CPU Action (Grounded). The others are in `LedgeRoutes`
 (`src/ledge_hop.h`): an optional jump, one move, then back to the ledge
 (`ReturnToLedge`) or onto the stage, with the jump and the press each on a frame
 picked from a few. A delayed ledge hop jumps once more over the stage before its
-aerial. [The working list](../notes/LEDGECHASE-TODO.md#ledge-options) has every row.
+aerial. A side platform row double jumps up to the platform by the ledge, holding in
+from the jump, then stays there or drops through with an aerial or a laser. The
+CPU checks its jump against the platform first (`LedgePlatform_Lands`), so on a stage
+where it can't land there it never picks one. [The working list](../notes/LEDGECHASE-TODO.md#ledge-options) has every row.
 
 Changing an individual percentage rebalances the remaining choices to 100%.
 Only the selected preset is saved. Ledge Hop Chance and Ledge Dash Chance now

@@ -116,6 +116,7 @@ typedef struct EventDesc
      * Sweetspots (player_overlays_game.c). */
     u8 own_hop_lines : 1;
     u8 own_upb_overlay : 1;
+    u8 stage_swap : 1; // `stage` is only where it starts: its Change Stage can restart it on another
     u8 CSSType;
     AllowedCharacters allowed_characters;
     s8 playerKind;                    // -1 = use selected fighter

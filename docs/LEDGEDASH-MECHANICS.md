@@ -1,7 +1,7 @@
 # Ledge returns: mechanics and feasibility
 
 Investigation date: October 15, 2026. This covers Melee NTSC 1.02, the
-Ledgechase CPU on Final Destination, and the Ledgedash event's new Help menu.
+Ledgechase CPU, and the Ledgedash event's new Help menu.
 
 ## Findings
 

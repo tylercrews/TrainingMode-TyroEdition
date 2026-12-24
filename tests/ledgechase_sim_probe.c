@@ -40,6 +40,31 @@ int Coll_CheckLedge(CollData *coll) { return 1; }
 int GrColl_RaycastGround(Vec3 *position, int *line, int *kind, Vec3 *slope, int a, int b, int c, void *cb,
                          float x, float y, float to_x, float to_y, float e) { return 0; }
 int Pause_CheckStatus(int kind) { return 0; }
+/* The stage's side platform by the ledge, if it has one. */
+static CollDataStage sim_stage;
+static CollLineDesc sim_line_desc;
+static CollLine sim_line;
+static CollVert sim_verts[2];
+int SimPlatform(int left, int right, int height) {
+    sim_verts[0].pos_curr = (Vec2) {left / 1000.f, height / 1000.f};
+    sim_verts[1].pos_curr = (Vec2) {right / 1000.f, height / 1000.f};
+    sim_line_desc.vert_prev = 0;
+    sim_line_desc.vert_next = 1;
+    sim_line_desc.is_floor = sim_line_desc.is_unk = 1;
+    sim_line.desc = &sim_line_desc;
+    sim_stage.line_num = left != right;
+    sim_stage.vert_num = 2;
+    *stc_colldata = &sim_stage;
+    *stc_collline = &sim_line;
+    *stc_collvert = sim_verts;
+    return 1;
+}
+int SimPlatformJump(int jump) { if (jump) Data()->platform_jump = jump; return Data()->platform_jump; }
+int SimOption(void) { return Data()->option; }
+int Stage_GetExternalID(void) { return GRKINDEXT_BATTLE; }
+int GrColl_CheckIfLineEnabled(int line) { return 1; }
+int GrColl_RaycastMultiple(float from_x, float from_y, float to_x, float to_y, Vec3 *at, int *line, int *kind, Vec3 *normal, int checks, int skip, int only) { return 0; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *callback, int priority) {  return 0; }
 int SFX_Play(int id) { return 0; }
 void EnvironmentCollision_WaitLanding(GOBJ *fighter) { }
 void Fighter_ApplyIntang(GOBJ *fighter, int frames) { }

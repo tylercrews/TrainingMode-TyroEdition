@@ -102,7 +102,7 @@ All three events offer the same **Change Stage** submenu ([src/stage_swap.h](../
 
 **Shared restart** ([src/events.c](../src/events.c), boot-loaded code):
 
-- `EventVars.restart_on_stage(stage)` records the stage, saves pending settings, and ends the match as a retry, like Eggs-ercise's `Retry`. It does nothing for events with a fixed stage.
+- `EventVars.restart_on_stage(stage)` records the stage, saves pending settings, and ends the match as a retry, like Eggs-ercise's `Retry`. It does nothing for events with a fixed stage, unless their `EventDesc.stage_swap` is set (Ledgechase Training, T14): then the fixed one is only where it starts.
 - During the next match prep, `EventInit` writes the stage into `preload->queued.stage` and calls `Preload_Update()`, as native event prep does. Nothing is loaded mid-match.
 - `EventVars.carry_store`/`carry_take` lend a 2 KB buffer that survives the restart. Only the restarted event can take it; any other event start discards it.
 - The new members are appended after `shield_training`, so the ASM's `0xAC` offset is unchanged.

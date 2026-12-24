@@ -204,6 +204,7 @@ EventDesc LedgeChase = {
     .eventName = "Ledgechase Training\n",
     .eventDescription = "React to ledge options and punish their recovery.\nPause to change ledge chances and CPU actions.",
     .eventFile = "ledgechase",
+    .stage_swap = true,
     .jumpTableIndex = -1,
     .CSSType = SLCHRKIND_TRAINING,
     .allowed_characters = { .hmn = -1, .cpu = -1 },
@@ -1323,6 +1324,7 @@ void Events_NotifyRestore(void) { restore_serial++; Message_LayoutClear(); }
  * match, so the pending choices and any carried state live here, in the
  * boot-loaded code. */
 static int restart_pending, restart_stage = -1;
+static int swapped_stage = -1; // The one a stage_swap event is on, until it's left.
 static PreloadChar restart_fighters[2] = {{-1, 0}, {-1, 0}};
 /* A CPU chosen in-event stays as chosen (Zelda is not turned into Sheik) for
  * the rest of that event, including later restarts. */
@@ -1339,7 +1341,8 @@ static void Events_Restart(void) {
     Match_EndVS();
 }
 static void Events_RestartOnStage(int stage) {
-    if (!event_vars->event_desc || event_vars->event_desc->stage != -1) return;
+    EventDesc *event = event_vars->event_desc;
+    if (!event || (event->stage != -1 && !event->stage_swap)) return;
     restart_stage = stage;
     Events_Restart();
 }
@@ -2521,8 +2524,10 @@ void EventInit(int page, int eventID, MatchInit *matchData)
     if (!restarting) {
         event_carry.tag = 0;
         restart_exact_cpu = 0;
+        swapped_stage = -1;
     }
-    int new_stage = restarting && restart_stage >= 0 && event->stage == -1;
+    int new_stage = restarting && restart_stage >= 0 && (event->stage == -1 || event->stage_swap);
+    if (new_stage && event->stage != -1) swapped_stage = restart_stage;
     int new_fighters = restarting && (restart_fighters[0].kind >= 0 || restart_fighters[1].kind >= 0);
     if (new_stage || new_fighters) {
         /* The preload heap closes gaps by sliding files down, which corrupts
@@ -2614,7 +2619,7 @@ void EventInit(int page, int eventID, MatchInit *matchData)
     if (event->stage == -1) {
         matchData->stage = preload->queued.stage;
     } else {
-        matchData->stage = event->stage;
+        matchData->stage = swapped_stage >= 0 ? swapped_stage : event->stage;
     }
 };
 

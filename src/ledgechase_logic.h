@@ -6,7 +6,8 @@ enum LCSide { LC_SIDE_LEFT, LC_SIDE_RIGHT, LC_SIDE_SWAP, LC_SIDE_RANDOM, LC_SIDE
 enum LCOption { LC_GETUP, LC_JUMP, LC_ROLL, LC_ATTACK, LC_HOP, LC_DASH, LC_CHARACTER, LC_OPTION_COUNT,
     LC_NATIVE_COUNT = LC_HOP, LC_SHARED_COUNT = LC_CHARACTER,
     /* Only from a row: one of LedgeRoutes, or a ledge hop that jumps again over the stage before it attacks. */
-    LC_ROUTE = LC_OPTION_COUNT, LC_LATE_HOP };
+    LC_ROUTE = LC_OPTION_COUNT, LC_LATE_HOP,
+    LC_PLATFORM }; // A double jump up to the side platform, then one of LedgePlatformMove.
 enum LCPreset { LC_PRESET_EVEN, LC_PRESET_GETUP, LC_PRESET_JUMP, LC_PRESET_ROLL, LC_PRESET_ATTACK,
     LC_PRESET_TYRO, LC_PRESET_GETUP_ROLL, LC_PRESET_HOP, LC_PRESET_DASH,
     LC_PRESET_REGULAR_HOP, LC_PRESET_REGULAR_DASH, LC_PRESET_ALL,
@@ -17,7 +18,9 @@ enum LCEntry { LC_ENTRY_SPAWN, LC_ENTRY_FALL, LC_ENTRY_JUMP, LC_ENTRY_COUNT };
 enum LCHopHeight { LC_HOP_LOW, LC_HOP_MEDIUM, LC_HOP_ORIGINAL, LC_HOP_HEIGHT_COUNT };
 /* Max Refreshes' choices, saved as what's different from the default's place. */
 enum { LC_REFRESHES_DEFAULT = 2, LC_REFRESHES_NO_LIMIT = 7, LC_REFRESHES_COUNT };
-enum { LC_DISTANCE_COUNT = 5, LC_PUNISH_WINDOW = 30, LC_HIT_RESET_DELAY = 15, LC_ATTEMPT_LIMIT = 300 };
+/* Player Distance. The last is on the side platform by the ledge, or Close where there isn't one. */
+enum { LC_DISTANCE_CLOSE = 1, LC_DISTANCE_PLATFORM = 5, LC_DISTANCE_COUNT };
+enum { LC_PUNISH_WINDOW = 30, LC_HIT_RESET_DELAY = 15, LC_ATTEMPT_LIMIT = 300 };
 
 static int LC_PresetChance(int preset, int option) {
     static const unsigned char chances[LC_PRESET_COUNT][LC_OPTION_COUNT] = {
@@ -126,8 +129,8 @@ static int LC_CanRefresh(int setting, int refreshes) {
 }
 
 static float LC_Distance(int option) {
-    static const unsigned char distances[LC_DISTANCE_COUNT] = {4, 12, 24, 40, 80};
-    if (option < 0 || option >= LC_DISTANCE_COUNT) option = 1;
+    static const unsigned char distances[LC_DISTANCE_PLATFORM] = {4, 12, 24, 40, 80};
+    if (option < 0 || option >= LC_DISTANCE_PLATFORM) option = LC_DISTANCE_CLOSE;
     return distances[option];
 }
 

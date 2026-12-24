@@ -26,8 +26,66 @@ void memcpy(void *dest, const void *source, int size) {
     u8 *out = dest; const u8 *in = source;
     while (size-- > 0) *out++ = *in++;
 }
-static unsigned TestLCGet(unsigned field, unsigned index) { return preferences[index]; }
-static void TestLCSet(unsigned field, unsigned index, unsigned value) { preferences[index] = value; ++writes; }
+static int punish_flag; // The global Recovery Punish Timing.
+static unsigned TestLCGet(unsigned field, unsigned index) { return field == TM_SETTING_FLAG ? punish_flag : preferences[index]; }
+static void TestLCSet(unsigned field, unsigned index, unsigned value) {
+    if (field == TM_SETTING_FLAG) { punish_flag = value; return; }
+    preferences[index] = value;
+    ++writes;
+}
+/* A stage of two side platforms, 20 to 57 out and 27 up, and what a restart asked for. */
+static int test_stage_id = GRKINDEXT_FD, restarted = -1, procs;
+static CollDataStage test_stage;
+static CollLineDesc test_descs[2];
+static CollLine test_lines[2];
+static CollVert test_verts[4];
+int Stage_GetExternalID(void) { return test_stage_id; }
+int GrColl_CheckIfLineEnabled(int line) { return 1; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *callback, int priority) { ++procs; return 0; }
+static void TestLCRestart(int stage) { restarted = stage; }
+int TestLCStage(int id, int platforms) {
+    static const s8 out[] = {-57, -20, 20, 57};
+    test_stage_id = id;
+    for (int i = 0; i < 4; ++i) test_verts[i].pos_curr = (Vec2){out[i], 27};
+    for (int i = 0; i < 2; ++i) {
+        test_descs[i].vert_prev = i * 2;
+        test_descs[i].vert_next = i * 2 + 1;
+        test_descs[i].is_floor = test_descs[i].is_unk = 1;
+        test_lines[i].desc = &test_descs[i];
+    }
+    test_stage.line_num = platforms ? 2 : 0;
+    test_stage.vert_num = 4;
+    *stc_colldata = &test_stage;
+    *stc_collline = test_lines;
+    *stc_collvert = test_verts;
+    StageSwap_Init();
+    return LedgeLine(0) << 8 | LedgeLine(1);
+}
+int TestLCGroundLine(void) { return test_ft[0].coll_data.ground_index; }
+int TestLCSwapStage(int index) { StageSwap_Options[index].OnSelect(0); return restarted; }
+int TestLCStageGray(int index) { return StageSwap_Options[index].disable; }
+/* The hit message: its text, the count of them, and the row. */
+static char message[64];
+static int messages;
+static GOBJ *TestLCDisplay(int kind, int queue, int color, char *format, char *name, int a, int b) {
+    int at = 0;
+    ++messages;
+    for (char *c = format; *c; ++c) {
+        if (*c != '%') { message[at++] = *c; continue; }
+        if (*++c == 's') { for (char *n = name; *n; ++n) message[at++] = *n; continue; }
+        int value = a, digits = 1;
+        a = b;
+        for (int v = value; v >= 10; v /= 10) ++digits;
+        for (int i = digits; i--; value /= 10) message[at + i] = '0' + value % 10;
+        at += digits;
+    }
+    message[at] = 0;
+    return 0;
+}
+unsigned TestLCMessage(void) { return (unsigned)message; }
+int TestLCMessages(void) { return messages; }
+int TestLCPunishRow(int value) { ChangeRecoveryPunish(0, value); return punish_flag; }
+int TestLCRecoveryHit(int shown) { return Data()->hit_shown = shown; }
 static const TMSettingsAPI test_api = {TestLCGet, TestLCSet, 0};
 static void TestLCSetPalette(const s16 *value) { palette = value; }
 static int TestLCProtected(GOBJ *fighter) {
@@ -169,6 +227,8 @@ int TestLCInit(void) {
     test_vars.Savestate_Load_v1 = TestLCLoad;
     test_vars.savestate = &test_savestate;
     test_vars.is_protected = TestLCProtected;
+    test_vars.Message_Display = (void *)TestLCDisplay;
+    test_vars.restart_on_stage = TestLCRestart;
     test_vars.set_cpu_invincibility_overlay = TestLCSetPalette;
     test_event.userdata = event_storage.bytes;
     for (int i = 0; i < 4; ++i) {

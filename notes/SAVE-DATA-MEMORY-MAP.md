@@ -10,7 +10,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | --- | --- | --- | --- | --- |
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
-| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 | **6 slots (24 bytes)** no event writes ([free score slots](#free-score-slots)), and 64 of the 96 bits of Ledgechase's rows |
+| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 | **6 slots (24 bytes)** no event writes ([free score slots](#free-score-slots)), and 47 of the 96 bits of Ledgechase's rows |
 | [Fourth global word](#fourth-global-word-0x1ab00x1ab3), slot 16 | `0x1AB0..0x1AB3` | 4 bytes | 27 of 32 bits (the rest of the rows added to Edgeguard Training's other CPUs, and Ledgechase's Double Laser Height) | **5 bits**: byte 0's bits 3-7 |
 | [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 32 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | none |
 | [Second global word](#second-global-word-0x1ab80x1abb), slot 18 | `0x1AB8..0x1ABB` | 4 bytes | 30 of 32 bits (Powershield Training's CPU Hop Peak Lines, CPU Vulnerability and Powershield Bubble, Techchase's Missed Tech Lands, Techchase Distances, the Threat Range Lines' line On/Offs and Threat Lines (Team), Knockback Trajectory, Recovery Punish Timing, Slalom's Free Practice, OSDs and SquatWait Yellow>Green, Recovery Sweetspots' Everyone, and Smash Attack Timing) | **2 bits**: byte 3's bits 6-7 |
@@ -193,7 +193,10 @@ Score slots 7..9, which nothing ever wrote. A `TYEX` record of version 32 (T14) 
 | | 4-6 | Fox: Ledgedash Shine, Up-B Stall, Side-B Onto Stage (On to start) |
 | | 7-9 | Falco: the same three (On to start) |
 | | 10-13 | Marth: Ledgedash Grab, Ledgedash Forward Air, Side-B Stall, Up-B Stall (On to start) |
-| | 14-23 | Free |
+| | 14-16 | Fox: Side Platform Aerial, Side Platform Drop Aerial, Side Platform Drop Laser (On to start) |
+| | 17-19 | Falco: the same three (On to start) |
+| | 20 | Jigglypuff: Side Platform Drop Aerial (On to start) |
+| | 21-23 | Free |
 | `TM_LEDGECHASE_ROWS3` | all 24 | Free |
 | `TM_LEDGECHASE_ROWS4` | 0-2 | Max Refreshes: its place in the menu XOR 2, so 0 is 3 refreshes (the default). Read and written by `LoadMore` and `SaveMore` in the event, not the codec |
 | | 3 | The Planking preset. Word 16's preset holds Character Options Only (15) with it, so an older T14 build reads it as that |
@@ -326,7 +329,7 @@ Bits 6-8 and 15-17 held Ledgechase's preset and action in versions 2-8. Version 
 | 2 | Ledgechase CPU 100% |
 | 3-5 | Ledgechase player percent |
 | 6-8 | Target Practice: FH Multi Lasers (T10, version 24, `TM_TARGETS_FULL_HOP`): 0 Off (default), 1 All Combos, 2 Hi-Hi-Low, 3 High-MedHigh, 4 High-Low (Peak-Low until High-Low replaced it), 5 High-Medium. 6 was High-Lowest: nothing writes it now, and it reads as High-Low. A stored 7 reads as Off. The menu lists High-Medium before High-Low (`FullHopToSaved` in `src/targets.c`). Version 2-8's old preset until version 24 zeroed them; older records read Off |
-| 9-11 | Ledgechase distance |
+| 9-11 | Ledgechase distance: Edge, Close, Mid, Far, Safe, Side Platform (T14). 6 and 7 read as Close |
 | 12-14 | Ledgechase CPU invincibility color |
 | 15 | Low Laser: Lowest Laser Lines (T10, `TM_LOW_LASER_LOW_LINE`, no version bump): 0 Off (default), 1 On. Version 2-8's old action until version 24 zeroed it; older records read Off |
 | 16 | Edgeguard: Player Recovery Sweetspots, Up-B Overlay until T14 (T10, `TM_EG_SPOTS_PLAYER`, no version bump): 0 Off (default), 1 On. Version 2-8's old action until version 24 zeroed it; older records read Off |

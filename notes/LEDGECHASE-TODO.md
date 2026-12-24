@@ -24,10 +24,10 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [x] **6. Fox and Falco** ([below](#fox-falco-and-marth)): ledgedash into shine, up-B stall, side-B onto the stage.
 - [x] **7. Marth** ([below](#fox-falco-and-marth)): ledgedash into grab or fair, up-B and side-B stalls.
 - [x] **8. Better ledgedashes** ([below](#ledgedashes)), each character with its own timing. It ended up being everyone.
-- [ ] **9. Seeing the window:** a Recovery Punish Timing row, and Edgeguard's readout of what you hit them out of and when.
-- [ ] **10. Stages:** all six legal ones, Final Destination still the default.
-- [ ] **11. Side platform start** for you, on the platform near the CPU's ledge. Final Destination uses your normal distance.
-- [ ] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, a laser, or an attack or drop through once it lands.
+- [x] **9. Seeing the window:** a Recovery Punish Timing row, and a readout of what you hit them out of, on what frame, and how long they'd been open.
+- [x] **10. Stages:** all six legal ones in **Change Stage**, Final Destination still where it starts.
+- [x] **11. Side platform start** for you, on the platform by the CPU's ledge. Final Destination has none, so it's Close there.
+- [x] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, or drop through with an aerial or a laser.
 - [ ] **13. Everyone else.** The Yoshi and Mewtwo fix is already in, [below](#ledge-hops).
 
 ## Ledge Options
@@ -36,9 +36,9 @@ Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)).
 
 | CPU | Rows |
 | --- | --- |
-| Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Falling Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air |
-| Fox | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage** |
-| Falco | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage** |
+| Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Falling Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air, **Side Platform Drop Aerial** |
+| Fox | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
+| Falco | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
 | Marth | Ledge hop **Forward Air**, **Neutral Air**, **Down Air**, Up Air and Back Air, **Ledgedash Grab**, **Ledgedash Forward Air**, **Side-B Stall**, **Up-B Stall** |
 
 - When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
@@ -154,9 +154,36 @@ In the simulator, from both ledges of all six stages, on every frame each can pi
 
 ## Onto the side platform
 
-With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's Story's, Battlefield's and Dream Land's, Fox only just on Dream Land. Pokémon Stadium's is about 12 and 8 too far in. Marth can't reach any, and Jigglypuff needs 2 or 3 jumps. The CPU should fly it in its head against the live platform first, Fountain's moving ones too, and only go when it lands.
+The CPU flies the jump in its head first (`LedgePlatform_Lands`, [src/ledge_hop.h](../src/ledge_hop.h)) against where the platform is right now, and only picks a row that lands. If Fountain's platform has moved out of reach by the time it lets go, it does a ledge hop neutral air instead. In the simulator, from both ledges:
+
+| | Battlefield | Yoshi's Story | Fountain | Dream Land | Pokémon Stadium |
+| --- | --- | --- | --- | --- | --- |
+| Fox: neutral air on the way up | yes | yes | yes, but not at its highest | no | no |
+| Fox: drop through | yes | yes | yes | no | no |
+| Falco: neutral air on the way up | yes | yes | yes | no | no |
+| Falco: drop through | yes | yes | yes | yes | no |
+| Jigglypuff: drop through | yes | yes | yes | yes | yes |
+
+- **Holding in with the double jump** is what makes it reach: they're at full drift as they pass the ledge, instead of 10 frames later. Fox can land on Dream Land's that way too, but with less than 1 to spare, so he doesn't try.
+- Pokémon Stadium's is 10 to 15 too far in for one jump. Marth's jump barely gets over the ledge, so he has none of these.
+
+| Row | Lands on it | Then |
+| --- | --- | --- |
+| Side Platform Aerial | Fox 25-31, Falco 29-36 | a neutral air from frame 4 to 8, hitting from 7 to 12 as he passes the ledge, L-canceled. He stays up there, and that's the end of it |
+| Side Platform Drop Aerial | Fox 28-32, Falco 33-38, Jigglypuff 51-86 | drops through 7 later, with a down air, neutral air (Jigglypuff's forward air) or a back air if you're behind. On the stage 11 to 24 after that |
+| Side Platform Drop Laser | Fox 28-32, Falco 33-38 | drops through and shoots one 8 to 12 over the stage |
+
+- They land 25 frames or more after letting go, so they aren't invincible for long up there. That's when to hit them.
+- **Ledge hops stay off the platforms.** Yoshi's side platforms reach out past the ledge, so Falco's ledge hop down air and Jigglypuff's delayed aerials landed on one. Hops there stay lower now, and a CPU that's over a platform holds down to fall through it before it attacks: the game lets a jump through, but not an aerial.
 
 ## To check in Dolphin
+
+- [ ] Fox and Falco get onto the side platform on Battlefield, Yoshi's and Fountain, and what they do from there looks natural.
+- [ ] Jigglypuff's drop from the side platform, on every stage but Final Destination.
+- [ ] Nobody's ledge hop lands on Yoshi's side platforms.
+- [ ] **Side Platform** puts you on the right platform from either ledge, on Fountain while it's moving too, and Close on Final Destination.
+- [ ] Every stage in **Change Stage** puts the CPU on its ledge, and leaving the event and coming back starts on Final Destination.
+- [ ] With **Recovery Punish Timing** On, hitting the CPU says what you hit it out of, and the frames look right.
 
 - [ ] Falco's double lasers look like a player's at each Double Laser Height, and the low ones hit you standing and crouching.
 - [ ] Fox's too.

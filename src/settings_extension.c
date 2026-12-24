@@ -107,7 +107,7 @@ static const ExtensionPreference attack_shield_preferences[TM_AOS_PREF_COUNT] = 
 #define LEDGECHASE_RECORD_ROWS TM_LEDGECHASE_LASER
 static const ExtensionPreference ledge_preferences[LEDGECHASE_RECORD_ROWS] = {
     {0,2,4,0}, {2,1,2,0}, {3,3,7,0}, {24,4,LC_PRESET_SAVED,0},
-    {9,3,5,1}, {12,3,8,7}, {24,6,CPU_GROUND_ACTION_COUNT,0},
+    {9,3,6,1}, {12,3,8,7}, {24,6,CPU_GROUND_ACTION_COUNT,0}, // Player Distance's Side Platform (T14) is its sixth.
     {28,4,CPU_AIR_ATTACK_COUNT,0},
     {22,2,LC_ENTRY_COUNT,LC_ENTRY_JUMP}, {30,2,LC_HOP_HEIGHT_COUNT,LC_HOP_LOW},
 };
