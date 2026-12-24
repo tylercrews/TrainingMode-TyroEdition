@@ -159,7 +159,9 @@ void __assert(const char *file, int line, const char *message) { }
 int Pause_CheckStatus(int arg) { return paused; }
 int SFX_PlayCommon(int sfx) { return 0; }
 int Fighter_GetExternalID(int ply) {
-    if (ply) return ft[1].kind == FTKIND_SAMUS ? CKIND_SAMUS : CKIND_FALCO;
+    static const u8 external[] = { [FTKIND_FOX] = CKIND_FOX, [FTKIND_PEACH] = CKIND_PEACH, [FTKIND_SHEIK] = CKIND_SHEIK,
+        [FTKIND_SAMUS] = CKIND_SAMUS, [FTKIND_FALCO] = CKIND_FALCO, [FTKIND_LINK] = CKIND_LINK };
+    if (ply) return external[ft[1].kind];
     return CKIND_FOX;
 }
 int Fighter_GetCostumeID(int ply) { return 0; }
@@ -773,10 +775,277 @@ void TestPSSetRow(int row, int value) {
     Event_Update();
 }
 
+/* A model of the other CPUs (powershield_shots.h) for the event's raw inputs,
+ * read a tick after the think as Samus's are. The test gives it a character's
+ * jump (TestPSCPUJumps) and its move's launch frames and heights, which
+ * scripts/cpu_shots.py measures in the game's own code (TestPSShotMove): B with
+ * the stick picks neutral, side, up or down-B, and an item in hand is thrown by
+ * a fresh A, hard on a fresh 0.8 flick and soft on a tilt, a Beam Sword only
+ * with L held too. Anything else pressed, a dash, or a crouch is a wrong move. */
+enum { GEN_FIRST = 341, GEN_MOVE = 360, GEN_PULL = 361, GEN_TURN_FRAMES = 11, GEN_THROW_OUT = 8, GEN_PULL_FRAMES = 20, GEN_AFTER = 20 };
+typedef struct GenShot { int height, x, dir, air, move, charge, hard, item, face, frame, held, forward, descending, damage; } GenShot;
+static GenShot gen_shots[64];
+static struct {
+    int on, move, delay, air_delay, rise, air_rise, keep, push;   /* TestPSShotMove's; the rest in thousandths. */
+} gen_move;
+static struct {
+    int held, x, x_cross, y_cross, frame, squat, line, press_b, forward, charge, fired, boomerang, count, cancelled,
+        wrong, turns, walked, hops, frames, first_air, drops, face, faced, stored, full_hops;
+} gen;
+static GOBJ gen_item, gen_flying;
+static ItemData gen_item_data, gen_flying_data;
+static int peach_attributes[0x40];
+static float egg_attributes[0x60], bow_attributes[4];
+static int item_frames;
+void Item_SetFrame(GOBJ *item, int state, float frame) { ++item_frames; }
+void Item_Destroy(GOBJ *item) {
+    for (GOBJ **link = &gobj_lists[MATCHPLINK_ITEM]; *link; link = &(*link)->next)
+        if (*link == item) { *link = item->next; return; }
+}
+static void GenState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; gen.frame = 0; }
+static void GenFire(FighterData *f, int rise, int hard, int item) {
+    int line;
+    float floor = SimFloor(f->phys.pos.X, 1, &line);
+    if (gen.count >= 64) return;
+    gen_shots[gen.count++] = (GenShot){ (f->phys.pos.Y - floor) * 1000 + rise, f->phys.pos.X * 1000, f->facing_direction,
+        f->phys.air_state, f->state_id, gen.charge, hard, item, gen_item_data.item_var.var2, gen.frames, gen.press_b,
+        gen.forward, f->phys.self_vel.Y < 0, gen_item_data.item_var.var3 };
+    gen.fired = 1;
+}
+/* The Links' bow, whose draw is its state variable, a stored charge's hold, or a plain move. */
+static int IsBow(FighterData *f) { return gen_move.on == 2; }
+static int *Stored(FighterData *f) {
+    int *var = (int *)&f->fighter_var;
+    return f->kind == FTKIND_SAMUS ? &var[1] : f->kind == FTKIND_MEWTWO ? &var[2] : f->kind == FTKIND_SHEIK ? &var[0] : 0;
+}
+static void GenSpecial(FighterData *f, int pressed) {
+    int air = f->phys.air_state, delay = air ? gen_move.air_delay : gen_move.delay, rise = air ? gen_move.air_rise : gen_move.rise;
+    int b = gen.held & PAD_BUTTON_B;
+    float *draw = (float *)&f->state_var.state_var2;
+    if (b && gen.press_b == gen.frame) ++gen.press_b;
+    if (!gen.fired) gen.forward = gen.x * f->facing_direction;
+    ++gen.frame;
+    if (f->state_id == SAMUS_SPECIALAIRS_SMASH) {  /* Her super missile: out on frame 15, 9.92 up. */
+        if (gen.frame >= 15 && !gen.fired) { gen.charge = 0; GenFire(f, 9920, 0, ITEM_SAMUSMISSILE); }
+        return;
+    }
+    if (IsBow(f)) {
+        if (f->state_id == (air ? BOW_AIR_START : BOW_START) && gen.frame > 17) { *draw = 1; f->state_id = air ? BOW_AIR_LOOP : BOW_LOOP; }
+        if (f->state_id == BOW_LOOP || f->state_id == BOW_AIR_LOOP) {
+            if (b) { *draw += 1; if (*draw > bow_attributes[0]) *draw = bow_attributes[0]; }
+            else { gen.charge = *draw; f->state_id = GEN_MOVE; GenFire(f, rise, 0, 0); gen.frame = delay; }
+        }
+        return;
+    }
+    int *stored = f->kind == FTKIND_SHEIK ? 0 : Stored(f);
+    int hold = f->kind == FTKIND_SAMUS ? SAMUS_CHARGE_HOLD : air ? MEWTWO_CHARGE_HOLD_AIR : MEWTWO_CHARGE_HOLD;
+    if (stored && !gen.fired) {
+        if (f->state_id == hold) {   /* Charging, till a fresh B or it's full. */
+            if (gen.frame % 8 == 0) ++*stored;
+            if (!(pressed & PAD_BUTTON_B)) return;
+            GenState(f, GEN_MOVE); gen.frame = delay - 1;
+        } else if (gen.frame == delay - 1 && *stored < CHARGE_FULL && !(air && f->kind == FTKIND_SAMUS)) { GenState(f, hold); return; }
+    }
+    if (gen.frame >= delay && !gen.fired) {
+        int *count = Stored(f);
+        gen.charge = count ? *count : 0;
+        if (count) *count = 0;
+        GenFire(f, rise, 0, 0);
+        if (gen_move.move == SHOT_SIDE && gen_move.on == 3) {  /* A boomerang, out for a while. */
+            gen_flying_data.kind = ITEM_LINKBOOMERANG; gen_flying_data.fighter_gobj = &fighter[1];
+            gen_flying.userdata = &gen_flying_data; gen_flying.next = gobj_lists[MATCHPLINK_ITEM];
+            gobj_lists[MATCHPLINK_ITEM] = &gen_flying; gen.boomerang = 90;
+        }
+    }
+}
+/* Peach's pull by her attributes' odds and weights, or a Link's bomb. */
+static void GenPull(FighterData *f) {
+    int kind = f->kind == FTKIND_LINK ? ITEM_LINKBOMB : ITEM_CLINKBOMB;
+    if (f->kind == FTKIND_PEACH) {
+        int *attr = f->special_attributes, kinds[] = {ITEM_BOBOMB, 7, ITEM_BEAMSWORD};
+        kind = ITEM_PEACHTURNIP;
+        if (attr[VEG_ITEM_ODDS] == 1)
+            for (int i = 0; i < 3; ++i) if (attr[VEG_WEIGHTS + 2 * i]) kind = kinds[i];
+    }
+    memset(&gen_item_data, 0, sizeof(gen_item_data));
+    gen_item_data.kind = kind; gen_item_data.fighter_gobj = &fighter[1];
+    gen_item_data.item_var.var2 = gen.face; gen_item_data.item_var.var3 = gen.face == 7 ? 30 : gen.face == 6 ? 12 : 2;
+    gen_item.userdata = &gen_item_data;
+    f->item_held = &gen_item;
+}
+static void GenAct(FighterData *f, int pressed, float sx, float sy) {
+    int dir = sx < 0 ? -1 : 1, move = sy <= -.55f ? -1 : sy >= .55f ? SHOT_UP : fabs(sx) >= .6f ? SHOT_SIDE : SHOT_NEUTRAL;
+    Vec2 a, b;
+    int platform = 0, air = f->phys.air_state;
+    if (!air) FloorLine(f->coll_data.ground_index, &a, &b, &platform);
+    if (f->item_held && !air && pressed & PAD_BUTTON_A) {
+        int sword = ((ItemData *)f->item_held->userdata)->kind == ITEM_BEAMSWORD;
+        if ((sword && !(gen.held & PAD_TRIGGER_L)) || fabs(sx) < .25f || dir != f->facing_direction) ++gen.wrong;
+        GenState(f, fabs(sx) >= .8f && gen.x_cross < 3 ? ASID_LIGHTTHROWF4 : ASID_LIGHTTHROWF);
+    } else if (pressed & PAD_BUTTON_B) {
+        int pull = move == -1 && gen_move.move == SHOT_THROW;
+        if (f->kind == FTKIND_SAMUS && air && move == SHOT_SIDE && fabs(sx) >= .8f && gen.x_cross < 3) {
+            gen.fired = 0;
+            f->facing_direction = dir;
+            GenState(f, SAMUS_SPECIALAIRS_SMASH);
+            GenSpecial(f, 0);
+            return;
+        }
+        if (f->item_held || (!pull && move != gen_move.move) || (move == SHOT_SIDE && gen.boomerang)) { ++gen.wrong; return; }
+        if (move == SHOT_SIDE && dir != f->facing_direction) f->facing_direction = dir;
+        if (move == SHOT_NEUTRAL && gen.faced) f->facing_direction = gen.faced;
+        gen.press_b = gen.forward = gen.fired = 0;
+        f->state_var.state_var2 = 0;
+        GenState(f, pull ? GEN_PULL : IsBow(f) ? air ? BOW_AIR_START : BOW_START : GEN_MOVE);
+        if (air) f->phys.self_vel.Y = f->phys.self_vel.Y * gen_move.keep / 1000.f + gen_move.push / 1000.f;
+        if (!pull) GenSpecial(f, 0);
+    } else if (air) return;
+    else if (pressed & PAD_BUTTON_Y) GenState(f, ASID_KNEEBEND);
+    else if (pressed) ++gen.wrong;
+    else if (sy <= -.66f && gen.y_cross < 6 && platform) { GenState(f, ASID_SQUAT); gen.squat = 2; }
+    else if (sy < -.6875f) ++gen.wrong;
+    else if (fabs(sx) >= .8f) ++gen.wrong;
+    else if (fabs(sx) >= .25f) {
+        if (dir != f->facing_direction) { ++gen.turns; GenState(f, ASID_TURN); }
+        else GenState(f, ASID_WALKSLOW);
+    } else if (f->state_id != ASID_LANDING || f->TM.state_frame >= 29) f->state_id = ASID_WAIT;
+}
+void TestPSGenericTick(void) {
+    FighterData *f = &ft[1];
+    int held = f->cpu.held, pressed = held & ~gen.held, state = f->state_id, line;
+    float sx = f->cpu.lstickX / 127.f, sy = f->cpu.lstickY / 127.f, was = gen.x / 127.f;
+    gen.x_cross = fabs(sx) >= .8f && fabs(was) < .8f ? 0 : gen.x_cross < 255 ? gen.x_cross + 1 : 255;
+    static float old_y;
+    gen.y_cross = sy <= -.66f && old_y > -.66f ? 0 : gen.y_cross < 255 ? gen.y_cross + 1 : 255;
+    old_y = sy;
+    gen.faced = fabs(was) > .25f && fabs(was) < .8f ? (was < 0 ? -1 : 1) : 0;
+    gen.held = held; gen.x = f->cpu.lstickX;
+    ++gen.frames;
+    if (gen.boomerang && --gen.boomerang == 0) Item_Destroy(&gen_flying);
+    int damage_act = IsDamage(state) && !f->flags.hitstun;
+    if (IsDamage(state) && f->flags.hitstun) {
+        if (sim.stun && --sim.stun == 0) f->flags.hitstun = 0;
+    } else if (state >= GEN_FIRST && state != GEN_PULL) {
+        GenSpecial(f, pressed);
+        if (gen.fired && gen.frame >= (f->phys.air_state ? gen_move.air_delay : gen_move.delay) + GEN_AFTER)
+            GenState(f, f->phys.air_state ? ASID_FALL : ASID_WAIT);
+    } else if (state == GEN_PULL) {
+        if (++gen.frame >= GEN_PULL_FRAMES) { GenPull(f); GenState(f, ASID_WAIT); }
+    } else if (ThrowState(state)) {
+        if (++gen.frame == GEN_THROW_OUT) {
+            GenFire(f, 9000, state == ASID_LIGHTTHROWF4, gen_item_data.kind);
+            f->item_held = 0;
+        } else if (gen.frame >= 30) GenState(f, ASID_WAIT);
+    } else if (state == ASID_TURN) {
+        if (++gen.frame == 5) f->facing_direction *= -1;
+        if (gen.frame >= GEN_TURN_FRAMES) GenState(f, ASID_WAIT);
+    } else if (state == ASID_WALKSLOW) {
+        if (fabs(sx) < .25f) GenState(f, ASID_WAIT);
+        else { if (fabs(sx) >= .8f || pressed) ++gen.wrong; f->phys.pos.X += .8f * (sx < 0 ? -1 : 1); ++gen.walked; }
+    } else if (state == ASID_KNEEBEND) {
+        if (++gen.frame >= f->attr.jump_startup_time) {
+            f->phys.self_vel.Y = held & PAD_BUTTON_Y ? f->attr.jump_v_initial_velocity : f->attr.hop_v_initial_velocity;
+            f->phys.air_state = 1; gen.first_air = 1; ++gen.hops; gen.full_hops += (held & PAD_BUTTON_Y) != 0;
+            GenState(f, ASID_JUMPF);
+        }
+    } else if (state == ASID_SQUAT) {
+        if (--gen.squat <= 0) {
+            f->phys.air_state = 1; f->phys.self_vel.Y = -.5f; gen.line = f->coll_data.ground_index; ++gen.drops;
+            GenState(f, ASID_PASS);
+        }
+    } else if (f->phys.air_state || state == ASID_WAIT || (state == ASID_LANDING && f->TM.state_frame > 4) || damage_act)
+        GenAct(f, pressed, sx, sy);
+    if (f->phys.air_state) {
+        float before = f->phys.pos.Y;
+        if (gen.first_air) gen.first_air = 0;
+        else {
+            f->phys.self_vel.Y -= f->attr.gravity;
+            if (f->phys.self_vel.Y < -f->attr.terminal_velocity) f->phys.self_vel.Y = -f->attr.terminal_velocity;
+        }
+        f->phys.pos.Y += f->phys.self_vel.Y;
+        if (gen.fired == 1 && gen.count && gen_shots[gen.count - 1].frame == gen.frames)  /* A shot leaves after the move. */
+            gen_shots[gen.count - 1].height += f->phys.self_vel.Y * 1000;
+        for (int i = 0; i < LineCount(); ++i) {
+            Vec2 a, b;
+            int platform;
+            float y;
+            if (i == gen.line || !FloorLine(i, &a, &b, &platform) || !LineY(i, f->phys.pos.X, &y)) continue;
+            if (before >= y && f->phys.pos.Y < y && f->phys.self_vel.Y < 0) {
+                if (f->state_id >= GEN_FIRST && !gen.fired) ++gen.cancelled;
+                f->phys.pos.Y = y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = i;
+                gen.line = -1;
+                if (platform) ++gen.stored;
+                GenState(f, ASID_LANDING);
+                break;
+            }
+        }
+    }
+    ++f->TM.state_frame;
+}
+/* The CPU's move: `on` (1 a plain one, 2 a bow, 3 a boomerang), B's direction,
+ * the frames to its shot on the ground and in the air, and in thousandths how
+ * far over its feet each comes out and the air move's velocity rule. */
+void TestPSShotMove(int on, int move, int delay, int air_delay, int rise, int air_rise, int keep) {
+    gen_move.on = on; gen_move.move = move; gen_move.delay = delay; gen_move.air_delay = air_delay;
+    gen_move.rise = rise; gen_move.air_rise = air_rise; gen_move.keep = keep; gen_move.push = 0;
+}
+void TestPSShotPush(int push) { gen_move.push = push; }
+void TestPSFace(int face) { gen.face = face; }
+/* A fresh match with this CPU (FTKIND_*). Its jump is TestPSCPUJumps's after. */
+void TestPSMatch(int samus);
+void TestPSShotMatch(int kind, int hop, int gravity, int terminal, int squat, int jump) {
+    int face = gen.face;
+    TestPSMatch(0);
+    memset(&gen, 0, sizeof(gen));
+    gen.x_cross = gen.y_cross = 255; gen.line = -1; gen.face = face;
+    FighterData *f = &ft[1];
+    f->kind = kind; f->item_held = 0;
+    f->attr.hop_v_initial_velocity = hop / 10000.f; f->attr.gravity = gravity / 10000.f;
+    f->attr.terminal_velocity = terminal / 10000.f; f->attr.jump_startup_time = squat; f->attr.normal_landing_lag = 4; f->attr.jump_v_initial_velocity = jump / 10000.f;
+    f->special_attributes = kind == FTKIND_PEACH ? (void *)peach_attributes : kind == FTKIND_YOSHI ? (void *)egg_attributes : bow_attributes;
+    memset(&f->fighter_var, 0, sizeof(f->fighter_var));
+    text_count = rows[0] = rows[1] = saves = 0; vars.game_timer = 0;
+    Event_Init(&event); Event_Update();
+}
+/* Special attributes, thousandths (the egg's floats, or the bow's full draw), or Peach's as they are. */
+void TestPSAttribute(int which, int index, int value) {
+    if (which == 0) egg_attributes[index] = value / 1000.f;
+    else if (which == 1) bow_attributes[index] = value / 1000.f;
+    else peach_attributes[index] = value;
+}
+int TestPSGenShot(int index, int key) { return index < gen.count ? ((int *)&gen_shots[index])[key] : -99999; }
+int TestPSGen(int key) {
+    switch (key) {
+    case 0: return gen.count;
+    case 1: return gen.wrong;
+    case 2: return gen.cancelled;
+    case 3: return gen.turns;
+    case 4: return gen.walked;
+    case 5: return gen.hops;
+    case 6: return gen.drops;
+    case 7: return ft[1].item_held ? ((ItemData *)ft[1].item_held->userdata)->kind : -1;
+    case 8: return item_frames;
+    case 9: return ft[2].state_id;
+    case 10: return Menu_Main.option_num;
+    case 11: return shot.type;
+    case 12: return gen.full_hops;
+    }
+    return 0;
+}
+/* The pause menu's rows (the option's own place in Options_Main). */
+int TestPSMenuRow(int i) { return i < Menu_Main.option_num ? Menu_Main.rows[i].option - Options_Main : -1; }
+int TestPSShotType(int type, int key) {
+    const ShotType *s = &shot_types[type];
+    return (int[]){s->move, s->delay, s->flat, s->rise * 1000 + (s->rise < 0 ? -.5f : .5f), s->keep * 1000 + .5f, s->push * 1000 + .5f,
+        s->aim * 1000 + .5f, s->range, s->air_range, SHOT_COUNT}[key];
+}
+int TestPSShotFor(int kind, int pick) { return ShotFor(kind, pick); }
+int TestPSIsShot(int kind) { return Powershield_IsShot(kind); }
+
 /* One frame: the engine, then the event's think and update. */
 void TestPSRun(int frames) {
     for (int i = 0; i < frames; ++i) {
-        if (vars.game_timer) { if (ft[1].kind == FTKIND_FALCO) FalcoTick(&ft[1]); else TestPSEngineTick(); }
+        if (vars.game_timer) { if (gen_move.on) TestPSGenericTick(); else if (ft[1].kind == FTKIND_FALCO) FalcoTick(&ft[1]); else TestPSEngineTick(); }
         ++vars.game_timer;
         ++stc_match->time_frames;
         Event_Think(&menu_object);
@@ -1129,7 +1398,7 @@ void TestPSShot(int slot, int live, int kind, int owner) {
     if (!live) return;
     shot_items[slot].userdata = &shot_data[slot]; shot_items[slot].next = gobj_lists[MATCHPLINK_ITEM];
     gobj_lists[MATCHPLINK_ITEM] = &shot_items[slot];
-    shot_data[slot].kind = kind == 0 ? ITEM_FALCOLASER : kind == 1 ? ITEM_SAMUSMISSILE : ITEM_FOXLASER;
+    shot_data[slot].kind = kind == 0 ? ITEM_FALCOLASER : kind == 1 ? ITEM_SAMUSMISSILE : ITEM_FOXILLUSION;
     shot_data[slot].fighter_gobj = owner >= 0 ? &fighter[owner] : 0;
 }
 void TestPSPercent(int tenths) { ft[1].dmg.percent = tenths / 10.f; }

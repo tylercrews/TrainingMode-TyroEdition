@@ -649,6 +649,7 @@
 802762BC:Item_SetAirborne
 80272CC0:Item_GetBoneJOBJ
 8026AB54:Item_Hold
+80273670:Item_SetFrame
 80274F28:Item_InitGrab
 80276174:Item_PlaceOnGroundBelow
 8027146C:Item_ResetAllHitPlayers

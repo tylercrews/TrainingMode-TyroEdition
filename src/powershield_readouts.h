@@ -178,6 +178,12 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
         r->armed = r->in_iasa = 0;
     }
 }
+/* What the shots are called: PSReadouts_Update's noun. */
+enum { PS_NOUN_LASER, PS_NOUN_MISSILE, PS_NOUN_SHOT };
+/* Act out of Laser's label, for a CPU whose shot changes mid-match. */
+static inline void PSReadouts_SetLabel(PSReadouts *r, char *act_label) {
+    if (r->text[0]) Text_SetText(r->text[0], 0, "%s", act_label);
+}
 /* The two readouts on the HUD, Act out of Laser on the left (titled
  * act_label) and Powershield on the right, each a title over two rows. */
 static void PSReadouts_Create(PSReadouts *r, char *act_label) {
@@ -196,14 +202,13 @@ static void PSReadouts_Create(PSReadouts *r, char *act_label) {
         for (int row = 0; row < 3; ++row) Text_SetColor(text, row, &white);
     }
 }
-/* Fills both readouts, or hides them. missile names Samus's missile in place
- * of the laser. strict is Strict Powershield OSD: after a powershield, color
+/* Fills both readouts, or hides them. noun is what the shot's called. strict is Strict Powershield OSD: after a powershield, color
  * Act out of Laser by its act frame, not its (#f). */
-static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict) {
-    static const char *laser_sources[] = {"Laser hit", "Shield hit", "Powershield"};
-    static const char *missile_sources[] = {"Missile hit", "Shield hit", "Powershield"};
-    const char **sources = missile ? missile_sources : laser_sources;
-    static const char *reasons[] = {"Reflected laser", "Reflect active", "Reflect ended", "No hard press", "No shield"};
+static void PSReadouts_Update(PSReadouts *r, int hidden, int noun, int strict) {
+    static const char *hits[] = {"Laser hit", "Missile hit", "Shot hit"};
+    static const char *reflected[] = {"Reflected laser", "Reflected missile", "Reflected shot"};
+    const char *sources[] = {hits[noun], "Shield hit", "Powershield"};
+    static const char *reasons[] = {0, "Reflect active", "Reflect ended", "No hard press", "No shield"};
     static const char *fails[] = {"", "ROLL", "DODGE"};
     GXColor white = {255,255,255,255}, cyan = {0,255,255,255}, green = {141,255,110,255}, yellow = {255,240,0,255}, red = {255,80,80,255};
     GXColor fail = {255,162,186,255}; /* Jump Out Of Shine's FAIL color. */
@@ -234,8 +239,8 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict
     if (r->text[1]) {
         if (!r->ps_valid || !r->ps_frame || r->ps_kind == TM_LASER_HIT) Text_SetText(r->text[1], 1, "-");
         else Text_SetText(r->text[1], 1, r->ps_kind == TM_LASER_POWERSHIELD ? "Success: %df" : "Shield: %df", r->ps_frame);
-        Text_SetText(r->text[1], 2, "%s", r->ps_valid ? (r->ps_reason == TM_PS_SUCCESS && missile ?
-            "Reflected missile" : reasons[r->ps_reason]) : "-");
+        Text_SetText(r->text[1], 2, "%s", r->ps_valid ? (r->ps_reason == TM_PS_SUCCESS ?
+            reflected[noun] : reasons[r->ps_reason]) : "-");
         Text_SetColor(r->text[1], 1, !r->ps_valid ? &white : r->ps_kind == TM_LASER_POWERSHIELD ? &green : &red);
     }
 }

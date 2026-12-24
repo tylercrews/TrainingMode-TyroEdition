@@ -87,8 +87,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
 - make powershield dotted line a global setting for you and for opponents? not sure if it's necessary
-- make powershield event have a better menu to select the different types of lasers, missiles, etc.
-- expand powershield event to include peach turnips, fox laser, link bombs+boomerangs+arrows, young link bombs boomerangs arrows, SAMUS CHARGE SHOT, dr mario pills, sheik single needle, yoshi eggs?, ICs ice cube, luigi fireball, pikachu thundershock (aerial and grounded), pk fire, game and watch food, mewtwo charge shot, would it be crazy to do like puff side b?
 - A new shield setting that isn't Infinite, but not normal either - it should be called something like "Instant Refresh." The shield should still degrade as they normally would both from being attacked and from time held up. (include in the help section for attack on shield whether the shields deteriorate due to time while in hitlag.) And the setting should be a global setting but should let you select a few frame settings for a number of frames Without Being Hit (after being hit by the player, the number of frames after hitlag ends) before the shield recharges back to full. Settings should be like Off, 0f, 15f, 30f, 60f, 90f, 120f, 150f, 180f
 - an event that teaches you how to crouch cancel better. like similar to how the grab escape event tells you all about how you can mash out, this one should give you some info about when you Can cc, what it does, how long it's effective and what makes it stop working. overlay shows you the hit trajectory better so you can see how it gets reduced/why it stops working.
 - watched a "where are the 5 gods now" video on youtube where PPMD was talking about unclepunch and how sometimes there aren't the events you want to play. So on stream I asked him what kind of events he'd want. He was signing off for the day so it was a quick thought but they were the following (https://www.twitch.tv/ppmd/clip/StrangeScaryLegTakeNRG-SzxECPd1sGiPar_X):
@@ -233,8 +231,13 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Side Platform** is a new Player Distance that starts you on the platform by the CPU's ledge.
         - A **Recovery Punish Timing** row, the same global setting. With it On, hitting the CPU also shows what you hit it out of, on what frame, and how long it had been open, so you know if you could've gone sooner.
 
+    - **Powershield Training** ([the numbers](docs/POWERSHIELD-TRAINING.md#every-other-projectile))
+        - **Every other projectile you can powershield back**, since you run into a lot more than Falco's lasers and Samus's missiles: Fox's laser, Mario's and Luigi's fireballs, Dr. Mario's pills, Pikachu's and Pichu's Thunder Jolts, Sheik's needles, Samus's Charge Shot, Mewtwo's Shadow Ball, the Links' bombs, boomerangs and arrows, Ness's PK Fire, the Ice Climbers' ice, Mr. Game & Watch's Chef, Yoshi's eggs, and Peach's turnips, Bob-ombs and Beam Swords. Pick the CPU on the character select or in **Change Characters**.
+        - **A menu for each CPU**, so you only see the rows it uses: **Shot** (the Links and Samus), **From** (a short hop or the ground), **Charge** (Charge Shot, Shadow Ball and arrows), **Needles** (1 or 6), **Turnip** (Normal, Dot Eyes, Stitch, Bob-omb or Beam Sword) and **Throw** (Hard, like the C-stick's, or Soft). They're all saved, and most have a Random.
+        - The CPU starts as close as its shot needs, and walks up or turns around to follow you, since most of them don't reach across the stage like a laser.
+
 - **Program changes**
-    - The save record is now version 32, which gives 20 more bytes to settings (mostly the new CPUs' rows, and 12 for Ledgechase's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
+    - The save record is now version 33, which gives 24 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 4 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

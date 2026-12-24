@@ -4,10 +4,13 @@ General Tech **#10** has its own laser recovery cue and two retained OSDs,
 arranged as the same centered pair used in Under Fire. The pause menu's **Help**
 submenu explains shielding, the reflection window, geometry and both readouts.
 
-Since T11 the CPU is **Falco** or **Samus**, picked on the event's character
-select (it starts on Falco) or with **Change Characters**, and the stage is any
-of the six legal stages, from the stage select or **Change Stage**. See
-[Characters, stages and Samus](#characters-stages-and-samus).
+Since T11 the CPU is **Falco** or **Samus**, and since T14 anyone with a
+projectile a powershield reflects ([Every other projectile](#every-other-projectile)),
+picked on the event's character select (it starts on Falco) or with **Change
+Characters**, and the stage is any of the six legal stages, from the stage select
+or **Change Stage**. See [Characters, stages and Samus](#characters-stages-and-samus).
+
+The menu lists only the rows this match's CPU uses (T14).
 
 | Saved option | Default |
 | --- | --- |
@@ -16,6 +19,12 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Min / Max Laser Height (Missile Height for Samus) | Very Low / High, inclusive |
 | Laser Pattern | Short Hop; available only for Falco |
 | Samus Pattern | Short Hop; available only for Samus |
+| Shot | The Links: Bomb, Boomerang, Arrow or Random. Samus: Missile, Charge Shot or Random |
+| From | Short Hop; Ground or Random. Pikachu and Pichu call it Air |
+| Charge | Full; Half, Low or Random, for Samus's Charge Shot, Mewtwo and the Links' arrows |
+| Needles | 1; 6 or Random, for Sheik |
+| Turnip | Normal; Dot Eyes, Stitch, Bob-omb, Beam Sword or Random, for Peach |
+| Throw | Hard; Soft or Random, for Peach and the Links' bombs |
 | Direction | Right |
 | Falco Location | Ground; available only for Falco |
 | Falco Position | Right; available only for Falco |
@@ -269,11 +278,11 @@ the most the blend could move the reflector toward.
 
 ## Characters, stages and Samus
 
-The event uses the training character select. The CPU door offers only Falco
-and Samus, and starts on Falco unless your saved CPU is one of them
+The event uses the training character select. The CPU door offers Falco, Samus
+and the [other CPUs](#every-other-projectile) (T14), and starts on Falco unless your saved CPU is one of them
 (`EventDesc.cpuDefault`). The stage select follows. In the pause menu,
-**Change Characters** has **Player Character** and **CPU Character** (Falco or
-Samus; Left/Right picks, X/Y the costume, A restarts), and **Change Stage** the
+**Change Characters** has **Player Character** and **CPU Character** (the same
+ones; Left/Right picks, X/Y the costume, A restarts), and **Change Stage** the
 six legal stages, the current one greyed out. Both restart the match straight
 into the event with your saved settings.
 
@@ -463,7 +472,7 @@ exactly −60 and 60) and Direction Left's mirror, each Missile Height's short h
 missiles on every stage, Random's four heights, the Platform pattern's
 alternating rising and falling missiles on every stage with platforms, Random's
 mix, FD's N/A patterns, Fountain, the restart on FD from another stage, the rows
-each CPU greys out and names, Change Characters' Falco and Samus and Change
+each CPU greys out and names, Change Characters' CPUs and Change
 Stage's six, and Samus Pattern saving and moving her. Each run checks for no
 wrong move (a bomb or up-B, B on the ground) and no fastfall but Battlefield's
 and Dream Land's drops. The model has her ECB from the ISO and the no-impact
@@ -488,7 +497,7 @@ The model isn't Dolphin. Still to check in game:
   ECB is off. The homing tilt (89) gives homing missiles.
 - The drop through each platform, the fastfall into a low super missile on
   Battlefield and Dream Land, and Fountain's moving platforms.
-- The character select's CPU door shows only Falco and Samus and starts on
+- The character select's CPU door shows only the CPUs with a shot and starts on
   Falco; a Random stage restarts on FD.
 - Reflected missiles read **Success**, and the readouts' labels.
 
@@ -670,6 +679,80 @@ Still to check in game:
   the laser can come a frame off; the lasers come before it.
 - Fountain's moving platforms under Falco, and the start spots on each stage.
 
+## Every other projectile
+
+Since T14 the CPU can be anyone whose projectile a powershield reflects. Falco's
+lasers and Samus's missiles have their own code (above); the rest share one driver,
+`src/powershield_shots.h`, whose `shot_types` table has a row for each shot. The
+numbers are the game's own: `scripts/cpu_shots.py` flies each move with the game's
+code and prints when and where its shot comes out, and the tests check the table
+against it.
+
+| CPU | Shot | Out, from the air's B | Over the feet | Aimed at, out of a hop | Reach |
+| --- | --- | --- | --- | --- | --- |
+| Fox | Laser | 9 | 9.55 | the Height rows | 120 |
+| Mario | Fireball | 14 | 7.53 | 12 | 75 |
+| Dr. Mario | Pill | 14 | 7.52 | 12 | 50 |
+| Luigi | Fireball | 17 | 7.82 | the Height rows | 50 |
+| Pikachu, Pichu | Thunder Jolt | 17 | 2.00 | 10 | 90 |
+| Sheik | Needles | from the ground only | — | — | 100 |
+| Samus | Charge Shot | 14 | 8.81 | the Height rows | 90 |
+| Mewtwo | Shadow Ball | 25, falling at half speed | 9.99 | the Height rows | 90 |
+| Link / Young Link | Arrow | 18 | 9.99 / 7.8 | 18 / 16 | by charge, 100, 60 or 35 / 80, 48 or 30 |
+| Link / Young Link | Boomerang | 27 | 12.15 / 9.66 | the Height rows | 70 / 60 |
+| Link, Young Link | Bomb | pulled, then thrown from the ground | — | — | 105, 80 soft |
+| Ness | PK Fire | 20 | −0.08 | 13 | 45, or 20 from a hop |
+| Ice Climbers | Ice | 17, after a small hop of its own | 0 | 4, so as low as it goes (11 to 12) | 50 |
+| Mr. Game & Watch | Chef | 18, its fall stopped first | 11.14 | 14 | 40 |
+| Yoshi | Egg | from the ground only | — | — | 110 |
+| Peach | Turnip, Bob-omb, Beam Sword | pulled, then thrown from the ground | — | — | 105, 80 soft |
+
+What isn't reflectable, so isn't here: the explosions of the Links' bombs and
+Yoshi's eggs, and PK Fire's pillar. A reflected boomerang only turns around on its
+way out. A powershield's cap on the damage it reflects is your shield's health, which
+the event holds at 60, so nothing is too strong.
+
+**A cycle.** On the ground, the CPU drops off a platform you aren't on, walks up if
+you're more than 8 past its shot's reach (never within 10 of the edge), turns to face
+you, waits out Fire Speed's delay and shoots, or hops. In the air `PlanPress` walks
+the rest of the hop and presses B on the think whose shot comes out nearest its
+height, on the way down, and before it lands. A move a short hop is too short for
+(Shadow Ball, Chef and Link's boomerangs) takes a full hop. Under a platform that hop
+would land on, the shot's from the ground. The Height rows only show for shots that
+fly flat; the others drop, bounce or shrink, so they have one height each.
+
+**The shots with something extra:**
+
+- **Charge** sets the stored charge (Full 7, Half 3, Low 1) every think until the shot
+  is launched, and a fresh B lets go of less than a full one. Arrows are drawn by
+  holding B, to 60 frames for Link and 45 for Young Link. That outlasts a hop, so only
+  a Low one, a tap, is shot from the air.
+- **Boomerangs** wait for the last one to come back, since a throw with one out is empty.
+- **Peach's pulls** are set in her own copy of her attributes: 1 in 128 is an item in the
+  game, which here is never, or always and only the one Turnip names. A turnip gets its
+  face and damage (dot eyes 12, stitch 30) in her hand. Normal keeps the game's faces but
+  turns a natural dot eyes or stitch into a plain one. The oldest Beam Sword lying around
+  goes once there are three.
+- **Throws** are A with the stick, flicked for Hard (the C-stick's smash throw) and tilted
+  for Soft, with L held so a Beam Sword is thrown and not swung.
+- **Yoshi** holds B for 1 to 16 frames and leans the stick, whichever lands the egg
+  nearest you.
+- **The Ice Climbers** CPU is Popo alone. A CPU **Zelda** from the character select
+  restarts as Sheik, since they share an icon and only Sheik has a shot.
+
+CPU Vulnerability works like Samus's for all of them, and the readouts say **Shot**
+(**Laser** for Fox). CPU Hop Peak Lines have the lowest shot's line only for Fox.
+
+`ShotTests` run every CPU on every legal stage, against a frame model whose jumps and
+launch frames come from the ISO. Still to check in game:
+
+- Each shot reaches you, at a height that feels right, from where the CPU stands.
+- Yoshi's eggs come down on you. Where the egg leaves his hand is the least sure number.
+- Peach's forced pulls, a set turnip's face in her hand and in the air, and every throw.
+- Half and Low charges, the arrows' draw, and boomerangs caught or missed.
+- Each CPU's rows in the menu, and that they're still set after a restart.
+- What Nana, thrown Beam Swords and a caught turnip or bomb do.
+
 ## CPU Hop Peak Lines
 
 **CPU Hop Peak Lines** (T11, saved), under Laser Recovery Cue, is Off (the
@@ -826,7 +909,10 @@ Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 CPU Vulnerability is its bits 4-5, Off as 0, and Powershield Bubble its byte
 1's bits 0-3, stored as its distance from Gray mod 16, so 0 is Gray, its
 default, and a save from before version 29 reads Gray too, each with no version
-bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
+bump. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14
+(`0x1AA8`) since `TYEX` version 33: Shot for the Links in bits 0-1 and for Samus in 2-3,
+From 4-5, Charge 6-7, Needles 8-9, Throw 10-11 and Turnip 12-14 (`shot_rows`), each with
+its default as 0. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#powershield-trainings-shot-rows-0x1aa80x1aab).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within

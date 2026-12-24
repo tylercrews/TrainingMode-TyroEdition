@@ -487,7 +487,16 @@ enum TMPowershieldPreference {
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
     TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. */
+    TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 3 bytes (version 33). 0 is every row's default. */
     TM_PS_PREF_COUNT
+};
+#define TM_PS_SHOTS_COUNT 0x1000000
+/* The Links' Shot, Samus's Shot and Peach's Turnip (T14), as TM_PS_SHOTS packs them. */
+enum TMPowershieldLinkShot { TM_PS_LINK_BOMB, TM_PS_LINK_BOOMERANG, TM_PS_LINK_ARROW, TM_PS_LINK_RANDOM };
+enum TMPowershieldSamusShot { TM_PS_SAMUS_MISSILE, TM_PS_SAMUS_CHARGE, TM_PS_SAMUS_MIX };
+enum TMPowershieldTurnip {
+    TM_PS_TURNIP_NORMAL, TM_PS_TURNIP_DOT_EYES, TM_PS_TURNIP_STITCH, TM_PS_TURNIP_BOBOMB, TM_PS_TURNIP_SWORD,
+    TM_PS_TURNIP_RANDOM
 };
 /* Powershield Bubble's default (T11): Gray, LineColorText's 13, the Gecko
  * code's color. Stored as its distance from this mod 16, so the second

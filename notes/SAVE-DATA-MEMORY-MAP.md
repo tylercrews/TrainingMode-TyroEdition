@@ -1,6 +1,6 @@
 # Save data memory map
 
-What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T14 (core settings format 3, `TYEX` extension version 32).
+What Tyro stores in the memory card save, where it lives, and how much room is left. Current as of T14 (core settings format 3, `TYEX` extension version 33).
 
 Everything here is inside Melee's existing main save entry, so it uses the game's own save, checksum and encryption. Tyro never adds a new file or grows the save. Offsets are from the start of the game-data object (`stc_memcard`), not raw GCI offsets.
 
@@ -10,7 +10,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | --- | --- | --- | --- | --- |
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
-| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 | **6 slots (24 bytes)** no event writes ([free score slots](#free-score-slots)), and 3 of the 96 bits of Ledgechase's rows |
+| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 and [Powershield Training's shot rows](#powershield-trainings-shot-rows-0x1aa80x1aab) in slot 14 | **5 slots (20 bytes)** no event writes ([free score slots](#free-score-slots)), 3 of the 96 bits of Ledgechase's rows and 17 of the 32 of Powershield Training's |
 | [Fourth global word](#fourth-global-word-0x1ab00x1ab3), slot 16 | `0x1AB0..0x1AB3` | 4 bytes | 27 of 32 bits (the rest of the rows added to Edgeguard Training's other CPUs, and Ledgechase's Double Laser Height) | **5 bits**: byte 0's bits 3-7 |
 | [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 32 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | none |
 | [Second global word](#second-global-word-0x1ab80x1abb), slot 18 | `0x1AB8..0x1ABB` | 4 bytes | 31 of 32 bits (Powershield Training's CPU Hop Peak Lines, CPU Vulnerability and Powershield Bubble, Techchase's Missed Tech Lands, Techchase Distances, the Threat Range Lines' line On/Offs and Threat Lines (Team), Knockback Trajectory, Recovery Punish Timing, Slalom's Free Practice, OSDs and SquatWait Yellow>Green, Recovery Sweetspots' Everyone, Smash Attack Timing, and Home Run Contest Field Play's Max Dash Dance OSDs) | **1 bit**: byte 3's bit 7 |
@@ -49,6 +49,7 @@ The `TYEX` record fills 92 bytes (`0x1AE0..0x1B3B`) that used to be event score 
 | 30 | T14 | 92 bytes, and the 44 below it | The [third global word](#third-global-word-0x1ab40x1ab7), score slot 17, just below the second, for Edgeguard Training's Pikachu rows. Every migration to 30, and every new record, zeroes it. A version 29 record keeps every byte, its colors and both its words: only its version changes. Versions 26 to 28 claim what's below them too |
 | 31 | T14 | 92 bytes, and the 48 below it | The [fourth global word](#fourth-global-word-0x1ab00x1ab3), score slot 16, just below the third, for more of the rows added to Edgeguard Training's CPUs. Every migration to 31, and every new record, zeroes it. A version 30 record keeps every byte, its colors and its three words: only its version changes. Versions 26 to 29 claim what's below them too |
 | 32 | T14 | 92 bytes, the 48 below it, and slots 7..9 | [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97), 12 bytes among the scores. Every migration to 32, and every new record, zeroes them. A version 31 record keeps every byte, its colors and its four words: only its version changes. Versions 26 to 30 claim what's below them too |
+| 33 | T14 | 92 bytes, the 48 below it, slots 7..9 and slot 14 | [Powershield Training's shot rows](#powershield-trainings-shot-rows-0x1aa80x1aab), 4 bytes. Every migration to 33, and every new record, zeroes them. A version 32 record keeps every other byte. Versions 26 to 31 claim what they don't have too |
 
 ## Core settings record (`0x1F24..0x1F4F`)
 
@@ -111,7 +112,7 @@ Slots 0..27 were the original 28 events' (each event's slot is in the table). Si
 | 11 | `0x1A9C` | Attack on Shield | **Free** since T11 |
 | 12 | `0x1AA0` | Reversal Training | **Free** since T11 |
 | 13 | `0x1AA4` | SDI Training | Legacy event code: its KO counter, by `Event_ExitFunction` |
-| 14 | `0x1AA8` | Powershield Training | **Free** since T11 (its legacy code had a score, but was rewritten in C in February 2025, before Tyro) |
+| 14 | `0x1AA8` | Powershield Training | [Its shot rows](#powershield-trainings-shot-rows-0x1aa80x1aab) since version 33 (T14). Its legacy code had a score, but was rewritten in C in February 2025, before Tyro |
 | 15 | `0x1AAC` | Ledgetech Training | Legacy event code: its KO counter, by `Event_ExitFunction` |
 | 16 | `0x1AB0` | Amsah-Tech Training | The [fourth global word](#fourth-global-word-0x1ab00x1ab3) since version 31 (T14). Nothing wrote it before |
 | 17 | `0x1AB4` | Shield Drop Training | The [third global word](#third-global-word-0x1ab40x1ab7) since version 30 (T14). Nothing wrote it before |
@@ -125,11 +126,11 @@ Slots 0..27 were the original 28 events' (each event's slot is in the table). Si
 
 ### Free score slots
 
-The 6 slots marked **Free** (24 bytes) belong to no event and no setting yet. They're spread out: 3, 5, 6, 11, 12 and 14. A setting that claims any of them has to do what version 27 did for slots 20..27, version 28 for slot 19, version 29 for slot 18, version 30 for slot 17, version 31 for slot 16 and version 32 for slots 7..9:
+The 5 slots marked **Free** (20 bytes) belong to no event and no setting yet. They're spread out: 3, 5, 6, 11 and 12. A setting that claims any of them has to do what version 27 did for slots 20..27, version 28 for slot 19, version 29 for slot 18, version 30 for slot 17, version 31 for slot 16, version 32 for slots 7..9 and version 33 for slot 14:
 
-1. **Zero them when it claims them.** They're 0 in every Tyro save, as far as the [audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) can tell, but the claiming version's migration zeroes them anyway, the way version 26 zeroed slot 50, version 27 slots 20..27, version 28 slot 19, version 29 slot 18, version 30 slot 17, version 31 slot 16 and version 32 slots 7..9.
-2. **Survive Reset Records.** `Settings_ResetEventRecords` ([src/settings_game.c](../src/settings_game.c)) clears `0x1A68..0x1AAF`, played flags and slots 0..15, all but Ledgechase's slots 7..9, so it has to skip a claimed slot. Older builds clear slots 0..27 all the same, so a setting stored there resets to its default (stored as 0) if someone resets records in an older build.
-3. **Stay out of `Events_ScoreIndex`.** A slot an event maps to is written by the native setter. `Settings_EventScoreSlot` only hands out slots below 16, and not 7..9.
+1. **Zero them when it claims them.** They're 0 in every Tyro save, as far as the [audit](SCORE-STORAGE-AUDIT.md#t11-which-score-slots-are-written) can tell, but the claiming version's migration zeroes them anyway, the way version 26 zeroed slot 50, version 27 slots 20..27, version 28 slot 19, version 29 slot 18, version 30 slot 17, version 31 slot 16, version 32 slots 7..9 and version 33 slot 14.
+2. **Survive Reset Records.** `Settings_ResetEventRecords` ([src/settings_game.c](../src/settings_game.c)) clears `0x1A68..0x1AAF`, played flags and slots 0..15, all but Ledgechase's slots 7..9 and Powershield Training's 14, so it has to skip a claimed slot. Older builds clear slots 0..27 all the same, so a setting stored there resets to its default (stored as 0) if someone resets records in an older build.
+3. **Stay out of `Events_ScoreIndex`.** A slot an event maps to is written by the native setter. `Settings_EventScoreSlot` only hands out slots below 16, and not 7..9 or 14.
 4. **Teach the codec where they are.** The `TYEX` codec takes the record's address and reaches the name colors at the 32 bytes before it, the global flags at the 4 before those, and the second, third and fourth global words at the 4 before each of those (the private record in `settings_game.c` keeps that many bytes before it too, `EXTENSION_BELOW`). Slot 15, just before them, is Ledgetech Training's score, so the free slots need their own access, like `ledge_rows`, which reaches slots 7..9 at 84 bytes before the record. `EXTENSION_BELOW` starts there now, so slots 5, 6 and 3 would need it to start lower.
 
 ## Second global word (`0x1AB8..0x1ABB`)
@@ -208,6 +209,23 @@ Score slots 7..9, which nothing ever wrote. A `TYEX` record of version 32 (T14) 
 
 - **A new row** goes on the end of `Ledge_Rows` and needs no version bump. Its bit is what's different from its default, so 0 is every row's default.
 - **An older build** can't read a version 32 record, and Reset Records in one clears these slots.
+
+## Powershield Training's shot rows (`0x1AA8..0x1AAB`)
+
+Score slot 14. A `TYEX` record of version 33 (T14) owns it: byte 0 is free, and bytes 1 to 3 are one setting, `TM_PS_SHOTS` (field 31, index 16), the highest bits first. The event packs its rows into it (`shot_rows` in [src/powershield.c](../src/powershield.c)); the codec only sees the 24 bits (`ps_shots` in [src/settings_extension.c](../src/settings_extension.c)).
+
+| Bits | Row | Values |
+| --- | --- | --- |
+| 0-1 | Shot, the Links | Bomb, Boomerang, Arrow, Random |
+| 2-3 | Shot, Samus | Missile, Charge Shot, Random |
+| 4-5 | From | Short Hop, Ground, Random |
+| 6-7 | Charge | Full, Half, Low, Random |
+| 8-9 | Needles | 1, 6, Random |
+| 10-11 | Throw | Hard, Soft, Random |
+| 12-14 | Turnip | Normal, Dot Eyes, Stitch, Bob-omb, Beam Sword, Random |
+| 15-23 | Free | |
+
+Each row's default is 0, and a value past its last reads as 0. A new row takes the free bits with no version bump. An older build can't read a version 33 record, and Reset Records in one clears this slot.
 
 ## Fourth global word (`0x1AB0..0x1AB3`)
 
@@ -580,7 +598,7 @@ These live in RAM only and reset when the game closes:
 - Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
 - Escape Samus Up-B's escape and SDI totals, and Escape ICs Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
 - Up-B Sweetspot's **Start**, **Knockback** and **Knockback Angle** (T11). They'd need 7 bits, more than the record's 3 spare ones (none since T11's Mash Out Release and Hitbox Trails See-Thru). Change Stage keeps them with the event's carry store, along with its success rate.
-- All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 24 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32, the global words 4 each and Ledgechase's rows 12).
+- All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 20 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32, the global words 4 each, Ledgechase's rows 12 and Powershield Training's 4).
 
 ## Adding something new
 

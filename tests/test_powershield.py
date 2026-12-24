@@ -521,7 +521,7 @@ class EventTests(unittest.TestCase):
         # heights and Laser Pattern (11, T11), Falco Position (12, T11) under Falco
         # Location. The height's range (3) is the Min row, then Max. CPU Vulnerability
         # (T11) sits under Movement, so Nana and the rows below it are one lower.
-        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,14,15,17,18,8,7,11))
+        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(9,10,11,12,16,19,21,22,24,25,15,14,18))
         for index,value in [(0,3),(1,50),(2,12),(3,2),(4,1),(5,3),(6,0),(7,0),(8,1),(9,0),(10,2),(11,4),(12,3)]:
             m.call('TestPSChoice',index,value)
         # Min Mid with Max High is the range Mid-High (9); ground row 3 is Center (3).
@@ -532,7 +532,7 @@ class EventTests(unittest.TestCase):
         rows=(3,12,12,2,1,3,0,0,1,0,2,4,3)  # The Min row holds Mid; Center is the ground list's row 3.
         self.assertEqual(tuple(struct.unpack('>h',m.cpu.mem_read(options+m.call('TestPSPrefRow',i)*44+6,2))[0]
                                for i in range(13)),rows)
-        self.assertEqual(struct.unpack('>h',m.cpu.mem_read(options+6*44+6,2))[0],3)  # Max: High.
+        self.assertEqual(struct.unpack('>h',m.cpu.mem_read(options+13*44+6,2))[0],3)  # Max: High.
         self.assertEqual((self.info(4),self.info(5),self.info(6)),(1,1,1))
         self.assertEqual(m.call('TestPSDelay',12,12),1)  # Never HSD_Randi(0).
         self.assertEqual(m.call('TestPSDelay',0,60),61)  # Both endpoints available.
@@ -578,9 +578,10 @@ SHORT_HOP, PLATFORM, RANDOM = 0, 1, 2
 TARGETS = {1: 10.0, 2: 13.0, 3: 16.5, 4: 20.5}
 TOLERANCE = .75
 # Menu rows.
-ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
-ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 16, 18
-ROW_CPU_LINES, ROW_VULN, ROW_BUBBLE, ROW_HELP = 19, 13, 20, 21
+ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 12, 13, 14, 15
+ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 16, 17, 18, 19, 23, 25
+ROW_CPU_LINES, ROW_VULN, ROW_BUBBLE, ROW_HELP = 26, 20, 27, 28
+ROW_LINK_SHOT, ROW_SAMUS_SHOT, ROW_FROM, ROW_CHARGE, ROW_NEEDLES, ROW_TURNIP, ROW_THROW = range(2, 9)
 # CPU Hop Peak Lines (T11): TM_PS_CPU_LINES, saved as Off (0) or a line color plus one
 # (LineColorText). The CPU's kinds (FTKIND_*), and the lines' GX link and batch shape.
 CPU_LINES, CPU_VULN, BUBBLE = 13, 14, 15
@@ -1045,12 +1046,12 @@ class SamusTests(StageCase):
         self.m.call('TestPSContact', 2, 1, 0, 0)
         self.assertEqual(self.label(1, 2), 'Reflected missile')
 
-    def test_change_characters_offers_falco_and_samus_and_change_stage_the_legal_six(self):
+    def test_change_characters_offers_every_cpu_and_change_stage_the_legal_six(self):
         self.stage(*LEGAL[1])
         self.match(samus=False)
         self.assertEqual(self.row(ROW_CHARACTERS, 5), self.m.call('TestPSSwap', 6))
         self.assertEqual(self.row(ROW_STAGE, 5), self.m.call('TestPSSwap', 5))
-        self.assertEqual(self.m.call('TestPSSwap', 0), 2)
+        self.assertEqual(self.m.call('TestPSSwap', 0), 17)
         self.assertEqual((self.text(self.m.call('TestPSSwap', 1)), self.text(self.m.call('TestPSSwap', 2))), ('Falco', 'Samus'))
         self.assertEqual((self.m.call('TestPSSwap', 3), self.m.call('TestPSSwap', 4), self.m.call('TestPSSwap', 9)), (0, 0, 0))
         self.assertEqual(self.m.call('TestPSSwap', 7), 1 << 1)  # Battlefield is current.
@@ -1069,6 +1070,399 @@ class SamusTests(StageCase):
         self.assertAlmostEqual(self.sim(6) / 1000, (platform[0] + platform[2]) / 2, places=2)
         self.m.call('TestPSChoice', PATTERN, SHORT_HOP)
         self.assertAlmostEqual(self.sim(6) / 1000, spot, places=2)
+
+
+# The other CPUs (T14, src/powershield_shots.h). TM_PS_SHOTS packs their rows: each one's bits' place.
+SHOTS, MISSILE_ITEM = 16, 95
+SHIFTS = {'link': 0, 'samus': 2, 'from': 4, 'charge': 6, 'needles': 8, 'throw': 10, 'turnip': 12}
+ROWS = {'link': ROW_LINK_SHOT, 'samus': ROW_SAMUS_SHOT, 'from': ROW_FROM, 'charge': ROW_CHARGE,
+        'needles': ROW_NEEDLES, 'throw': ROW_THROW, 'turnip': ROW_TURNIP}
+AIR, GROUND, EITHER = range(3)
+BOMB, BOOMERANG, ARROW = range(3)
+FULL_CHARGE, HALF_CHARGE, LOW_CHARGE = range(3)
+(S_FOX, S_MARIO, S_DRMARIO, S_LUIGI, S_PIKACHU, S_PICHU, S_NEEDLE, S_CHARGE, S_SHADOWBALL, S_ARROW, S_YL_ARROW,
+ S_BOOMERANG, S_YL_BOOMERANG, S_PKFIRE, S_ICE, S_CHEF, S_EGG, S_TURNIP, S_BOMB) = range(19)
+NEUTRAL, SIDE, UP, THROW = range(4)
+KIND_YOSHI, KIND_PEACH, KIND_SHEIK, KIND_LINK, KIND_YL, KIND_MEWTWO, KIND_POPO, KIND_ZELDA = 14, 9, 7, 6, 20, 16, 10, 19
+# Each shot: the CPU's kind and file, its name in scripts/cpu_shots.py, and the launch of the ones that
+# script can't see (an arrow, and a boomerang's height; see its docstring): frames, and over the feet
+# on the ground and in the air.
+CPUS = {S_FOX: (1, 'PlFx', 'Fox laser', None), S_MARIO: (0, 'PlMr', 'Mario fireball', None),
+        S_DRMARIO: (21, 'PlDr', 'Dr. Mario pill', None), S_LUIGI: (17, 'PlLg', 'Luigi fireball', None),
+        S_PIKACHU: (12, 'PlPk', 'Pikachu jolt', None), S_PICHU: (23, 'PlPc', 'Pichu jolt', None),
+        S_NEEDLE: (KIND_SHEIK, 'PlSk', 'Sheik needle', None), S_CHARGE: (KIND_SAMUS, 'PlSs', 'Samus charge shot, full', None),
+        S_SHADOWBALL: (KIND_MEWTWO, 'PlMt', 'Mewtwo shadow ball, full', None),
+        S_ARROW: (KIND_LINK, 'PlLk', None, (18, 9.87, 10.17)), S_YL_ARROW: (KIND_YL, 'PlCl', None, (18, 7.98, 7.83)),
+        S_BOOMERANG: (KIND_LINK, 'PlLk', 'Link boomerang', (27, 8.36, 12.15)),
+        S_YL_BOOMERANG: (KIND_YL, 'PlCl', 'Young Link boomerang', (27, 6.54, 9.66)),
+        S_PKFIRE: (8, 'PlNs', 'Ness PK Fire', None), S_ICE: (KIND_POPO, 'PlPp', 'Ice Climbers ice', None),
+        S_CHEF: (24, 'PlGw', 'Game & Watch chef', None), S_EGG: (KIND_YOSHI, 'PlYs', 'Yoshi egg', None),
+        S_TURNIP: (KIND_PEACH, 'PlPe', None, None), S_BOMB: (KIND_LINK, 'PlLk', None, None)}
+SQUAT = {1: 3, 0: 4, 21: 4, 17: 4, 12: 3, 23: 3, 7: 3, 13: 3, 16: 5, 6: 6, 20: 4, 8: 4, 10: 3, 24: 4, 14: 5, 9: 5}
+SIDE_B = (S_BOOMERANG, S_YL_BOOMERANG, S_PKFIRE)
+AERIAL = [s for s in CPUS if s not in (S_NEEDLE, S_EGG, S_TURNIP, S_BOMB)]
+I_BOBOMB, I_SWORD, I_LINKBOMB, I_TURNIP = 6, 12, 58, 99
+_measured = None
+
+
+def measured():
+    """From the ISO: every launch scripts/cpu_shots.py sees, {name: {air: (frames, height)}}, how an
+    aerial move starts its fall, {name: (keep, push)}, and each CPU's jump attributes, {kind: attr}."""
+    global _measured
+    if _measured is None:
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import cpu_shots
+        import fighter_move_data as f
+        import jump_tops
+        names = {c[2] for c in CPUS.values() if c[2]}
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            launches, falls, attrs = cpu_shots.launches(iso, names), {}, {}
+            for name, prefix, enter, hold, stick, setup in cpu_shots.SHOTS:
+                if name in names:
+                    shot = cpu_shots.Shot(iso, prefix)
+                    first = [shot.shoot(enter, True, hold=hold, stick=stick or (lambda n: (0, 0)), setup=setup, vy=v)[0][0][1]
+                             for v in (0., 1.)]
+                    falls[name] = first[1] - first[0], first[0]
+            common = f.archive(f.read_file(iso, 'PlCo.dat'))
+            for kind, file, _, _ in CPUS.values():
+                attrs[kind] = jump_tops.Fighter(iso, file, kind, common).attr
+        _measured = launches, falls, attrs
+    return _measured
+
+
+class ShotCase(StageCase):
+    @staticmethod
+    def signed(value): return value - (1 << 32) if value >= 1 << 31 else value
+    def gen(self, key): return self.signed(self.m.call('TestPSGen', key))
+    def type(self, shot, key): return self.signed(self.m.call('TestPSShotType', shot, key))
+
+    def launch(self, shot, air):
+        """(frames, height) the shot comes out at, apart from the event's table."""
+        _, _, name, posed = CPUS[shot]
+        return (posed[0], posed[1 + air]) if posed else measured()[0][name][air]
+
+    def cpu(self, shot, stage=LEGAL[1], direction=RIGHT, height=1, speed=FAST, vuln=0, rng=(), **rows):
+        """A match against this shot's CPU, with its rows set to `rows`' values."""
+        lines = self.stage(*stage) if stage else None
+        kind, _, name, _ = CPUS[shot]
+        if shot in (S_ARROW, S_YL_ARROW): rows.setdefault('link', ARROW)
+        if shot in (S_BOOMERANG, S_YL_BOOMERANG): rows.setdefault('link', BOOMERANG)
+        if shot == S_CHARGE: rows.setdefault('samus', 1)
+        for index, value in ((SPEED, speed), (HEIGHT, height), (DIRECTION, direction), (CPU_VULN, vuln),
+                             (SHOTS, sum(value << SHIFTS[row] for row, value in rows.items()))):
+            self.m.call('TestPSSetPreference', index, value)
+        self.m.call('TestPSRandom', len(rng), *(list(rng) + [0] * 4)[:4])
+        launches, falls, attrs = measured()
+        move = SIDE if shot in SIDE_B else UP if shot == S_EGG else THROW if shot in (S_TURNIP, S_BOMB) else NEUTRAL
+        style = 2 if shot in (S_ARROW, S_YL_ARROW) else 3 if shot in (S_BOOMERANG, S_YL_BOOMERANG) else 1
+        ground = air = (1, 0.)
+        keep = push = 0
+        if move != THROW:
+            ground, air = self.launch(shot, False), self.launch(shot, True)
+            keep, first = falls[name] if name else (1, -attrs[kind]['gravity'])
+            push = first + attrs[kind]['gravity']
+        thousandths = lambda v: round(v * 1000) & 0xFFFFFFFF
+        self.m.call('TestPSShotMove', style, move, ground[0], air[0], thousandths(ground[1]), thousandths(air[1]), round(keep * 1000))
+        self.m.call('TestPSShotPush', thousandths(push))
+        for index, value in ((0xF8 // 4, 1274), (0xF0 // 4, 524), (0xEC // 4, 650), (0xFC // 4, 800), (0x100 // 4, 230)):
+            self.m.call('TestPSAttribute', 0, index, value)
+        self.m.call('TestPSAttribute', 1, 0, 45000 if kind == KIND_YL else 60000)
+        for index, value in ((5, 128), (6, 2), (7, 6), (8, 3), (9, 7), (10, 1), (11, 12)):
+            self.m.call('TestPSAttribute', 2, index, value)
+        a = attrs[kind]
+        self.m.call('TestPSShotMatch', kind, *[round(a[k] * 10000) for k in ('hop_v', 'gravity', 'terminal')], SQUAT[kind], round(a['jump_v'] * 10000))
+        return lines
+
+    def shots(self):
+        keys = ('height', 'x', 'dir', 'air', 'state', 'charge', 'hard', 'item', 'face', 'frame', 'held', 'forward', 'descending', 'damage')
+        out = []
+        for i in range(self.gen(0)):
+            item = {key: self.signed(self.m.call('TestPSGenShot', i, k)) for k, key in enumerate(keys)}
+            item['height'] /= 1000; item['x'] /= 1000
+            out.append(item)
+        return out
+
+    def distance(self): return abs(self.sim(6) - self.sim(8)) / 1000
+
+
+class ShotTests(ShotCase):
+    """Powershield Training's other CPUs, from raw inputs, against the probe's frame model."""
+
+    def test_the_table_is_what_the_games_own_code_does(self):
+        launches, falls, attrs = measured()
+        self.assertEqual(self.type(0, 9), len(CPUS))
+        for shot in AERIAL:
+            kind, _, name, _ = CPUS[shot]
+            with self.subTest(shot=shot, name=name):
+                delay, rise = self.launch(shot, True)
+                self.assertEqual(self.type(shot, 1), delay)
+                self.assertAlmostEqual(self.type(shot, 3) / 1000, rise, delta=.25)
+                if name:
+                    keep, first = falls[name]
+                    self.assertAlmostEqual(self.type(shot, 4) / 1000, keep, places=2)
+                    self.assertAlmostEqual(self.type(shot, 5) / 1000, first + attrs[kind]['gravity'], places=2)
+        for shot in set(CPUS) - set(AERIAL): self.assertEqual(self.type(shot, 1), 0)  # Only from the ground.
+
+    def test_every_cpu_short_hops_its_shot_at_its_height_on_every_legal_stage(self):
+        for shot in AERIAL:
+            flat = self.type(shot, 2)
+            rows = {'charge': LOW_CHARGE} if shot in (S_ARROW, S_YL_ARROW) else {}
+            for stage in LEGAL:
+                for height, direction in (((1, RIGHT), (3, LEFT)) if flat else ((1, RIGHT),)):
+                    with self.subTest(shot=shot, stage=stage[0], height=height):
+                        self.m = fixtures.Machine(); load_probe(self.m)
+                        self.cpu(shot, stage, direction, height, **rows)
+                        self.run_frames(200)
+                        shots = self.shots()
+                        self.assertGreaterEqual(len(shots), 2)
+                        self.assertEqual((self.gen(1), self.gen(2)), (0, 0))  # No wrong move, none lost to a landing.
+                        target = TARGETS[height] if flat else self.type(shot, 6) / 1000
+                        for s in shots:
+                            self.assertTrue(s['air'])
+                            self.assertEqual(s['dir'], -1 if direction == RIGHT else 1)
+                            feet = s['height'] - self.type(shot, 3) / 1000
+                            self.assertGreater(feet, .5)
+                            # On the way down, within half a frame's fall of its target, or as low as it can be.
+                            if s['height'] - target > 1.6: self.assertLess(feet, 12 if shot == S_ICE else 4.5)
+                            self.assertGreater(s['height'], target - 1.6 - (4 if height == 3 else 0))
+                        self.assertLessEqual(self.distance(), self.type(shot, 8) + 8)
+
+    def test_from_the_ground_every_cpu_stands_within_reach_and_never_hops(self):
+        for shot in CPUS:
+            with self.subTest(shot=shot):
+                self.m = fixtures.Machine(); load_probe(self.m)
+                self.cpu(shot, **{'from': GROUND}, charge=FULL_CHARGE)
+                self.run_frames(240)
+                shots = self.shots()
+                self.assertGreaterEqual(len(shots), 2)
+                self.assertEqual((self.gen(1), self.gen(5), [s['air'] for s in shots]), (0, 0, [0] * len(shots)))
+                self.assertLessEqual(self.distance(), self.type(shot, 7) + 8)
+
+    def test_random_from_mixes_hops_and_the_ground(self):
+        self.cpu(S_MARIO, **{'from': EITHER}, rng=(0, 1))
+        for value in (0, 1, 1, 0, 1):
+            self.m.call('TestPSRandom', 1, value, 0, 0, 0)
+            self.run_frames(100)
+        self.assertEqual({s['air'] for s in self.shots()}, {0, 1})
+
+    def test_fire_speed_waits_between_shots(self):
+        gaps = []
+        for speed in (FAST, 2, 1):
+            self.m = fixtures.Machine(); load_probe(self.m)
+            self.cpu(S_FOX, speed=speed, **{'from': GROUND})
+            self.run_frames(300)
+            frames = [s['frame'] for s in self.shots()]
+            gaps.append(frames[2] - frames[1])
+        self.assertEqual((gaps[1] - gaps[0], gaps[2] - gaps[0]), (10, 20))
+
+    def test_arrows_draw_by_charge_and_only_a_low_one_hops(self):
+        for shot, full in ((S_ARROW, 60), (S_YL_ARROW, 45)):
+            for charge, draw in ((FULL_CHARGE, full), (HALF_CHARGE, full / 2), (LOW_CHARGE, 1)):
+                with self.subTest(shot=shot, charge=charge):
+                    self.m = fixtures.Machine(); load_probe(self.m)
+                    self.cpu(shot, charge=charge)
+                    self.run_frames(260)
+                    shots = self.shots()
+                    self.assertGreaterEqual(len(shots), 2)
+                    self.assertEqual(self.gen(1), 0)
+                    for s in shots:
+                        self.assertEqual(s['air'], int(charge == LOW_CHARGE))
+                        self.assertAlmostEqual(s['charge'], draw, delta=1.5)
+
+    def test_stored_charges_are_the_ones_charge_names(self):
+        for shot in (S_CHARGE, S_SHADOWBALL):
+            for charge, stored in ((FULL_CHARGE, 7), (HALF_CHARGE, 3), (LOW_CHARGE, 1)):
+                for where in (GROUND, AIR):
+                    with self.subTest(shot=shot, charge=charge, where=where):
+                        self.m = fixtures.Machine(); load_probe(self.m)
+                        self.cpu(shot, charge=charge, **{'from': where})
+                        self.run_frames(260)
+                        shots = self.shots()
+                        self.assertGreaterEqual(len(shots), 2)
+                        self.assertEqual((self.gen(1), {s['charge'] for s in shots}), (0, {stored}))
+
+    def test_needles_are_one_or_a_full_set(self):
+        for row, count in ((0, 1), (1, 6)):
+            self.m = fixtures.Machine(); load_probe(self.m)
+            self.cpu(S_NEEDLE, needles=row)
+            self.run_frames(120)
+            self.assertEqual({s['charge'] for s in self.shots()}, {count})
+
+    def test_a_boomerang_waits_for_the_last_one(self):
+        for shot in (S_BOOMERANG, S_YL_BOOMERANG):
+            self.m = fixtures.Machine(); load_probe(self.m)
+            self.cpu(shot, **{'from': GROUND})
+            self.run_frames(320)
+            frames = [s['frame'] for s in self.shots()]
+            self.assertGreaterEqual(len(frames), 2)
+            self.assertEqual(self.gen(1), 0)  # The model counts a throw with one out as a wrong move.
+            self.assertGreaterEqual(min(b - a for a, b in zip(frames, frames[1:])), 90)
+
+    def test_bombs_are_pulled_then_thrown_hard_or_soft(self):
+        for throw in (0, 1):
+            with self.subTest(throw=throw):
+                self.m = fixtures.Machine(); load_probe(self.m)
+                self.cpu(S_BOMB, link=BOMB, throw=throw)
+                self.run_frames(240)
+                shots = self.shots()
+                self.assertGreaterEqual(len(shots), 2)
+                self.assertEqual((self.gen(1), {(s['item'], s['hard']) for s in shots}), (0, {(I_LINKBOMB, 1 - throw)}))
+
+    def test_peachs_pull_is_the_turnip_row(self):
+        for row, face, want in ((0, 3, (I_TURNIP, 3, 2)), (0, 7, (I_TURNIP, 0, 2)), (0, 6, (I_TURNIP, 0, 2)),
+                                (1, 0, (I_TURNIP, 6, 12)), (2, 0, (I_TURNIP, 7, 30)), (3, 0, (I_BOBOMB,)), (4, 0, (I_SWORD,))):
+            for throw in (0, 1):
+                with self.subTest(row=row, face=face, throw=throw):
+                    self.m = fixtures.Machine(); load_probe(self.m)
+                    self.m.call('TestPSFace', face)
+                    self.cpu(S_TURNIP, turnip=row, throw=throw)
+                    self.run_frames(240)
+                    shots = self.shots()
+                    self.assertGreaterEqual(len(shots), 2)
+                    self.assertEqual((self.gen(1), self.gen(5)), (0, 0))
+                    for s in shots:
+                        self.assertEqual((s['item'], s['face'], s['damage'])[:len(want)], want)
+                        self.assertEqual(s['hard'], 1 - throw)
+
+    def test_yoshis_egg_comes_down_on_you(self):
+        import math
+        for direction in (RIGHT, LEFT):
+            self.m = fixtures.Machine(); load_probe(self.m)
+            self.cpu(S_EGG, LEGAL[0], direction)
+            for away in (0, 40, 70, 100):
+                if away:
+                    self.m.call('TestPSPlacePlayer', self.sim(6) - (1 if direction == RIGHT else -1) * away * 1000, 0)
+                before = self.gen(0)
+                self.run_frames(140)
+                shots = self.shots()[before + (1 if away else 0):]
+                self.assertTrue(shots)
+                s = shots[-1]
+                lean = min(s['forward'] / 127 / .65, 1)
+                x, y, angle, speed = -5.3, 10., 1.2741 - .5236 * lean, .8 + .23 * s['held']
+                vx, vy = speed * math.cos(angle), speed * math.sin(angle)
+                while vy > 0 or y > 6:
+                    vy = max(vy - .08, -2.5); x += vx; y += vy
+                with self.subTest(direction=direction, away=away):
+                    self.assertAlmostEqual(x, abs(s['x'] - self.sim(8) / 1000), delta=2.5)
+            self.assertEqual(self.gen(1), 0)
+
+    def test_it_walks_up_and_turns_around_to_follow_you(self):
+        for shot in (S_LUIGI, S_NEEDLE, S_TURNIP, S_PKFIRE):
+            with self.subTest(shot=shot):
+                self.m = fixtures.Machine(); load_probe(self.m)
+                self.cpu(shot, LEGAL[0])
+                self.run_frames(60)
+                self.m.call('TestPSPlacePlayer', 80000, 0)
+                self.run_frames(400)
+                self.assertEqual((self.gen(1), self.sim(11), self.shots()[-1]['dir']), (0, 1, 1))
+                self.m.call('TestPSPlacePlayer', -80000 & 0xFFFFFFFF, 0)
+                self.run_frames(400)
+                self.assertLessEqual(self.distance(), max(self.type(shot, 7), self.type(shot, 8)) + 9)
+                self.assertEqual((self.gen(1), self.shots()[-1]['dir']), (0, -1))
+
+    def test_charge_shot_and_random_with_samuss_missiles(self):
+        self.cpu(S_CHARGE)
+        self.assertEqual(self.label(0, 0), 'Act out of Shot')
+        self.assertEqual((self.row(ROW_PATTERN, 0), self.row(ROW_FROM, 0), self.row(ROW_CHARGE, 0)), (1, 0, 0))
+        self.m.call('TestPSSetRow', ROW_SAMUS_SHOT, 0)
+        self.assertEqual(self.label(0, 0), 'Act out of Missile')
+        self.assertEqual((self.row(ROW_PATTERN, 0), self.row(ROW_FROM, 0), self.row(ROW_CHARGE, 0)), (0, 1, 1))
+        self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Min Missile Height')
+
+    def test_random_mixes_samuss_missiles_and_charge_shots(self):
+        for draw, items in ((0, {MISSILE_ITEM}), (1, {0})):
+            with self.subTest(draw=draw):
+                self.cpu(S_CHARGE, samus=2, rng=(draw,))
+                self.run_frames(900)
+                shots = self.shots()
+                self.assertGreaterEqual(len(shots), 4)
+                self.assertEqual((self.gen(1), {s['item'] for s in shots}), (0, items))
+        self.cpu(S_CHARGE, samus=2)
+        self.assertEqual((self.label(0, 0), self.row(ROW_PATTERN, 0), self.row(ROW_CHARGE, 0)), ('Act out of Shot', 0, 0))
+        for value in (0, 1, 1, 0, 1, 0, 0):
+            self.m.call('TestPSRandom', 1, value, 0, 0, 0)
+            self.run_frames(150)
+        shots = self.shots()
+        self.assertEqual((self.gen(1), {s['item'] for s in shots}), (0, {MISSILE_ITEM, 0}))
+        for shot in shots:
+            self.assertEqual((shot['dir'], shot['air'], shot['descending']), (-1, 1, 1))
+            self.assertEqual(shot['charge'], 0 if shot['item'] else 7)
+
+    def test_the_menu_lists_only_the_rows_a_cpu_uses(self):
+        extra = set(ROWS.values()) | {ROW_PATTERN, ROW_LASER_PATTERN, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_HEIGHT, ROW_HEIGHT_MAX}
+        heights = {ROW_HEIGHT, ROW_HEIGHT_MAX}
+        links = {ROW_LINK_SHOT, ROW_FROM, ROW_CHARGE, ROW_THROW} | heights
+        used = {S_FOX: {ROW_FROM} | heights, S_LUIGI: {ROW_FROM} | heights, S_MARIO: {ROW_FROM}, S_PIKACHU: {ROW_FROM},
+                S_NEEDLE: {ROW_NEEDLES}, S_CHARGE: {ROW_SAMUS_SHOT, ROW_FROM, ROW_CHARGE, ROW_PATTERN} | heights,
+                S_SHADOWBALL: {ROW_FROM, ROW_CHARGE} | heights, S_ARROW: links, S_YL_ARROW: links,
+                S_EGG: set(), S_TURNIP: {ROW_TURNIP, ROW_THROW}, S_CHEF: {ROW_FROM}}
+        for shot, want in used.items():
+            with self.subTest(shot=shot):
+                self.cpu(shot)
+                rows = [self.m.call('TestPSMenuRow', i) for i in range(self.gen(10))]
+                self.assertEqual(rows, sorted(rows))
+                self.assertEqual(set(rows) & extra, want)
+                self.assertTrue({ROW_CHARACTERS, ROW_STAGE, ROW_DIRECTION, ROW_VULN, ROW_CPU_LINES, ROW_HELP} <= set(rows))
+        self.m.call('TestPSShotMove', 0, 0, 0, 0, 0, 0, 0)
+        self.match(samus=False)
+        rows = {self.m.call('TestPSMenuRow', i) for i in range(self.gen(10))}
+        self.assertEqual(rows & extra, {ROW_LASER_PATTERN, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT} | heights)
+
+    def test_the_links_rows_follow_their_shot(self):
+        self.cpu(S_BOMB, link=BOMB)
+        off = lambda: tuple(self.row(r, 0) for r in (ROW_FROM, ROW_CHARGE, ROW_THROW, ROW_HEIGHT, ROW_HEIGHT_MAX))
+        self.assertEqual(off(), (1, 1, 0, 1, 1))
+        for link, charge, want in ((BOOMERANG, 0, (0, 1, 1, 0, 0)), (ARROW, 0, (1, 0, 1, 1, 1)), (ARROW, 2, (0, 0, 1, 1, 1)),
+                                   (3, 0, (0, 0, 0, 0, 0))):
+            self.m.call('TestPSSetRow', ROW_CHARGE, charge)
+            self.m.call('TestPSSetRow', ROW_LINK_SHOT, link)
+            self.assertEqual(off(), want)
+
+    def test_the_rows_save_packed_into_one_value_and_load(self):
+        self.cpu(S_BOMB)
+        packed = 0
+        for name, value in (('link', 3), ('samus', 2), ('from', 1), ('charge', 3), ('needles', 2), ('throw', 1), ('turnip', 5)):
+            self.m.call('TestPSSetRow', ROWS[name], value)
+            packed |= value << SHIFTS[name]
+            self.assertEqual(self.m.call('TestPSPreference', SHOTS), packed)
+        self.m.call('TestPSReenter')
+        self.assertEqual({n: self.row(r, 1) for n, r in ROWS.items()},
+                         dict(link=3, samus=2, charge=3, needles=2, throw=1, turnip=5, **{'from': 1}))
+        self.m.call('TestPSSetPreference', SHOTS, 0xFFFFFF)  # Values past a row's last read as its default.
+        self.m.call('TestPSReenter')
+        self.assertEqual({n: self.row(r, 1) for n, r in ROWS.items()},
+                         dict(link=3, samus=0, charge=3, needles=0, throw=0, turnip=0, **{'from': 0}))
+
+    def test_a_cpu_zelda_restarts_as_sheik_and_the_cpus_nana_sleeps(self):
+        self.cpu(S_ICE)
+        self.run_frames(3)
+        self.assertEqual(self.gen(9), 11)  # ASID_SLEEP.
+        self.assertEqual(self.sim(12), -1)
+        launches, falls, attrs = measured()
+        self.m.call('TestPSShotMatch', KIND_ZELDA, 10000, 1000, 10000, 4, 20000)
+        self.run_frames(1)
+        self.assertEqual(self.m.call('TestPSSwap', 8), 0x13)  # CKIND_SHEIK.
+        self.assertEqual((self.sim(18), self.sim(19)), (0, -1))
+
+    def test_vulnerability_waits_then_shoots_again(self):
+        for shot in (S_FOX, S_TURNIP, S_SHADOWBALL):
+            for lift in (0, 20000):
+                with self.subTest(shot=shot, lift=lift):
+                    self.m = fixtures.Machine(); load_probe(self.m)
+                    self.cpu(shot, vuln=2, **{'from': GROUND})
+                    self.run_frames(20)
+                    before = self.gen(0)
+                    self.m.call('TestPSHit', 12, 300, 500 if lift else 0, lift)
+                    self.run_frames(10)
+                    self.assertEqual(self.gen(0), before)
+                    self.run_frames(160)
+                    self.assertGreater(self.gen(0), before)
+                    self.assertEqual(self.gen(1), 0)
+
+    def test_only_the_cpus_projectiles_count_as_shots(self):
+        shots = {6, 12, 48, 49, 54, 55, 58, 59, 60, 61, 64, 65, 66, 79, 86, 89, 90, 91, 92, 94, 95, 99, 105, 106, 112, 122}
+        self.assertEqual({i for i in range(240) if self.m.call('TestPSIsShot', i)}, shots)
 
 
 # Falco's saved preferences (TM_PS_*) and their choices.
@@ -2178,17 +2572,17 @@ class NativePowershieldTests(unittest.TestCase):
             # original live registers at its injection point.
             for address,allocation,registers,label in [
                 (0x800776A0,0x806A2000,{3:self.item,4:self.hit,5:self.ft},'Shield hit'),
-                (0x800780E0,0x806A4000,{26:self.item,28:self.ft},'Laser hit')]:
+                (0x800780E0,0x806A4000,{26:self.item,28:self.ft},'Shot hit')]:  # The fixture's CPU isn't Falco.
                 m.install_hook(address,allocation)
                 for register,value in registers.items():m.cpu.reg_write(fixtures.gpr(register),value)
                 m.call(address,stop=address+4)
                 m.call(event_functions[1])
                 self.assertEqual([u[3] for u in updates if u[:3]==(texts[0],2,'%s')][-1],label)
-            # A Fox laser is excluded even when it hits the same human.
-            m.cpu.mem_write(self.item+0x10,struct.pack('>I',54))
+            # Fox's Illusion isn't a shot, even when it hits the same human.
+            m.cpu.mem_write(self.item+0x10,struct.pack('>I',56))
             m.call(self.functions[49],self.ft,7,self.item)
             m.call(event_functions[1])
-            self.assertEqual([u[3] for u in updates if u[:3]==(texts[0],2,'%s')][-1],'Laser hit')
+            self.assertEqual([u[3] for u in updates if u[:3]==(texts[0],2,'%s')][-1],'Shot hit')
         finally:m.cpu.hook_del(hook)
 
 

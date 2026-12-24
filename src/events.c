@@ -626,16 +626,19 @@ static EventMatchData Powershield_MatchData = {
     .useKOCounter = false,
     .timerSeconds = 0,
 };
-/* Falco's lasers or Samus's super missiles (T11), from the training character
- * select, on the stage select's stage. */
+/* Falco's lasers, Samus's super missiles (T11) or any other projectile a
+ * powershield reflects (T14), from the training character select, on the stage
+ * select's stage. Zelda's icon is Sheik's: the event restarts a Zelda as her. */
 EventDesc Powershield = {
     .tyro_edited = true,
     .eventName = "Powershield Training\n",
-    .eventDescription = "Powershield Falco's lasers or\nSamus's super missiles!",
+    .eventDescription = "Powershield Falco's lasers, or any\nother character's projectile!",
     .eventFile = "powershield",
     .jumpTableIndex = -1,
     .CSSType = SLCHRKIND_TRAINING,
-    .allowed_characters = { .hmn = -1, .cpu = CSSID_FALCO | CSSID_SAMUS },
+    .allowed_characters = { .hmn = -1, .cpu = CSSID_FALCO | CSSID_SAMUS | CSSID_FOX | CSSID_PEACH |
+        CSSID_ZELDA | CSSID_ICE_CLIMBERS | CSSID_LUIGI | CSSID_YOSHI | CSSID_PIKACHU | CSSID_DOCTOR_MARIO |
+        CSSID_GAME_AND_WATCH | CSSID_LINK | CSSID_YOUNG_LINK | CSSID_MARIO | CSSID_NESS | CSSID_MEWTWO | CSSID_PICHU },
     .cpuKind = -1,
     .cpuDefault = CKIND_FALCO,
     .stage = -1,
@@ -1255,7 +1258,8 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
      * second global word (TM_GLOBALS2_OFFSET), and slots 17 and 16
      * (events 12's and 11's) its third and fourth since T14
      * (TM_GLOBALS3_OFFSET, TM_GLOBALS4_OFFSET). Slots 7..9 (events 2 to 4's)
-     * hold Ledgechase's rows since T14 (TM_LEDGE_ROWS_OFFSET). */
+     * hold Ledgechase's rows since T14 (TM_LEDGE_ROWS_OFFSET), and slot 14
+     * (event 9's) Powershield Training's shot rows (TM_PS_SHOTS_OFFSET). */
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were

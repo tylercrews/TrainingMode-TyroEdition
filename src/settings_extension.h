@@ -21,7 +21,7 @@
 #define TM_EXTENSION_REGION_END (TM_EVENT_SCORE_OFFSET + TM_EVENT_NATIVE_SCORE_SLOTS * 4)
 #define TM_EXTENSION_SIZE 92
 #define TM_EXTENSION_REGION_SIZE (TM_EXTENSION_REGION_END - TM_EXTENSION_OFFSET)
-#define TM_EXTENSION_VERSION 32
+#define TM_EXTENSION_VERSION 33
 /* The event name colors (TM_SETTING_EVENT_COLOR_SLOT): one nibble per color
  * slot, low nibble first, in the 32 bytes just before the record. A record of
  * version 27 or later owns them, and every migration to 27 and every new record
@@ -92,6 +92,13 @@ typedef char TMExtension_Globals4BelowGlobals3[(TM_GLOBALS4_OFFSET + TM_GLOBALS4
 #define TM_LEDGE_ROWS_OFFSET (TM_EVENT_SCORE_OFFSET + TM_LEDGE_ROWS_SLOT * 4)
 typedef char TMExtension_LedgeRowsBelowGlobals4[(TM_LEDGE_ROWS_OFFSET + TM_LEDGE_ROWS_SIZE <= TM_GLOBALS4_OFFSET &&
     TM_EXTENSION_OFFSET - TM_LEDGE_ROWS_OFFSET == 84) ? 1 : -1];
+/* Powershield Training's shot rows (T14): score slot 14, between Ledgechase's rows
+ * and the global words, which no event's score ever used, from version 33 on. */
+#define TM_PS_SHOTS_SLOT 14
+#define TM_PS_SHOTS_SIZE 4
+#define TM_PS_SHOTS_OFFSET (TM_EVENT_SCORE_OFFSET + TM_PS_SHOTS_SLOT * 4)
+typedef char TMExtension_PSShotsAboveLedgeRows[(TM_PS_SHOTS_OFFSET >= TM_LEDGE_ROWS_OFFSET + TM_LEDGE_ROWS_SIZE &&
+    TM_PS_SHOTS_OFFSET + TM_PS_SHOTS_SIZE <= TM_GLOBALS4_OFFSET) ? 1 : -1];
 #define TM_EXTENSION_COSTUMES 6 /* Most costumes any character has (Falcon, Kirby, Yoshi). */
 #define TM_EXTENSION_LEGACY_SIZE 12
 typedef char TMExtension_FitsSpareScores[(TM_EXTENSION_SIZE <= TM_EXTENSION_REGION_SIZE) ? 1 : -1];

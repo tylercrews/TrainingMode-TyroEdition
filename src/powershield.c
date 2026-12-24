@@ -122,12 +122,23 @@ static void ChangeHeightMin(GOBJ *menu, int value);
 static void ChangeHeightMax(GOBJ *menu, int value);
 static void ChangeLocation(GOBJ *menu, int value);
 static void ChangePosition(GOBJ *menu, int value);
+static void ChangeShot(GOBJ *menu, int value);
+static float ShotStartX(FighterData *ft);
+static void ClearShot(void);
+static void ShotRecovered(FighterData *ft);
 static void ClearPlans(void);
 static void Detach(void);
 
 enum menu_options {
     OPT_CHARACTERS,
     OPT_STAGE,
+    OPT_LINK_SHOT,
+    OPT_SAMUS_SHOT,
+    OPT_FROM,
+    OPT_CHARGE,
+    OPT_NEEDLES,
+    OPT_TURNIP,
+    OPT_THROW,
     OPT_FIRE_SPEED,
     OPT_FIRE_DELAY_RANDOM_MIN,
     OPT_FIRE_DELAY_RANDOM_MAX,
@@ -149,6 +160,7 @@ enum menu_options {
     OPT_BUBBLE,
     OPT_HELP,
     OPT_EXIT,
+    OPT_COUNT,
 };
 
 enum fire_speed {
@@ -209,7 +221,20 @@ static int position_code; /* TM_PS_POSITION, as saved. */
 /* Laser Height's saved range (TMPowershieldHeight) as Min and Max. */
 static const u8 height_min[TM_PS_HEIGHT_COUNT] = { 0, 0, 1, 2, 3, 0, 0, 1, 1, 2 };
 static const u8 height_max[TM_PS_HEIGHT_COUNT] = { 3, 0, 1, 2, 3, 1, 2, 2, 3, 3 };
-static const u8 Powershield_CPUKinds[] = { CKIND_FALCO, CKIND_SAMUS };
+static const u8 Powershield_CPUKinds[] = {
+    CKIND_FALCO, CKIND_SAMUS, CKIND_FOX, CKIND_PEACH, CKIND_SHEIK, CKIND_ICECLIMBERS, CKIND_LUIGI, CKIND_YOSHI,
+    CKIND_PIKACHU, CKIND_DRMARIO, CKIND_GAW, CKIND_LINK, CKIND_YOUNGLINK, CKIND_MARIO, CKIND_NESS, CKIND_MEWTWO,
+    CKIND_PICHU,
+};
+/* The shot rows' values, in their saved order: 0 is each one's default. */
+static const char *Options_LinkShot[] = { "Bomb", "Boomerang", "Arrow", "Random" };
+static const char *Options_SamusShot[] = { "Missile", "Charge Shot", "Random" };
+static const char *Options_From[] = { "Short Hop", "Ground", "Random" };
+static const char *Options_FromPika[] = { "Air", "Ground", "Random" };
+static const char *Options_Charge[] = { "Full", "Half", "Low", "Random" };
+static const char *Options_Needles[] = { "1", "6", "Random" };
+static const char *Options_Turnip[] = { "Normal", "Dot Eyes", "Stitch", "Bob-omb", "Beam Sword", "Random" };
+static const char *Options_Throw[] = { "Hard", "Soft", "Random" };
 
 static EventOption help_options[] = {
     {.kind = OPTKIND_INFO, .name = "Hard Press L / R",
@@ -300,7 +325,8 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_MENU,
         .name = "Change Characters",
-        .desc = {"Pick your character and the CPU: Falco or Samus.",
+        .desc = {"Pick your character and the CPU: anyone with a",
+                 "projectile you can powershield back.",
                  "Restarts the match; saved settings are kept."},
         .menu = &Menu_Characters,
     },
@@ -310,6 +336,54 @@ static EventOption Options_Main[] = {
         .desc = {"Restart on another tournament-legal stage.",
                  "Saved settings are kept."},
         .menu = &StageSwap_Menu,
+    },
+    /* The other CPUs' rows (powershield_shots.h), in the menu for the ones that use them (ListRows). */
+    {
+        .kind = OPTKIND_STRING, .name = "Shot", .value_num = countof(Options_LinkShot), .values = Options_LinkShot,
+        .desc = {"What the CPU sends at you. A reflected boomerang",
+                 "only turns around on its way out, and a bomb",
+                 "can't be reflected once it explodes.",
+                 "This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "Shot", .value_num = countof(Options_SamusShot), .values = Options_SamusShot,
+        .desc = {"Missile: her super missiles, by Samus Pattern.",
+                 "Charge Shot: at the charge below.",
+                 "Random mixes both. This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "From", .value_num = countof(Options_From), .values = Options_From,
+        .desc = {"Short Hop: on the way down from one.",
+                 "Ground: standing. Random mixes both.",
+                 "This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "Charge", .value_num = countof(Options_Charge), .values = Options_Charge,
+        .desc = {"How charged each shot is. The Links' arrows are drawn",
+                 "from the ground unless it's Low.",
+                 "This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "Needles", .value_num = countof(Options_Needles), .values = Options_Needles,
+        .desc = {"How many needles Sheik throws at once.", "This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "Turnip", .value_num = countof(Options_Turnip), .values = Options_Turnip,
+        .desc = {"What Peach pulls. Normal is every face but dot eyes",
+                 "and stitch, at the game's odds. Random picks evenly",
+                 "from the five. This setting is saved."},
+        .OnChange = ChangeShot,
+    },
+    {
+        .kind = OPTKIND_STRING, .name = "Throw", .value_num = countof(Options_Throw), .values = Options_Throw,
+        .desc = {"Hard: the C-stick's smash throw. Soft: a tilt throw.",
+                 "Random mixes both. This setting is saved."},
+        .OnChange = ChangeShot,
     },
     {
         .kind = OPTKIND_STRING,
@@ -482,6 +556,8 @@ static int PositionInput(GOBJ *menu, EventOption *option, int buttons);
 /* A on Falco Position puts Falco back at his spot (ReturnFalco). */
 static const EventMenuRowHooks Main_RowHooks = { PositionInput, 0 };
 
+/* The rows this CPU uses, in Options_Main's order (ListRows). */
+static EventMenuRow main_rows[OPT_COUNT];
 static EventMenu Menu_Main = {
     .on_exit = Exit,
     .name = "Powershield Training",
@@ -548,6 +624,9 @@ typedef struct SamusPlan {
     float target;  /* This airtime's missile height above the floor below. */
 } SamusPlan;
 static SamusPlan samus;
+/* Which of Samus's shots this cycle is, for her Shot row's Random. */
+enum { SAMUS_PICK, SAMUS_NEXT_MISSILE, SAMUS_NEXT_CHARGE };
+static int samus_next;
 /* CPU Vulnerability (T11). Event_Think keeps the CPU from reacting to hits
  * (no_reaction_always: it takes the damage, and Training Mode's patch at
  * 0x8006D494 skips the reaction) except on thinks where one of its own shots
@@ -602,11 +681,87 @@ static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
     OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_HEIGHT_MIN,
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
     OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES, OPT_CPU_VULN, OPT_BUBBLE,
+    OPT_FROM, /* TM_PS_SHOTS: all of shot_rows (PackShots). */
 };
+/* The other CPUs' rows, packed into one saved value (TM_PS_SHOTS): each one's
+ * place in it and bits. A value past the row's last reads as its default. */
+static const struct { u8 option, shift, bits; } shot_rows[] = {
+    {OPT_LINK_SHOT, 0, 2}, {OPT_SAMUS_SHOT, 2, 2}, {OPT_FROM, 4, 2}, {OPT_CHARGE, 6, 2},
+    {OPT_NEEDLES, 8, 2}, {OPT_THROW, 10, 2}, {OPT_TURNIP, 12, 3},
+};
+static unsigned PackShots(void) {
+    unsigned value = 0;
+    for (unsigned i = 0; i < countof(shot_rows); ++i) value |= Options_Main[shot_rows[i].option].val << shot_rows[i].shift;
+    return value;
+}
+static void UnpackShots(unsigned value) {
+    for (unsigned i = 0; i < countof(shot_rows); ++i) {
+        EventOption *row = &Options_Main[shot_rows[i].option];
+        int stored = value >> shot_rows[i].shift & ((1 << shot_rows[i].bits) - 1);
+        row->val = row->val_prev = stored < row->value_num ? stored : 0;
+    }
+}
 static int IsSamus(FighterData *ft) { return ft && ft->kind == FTKIND_SAMUS; }
-static int CPUIsSamus(void) {
+static int IsFalco(FighterData *ft) { return ft && ft->kind == FTKIND_FALCO; }
+static int CPUKind(void) {
     GOBJ *cpu = Fighter_GetGObj(1);
-    return cpu && IsSamus(cpu->userdata);
+    FighterData *ft = cpu ? cpu->userdata : 0;
+    return ft ? ft->kind : FTKIND_FALCO;
+}
+static int CPUIsSamus(void) { return CPUKind() == FTKIND_SAMUS; }
+static int CPUIsFalco(void) { return CPUKind() == FTKIND_FALCO; }
+/* What the rows and readouts call the CPU's shot. */
+static int ShotNoun(void) {
+    int kind = CPUKind();
+    if (kind == FTKIND_FALCO || kind == FTKIND_FOX) return PS_NOUN_LASER;
+    return kind == FTKIND_SAMUS && Options_Main[OPT_SAMUS_SHOT].val == TM_PS_SAMUS_MISSILE ? PS_NOUN_MISSILE : PS_NOUN_SHOT;
+}
+static char *ActLabel(void) {
+    static char *labels[] = {"Act out of Laser", "Act out of Missile", "Act out of Shot"};
+    return labels[ShotNoun()];
+}
+/* Whether this match's CPU, or your character, uses a row. The menu leaves out the rest. */
+static int RowUsed(int option) {
+    int kind = CPUKind(), links = kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK;
+    switch (option) {
+    case OPT_LINK_SHOT: return links;
+    case OPT_SAMUS_SHOT: case OPT_SAMUS_PATTERN: return kind == FTKIND_SAMUS;
+    case OPT_FROM:
+        return kind != FTKIND_FALCO && kind != FTKIND_SHEIK && kind != FTKIND_YOSHI && kind != FTKIND_PEACH;
+    case OPT_CHARGE: return links || kind == FTKIND_SAMUS || kind == FTKIND_MEWTWO;
+    case OPT_NEEDLES: return kind == FTKIND_SHEIK;
+    case OPT_TURNIP: return kind == FTKIND_PEACH;
+    case OPT_THROW: return links || kind == FTKIND_PEACH;
+    case OPT_HEIGHT_MIN: case OPT_HEIGHT_MAX:
+        return links || kind == FTKIND_FALCO || kind == FTKIND_SAMUS || kind == FTKIND_FOX || kind == FTKIND_LUIGI ||
+            kind == FTKIND_MEWTWO;
+    case OPT_LASER_PATTERN: case OPT_LOCATION: case OPT_POSITION: case OPT_MOVEMENT: return kind == FTKIND_FALCO;
+    case OPT_ALLOW_NANA: {
+        GOBJ *you = Fighter_GetGObj(0);
+        return you && ((FighterData *)you->userdata)->kind == FTKIND_POPO;
+    }
+    }
+    return 1;
+}
+static void ListRows(void) {
+    int count = 0;
+    for (int i = 0; i < OPT_COUNT; ++i) if (RowUsed(i)) main_rows[count++].option = &Options_Main[i];
+    Menu_Main.rows = main_rows;
+    Menu_Main.option_num = count;
+}
+/* The rows a CPU uses only for some of its shots. */
+static void DisableShotRows(void) {
+    int kind = CPUKind(), link = Options_Main[OPT_LINK_SHOT].val, from = Options_Main[OPT_FROM].val;
+    int links = kind == FTKIND_LINK || kind == FTKIND_YOUNGLINK;
+    int missile = kind == FTKIND_SAMUS && Options_Main[OPT_SAMUS_SHOT].val == TM_PS_SAMUS_MISSILE;
+    Options_Main[OPT_FROM].disable = missile || (links && link == TM_PS_LINK_BOMB) ||
+        (links && link == TM_PS_LINK_ARROW && Options_Main[OPT_CHARGE].val < 2);
+    Options_Main[OPT_FROM].values = kind == FTKIND_PIKACHU || kind == FTKIND_PICHU ? Options_FromPika : Options_From;
+    Options_Main[OPT_CHARGE].disable = missile || (links && link != TM_PS_LINK_ARROW && link != TM_PS_LINK_RANDOM);
+    Options_Main[OPT_THROW].disable = links && link != TM_PS_LINK_BOMB && link != TM_PS_LINK_RANDOM;
+    if (kind == FTKIND_FALCO || (kind == FTKIND_SAMUS && Options_Main[OPT_SAMUS_SHOT].val != TM_PS_SAMUS_CHARGE)) from = 0;
+    Options_Main[OPT_HEIGHT_MIN].disable = Options_Main[OPT_HEIGHT_MAX].disable = from == 1 ||
+        (links && link != TM_PS_LINK_BOOMERANG && link != TM_PS_LINK_RANDOM);
 }
 /* The shared powershield observer's calls, to the readouts (powershield_readouts.h). */
 static void ApplyCue(void) { PSReadouts_ApplyCue(&Data()->readouts, Options_Main[OPT_OVERLAY].val); }
@@ -628,45 +783,52 @@ static int StageHasPlatform(int side) {
 }
 static int OnPlatformSpot(int code) { return code >= TM_PS_POS_RIGHT_PLAT; }
 /* Falco Location's Platforms, where the stage has some. */
-static int PlatformMode(void) { return !CPUIsSamus() && OnPlatformSpot(position_code) && StageHasPlatform(1); }
+static int PlatformMode(void) { return CPUIsFalco() && OnPlatformSpot(position_code) && StageHasPlatform(1); }
 /* The rows that name the CPU's shot, and the ones only one CPU uses. Final
  * Destination has no side platform, so Samus's patterns with one, and Falco's
  * Platforms, are N/A there. Falco Position lists its location's spots, named
  * for the side Direction puts them on. */
 static void LabelRows(void) {
-    int samus = CPUIsSamus();
-    Options_Main[OPT_HEIGHT_MIN].name = samus ? "Min Missile Height" : "Min Laser Height";
-    Options_Main[OPT_HEIGHT_MAX].name = samus ? "Max Missile Height" : "Max Laser Height";
-    Options_Main[OPT_HEIGHT_MIN].desc[0] = samus ? "The lowest missile height. Each missile picks one" :
-        "The lowest laser height. Each laser picks one";
-    Options_Main[OPT_HEIGHT_MAX].desc[0] = samus ? "The highest missile height. Each missile picks one" :
-        "The highest laser height. Each laser picks one";
-    Options_Main[OPT_OVERLAY].name = samus ? "Missile Recovery Cue" : "Laser Recovery Cue";
-    Options_Main[OPT_OVERLAY].desc[1] = samus ? "Green on recovery, including reflected missiles." :
-        "Green on recovery, including reflected lasers.";
-    Options_Main[OPT_OSDS].desc[0] = samus ? "Show Act out of Missile and Powershield side by side." :
-        "Show Act out of Laser and Powershield side by side.";
-    Options_Main[OPT_STRICT].desc[0] = samus ? "Off: after a powershield, Act out of Missile's color" :
-        "Off: after a powershield, Act out of Laser's color";
-    Options_Main[OPT_CPU_LINES].desc[0] = samus ? "Off, or a color for lines where Samus's missile flies" :
-        "Off, or a color for lines where Falco's laser flies";
-    Options_Main[OPT_CPU_LINES].desc[1] = samus ? "from her hop peaks and her lowest missile, over each" :
-        "from his hop peaks and his lowest laser, over each";
-    Options_Main[OPT_CPU_VULN].desc[0] = samus ? "Your reflected missiles hit Samus and knock her" :
-        "Your reflected lasers stun Falco. Once he can act,";
-    Options_Main[OPT_CPU_VULN].desc[1] = samus ? "back. Once she can act, she waits this many frames," :
-        "he waits this many frames, then shines (in the air";
-    Options_Main[OPT_CPU_VULN].desc[2] = samus ? "then goes back to her missiles." :
-        "he fastfalls first) and jumps out into a laser.";
-    Options_Main[OPT_SAMUS_PATTERN].disable = !samus;
+    int samus = CPUIsSamus(), falco = CPUIsFalco();
+    int noun = samus ? ShotNoun() : falco ? PS_NOUN_LASER : PS_NOUN_SHOT; /* Each row's three wordings, by it. */
+#define WORDED(target, laser, missile, other) do { \
+        static char *words[] = { laser, missile, other }; \
+        (target) = words[noun]; \
+    } while (0)
+    WORDED(Options_Main[OPT_HEIGHT_MIN].name, "Min Laser Height", "Min Missile Height", "Min Shot Height");
+    WORDED(Options_Main[OPT_HEIGHT_MAX].name, "Max Laser Height", "Max Missile Height", "Max Shot Height");
+    WORDED(Options_Main[OPT_HEIGHT_MIN].desc[0], "The lowest laser height. Each laser picks one",
+        "The lowest missile height. Each missile picks one", "The lowest height out of a hop. Each shot picks one");
+    WORDED(Options_Main[OPT_HEIGHT_MAX].desc[0], "The highest laser height. Each laser picks one",
+        "The highest missile height. Each missile picks one", "The highest height out of a hop. Each shot picks one");
+    WORDED(Options_Main[OPT_OVERLAY].name, "Laser Recovery Cue", "Missile Recovery Cue", "Shot Recovery Cue");
+    WORDED(Options_Main[OPT_OVERLAY].desc[1], "Green on recovery, including reflected lasers.",
+        "Green on recovery, including reflected missiles.", "Green on recovery, including reflected shots.");
+    WORDED(Options_Main[OPT_OSDS].desc[0], "Show Act out of Laser and Powershield side by side.",
+        "Show Act out of Missile and Powershield side by side.", "Show Act out of Shot and Powershield side by side.");
+    WORDED(Options_Main[OPT_STRICT].desc[0], "Off: after a powershield, Act out of Laser's color",
+        "Off: after a powershield, Act out of Missile's color", "Off: after a powershield, Act out of Shot's color");
+    WORDED(Options_Main[OPT_CPU_LINES].desc[0], "Off, or a color for lines where Falco's laser flies",
+        "Off, or a color for lines where Samus's missile flies", "Off, or a color for lines at the CPU's hop peaks,");
+    WORDED(Options_Main[OPT_CPU_LINES].desc[1], "from his hop peaks and his lowest laser, over each",
+        "from her hop peaks and her lowest missile, over each", "and Fox's lowest laser, over each");
+    WORDED(Options_Main[OPT_CPU_VULN].desc[0], "Your reflected lasers stun Falco. Once he can act,",
+        "Your reflected missiles hit Samus and knock her", "Your reflected shots hit the CPU and knock it");
+    WORDED(Options_Main[OPT_CPU_VULN].desc[1], "he waits this many frames, then shines (in the air",
+        "back. Once she can act, she waits this many frames,", "back. Once it can act, it waits this many frames,");
+    WORDED(Options_Main[OPT_CPU_VULN].desc[2], "he fastfalls first) and jumps out into a laser.",
+        "then goes back to her missiles.", "then goes back to its shots.");
+#undef WORDED
+    DisableShotRows();
+    Options_Main[OPT_SAMUS_PATTERN].disable = !samus || Options_Main[OPT_SAMUS_SHOT].val == TM_PS_SAMUS_CHARGE;
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
-    Options_Main[OPT_MOVEMENT].disable = samus;
+    Options_Main[OPT_MOVEMENT].disable = !falco;
     Options_Main[OPT_MOVEMENT].desc[1] = samus ? "Falco only: Samus shoots from where she stands." :
         "On Platforms, Approaching and Retreating hop him";
     Options_Main[OPT_MOVEMENT].desc[2] = samus ? 0 : "from platform to platform toward you or away.";
     Options_Main[OPT_LASER_PATTERN].disable = Options_Main[OPT_LOCATION].disable =
-        Options_Main[OPT_POSITION].disable = samus;
+        Options_Main[OPT_POSITION].disable = !falco;
     Options_Main[OPT_LOCATION].values = StageHasPlatform(1) ? Options_Location : Options_LocationFD;
     int plats = OnPlatformSpot(position_code), mirror = Options_Main[OPT_DIRECTION].val == DIRECTION_LEFT;
     Options_Main[OPT_LOCATION].val = Options_Main[OPT_LOCATION].val_prev = plats;
@@ -699,6 +861,8 @@ static JumpLines cpu_lines;
  * it spawns, the last landing that would cancel it (SamusCancels' rule):
  * 9.9186 - 3.2036, 6.715 (scripts/samus_missile.py). */
 static float CPULowestShot(FighterData *ft) {
+    /* Everyone else's drops, shrinks or comes from the ground. */
+    if (!IsFalco(ft) && ft->kind != FTKIND_FOX && !(IsSamus(ft) && ShotNoun() == PS_NOUN_MISSILE)) return -1;
     return IsSamus(ft) ? SAMUS_MISSILE_RISE - samus_ecb_super[SAMUS_SUPER_SPAWN - 1] : LowestLaser(BlasterOf(ft));
 }
 static void DrawCPULines(GOBJ *gobj, int pass) {
@@ -709,7 +873,8 @@ static void DrawCPULines(GOBJ *gobj, int pass) {
     int colors[2] = {value - 1, value - 1};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     DrawFloorLines(2, cpu_lines.hops, colors, patterns);
-    DrawLowestLines(CPULowestShot(cpu->userdata), value - 1);
+    float lowest = CPULowestShot(cpu->userdata);
+    if (lowest >= 0) DrawLowestLines(lowest, value - 1);
 }
 /* Powershield Bubble (T11): a dotted circle around your reflector, from
  * powershield_bubble.h, in the row's color, behind you and your shield
@@ -746,6 +911,8 @@ void Event_Init(GOBJ *event) {
             Options_Main[OPT_HEIGHT_MAX].val = Options_Main[OPT_HEIGHT_MAX].val_prev = height_max[value];
         } else if (i == TM_PS_POSITION) {
             position_code = value < TM_PS_POSITION_COUNT ? value : TM_PS_POS_RIGHT;
+        } else if (i == TM_PS_SHOTS) {
+            UnpackShots(value);
         } else {
             EventOption *option = &Options_Main[preference_rows[i]];
             option->val = option->val_prev = value;
@@ -761,25 +928,25 @@ void Event_Init(GOBJ *event) {
     StageSwap_Init();
     FighterSwap_Restrict(1, Powershield_CPUKinds, countof(Powershield_CPUKinds));
     FighterSwap_Init();
-    FighterSwap_Options[1].desc[2] = "Left/Right: Falco or Samus. X/Y: costume color. A: restart the match.";
     LabelRows();
+    ListRows();
     event_vars->set_osd_suppression(&Options_Main[OPT_SUPPRESS].val);
     event_vars->set_powershield_observer(LaserContact, LaserTiming, ClearTiming);
     ClearTiming();
-    PSReadouts_Create(&data->readouts, CPUIsSamus() ? "Act out of Missile" : "Act out of Laser");
+    PSReadouts_Create(&data->readouts, ActLabel());
     JumpLines_Reset(&cpu_lines);
     GObj_AddGXLink(GObj_Create(0, 7, 0), DrawCPULines, LINES_GX_LINK, 255);
     GObj_AddGXLink(GObj_Create(0, 7, 0), DrawBubble, PS_BUBBLE_GX_LINK, 255);
 }
 void Event_Update(void) {
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
-    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, CPUIsSamus(),
+    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, ShotNoun(),
         Options_Main[OPT_STRICT].val);
 }
 static void ChangePreference(GOBJ *menu, int value) {
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i)
         TM_SetSetting(TM_SETTING_POWERSHIELD, i, i == TM_PS_HEIGHT ? HeightCode() :
-            i == TM_PS_POSITION ? position_code : Options_Main[preference_rows[i]].val);
+            i == TM_PS_POSITION ? position_code : i == TM_PS_SHOTS ? PackShots() : Options_Main[preference_rows[i]].val);
 }
 static void ChangeOverlay(GOBJ *menu, int value) { ChangePreference(menu, value); ApplyCue(); }
 /* Strict Powershield OSD is in the global flags word, shared with Powershield
@@ -923,6 +1090,8 @@ static void ClearRecovery(void) {
 static void ClearPlans(void) {
     ClearFalco();
     samus = (SamusPlan){ .wait = -1 };
+    samus_next = SAMUS_PICK;
+    ClearShot();
     ClearRecovery();
 }
 /* Place both fighters as Direction Right has them and keep it as the event's
@@ -932,8 +1101,9 @@ static void SaveStart(void) {
     FighterData *hmn = player->userdata, *ft = cpu->userdata;
     Vec3 spot, mine;
     int line, my_line, side = ON_GROUND;
-    if (IsSamus(ft)) GroundPoint(SamusStartX(), &spot, &line);
-    else side = FalcoSpot(&spot, &line);
+    if (IsFalco(ft)) side = FalcoSpot(&spot, &line);
+    else if (IsSamus(ft) && Options_Main[OPT_SAMUS_SHOT].val != TM_PS_SAMUS_CHARGE) GroundPoint(SamusStartX(), &spot, &line);
+    else GroundPoint(ShotStartX(ft), &spot, &line);
     PlayerSpot(side, &mine, &my_line);
     hmn->facing_direction = -1;
     PlaceFighter(player, mine, my_line);
@@ -954,11 +1124,18 @@ static void ChangeSamusPattern(GOBJ *menu, int value) {
     /* Platform stands her under a platform and Short Hop away from one. */
     MoveToStart();
 }
+/* The other CPUs' shot rows: how near it starts follows its shot. */
+static void ChangeShot(GOBJ *menu, int value) {
+    ChangePreference(menu, value);
+    LabelRows();
+    PSReadouts_SetLabel(&Data()->readouts, ActLabel());
+    MoveToStart();
+}
 /* Falco back at his spot, mirrored for Direction Left as Reset puts him,
  * with you left where you are: A on Falco Position. */
 static void ReturnFalco(void) {
     GOBJ *cpu = Fighter_GetGObj(1), *player = Fighter_GetGObj(0);
-    if (!cpu || !player || CPUIsSamus()) return;
+    if (!cpu || !player || !CPUIsFalco()) return;
     FighterData *ft = cpu->userdata, *hmn = player->userdata;
     Vec3 spot;
     int line;
@@ -1897,6 +2074,22 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         SamusPress(ft, dir, 0);
 }
 
+#include "powershield_shots.h"
+/* Samus's think: missiles, Charge Shots, or for Random one of them a cycle. */
+static void SamusShots(FighterData *player, FighterData *ft) {
+    int pick = Options_Main[OPT_SAMUS_SHOT].val;
+    if (pick == TM_PS_SAMUS_MIX) {
+        if (samus_next == SAMUS_NEXT_MISSILE && samus.fired && ft->phys.air_state == 0) samus_next = SAMUS_PICK;
+        if (samus_next == SAMUS_PICK) samus_next = SAMUS_NEXT_MISSILE + HSD_Randi(2);
+        pick = samus_next == SAMUS_NEXT_CHARGE ? TM_PS_SAMUS_CHARGE : TM_PS_SAMUS_MISSILE;
+    }
+    if (pick == TM_PS_SAMUS_MISSILE) SamusThink(player, ft);
+    else if (ShotThink(player, ft)) {
+        samus = (SamusPlan){ .wait = -1 };
+        samus_next = SAMUS_PICK;
+    }
+}
+
 /* Whether one of the CPU's own shots is coming back at it (see vuln above).
  * Called every think, it keeps the list of its shots up to date. */
 static int ShotComingBack(GOBJ *cpu) {
@@ -1904,7 +2097,7 @@ static int ShotComingBack(GOBJ *cpu) {
     int count = 0, back = 0;
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
         ItemData *it = item->userdata;
-        if (!it || (it->kind != ITEM_FALCOLASER && it->kind != ITEM_SAMUSMISSILE)) continue;
+        if (!it || !Powershield_IsShot(it->kind)) continue;
         int was = 0;
         for (int i = 0; i < vuln.shot_count; ++i) if (vuln.shots[i] == item) was = 1;
         if (it->fighter_gobj != cpu) {
@@ -1931,6 +2124,7 @@ static int Recover(FighterData *ft) {
         if (!vuln.hit) {
             ClearFalco();
             samus = (SamusPlan){ .wait = -1 };
+            ClearShot();
         }
         ClearRecovery();
         vuln.hit = 1;
@@ -1938,7 +2132,7 @@ static int Recover(FighterData *ft) {
         return 1;
     }
     if (!vuln.hit) return 0;
-    if (IsSamus(ft)) {
+    if (!IsFalco(ft)) {
         if (vuln.wait > 0) {
             --vuln.wait;
             return 1;
@@ -1946,6 +2140,7 @@ static int Recover(FighterData *ft) {
         ClearRecovery();
         samus.wait = 0;  /* Her next hop as soon as she can, */
         samus.fired = ft->phys.air_state == 1;  /* and nothing more in this airtime. */
+        ShotRecovered(ft);  /* The same for the other shots. */
         return 0;
     }
     int state = ft->state_id, shining = state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST;
@@ -1998,6 +2193,16 @@ static int Recover(FighterData *ft) {
     return 0;
 }
 
+/* Asleep, off the stage. */
+static void SendNanaAway(int ply) {
+    GOBJ *nana = Fighter_GetSubcharGObj(ply, 1);
+    if (!nana) return;
+    FighterData *nana_data = nana->userdata;
+    if (nana_data->state_id != ASID_SLEEP) Fighter_EnterSleep(nana, 1);
+    nana_data->phys.pos.X = 999.f;
+    nana_data->phys.pos.Y = -999.f;
+}
+
 void Event_Think(GOBJ *menu) {
     if (restarting) return;
     /* Only the six legal stages. The stage select's others, which Random can
@@ -2012,11 +2217,19 @@ void Event_Think(GOBJ *menu) {
     GOBJ *cpu = Fighter_GetGObj(1);
     FighterData *cpu_data = cpu->userdata;
 
+    /* The character select's Zelda is Sheik here: only Sheik has a shot. */
+    if (cpu_data->kind == FTKIND_ZELDA) {
+        Detach();
+        event_vars->restart_on_fighters(-1, 0, CKIND_SHEIK, 0);
+        return;
+    }
+
     if (event_vars->game_timer == 1) {
         // Disable Nana option for non-Ice Climbers
         Options_Main[OPT_ALLOW_NANA].disable = (player_data->kind != FTKIND_POPO);
         LabelRows();
-        if (!IsSamus(cpu_data)) PrepareFalco(cpu_data);
+        ListRows();
+        if (IsFalco(cpu_data)) PrepareFalco(cpu_data);
         SaveStart();
         Reset();
     }
@@ -2031,20 +2244,9 @@ void Event_Think(GOBJ *menu) {
     cpu_data->grab.vuln = 0x1FF;
     player_data->shield.health = 60;
 
-    // Manage Nana based on option
-    if (player_data->kind == FTKIND_POPO) {
-        GOBJ *nana = Fighter_GetSubcharGObj(0, 1);
-        int nana_option = Options_Main[OPT_ALLOW_NANA].val;
-
-        if (nana_option == 0 && nana) {
-            FighterData *nana_data = nana->userdata;
-            if (nana_data->state_id != ASID_SLEEP) {
-                Fighter_EnterSleep(nana, 1);
-            }
-            nana_data->phys.pos.X = 999.f;
-            nana_data->phys.pos.Y = -999.f;
-        }
-    }
+    // Manage Nana based on option. The CPU's never comes.
+    if (player_data->kind == FTKIND_POPO && !Options_Main[OPT_ALLOW_NANA].val) SendNanaAway(0);
+    if (cpu_data->kind == FTKIND_POPO) SendNanaAway(1);
 
     int new_direction = -1;
     if (player_data->input.down & HSD_BUTTON_DPAD_LEFT) {
@@ -2064,8 +2266,9 @@ void Event_Think(GOBJ *menu) {
         Reset();
 
     if (Recover(cpu_data)) return;
-    if (IsSamus(cpu_data)) SamusThink(player_data, cpu_data);
-    else FalcoThink(player_data, cpu_data);
+    if (IsSamus(cpu_data)) SamusShots(player_data, cpu_data);
+    else if (IsFalco(cpu_data)) FalcoThink(player_data, cpu_data);
+    else ShotThink(player_data, cpu_data);
 }
 
 /* Restarting for another stage or fighters: let go of what Exit lets go of.

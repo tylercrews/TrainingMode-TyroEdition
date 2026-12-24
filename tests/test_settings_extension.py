@@ -30,8 +30,8 @@ PS_LASER_SHIFT, PS_HEIGHT_TOP = 28, 31
 SHIELD_DEFAULT_BYTES = bytes.fromhex("00000100")
 SHIELD_FIELDS = ((33,(17,4,2,2,2),(0,0,0,0,0)), (34,(15,5,2,4,2),(0,0,1,0,0)))
 PS_DEFAULT_BYTES = bytes.fromhex("0014B000")
-CURRENT, PAYLOAD = 32, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
-HEADER = b'TYEX\x20\x54\xA5\x5A'
+CURRENT, PAYLOAD = 33, 84  # TM_EXTENSION_VERSION, TM_EXTENSION_SIZE - 8
+HEADER = b'TYEX\x21\x54\xA5\x5A'
 # Event name colors (T11, version 27): a nibble per color slot, low nibble
 # first, in the 32 bytes below the record, score slots 20..27. 0 is Default.
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
@@ -63,6 +63,8 @@ TRAILS_BEHIND, FULL_CHARGE = 22, 23
 GLOBALS2, PS_CPU_LINES, PS_CPU_LINES_COUNT = 4, 13, 16
 PS_CPU_VULN, PS_CPU_VULN_COUNT = 14, 4
 PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
+# Powershield Training's shot rows (TM_PS_SHOTS, T14, version 33): score slot 14, 56 bytes below the record.
+PS_SHOTS, PS_SHOTS_AT = 16, 56
 BELOW = COLORS + GLOBALS + GLOBALS2
 # The third global word (T14, version 30): the 4 bytes below the second, score slot 17.
 # Edgeguard's rows for Pikachu (TM_EG_RECOVERY_PIKACHU) are its byte 0, stored as what's
@@ -5006,6 +5008,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 28, 10, 0)  # Ledgechase's Double Laser Height, in the fourth word too.
         for index in LEDGE_ROWS:
             m.call('Settings_Set', LEDGE, index, 0)  # And its rows, in slots 7 to 9 (32).
+        m.call('Settings_Set', 31, PS_SHOTS, 0)  # And Powershield Training's shot rows, in slot 14 (33).
         m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
@@ -5015,7 +5018,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 37, 2, 17)  # A Fixed Grid cell.
         m.call('Settings_Set', 38, 1, 4)  # The CPU's costume.
 
-    def test_version_26_becomes_32_keeping_every_byte_and_claiming_the_colors_and_the_global_words(self):
+    def test_version_26_becomes_33_keeping_every_byte_and_claiming_the_colors_and_the_global_words(self):
         m = self.m
         self.saved_everywhere(m)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
@@ -5045,7 +5048,7 @@ class EventColorTests(unittest.TestCase):
         m.call('TMExtension_Write', EXT, EVENT_COLOR_SLOT, 1, 4)
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()), (current, bytes((4 << 4,)) + bytes(COLORS - 1)))
 
-    def test_version_27_becomes_32_keeping_every_byte_and_the_colors_and_claiming_the_global_words(self):
+    def test_version_27_becomes_33_keeping_every_byte_and_the_colors_and_claiming_the_global_words(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5075,7 +5078,7 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
                          (current, colors, b'\xA5' * 4 + bytes(WORDS - GLOBALS) + b'\x01' + bytes(GLOBALS - 1)))
 
-    def test_version_28_becomes_32_keeping_every_byte_the_colors_and_the_flags_and_claiming_the_other_words(self):
+    def test_version_28_becomes_33_keeping_every_byte_the_colors_and_the_flags_and_claiming_the_other_words(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5113,7 +5116,7 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
                          (current, colors, b'\xA5' * 4 + bytes(GLOBALS4 + GLOBALS3) + b'\x07' + bytes(GLOBALS2 - 1) + flags))
 
-    def test_version_29_becomes_32_keeping_every_byte_the_colors_and_both_words_and_claiming_the_others(self):
+    def test_version_29_becomes_33_keeping_every_byte_the_colors_and_both_words_and_claiming_the_others(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5148,7 +5151,7 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()),
                          (current, colors, b'\xA5' * 4 + bytes(GLOBALS4) + bytes((EDGEGUARD_DEFAULTS[EG_PIKACHU],)) + bytes(GLOBALS3 - 1) + words))
 
-    def test_version_30_becomes_32_keeping_every_byte_the_colors_and_the_other_words_and_claiming_the_fourth(self):
+    def test_version_30_becomes_33_keeping_every_byte_the_colors_and_the_other_words_and_claiming_the_fourth(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5187,7 +5190,7 @@ class EventColorTests(unittest.TestCase):
         """Slots 6 to 10: Ledgechase's rows and the slot on each side of them."""
         return bytes((m or self.m).cpu.mem_read(EXT - LEDGE_ROWS_AT - 4, LEDGE_ROWS_SIZE + 8))
 
-    def test_version_31_becomes_32_keeping_every_byte_and_claiming_ledgechases_rows(self):
+    def test_version_31_becomes_33_keeping_every_byte_and_claiming_ledgechases_rows(self):
         m = self.m
         self.saved_everywhere(m)
         for slot in range(COLOR_SLOTS):
@@ -5243,6 +5246,55 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(EXT - LEDGE_ROWS_AT + LEDGE_ROWS_SIZE, len(above))), above)
         self.assertEqual(m.record(), core)
 
+    def ps_shots(self):
+        """Slots 13 to 15: Powershield Training's shot rows and the slot on each side of them."""
+        return bytes(self.m.cpu.mem_read(EXT - PS_SHOTS_AT - 4, 12))
+
+    def test_version_32_becomes_33_keeping_every_byte_and_claiming_powershields_shot_rows(self):
+        m = self.m
+        self.saved_everywhere(m)
+        for i, index in enumerate(LEDGE_ROWS): m.call('Settings_Set', LEDGE, index, 0x123456 + i)  # Version 32's own.
+        fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51,
+                  53, 54, 56, LINE_COLOR)
+        values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(48)}
+        self.assertEqual((values[LEDGE, LEDGE_ROWS[0]], values[31, PS_SHOTS]), (0x123456, 0))
+        current, colors, below, rows = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()[4:], self.ledge_rows()
+        old = bytearray(current); old[4] = 32
+        for write in (False, True):
+            with self.subTest(write=write):
+                m.cpu.mem_write(EXT, bytes(old))
+                m.cpu.mem_write(EXT - PS_SHOTS_AT - 4, b'\x5B' * 12)  # Whatever slots 13 to 15 held (15 is below()'s first 4 bytes).
+                self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+                m.call('TestClearDirty')
+                if write:
+                    m.call('TMExtension_Write', EXT, 31, PS_SHOTS, 0x5ABC)
+                else:
+                    self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
+                    self.assertEqual(m.call('TestDirty'), 1)  # and saves.
+                    self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
+                self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below()[4:], self.ledge_rows()),
+                                 (current, colors, below, rows))
+                self.assertEqual(self.ps_shots(), b'\x5B' * 4 + (0x5ABC if write else 0).to_bytes(4, 'big') + b'\x5B' * 4)
+
+    def test_powershields_shot_rows_take_score_slot_14_and_nothing_beside_it(self):
+        m = self.m
+        self.assertEqual(m.call('Settings_Get', 31, PS_SHOTS), 0)  # Without a record,
+        m.call('Settings_Set', 31, 0, 1)
+        self.assertEqual(m.call('Settings_Get', 31, PS_SHOTS), 0)  # and in one that never set them.
+        m.cpu.mem_write(EXT - PS_SHOTS_AT - 4, b'\xA5' * 4)
+        m.cpu.mem_write(EXT - PS_SHOTS_AT + 4, b'\xA5' * 4)
+        whole, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
+        for value in (0xFFFFFF, 1, 0x5FFF, 0x800000):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', 31, PS_SHOTS, value)
+            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (1, value))
+            self.assertEqual(self.ps_shots(), b'\xA5' * 4 + value.to_bytes(4, 'big') + b'\xA5' * 4)
+        m.call('TestClearDirty')
+        for index, value in ((PS_SHOTS, 0x800000), (PS_SHOTS, 0x1000000), (PS_SHOTS + 1, 1)):  # No change, too big, past the last.
+            m.call('Settings_Set', 31, index, value)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (0, 0x800000))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (whole, core))
+
     def test_every_older_version_claims_the_colors_and_the_global_words_when_it_migrates(self):
         for version, payload in ((25, 80), (24, 76), (23, 76), (22, 72), (21, 68), (20, 64), (18, 56), (17, 44),
                                  (16, 42), (15, 28), (12, 16), (11, 16), (10, 12), (8, 12), (6, 8), (2, 8), (1, 4)):
@@ -5264,7 +5316,7 @@ class EventColorTests(unittest.TestCase):
                 self.assertEqual(self.below(m), b'\xA5' * 4 + bytes(WORDS))
 
     def test_a_record_this_build_cant_read_keeps_the_card_s_colors(self):
-        for version, payload in ((33, 84), (32, 88), (0x7F, 84)):
+        for version, payload in ((34, 84), (33, 88), (0x7F, 84)):
             with self.subTest(version=version):
                 m = Machine(); m.init(); self.card_ready(m)
                 m.call('Settings_Set', 27, 0, 8)

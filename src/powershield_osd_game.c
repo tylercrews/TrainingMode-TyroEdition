@@ -82,7 +82,7 @@ void Powershield_Contact(ItemData *item, FighterData *ft, int kind, int damage) 
         frame ? TM_PS_REFLECT_ENDED : TM_PS_NO_HARD_PRESS;
     /* The event's CPU shots: Falco's laser or Samus's missile (both kinds of
      * missile share one item). */
-    if (event_contact && (item->kind == ITEM_FALCOLASER || item->kind == ITEM_SAMUSMISSILE))
+    if (event_contact && Powershield_IsShot(item->kind))
         event_contact(ft, kind, frame, reason, kind == TM_LASER_POWERSHIELD ? damage : 0);
     if (kind == TM_LASER_HIT || ft->flags.ms ||
         !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_Powershield))) return;

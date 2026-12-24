@@ -992,6 +992,7 @@ GOBJ *Item_CreateItem2(SpawnItem *item_spawn);
 GOBJ *Item_CreateItem3(SpawnItem *item_spawn);
 GOBJ *Item_CreateMapItem(int index, int initial_state, void *data, JOBJ *jobj, void *onHit, void *onHurt, void *onUnk);
 void Item_Destroy(GOBJ *item);
+void Item_SetFrame(GOBJ *item, int state, float frame); // the model at that frame of its state's animation
 int Item_CollGround_PassLedge(GOBJ *item, void *callback);
 int Item_CollGround_StopLedge(GOBJ *item, void *callback);
 int Item_CollAir_Bounce(GOBJ *item, void *callback);

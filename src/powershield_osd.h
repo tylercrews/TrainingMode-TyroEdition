@@ -12,4 +12,18 @@ void Powershield_Clear(void);
 void Powershield_SceneChange(void);
 void EventTiming_Observe(FighterData *fighter, int phase, int next, int damage);
 int Powershield_CommonState(FighterData *fighter, int state);
+/* Every projectile Powershield Training's CPUs shoot (T14), and nothing else. */
+static inline int Powershield_IsShot(int kind) {
+    switch (kind) {
+    case ITEM_BOBOMB: case ITEM_BEAMSWORD: case ITEM_MARIOFIRE: case ITEM_DRMARIOPILL: case ITEM_FOXLASER:
+    case ITEM_FALCOLASER: case ITEM_LINKBOMB: case ITEM_CLINKBOMB: case ITEM_LINKBOOMERANG:
+    case ITEM_CLINKBOOMERANG: case ITEM_LINKARROW: case ITEM_CLINKARROW: case ITEM_NESSPKFIRE:
+    case ITEM_SHEIKNEEDLETHROWN: case ITEM_YOSHIEGGTHROWN:
+    case ITEM_89: case ITEM_90: case ITEM_91: case ITEM_92: /* Pikachu's and Pichu's jolts, on the ground and in the air. */
+    case ITEM_SAMUSCHARGESHOT: case ITEM_SAMUSMISSILE: case ITEM_PEACHTURNIP: case ITEM_LUIGIFIRE:
+    case ITEM_ICECLIMBERICE: case ITEM_MEWTWOSHADOWBALL: case ITEM_GAWSAUSAGE:
+        return 1;
+    }
+    return 0;
+}
 #endif
