@@ -165,6 +165,14 @@ int SimRouteFrames(int id, int jump, int press) {
     data->air[0].action = data->route.action;
     return 1;
 }
+/* Any route, for finding new ones. */
+int SimRouteSet(int action, int jump, int press, int flags) {
+    LedgechaseData *data = Data();
+    data->option = LC_ROUTE;
+    data->route = (LedgeRoute) {action, jump, 0, press, 0, flags};
+    data->air[0].action = action;
+    return 1;
+}
 int SimDash(int kind, int index, int field) {
     LedgeDash dash = LedgeDashes[kind][index];
     return field == 0 ? dash.jump : field == 1 ? dash.dodge : dash.angle;

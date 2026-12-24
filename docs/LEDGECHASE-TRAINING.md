@@ -11,7 +11,7 @@ The event saves these choices (what it might get next is in [the working list](.
 | Setting | Choices | Default |
 | --- | --- | --- |
 | Ledge Option Chances | Seventeen presets and session-only percentage edits | All Normal Options |
-| Ledge Options | On/Off rows for Jigglypuff, Fox, Falco and Marth | [Each row's](../notes/LEDGECHASE-TODO.md#ledge-options) |
+| Ledge Options | On/Off rows for each CPU: 12 for Jigglypuff, Fox and Falco, 9 for Marth, 2 for everyone else | [Each row's](../notes/LEDGECHASE-TODO.md#ledge-options) |
 | Ledge Side | Left, Right, Swap on Success, Random | Left |
 | CPU 100% | Off / On; sets exactly 0% / 100% | Off |
 | Player Percent | 0%, 25%, 50%, 75%, 100%, 125%, 150% | 0% |
@@ -75,14 +75,13 @@ open, you beat its hit, or you traded (`src/recovery_readout.h`).
 A sixteenth, **Character Options Only**, is 100% Character Options, which is 0
 in every other preset. It picks evenly among the CPU's own **Ledge Options**
 rows that are On. Each does a ledge option with its own attack, in place of
-CPU Action (Jumping). With none On, or a CPU that has no rows yet (its Ledge
-Options and Character Options Chance are grayed out), the CPU uses the other
-six chances, or the normal four options evenly if those are all 0.
+CPU Action (Jumping). With none On, the CPU uses the other six chances, or the normal four options evenly if those are all 0.
 
 The seventeenth, **Planking**, is the same with only the rows that end back on
 the ledge, like Jigglypuff's refreshes, until the CPU is out of Max Refreshes.
 
-Most rows are a ledge hop with an attack. A ledgedash row (Fox's and Falco's
+Most rows are a ledge hop with an attack, and **Ledge Hop Aerials** picks one of a
+character's own (`LedgeHopAerials`) each time. A ledgedash row (Fox's and Falco's
 shine, Marth's grab and forward air) brings its own action for after the landing,
 in place of CPU Action (Grounded). The others are in `LedgeRoutes`
 (`src/ledge_hop.h`): an optional jump, one move, then back to the ledge

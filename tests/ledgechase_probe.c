@@ -543,12 +543,13 @@ int TestLCClearDash(void) { return Data()->dash[0].jump = Data()->dash[1].jump =
 int TestLCSetRefreshes(int count) { return Data()->refreshes = count; }
 int TestLCPresetValue(void) { return Options_Chances[CHANCE_PRESET].val; }
 int TestLCLedgeRow(int index, int field) {
-    static const u8 kinds[] = {FTKIND_JIGGLYPUFF, FTKIND_FOX, FTKIND_FALCO, FTKIND_MARTH};
     const LedgeRow *row = &Ledge_Rows[index];
     int kind = -1;
-    for (unsigned i = 0; i < countof(kinds); ++i) if (LedgeMenu(kinds[i]) == row->menu) kind = kinds[i];
+    for (int i = 0; i <= FTKIND_ROY; ++i) if (LedgeMenu(i) == row->menu) kind = i;
+    if (row->option == LC_HOP && row->action == CPUACT_RANDOM && field == 5) return -1; // One of field 7's.
     int picked = row->option == LC_LATE_HOP ? 1000 + row->action : row->option * 100 + (row->option == LC_ROUTE ? LedgeRoutes[row->action].action * 10 + LedgeRoutes[row->action].jump : row->action);
-    int values[] = {kind, row->row, row->on, row->option, row->action, picked, IsRefresh_(row)};
+    int any = row->option == LC_HOP && row->action == CPUACT_RANDOM ? LedgeHopAerials[kind] : 0;
+    int values[] = {kind, row->row, row->on, row->option, row->action, picked, IsRefresh_(row), any};
     return values[field];
 }
 int TestLCSetupValue(int row) { return Options_Setup[row].val; }

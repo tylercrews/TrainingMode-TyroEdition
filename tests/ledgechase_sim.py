@@ -196,7 +196,7 @@ class Climber(base.Fighter):
         """Whether its feet came down on the side platform this frame."""
         if not self.platform or self.get(base.VEL + 4) >= 0 or self.passed:
             return False
-        jumping = 25 <= self.state <= 34 or 341 <= self.state <= 345 and self.name == 'Jigglypuff'
+        jumping = 25 <= self.state <= 34 or 341 <= self.state <= 345 and self.name in ('Jigglypuff', 'Kirby')
         if jumping and self.get(STICK_Y) <= struct.unpack('>f', bytes(self.uc.mem_read(sim.COMMON + FALL_THROUGH, 4)))[0]:
             return False  # Holding down goes through (ftCo_80096CC8), but not in an attack.
         near, far, height = self.platform

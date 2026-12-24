@@ -28,7 +28,7 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [x] **10. Stages:** all six legal ones in **Change Stage**, Final Destination still where it starts.
 - [x] **11. Side platform start** for you, on the platform by the CPU's ledge. Final Destination has none, so it's Close there.
 - [x] **12. Ledge to platform for the CPU** ([below](#onto-the-side-platform)): an aerial on the way up, or drop through with an aerial or a laser.
-- [ ] **13. Everyone else.** The Yoshi and Mewtwo fix is already in, [below](#ledge-hops).
+- [x] **13. Everyone else** ([below](#everyone-else)): their ledge hop aerials, and a stall or a ledgedash grab.
 
 ## Ledge Options
 
@@ -40,9 +40,10 @@ Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)).
 | Fox | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
 | Falco | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
 | Marth | Ledge hop **Forward Air**, **Neutral Air**, **Down Air**, Up Air and Back Air, **Ledgedash Grab**, **Ledgedash Forward Air**, **Side-B Stall**, **Up-B Stall** |
+| Everyone else | **Ledge Hop Aerials**, and a stall or **Ledgedash Grab** ([below](#everyone-else)) |
 
 - When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
-- With none On, or a CPU with no rows yet, the other chances are used, or the normal four if those are all 0.
+- With none On, the other chances are used, or the normal four if those are all 0.
 - **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking**, the 17th, is a bit of its own. It only picks the rows that are On and end back on the ledge, until **Max Refreshes** runs out.
 
 ## Ledge hops
@@ -137,6 +138,41 @@ In the simulator, from both ledges of all six stages, on every frame each can pi
 - Marth's up-B a frame later than 19 misses the ledge on Battlefield.
 - Holding toward the ledge during Dolphin Slash turned it the other way, so the CPU leaves the stick alone in a special.
 
+## Everyone else
+
+Two rows each, both On to start. That's what fits in the 3 score slots these rows were given: 44 of the 47 bits that were left.
+
+**Ledge Hop Aerials** picks one of the character's usual ones each time (`LedgeHopAerials`, a guess at what each really uses). For a single one, use CPU Action (Jumping) with Ledge Hop Only. Ganondorf's jump doesn't get over the ledge, so he has Ledgedash Grab instead.
+
+| CPU | Aerials | Other row | Goes on | Hits from | Has the ledge at |
+| --- | --- | --- | --- | --- | --- |
+| Sheik | forward, neutral, back | Up-B Stall | 19-22 | | 37-40 |
+| Captain Falcon | neutral, up, forward | Ledgedash Grab | | | |
+| Peach | forward, neutral, down | Up-B Stall | 12-15 | 17 | 46-49 |
+| Ice Climbers | neutral, back, up | Ledgedash Grab | | | |
+| Pikachu | neutral, forward, up | Up-B Stall | 20-23 | 32 | 50-54 |
+| Samus | neutral, forward, up | Up-B Stall | 14-17 | 17 | 52-57 |
+| Yoshi | neutral, down, forward | Down-B Stall, after a double jump | 12-16 | | 30-33 |
+| Dr. Mario | neutral, back, up | Side-B Stall, after a double jump | 3-6 | 14 | 42-46 |
+| Luigi | neutral, down, forward | Ledgedash Grab | | | |
+| Ganondorf | none | Up-B Stall, and Ledgedash Grab | 11-13 | | 61-62 |
+| Mario | neutral, back, up | Side-B Stall | 2-5 | 13 | 38-41 |
+| Young Link | neutral, forward, down | Up-B Stall | 20-23 | 27 | 64-71 |
+| Donkey Kong | back, neutral, up | Up-B Stall | 7-9 | 8 | 61-62 |
+| Link | neutral, up, down | Up-B Stall | 14-17 | 21 | 57-65 |
+| Roy | forward, neutral, down | Up-B Stall | 12-14 | 20 | 45-53 |
+| Mr. Game & Watch | forward, back, up | Ledgedash Grab | | | |
+| Mewtwo | neutral, back | Up-B Stall | 20-23 | | 52-58 |
+| Zelda | neutral, forward, back | Up-B Stall, after a double jump | 3-6 | 12 | 30 |
+| Pichu | neutral, forward, up | Up-B Stall | 19-22 | | 60-67 |
+| Ness | forward, neutral, up | Ledgedash Grab | | | |
+| Kirby | forward, back, neutral | Up-B Stall | 20-23 | 42 | 64-66 |
+| Bowser | forward, neutral, back | Up-B Stall | 8-11 | 12 | 43-46 |
+
+- The stalls are the frames that always take the ledge back in the simulator, on all six stages and hanging 0.4 off in any direction. `python scripts/ledge_routes.py stalls` finds them. The numbers are from Battlefield's right ledge.
+- Most fast fall first, so the up-B comes up from under the ledge and grabs it instead of going way over. They're vulnerable from 30 until they have it.
+- Mewtwo's forward and up airs only reach the edge itself out of a double jump cancel, so they're left out. Captain Falcon, Luigi, Ice Climbers and Mr. Game & Watch could stall too, but a ledgedash is closer to what they do, and Ness's up-B wasn't tried.
+
 ## Ledgedashes
 
 `LedgeDashes` ([src/ledge_hop.h](../src/ledge_hop.h)) has up to six for each character: the frame it jumps, the one it air dodges and the angle. [scripts/ledge_routes.py](../scripts/ledge_routes.py) (`dashes`) found them by flying the event's own ledgedash, and the CPU picks one each time. The soonest each can land, out of 29 invincible frames and with 10 of landing to sit through:
@@ -178,6 +214,10 @@ The CPU flies the jump in its head first (`LedgePlatform_Lands`, [src/ledge_hop.
 
 ## To check in Dolphin
 
+- [ ] Everyone's stall takes the ledge back, above all Yoshi's Down-B and Dr. Mario's and Mario's Side-B, and looks like something they'd do.
+- [ ] Everyone's Ledge Hop Aerials are ones they'd really use.
+- [ ] Ice Climbers' ledgedash grab works with both climbers.
+
 - [ ] Fox and Falco get onto the side platform on Battlefield, Yoshi's and Fountain, and what they do from there looks natural.
 - [ ] Jigglypuff's drop from the side platform, on every stage but Final Destination.
 - [ ] Nobody's ledge hop lands on Yoshi's side platforms.
@@ -194,7 +234,7 @@ The CPU flies the jump in its head first (`LedgePlatform_Lands`, [src/ledge_hop.
 - [ ] Fox's and Falco's Up-B Stall grabs the ledge instead of launching, and Marth's two stalls look right.
 - [ ] Everyone else's Ledge Dash, a few tries each.
 - [ ] Yoshi's, Ness's, Peach's and Mewtwo's ledge hop aerials stay low and land on the stage.
-- [ ] Ledge Options opens the CPU's own rows, they stay saved, and it's grayed out for everyone else.
+- [ ] Ledge Options opens the CPU's own rows, and they stay saved.
 - [ ] The CPU L-cancels them.
 - [ ] With Max Refreshes on 1, Jigglypuff goes back to the ledge once and then comes onto the stage.
 - [ ] Nobody bumps the underside of the ledge on the way up.

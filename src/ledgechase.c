@@ -139,11 +139,81 @@ static EventMenu Menu_Puff = {.name = "Jigglypuff's Ledge Options", .options = O
 static EventMenu Menu_Fox = {.name = "Fox's Ledge Options", .options = Options_Fox, .option_num = countof(Options_Fox)};
 static EventMenu Menu_Falco = {.name = "Falco's Ledge Options", .options = Options_Falco, .option_num = countof(Options_Falco)};
 static EventMenu Menu_Marth = {.name = "Marth's Ledge Options", .options = Options_Marth, .option_num = countof(Options_Marth)};
+/* Everyone else's: two rows each, to fit the bits that are left. */
+#define LEDGE_MENU(id, title, ...) \
+    static EventOption Options_##id[] = {__VA_ARGS__}; \
+    static EventMenu Menu_##id = {.name = title, .options = Options_##id, .option_num = countof(Options_##id)};
+LEDGE_MENU(Sheik, "Sheik's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "neutral air or back air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Falcon, "Captain Falcon's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "up air or forward air, picked at random."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."))
+LEDGE_MENU(Peach, "Peach's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "neutral air or down air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Climbers, "Ice Climbers' Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "back air or up air, picked at random."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."))
+LEDGE_MENU(Pikachu, "Pikachu's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "forward air or up air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Samus, "Samus' Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "forward air or up air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Yoshi, "Yoshi's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "down air or forward air, picked at random."),
+    LEDGE_ROW("Down-B Stall", "Double jump, then down-B back to the ledge."))
+LEDGE_MENU(Doc, "Dr. Mario's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "back air or up air, picked at random."),
+    LEDGE_ROW("Side-B Stall", "Side-B by the ledge, then take it back."))
+LEDGE_MENU(Luigi, "Luigi's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "down air or forward air, picked at random."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."))
+LEDGE_MENU(Ganon, "Ganondorf's Ledge Options",
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Mario, "Mario's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "back air or up air, picked at random."),
+    LEDGE_ROW("Side-B Stall", "Side-B by the ledge, then take it back."))
+LEDGE_MENU(YoungLink, "Young Link's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "forward air or down air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Donkey, "Donkey Kong's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a back air,", "neutral air or up air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Link, "Link's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "up air or down air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Roy, "Roy's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "neutral air or down air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Game, "Mr. Game & Watch's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "back air or up air, picked at random."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."))
+LEDGE_MENU(Mewtwo, "Mewtwo's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air", "or back air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Zelda, "Zelda's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "forward air or back air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Double jump, then up-B back to the ledge."))
+LEDGE_MENU(Pichu, "Pichu's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a neutral air,", "forward air or up air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Ness, "Ness' Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "neutral air or up air, picked at random."),
+    LEDGE_ROW("Ledgedash Grab", "Ledgedash, then grab as soon as the landing ends."))
+LEDGE_MENU(Kirby, "Kirby's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "back air or neutral air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
+LEDGE_MENU(Bowser, "Bowser's Ledge Options",
+    LEDGE_ROW("Ledge Hop Aerials", "Double jump onto the stage with a forward air,", "neutral air or back air, picked at random."),
+    LEDGE_ROW("Up-B Stall", "Fall, then up-B back to the ledge."))
 
 /* Every row, in its saved bit order (TM_LEDGECHASE_ROWS and the three after it): only ever add to the end, whatever
  * its place in its menu. A bit is what's different from the row's default, so they all start at 0. `option` is
  * the LCOption it does, with `action` (a CPUACT) in the air, on the ground after a ledgedash, or which of LedgeRoutes
- * for LC_ROUTE and of LedgePlatformMove for LC_PLATFORM. */
+ * for LC_ROUTE and of LedgePlatformMove for LC_PLATFORM. A ledge hop's CPUACT_RANDOM is one of LedgeHopAerials. */
 typedef struct LedgeRow { EventMenu *menu; u8 row, on, option, action; } LedgeRow;
 static const LedgeRow Ledge_Rows[] = {
     {&Menu_Puff, PUFF_BAIR, 1, LC_HOP, CPUACT_BAIR},
@@ -191,10 +261,57 @@ static const LedgeRow Ledge_Rows[] = {
     {&Menu_Falco, SPACIE_PLATFORM_DROP, 1, LC_PLATFORM, PLATFORM_DROP},
     {&Menu_Falco, SPACIE_PLATFORM_LASER, 1, LC_PLATFORM, PLATFORM_LASER},
     {&Menu_Puff, PUFF_PLATFORM, 1, LC_PLATFORM, PLATFORM_DROP},
+    {&Menu_Sheik, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Sheik, 1, 1, LC_ROUTE, ROUTE_SHEIK_UPB},
+    {&Menu_Falcon, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Falcon, 1, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Peach, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Peach, 1, 1, LC_ROUTE, ROUTE_PEACH_UPB},
+    {&Menu_Climbers, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Climbers, 1, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Pikachu, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Pikachu, 1, 1, LC_ROUTE, ROUTE_PIKACHU_UPB},
+    {&Menu_Samus, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Samus, 1, 1, LC_ROUTE, ROUTE_SAMUS_UPB},
+    {&Menu_Yoshi, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Yoshi, 1, 1, LC_ROUTE, ROUTE_YOSHI_DOWNB},
+    {&Menu_Doc, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Doc, 1, 1, LC_ROUTE, ROUTE_DOC_SIDEB},
+    {&Menu_Luigi, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Luigi, 1, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Ganon, 0, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Ganon, 1, 1, LC_ROUTE, ROUTE_GANON_UPB},
+    {&Menu_Mario, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Mario, 1, 1, LC_ROUTE, ROUTE_MARIO_SIDEB},
+    {&Menu_YoungLink, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_YoungLink, 1, 1, LC_ROUTE, ROUTE_YOUNGLINK_UPB},
+    {&Menu_Donkey, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Donkey, 1, 1, LC_ROUTE, ROUTE_DONKEY_UPB},
+    {&Menu_Link, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Link, 1, 1, LC_ROUTE, ROUTE_LINK_UPB},
+    {&Menu_Roy, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Roy, 1, 1, LC_ROUTE, ROUTE_ROY_UPB},
+    {&Menu_Game, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Game, 1, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Mewtwo, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Mewtwo, 1, 1, LC_ROUTE, ROUTE_MEWTWO_UPB},
+    {&Menu_Zelda, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Zelda, 1, 1, LC_ROUTE, ROUTE_ZELDA_UPB},
+    {&Menu_Pichu, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Pichu, 1, 1, LC_ROUTE, ROUTE_PICHU_UPB},
+    {&Menu_Ness, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Ness, 1, 1, LC_DASH, CPUACT_GRAB},
+    {&Menu_Kirby, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Kirby, 1, 1, LC_ROUTE, ROUTE_KIRBY_UPB},
+    {&Menu_Bowser, 0, 1, LC_HOP, CPUACT_RANDOM},
+    {&Menu_Bowser, 1, 1, LC_ROUTE, ROUTE_BOWSER_UPB},
 };
-#define LEDGE_ROW_PREF(i) (TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH)
-#define LEDGE_ROW_BIT(i) (1u << (i) % TM_LEDGECHASE_ROWS_EACH)
-typedef char ledge_rows_fit[(countof(Ledge_Rows) <= 3 * TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
+/* The first 72 fill three settings of 24 bits. The rest are in the fourth, after MORE_PLANKING's bit. */
+#define LEDGE_ROWS_FULL (3 * TM_LEDGECHASE_ROWS_EACH)
+#define MORE_ROWS 4
+#define LEDGE_ROW_PREF(i) ((i) < LEDGE_ROWS_FULL ? TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH : TM_LEDGECHASE_ROWS4)
+#define LEDGE_ROW_BIT(i) (1u << ((i) < LEDGE_ROWS_FULL ? (i) % TM_LEDGECHASE_ROWS_EACH : (i) - LEDGE_ROWS_FULL + MORE_ROWS))
+typedef char ledge_rows_fit[(countof(Ledge_Rows) <= LEDGE_ROWS_FULL + TM_LEDGECHASE_ROWS_EACH - MORE_ROWS && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
 /* The fourth 24 bits are other settings: where each one's start and how many it has. 0 is each one's default. */
 enum { MORE_REFRESHES = 0, MORE_REFRESHES_BITS = 3, MORE_PLANKING = 3, MORE_PLANKING_BITS = 1 };
 static int LoadMore(int shift, int bits) { return TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4) >> shift & ((1 << bits) - 1); }
@@ -330,8 +447,32 @@ static void ChangeDashChance(GOBJ *menu, int value) { ReboundChances(LC_DASH); }
 static void ChangeCharacterChance(GOBJ *menu, int value) { ReboundChances(LC_CHARACTER); }
 
 static EventMenu *LedgeMenu(int kind) {
-    return kind == FTKIND_JIGGLYPUFF ? &Menu_Puff : kind == FTKIND_FOX ? &Menu_Fox :
-        kind == FTKIND_FALCO ? &Menu_Falco : kind == FTKIND_MARTH ? &Menu_Marth : 0;
+    static EventMenu *const menus[FTKIND_ROY + 1] = {
+        [FTKIND_JIGGLYPUFF] = &Menu_Puff, [FTKIND_FOX] = &Menu_Fox, [FTKIND_FALCO] = &Menu_Falco, [FTKIND_MARTH] = &Menu_Marth,
+        [FTKIND_SHEIK] = &Menu_Sheik,
+        [FTKIND_FALCON] = &Menu_Falcon,
+        [FTKIND_PEACH] = &Menu_Peach,
+        [FTKIND_POPO] = &Menu_Climbers,
+        [FTKIND_PIKACHU] = &Menu_Pikachu,
+        [FTKIND_SAMUS] = &Menu_Samus,
+        [FTKIND_YOSHI] = &Menu_Yoshi,
+        [FTKIND_DRMARIO] = &Menu_Doc,
+        [FTKIND_LUIGI] = &Menu_Luigi,
+        [FTKIND_GANONDORF] = &Menu_Ganon,
+        [FTKIND_MARIO] = &Menu_Mario,
+        [FTKIND_YOUNGLINK] = &Menu_YoungLink,
+        [FTKIND_DK] = &Menu_Donkey,
+        [FTKIND_LINK] = &Menu_Link,
+        [FTKIND_ROY] = &Menu_Roy,
+        [FTKIND_GAW] = &Menu_Game,
+        [FTKIND_MEWTWO] = &Menu_Mewtwo,
+        [FTKIND_ZELDA] = &Menu_Zelda,
+        [FTKIND_PICHU] = &Menu_Pichu,
+        [FTKIND_NESS] = &Menu_Ness,
+        [FTKIND_KIRBY] = &Menu_Kirby,
+        [FTKIND_BOWSER] = &Menu_Bowser,
+    };
+    return kind >= 0 && kind <= FTKIND_ROY ? menus[kind] : 0;
 }
 /* The CPU's rows as they're saved, or their defaults. */
 static void LoadLedgeRows(void) {
@@ -361,6 +502,7 @@ static int IsRefreshOption(int option, int action) {
         option == LC_HOP && action == CPUACT_BAIR && ledge_menu == &Menu_Puff;
 }
 enum { LC_NEAR_PLATFORM = 12, LC_HOLD_DOWN = 7 }; // How far out from it, and frames before the top, it starts holding down.
+enum { LC_REACHES_PLATFORM = 16 }; // How far in from the ledge one can start for a hop to come down on it.
 enum { LC_UNDER_PLATFORM = 8 }; // How far under it a hop's peak stays, with its feet tucked.
 enum { LC_ON_PLATFORM = 8 }; // Any higher than this over the ledge and it's on a platform.
 enum { PLATFORM_UP, PLATFORM_FALL, PLATFORM_DONE }; // platform_step
@@ -525,6 +667,14 @@ static void PlaceCPU(GOBJ *fighter, LedgechaseData *data) {
 }
 
 /* Pick what the CPU does from the ledge, and when. Again each time it takes the ledge back. */
+/* One of LedgeHopAerials, evenly. */
+static int PickHopAerial(void) {
+    int kind = ((FighterData *)Fighter_GetGObj(1)->userdata)->kind, own = kind <= FTKIND_ROY ? LedgeHopAerials[kind] : 0, count = 0;
+    for (int i = 0; i < 5; ++i) count += own >> i & 1;
+    for (int i = 0, pick = count ? HSD_Randi(count) : 0; i < 5; ++i)
+        if (own >> i & 1 && !pick--) return CPUACT_NAIR + i;
+    return CPUACT_NAIR;
+}
 static void PickOption(LedgechaseData *data) {
     int chances[LC_OPTION_COUNT];
     for (int i = 0; i < LC_OPTION_COUNT; ++i) chances[i] = Options_Chances[CHANCE_GETUP + i].val;
@@ -563,7 +713,8 @@ static void PickOption(LedgechaseData *data) {
         int aerial = AirActions[Options_Main[OPT_AIR].val];
         if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
         data->air[ms].action = data->option == LC_ROUTE ? data->route.action :
-            data->option == LC_PLATFORM ? (row->action == PLATFORM_AERIAL ? CPUACT_NAIR : CPUACT_NONE) : row ? row->action : aerial;
+            data->option == LC_PLATFORM ? (row->action == PLATFORM_AERIAL ? CPUACT_NAIR : CPUACT_NONE) :
+            !row ? aerial : row->option == LC_HOP && row->action == CPUACT_RANDOM ? PickHopAerial() : row->action;
         data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
     }
     if (!refresh && data->option != LC_ROUTE && IsRefreshOption(data->option, data->air[0].action)) {
@@ -571,7 +722,9 @@ static void PickOption(LedgechaseData *data) {
         row = 0;
     }
     static const char *const names[] = {"Getup", "Ledge Jump", "Ledge Roll", "Getup Attack", "Ledge Hop", "Ledgedash"};
-    data->name = row ? ledge_menu->options[row->row].name : names[data->option];
+    static const char *const hops[] = {"Ledge Hop Neutral Air", "Ledge Hop Forward Air", "Ledge Hop Down Air", "Ledge Hop Back Air", "Ledge Hop Up Air"};
+    data->name = !row ? names[data->option] : row->option == LC_HOP && row->action == CPUACT_RANDOM ?
+        hops[data->air[0].action - CPUACT_NAIR] : ledge_menu->options[row->row].name;
     data->acting = data->open = 0;
     data->punish_timer = -1;
 }
@@ -723,8 +876,8 @@ static float HopDropTarget(FighterData *ft, LedgechaseData *data) {
         action == CPUACT_DAIR ? 22 : action == CPUACT_FAIR ? 16 : action == CPUACT_UAIR ? 10 : 14;
     if (Options_Setup[SETUP_HEIGHT].val == LC_HOP_MEDIUM) peak += 12;
     peak -= adjust;
-    LedgePlatform platform; // Under Yoshi's, which reaches out past the ledge: an aerial would land on it.
-    if (SidePlatform(data, &platform) && platform.near < 4 && peak > platform.height - LC_UNDER_PLATFORM) peak = platform.height - LC_UNDER_PLATFORM;
+    LedgePlatform platform; // Under one it can drift in to, or an aerial would land on it. Yoshi's reach out past the ledge.
+    if (SidePlatform(data, &platform) && platform.near < LC_REACHES_PLATFORM && peak > platform.height - LC_UNDER_PLATFORM) peak = platform.height - LC_UNDER_PLATFORM;
     if (peak < 8) peak = 8;
     if (peak > 40) peak = 40;
     return LC_LowDropTarget(hang, rise, peak);
@@ -1115,6 +1268,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
                 else {
                     data->option = LC_HOP;
                     data->air[ft->flags.ms].action = CPUACT_NAIR;
+                    data->name = "Ledge Hop Neutral Air";
                 }
             }
             NeutralCPU(cpu); // Do not keep the outward release input for physics.

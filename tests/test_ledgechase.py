@@ -199,7 +199,8 @@ class Machine:
         return self.call("TestLCAnyOption", self.dat_menu, row)
 
 
-OWN_ROWS = {15: 12, 1: 12, 22: 12, 18: 9}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
+NO_ROWS = 27  # Master Hand, who can't be the CPU: every one that can has some.
+OWN_ROWS = {kind: 2 for kind in range(27) if kind != 11} | {15: 12, 1: 12, 22: 12, 18: 9}  # How many each kind has. 11 is Nana.
 PLANKERS = (15, 1, 22, 18)  # Who has some that go back to the ledge.
 
 
@@ -245,6 +246,9 @@ class LedgechaseTests(unittest.TestCase):
         self.assertEqual(self.m.info(2), loads + 1)
 
     def test_presets_and_all_six_session_chances(self):
+        self.m.call('TestLCSetKind', NO_ROWS)
+        self.m.call('TestLCPreference', 3, 0)
+        self.m.step()
         old = [(25, 25, 25, 25), (100, 0, 0, 0), (0, 100, 0, 0),
                     (0, 0, 100, 0), (0, 0, 0, 100), (60, 10, 15, 15), (50, 0, 50, 0)]
         expected = [row + (0, 0) for row in old] + [(0,0,0,0,100,0), (0,0,0,0,0,100),
@@ -294,16 +298,18 @@ class LedgechaseTests(unittest.TestCase):
                 for _ in range(150):
                     self.m.call('TestLCReset', 0)
                     picked.add(self.m.call('TestLCPicked'))
-                self.assertEqual(picked, {row for row in on if row // 100 != 9})  # There's no side platform here.
+                some = {400 + 13 + n for i in own for n in range(5) if info(i, 7) >> n & 1}  # A ledge hop with any of its aerials.
+                self.assertEqual(picked, {row for row in on - {0xFFFFFFFF, -1} if row // 100 != 9} | some)  # There's no side platform here.
                 # Turning a row saves only its own bit, as what's different from its default, and restarts.
                 for i in own:
+                    word, bit = (11 + i // 24, i % 24) if i < 72 else (14, i - 72 + 4)  # The last are after the fourth word's others.
                     loads = self.m.info(2)
                     self.m.call('TestLCChangeOwnRow', info(i, 1), 1 - info(i, 2))
-                    self.assertEqual((self.m.call('TestLCPreferenceValue', 11 + i // 24), self.m.info(2)), (1 << i % 24, loads + 1))
+                    self.assertEqual((self.m.call('TestLCPreferenceValue', word), self.m.info(2)), (1 << bit, loads + 1))
                     self.m.call('TestLCInit'); self.m.call('TestLCSetKind', kind); self.m.call('TestLCPreference', 3, 15); self.m.step()
                     self.assertEqual(self.m.call('TestLCOwnRow', info(i, 1)), 1 - info(i, 2))  # And it loads back.
                     self.m.call('TestLCChangeOwnRow', info(i, 1), info(i, 2))
-                    self.assertEqual(self.m.call('TestLCPreferenceValue', 11 + i // 24), 0)
+                    self.assertEqual(self.m.call('TestLCPreferenceValue', word), 0)
                 # With none On it's one of the normal four, since every other chance is 0.
                 for row in range(count):
                     self.m.call('TestLCChangeOwnRow', row, 0)
@@ -315,6 +321,7 @@ class LedgechaseTests(unittest.TestCase):
                 self.assertEqual(picked, {0, 1, 2, 3})
 
     def test_a_cpu_with_no_rows_never_gets_a_character_chance_but_can_have_its_preset(self):
+        self.m.call('TestLCSetKind', NO_ROWS)
         self.m.call('TestLCPreference', 3, 15)
         self.m.step()
         self.assertEqual((self.m.call('TestLCMenuDisabled', 1), self.m.call('TestLCChanceDisabled', 7)), (1, 1))

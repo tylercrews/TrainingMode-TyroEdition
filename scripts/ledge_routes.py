@@ -6,6 +6,7 @@ Frames count from letting go, which is 1, so 2 is the first it can jump or press
 
 Run: python scripts/ledge_routes.py dashes [character ...]     the earliest six for each
      python scripts/ledge_routes.py moves [character ...]      every special, from Final Destination's right ledge
+     python scripts/ledge_routes.py stalls [character ...]     the frames each special always takes the ledge back from
 """
 from concurrent.futures import ProcessPoolExecutor
 from itertools import groupby
@@ -135,6 +136,42 @@ def moves(names):
             print(*lines, sep='\n', flush=True)
 
 
+STALLS = {'Up B': 4, 'Side B': 5, 'Down B': 7, 'Neutral B': 8}  # CPUACT
+FAST = 2  # LEDGE_ROUTE_FAST
+
+
+def stalls_of(name):
+    """The frames each special can go on and always take the ledge back, flown by the event's own RunRoute on every stage
+    and hanging a bit off, as runs of frames: [(special, how it starts, first, last, when it has the ledge)]."""
+    out = []
+    for label, action in STALLS.items():
+        for way, jump, flags in (('drop', 0, 0), ('fast', 0, FAST), ('jump', 2, 0)):
+            ends = []
+            for press in range(1 if jump else 2, 25):
+                lands = []
+                for stage, nudge in [(FLAT, nudge) for nudge in NUDGES] + [(stage, NUDGES[0]) for stage in base.STAGES if stage != FLAT]:
+                    hop = sim.climber(name, stage).climb(frames=110, after=('SimRouteSet', action, jump, press, flags), nudge=nudge)
+                    if hop.result != 'ledge' or not any(f.state > 345 or name != 'Jigglypuff' and f.state >= 341 for f in hop.frames):
+                        lands = None
+                        break
+                    lands.append((hop.last.n, bool(hop.hits), round(hop.peak)))
+                ends.append((press, lands))
+            for good, run in groupby(ends, lambda e: bool(e[1])):
+                run = list(run)
+                if good:
+                    all_ = [land for _, lands in run for land in lands]
+                    out.append(f'{name:16} {label:9} {way:4} {run[0][0]}-{run[-1][0]}: ledge {min(e[0] for e in all_)}-{max(e[0] for e in all_)}'
+                               f'{" hits" if any(e[1] for e in all_) else ""}, peak {run[0][1][0][2]} to {run[-1][1][0][2]}, at '
+                               + ' '.join(f'{press}:{lands[0][0]}' for press, lands in run[-6:]))
+    return out
+
+
+def stalls(names):
+    with ProcessPoolExecutor(WORKERS) as pool:
+        for lines in pool.map(stalls_of, names):
+            print(*lines, sep='\n', flush=True)
+
+
 if __name__ == '__main__':
     sim.build()
-    {'dashes': dashes, 'moves': moves}[sys.argv[1]](sys.argv[2:] or list(base.CPUS))
+    {'dashes': dashes, 'moves': moves, 'stalls': stalls}[sys.argv[1]](sys.argv[2:] or list(base.CPUS))

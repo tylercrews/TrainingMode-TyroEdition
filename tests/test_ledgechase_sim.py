@@ -19,8 +19,12 @@ RISERS = ('Yoshi', 'Ness', 'Peach', 'Mewtwo')  # Their double jumps are animatio
 NUDGES = (0, 0), (0, .4), (0, -.4), (.4, 0), (-.4, 0)  # Hanging a bit off from where the simulator has it.
 # Which of LedgeRoutes are whose.
 ROUTES = {'Jigglypuff': (0, 1, 2, 3), 'Fox': (4, 6), 'Falco': (5, 6), 'Marth': (7, 8)}
-OWN = ('Jigglypuff', 'Fox', 'Falco', 'Marth')  # Who has Ledge Options.
+# Everyone else's stall, in order.
+ROUTES |= {name: (9 + i,) for i, name in enumerate((
+    'Sheik', 'Peach', 'Pikachu', 'Samus', 'Yoshi', 'Dr. Mario', 'Ganondorf', 'Mario', 'Young Link', 'Donkey Kong', 'Link', 'Roy',
+    'Mewtwo', 'Zelda', 'Pichu', 'Kirby', 'Bowser'))}
 BATCH = ('Jigglypuff', 'Fox', 'Falco', 'Marth')
+OWN = BATCH + tuple(name for name in base.CPUS if name not in BATCH)  # Who has Ledge Options.
 AERIALS = sim.AIR[1:6]
 HEIGHTS = {'Both Low': (8, 8), 'First Mid': (17, 8), 'First High': (26, 8)}  # LedgeLaser_Heights
 HOP_ADJUST = 2  # SETUP_ADJUST
@@ -58,11 +62,13 @@ STATES = {'Neutral Air': 65, 'Forward Air': 66, 'Back Air': BAIR, 'Up Air': 68, 
 
 # The rows that end back on the ledge, the ones that don't hit, and the frames a row should be over by: what it takes
 # to be the option it says it is.
-BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air', 'Up-B Stall', 'Side-B Stall'}
+BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air', 'Up-B Stall', 'Side-B Stall', 'Down-B Stall'}
 HARMLESS = {'Empty Refresh', 'Side-B Onto Stage'}
 ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Falling Forward Air': (75, 86),
         'Delayed Forward Air': (55, 70), 'Delayed Down Air': (55, 70),
-        'Up-B Stall': (29, 50), 'Side-B Stall': (29, 36)}
+        'Up-B Stall': (29, 80), 'Side-B Stall': (29, 80), 'Down-B Stall': (29, 40)}
+# Whose stall has no hitbox, or one the simulator can't see: his charge has no fire, or it's a teleport.
+QUIET = {'Yoshi', 'Falco', 'Sheik', 'Ganondorf', 'Mewtwo', 'Zelda', 'Pichu'}
 
 
 # Who can get up to the side platform with each of their rows (Fox only just misses Dream Land's, and nobody but
@@ -203,15 +209,19 @@ class LedgeHopTests(unittest.TestCase):
                     if 'Ledgedash' in label:
                         self.assertIn(AIR_DODGE, [f.state for f in hop.frames])
                         continue
+                    if label == 'Ledge Hop Aerials':
+                        if name != 'Mr. Game & Watch':  # Most of his are moves of his own.
+                            self.assertEqual(len({f.state for f in hop.frames} & set(STATES.values())), 1)
+                        self.assertTrue([f for f in hop.hits if f.inside > 0 and f.h > -6])
+                        continue
                     want = next((state for move, state in STATES.items() if move in label), None)
                     self.assertEqual({f.state for f in hop.frames} & set(STATES.values()), {want} - {None})
-                    if (name, label) != ('Falco', 'Up-B Stall'):  # His charge has no fire.
+                    if 'Stall' not in label or name not in QUIET:
                         self.assertEqual(bool(hop.hits), label not in HARMLESS)
                     first, last = ENDS.get(label, (0, 200))
                     self.assertTrue(first <= hop.last.n <= last, hop.last.n)
         # And the platform ones, below.
-        self.assertEqual(count, {'Jigglypuff': 11, 'Fox': 9, 'Falco': 9, 'Marth': 9})
-        self.assertEqual(sim.climber('Sheik').own_rows(), [])  # Not yet.
+        self.assertEqual(count, {name: 2 for name in OWN} | {'Jigglypuff': 11, 'Fox': 9, 'Falco': 9, 'Marth': 9})
 
     def test_the_side_platform_rows_only_go_where_they_land_on_it(self):
         found = 0
