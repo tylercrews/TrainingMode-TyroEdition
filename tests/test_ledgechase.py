@@ -686,6 +686,61 @@ class LedgechaseTests(unittest.TestCase):
                 self.m.step()
                 self.assertEqual(self.return_info(), 1)  # And it lets go again.
 
+    def take_ledge_back(self):
+        """The CPU's hop ends back on the ledge."""
+        self.m.call('TestLCPrepared', self.m.info(5), 1)
+        for _ in range(4):
+            if self.return_info() == 2:
+                break
+            self.m.step()
+        self.m.call('TestLCState', 2, 252, 1, 1)
+        self.m.step()
+
+    def test_max_refreshes_brings_the_cpu_onto_the_stage(self):
+        most = {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 7, 6: 10, 7: 25}  # No Limit is the last.
+        for setting, count in most.items():
+            for others in (0, 1):
+                with self.subTest(setting=setting, others=others):
+                    self.m = Machine()
+                    self.m.call('TestLCSetKind', 15)
+                    self.m.call('TestLCPreference', 3, 15)  # Character Options Only.
+                    self.m.step()
+                    self.assertEqual(self.m.call('TestLCSetupValue', 4), 2)  # 3 to start.
+                    self.m.call('TestLCSetup', 4, setting)
+                    self.assertEqual(self.m.call('TestLCPreferenceValue', 14), setting ^ 2)
+                    for row in range(5):
+                        self.m.call('TestLCChangeOwnRow', row, int(row == 0 or others and row == 1))
+                    self.m.call('TestLCReset', 0)
+                    self.m.call('TestLCJumpKind', 2, 15)
+                    # Back Air Refresh every time, whatever it picks, until it's out of them.
+                    for taken in range(count):
+                        if not others:
+                            self.assertEqual((self.m.info(5), self.m.call('TestLCAirInfo', 0, 0)), (4, 16), taken)
+                        self.take_ledge_back()
+                        self.assertEqual(self.m.call('TestLCRefreshes'), taken + 1)
+                    if setting < 7:
+                        for _ in range(5):
+                            if others:
+                                self.assertEqual((self.m.info(5), self.m.call('TestLCAirInfo', 0, 0)), (4, 14))
+                            else:
+                                self.assertIn(self.m.info(5), range(4))
+                            self.m.call('TestLCPick')
+                    self.m.call('TestLCReset', 0)  # The next attempt has them all again.
+                    self.assertEqual(self.m.call('TestLCRefreshes'), 0)
+                    self.m.call('TestLCInit')
+                    self.assertEqual(self.m.call('TestLCSetupValue', 4), setting)
+
+    def test_a_shared_ledge_hop_that_refreshes_counts_too(self):
+        self.m.call('TestLCSetKind', 15)
+        self.m.call('TestLCPreference', 3, 7)  # Ledge Hop Only.
+        self.m.call('TestLCPreference', 7, 4)  # Back Air.
+        self.m.step()
+        self.m.call('TestLCSetup', 4, 0)
+        self.assertEqual(self.m.info(5), 4)
+        self.m.call('TestLCJumpKind', 2, 15)
+        self.take_ledge_back()
+        self.assertIn(self.m.info(5), range(4))
+
     def test_ice_climbers_keep_independent_returns_and_freeze_together(self):
         self.prepare_return(followers=1)
         self.m.step(); self.m.step()

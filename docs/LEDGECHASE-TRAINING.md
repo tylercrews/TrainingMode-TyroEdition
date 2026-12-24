@@ -21,6 +21,7 @@ The event saves these choices (what it might get next is in [the working list](.
 | Ledge Setup / Get to Ledge | Spawn on Ledge, Fall to Ledge, Jump to Ledge | Jump to Ledge |
 | Ledge Setup / Ledge Hop Height | Low (Auto), Medium (Auto), Original | Low (Auto) |
 | Ledge Setup / Double Laser Height | Random, Both Low, First Mid, First High | Random |
+| Ledge Setup / Max Refreshes | 1, 2, 3, 4, 5, 7, 10, No Limit | 3 |
 
 Ledge Setup also has a session-only **Hop Drop Adjustment**, from -12 to +12
 stage units. Positive drops deeper; negative raises the attack arc.
@@ -134,7 +135,9 @@ jumps turned away from the stage, hits back over it, and goes back to the ledge
 with Sing, another jump, or both (`RunRefresh`, `src/ledge_hop.h`). Ledge Hop
 Height and Hop Drop Adjustment don't change it. Any CPU that takes the ledge
 back picks a new ledge option, and the attempt goes on until you hit it or it
-gets on stage.
+gets on stage. Once it's taken the ledge back **Max Refreshes** times, it only
+picks options that come onto the stage: one of its other Ledge Options that are
+On, or one of the normal four.
 Random chooses one attack per active CPU body at reset. Ledge Dash and the
 other ledge options ignore this setting. Fox's and Falco's ledge hop lasers
 have their own timing, described below.

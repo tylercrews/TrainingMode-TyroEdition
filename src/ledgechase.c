@@ -18,6 +18,7 @@ static void ChangeEntry(GOBJ *menu, int value);
 static void ChangeHopHeight(GOBJ *menu, int value);
 static void ChangeDropAdjust(GOBJ *menu, int value);
 static void ChangeLaser(GOBJ *menu, int value);
+static void ChangeRefreshes(GOBJ *menu, int value);
 static void ChangeGetupChance(GOBJ *menu, int value);
 static void ChangeJumpChance(GOBJ *menu, int value);
 static void ChangeRollChance(GOBJ *menu, int value);
@@ -38,6 +39,8 @@ static const char *EntryNames[] = {"Spawn on Ledge", "Fall to Ledge", "Jump to L
 static const char *HopHeightNames[] = {"Low (Auto)", "Medium (Auto)", "Original"};
 static const char *LaserNames[] = {"Random", "Both Low", "First Mid", "First High"};
 typedef char laser_count_matches[(countof(LaserNames) == LEDGE_LASER_COUNT && LEDGE_LASER_COUNT == TM_LEDGECHASE_LASER_COUNT) ? 1 : -1];
+static const char *RefreshNames[] = {"1", "2", "3", "4", "5", "7", "10", "No Limit"};
+typedef char refresh_count_matches[(countof(RefreshNames) == LC_REFRESHES_COUNT) ? 1 : -1];
 static const char *DistanceNames[] = {"At Ledge", "Close", "Mid", "Far", "Safe"};
 static const char *ColorNames[] = {TM_CPU_INVINCIBILITY_NAMES};
 static const char *FollowupNames[] = {CPU_GROUND_ACTIONS(CPU_GROUND_ACTION_NAME) "Random"};
@@ -51,7 +54,7 @@ typedef char preset_count_matches[(countof(PresetNames) == LC_PRESET_COUNT) ? 1 
 
 enum { OPT_CHANCES, OPT_CHARACTER, OPT_SIDE, OPT_CPU_PERCENT, OPT_PLAYER_PERCENT, OPT_DISTANCE, OPT_COLOR, OPT_FOLLOWUP, OPT_AIR, OPT_SETUP, OPT_EXIT };
 enum { CHANCE_PRESET, CHANCE_GETUP, CHANCE_JUMP, CHANCE_ROLL, CHANCE_ATTACK, CHANCE_HOP, CHANCE_DASH, CHANCE_CHARACTER };
-enum { SETUP_ENTRY, SETUP_HEIGHT, SETUP_ADJUST, SETUP_LASER };
+enum { SETUP_ENTRY, SETUP_HEIGHT, SETUP_ADJUST, SETUP_LASER, SETUP_REFRESHES };
 
 static EventOption Options_Setup[] = {
     {.kind = OPTKIND_STRING, .name = "Get to Ledge", .values = EntryNames, .value_num = LC_ENTRY_COUNT, .val = LC_ENTRY_JUMP,
@@ -75,6 +78,10 @@ static EventOption Options_Setup[] = {
               "with CPU Action (Jumping) on Neutral B. The second is",
               "always low. Random picks one each attempt. Ledge Hop",
               "Height doesn't change them, but the adjustment does."}, .OnChange = ChangeLaser},
+    {.kind = OPTKIND_STRING, .name = "Max Refreshes", .values = RefreshNames, .value_num = LC_REFRESHES_COUNT, .val = LC_REFRESHES_DEFAULT,
+     .desc = {"How many times the CPU can take the ledge back in one",
+              "attempt before it has to come onto the stage. Each",
+              "time, it picks another ledge option."}, .OnChange = ChangeRefreshes},
 };
 static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, .option_num = countof(Options_Setup)};
 
@@ -141,7 +148,14 @@ static const LedgeRow Ledge_Rows[] = {
 };
 #define LEDGE_ROW_PREF(i) (TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH)
 #define LEDGE_ROW_BIT(i) (1u << (i) % TM_LEDGECHASE_ROWS_EACH)
-typedef char ledge_rows_fit[(countof(Ledge_Rows) <= 4 * TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
+typedef char ledge_rows_fit[(countof(Ledge_Rows) <= 3 * TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
+/* The fourth 24 bits are other settings: where each one's start and how many it has. 0 is each one's default. */
+enum { MORE_REFRESHES = 0, MORE_REFRESHES_BITS = 3 };
+static int LoadMore(int shift, int bits) { return TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4) >> shift & ((1 << bits) - 1); }
+static void SaveMore(int shift, int bits, int value) {
+    int mask = ((1 << bits) - 1) << shift;
+    TM_SetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4, (TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4) & ~mask) | (value << shift & mask));
+}
 static EventMenu *ledge_menu; // The CPU's, or 0 if it has none yet.
 
 static EventOption Options_Main[] = {
@@ -207,6 +221,7 @@ typedef struct LedgechaseData {
     int initialized, side, option, act_frame, legal_frames, vulnerable_frames;
     int option_started, elapsed, followup_started[2], punish_timer;
     int reset_timer, success;
+    int refreshes; // How many times it's taken the ledge back this attempt.
     int followup_active[2], followup_pending[2], followup_state[2], followup_action[2];
     Vec3 ledge;
     int ledge_line, inward;
@@ -282,13 +297,16 @@ static void SaveLedgeRows(void) {
         TM_SetSetting(TM_SETTING_LEDGECHASE, LEDGE_ROW_PREF(i), bits);
     }
 }
-/* One of the CPU's rows that are On, or 0. */
-static const LedgeRow *PickLedgeRow(void) {
+/* Whether a ledge option ends back on the ledge. */
+static int IsRefreshOption(int option, int action) { return option == LC_HOP && action == CPUACT_BAIR && ledge_menu == &Menu_Puff; }
+/* One of the CPU's rows that are On, or 0. Without `refresh` it isn't one that goes back to the ledge. */
+static const LedgeRow *PickLedgeRow(int refresh) {
     int on = 0;
     for (int pass = 0, pick = 0; pass < 2; ++pass) {
         for (unsigned i = 0; ledge_menu && i < countof(Ledge_Rows); ++i) {
             const LedgeRow *row = &Ledge_Rows[i];
             if (row->menu != ledge_menu || !ledge_menu->options[row->row].val) continue;
+            if (!refresh && IsRefreshOption(row->option, row->action)) continue;
             if (!pass) ++on;
             else if (!pick--) return row;
         }
@@ -404,8 +422,9 @@ static void PickOption(LedgechaseData *data) {
     data->option = !custom_chances && Options_Chances[CHANCE_PRESET].val == LC_PRESET_ALL ?
         HSD_Randi(LC_SHARED_COUNT) : LC_SelectOption(chances, HSD_Randi(100));
     const LedgeRow *row = 0;
+    int refresh = LC_CanRefresh(Options_Setup[SETUP_REFRESHES].val, data->refreshes);
     if (data->option == LC_CHARACTER) {
-        row = PickLedgeRow();
+        row = PickLedgeRow(refresh);
         data->option = row ? row->option : LC_SelectShared(chances, HSD_Randi(100));
     }
     data->act_frame = LC_ActFrame(HSD_Randi(100), HSD_Randi((*stc_ftcommon)->cliff_invuln_time + 5),
@@ -426,6 +445,7 @@ static void PickOption(LedgechaseData *data) {
         data->air[ms].action = row ? row->action : aerial;
         data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
     }
+    if (!refresh && IsRefreshOption(data->option, data->air[0].action)) data->option = HSD_Randi(LC_NATIVE_COUNT);
     data->punish_timer = -1;
 }
 static void ResetAttempt(int success) {
@@ -453,6 +473,7 @@ static void ResetAttempt(int success) {
             if (ms) SeedFollower(fighter, leader);
         }
     }
+    data->refreshes = 0;
     PickOption(data);
     data->reset_timer = -1;
     data->success = 0;
@@ -1002,6 +1023,8 @@ void Event_Init(GOBJ *gobj) {
     Options_Setup[SETUP_ADJUST].val = Options_Setup[SETUP_ADJUST].val_prev = 0;
     Options_Setup[SETUP_LASER].val = TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_LASER);
     Options_Setup[SETUP_LASER].val_prev = Options_Setup[SETUP_LASER].val;
+    Options_Setup[SETUP_REFRESHES].val = Options_Setup[SETUP_REFRESHES].val_prev =
+        LoadMore(MORE_REFRESHES, MORE_REFRESHES_BITS) ^ LC_REFRESHES_DEFAULT;
     Options_Chances[CHANCE_PRESET].val = TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_PRESET);
     ApplyPreset(Options_Chances[CHANCE_PRESET].val);
     for (unsigned i = 0; i < countof(Options_Chances); ++i) Options_Chances[i].val_prev = Options_Chances[i].val;
@@ -1051,7 +1074,7 @@ void Event_Think(GOBJ *gobj) {
         }
     }
     if (!data->entry_complete) { RunEntry(data); return; }
-    if (TookLedgeBack(data)) PickOption(data);
+    if (TookLedgeBack(data)) { ++data->refreshes; PickOption(data); }
     if (!data->option_started) {
         if (ft->state_id == ASID_CLIFFWAIT) {
             ft->state_var.state_var2 = 0x40000000; // Native float hang timeout = 2.0f.
@@ -1106,6 +1129,7 @@ static void ChangeHopHeight(GOBJ *menu, int value) { ChangePreference(TM_LEDGECH
 static void ChangeDropAdjust(GOBJ *menu, int value) { ResetAttempt(0); }
 static void ChangeLedgeRow(GOBJ *menu, int value) { SaveLedgeRows(); ResetAttempt(0); }
 static void ChangeLaser(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_LASER, value, 1); }
+static void ChangeRefreshes(GOBJ *menu, int value) { SaveMore(MORE_REFRESHES, MORE_REFRESHES_BITS, value ^ LC_REFRESHES_DEFAULT); ResetAttempt(0); }
 static void ChangePreset(GOBJ *menu, int value) {
     ApplyPreset(value);
     ChangePreference(TM_LEDGECHASE_PRESET, value, 1);

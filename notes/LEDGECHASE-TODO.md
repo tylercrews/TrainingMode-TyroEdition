@@ -19,7 +19,7 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [x] **1. This list and a simulator.** [tests/ledgechase_sim.py](../tests/ledgechase_sim.py) runs the event's own compiled code beside the game's, on the same fighter, from either ledge of all six legal stages. `python tests/ledgechase_sim.py [character ...]` prints every ledge hop.
 - [x] **2. Natural ledge hops** ([below](#ledge-hops)), with **Double Laser Height**.
 - [x] **3. Ledge Options menu** ([below](#ledge-options)): On/Off rows for each character, like Edgeguard's, with a **Character Options Chance** beside the current six.
-- [ ] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes**.
+- [x] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes** (Ledge Setup, 3 to start). After that it only picks options that come onto the stage.
 - [ ] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
 - [ ] **6. Fox and Falco:** ledge hop aerials and lasers as rows, ledgedash into shine, up-B stall, side-B onto the stage.
 - [ ] **7. Marth:** ledge hop fair, nair and dair, ledgedash into grab or fair, up-B and side-B stalls.
@@ -43,7 +43,7 @@ Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)),
 
 - When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
 - With none On, or a CPU with no rows yet, the other chances are used, or the normal four if those are all 0.
-- **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking** (step 5) needs a bit more, and the fourth global word has 5 free.
+- **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking** (step 5) needs a bit more, in the rows' fourth 24 bits, which hold the event's other settings.
 
 ## Ledge hops
 
@@ -98,7 +98,7 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 | Fall under it, jump, then Sing | a quarter | 93-100 |
 
 - She can only take the ledge out of a fall when she's facing it, which is why the jump has to turn her. The Sing has to start less than about 12 out and 13 under.
-- Regrabbing picks a new ledge option, until you hit her or she's on stage. **Max Refreshes** is step 4.
+- Regrabbing picks a new ledge option, until you hit her, she's on stage or she's out of **Max Refreshes**.
 - Staying on the ledge is open from frame 38 after the grab.
 - To beat it: something out as she regrabs, or waiting on the side platform for a fall-through bair.
 
@@ -114,4 +114,5 @@ With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's
 - [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
 - [ ] Ledge Options opens the CPU's own rows, they stay saved, and it's grayed out for everyone else.
 - [ ] The CPU L-cancels them.
+- [ ] With Max Refreshes on 1, Jigglypuff goes back to the ledge once and then comes onto the stage.
 - [ ] Nobody bumps the underside of the ledge on the way up.

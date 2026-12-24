@@ -11,6 +11,8 @@ enum LCPreset { LC_PRESET_EVEN, LC_PRESET_GETUP, LC_PRESET_JUMP, LC_PRESET_ROLL,
     LC_PRESET_DASH_JUMP, LC_PRESET_HOP_DASH, LC_PRESET_DASH_MIX, LC_PRESET_CHARACTER, LC_PRESET_COUNT }; // Saved in 4 bits, so that's all of them.
 enum LCEntry { LC_ENTRY_SPAWN, LC_ENTRY_FALL, LC_ENTRY_JUMP, LC_ENTRY_COUNT };
 enum LCHopHeight { LC_HOP_LOW, LC_HOP_MEDIUM, LC_HOP_ORIGINAL, LC_HOP_HEIGHT_COUNT };
+/* Max Refreshes' choices, saved as what's different from the default's place. */
+enum { LC_REFRESHES_DEFAULT = 2, LC_REFRESHES_NO_LIMIT = 7, LC_REFRESHES_COUNT };
 enum { LC_DISTANCE_COUNT = 5, LC_PUNISH_WINDOW = 30, LC_HIT_RESET_DELAY = 15, LC_ATTEMPT_LIMIT = 300 };
 
 static int LC_PresetChance(int preset, int option) {
@@ -110,6 +112,13 @@ static int LC_NextSide(int setting, int current, int success, unsigned random) {
     if (setting == LC_SIDE_RIGHT) return 1;
     if (setting == LC_SIDE_RANDOM) return random & 1;
     return success ? !current : !!current;
+}
+
+/* Whether the CPU can still go back to the ledge, having done it `refreshes` times. */
+static int LC_CanRefresh(int setting, int refreshes) {
+    static const unsigned char most[LC_REFRESHES_NO_LIMIT] = {1, 2, 3, 4, 5, 7, 10};
+    if (setting < 0 || setting >= LC_REFRESHES_COUNT) setting = LC_REFRESHES_DEFAULT;
+    return setting == LC_REFRESHES_NO_LIMIT || refreshes < most[setting];
 }
 
 static float LC_Distance(int option) {

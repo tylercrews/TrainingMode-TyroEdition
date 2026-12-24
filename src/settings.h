@@ -453,7 +453,7 @@ enum TMLedgechasePreference {
     TM_LEDGECHASE_LASER, /* The fourth global word's byte 0 bits 0-2 (T14), no version bump. */
     /* Ledge Options' rows (T14, version 32), a bit each, in score slots 7..9: four
      * settings of 24. The event has which is whose (Ledge_Rows in ledgechase.c). 0 is
-     * the row's default. */
+     * the row's default. The fourth 24 are the event's other settings (LoadMore). */
     TM_LEDGECHASE_ROWS, TM_LEDGECHASE_ROWS2, TM_LEDGECHASE_ROWS3, TM_LEDGECHASE_ROWS4,
     TM_LEDGECHASE_PREF_COUNT,
 };

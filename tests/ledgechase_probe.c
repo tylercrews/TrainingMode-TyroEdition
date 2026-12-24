@@ -465,6 +465,9 @@ int TestLCLedgeRow(int index, int field) {
     int values[] = {kind, row->row, row->on, row->option, row->action};
     return values[field];
 }
+int TestLCSetupValue(int row) { return Options_Setup[row].val; }
+int TestLCRefreshes(void) { return Data()->refreshes; }
+int TestLCPick(void) { PickOption(Data()); return Data()->option; }
 int TestLCMenuDisabled(int row) { return Options_Main[row].disable; }
 int TestLCOwnRow(int row) { return ledge_menu->options[row].val; }
 int TestLCChangeOwnRow(int row, int value) {
