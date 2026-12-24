@@ -127,6 +127,7 @@ queue_mex_build "evFunction" "build/laserland.dat" "src/laserland.c"
 queue_mex_build "evFunction" "build/eggs.dat" "src/eggs.c"
 queue_mex_build "evFunction" "build/techchase.dat" "src/techchase.c"
 queue_mex_build "evFunction" "build/ledgechase.dat" "src/ledgechase.c"
+queue_mex_build "evFunction" "build/homerun.dat" "src/homerun.c"
 queue_mex_build "evFunction" "build/slalom.dat" "src/slalom.c" "dats/wavedash.dat"
 queue_mex_build "evFunction" "build/grabpunish.dat" "src/grabpunish.c"
 queue_mex_build "evFunction" "build/passing.dat" "src/passing.c"
@@ -186,6 +187,7 @@ ${gc_fst} fs "${tyro_output_iso}" \
     insert TM/eggs.dat build/eggs.dat \
     insert TM/techchase.dat build/techchase.dat \
     insert TM/ledgechase.dat build/ledgechase.dat \
+    insert TM/homerun.dat build/homerun.dat \
     insert TM/slalom.dat build/slalom.dat \
     insert TM/grabpunish.dat build/grabpunish.dat \
     insert TM/passing.dat build/passing.dat     insert TM/cooppassing.dat build/cooppassing.dat \

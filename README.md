@@ -80,7 +80,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
 - slalom crouch on the target spot mode?
-- time to retry making a home run contest style map where you can just practice doing tech in one direction practically forever
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
@@ -140,6 +139,12 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 This section summarizes implemented Tyro-specific changes, newest version first. Keep one concise bullet per major feature within each version, updating that bullet for related adjustments. Changes to an earlier feature may receive a new bullet in a later version. Proposed changes stay in the relevant [OSD investigation](notes/OSD-GLOBAL-SETTINGS-INVESTIGATION.md) or [Training Lab menu investigation](notes/TRAINING-LAB-MENU-INVESTIGATION.md) until implemented.
 
 ### T14 (V1.4.1T14) - *2026-12-22*
+
+- **New events**
+    - **[Home Run Contest Field Play](docs/HOME-RUN-FIELD.md)** (General Tech): free play on the Home Run Contest's field, so you can practice things like dashing to the right over and over without having to restart a lot.
+        - **D-pad left** puts you at the start of the flat part (not on top of the pillar), **right** as far right as you can go before the course ends, and **down** in the center.
+        - Running off either end puts you back at the last spot you picked, since the map doesn't handle going out of bounds itself.
+        - The timer at the top of the screen counts up forever.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:

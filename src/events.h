@@ -46,6 +46,7 @@ typedef struct EventMatchData //r8
     unsigned int isRunStockLogic : 1;
     unsigned int isDisableHit : 1;
     unsigned int useKOCounter : 1;
+    unsigned int timerShowsHours : 1; // past 59:59, instead of starting the minutes over
     unsigned int timerSeconds : 32;   // 0xFFFFFFFF
 } EventMatchData;
 enum CSSID {

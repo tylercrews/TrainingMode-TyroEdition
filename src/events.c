@@ -217,6 +217,39 @@ EventDesc LedgeChase = {
     .matchData = &LedgeChase_MatchData,
 };
 
+// Home Run Contest Field Play
+static EventMatchData HomeRunField_MatchData = {
+    .timer = MATCH_TIMER_COUNTUP,
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = true,
+    .timerRunOnPause = false,
+    .isCheckForZRetry = true,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerShowsHours = true,
+    .timerSeconds = 0,
+};
+EventDesc HomeRunField = {
+    .tyro_edited = true,
+    .eventName = "Home Run Contest Field Play\n",
+    .eventDescription = "Free play with a whole field to run down.\nD-pad left, right or down: move along it.",
+    .eventFile = "homerun",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_EVENT,
+    .allowed_characters = { .hmn = -1, .cpu = -1 },
+    .cpuKind = -1,
+    .stage = GRKINDEXT_HOMERUN,
+    .disable_hazards = false,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3, // Before the stage's update, which the floor pieces belong to.
+    .matchData = &HomeRunField_MatchData,
+};
+
 // Grab Punish Practice (Doubles)
 static EventMatchData GrabPunish_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -1062,6 +1095,7 @@ static EventDesc *General_Events[] = {
     &SlideOff,
     &GrabMash,
     &LedgeChase,
+    &HomeRunField,
 };
 static EventPage General_Page = {
     .name = "General Tech",
@@ -1120,6 +1154,7 @@ static EventDesc *AllEvents_Events[] = {
     &GrabMash,
     &GrabPunish,
     &Grabercise,
+    &HomeRunField,
     &LCancel,
     &LaserLand,
     &LedgeChase,
@@ -1183,7 +1218,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 17 && countof(CharacterSpecific_Events) == 12 &&
+    countof(General_Events) == 18 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events or Favorites entry to where it sits on its own page. The
  * caller has checked page and event. */
@@ -1242,6 +1277,7 @@ static EventDesc *const EventColor_Slots[] = {
     &FloatCancel, &LowLaser, &EscapeSamus, &EscapeIC,
     &GrabPunish, &Passing, &CoopPassing,
     &PowershieldRally,
+    &HomeRunField,
 };
 /* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
  * most events there can be. */
@@ -2502,6 +2538,7 @@ void EventInit(int page, int eventID, MatchInit *matchData)
 
     //Copy event's match info struct
     matchData->timer = eventMatchData->timer;
+    matchData->timer_shows_hours = eventMatchData->timerShowsHours;
     matchData->matchType = eventMatchData->matchType;
     matchData->hideGo = eventMatchData->hideGo;
     matchData->hideReady = eventMatchData->hideReady;

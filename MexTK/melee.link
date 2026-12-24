@@ -982,6 +982,7 @@
 80056B6C:Stage_GetLinesGroup
 8005AB54:Stage_GetLinesUnk
 801C2BA4:Stage_GetMapGObj
+8021E500:HomeRun_CreateFloorPiece
 801C3FA4:Stage_GetMapGObjJObj
 801C0498:Stage_GetScale
 801C6330:Stage_GetStageFile

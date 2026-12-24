@@ -163,7 +163,7 @@ struct MatchInit
     unsigned char hideGo : 1;
     unsigned char isDisableMusic : 1;
     unsigned char unk3 : 1;
-    unsigned char timer_unk : 1;
+    unsigned char timer_shows_hours : 1; // 0x02, H:MM:SS from an hour on, as Endless Melee's timer
     unsigned char unk2 : 1;
     // byte 0x2
     unsigned char unk9 : 1;

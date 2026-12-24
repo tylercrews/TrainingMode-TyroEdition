@@ -94,6 +94,7 @@ typedef enum GrExternal
     GRKINDEXT_OLDKONGO,
     GRKINDEXT_BATTLE,
     GRKINDEXT_FD,
+    GRKINDEXT_HOMERUN = 84,
 } GrExternal;
 
 typedef enum MapRenderKind
@@ -600,6 +601,7 @@ int Stage_CheckSFX(MapData *map, int live_index);
 GOBJ *Stage_CreateMapGObj(int mapgobjID);
 GOBJ *Stage_CreateMapGObjDefineIndex(JOBJ *jobjdesc, int map_index);
 void Stage_DestroyMapGObj(GOBJ *map_gobj);
+GOBJ *HomeRun_CreateFloorPiece(int index); // grHomeRun_8021E500: the Home Run Contest field's index-th piece from the left
 void *GXLink_Stage(GOBJ *gobj, int pass);
 GOBJ *Stage_GetMapGObj(int mapgobjID);
 JOBJ *Stage_GetMapGObjJObj(GOBJ *mapgobj, int jointIndex);
