@@ -96,6 +96,27 @@ static float LedgeRefresh_Inside(float target) {
     return inside < -10 ? -10 : inside > -2 ? -2 : inside;
 }
 
+/* What else a CPU does off the ledge that isn't a ledge hop onto the stage with an attack: whether it jumps first, one
+ * move, and where it ends up. Frames count from letting go, and `press` from the jump if there is one. Each is
+ * picked among `more` later ones too, every one of them checked in tests/test_ledgechase_sim.py. */
+enum LedgeRouteFlag {
+    LEDGE_ROUTE_STAGE = 1,  // Ends on the stage. The rest take the ledge back.
+    LEDGE_ROUTE_FAST = 2,   // Fast falls until it goes.
+};
+typedef struct LedgeRoute { u8 action, jump, more_jump, press, more_press, flags; } LedgeRoute; // action is a CPUACT.
+enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_FALLING_FAIR, ROUTE_PUFF_POUND, ROUTE_COUNT };
+static const LedgeRoute LedgeRoutes[ROUTE_COUNT] = {
+    [ROUTE_PUFF_EMPTY] = {CPUACT_NONE, 2, 3},
+    [ROUTE_PUFF_FAIR] = {CPUACT_FAIR, 2, 2, 1, 8},
+    [ROUTE_PUFF_FALLING_FAIR] = {CPUACT_FAIR, 0, 0, 2, 5},
+    [ROUTE_PUFF_POUND] = {CPUACT_SIDEBTOWARD, 2, 2, 4, 10, LEDGE_ROUTE_STAGE},
+};
+/* How high its feet can be over the ledge to take it, falling, from its ledge grab box. */
+typedef struct LedgeReach { float low, high; } LedgeReach;
+static LedgeReach LedgeReach_Of(CollData *coll) {
+    return (LedgeReach) {-coll->cliffgrab_y_offset - coll->cliffgrab_height * .5f, -coll->cliffgrab_y_offset + coll->cliffgrab_height * .5f};
+}
+
 /* Fox's and Falco's double lasers from a ledge hop. Each height is the pair of heights its lasers fly at, over
  * the stage: Low hits someone standing or crouching, Mid the top of someone standing, High someone jumping. */
 enum LedgeLaser { LEDGE_LASER_RANDOM, LEDGE_LASER_LOW, LEDGE_LASER_MID, LEDGE_LASER_HIGH, LEDGE_LASER_COUNT };

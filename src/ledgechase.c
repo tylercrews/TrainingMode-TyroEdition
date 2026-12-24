@@ -34,7 +34,7 @@ static const char *SideNames[] = {"Left", "Right", "Swap on Success", "Random"};
 static const char *PercentNames[] = {"0%", "25%", "50%", "75%", "100%", "125%", "150%"};
 static const char *PresetNames[] = {"All Normal Options", "Getup Only", "Jump Only", "Roll Only", "Attack Only", "Tyro setting", "Getup / Roll",
     "Ledge Hop Only", "Ledge Dash Only", "Regular Four + Hop", "Regular Four + Dash", "All Six Even",
-    "Dash 75 / Jump 25", "Hop / Dash", "Dash 50 / Others 10", "Character Options Only"};
+    "Dash 75 / Jump 25", "Hop / Dash", "Dash 50 / Others 10", "Character Options Only", "Planking"};
 static const char *EntryNames[] = {"Spawn on Ledge", "Fall to Ledge", "Jump to Ledge"};
 static const char *HopHeightNames[] = {"Low (Auto)", "Medium (Auto)", "Original"};
 static const char *LaserNames[] = {"Random", "Both Low", "First Mid", "First High"};
@@ -87,15 +87,21 @@ static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, 
 
 /* Ledge Options: what each CPU does from the ledge that's its own, a row each. */
 #define LEDGE_ROW(label, ...) {.kind = OPTKIND_TOGGLE, .name = label, .desc = {__VA_ARGS__}, .OnChange = ChangeLedgeRow}
-enum { PUFF_BAIR, PUFF_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_NAIR };
+enum { PUFF_EMPTY, PUFF_FAIR_REFRESH, PUFF_BAIR, PUFF_FALLING_FAIR, PUFF_FAIR, PUFF_LATE_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_LATE_DAIR, PUFF_NAIR, PUFF_POUND };
 enum { SPACIE_LASERS, SPACIE_NAIR, SPACIE_BAIR, SPACIE_DAIR, SPACIE_UAIR, SPACIE_FAIR };
 enum { MARTH_FAIR, MARTH_NAIR, MARTH_DAIR, MARTH_UAIR, MARTH_BAIR };
 static EventOption Options_Puff[] = {
+    LEDGE_ROW("Empty Refresh", "Drop, jump and take the ledge back with no attack.", "It's the safest, and leaves the least time to hit her."),
+    LEDGE_ROW("Forward Air Refresh", "Forward air over the ledge, then take it back."),
     LEDGE_ROW("Back Air Refresh", "Jump turned away, back air toward the stage, then", "back to the ledge with Sing, a jump, or both."),
+    LEDGE_ROW("Falling Forward Air", "Drop with a forward air, then jump back up to the", "ledge. She's open a long time, so punish this one."),
     LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."),
+    LEDGE_ROW("Delayed Forward Air", "Jump again over the stage first, so the forward air", "comes out late."),
     LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."),
     LEDGE_ROW("Ledge Hop Down Air", "Double jump onto the stage with a down air."),
+    LEDGE_ROW("Delayed Down Air", "Jump again over the stage first, so the down air", "comes out late."),
     LEDGE_ROW("Ledge Hop Neutral Air", "Double jump onto the stage with a neutral air."),
+    LEDGE_ROW("Ledge Hop Pound", "Double jump, then Pound onto the stage."),
 };
 #define SPACIE_LEDGE_ROWS { \
     LEDGE_ROW("Ledge Hop Double Laser", "Double jump onto the stage with two lasers.", "Ledge Setup has their height."), \
@@ -120,7 +126,7 @@ static EventMenu Menu_Marth = {.name = "Marth's Ledge Options", .options = Optio
 
 /* Every row, in its saved bit order (TM_LEDGECHASE_ROWS and the three after it): only ever add to the end, whatever
  * its place in its menu. A bit is what's different from the row's default, so they all start at 0. `option` is
- * the LCOption it does, with `action` (a CPUACT) in the air. */
+ * the LCOption it does, with `action` (a CPUACT) in the air, or which of LedgeRoutes for LC_ROUTE. */
 typedef struct LedgeRow { EventMenu *menu; u8 row, on, option, action; } LedgeRow;
 static const LedgeRow Ledge_Rows[] = {
     {&Menu_Puff, PUFF_BAIR, 1, LC_HOP, CPUACT_BAIR},
@@ -145,12 +151,18 @@ static const LedgeRow Ledge_Rows[] = {
     {&Menu_Marth, MARTH_DAIR, 1, LC_HOP, CPUACT_DAIR},
     {&Menu_Marth, MARTH_UAIR, 0, LC_HOP, CPUACT_UAIR},
     {&Menu_Marth, MARTH_BAIR, 0, LC_HOP, CPUACT_BAIR},
+    {&Menu_Puff, PUFF_EMPTY, 1, LC_ROUTE, ROUTE_PUFF_EMPTY},
+    {&Menu_Puff, PUFF_FAIR_REFRESH, 1, LC_ROUTE, ROUTE_PUFF_FAIR},
+    {&Menu_Puff, PUFF_FALLING_FAIR, 1, LC_ROUTE, ROUTE_PUFF_FALLING_FAIR},
+    {&Menu_Puff, PUFF_POUND, 1, LC_ROUTE, ROUTE_PUFF_POUND},
+    {&Menu_Puff, PUFF_LATE_FAIR, 1, LC_LATE_HOP, CPUACT_FAIR},
+    {&Menu_Puff, PUFF_LATE_DAIR, 0, LC_LATE_HOP, CPUACT_DAIR},
 };
 #define LEDGE_ROW_PREF(i) (TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH)
 #define LEDGE_ROW_BIT(i) (1u << (i) % TM_LEDGECHASE_ROWS_EACH)
 typedef char ledge_rows_fit[(countof(Ledge_Rows) <= 3 * TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
 /* The fourth 24 bits are other settings: where each one's start and how many it has. 0 is each one's default. */
-enum { MORE_REFRESHES = 0, MORE_REFRESHES_BITS = 3 };
+enum { MORE_REFRESHES = 0, MORE_REFRESHES_BITS = 3, MORE_PLANKING = 3, MORE_PLANKING_BITS = 1 };
 static int LoadMore(int shift, int bits) { return TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4) >> shift & ((1 << bits) - 1); }
 static void SaveMore(int shift, int bits, int value) {
     int mask = ((1 << bits) - 1) << shift;
@@ -234,6 +246,8 @@ typedef struct LedgechaseData {
         LedgeLaserPlan laser;
     } air[2];
     LedgeRefresh refresh; // Jigglypuff's.
+    LedgeRoute route; // LC_ROUTE's, with the frames it picked.
+    int late; // A ledge hop that jumps once more over the stage.
     int refresh_attacked, refresh_jumps; // It has used her Back Air, and how many jumps she had used then.
     int hop_frame[2]; // Since it let go of the ledge, which is 1.
     float drop_target[2];
@@ -298,15 +312,20 @@ static void SaveLedgeRows(void) {
     }
 }
 /* Whether a ledge option ends back on the ledge. */
-static int IsRefreshOption(int option, int action) { return option == LC_HOP && action == CPUACT_BAIR && ledge_menu == &Menu_Puff; }
-/* One of the CPU's rows that are On, or 0. Without `refresh` it isn't one that goes back to the ledge. */
-static const LedgeRow *PickLedgeRow(int refresh) {
+static int IsRefreshOption(int option, int action) {
+    return option == LC_ROUTE ? !(LedgeRoutes[action].flags & LEDGE_ROUTE_STAGE) :
+        option == LC_HOP && action == CPUACT_BAIR && ledge_menu == &Menu_Puff;
+}
+/* One of the CPU's rows that are On, or 0: only ones that go back to the ledge (LEDGE_PLANK), only ones that don't
+ * (LEDGE_LAND), or either. */
+enum { LEDGE_LAND, LEDGE_PLANK, LEDGE_EITHER };
+static const LedgeRow *PickLedgeRow(int kind) {
     int on = 0;
     for (int pass = 0, pick = 0; pass < 2; ++pass) {
         for (unsigned i = 0; ledge_menu && i < countof(Ledge_Rows); ++i) {
             const LedgeRow *row = &Ledge_Rows[i];
             if (row->menu != ledge_menu || !ledge_menu->options[row->row].val) continue;
-            if (!refresh && IsRefreshOption(row->option, row->action)) continue;
+            if (kind != LEDGE_EITHER && IsRefreshOption(row->option, row->action) != kind) continue;
             if (!pass) ++on;
             else if (!pick--) return row;
         }
@@ -424,7 +443,8 @@ static void PickOption(LedgechaseData *data) {
     const LedgeRow *row = 0;
     int refresh = LC_CanRefresh(Options_Setup[SETUP_REFRESHES].val, data->refreshes);
     if (data->option == LC_CHARACTER) {
-        row = PickLedgeRow(refresh);
+        int planking = !custom_chances && Options_Chances[CHANCE_PRESET].val == LC_PRESET_PLANKING;
+        row = PickLedgeRow(!refresh ? LEDGE_LAND : planking ? LEDGE_PLANK : LEDGE_EITHER);
         data->option = row ? row->option : LC_SelectShared(chances, HSD_Randi(100));
     }
     data->act_frame = LC_ActFrame(HSD_Randi(100), HSD_Randi((*stc_ftcommon)->cliff_invuln_time + 5),
@@ -432,6 +452,13 @@ static void PickOption(LedgechaseData *data) {
     data->legal_frames = data->vulnerable_frames = data->option_started = data->elapsed = 0;
     data->followup_started[0] = data->followup_started[1] = 0;
     data->refresh_attacked = 0;
+    data->late = data->option == LC_LATE_HOP;
+    if (data->late) data->option = LC_HOP;
+    if (data->option == LC_ROUTE) {
+        data->route = LedgeRoutes[row->action];
+        data->route.jump += HSD_Randi(data->route.more_jump + 1);
+        data->route.press += HSD_Randi(data->route.more_press + 1);
+    }
     for (int ms = 0; ms < 2; ++ms) {
         data->followup_active[ms] = data->followup_pending[ms] = 0;
         data->return_phase[ms] = 0;
@@ -442,10 +469,10 @@ static void PickOption(LedgechaseData *data) {
         memset(&data->air[ms], 0, sizeof(data->air[ms]));
         int aerial = AirActions[Options_Main[OPT_AIR].val];
         if (aerial == CPUACT_RANDOM) aerial = AirActions[1 + HSD_Randi(countof(AirActions) - 2)];
-        data->air[ms].action = row ? row->action : aerial;
+        data->air[ms].action = data->option == LC_ROUTE ? data->route.action : row ? row->action : aerial;
         data->air[ms].lead = HSD_Randi(1000); // A roll until it lets go, which is when it's known who's playing.
     }
-    if (!refresh && IsRefreshOption(data->option, data->air[0].action)) data->option = HSD_Randi(LC_NATIVE_COUNT);
+    if (!refresh && data->option != LC_ROUTE && IsRefreshOption(data->option, data->air[0].action)) data->option = HSD_Randi(LC_NATIVE_COUNT);
     data->punish_timer = -1;
 }
 static void ResetAttempt(int success) {
@@ -538,11 +565,11 @@ static void RunLedgeOption(GOBJ *cpu, int option, int inward) {
     if (ft->state_id != ASID_CLIFFWAIT) return;
     // Normal getup requires the native stick-release latch. A neutral first
     // frame arms it; never force an option before that native requirement.
-    if ((option == LC_GETUP || option == LC_HOP || option == LC_DASH) && !ft->state_var.state_var3) return;
+    if ((option == LC_GETUP || option >= LC_HOP) && !ft->state_var.state_var3) return;
     if (option == LC_GETUP) QueueInput(cpu, 0, inward * 127, 0);
     else if (option == LC_JUMP) QueueInput(cpu, PAD_BUTTON_X, 0, 0);
     else if (option == LC_ROLL) QueueInput(cpu, PAD_TRIGGER_R, 0, 0);
-    else if (option == LC_HOP || option == LC_DASH) QueueInput(cpu, 0, -inward * 127, 0);
+    else if (option >= LC_HOP) QueueInput(cpu, 0, -inward * 127, 0);
     else QueueInput(cpu, PAD_BUTTON_A, 0, 0);
     RunNativeIASA(cpu);
     if (IsLedgeOption(ft->state_id)) NeutralCPU(cpu);
@@ -737,6 +764,104 @@ static void RunRefresh(GOBJ *cpu, LedgechaseData *data) {
         if (ft->jump.jumps_used > data->refresh_jumps) QueueInput(cpu, 0, drift, 0);
     }
 }
+/* Press a move, and whether it came out. */
+static int PressMove(GOBJ *cpu, int action, int inward) {
+    FighterData *ft = cpu->userdata;
+    int state = ft->state_id, facing = ft->facing_direction > 0 ? 127 : -127, cx = 0, cy = 0;
+    switch (action) {
+        case CPUACT_UPB: QueueInput(cpu, PAD_BUTTON_B, 0, 127); break;
+        case CPUACT_DOWNB: QueueInput(cpu, PAD_BUTTON_B, 0, -127); break;
+        case CPUACT_NEUTRALB: QueueInput(cpu, PAD_BUTTON_B, 0, 0); break;
+        case CPUACT_SIDEBTOWARD: QueueInput(cpu, PAD_BUTTON_B, inward * 127, 0); break;
+        case CPUACT_NAIR: QueueInput(cpu, PAD_BUTTON_A, 0, 0); break;
+        case CPUACT_FAIR: cx = facing; break;
+        case CPUACT_BAIR: cx = -facing; break;
+        case CPUACT_UAIR: cy = 127; break;
+        case CPUACT_DAIR: cy = -127; break;
+    }
+    if (cx || cy) {
+        QueueInput(cpu, 0, 0, 0);
+        ft->cpu.cstickX = cx;
+        ft->cpu.cstickY = cy;
+        ft->input.cstick = (Vec2){cx / 127.f, cy / 127.f};
+    }
+    RunNativeIASA(cpu);
+    if (ft->state_id == state) return 0;
+    NeutralCPU(cpu);
+    return 1;
+}
+/* A delayed ledge hop's second jump, over the stage and once the first is nearly out of height. */
+static int LateJump(GOBJ *cpu, LedgechaseData *data, int drift) {
+    FighterData *ft = cpu->userdata;
+    if (!data->late || data->air[ft->flags.ms].started || ft->jump.jumps_used != data->return_jumps[ft->flags.ms] + 1) return 0;
+    if (ft->phys.self_vel.Y > .5f || (ft->phys.pos.X - data->ledge.X) * data->inward < 0) return 0;
+    QueueInput(cpu, PAD_BUTTON_X, 0, 0);
+    int jumps = ft->jump.jumps_used;
+    RunNativeIASA(cpu);
+    if (ft->jump.jumps_used > jumps) QueueInput(cpu, 0, drift, 0);
+    return 1;
+}
+/* How much higher its next jump in the air takes it, or 0 if it has none. */
+static float NextJumpRise(FighterData *ft) {
+    if (ft->jump.jumps_used >= ft->attr.max_jumps) return 0;
+    int used = ft->jump.jumps_used - 1;
+    if (ft->flags.is_multijump && ft->multi_jump_desc && used > 0 && used < 5)
+        return LC_JumpRise(ft->multi_jump_desc->jump_vel_y[used], ft->attr.gravity);
+    return JumpRise(ft);
+}
+/* Fall back to the ledge, from in front of it, jumping again if it's too low. */
+static void ReturnToLedge(GOBJ *cpu, LedgechaseData *data) {
+    FighterData *ft = cpu->userdata;
+    LedgeReach reach = LedgeReach_Of(&ft->coll_data);
+    float height = ft->phys.pos.Y - data->ledge.Y, vy = ft->phys.self_vel.Y, fast = ft->attr.fastfall_velocity;
+    int drift = DriftTo(ft, data, -LEDGE_REFRESH_OUT);
+    QueueInput(cpu, 0, drift, 0);
+    if (!AirReady(ft) && !ft->flags.past_iasa) return;
+    float rise = NextJumpRise(ft);
+    if (vy <= .5f && rise > 0 && height + vy < reach.low) {
+        // One jump gets a multijumper only part of the way, and anyone else waits until theirs just gets there.
+        if (!ft->flags.is_multijump && height + rise > reach.high) return;
+        QueueInput(cpu, PAD_BUTTON_X, 0, 0);
+        int jumps = ft->jump.jumps_used;
+        RunNativeIASA(cpu);
+        if (ft->jump.jumps_used > jumps) QueueInput(cpu, 0, drift, 0);
+    } else if (vy < 0 && !ft->flags.is_fastfall && height > reach.low + fast && ft->ledge_cooldown * fast < height - reach.low) {
+        QueueInput(cpu, 0, drift, -127); // Only this frame: holding down would let the ledge go by.
+        Fighter_PhysAir_CheckFastfall(ft);
+    }
+}
+/* One of LedgeRoutes, from the frame after it lets go. */
+static void RunRoute(GOBJ *cpu, LedgechaseData *data) {
+    FighterData *ft = cpu->userdata;
+    int ms = ft->flags.ms, *phase = &data->return_phase[ms], frame = data->hop_frame[ms];
+    const LedgeRoute *route = &data->route;
+    int press = route->jump + route->press, onto = route->flags & LEDGE_ROUTE_STAGE;
+    if (*phase == LC_RETURN_DROP && route->jump) {
+        if (frame < route->jump || !CheckHasJump(cpu)) return;
+        QueueInput(cpu, PAD_BUTTON_X, 0, 0);
+        RunNativeIASA(cpu);
+        if (ft->jump.jumps_used <= data->return_jumps[ms]) return;
+        *phase = LC_RETURN_JUMP;
+        NeutralCPU(cpu);
+    } else if (!data->air[ms].started && route->action != CPUACT_NONE) {
+        if (frame < press) {
+            if (route->flags & LEDGE_ROUTE_FAST) {
+                QueueInput(cpu, 0, 0, -127);
+                Fighter_PhysAir_CheckFastfall(ft);
+            } else QueueInput(cpu, 0, onto ? HopDrift(ft, data) : DriftTo(ft, data, -LEDGE_REFRESH_OUT), 0);
+        } else if (PressMove(cpu, route->action, data->inward)) {
+            data->air[ms].started = 1;
+            *phase = LC_RETURN_JUMP;
+        }
+    } else if (onto) {
+        int drift = HopDrift(ft, data);
+        QueueInput(cpu, 0, drift, 0);
+        if (ft->phys.self_vel.Y < 0 && AirReady(ft) && (ft->phys.pos.X - data->ledge.X) * data->inward >= 3) {
+            QueueInput(cpu, 0, drift, -127);
+            Fighter_PhysAir_CheckFastfall(ft);
+        }
+    } else ReturnToLedge(cpu, data);
+}
 /* Observe native transitions, including ones consumed between event callbacks.
  * Never change velocity, collision, jump count, or protection to make a return
  * succeed. Each Ice Climber owns a separate sequence. */
@@ -764,6 +889,10 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
     ++data->hop_frame[ft->flags.ms];
     if (IsRefresh(data, ft) && *phase <= LC_RETURN_JUMP) {
         if (ft->state_id != ASID_CLIFFCATCH && ft->state_id != ASID_CLIFFWAIT) RunRefresh(cpu, data);
+        return;
+    }
+    if (data->option == LC_ROUTE) {
+        if (*phase <= LC_RETURN_JUMP && ft->state_id != ASID_CLIFFCATCH && ft->state_id != ASID_CLIFFWAIT) RunRoute(cpu, data);
         return;
     }
     if (*phase == LC_RETURN_DROP) {
@@ -811,6 +940,7 @@ static void RunLedgeReturn(GOBJ *cpu, LedgechaseData *data) {
     } else {
         int drift = HopDrift(ft, data);
         QueueInput(cpu, 0, drift, 0);
+        if (LateJump(cpu, data, drift)) return;
         if (data->option == LC_HOP && ft->phys.self_vel.Y < 0 && inside >= 3 && !DelayLaserFastfall(data, ft)) {
             QueueInput(cpu, 0, drift, -127);
             Fighter_PhysAir_CheckFastfall(ft);
@@ -944,6 +1074,7 @@ static void RunAirAttack(GOBJ *cpu, GOBJ *human, LedgechaseData *data) {
         // Their jump goes on rising through the blaster, so it can go from under the ledge.
         if (data->return_phase[ms] != LC_RETURN_JUMP || data->hop_frame[ms] < data->air[ms].laser.press) return;
     } else if (data->option == LC_HOP && index >= 0 && ft->kind <= FTKIND_ROY && JumpRise(ft) > 0) {
+        if (data->late && ft->jump.jumps_used <= data->return_jumps[ms] + 1 && CheckHasJump(cpu)) return;
         // An aerial keeps the jump's speed too. It goes when what's left of the hop is its startup and then the
         // frames it should be out, once its first hit would be over the stage.
         LedgeAerial move = LedgeAerials[ft->kind][index];
@@ -1025,7 +1156,8 @@ void Event_Init(GOBJ *gobj) {
     Options_Setup[SETUP_LASER].val_prev = Options_Setup[SETUP_LASER].val;
     Options_Setup[SETUP_REFRESHES].val = Options_Setup[SETUP_REFRESHES].val_prev =
         LoadMore(MORE_REFRESHES, MORE_REFRESHES_BITS) ^ LC_REFRESHES_DEFAULT;
-    Options_Chances[CHANCE_PRESET].val = TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_PRESET);
+    Options_Chances[CHANCE_PRESET].val = LoadMore(MORE_PLANKING, MORE_PLANKING_BITS) ? LC_PRESET_PLANKING :
+        TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_PRESET);
     ApplyPreset(Options_Chances[CHANCE_PRESET].val);
     for (unsigned i = 0; i < countof(Options_Chances); ++i) Options_Chances[i].val_prev = Options_Chances[i].val;
     event_vars->set_cpu_invincibility_overlay(&Options_Main[OPT_COLOR].val);
@@ -1078,7 +1210,7 @@ void Event_Think(GOBJ *gobj) {
     if (!data->option_started) {
         if (ft->state_id == ASID_CLIFFWAIT) {
             ft->state_var.state_var2 = 0x40000000; // Native float hang timeout = 2.0f.
-            int manual_return = data->option == LC_HOP || data->option == LC_DASH;
+            int manual_return = data->option >= LC_HOP;
             int legal = (data->option != LC_GETUP && !manual_return) || ft->state_var.state_var3;
             if (legal && LC_ReadyToAct(&data->legal_frames, &data->vulnerable_frames,
                                      event_vars->is_protected(cpu), data->act_frame)) {
@@ -1098,7 +1230,7 @@ void Event_Think(GOBJ *gobj) {
             GOBJ *fighter = FighterBody(1, ms);
             if (!fighter) continue;
             FighterData *sub = fighter->userdata;
-            if ((data->option == LC_HOP || data->option == LC_DASH) && !data->followup_active[ms])
+            if (data->option >= LC_HOP && !data->followup_active[ms])
                 RunLedgeReturn(fighter, data);
             else if (sub->state_id == ASID_CLIFFWAIT) RunLedgeOption(fighter, data->option, data->inward);
             if (data->option == LC_JUMP && !data->followup_active[ms] && !DelayLaserFastfall(data, sub)) FastfallJump(fighter);
@@ -1132,7 +1264,9 @@ static void ChangeLaser(GOBJ *menu, int value) { ChangePreference(TM_LEDGECHASE_
 static void ChangeRefreshes(GOBJ *menu, int value) { SaveMore(MORE_REFRESHES, MORE_REFRESHES_BITS, value ^ LC_REFRESHES_DEFAULT); ResetAttempt(0); }
 static void ChangePreset(GOBJ *menu, int value) {
     ApplyPreset(value);
-    ChangePreference(TM_LEDGECHASE_PRESET, value, 1);
+    SaveMore(MORE_PLANKING, MORE_PLANKING_BITS, value == LC_PRESET_PLANKING);
+    // An older T14 build reads Planking as Character Options Only.
+    ChangePreference(TM_LEDGECHASE_PRESET, value < LC_PRESET_SAVED ? value : LC_PRESET_CHARACTER, 1);
 }
 static void Exit(GOBJ *menu) {
     event_vars->set_cpu_invincibility_overlay(0);

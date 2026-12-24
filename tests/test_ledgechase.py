@@ -199,6 +199,10 @@ class Machine:
         return self.call("TestLCAnyOption", self.dat_menu, row)
 
 
+OWN_ROWS = {15: 11, 1: 6, 22: 6, 18: 5}  # How many each kind has: Jigglypuff, Fox, Falco and Marth.
+PLANKERS = (15,)  # Who has some that go back to the ledge.
+
+
 class LedgechaseTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
@@ -245,12 +249,13 @@ class LedgechaseTests(unittest.TestCase):
                     (0, 0, 100, 0), (0, 0, 0, 100), (60, 10, 15, 15), (50, 0, 50, 0)]
         expected = [row + (0, 0) for row in old] + [(0,0,0,0,100,0), (0,0,0,0,0,100),
             (20,20,20,20,20,0), (20,20,20,20,0,20), (17,17,17,17,16,16), (0,25,0,0,0,75), (0,0,0,0,50,50),
-            (10,10,10,10,10,50), (0,) * 6]
+            (10,10,10,10,10,50), (0,) * 6, (0,) * 6]
         self.assertEqual(self.m.call('TestLCPresetCount'), len(expected))
         for preset, chances in enumerate(expected):
-            self.assertEqual(self.m.call("TestLCChangePreset", preset), preset)
+            self.assertEqual(self.m.call("TestLCChangePreset", preset), min(preset, 15))
+            self.assertEqual(self.m.call('TestLCPreferenceValue', 14) >> 3, int(preset == 16))
             self.assertEqual(tuple(self.m.call("TestLCChance", i) for i in range(6)), chances)
-            self.assertEqual(self.m.call("TestLCChance", 6), 100 * (preset == 15))  # Character Options Only.
+            self.assertEqual(self.m.call("TestLCChance", 6), 100 * (preset >= 15))  # Character Options Only and Planking.
         writes = self.m.info(0)
         for i, value in enumerate((95, 0, 100, 17, 100, 100)):
             self.m.call("TestLCChangeChance", i, value)
@@ -271,9 +276,9 @@ class LedgechaseTests(unittest.TestCase):
 
     def test_character_options_pick_one_of_the_rows_that_are_on(self):
         rows = self.m.call('TestLCLedgeRowCount')
-        self.assertEqual(rows, 22)
+        self.assertEqual(rows, sum(OWN_ROWS.values()))
         info = lambda i, field: self.m.call('TestLCLedgeRow', i, field)  # 0 kind, 1 row, 2 on, 3 option, 4 action.
-        for kind, count in ((15, 5), (1, 6), (22, 6), (18, 5)):  # Jigglypuff, Fox, Falco and Marth.
+        for kind, count in OWN_ROWS.items():
             with self.subTest(kind=kind):
                 self.m = Machine()
                 self.m.call('TestLCSetKind', kind)
@@ -283,21 +288,22 @@ class LedgechaseTests(unittest.TestCase):
                 self.assertEqual((len(own), sorted(info(i, 1) for i in own)), (count, list(range(count))))
                 self.assertEqual((self.m.call('TestLCMenuDisabled', 1), self.m.call('TestLCChanceDisabled', 7)), (0, 0))
                 self.assertEqual([self.m.call('TestLCOwnRow', info(i, 1)) for i in own], [info(i, 2) for i in own])
-                on = {(info(i, 3), info(i, 4)) for i in own if info(i, 2)}
+                # What each does, as TestLCPicked tells it: a delayed ledge hop is a ledge hop with a jump added.
+                on = {info(i, 5) for i in own if info(i, 2)}
                 picked = set()
-                for _ in range(60):
+                for _ in range(150):
                     self.m.call('TestLCReset', 0)
-                    picked.add((self.m.info(5), self.m.call('TestLCAirInfo', 0, 0)))
+                    picked.add(self.m.call('TestLCPicked'))
                 self.assertEqual(picked, on)
                 # Turning a row saves only its own bit, as what's different from its default, and restarts.
                 for i in own:
                     loads = self.m.info(2)
                     self.m.call('TestLCChangeOwnRow', info(i, 1), 1 - info(i, 2))
-                    self.assertEqual((self.m.call('TestLCPreferenceValue', 11), self.m.info(2)), (1 << i, loads + 1))
+                    self.assertEqual((self.m.call('TestLCPreferenceValue', 11 + i // 24), self.m.info(2)), (1 << i % 24, loads + 1))
                     self.m.call('TestLCInit'); self.m.call('TestLCSetKind', kind); self.m.call('TestLCPreference', 3, 15); self.m.step()
                     self.assertEqual(self.m.call('TestLCOwnRow', info(i, 1)), 1 - info(i, 2))  # And it loads back.
                     self.m.call('TestLCChangeOwnRow', info(i, 1), info(i, 2))
-                    self.assertEqual(self.m.call('TestLCPreferenceValue', 11), 0)
+                    self.assertEqual(self.m.call('TestLCPreferenceValue', 11 + i // 24), 0)
                 # With none On it's one of the normal four, since every other chance is 0.
                 for row in range(count):
                     self.m.call('TestLCChangeOwnRow', row, 0)
@@ -708,8 +714,8 @@ class LedgechaseTests(unittest.TestCase):
                     self.assertEqual(self.m.call('TestLCSetupValue', 4), 2)  # 3 to start.
                     self.m.call('TestLCSetup', 4, setting)
                     self.assertEqual(self.m.call('TestLCPreferenceValue', 14), setting ^ 2)
-                    for row in range(5):
-                        self.m.call('TestLCChangeOwnRow', row, int(row == 0 or others and row == 1))
+                    for row in range(11):  # Back Air Refresh, and with others Ledge Hop Forward Air.
+                        self.m.call('TestLCChangeOwnRow', row, int(row == 2 or others and row == 4))
                     self.m.call('TestLCReset', 0)
                     self.m.call('TestLCJumpKind', 2, 15)
                     # Back Air Refresh every time, whatever it picks, until it's out of them.
@@ -729,6 +735,34 @@ class LedgechaseTests(unittest.TestCase):
                     self.assertEqual(self.m.call('TestLCRefreshes'), 0)
                     self.m.call('TestLCInit')
                     self.assertEqual(self.m.call('TestLCSetupValue', 4), setting)
+
+    def test_planking_only_picks_what_goes_back_to_the_ledge_until_its_out_of_refreshes(self):
+        info = lambda i, field: self.m.call('TestLCLedgeRow', i, field)
+        for kind in PLANKERS:
+            with self.subTest(kind=kind):
+                self.m = Machine()
+                self.m.call('TestLCSetKind', kind)
+                self.m.call('TestLCPreference', 3, 0)
+                self.m.step()
+                self.m.call('TestLCChangePreset', 16)
+                own = [i for i in range(self.m.call('TestLCLedgeRowCount')) if info(i, 0) == kind]
+                for i in own:
+                    self.m.call('TestLCChangeOwnRow', info(i, 1), 1)
+                back = {info(i, 5) for i in own if info(i, 6)}
+                self.assertTrue(back)
+                found = {0: set(), 3: set()}
+                for taken in found:
+                    self.m.call('TestLCSetRefreshes', taken)
+                    for _ in range(200):
+                        self.m.call('TestLCPick')
+                        found[taken].add(self.m.call('TestLCPicked'))
+                self.assertEqual(found[0], back)
+                self.assertEqual(found[3], {info(i, 5) for i in own} - back)
+                self.m.call('TestLCInit'); self.m.call('TestLCSetKind', kind); self.m.step()
+                self.assertEqual(self.m.call('TestLCPresetValue'), 16)  # And it's saved.
+                self.m.call('TestLCChangePreset', 3)
+                self.m.call('TestLCInit')
+                self.assertEqual(self.m.call('TestLCPresetValue'), 3)
 
     def test_a_shared_ledge_hop_that_refreshes_counts_too(self):
         self.m.call('TestLCSetKind', 15)

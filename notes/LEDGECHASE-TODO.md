@@ -20,7 +20,7 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 - [x] **2. Natural ledge hops** ([below](#ledge-hops)), with **Double Laser Height**.
 - [x] **3. Ledge Options menu** ([below](#ledge-options)): On/Off rows for each character, like Edgeguard's, with a **Character Options Chance** beside the current six.
 - [x] **4. Refreshing:** the CPU regrabs and picks again until you hit it, it gets on stage or it reaches **Max Refreshes** (Ledge Setup, 3 to start). After that it only picks options that come onto the stage.
-- [ ] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
+- [x] **5. Jigglypuff** ([below](#jigglypuffs-planking)): refreshes, pokes, delayed attacks and a **Planking** preset.
 - [ ] **6. Fox and Falco:** ledge hop aerials and lasers as rows, ledgedash into shine, up-B stall, side-B onto the stage.
 - [ ] **7. Marth:** ledge hop fair, nair and dair, ledgedash into grab or fair, up-B and side-B stalls.
 - [ ] **8. Better ledgedashes** for these four, each with its own timing.
@@ -32,18 +32,18 @@ Each one is tested, built, copied to Dolphin and committed before the next. A ro
 
 ## Ledge Options
 
-Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)), all ledge hops for now. Bold ones are On to start.
+Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)). Bold ones are On to start.
 
 | CPU | Rows |
 | --- | --- |
-| Jigglypuff | **Back Air Refresh**, **Forward Air**, **Up Air**, **Down Air**, Neutral Air |
+| Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Falling Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air |
 | Fox | **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air, Forward Air |
 | Falco | **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air, Forward Air |
 | Marth | **Forward Air**, **Neutral Air**, **Down Air**, Up Air, Back Air |
 
 - When Character Options comes up, each row that's On is as likely as the others, and its attack replaces CPU Action (Jumping).
 - With none On, or a CPU with no rows yet, the other chances are used, or the normal four if those are all 0.
-- **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking** (step 5) needs a bit more, in the rows' fourth 24 bits, which hold the event's other settings.
+- **Character Options Only** is the 16th preset, the last its 4 saved bits can hold. **Planking**, the 17th, is a bit of its own. It only picks the rows that are On and end back on the ledge, until **Max Refreshes** runs out.
 
 ## Ledge hops
 
@@ -79,15 +79,25 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 
 | Option | Hits | You can hit her |
 | --- | --- | --- |
-| Refresh: let go, jump, regrab | | 30-38 |
-| Refresh with a fair | from 9 | 30-42 |
+| Refresh: let go, jump, regrab (**Empty Refresh**) | | 30-38 |
+| Refresh with a fair (**Forward Air Refresh**) | from 9 | 30-42 |
 | Refresh with a bair, then Sing to regrab | from 15 | 30-50 |
-| Falling fair under the ledge, two jumps back | | about 55-60 frames, the one to punish |
+| Falling fair under the ledge, two jumps back (**Falling Forward Air**) | | about 55-60 frames, the one to punish |
 | Poke: fair | | 30-44 |
 | Poke: bair, L-canceled | 16 | 30-44 |
 | Poke: up air, L-canceled | 11-14 | 30-47 |
 | Poke: dair, L-canceled | 7-29 | 30-47 |
 | Poke: Pound | 14-29 | 30-47 |
+
+- **In the simulator**, from both ledges of all six stages:
+
+| Row | Lets go, then | Hits | Over at |
+| --- | --- | --- | --- |
+| Empty Refresh | jumps on 2 to 5, fast falls | | 38-40, on the ledge |
+| Forward Air Refresh | jumps on 2 to 4, fair 1 to 9 later | from 10-15 | 46-49, on the ledge |
+| Falling Forward Air | fair on 2 to 7, falls to about 45 under, two jumps | from 8-13 | 79-83, on the ledge |
+| Ledge Hop Pound | jumps on 2 to 4, Pound 4 to 14 later | from 23-29 | 62-68, on the stage |
+| Delayed Forward and Down Air | jumps twice, then the aerial on the way down | from 51-57 | 62, on the stage |
 
 - She turns around on a jump with the stick held away, which a bair at the stage needs. **The ledge hop's bair does this now** (`RunRefresh`): she jumps on frame 2 to 4, back airs 5 to 10 frames later and hits on 15 to 25, over the stage. Then she goes back to the ledge:
 
@@ -112,6 +122,7 @@ With one double jump from the ledge (an estimate): Fox and Falco land on Yoshi's
 - [ ] Fox's too.
 - [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
 - [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
+- [ ] Jigglypuff's Falling Forward Air, Pound and delayed aerials look like a real Puff's, and the Planking preset feels like one planking.
 - [ ] Ledge Options opens the CPU's own rows, they stay saved, and it's grayed out for everyone else.
 - [ ] The CPU L-cancels them.
 - [ ] With Max Refreshes on 1, Jigglypuff goes back to the ledge once and then comes onto the stage.

@@ -457,12 +457,36 @@ int TestLCJumpAttributes(int velocity, int gravity, int terminal) {
     return 1;
 }
 int TestLCLedgeRowCount(void) { return countof(Ledge_Rows); }
+static int IsRefresh_(const LedgeRow *row) {
+    EventMenu *own = ledge_menu;
+    ledge_menu = row->menu;
+    int found = IsRefreshOption(row->option, row->action);
+    ledge_menu = own;
+    return found;
+}
+/* What it picked, as TestLCLedgeRow's field 5: the option, its action, and a route's first jump frame. */
+int TestLCPicked(void) {
+    LedgechaseData *data = Data();
+    int action = data->air[0].action;
+    if (data->late) return 1000 + action;
+    if (data->option != LC_ROUTE) return data->option * 100 + action;
+    for (int i = 0; i < ROUTE_COUNT; ++i) {
+        const LedgeRoute *route = &LedgeRoutes[i];
+        if (route->action == action && data->route.jump >= route->jump && data->route.jump <= route->jump + route->more_jump &&
+            data->route.press >= route->press && data->route.press <= route->press + route->more_press && data->route.flags == route->flags)
+            return LC_ROUTE * 100 + action * 10 + route->jump;
+    }
+    return -1;
+}
+int TestLCSetRefreshes(int count) { return Data()->refreshes = count; }
+int TestLCPresetValue(void) { return Options_Chances[CHANCE_PRESET].val; }
 int TestLCLedgeRow(int index, int field) {
     static const u8 kinds[] = {FTKIND_JIGGLYPUFF, FTKIND_FOX, FTKIND_FALCO, FTKIND_MARTH};
     const LedgeRow *row = &Ledge_Rows[index];
     int kind = -1;
     for (unsigned i = 0; i < countof(kinds); ++i) if (LedgeMenu(kinds[i]) == row->menu) kind = kinds[i];
-    int values[] = {kind, row->row, row->on, row->option, row->action};
+    int picked = row->option == LC_LATE_HOP ? 1000 + row->action : row->option * 100 + (row->option == LC_ROUTE ? LedgeRoutes[row->action].action * 10 + LedgeRoutes[row->action].jump : row->action);
+    int values[] = {kind, row->row, row->on, row->option, row->action, picked, IsRefresh_(row)};
     return values[field];
 }
 int TestLCSetupValue(int row) { return Options_Setup[row].val; }

@@ -13,6 +13,7 @@ import ledge_aerials
 import ledgechase_sim as sim
 import recovery_sim as base
 
+OWN = ('Jigglypuff', 'Fox', 'Falco', 'Marth')  # Who has Ledge Options.
 BATCH = ('Jigglypuff', 'Fox', 'Falco', 'Marth')
 AERIALS = sim.AIR[1:6]
 HEIGHTS = {'Both Low': (8, 8), 'First Mid': (17, 8), 'First High': (26, 8)}  # LedgeLaser_Heights
@@ -46,12 +47,22 @@ def refreshes(job):
     return out
 
 
-STATES = {'Neutral': 65, 'Forward': 66, 'Back': BAIR, 'Up': 68, 'Down': 69}
+STATES = {'Neutral Air': 65, 'Forward Air': 66, 'Back Air': BAIR, 'Up Air': 68, 'Down Air': 69}
 
 
-def own_rows(name):
-    cpu = sim.climber(name)
-    return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows() for seed in SEEDS]
+# The rows that end back on the ledge, the ones that don't hit, and the frames a row should be over by: what it takes
+# to be the option it says it is.
+BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air'}
+HARMLESS = {'Empty Refresh'}
+ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Falling Forward Air': (75, 86),
+        'Delayed Forward Air': (55, 70), 'Delayed Down Air': (55, 70)}
+
+
+def own_rows(job):
+    name, stage, side = job
+    cpu = sim.climber(name, stage, side)
+    first = 1 + 4 * list(base.STAGES).index(stage) + 2 * (side < 0)  # Different frames on each.
+    return name, [(label, cpu.climb(only=i, seed=seed)) for i, label, _ in cpu.own_rows() for seed in range(first, first + 4)]
 
 
 def lasers(job):
@@ -125,17 +136,20 @@ class LedgeHopTests(unittest.TestCase):
 
     def test_each_ledge_options_row_does_what_it_says(self):
         count = {}
-        for name, climbs in self.pool.map(own_rows, BATCH):
+        for name, climbs in self.pool.map(own_rows, [(n, t, s) for n in OWN for t in base.STAGES for s in (1, -1)]):
             count[name] = len({label for label, _ in climbs})
             for label, hop in climbs:
                 with self.subTest(name=name, row=label):
-                    self.assertEqual(hop.result, 'ledge' if 'Refresh' in label else 'stage')
+                    self.assertEqual(hop.result, 'ledge' if label in BACK else 'stage')
                     if 'Laser' in label:
                         self.assertEqual(len(hop.shots), 2)
                         continue
-                    want = STATES[label.replace('Ledge Hop ', '').split()[0]]
-                    self.assertEqual({f.state for f in hop.frames} & set(STATES.values()), {want})
-        self.assertEqual(count, {'Jigglypuff': 5, 'Fox': 6, 'Falco': 6, 'Marth': 5})
+                    want = next((state for move, state in STATES.items() if move in label), None)
+                    self.assertEqual({f.state for f in hop.frames} & set(STATES.values()), {want} - {None})
+                    self.assertEqual(bool(hop.hits), label not in HARMLESS)
+                    first, last = ENDS.get(label, (0, 200))
+                    self.assertTrue(first <= hop.last.n <= last, hop.last.n)
+        self.assertEqual(count, {'Jigglypuff': 11, 'Fox': 6, 'Falco': 6, 'Marth': 5})
         self.assertEqual(sim.climber('Sheik').own_rows(), [])  # Not yet.
 
     def test_both_lasers_come_out_at_their_heights_from_both_ledges_of_every_stage(self):

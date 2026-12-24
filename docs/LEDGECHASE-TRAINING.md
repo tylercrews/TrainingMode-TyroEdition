@@ -9,7 +9,7 @@ The event saves these choices (what it might get next is in [the working list](.
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Ledge Option Chances | Sixteen presets and session-only percentage edits | All Normal Options |
+| Ledge Option Chances | Seventeen presets and session-only percentage edits | All Normal Options |
 | Ledge Options | On/Off rows for Jigglypuff, Fox, Falco and Marth | [Each row's](../notes/LEDGECHASE-TODO.md#ledge-options) |
 | Ledge Side | Left, Right, Swap on Success, Random | Left |
 | CPU 100% | Off / On; sets exactly 0% / 100% | Off |
@@ -68,6 +68,15 @@ rows that are On. Each does a ledge option with its own attack, in place of
 CPU Action (Jumping). With none On, or a CPU that has no rows yet (its Ledge
 Options and Character Options Chance are grayed out), the CPU uses the other
 six chances, or the normal four options evenly if those are all 0.
+
+The seventeenth, **Planking**, is the same with only the rows that end back on
+the ledge, like Jigglypuff's refreshes, until the CPU is out of Max Refreshes.
+
+Most rows are a ledge hop with an attack. The others are in `LedgeRoutes`
+(`src/ledge_hop.h`): an optional jump, one move, then back to the ledge
+(`ReturnToLedge`) or onto the stage, with the jump and the press each on a frame
+picked from a few. A delayed ledge hop jumps once more over the stage before its
+aerial. [The working list](../notes/LEDGECHASE-TODO.md#ledge-options) has every row.
 
 Changing an individual percentage rebalances the remaining choices to 100%.
 Only the selected preset is saved. Ledge Hop Chance and Ledge Dash Chance now

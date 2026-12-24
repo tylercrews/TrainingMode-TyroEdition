@@ -10,7 +10,7 @@ Everything here is inside Melee's existing main save entry, so it uses the game'
 | --- | --- | --- | --- | --- |
 | [Core settings record](#core-settings-record-0x1f240x1f4f) | `0x1F24..0x1F4F` | 44 bytes | 44 bytes | none |
 | [Event-played flags](#event-score-area-0x1a680x1b3f) (native) | `0x1A68..0x1A6F` | 8 bytes | native | none |
-| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 | **6 slots (24 bytes)** no event writes ([free score slots](#free-score-slots)), and 71 of the 96 bits of Ledgechase's rows |
+| [Event high scores](#event-score-area-0x1a680x1b3f), slots 0..15 | `0x1A70..0x1AAF` | 64 bytes | 7 scores, and [Ledgechase's rows](#ledgechases-rows-0x1a8c0x1a97) in slots 7..9 | **6 slots (24 bytes)** no event writes ([free score slots](#free-score-slots)), and 64 of the 96 bits of Ledgechase's rows |
 | [Fourth global word](#fourth-global-word-0x1ab00x1ab3), slot 16 | `0x1AB0..0x1AB3` | 4 bytes | 27 of 32 bits (the rest of the rows added to Edgeguard Training's other CPUs, and Ledgechase's Double Laser Height) | **5 bits**: byte 0's bits 3-7 |
 | [Third global word](#third-global-word-0x1ab40x1ab7), slot 17 | `0x1AB4..0x1AB7` | 4 bytes | 32 of 32 bits (Edgeguard Training's Pikachu rows, and the rows added to the other CPUs) | none |
 | [Second global word](#second-global-word-0x1ab80x1abb), slot 18 | `0x1AB8..0x1ABB` | 4 bytes | 30 of 32 bits (Powershield Training's CPU Hop Peak Lines, CPU Vulnerability and Powershield Bubble, Techchase's Missed Tech Lands, Techchase Distances, the Threat Range Lines' line On/Offs and Threat Lines (Team), Knockback Trajectory, Recovery Punish Timing, Slalom's Free Practice, OSDs and SquatWait Yellow>Green, Recovery Sweetspots' Everyone, and Smash Attack Timing) | **2 bits**: byte 3's bits 6-7 |
@@ -188,10 +188,13 @@ Score slots 7..9, which nothing ever wrote. A `TYEX` record of version 32 (T14) 
 | | 5-10 | Fox: Double Laser, Neutral Air, Back Air (On to start), Down Air, Up Air, Forward Air (Off to start) |
 | | 11-16 | Falco: Double Laser, Neutral Air, Back Air, Down Air (On to start), Up Air, Forward Air (Off to start) |
 | | 17-21 | Marth: Forward Air, Neutral Air, Down Air (On to start), Up Air, Back Air (Off to start) |
-| | 22-23 | Free |
-| `TM_LEDGECHASE_ROWS2` and `3` | all 24 | Free |
+| | 22-23 | Jigglypuff: Empty Refresh, Forward Air Refresh (On to start) |
+| `TM_LEDGECHASE_ROWS2` | 0-3 | Jigglypuff: Falling Forward Air, Pound, Delayed Forward Air (On to start), Delayed Down Air (Off to start) |
+| | 4-23 | Free |
+| `TM_LEDGECHASE_ROWS3` | all 24 | Free |
 | `TM_LEDGECHASE_ROWS4` | 0-2 | Max Refreshes: its place in the menu XOR 2, so 0 is 3 refreshes (the default). Read and written by `LoadMore` and `SaveMore` in the event, not the codec |
-| | 3-23 | Free, for the event's other settings |
+| | 3 | The Planking preset. Word 16's preset holds Character Options Only (15) with it, so an older T14 build reads it as that |
+| | 4-23 | Free, for the event's other settings |
 
 - **A new row** goes on the end of `Ledge_Rows` and needs no version bump. Its bit is what's different from its default, so 0 is every row's default.
 - **An older build** can't read a version 32 record, and Reset Records in one clears these slots.
