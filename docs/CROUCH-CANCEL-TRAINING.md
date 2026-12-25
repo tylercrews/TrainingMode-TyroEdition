@@ -2,7 +2,7 @@
 
 Select **General Tech → Crouch Cancel Training** (the last event), or find it in All Events. The CPU hits you with one hitbox of one move, spaced so that's the part that connects, at the last percent a crouch cancel holds up against it. Crouch, take the hit, and punish before the CPU can shield. Then it sets up again. Source: [src/crouchcancel.c](../src/crouchcancel.c). How crouch canceling works, and every percent, are in [the crouch cancel note](../notes/frame-curiosities/CROUCH-CANCEL.md).
 
-Pick any two characters and any legal stage. It takes place around the center of the stage.
+Pick any two characters and any legal stage. It takes place around the center of the stage, or a few steps off it when an aerial would land on a platform.
 
 | D-pad | Does |
 | --- | --- |
@@ -12,8 +12,8 @@ Pick any two characters and any legal stage. It takes place around the center of
 ## An attempt
 
 1. You and the CPU stand as far apart as the hit needs. Yours is the **Percent** setting's, and the CPU's is 0%.
-2. The CPU attacks after a random wait, 45 to 110 frames, whether you're crouching or not. It waits for you to be on the ground, and keeps its distance if you move. If there's no level floor for it, you both go back to the center.
-3. It shields on the first frame it can, so a hit or a grab has to land before that.
+2. The CPU attacks after a random wait, 45 to 110 frames, whether you're crouching or not. It waits for you to be on the ground, and keeps its distance if you move. If there's no level floor for it, or a platform its hop would land on, you both go back to the center.
+3. It shields on the first frame it can, so a hit or a grab has to land before that. It L-cancels every aerial, so that's right after the landing lag.
 4. The result stays up until the next attack.
 
 Every attempt's move is fresh, so staling never changes a percent, and your shield is full.
@@ -23,7 +23,7 @@ Every attempt's move is fresh, so staling never changes a percent, and your shie
 At the top is the hit, then your percent and how far that is from the limit, like "64% (Last Standing +2)". Under them:
 
 - **What the hit did:** Stayed standing, Knocked down (teched or not) or Popped up. It says so if you weren't crouching, if you shielded it, or if another part of the move is what hit you.
-- **The punish:** "Punished: 4 frames to spare" in green is a hit or grab that landed with 4 frames left before the CPU could have a shield up. "Late by 3 frames" in red is one after that, since a late grab still beats a shield. "No punish possible" means the CPU could act before you could.
+- **The punish:** "Punished: 4 frames to spare" in green is a hit or grab that landed with 4 frames left before the CPU could have a shield up. "Late by 3 frames" in red is one after that, since a late grab still beats a shield. "No punish possible" means the CPU could act before you could. Hitting it in its hop, before the aerial's out, is "You hit it before it attacked".
 
 On the right, as the hitlag ended, which is when DI and the pull to the floor count:
 
@@ -43,13 +43,13 @@ On the right, as the hitlag ended, which is when DI and the pull to the floor co
 
 ## Which hits are ready
 
-Every jab, tilt, smash and dash attack. The rest are listed, so a saved pick never moves, and they're coming in this order: aerials, specials, then projectiles and moves that hit more than once.
+Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land. The rest are listed, so a saved pick never moves, and they're coming in this order: specials, then projectiles and moves that hit more than once.
 
 Some can't be done against some characters:
 
 - **It can't reach your crouch.** Marth's up smash tipper goes over a crouching Fox.
 - **Another part of the move always hits you first,** wherever you stand.
-- **The move hits you again after this one,** like a rapid jab. The percents are for one hit.
+- **The move hits you again after this one,** like a rapid jab or the start of a drill. The percents are for one hit. An aerial's last hits are ready, since it lands before the next one.
 - Ness's up and down smashes are his yo-yo, which needs its own spacing.
 
 ## How it works
@@ -57,5 +57,8 @@ Some can't be done against some characters:
 - **The percents** are worked out when the event starts, with the game's own knockback on your character ([src/crouch_cancel.h](../src/crouch_cancel.h)). `tests/test_crouchcancel.py` checks them against all 35,126 cells of the crouch cancel table.
 - **The distances** are in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), which `python -I scripts/crouch_cancel_spacing.py --write` makes from `melee.iso`. It poses each attack frame by frame against each character's crouch and finds where that hitbox touches first, on every frame of the crouch's animation. The two of you don't push each other apart until the hit lands.
 - **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
+- **Aerials** are done with the buttons a person would press: a jump, the C-stick (or A for a neutral air), a fast fall and an L-cancel. The CPU hops straight up, so the distance is the only thing that changes with your character. The same script tries every frame to start and fast fall on, and picks the timing that lands the hit on the most characters, with the least time between the hit and the landing. It's a short hop unless only a full hop can do it.
+- **Mr. Game & Watch's neutral, back and up airs can't be L-cancelled** in Melee, so you get their whole landing lag to punish.
+- **Link's and Young Link's down airs** bounce off you, so their landing comes later than it would have. The early hit isn't ready, because the late one always hits you after it.
 - **Dash attacks** start from standing, without the dash before them.
 - **As the CPU, Popo is alone,** so Nana can't hit you.

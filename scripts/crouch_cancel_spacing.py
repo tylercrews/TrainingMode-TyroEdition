@@ -18,14 +18,31 @@ from the ISO, posed frame by frame like scripts/jump_tops.py:
 
 Distances are center to center, in Melee units. A negative one is behind the attacker.
 
+An aerial also needs a timing, which is the same against everyone: a short or full hop straight up, the frame it starts
+the aerial on, and maybe one it fast falls on. Counting from the first frame in the air (1):
+
+- The hop's first frame rises the whole speed (ftCo_Jump_Phys skips gravity once), unless the aerial's already out.
+  Then it's gravity before each move, no faster than the terminal speed. A fast fall sets its own speed, from the frame
+  after the character starts falling (ftCommon_CheckFallFast).
+- It lands once the bottom of its collision box touches the floor: 2 under the lowest of its six joints, but never
+  under TopN (mpColl_LoadECB_JObj). The box's bottom stays at TopN for the first 10 frames.
+- Landing ends the aerial and its hitboxes before they can hit that frame. So a move that would hit again, or whose
+  early hitbox is in the way, still works if it lands or passes over in time.
+- The landing lag is the move's halved (an L-cancel), or a plain landing's outside the frames the move sets its first
+  flag for (its auto-cancel). A few landings have hitboxes of their own. The animation plays at the rate that fits the
+  lag (ftCo_LandingAir_EnterWithMsidLag). Mr. Game & Watch's neutral, back and up airs can't be L-cancelled.
+- Link's and Young Link's down airs bounce off what they hit and lose their hitboxes for 30 frames, unless the script
+  makes new ones: the early hit always runs into the late one.
+
 Usage: python -I scripts/crouch_cancel_spacing.py [path/to/melee.iso] [--write]
-       It prints every hit's distances, or with --write, makes src/crouch_cancel_hits.h. About a minute.
+       It prints every hit's distances, or with --write, makes src/crouch_cancel_hits.h. A few minutes.
 """
 from collections import Counter, namedtuple
 import json
 import math
 from multiprocessing import Pool
 from pathlib import Path
+import struct
 import sys
 
 import numpy as np
@@ -49,6 +66,8 @@ READY, NO_REACH, BEHIND_ANOTHER, HITS_AGAIN = range(4)
 
 Box = namedtuple('Box', 'id group bone radius offset hit element ground')
 Out = namedtuple('Out', 'id box start end fresh')  # A hitbox out on a frame: its segment, and whether it's new.
+# One hit on one opponent: whether it works, how far apart, how much room that leaves (3 at most) and the frame it hits.
+Cell = namedtuple('Cell', 'why distance room when')
 
 
 def s16(v):
@@ -97,11 +116,12 @@ class Fighter(jt.Fighter):
         return self.scale * (z[min(frame, len(z) - 1)] - z[0]) if root and z else 0.
 
 
-def frames_out(ft, action):
-    """[(frame, [Out])]: every frame of an attack with a hitbox out. Its timing is crouch_cancel.boxes()'s."""
+def frames_out(ft, action, times=None):
+    """[(index, [Out])]: every time an action has a hitbox out, of the animation frames it's shown on. An attack's are 1
+    to its length. Its timing is crouch_cancel.boxes()'s."""
     move, script = ft.names[action], f.u32(ft.body, f.u32(ft.body, ft.ftdata + 0x0C) + action * 0x18 + 0x0C)
     body, p, length = ft.body, script, ft.frames(move)
-    frame, early, loops, calls, events = 0, 1, [], [], {}
+    frame, early, loops, calls, events = 0, 1, [], [], []
     for _ in range(6000):
         word = f.u32(body, p)
         op, low = word >> 26, word & 0x3FFFFFF
@@ -130,12 +150,14 @@ def frames_out(ft, action):
             p = f.u32(body, p + 4)
             continue
         elif op in (11, 12, 15, 16):
-            events.setdefault(max(1, frame), []).append((op, [f.u32(body, p + 4 * i) for i in range(5)]))
+            events.append((frame, op, [f.u32(body, p + 4 * i) for i in range(5)]))
         p += 4 * (rw.WORDS[op - 10] if op >= 10 else 1)
-    live, last, out = {}, {}, []
-    for frame in range(1, length + 1):
+    live, last, out, done = {}, {}, [], 0
+    for index, time in enumerate(times) if times is not None else ((n, n) for n in range(1, length + 1)):
         fresh = set()
-        for op, w in events.get(frame, ()):
+        while done < len(events) and events[done][0] <= time:
+            _, op, w = events[done]
+            done += 1
             if op == 11:
                 which, group = w[0] >> 23 & 7, w[0] >> 20 & 7
                 if which not in live or live[which].group != group:
@@ -157,14 +179,15 @@ def frames_out(ft, action):
         if not live:
             last = {}
             continue
-        world, dx, now, here = ft.world(move, frame), ft.travel(move, frame), {}, []
+        shown = int(time + .5)
+        world, dx, now, here = ft.world(move, shown), ft.travel(move, shown), {}, []
         for which, box in sorted(live.items()):
             m = np.array(world[ft.part_joint[box.bone]])[:3]
             now[which] = m[:, :3] @ box.offset + m[:, 3] + (0, 0, dx)
-            start = now[which] if which in fresh or which not in last else last[which]
-            here.append(Out(which, box, start, now[which], which in fresh))
+            new = which in fresh or which not in last
+            here.append(Out(which, box, now[which] if new else last[which], now[which], new))
         last = now
-        out.append((frame, here))
+        out.append((index, here))
     return out
 
 
@@ -188,31 +211,45 @@ def turned(points, facing):
     return np.stack((facing * points[..., 2], points[..., 1], -facing * points[..., 0]), -1)
 
 
-def gaps(out, crouch):
-    """How far a hitbox is from touching the crouch (below 0 touches) at each FINE distance: poses x distances."""
+GROUNDED = np.zeros(1)
+
+
+def gaps(out, crouch, before=GROUNDED, now=GROUNDED):
+    """How far a hitbox is from touching the crouch (below 0 touches) at each FINE distance, with the attacker this high
+    last frame and now: heights x poses x distances."""
     starts, ends, radii = crouch
     p0, p1 = turned(np.asarray(out.start), 1), turned(np.asarray(out.end), 1)
-    # Past this no part of the crouch is near it.
+    before = now if out.fresh else before
+    gap = np.full((len(now), len(starts), len(COARSE)), FAR)
+    # Past these no part of the crouch is near it.
+    top = (np.maximum(starts[..., 1], ends[..., 1]) + radii).max()
+    low = np.nonzero(np.minimum(p0[1] + before, p1[1] + now) - out.box.radius < top + 3)[0]
     around = np.abs(np.concatenate((starts, ends))[..., 2]).max() + radii.max() + out.box.radius + 2
     near = (COARSE >= min(p0[0], p1[0]) - around - 1) & (COARSE <= max(p0[0], p1[0]) + around + 1)
-    gap = np.full((len(starts), len(COARSE)), FAR)
-    for facing, side in (-1, COARSE >= 0), (1, COARSE < 0):  # In front, facing back at it, and behind.
-        at = near & side
-        if at.any():
-            shift = np.zeros((at.sum(), 1, 1, 3))
-            shift[..., 0] = COARSE[at][:, None, None]
-            here = segment_gap(p0, p1, turned(starts, facing)[None] + shift, turned(ends, facing)[None] + shift)
-            gap[:, at] = np.minimum(FAR, (here - radii[None] - out.box.radius).min(-1)).T
-    return np.array([np.interp(FINE, COARSE, g) for g in gap])
+    for some in (low[i:i + 16] for i in range(0, len(low), 16)):  # Few enough at once to stay in the cache.
+        up0, up1 = np.zeros((2, len(some), 1, 1, 1, 3))
+        up0[..., 1], up1[..., 1] = before[some][:, None, None, None], now[some][:, None, None, None]
+        for facing, side in (-1, COARSE >= 0), (1, COARSE < 0):  # In front, facing back at it, and behind.
+            at = near & side
+            if at.any():
+                shift = np.zeros((1, at.sum(), 1, 1, 3))
+                shift[..., 0] = COARSE[at][None, :, None, None]
+                here = segment_gap(p0 + up0, p1 + up1, turned(starts, facing) + shift, turned(ends, facing) + shift)
+                gap[np.ix_(some, range(len(starts)), at)] = np.minimum(
+                    FAR, (here - radii - out.box.radius).min(-1)).transpose(0, 2, 1)
+    left = np.clip(np.searchsorted(COARSE, FINE, 'right') - 1, 0, len(COARSE) - 2)
+    part = FINE - COARSE[left]
+    return gap[..., left] * (1 - part) + gap[..., left + 1] * part
 
 
 def in_row(row, frame, box):
     return (box.id in row['boxes'] and any(a <= frame <= b for a, b in row['frames']) and box.hit[0] == row['damage'])
 
 
-def spacing(attack, touches, row, push, slide):
-    """(reason, distance) for one hit on one opponent. touches[frame index][box index] is gaps(). `slide` is how far the
-    hit has moved the opponent by so many frames after it."""
+def spacing(attack, touches, mine, push, slide, front=.01):
+    """One hit's Cell on one opponent. touches[frame index][box index] is gaps(), and mine(frame, box) whether that's the
+    hit. `slide` is how far it has moved the opponent by so many frames after it, or None if nothing can hit again.
+    `front` is what facing them is worth, in units of room."""
     shape = touches[0][0].shape
     done, lost, when = np.zeros(shape, bool), np.zeros(shape, bool), np.zeros(shape, int)
     room = np.full(shape, FAR)  # How far past the edge the hit, or the nearest wrong one before it, is.
@@ -222,7 +259,7 @@ def spacing(attack, touches, row, push, slide):
             if not out.box.ground:
                 continue
             open_ = ~done & ~lost
-            if in_row(row, frame, out.box):
+            if mine(frame, out.box):
                 touch |= gap < -MARGIN
                 hit = open_ & (gap < -MARGIN)
                 room = np.where(hit, np.minimum(room, -gap), room)
@@ -233,15 +270,16 @@ def spacing(attack, touches, row, push, slide):
                 room = np.where(open_, np.minimum(room, gap), room)
     good = done.all(0)
     if not good.any():
-        return (BEHIND_ANOTHER if touch.all(0).any() else NO_REACH), 0.
-    fine = good & ~hits_again(attack, touches, row, done, when, slide).any(0)
+        return Cell(BEHIND_ANOTHER if touch.all(0).any() else NO_REACH, 0., 0., 0)
+    fine = good & ~hits_again(attack, touches, mine, done, when, slide).any(0) if slide else good
     if not fine.any():
-        return HITS_AGAIN, 0.
+        return Cell(HITS_AGAIN, 0., 0., 0)
     # Past where they'd push each other if anywhere does, then the roomiest spot, then in front.
     apart = fine & (np.abs(FINE) >= push + .2)
     pool = apart if apart.any() else fine
-    score = np.where(pool, np.minimum(np.minimum(edge(pool), room.min(0)), 3) + (FINE > 0) * .01 - np.abs(FINE) * 1e-4, -1)
-    return READY, float(FINE[int(score.argmax())])
+    score = np.where(pool, np.minimum(np.minimum(edge(pool), room.min(0)), 3) + (FINE > 0) * front - np.abs(FINE) * 1e-4, -1)
+    best = int(score.argmax())
+    return Cell(READY, float(FINE[best]), float(min(edge(pool)[best], room.min(0)[best], 3)), int(when[:, best].min()))
 
 
 def edge(ok):
@@ -254,7 +292,7 @@ def edge(ok):
     return np.minimum(left, right)
 
 
-def hits_again(attack, touches, row, done, when, slide):
+def hits_again(attack, touches, mine, done, when, slide):
     """Where a later part of the move hits the opponent a second time, as they slide away from the first."""
     again = np.zeros(done.shape, bool)
     for first in np.unique(when[done]):
@@ -264,7 +302,7 @@ def hits_again(attack, touches, row, done, when, slide):
             if frame < first:
                 continue
             if frame == first:
-                hit_groups = {o.box.group for o in outs if in_row(row, frame, o.box)}
+                hit_groups = {o.box.group for o in outs if mine(frame, o.box)}
                 seen = {o.id: (o.box.group, o.box.group in hit_groups) for o in outs}
             else:
                 kept = {o.id: seen[o.id] for o in outs if not o.fresh and o.id in seen and frame == before + 1}
@@ -337,24 +375,223 @@ def solve(job):
     attack = frames_out(ft, action)
     out = {index: [] for index, _ in rows}
     for i, (defender, (crouch, push, friction)) in enumerate(zip(defenders, crouches)):
-        touches = [[gaps(o, crouch) for o in outs] for _, outs in attack]
+        touches = [[gaps(o, crouch)[0] for o in outs] for _, outs in attack]
         for index, row in rows:
-            out[index].append(spacing(attack, touches, row, ft.push + push, slide_model(row, defender, friction, i)))
+            out[index].append(spacing(attack, touches, lambda frame, box: in_row(row, frame, box), ft.push + push,
+                                      slide_model(row, defender, friction, i)))
     return list(out.items())
 
 
-def solve_all(iso_path, workers=12):
-    """{hit index in the table: [(reason, distance) in the table's defender order]} for step 1's hits."""
+# Aerials --------------------------------------------------------------------
+
+AIR_N, AIR_B, AIR_HI, AIR_LW, LAND_N, LAND_LW = 65, 67, 68, 69, 70, 74
+LINK, YOUNG_LINK, GAW = 6, 20, 24
+GAW_AIRS = {AIR_N: 347, AIR_B: 348, AIR_HI: 349}  # His own states (ftGw_AttackAirN_DecideAction).
+LOCKED = 10          # Frames in the air before the collision box's bottom can leave TopN.
+LONGEST_START = 60   # No hop's as long as this before its aerial.
+FALLS = (0, 3, 6)    # How long after it can that a plan fast falls.
+SCOUTS, KEPT = 6, 12 # The opponents every plan's tried on, and how many go on to everyone.
+FULL_COST, TIGHT, TIGHT_COST, CLOSE, CLOSE_COST, SLACK, SLACK_COST = 4, 1, 6, 2, 4, .05, 3
+FRONT = 1.           # An aerial that can hit either way faces them, unless there's this much less room.
+
+# A timing: the frames in the air it starts the aerial on, fast falls on (0: never) and lands on, then its height after
+# each, whether that's an auto-cancel, the frames until it can shield once it has landed, and how near the floor the
+# collision box is on the frame before the landing or as far under it on that one, whichever's less.
+Plan = namedtuple('Plan', 'full start fast land heights cancel lag slack')
+
+
+class Aerial:
+    """One character's aerial, from the hop to the landing."""
+
+    def __init__(self, ft, co, state):
+        self.ft, common = ft, f.u32(ft.body, ft.ftdata)
+        self.move = ('AttackAirN', 'AttackAirF', 'AttackAirB', 'AttackAirHi', 'AttackAirLw')[state - AIR_N]
+        self.actions = {name: i for i, name in reversed(ft.names.items())}
+        self.action = self.actions[self.move]
+        self.length = ft.frames(self.move)
+        windows = rw.walk(ft.body, ft.scripts[self.move], self.length)
+        self.iasa = windows['iasa'] or self.length
+        self.flags = [(frame, value) for frame, which, value in windows['flags'] if which == 0]
+        self.fast, self.landing = f.f32(ft.body, common + 0x74), int(f.f32(ft.body, common + 0xE4))
+        # Mr. Game & Watch's own aerials can't be L-cancelled, and his up air lands with his back air's lag
+        # (ftGw_LandingAirHi_Init).
+        own = ft.kind == GAW and state in GAW_AIRS
+        lag = AIR_B if own and state == AIR_HI else state
+        divide = 1. if own else f.f32(co[0], f.u32(co[0], co[1]['ftLoadCommonData']) + 0xE8)
+        self.lag = max(1, int(f.f32(ft.body, common + 0xE8 + 4 * (lag - AIR_N)) / divide))
+        self.attack = dict(frames_out(ft, self.action))
+        land = self.move.replace('Attack', 'Landing')
+        rate = (ft.frames(land) + .1) / self.lag
+        self.after = frames_out(ft, self.actions[land], [i * rate for i in range(self.lag)])
+        self.joints = [ft.part_joint[p] for p in struct.unpack_from('>6h', ft.body, f.u32(ft.body, ft.ftdata + 0x44))]
+        self.bottoms = {}
+
+    def bottom(self, frame):
+        """How far the collision box's bottom is over TopN on a frame of the attack."""
+        if frame not in self.bottoms:
+            world = self.ft.world(self.move, frame)
+            self.bottoms[frame] = max(0., min(world[j][1][3] for j in self.joints) - 2)
+        return self.bottoms[frame]
+
+    def hop(self, full, start, fast):
+        """TopN's height after each frame in the air, with the aerial out from `start` and a fast fall on `fast`, or None if
+        it can't fall by then."""
+        single = np.float32  # Some land right on the floor, where the game's rounding settles it.
+        gravity, terminal, y, out = single(self.ft.attr['gravity']), single(self.ft.attr['terminal']), single(0), [0.]
+        v, falling = single(self.ft.attr['jump_v' if full else 'hop_v']), False
+        for k in range(1, 200):
+            if k == fast:
+                if v >= 0:
+                    return None
+                falling = True
+            if k > 1 or start == 1:
+                v = single(-self.fast) if falling else max(v - gravity, -terminal)
+            y += v
+            out.append(float(y))
+        return np.array(out)
+
+    def plan(self, full, start, fast):
+        """That timing's Plan, or None if it lands too soon, or too late to be out or L-cancelled."""
+        heights = self.hop(full, start, fast)
+        if heights is None or start > 1 and heights[start - 1] <= 0:
+            return None
+        over = heights[start - 1]
+        for k in range(start, start + self.length - 1):
+            frame = k - start + 1
+            before, over = over, heights[k] + (self.bottom(frame) if k >= LOCKED else 0.)
+            if over <= 0:
+                cancel = not next((value for at, value in reversed(self.flags) if at <= frame), 0)
+                if fast >= k or frame > self.iasa + 4 and not cancel:
+                    return None
+                return Plan(full, start, fast, k, heights, cancel, self.landing if cancel else self.lag, min(before, -over))
+        return None
+
+    def plans(self):
+        falls = [next(k for k in range(1, 200) if self.hop(full, 2, k) is not None) for full in (0, 1)]
+        tries = [(full, start, fast) for full in (0, 1) for fast in (0, *(falls[full] + wait for wait in FALLS))
+                 for start in range(1, LONGEST_START) if start != fast]
+        return [p for p in (self.plan(*t) for t in tries) if p]
+
+    def timeline(self, plan):
+        """[(frame in the air, [Out], heights before and now)]: every frame of a plan with a hitbox out, the landing's too."""
+        out = [(plan.start + n - 1, self.attack[n], plan.heights[plan.start + n - 2], plan.heights[plan.start + n - 1])
+               for n in sorted(self.attack) if plan.start + n - 1 < plan.land]
+        return out + ([] if plan.cancel else [(plan.land + i, outs, 0., 0.) for i, outs in self.after])
+
+
+def mine_in(plan, row):
+    """Whether a box out on a frame of a plan is the hit."""
+    if row['states'][0] >= LAND_N:
+        return lambda frame, box: frame >= plan.land and box.id in row['boxes'] and box.hit[0] == row['damage']
+    return lambda frame, box: frame < plan.land and in_row(row, frame - plan.start + 1, box)
+
+
+def air_state(row):
+    state = row['states'][0]
+    return state if state < LAND_N else state - LAND_N + AIR_N
+
+
+def try_plans(aerial, plans, rows, crouch, push, slides):
+    """{(plan index, hit index): Cell} on one opponent."""
+    cells, touches = {}, [[] for _ in plans]
+    lines = [aerial.timeline(p) for p in plans]
+    shown = {}  # The same boxes at every height any plan has them at, worked out together.
+    for q, line in enumerate(lines):
+        for at, (_, outs, before, now) in enumerate(line):
+            shown.setdefault(id(outs), (outs, []))[1].append((q, at, before, now))
+        touches[q] = [None] * len(line)
+    for outs, uses in shown.values():
+        before, now = np.array([u[2] for u in uses]), np.array([u[3] for u in uses])
+        found = [gaps(o, crouch, before, now) for o in outs]
+        for i, (q, at, _, _) in enumerate(uses):
+            touches[q][at] = [g[i] for g in found]
+    for q, (plan, line) in enumerate(zip(plans, lines)):
+        attack = [(frame, outs) for frame, outs, _, _ in line]
+        for (index, row), slide in zip(rows, slides):
+            mine = mine_in(plan, row)
+            hits = [gap for (frame, outs), here in zip(attack, touches[q]) for o, gap in zip(outs, here) if mine(frame, o.box)]
+            if hits:
+                cells[q, index] = spacing(attack, touches[q], mine, push, slide, FRONT) \
+                    if min(gap.min() for gap in hits) < -MARGIN else Cell(NO_REACH, 0., 0., 0)
+    return cells
+
+
+def cost(plan, cells):
+    """What's wrong with a plan's hits: how long before the landing they come, how little room they have, a full hop, and
+    a landing so near the floor that it could be a frame off. The CPU's as quick to shield as it can be, like someone
+    good at it."""
+    ready = [c for c in cells if c.why == READY]
+    return FULL_COST * plan.full + SLACK_COST * (plan.slack < SLACK) + sum(
+        max(0, plan.land - c.when) + max(0, TIGHT - c.room) * TIGHT_COST + CLOSE_COST * (0 <= plan.land - c.when < CLOSE)
+        for c in ready) / max(1, len(ready))
+
+
+def solve_air(job):
+    """One aerial's hits against everyone: [(hit index, Plan or None, [Cell])]."""
+    iso_path, kind, state, rows, defenders, crouches = job
+    iso, co = open_iso(iso_path)
+    ft = Fighter(iso, jt.CAST[kind], kind, co)
+    aerial = Aerial(ft, co, state)
+    plans = aerial.plans()
+    bounces = kind in (LINK, YOUNG_LINK) and state == AIR_LW
+
+    def on(i, plans, rows, poses=slice(None)):
+        crouch, push, friction = crouches[i]
+        slides = [None if bounces else slide_model(row, defenders[i], friction, i) for _, row in rows]
+        return try_plans(aerial, plans, rows, [c[poses] for c in crouch], ft.push + push, slides)
+
+    # Every plan on a few opponents, from the shortest crouch to the tallest, then the best ones on everyone.
+    top = [np.maximum(starts, ends)[..., 1].max() for (starts, ends, _), _, _ in crouches]
+    tall = sorted(range(len(defenders)), key=lambda i: top[i])
+    scouts = [tall[round(k * (len(tall) - 1) / (SCOUTS - 1))] for k in range(SCOUTS)]
+    out, found, left = [], {index: [] for index, _ in rows}, rows
+    for full in (0, 1):  # A full hop only for what a short one can't do to all of them.
+        these = [q for q, plan in enumerate(plans) if plan.full == full]
+        tried = [on(i, [plans[q] for q in these], left, slice(0, 1)) for i in scouts]
+        for at, index in tried[0]:
+            cells = [cell[at, index] for cell in tried]
+            found[index].append((-sum(c.why == READY for c in cells), cost(plans[these[at]], cells), these[at]))
+        left = [(index, row) for index, row in rows if min(found[index], default=(0,))[0] > -SCOUTS]
+        if not left:
+            break
+    kept = {index: [q for _, _, q in sorted(ranked)[:KEPT]] for index, ranked in found.items()}
+    use = sorted({q for keep in kept.values() for q in keep})
+    everyone = [on(i, [plans[q] for q in use], rows) for i in range(len(defenders))]
+    for index, row in rows:
+        tried = {q: [cells[use.index(q), index] for cells in everyone] for q in kept[index]}
+        if not tried:
+            out.append((index, None, [Cell(NO_REACH, 0., 0., 0)] * len(defenders)))
+            continue
+        q = min(tried, key=lambda q: (-sum(c.why == READY for c in tried[q]), cost(plans[q], tried[q]), q))
+        cells = tried[q]
+        if bounces and max(b for _, b in row['frames']) < 16:
+            cells = [c._replace(why=HITS_AGAIN) if c.why == READY else c for c in cells]
+        out.append((index, plans[q], cells))
+    return out
+
+
+def solve_all(iso_path, workers=16):
+    """The table, {hit index in it: [Cell in its defender order]} for every hit that's in, and {hit index: Plan} for the
+    aerials."""
     data = json.loads(TABLE.read_text(encoding='utf-8'))
-    jobs = {}
+    ground, air = {}, {}
     for index, row in enumerate(data['hits']):
-        if is_ground(row):
-            jobs.setdefault((row['kind'], row['actions'][0]), []).append((index, row))
+        if kind_of(row) == AERIAL:
+            air.setdefault((row['kind'], air_state(row)), []).append((index, row))
+        elif is_ground(row):
+            ground.setdefault((row['kind'], row['actions'][0]), []).append((index, row))
     with Pool(workers) as pool:
         crouches = pool.map(opponent, [(iso_path, d['kind']) for d in data['defenders']], chunksize=1)
-        found = pool.map(solve, [(iso_path, *key, rows, data['defenders'], crouches) for key, rows in jobs.items()],
-                         chunksize=1)
-    return data, {index: cells for part in found for index, cells in part}
+        # The longest first, so that none's left running alone at the end.
+        long = lambda item: -sum(len(row['boxes']) * (b - a) for _, row in item[1] for a, b in row['frames'] or ())
+        jobs = [[(iso_path, *key, rows, data['defenders'], crouches) for key, rows in sorted(some.items(), key=long)]
+                for some in (air, ground)]
+        flown = pool.map_async(solve_air, jobs[0], chunksize=1)
+        found = pool.map_async(solve, jobs[1], chunksize=1)
+        cells = {index: cells for part in found.get() for index, cells in part}
+        plans = {index: plan for part in flown.get() for index, plan, _ in part}
+        cells.update((index, cells) for part in flown.get() for index, _, cells in part)
+    return data, cells, plans
 
 
 # What each hit is in the event, CCReady in src/crouch_cancel_hits.h: the kinds it does so far, and the ones to come.
@@ -378,7 +615,7 @@ def kind_of(row):
 # Moves whose interrupt can't shield (ftCo_Attack11_IASA, ftCo_Attack12_IASA, ftCo_AttackLw3_IASA and G&W's own): they
 # crouch on its first frame and shield on the next.
 NO_SHIELD = {44, 45, 57}
-GAW, GAW_NO_SHIELD = 24, {341, 345}
+GAW_NO_SHIELD = {341, 345}
 
 
 def first_shield(fighter, action, state):
@@ -420,33 +657,40 @@ def names(rows):
     return named
 
 
-def header(data, cells, iso_path):
-    """src/crouch_cancel_hits.h: every hit by its character, in the table's order, and step 1's distances."""
+def header(data, cells, plans, iso_path):
+    """src/crouch_cancel_hits.h: every hit by its character, in the table's order, and the distances and timings of the
+    ones that are in."""
     column = {d['kind']: i for i, d in enumerate(data['defenders'])}
     iso = open(iso_path, 'rb')
     word = rw.read_dol(iso)
     by_kind = {}
     for index, row in enumerate(data['hits']):
         by_kind.setdefault(row['kind'], []).append((index, row))
-    first, hits, distances = [], [], []
+    first, hits, distances, timings, aerials = [], [], [], [], []
+    grounded = sum(kind_of(row) == GROUND for row in data['hits'])
     for kind in range(len(jt.CAST)):
         first.append(len(hits))
         rows = by_kind.get(kind, [])
         fighter = rw.Fighter(iso, word, kind) if rows else None
         for name, (index, row) in zip(names([row for _, row in rows]), rows):
             what, at = kind_of(row), -1
-            if what == GROUND:
-                at = len(distances)
+            if what in (GROUND, AERIAL):
+                at = len(distances) if what == GROUND else grounded + len(aerials)
                 line = []
                 for defender in range(len(jt.CAST)):
-                    why, distance = cells[index][column.get(defender, column[10])]
+                    why, distance, _, _ = cells[index][column.get(defender, column[10])]
                     if row['move'] == 'Rapid jab' and why == READY:
                         why = HITS_AGAIN  # It keeps going.
                     line.append(str(round(distance * 4)) if why == READY else WHY[why])
-                distances.append('    {' + ', '.join(line) + '},')
+                (distances if what == GROUND else aerials).append('    {' + ', '.join(line) + '},')
             special = [s for s in row['states'] if s >= FIRST_SPECIAL]
             state = special[0] if special else row['states'][0] if row['states'] else 0
             shield = first_shield(fighter, row['actions'][0], state) if what == GROUND else 0
+            if what == AERIAL:
+                state, plan = air_state(row), plans[index]
+                state = GAW_AIRS.get(state, state) if kind == GAW else state
+                shield = plan.lag if plan else 0
+                timings.append('    {%d, %d, %d, %d},' % (plan[:4] if plan else (0,) * 4))
             assert shield < 256
             hits.append('    {"%s", %d, %d, %d, %d, %d, %d, %d, %d, %s},' % (
                 name, at, state, shield, row['angle'], row['growth'], row['base'], row['set'], row['damage'],
@@ -459,22 +703,31 @@ def header(data, cells, iso_path):
  *
  * Every hit in the crouch cancel table (notes/frame-curiosities/crouch-cancel),
  * by the character it's from, and how far apart to stand for each one Crouch
- * Cancel Training can do so far. The script says how the distances are worked
- * out. A hit's place among its character's is what's saved, so it can't change:
- * a hit that isn't ready yet is still listed. */
+ * Cancel Training can do so far. The script says how the distances and the
+ * aerials' timings are worked out. A hit's place among its character's is what's
+ * saved, so it can't change: a hit that isn't ready yet is still listed. */
 
 typedef struct CCHit {
     const char *name;
     s16 spacing; /* Its row in cc_spacing, or -1. */
     u16 state;
-    u16 shield;  /* Its first frame with a shield up instead, by state.frame. */
+    u16 shield;  /* Its first frame with a shield up instead, by state.frame. An
+                    aerial's is counted from the frame it lands on. */
     u16 angle, growth, base, set;
     u8 damage;
     u8 kind;
 } CCHit;
 
-/* What the event has to do for a hit. Only CC_GROUND is in yet. */
+/* What the event has to do for a hit. CC_GROUND and CC_AERIAL are in so far. */
 enum CCKind { CC_GROUND, CC_AERIAL, CC_SPECIAL, CC_PROJECTILE, CC_CODED };
+
+/* How to do an aerial, in frames in the air: the first is 1. */
+typedef struct CCAerial {
+    u8 full;  /* A full hop, not a short one. */
+    u8 start; /* The frame it starts the aerial on, */
+    u8 fast;  /* fast falls on, or 0, */
+    u8 land;  /* and lands on. */
+} CCAerial;
 
 /* Where the CPU stands: center to center, in quarters of a unit, less than 0
  * for a hit behind it. Or why there's nowhere. */
@@ -485,6 +738,7 @@ enum CCKind { CC_GROUND, CC_AERIAL, CC_SPECIAL, CC_PROJECTILE, CC_CODED };
 
 #define CC_HITS %d
 #define CC_MOST_HITS %d /* The most any character has. */
+#define CC_GROUND_ROWS %d /* The aerials' rows come after these. */
 
 /* By FTKIND_*: where each character's hits start. */
 static const u16 cc_first[%d] = {
@@ -495,33 +749,42 @@ static const CCHit cc_hits[CC_HITS] = {
 %s
 };
 
+/* By an aerial's row in cc_spacing, less CC_GROUND_ROWS. */
+static const CCAerial cc_aerials[%d] = {
+%s
+};
+
 /* By FTKIND_* of the one crouching. Nana's are Popo's. */
 static const s16 cc_spacing[%d][%d] = {
 %s
 };
 
 #endif
-''' % (len(hits), most, len(first), ', '.join(map(str, first)), '\n'.join(hits), len(distances), len(jt.CAST),
-       '\n'.join(distances))
+''' % (len(hits), most, grounded, len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
+       len(distances + aerials), len(jt.CAST), '\n'.join(distances + aerials))
 
 
 def main():
     paths = [a for a in sys.argv[1:] if not a.startswith('--')]
     iso_path = paths[0] if paths else str(ROOT / 'melee.iso')
-    data, cells = solve_all(iso_path)
+    data, cells, plans = solve_all(iso_path)
     if '--write' in sys.argv:
-        HEADER.write_text(header(data, cells, iso_path), encoding='utf-8', newline='\n')
+        HEADER.write_text(header(data, cells, plans, iso_path), encoding='utf-8', newline='\n')
         return
     reasons = ['ready', 'no reach', 'behind another', 'hits again']
     total = [0] * 4
-    for index, row in cells.items():
-        counts = [sum(c[0] == k for c in row) for k in range(4)]
+    for index, row in sorted(cells.items()):
+        counts = [sum(c.why == k for c in row) for k in range(4)]
         total = [a + b for a, b in zip(total, counts)]
         hit = data['hits'][index]
-        near = [c[1] for c in row if c[0] == READY]
+        near = [c.distance for c in row if c.why == READY]
+        plan = plans.get(index)
         print(f"{hit['attacker']:18} {hit['move']:28} {hit['hit']:40} " +
               ' '.join(f'{n}:{c}' for n, c in zip(reasons, counts) if c) +
-              (f'  {min(near):.2f}..{max(near):.2f}' if near else ''))
+              (f'  {min(near):.2f}..{max(near):.2f}' if near else '') +
+              (f"  {'full' if plan.full else 'short'} hop, out on {plan.start}, " +
+               (f'fast fall on {plan.fast}, ' if plan.fast else '') + f'lands on {plan.land}' +
+               (', auto-cancel' if plan.cancel else '') if plan else ''))
     print(dict(zip(reasons, total)))
 
 

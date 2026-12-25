@@ -229,6 +229,48 @@ void TestFrame(int down) {
     else if (cpu->flags.past_iasa) Interrupt(cpu, !CantShield(cpu));
     ++vars.game_timer;
 }
+/* A frame of an aerial the game's own code flies: where that has the CPU after
+ * its animation, then the event's think. Speeds and heights are floats. */
+int TestAttributes(void) { return (int)&ft[1].attr; }
+void TestFly(int state, int air, int state_frame, int y, int rise, int feet, int hitlag, int iasa) {
+    FighterData *cpu = &ft[1], *you = &ft[0];
+    if (state != cpu->state_id) State(cpu, state);
+    ++frame;
+    if (you->dmg.hitlag_frames > 0 && (you->dmg.hitlag_frames -= 1) <= 0) you->flags.hitlag = 0;
+    cpu->phys.air_state = air;
+    cpu->state.frame = *(float *)&state_frame;
+    cpu->phys.pos.Y = *(float *)&y;
+    cpu->phys.self_vel.Y = *(float *)&rise;
+    cpu->coll_data.ecbCurr_bot.Y = *(float *)&feet;
+    cpu->dmg.hitlag_frames = hitlag;
+    cpu->flags.hitlag = hitlag > 0;
+    cpu->flags.past_iasa = iasa;
+    Event_Think(&event);
+    ++vars.game_timer;
+}
+int TestButtons(void) { return (int)&ft[1].cpu.held; }
+/* Another stage's floors, one line at a time from 0 (x1000), and a new attempt
+ * with this hit on it. */
+#define MOST_LINES 16
+static CollLine floors[MOST_LINES];
+static CollLineDesc floor_descs[MOST_LINES];
+static CollVert floor_verts[2 * MOST_LINES];
+void TestFloor(int i, int ax, int ay, int bx, int by, int platform) {
+    floor_descs[i].vert_prev = 2 * i; floor_descs[i].vert_next = 2 * i + 1; floor_descs[i].is_floor = 1;
+    ((u8 *)&floor_descs[i])[0xE] = platform;
+    floors[i].desc = &floor_descs[i];
+    floor_verts[2 * i].pos_curr = (Vec2){ax / 1000.f, ay / 1000.f};
+    floor_verts[2 * i + 1].pos_curr = (Vec2){bx / 1000.f, by / 1000.f};
+    stage.line_num = i + 1; stage.vert_num = 2 * i + 2;
+    *stc_collline = floors; *stc_collvert = floor_verts;
+}
+void TestPlace(int pick, int hmn, int side) {
+    ft[0].kind = hmn;
+    Refresh(); // Which goes back to the saved pick for someone new.
+    setup.pick = pick;
+    setup.side = side;
+    Place();
+}
 // The end of a frame: the CPU's hit lands on you, for this damage and hitlag.
 void TestHitYou(int damage, int hitlag, int cpu_hitlag, int from, int state, int air) {
     ft[0].state_id = from;
@@ -317,6 +359,7 @@ int TestInfo(int key) {
         case 30: return (int)&cc_first;
         case 31: return ft[1].cpu.held;
         case 32: return ended * 10 + stc_match->state;
+        case 33: return attempt.crowded;
     }
     return 0;
 }
