@@ -1,8 +1,9 @@
 """Do a special from standing with the game's own code, for Crouch Cancel Training's spacing.
 
-scripts/move_sim.py flies a move that starts in the air. This starts it on the ground with a press of B, like the event's
-CPU does, and follows it through every state to the frame they're standing again: its own physics, its script's flags,
-its helpless fall and that landing's lag. It adds what the ground needs to tests/recovery_sim.py's fighter:
+scripts/move_sim.py flies a move that starts in the air. This starts standing, presses what the event's CPU does (B, or a
+jump and then B, as a list of Inputs), and follows it through every state to the frame a shield could be up: its own
+physics, its script's flags, its helpless fall and its landing's lag. It adds what the ground needs to
+tests/recovery_sim.py's fighter:
 
 - The floor is flat and endless. The game's ground checks find it while the feet are on it, and its air checks once the
   bottom of the collision box comes down to it (the pose's, from scripts/fighter_ecb_pose.py, or the feet for as long as
@@ -14,7 +15,8 @@ Nobody's hit, so a move that changes when it connects (its deal damage callback,
 it would be from there on.
 
 Usage: python scripts/special_flight.py [character index ...]
-       Every special's states, with the frames of each and where it goes. Frame 0 is the press.
+       Every special's states from the ground and from a short hop, with the frames of each and where it goes. Frame 0
+       is the first press.
 """
 from collections import namedtuple
 from pathlib import Path
@@ -31,12 +33,20 @@ import recovery_windows as rw  # noqa: E402
 
 GROUND_ENTER = {'N': 0x803C167C, 'S': 0x803C13E8, 'Hi': 0x803C1784, 'Lw': 0x803C1700}  # Each kind's (ftData).
 STICK = {'N': (0, 0), 'S': (127, 0), 'Hi': (0, 127), 'Lw': (0, -127)}
-WAIT, LANDING, FALL_SPECIAL_LANDING = 14, 42, 43
-GROUND_VEL, FORCED, FLAGS, FALL_LANDING_LENGTH = 0xEC, 0x78, 0x594, 0x2EC
+WAIT, KNEEBEND, FALL_SPECIAL_LANDING = 14, 24, 43
+X = 0x400
+GROUND_VEL, FORCED, FLAGS, FALL_LANDING_LENGTH, HELD = 0xEC, 0x78, 0x594, 0x2EC, 0x65C
+STICK_TIMERS = 0x670, 9  # Frames since the stick and the triggers last moved, a byte each, up to 0xFE.
 LONGEST = 400
 # The CPU at the end of a frame, when its hitboxes are checked: its state and the animation's frame, where it is, and how
 # high the bottom of its collision box is, which is what lands.
 At = namedtuple('At', 'state frame x y low')
+# What's held from one frame to another, both counted from the first press: a STICK way with B, or JUMP, or the stick AHEAD
+# without a button, or nothing, to WAIT. CHARGED isn't held: the punch is wound up before the B. L is held from the last
+# one on, which is what shields.
+Input = namedtuple('Input', 'at until how')
+JUMP, AHEAD, WAITS, CHARGED = 'jump', 'ahead', 'wait', 'charged'
+GIANT_PUNCH, GIANT_PUNCH_MAX = 0x222C, 10  # How many times Donkey Kong has wound up, and how many it takes.
 
 
 def lifts(body, p):
@@ -79,6 +89,7 @@ def lifts(body, p):
 class Flier(rs.Fighter):
     """A character on an endless floor at 0."""
     WAIT_ENTER, LENGTH, RATE, FRICTION = 0x8008A2BC, 0x8006F484, 0x8006F190, 0x8004CA6C
+    KNEEBEND_ENTER, SHIELD = 0x800CB4E0, 0x80091A4C  # What an interrupt asks to shield (ftCo_80091A4C).
     GROUND_CHECKS = range(0x8004A000, 0x8004CA00)
     allowed = rs.Fighter.allowed + [(0x8008C9C0, 0x8008D7F0), (0x800CB110, 0x800CB6EC), (0x800D5AEC, 0x800D5F58)]
 
@@ -128,7 +139,10 @@ class Flier(rs.Fighter):
     def touch(self, flags, box):
         if self.get(rs.COLL_LOCK, '>i') <= 0:
             self.foot = self.bottom()
-        if flags & 1 or self.get(rs.VEL + 4) > 0 or self.get(rs.POS + 4) + self.foot > 0:
+        if flags & 1 or self.get(rs.VEL + 4) > 0:
+            return 0
+        self.slack = min(self.slack, abs(self.get(rs.POS + 4) + self.foot))
+        if self.get(rs.POS + 4) + self.foot > 0:
             return 0
         self.put(rs.POS + 4, 0.)
         self.put(rs.COLL + 8, 0.)
@@ -143,6 +157,9 @@ class Flier(rs.Fighter):
             self.speed = struct.unpack('>d', struct.pack('>Q', uc.reg_read(sim.UC_PPC_REG_FPR0 + 1)))[0]
         elif address == self.WAIT_ENTER:
             self.enter(WAIT, 0, 0, 1)
+        elif address == self.SHIELD:
+            self.shields |= bool(self.get(HELD, '>I') & sim.L)
+            uc.reg_write(sim.UC_PPC_REG_0 + 3, 0)
         elif address in self.GROUND_CHECKS:
             uc.reg_write(sim.UC_PPC_REG_0 + 3, int(self.get(rs.POS + 4) <= .001))
         else:
@@ -155,11 +172,13 @@ class Flier(rs.Fighter):
     # A frame, in the game's order: the animation, the input, then the physics and collision.
     def stand(self, facing=1.):
         self.reset()
-        self.foot = 0.
+        self.foot, self.slack, self.shields = 0., 1000., False
         self.put(rs.FACING, facing)
         self.put(rs.AIR, 0, '>I')
         self.enter(WAIT, 0, 0, 1)
         self.names.clear()
+        # It's been standing a while. A neutral B in the air within 20 frames of moving the stick can turn it around.
+        self.uc.mem_write(sim.FIGHTER + STICK_TIMERS[0], b'\xFE' * STICK_TIMERS[1])
         self.put(FALL_LANDING_LENGTH, float(self.ft.length(self.action(FALL_SPECIAL_LANDING))))
 
     def animate(self):
@@ -185,15 +204,31 @@ class Flier(rs.Fighter):
         y = self.get(rs.POS + 4)
         return At(self.state, self.frame, self.get(rs.POS), y, y + self.foot if self.get(rs.AIR, '>I') else y)
 
-    def press_b(self, which, frames=LONGEST, hold=0):
-        """[At]: the end of every frame from the press (0) to the last before they're standing again, or None if they
-        never are. So its length is the first frame a shield could be up. The stick's held ahead for the `hold` frames
-        after the press."""
+    def hold(self, inputs, n):
+        """Hold what the inputs have on this frame."""
+        held, x, y = 0, 0, 0
+        for one in inputs:
+            if one.at <= n <= one.until:
+                held |= {JUMP: X, AHEAD: 0, WAITS: 0, CHARGED: 0}.get(one.how, sim.B)
+                x, y = STICK.get(one.how, (127 if one.how == AHEAD else x, y))
+        if n > max(one.until for one in inputs):
+            held = sim.L
+        self.press(held, x, y, 0, 0)
+
+    def attempt(self, inputs, frames=LONGEST):
+        """[At]: the end of every frame from the first press (0) to the last before a shield could be up, or None if it
+        never could. So its length is the first frame of a shield. Afterwards `slack` is how near the collision box's
+        bottom came to the floor on the frame before a landing, or past it on that one, whichever's nearer."""
         self.stand()
         self.now = 0
-        self.press(sim.B, *STICK[which], 0, 0)
+        if inputs[-1].how == CHARGED:
+            self.put(GIANT_PUNCH, GIANT_PUNCH_MAX, '>I')
+        self.hold(inputs, 0)
         self.call(rs.INPUT, sim.GOBJ)
-        self.start(which)
+        if inputs[0].how == JUMP:
+            self.call(self.KNEEBEND_ENTER, sim.GOBJ, 3)  # As its X does (ftCo_Jump_CheckInput).
+        else:
+            self.start(inputs[0].how)
         out = []
         for n in range(1, frames):
             self.move()
@@ -202,23 +237,30 @@ class Flier(rs.Fighter):
             self.animate()
             if self.state == WAIT:
                 return out
-            self.press(0, 127 if n <= hold else 0, 0, 0, 0)
+            self.hold(inputs, n)
             self.call(rs.INPUT, sim.GOBJ)
+            if self.shields:  # Out of a landing's lag.
+                return out
         return None
+
+    def squat(self):
+        """The first frame in the air of a jump pressed on 0."""
+        return next(n for n, at in enumerate(self.attempt([Input(0, 0, JUMP)])) if at.state != KNEEBEND)
 
 
 def main():
     kinds = [int(a) for a in sys.argv[1:]] or [k for k in range(27) if k != 11]
     for kind in kinds:
         flier = Flier(kind)
-        for which in GROUND_ENTER:
-            path = flier.press_b(which)
+        rise = flier.squat() + 5
+        for which, hop in ((which, hop) for which in GROUND_ENTER for hop in (False, True)):
+            path = flier.attempt([Input(0, 0, JUMP), Input(rise, rise, which)] if hop else [Input(0, 0, which)])
             runs = []
             for n, at in enumerate(path or []):
                 if not runs or runs[-1][0] != at.state:
                     runs.append([at.state, n, n, at.x, 0.])
                 runs[-1][2:] = n, at.x, max(runs[-1][4], at.y)
-            print(f'{flier.name[:14]:14} {which:2} ' + (' | '.join(
+            print(f'{flier.name[:14]:14} {"hop, " if hop else "":5}{which:2} ' + (' | '.join(
                 f'{s} {a}-{b}, x {x:.1f}' + (f', up {y:.1f}' if y > .05 else '') for s, a, b, x, y in runs) +
                 f' | shields {len(path)}' if path else 'never stands again by itself'))
 

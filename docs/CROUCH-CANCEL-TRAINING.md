@@ -43,9 +43,9 @@ On the right, as the hitlag ended, which is when DI and the pull to the floor co
 
 ## Which hits are ready
 
-Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land, and every special that's one press of B from the ground: up-Bs, capes, shines, Falcon Punch, Falcon Kick, tornadoes, Rest, the first swing of Dancing Blade and so on.
+Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land, and most specials: on the ground or out of a hop, fully charged, and every swing of Dancing Blade and Double-Edge Dance that can be the first to reach you.
 
-The rest are listed, so a saved pick never moves. The specials still to come are the ones started in the air, charged ones, the later swings of Dancing Blade and Double-Edge Dance, and the ones that need a hit or some luck, like Counter, Raptor Boost and Judge. So are Sheik's chain and the second half of Farore's Wind. Then projectiles and moves that hit more than once.
+The rest are listed, so a saved pick never moves. The specials still to come are the ones that change when they connect or need a hit or some luck, like Raptor Boost, Skull Bash, Green Missile, Counter and Judge, and a few others like Sheik's chain and the second half of Farore's Wind. Then projectiles and moves that hit more than once.
 
 Some can't be done against some characters:
 
@@ -60,8 +60,8 @@ Some can't be done against some characters:
 - **The distances** are in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), which `python -I scripts/crouch_cancel_spacing.py --write` makes from `melee.iso`. It poses each attack frame by frame against each character's crouch and finds where that hitbox touches first, on every frame of the crouch's animation. The two of you don't push each other apart until the hit lands.
 - **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
 - **Aerials** are done with the buttons a person would press: a jump, the C-stick (or A for a neutral air), a fast fall and an L-cancel. The CPU hops straight up, so the distance is the only thing that changes with your character. The same script tries every frame to start and fast fall on, and picks the timing that lands the hit on the most characters, with the least time between the hit and the landing. It's a short hop unless only a full hop can do it.
-- **Specials** are one press of B with the stick its way. The script runs each one in the game's own code, from the press to the frame it can shield, to know where the CPU is on every frame and how long you have. Fox and Falco aim their up-Bs straight ahead along the ground, and everyone else leaves the stick alone after the press.
-- **Marth's late up-B hit on Battlefield** is the one spot where the CPU can land on a platform, the top one. It shields from up there.
+- **Specials** are done with the buttons a person would press: usually one B, from the ground if it can be. If a hit can't reach enough characters from there, or only happens in the air, the CPU hops first. It holds B for a full charge, and presses it again for the later swings of a Dancing Blade. The script runs each one in the game's own code, from the first press to the frame it can shield, to know where the CPU is on every frame and how long you have. Fox and Falco aim their up-Bs straight ahead along the ground. Donkey Kong's full Giant Punch is already wound up.
+- **Marth's and Roy's late up-B hits on Battlefield** are the only ones where the CPU can land on a platform. It shields from up there, so practice those two on another stage.
 - **Mr. Game & Watch's neutral, back and up airs can't be L-cancelled** in Melee, so you get their whole landing lag to punish.
 - **Link's and Young Link's down airs** bounce off you, so their landing comes later than it would have. The early hit isn't ready, because the late one always hits you after it.
 - **Dash attacks** start from standing, without the dash before them.

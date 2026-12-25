@@ -22,6 +22,7 @@
 #define HEADROOM 8.f        // which it could land on from this far under it.
 #define STAGE_ROOM 5.f      // How far from the edge of the stage you both are, at least,
 #define END_ROOM 2.f        // and the CPU still is once its move has taken it wherever it goes.
+#define HOP_ROOM 1.f        // A hop before a special can sway this much.
 #define FIRST_SPECIAL 341   // The states from here on are the character's own.
 
 #define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
@@ -50,11 +51,12 @@ static struct {
     int hit;         // You've been hit.
     int out;         // The first think you were out of the hitlag, or 0.
     int acted;       // You could act again.
-    int began;       // The frame it pressed jump for an aerial, or B for a special,
-    int going;       // and how many a special has been going, outside its hitlag.
-    // An aerial's: its frames in the air and since it landed, whether the attack's out, and how fast it was going up,
-    // which only goes up itself when it bounces off you.
-    int air, landed, swung, bounced;
+    int began;       // The frame it pressed jump or B for an aerial or a special,
+    int swung;       // whether it has pressed the attack itself yet,
+    int going;       // and how many frames a special has been going, outside its hitlag.
+    // An aerial's: its frames in the air and since it landed, and how fast it was going up, which only goes up itself
+    // when it bounces off you.
+    int air, landed, bounced;
     float rise, floor;
 } attempt;
 
@@ -271,7 +273,8 @@ static float Distance(void) { return Spacing(setup.pick) * CC_SPACING_UNIT; }
 static int Clear(float x, float floor) {
     const CCAerial *aerial = Aerial();
     const CCSpecial *special = Special();
-    float top = floor, end = x;
+    // How high it goes and from where to where, and how high it hops first, straight up.
+    float top = floor, near = x, far = x, hop = floor;
     if (aerial) {
         FighterData *cpu = Fighter_GetGObj(1)->userdata;
         float v = aerial->full ? cpu->attr.jump_v_initial_velocity : cpu->attr.hop_v_initial_velocity;
@@ -281,22 +284,24 @@ static int Clear(float x, float floor) {
         float ahead = Distance() < 0 ? -setup.side : setup.side, left, right;
         Vec3 ground;
         int line;
-        end += ahead * special->far;
+        near += ahead * special->over;
+        far += ahead * special->far;
         GroundEdges(&left, &right);
-        if (end < left + END_ROOM || end > right - END_ROOM) return 0;
+        if (fmin(near, far) < left + END_ROOM || fmax(near, far) > right - END_ROOM) return 0;
         if (!special->top) return 1;
         // Lower or higher ground would change when it lands.
-        if (!FindSolidGround(end, &ground, &line) || fabs(ground.Y - floor) > LEVEL_REACH) return 0;
-        x += ahead * special->over;
+        if (!FindSolidGround(far, &ground, &line) || fabs(ground.Y - floor) > LEVEL_REACH) return 0;
         top += special->top;
+        hop += special->hop;
     }
     else return 1;
     for (int i = 0; i < LineCount(); ++i) {
         Vec2 a, b;
         int platform;
-        float y;
-        if (FloorLine(i, &a, &b, &platform) && platform && (LineY(i, x, &y) || LineY(i, end, &y)) &&
-            y > floor + LEVEL_REACH && y < top) return 0;
+        if (!FloorLine(i, &a, &b, &platform) || !platform || fmax(a.Y, b.Y) <= floor + LEVEL_REACH) continue;
+        float left = fmin(a.X, b.X), right = fmax(a.X, b.X), y = fmin(a.Y, b.Y);
+        if (y < top && right >= fmin(near, far) && left <= fmax(near, far)) return 0;
+        if (y < hop && right >= x - HOP_ROOM && left <= x + HOP_ROOM) return 0;
     }
     return 1;
 }
@@ -458,12 +463,22 @@ static void Finish(int punish, int frames) {
     attempt.phase = PHASE_DONE;
     attempt.timer = RESET_FRAMES;
 }
+/* A stored charge would make a neutral B another move, so it's only what the
+ * hit needs: Donkey Kong's punch wound up all the way, or nothing. */
+#define GIANT_PUNCH_MAX 10
+static void SetCharge(FighterData *cpu, const CCSpecial *special) {
+    int charged = 0;
+    for (int i = 0; i < special->inputs; ++i) charged |= cc_inputs[special->input + i].press == CC_CHARGED;
+    if (cpu->kind == FTKIND_DK) cpu->fighter_var.ft_var1 = charged ? GIANT_PUNCH_MAX : 0;
+    else if (cpu->kind == FTKIND_MEWTWO) cpu->fighter_var.ft_var3 = 0;
+}
 static void Attack(GOBJ *cpu) {
     memset(&result, 0, sizeof(result));
     attempt.phase = PHASE_ATTACK;
     if (Aerial() || Special()) {
         attempt.began = attempt.now; // SetCPUInputs does the rest.
         attempt.floor = ((FighterData *)cpu->userdata)->phys.pos.Y;
+        if (Special()) SetCharge(cpu->userdata, Special());
     }
     else EnterAttack(cpu, Hit(setup.pick)->state);
     attempt.free_at = attempt.now + ShieldIn(cpu->userdata);
@@ -528,7 +543,7 @@ static void Watch(FighterData *you, FighterData *cpu) {
         if (state == ASID_GUARDON) attempt.free_at = attempt.now - 1;
     }
     WatchHit(you);
-    if (Struck(state) && Aerial() && !attempt.swung) { // On its way up.
+    if (Struck(state) && attempt.began && !attempt.swung) { // On its way up.
         Finish(PUNISH_EARLY, 0);
         return;
     }
@@ -564,21 +579,26 @@ static void SetAerialInputs(FighterData *cpu, const CCAerial *aerial) {
     // Any L in the last 7 frames L-cancels. Once it can interrupt the aerial, an L would air dodge instead.
     else if (cpu->state_id == state && !cpu->flags.past_iasa && attempt.now & 1) cpu->cpu.held = PAD_TRIGGER_L;
 }
-/* A special's: B with the stick its way, then ahead for as long as it aims. L
+/* A special's: what cc_inputs has held on this frame. After the last of them L
  * does nothing until it's over, so it shields as soon as it can even if it
  * lands somewhere else. */
 static void SetSpecialInputs(FighterData *cpu, const CCSpecial *special) {
-    int ahead = cpu->facing_direction < 0 ? -127 : 127;
-    if (attempt.now != attempt.began) {
-        cpu->cpu.held = PAD_TRIGGER_L;
-        if (attempt.going <= special->hold) cpu->cpu.lstickX = ahead;
+    int ahead = cpu->facing_direction < 0 ? -127 : 127, more = 0;
+    for (int i = 0; i < special->inputs; ++i) {
+        const CCInput *input = &cc_inputs[special->input + i];
+        if (attempt.going > input->until || input->press == CC_CHARGED) continue;
+        more = 1;
+        if (attempt.going < input->at) continue;
+        if (input->press == CC_JUMP) cpu->cpu.held = PAD_BUTTON_X;
+        else if (input->press <= CC_DOWN) {
+            cpu->cpu.held = PAD_BUTTON_B;
+            attempt.swung = 1;
+        }
+        if (input->press == CC_SIDE || input->press == CC_AHEAD) cpu->cpu.lstickX = ahead;
+        else if (input->press == CC_UP) cpu->cpu.lstickY = 127;
+        else if (input->press == CC_DOWN) cpu->cpu.lstickY = -127;
     }
-    else {
-        cpu->cpu.held = PAD_BUTTON_B;
-        if (special->press == CC_SIDE) cpu->cpu.lstickX = ahead;
-        else if (special->press == CC_UP) cpu->cpu.lstickY = 127;
-        else if (special->press == CC_DOWN) cpu->cpu.lstickY = -127;
-    }
+    if (!more) cpu->cpu.held = PAD_TRIGGER_L;
 }
 static void SetCPUInputs(FighterData *cpu) {
     const CCAerial *aerial = Aerial();

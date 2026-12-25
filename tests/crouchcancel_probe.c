@@ -360,6 +360,7 @@ int TestInfo(int key) {
         case 31: return ft[1].cpu.held;
         case 32: return ended * 10 + stc_match->state;
         case 33: return attempt.crowded;
+        case 34: return ft[1].fighter_var.ft_var1;
     }
     return 0;
 }
