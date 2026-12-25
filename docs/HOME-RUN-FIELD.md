@@ -12,13 +12,17 @@ Up is still your taunt. Popo brings Nana along, a few units behind him.
 
 - **Going off either end** puts you back at the last spot you picked. On the right, that's 30 units down after you fall off. On the left there's an invisible wall on the ground behind the pillar, so it's when you get to that. A KO does the same.
 - **The timer** counts up at the top of the screen and never runs out. From an hour on it shows the hours. Respawning and the D-pad don't touch it, and it stops while you're paused.
-- **The pause menu** has [Max Dash Dance OSDs](#max-dash-dance-osds) (Off by default, saved), Help, Retry (the timer starts over; Z while paused does the same) and Exit.
+- **The pause menu** has [OSDs](#osds) (Off by default, saved), Help, Retry (the timer starts over; Z while paused does the same) and Exit.
 
 The contest's bat is still on top of the pillar.
 
-## Max Dash Dance OSDs
+## OSDs
 
-For covering ground with a dash dance: dash forward as long as you can without running, and back as short as you can. Dash, dash back, then dash forward again, and as that last dash starts, both show in the middle of the screen, where Slalom's OSDs are:
+**OSDs** in the pause menu is Off, [Max Dash Dance](#max-dash-dance) or [Pivot Fsmash](#pivot-fsmash), one set at a time. Both go in the middle of the screen, where Slalom's are.
+
+### Max Dash Dance
+
+For covering ground with a dash dance: dash forward as long as you can without running, and back as short as you can. Dash, dash back, then dash forward again, and as that last dash starts, both show:
 
 | OSD | Counts | Cyan | Green | Yellow | Red |
 | --- | --- | --- | --- | --- | --- |
@@ -45,6 +49,48 @@ Keep going and they update on every dash forward. The turn between two dashes is
 - Running, standing, jumping or anything else ends the dash dance. What's shown stays up until the next one.
 
 The counts are Training Mode's state counters, from its timing observer, as [Slalom's](SLALOM.md#how-the-osds-follow-you) are.
+
+### Pivot Fsmash
+
+Dash, flick the stick back, and fsmash on the 1 frame you've turned around, before you dash back. Each try shows:
+
+| OSD | Shows | Cyan | Green | Yellow | Red |
+| --- | --- | --- | --- | --- | --- |
+| **Fsmash Timing** | **Perfect**, or how many frames early or late you pressed it | The pivot frame | 1f late, and it still came out | 2f or more late, and it still came out | It didn't come out |
+| **Stick Back** | How many frames you held the flick | 1f, an empty pivot | | | 1f with A, which needs the stick held |
+
+Stick Back is white for anything else, since holding it is fine: it only means you had 1 frame to press fsmash.
+
+**How it works.** This is the same for every character:
+
+- **Frame 0** is the flick. The stick reaches all the way back (0.8) within 2 frames of leaving the middle (0.25), and you start turning around.
+- **Frame 1** is the pivot frame. You face the other way, and the game looks for an fsmash first, then for a dash back.
+
+| Pressed on | C-stick | A |
+| --- | --- | --- |
+| Frame 0 or before | Nothing: "1f Early" | A dash attack the way you were going: "1f Early" |
+| **Frame 1** | **Pivot fsmash** | **Pivot fsmash**, if the stick is still back and it was a fast flick |
+| After, stick still held | Nothing, you're dashing back: "1f Late" | A dash attack the other way: "1f Late" |
+| After, stick let go by frame 1 | An fsmash, only later: "1f Late" | A jab: "1f Late" |
+
+- **Letting go after 1 frame** (an empty pivot) is the easier way with the C-stick. You stay in the turn (10 frames for most characters, 8 for Mr. Game & Watch and 14 for Mewtwo) instead of dashing back, so an fsmash a little late still comes out.
+- **The C-stick** only counts on the frame it gets all the way over, so pressing it early and holding it doesn't work. Pressing it the way you were dashing is on time too, but the fsmash faces that way: "Faced Forward".
+- **A is stricter.** The stick has to go from the middle to all the way back in a single frame, and still be there on frame 1. A flick that took 2 frames gets you an ftilt ("Flick Too Slow"), and one you let go of a jab ("Stick Let Go"), with the timing right in both.
+- **With the bat,** the C-stick throws it, so swing it with A. This one is from the code and isn't tested.
+
+Fsmash Timing reads **No Pivot** when there wasn't one to press fsmash on, with the reason under it:
+
+| Reason | What happened |
+| --- | --- |
+| **Flick Too Slow** | The stick took 3 frames or more from the middle to all the way back, so the dash kept going |
+| **Dash Too Short** | You flicked in the first 4 frames of a dash from standing, which can't turn around yet. The C-stick does an fsmash right away there, so it looks like a pivot fsmash but isn't one |
+| **Already Running** | You flicked after the dash turned into a run, so you skidded |
+
+- **What counts as a try:** a C-stick press up to 20 frames from the pivot frame, since it does nothing else in a dash, or an A press up to 5 frames from it, since that's also just a dash attack. Presses with no pivot are up to 5 frames from the flick. In a dash dance, a press goes with the nearest flick.
+- What's shown stays up until the next try, so dash dancing in between doesn't clear it.
+- The slide isn't shown. It's 0.2 to 2 units depending on the character, and the timing barely changes it.
+
+It comes from the Melee decomp's `ftCo_Dash_IASA`, `ftCo_Turn_IASA` and `ftCo_AttackS4_CheckInput`, and `tests/test_homerun.py` plays these inputs in the game's own code to check what comes out and what the OSDs say.
 
 ## The field
 

@@ -104,7 +104,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - a rally counter: how many times in a row the laser came back, with a session best
     - Change Stage, and Fox as an option for you
 - a training event where you sdi up out of jab reset
-- some kind of pivot fsmash OSD or training event
 - cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
@@ -143,7 +142,9 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **D-pad left** puts you at the start of the flat part (not on top of the pillar), **right** as far right as you can go before the course ends, and **down** in the center.
         - Running off either end puts you back at the last spot you picked, since the map doesn't handle going out of bounds itself.
         - The timer at the top of the screen counts up forever.
-        - **[Max Dash Dance OSDs](docs/HOME-RUN-FIELD.md#max-dash-dance-osds)** (saved, Off by default): dash, dash back, then dash forward again to see how many frames you dashed each way. Dash Forward is cyan at your character's longest dash before they'd run (Fox's is 11f, Marth's 15f), and Dash Back is cyan at 1f, the shortest there is.
+        - **OSDs** (saved, Off by default) picks which set you want up, like Slalom's:
+            - **[Max Dash Dance](docs/HOME-RUN-FIELD.md#max-dash-dance)**: dash, dash back, then dash forward again to see how many frames you dashed each way. Dash Forward is cyan at your character's longest dash before they'd run (Fox's is 11f, Marth's 15f), and Dash Back is cyan at 1f, the shortest there is.
+            - **[Pivot Fsmash](docs/HOME-RUN-FIELD.md#pivot-fsmash)**: whether you hit the 1 frame you can pivot fsmash on, or how early or late you were and what came out instead. It also shows how long you held the stick back, since letting go after 1f gives you extra time with the C-stick.
     - **[Crouch Cancel Training](docs/CROUCH-CANCEL-TRAINING.md)** (General Tech): the CPU hits you with any jab, tilt, smash, dash attack, aerial or most specials at the last percent you can crouch cancel it, and you punish before it can shield. It L-cancels every aerial. Moves that hit several times, like drills and rapid jabs, are one row with the last percent you're still standing after the whole thing, except Peach's and Sheik's down smashes, which have one for the first hit and one for the last.
         - **Move Selection** (saved) lists every hit the CPU's character has, tippers and weak hits included, with the percents they work to against yours: with good DI, with bad DI, and the last one that only knocks you down. You're always spaced so that exact hit connects. Specials and projectiles are grayed out for now.
         - **Percent** (saved) is Last Standing or Last Knockdown, where you tech and then punish.

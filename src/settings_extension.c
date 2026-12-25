@@ -680,8 +680,9 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
  * (T13, no version bump) SquatWait Yellow>Green, Off as 0
  * (SLALOM_SQUAT_CUE_BIT). Bit 4 is Recovery Sweetspots' Everyone (T14,
  * RECOVERY_SPOTS_ALL_BIT), and bit 5 Smash Attack Timing, Off as 0 (T14,
- * SMASH_TIMING_BIT). Bit 6 is Home Run Contest Field Play's Max Dash Dance
- * OSDs, Off as 0 (T14, MAX_DASH_DANCE_BIT). Byte 3's bit 7 is free. */
+ * SMASH_TIMING_BIT). Bits 6 and 7 are Home Run Contest Field Play's OSDs row's
+ * Max Dash Dance and Pivot Fsmash, Off as 0 (T14, MAX_DASH_DANCE_BIT and
+ * PIVOT_FSMASH_BIT), which fill byte 3 and the word. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 /* The third global word is the 4 bytes before the second (TM_GLOBALS3_OFFSET),
  * which only a version 30 or later record owns. Its byte 0 is Edgeguard's rows for
@@ -759,6 +760,7 @@ static int global_pikachu(unsigned field,unsigned index) { return field==TM_SETT
 #define RECOVERY_SPOTS_ALL_BIT 0x10u
 #define SMASH_TIMING_BIT 0x20u
 #define MAX_DASH_DANCE_BIT 0x40u
+#define PIVOT_FSMASH_BIT 0x80u
 /* Five lines in bits 0..4, under Team's bit, Knockback Trajectory's and
  * Recovery Punish Timing's, past byte 0 and 1's rows. */
 typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4 && THREAT_BYTE==2 &&
@@ -768,13 +770,14 @@ typedef char TMExtension_ThreatLines[(TM_FLAG_THREAT_DROP-TM_FLAG_THREAT_DASH==4
     !(SLALOM_CROUCH_DASHBACK_BIT&(SLALOM_FREE_PRACTICE_BIT|SLALOM_RCDT_OSDS_BIT)) &&
     !(SLALOM_SQUAT_CUE_BIT&(SLALOM_FREE_PRACTICE_BIT|SLALOM_RCDT_OSDS_BIT|SLALOM_CROUCH_DASHBACK_BIT)) &&
     RECOVERY_SPOTS_ALL_BIT==SLALOM_SQUAT_CUE_BIT<<1 && SMASH_TIMING_BIT==RECOVERY_SPOTS_ALL_BIT<<1 &&
-    MAX_DASH_DANCE_BIT==SMASH_TIMING_BIT<<1) ? 1 : -1];
+    MAX_DASH_DANCE_BIT==SMASH_TIMING_BIT<<1 && PIVOT_FSMASH_BIT==MAX_DASH_DANCE_BIT<<1) ? 1 : -1];
 /* A flag kept in the second word, its bit in its byte (global2_byte), or 0
  * for any other setting: a Threat Range Lines flag, Knockback Trajectory and
  * Recovery Punish Timing in byte 2, where a line's bit is set when it's Off,
  * and Slalom's Free
  * Practice, its OSDs row's two choices and SquatWait Yellow>Green, Recovery
- * Sweetspots' Everyone, Smash Attack Timing and Max Dash Dance OSDs in byte 3. */
+ * Sweetspots' Everyone, Smash Attack Timing and Home Run Contest Field Play's OSDs row's two
+ * choices in byte 3. */
 static unsigned global2_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
     if(index==TM_FLAG_THREAT_LINES_TEAM) return THREAT_TEAM_BIT;
@@ -787,13 +790,14 @@ static unsigned global2_bit(unsigned field,unsigned index) {
     if(index==TM_FLAG_RECOVERY_SPOTS_ALL) return RECOVERY_SPOTS_ALL_BIT;
     if(index==TM_FLAG_SMASH_TIMING) return SMASH_TIMING_BIT;
     if(index==TM_FLAG_MAX_DASH_DANCE) return MAX_DASH_DANCE_BIT;
+    if(index==TM_FLAG_PIVOT_FSMASH) return PIVOT_FSMASH_BIT;
     return TM_THREAT_LINE_FLAG(index)?1u<<(index-TM_FLAG_THREAT_DASH):0;
 }
 static unsigned global2_byte(unsigned index) {
     return index==TM_FLAG_SLALOM_FREE_PRACTICE || index==TM_FLAG_SLALOM_RCDT_OSDS ||
         index==TM_FLAG_SLALOM_CROUCH_DASHBACK || index==TM_FLAG_SLALOM_SQUAT_CUE ||
         index==TM_FLAG_RECOVERY_SPOTS_ALL || index==TM_FLAG_SMASH_TIMING ||
-        index==TM_FLAG_MAX_DASH_DANCE?SLALOM_BYTE:THREAT_BYTE;
+        index==TM_FLAG_MAX_DASH_DANCE || index==TM_FLAG_PIVOT_FSMASH?SLALOM_BYTE:THREAT_BYTE;
 }
 #define PS_CPU_LINES_MASK 15u
 #define PS_CPU_VULN_SHIFT 4

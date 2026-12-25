@@ -11,14 +11,18 @@ import sys
 import unittest
 import test_settings as fixtures  # Puts build/test-deps on sys.path first.
 from test_lowlaser import load_probe
-from test_slalom import (CYAN, DASH, GREEN, NEUTRAL, NativeFighter, RED, RUN, TURN, WAIT, WHITE_RGBA, YELLOW,
+from test_slalom import (CYAN, DASH, GREEN, NEUTRAL, NativeFighter, RED, RUN, TURN, TURNRUN, WAIT, WHITE_RGBA, YELLOW,
                          DASH_IASA, SMASH_TURN, calls, dol_word, find)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import fighter_move_data as moves
 import legal_stage_positions as stages
+import special_flight
 import threat_ranges
+import move_sim as sim
+import recovery_sim as rs
+from unicorn import UC_HOOK_CODE
 
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
 ASID_WAIT = 14
@@ -141,6 +145,7 @@ class HomeRunFieldTests(unittest.TestCase):
 # FTKIND_*, and each one's longest dash as the OSD has it.
 FOX, FALCON, SHEIK, MEWTWO, KINDS = 1, 2, 7, 16, 27
 FORWARD, BACK = 0, 1  # The OSDs.
+OSDS_OFF, OSDS_DASH, OSDS_PIVOT = range(3)  # The OSDs row's values.
 RIGHT, LEFT = (1.0, 0.0), (-1.0, 0.0)
 
 
@@ -273,12 +278,32 @@ class MaxDashDanceTests(unittest.TestCase):
         self.assertEqual([self.info(key) for key in (6, 7, 8, 9, 11)], [1, 1, 0, 0, 0])
         self.m.call('TestDashChange', 1)
         self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))  # Nothing from while it was off.
-        self.assertEqual([self.info(key) for key in (6, 7, 8, 9)], [0, 0, 1, 1])
+        self.assertEqual([self.info(key) for key in (6, 7, 8, 9)], [0, 0, 1, 2])  # Both flags, one On.
         self.setUp(saved=1)
         self.assertEqual(self.info(11), 1)
         self.m.call('TestSet', PAUSED, 2)
         self.m.call('TestThink', 0)
         self.assertEqual([self.info(key) for key in (6, 7)], [1, 1])
+
+    def test_the_row_is_off_or_one_of_the_two_sets_saved_as_a_flag_each(self):
+        self.setUp(saved=0)
+        self.assertEqual([self.info(key) for key in (11, 41)], [OSDS_OFF, 3])
+        names = [bytes(self.m.cpu.mem_read(self.m.call('TestOSDsValue', i), 24)).split(b'\0', 1)[0] for i in range(3)]
+        self.assertEqual(names, [b'Off', b'Max Dash Dance', b'Pivot Fsmash'])
+        for value, flags in ((OSDS_DASH, (1, 0)), (OSDS_PIVOT, (0, 1)), (OSDS_OFF, (0, 0))):
+            self.m.call('TestDashChange', value)
+            self.assertEqual((self.info(8), self.info(40)), flags)
+        for saved, value in ((0, OSDS_OFF), (1, OSDS_DASH), (2, OSDS_PIVOT), (3, OSDS_DASH)):  # Both: the first wins.
+            with self.subTest(saved=saved):
+                self.setUp(saved=saved)
+                self.m.call('TestThink', 0)
+                self.assertEqual([self.info(key) for key in (6, 7, 11)], [int(not value)] * 2 + [value])
+
+    def test_a_dash_dance_leaves_the_pivot_osds_alone(self):
+        self.setUp(saved=2)
+        self.dash(11, 1)
+        self.assertEqual(self.shown(), (('-', WHITE_RGBA), ('-', WHITE_RGBA)))
+        self.assertEqual([self.text(osd, 0) for osd in (0, 1)], ['Fsmash Timing', 'Stick Back'])
 
     def test_retry_and_exit_let_go_of_the_observer(self):
         for row in (2, 3):
@@ -309,6 +334,248 @@ class MaxDashDanceTests(unittest.TestCase):
                    and (at + (dol_word(at) & 0x03FFFFFC) - (0x04000000 if dol_word(at) & 0x02000000 else 0)) == 0x800CA5F0)
         self.assertIn(SMASH_TURN, calls(DASH_IASA, run))
         self.assertTrue(any(dol_word(at) & 0xFFE0FFFF == 0x80002200 for at in range(run - 0x20, run, 4)))
+
+
+MARTH, LUIGI, NESS, PEACH, NANA, GAW = 18, 17, 8, 9, 11, 24
+FSMASH, BATSWING1, BATSWING4, BATSWINGDASH, DASH_ATTACK, FTILT, JAB = 60, 124, 126, 127, 50, 53, 44  # ASID_*
+A, C, C_FORWARD = 'A', 'C-stick', 'C-stick forward'
+FULL = 127  # A stick all the way over, as a CPU's raw input.
+
+
+class Pivoter(special_flight.Flier):
+    """A character on the ground in the game's own code: its dash, turn, run and attacks, with TM's observer called
+    where TM's hooks are. Phase 0 is at procInput's load of the IASA (Generic Per Frame.asm) and phase 2 at each
+    state change (ShiftStates.asm), before the state is the new one."""
+    allowed = special_flight.Flier.allowed + [
+        (0x800CA094, 0x800CAE80), (0x800CAF78, 0x800CB024), (0x800C9468, 0x800C9FFF),  # Dash to RunBrake, a jump, Turn.
+        (0x8008A2BC, 0x8008C830), (0x800804A0, 0x800804EC)]  # Wait, the ground attacks' checks and a dash's start.
+    observe = staticmethod(lambda fighter, phase, next: None)
+    IASA_LOAD = 0x8006B7F4
+    count = 0
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.uc.hook_add(UC_HOOK_CODE, lambda *_: self.observe(self, 0, 0), begin=self.IASA_LOAD, end=self.IASA_LOAD)
+
+    def enter(self, state, change, start, speed):
+        self.observe(self, 2, state)
+        super().enter(state, change, start, speed)
+        self.count = 0
+
+    def frame_of(self, x, held=0, cx=0):
+        if self.state != TURNRUN: self.move()  # Its physics want more of the fighter than there is here.
+        self.animate()
+        self.count += 1  # IncFrameCounts.asm, after the Anim callback.
+        self.press(held, x, 0, cx, 0)
+        self.call(rs.INPUT, sim.GOBJ)
+
+
+class PivotFsmashTests(unittest.TestCase):
+    """The Pivot Fsmash OSDs, in the game's own code. Frame 0 is the first with the stick all the way back."""
+    fighters = {}
+
+    @classmethod
+    def setUpClass(cls): build()
+
+    info, text = MaxDashDanceTests.info, MaxDashDanceTests.text
+
+    def setUp(self, kind=MARTH):
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'homerun-probe.elf', 'TestInit')
+        self.at, common = self.m.call('TestFighter'), self.m.call('TestCommon')
+        self.f = self.fighters.get(kind) or self.fighters.setdefault(kind, Pivoter(kind))
+        self.m.cpu.mem_write(common, bytes(self.f.uc.mem_read(sim.COMMON, 0x100)))
+        self.m.call('TestDashOSDs', 2, kind)
+        self.entered, self.states = [], {}
+        self.swap = {}  # States to report as others, for what this can't do.
+        self.f.observe = lambda *_: None
+        self.f.stand(1.)
+        self.f.count = 0
+        self.f.observe = self.observe
+
+    def observe(self, f, phase, next):
+        for start, end in ((0x10, 0x14), (0x2C, 0x30), (0x620, 0x690)):  # The state, facing and inputs.
+            self.m.cpu.mem_write(self.at + start, bytes(f.uc.mem_read(sim.FIGHTER + start, end - start)))
+        self.m.cpu.mem_write(self.at + 0x10, struct.pack('>I', self.swap.get(f.state, f.state)))
+        self.m.cpu.mem_write(self.at + 0x23F8, struct.pack('>h', f.count))
+        if phase == 2: self.entered.append(next)
+        self.m.call('TestTiming', phase, self.swap.get(next, next))
+
+    def go(self, sticks, presses=None, dash=10, frames=16, held=None):
+        """Dash right for `dash` frames, then the stick by frame (as a part of all the way right) from `sticks`, its
+        last one held, or let go after `held` frames. `presses` are the attacks, {frame: A, C or C_FORWARD}."""
+        first, presses = min(sticks), presses or {}
+        for n in range(first - dash, frames):
+            x = 1 if n < first else sticks[max(at for at in sticks if at <= n)]
+            if held is not None and n >= held: x = 0
+            press = presses.get(n)
+            self.f.frame_of(round(x * FULL), sim.A if press == A else 0,
+                            {C: -FULL, C_FORWARD: FULL}.get(press, 0))
+        return self.shown()
+
+    def flick(self, press, how=C, held=None, **more): return self.go({0: -1}, {press: how}, held=held, **more)
+
+    def shown(self):
+        self.m.call('TestThink', 0)
+        return tuple((self.text(osd, 1), self.info(osd * 3 + 1), self.text(osd, 2)) for osd in (0, 1))
+
+    def assertTiming(self, shown, value, color, note=''): self.assertEqual(shown[0], (value, color, note))
+    def assertStick(self, shown, value, color, note=''): self.assertEqual(shown[1], (value, color, note))
+
+    NOTHING = (('-', WHITE_RGBA, ''), ('-', WHITE_RGBA, ''))
+
+    def test_the_c_stick_on_the_pivot_frame_is_perfect_for_everyone(self):
+        for kind in (k for k in range(KINDS) if k != NANA):
+            with self.subTest(kind=kind):
+                self.setUp(kind)
+                self.assertTiming(self.flick(1, dash=self.info(12 + kind)), 'Perfect', CYAN)
+                self.assertEqual(self.entered[:2], [DASH, TURN])
+                self.assertEqual(self.entered[2], {NESS: 341, PEACH: 350, GAW: 346}.get(kind, FSMASH))
+                self.assertEqual(len(self.entered), 3)
+
+    def test_the_stick_held_back_makes_it_the_only_frame(self):
+        for press in range(-5, 13):  # Any earlier is in the dash's first frames, below.
+            with self.subTest(press=press):
+                self.setUp()
+                timing, stick = self.flick(press)
+                came_out = FSMASH in self.entered
+                self.assertEqual(came_out, press == 1)
+                off = press - 1
+                self.assertEqual(timing, ('Perfect', CYAN, '') if not off else
+                                 (f'{abs(off)}f {"Late" if off > 0 else "Early"}', RED, 'Dashed Back'))
+                self.assertEqual(stick, ('16f', WHITE_RGBA, '1f Window'))
+
+    def test_an_empty_pivot_still_fsmashes_late(self):
+        for press, value, color in ((1, 'Perfect', CYAN), (2, '1f Late', GREEN), (3, '2f Late', YELLOW), (4, '3f Late', YELLOW),
+                                    (10, '9f Late', YELLOW), (14, '13f Late', YELLOW)):  # The last is from standing.
+            with self.subTest(press=press):
+                self.setUp()
+                shown = self.flick(press, held=1, frames=20)
+                self.assertIn(FSMASH, self.entered)
+                self.assertNotIn(DASH, self.entered[1:])
+                self.assertTiming(shown, value, color)
+                self.assertStick(shown, '1f', CYAN, 'Empty Pivot')
+        for press in (0, -1):  # Too early is too early.
+            self.setUp()
+            shown = self.flick(press, held=1)
+            self.assertNotIn(FSMASH, self.entered)
+            self.assertTiming(shown, f'{1 - press}f Early', RED)
+            self.assertStick(shown, '1f', CYAN, 'Empty Pivot')
+
+    def test_a_is_an_fsmash_on_the_pivot_frame_and_other_attacks_around_it(self):
+        for press, state, value, color in ((1, FSMASH, 'Perfect', CYAN), (0, DASH_ATTACK, '1f Early', RED), (-2, DASH_ATTACK, '3f Early', RED),
+                                           (2, DASH_ATTACK, '1f Late', RED), (5, DASH_ATTACK, '4f Late', RED)):
+            with self.subTest(press=press):
+                self.setUp()
+                shown = self.flick(press, A)
+                self.assertEqual(self.entered[-1], state)
+                self.assertTiming(shown, value, color, 'Dash Attack' if state == DASH_ATTACK else '')
+                self.assertStick(shown, '16f', WHITE_RGBA, '1f Window')
+
+    def test_a_with_the_stick_let_go_is_a_jab(self):
+        shown = self.flick(1, A, held=1)
+        self.assertEqual(self.entered[-1], JAB)
+        self.assertTiming(shown, 'Jab', RED, 'Stick Let Go')
+        self.assertStick(shown, '1f', RED, 'Too Short for A')
+        self.setUp()
+        self.assertTiming(self.flick(3, A, held=1), '2f Late', RED, 'Jab')
+
+    def test_a_after_a_two_frame_flick_is_an_ftilt_but_the_c_stick_still_works(self):
+        for how, state, timing in ((A, FTILT, ('Ftilt', RED, 'Flick Too Slow')), (C, FSMASH, ('Perfect', CYAN, ''))):
+            with self.subTest(how=how):
+                self.setUp()
+                shown = self.go({-1: -.5, 0: -1}, {1: how})
+                self.assertEqual(self.entered[-1], state)
+                self.assertEqual(shown[0], timing)
+        self.setUp()  # Through the middle on the way isn't a tilt yet.
+        self.assertTiming(self.go({-1: 0, 0: -1}, {1: A}), 'Perfect', CYAN)
+
+    def test_a_flick_too_slow_to_turn_you_says_so(self):
+        for how in (A, C):
+            with self.subTest(how=how):
+                self.setUp()
+                shown = self.go({-2: -.3, -1: -.5, 0: -1}, {1: how})
+                self.assertNotEqual(self.entered[1], TURN)  # Once the dash ends, it's a slow turn from standing.
+                self.assertTiming(shown, 'No Pivot', RED, 'Flick Too Slow')
+                self.assertStick(shown, '-', WHITE_RGBA)
+
+    def test_the_first_4_frames_of_a_dash_cant_pivot(self):
+        # The C-stick is an fsmash with no turn there, which looks right.
+        shown = self.flick(1, dash=2)
+        self.assertEqual(self.entered, [DASH, FSMASH])
+        self.assertTiming(shown, 'No Pivot', RED, 'Dash Too Short')
+        self.setUp()  # With no flick, it isn't a try.
+        self.assertEqual(self.go({0: 1}, {1: C}, dash=1), self.NOTHING)
+        self.assertEqual(self.entered, [DASH, FSMASH])
+        self.setUp()  # Its 4th count can turn, and a flick is good for 2 frames.
+        self.assertTiming(self.flick(1, dash=4), 'Perfect', CYAN)
+        self.setUp()
+        self.assertTiming(self.flick(2, dash=3), 'Perfect', CYAN)
+
+    def test_a_flick_out_of_a_run_says_so(self):
+        for press in (-1, 0, 1, 3):
+            with self.subTest(press=press):
+                self.setUp()
+                shown = self.flick(press, dash=30)
+                self.assertIn(RUN, self.entered)
+                self.assertNotIn(TURN, self.entered)
+                self.assertTiming(shown, 'No Pivot', RED, 'Already Running')
+
+    def test_the_c_stick_the_way_you_were_going_is_on_time_and_faces_that_way(self):
+        shown = self.flick(1, C_FORWARD)
+        self.assertGreater(self.f.get(0x2C), 0)
+        self.assertTiming(shown, 'Perfect', CYAN, 'Faced Forward')
+
+    def test_a_dash_dance_without_an_fsmash_keeps_whats_shown(self):
+        self.assertEqual(self.go({0: -1, 8: 1, 16: -1}, frames=24), self.NOTHING)
+        self.assertEqual(self.entered.count(TURN), 3)
+        self.setUp()
+        shown = self.go({0: -1, 8: 1, 16: -1}, {0: C}, frames=30)
+        self.assertTiming(shown, '1f Early', RED, 'Dashed Back')
+        self.assertStick(shown, '8f', WHITE_RGBA, '1f Window')
+
+    def test_a_press_in_a_dash_dance_goes_by_the_nearest_flick(self):
+        for press, value in ((2, '1f Late'), (4, '3f Late'), (6, '3f Early'), (8, '1f Early')):
+            with self.subTest(press=press):
+                self.setUp()
+                self.assertTiming(self.go({0: -1, 8: 1}, {press: C}), value, RED, 'Dashed Back')
+
+    def test_the_stick_is_counted_until_you_let_go(self):
+        for held in (2, 3, 7):
+            with self.subTest(held=held):
+                self.setUp()
+                self.assertStick(self.flick(1, held=held), f'{held}f', WHITE_RGBA, '1f Window')
+
+    def test_the_next_try_replaces_the_last(self):
+        self.assertTiming(self.flick(0), '1f Early', RED, 'Dashed Back')
+        self.f.stand(1.)
+        self.assertTiming(self.flick(1), 'Perfect', CYAN)
+
+    def test_the_bat_counts_as_its_own_swings(self):
+        # A swings it as it would the fighter's own attack. The C-stick throws it.
+        self.swap = {FSMASH: BATSWING4, JAB: BATSWING1, DASH_ATTACK: BATSWINGDASH}
+        self.assertTiming(self.flick(1, A), 'Perfect', CYAN)
+        for press, held, timing in ((1, 1, ('Jab', RED, 'Stick Let Go')), (0, None, ('1f Early', RED, 'Dash Attack')),
+                                    (-1, None, ('2f Early', RED, 'Dash Attack'))):
+            self.setUp()
+            self.swap = {FSMASH: BATSWING4, JAB: BATSWING1, DASH_ATTACK: BATSWINGDASH}
+            self.assertEqual(self.flick(press, A, held=held)[0], timing)
+
+    def test_a_restore_drops_the_pivot_in_progress(self):
+        self.go({0: -1}, frames=1)
+        self.m.call('TestDashClear')
+        self.f.frame_of(-FULL, 0, -FULL)
+        self.assertEqual(self.entered[-1], FSMASH)
+        self.assertEqual(self.shown(), self.NOTHING)
+
+    def test_its_hidden_while_paused_and_starts_over_when_picked_again(self):
+        self.flick(1)
+        self.m.call('TestSet', PAUSED, 2)
+        self.m.call('TestThink', 0)
+        self.assertEqual([self.info(key) for key in (6, 7)], [1, 1])
+        self.m.call('TestSet', PAUSED, 0)
+        self.m.call('TestDashChange', OSDS_PIVOT)
+        self.assertEqual(self.shown(), self.NOTHING)
 
 
 class GameDataTests(unittest.TestCase):

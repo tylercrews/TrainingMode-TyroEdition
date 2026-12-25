@@ -268,8 +268,12 @@ enum TMSettingsFlag {
      * attacks (src/smash_timing.h). Off as 0. */
     TM_FLAG_SMASH_TIMING,
     /* Second global word byte 3 bit 6 (T14, no version bump): Home Run Contest
-     * Field Play's Max Dash Dance OSDs (src/homerun.c). Off as 0. */
+     * Field Play's OSDs row's Max Dash Dance choice (src/homerun.c). Off as 0. */
     TM_FLAG_MAX_DASH_DANCE,
+    /* Second global word byte 3 bit 7 (T14, no version bump), its last free
+     * bit: the same row's Pivot Fsmash choice. Off as 0. The event writes both,
+     * so at most one is On. */
+    TM_FLAG_PIVOT_FSMASH,
 };
 /* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
  * read On (1) by default. */
@@ -282,7 +286,8 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_SLALOM_FREE_PRACTICE || (index) == TM_FLAG_KB_TRAJECTORY || (index) == TM_FLAG_SLALOM_RCDT_OSDS || \
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
-    (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE)
+    (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
+    (index) == TM_FLAG_PIVOT_FSMASH)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

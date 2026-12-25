@@ -61,18 +61,22 @@ GOBJ *HomeRun_CreateFloorPiece(int index) {
     ++wrong_order; // More pieces alive than the stage ever has.
     return 0;
 }
-/* Max Dash Dance OSDs: the saved flag, TM's observer and the text as drawn. */
-static Text texts[DASH_OSD_COUNT];
-static char osd_lines[DASH_OSD_COUNT][3][24];
-static u32 osd_colors[DASH_OSD_COUNT][3];
-static int text_count, dash_flag, flag_writes;
+/* The OSDs: the row's saved flags, TM's observer and the text as drawn. */
+static Text texts[OSD_SPOTS];
+static char osd_lines[OSD_SPOTS][3][24];
+static u32 line_colors[OSD_SPOTS][3];
+static int text_count, dash_flag, pivot_flag, flag_writes;
+static ftCommonData common;
 static void (*observer_timing)(FighterData *, int, int);
 static void (*observer_clear)(void);
 static u32 Read(unsigned field, unsigned index) {
-    return field == TM_SETTING_FLAG && index == TM_FLAG_MAX_DASH_DANCE ? dash_flag : 0;
+    if (field != TM_SETTING_FLAG) return 0;
+    return index == TM_FLAG_MAX_DASH_DANCE ? dash_flag : index == TM_FLAG_PIVOT_FSMASH ? pivot_flag : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
-    if (field == TM_SETTING_FLAG && index == TM_FLAG_MAX_DASH_DANCE) { dash_flag = value; ++flag_writes; }
+    if (field != TM_SETTING_FLAG) return;
+    if (index == TM_FLAG_MAX_DASH_DANCE) { dash_flag = value; ++flag_writes; }
+    if (index == TM_FLAG_PIVOT_FSMASH) { pivot_flag = value; ++flag_writes; }
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void (*timing)(FighterData *, int, int),
@@ -81,7 +85,7 @@ static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void
     observer_clear = clear;
 }
 int Text_CreateCanvas(int sis, GOBJ *cam, int entity, int plink, int priority, int gxlink, int gxpri, int cobjpri) { return 1; }
-Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % DASH_OSD_COUNT]; }
+Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % OSD_SPOTS]; }
 static void Draw(Text *text, int row, const char *fmt, va_list args) {
     char *out = osd_lines[text - texts][row];
     for (const char *c = fmt; *c; ++c) {
@@ -101,7 +105,7 @@ int Text_AddSubtext(Text *text, float x, float y, char *fmt, ...) {
 void Text_SetText(Text *text, int row, const char *fmt, ...) {
     va_list args; va_start(args, fmt); Draw(text, row, fmt, args); va_end(args);
 }
-void Text_SetColor(Text *text, int row, GXColor *color) { osd_colors[text - texts][row] = *(u32 *)color; }
+void Text_SetColor(Text *text, int row, GXColor *color) { line_colors[text - texts][row] = *(u32 *)color; }
 static void Line(int i, float x0, float y0, float x1, float y1) {
     descs[i].vert_prev = i * 2; descs[i].vert_next = i * 2 + 1; descs[i].is_floor = 1;
     lines[i].desc = &descs[i];
@@ -109,6 +113,7 @@ static void Line(int i, float x0, float y0, float x1, float y1) {
 }
 void TestInit(void) {
     event_vars = &vars;
+    *stc_ftcommon = &common;
     vars.game_timer = 1;
     vars.settings = &api;
     vars.set_powershield_observer = SetObserver;
@@ -153,27 +158,36 @@ void TestSet(int key, int value) {
     if (key == 2) ft[0].flags.has_follower = value;
     if (key == 3) ft[0].facing_direction = value;
 }
-/* The event read again with the flag saved, as the fighter `kind`. */
-void TestDashOSDs(int saved, int kind) { dash_flag = saved; ft[0].kind = kind; text_count = 0; Event_Init(&event); }
+/* The event read again with its flags saved (bit 0 Max Dash Dance, 1 Pivot Fsmash), as the fighter `kind`. */
+void TestDashOSDs(int saved, int kind) {
+    dash_flag = saved & 1; pivot_flag = saved >> 1; ft[0].kind = kind; text_count = 0; Event_Init(&event);
+}
 void TestDashChange(int value) {
-    Options_Main[OPT_DASH_OSDS].val = value;
-    Options_Main[OPT_DASH_OSDS].OnChange(0, value);
+    Options_Main[OPT_OSDS].val = value;
+    Options_Main[OPT_OSDS].OnChange(0, value);
 }
 /* A state change, as ShiftStates.asm reports it, for Popo or you, or Nana. */
 void TestDashTiming(int state, int count, int facing, int next, int who) {
     ft[who].state_id = state; ft[who].TM.state_frame = count; ft[who].facing_direction = facing;
     if (observer_timing) observer_timing(&ft[who], 2, next);
 }
+/* The fighter and PlCo's numbers, for a test to write, and the observer as TM calls it for them. */
+int TestFighter(void) { return (int)&ft[0]; }
+int TestCommon(void) { return (int)&common; }
+void TestTiming(int phase, int next) { if (observer_timing) observer_timing(&ft[0], phase, next); }
 void TestDashClear(void) { observer_clear(); }
+int TestOSDsValue(int value) { return (int)Options_Main[OPT_OSDS].values[value]; }
 int TestDashText(int osd, int row) { return (int)osd_lines[osd][row]; }
 int TestDashInfo(int key) {
-    if (key < 6) return osd_colors[key / 3][key % 3];
+    if (key < 6) return line_colors[key / 3][key % 3];
     if (key < 8) return texts[key - 6].hidden;
     if (key == 8) return dash_flag;
     if (key == 9) return flag_writes;
     if (key == 10) return observer_timing != 0;
-    if (key == 11) return Options_Main[OPT_DASH_OSDS].val == Options_Main[OPT_DASH_OSDS].val_prev ? Options_Main[OPT_DASH_OSDS].val : -1;
+    if (key == 11) return Options_Main[OPT_OSDS].val == Options_Main[OPT_OSDS].val_prev ? Options_Main[OPT_OSDS].val : -1;
     if (key < 40) return longest_dash[key - 12];
+    if (key == 40) return pivot_flag;
+    if (key == 41) return Options_Main[OPT_OSDS].kind == OPTKIND_STRING ? Options_Main[OPT_OSDS].value_num : -1;
     return -1;
 }
 void TestMenu(int row) { Options_Main[row].OnSelect(0); }
