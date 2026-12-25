@@ -93,7 +93,7 @@ ends.
 - **The percents:** `crouch_down`, `crouch_up`, `crouch_up_bad`, and the same three starting with `stand_`. Each has 26,
   in the order of `defenders`, and `null` is never.
 
-An event doesn't have to carry the table, since the game can work it out for whatever hitbox is coming:
+[Crouch Cancel Training](../../docs/CROUCH-CANCEL-TRAINING.md) (T14) is the event this was for. An event doesn't have to carry the table, since the game can work it out for whatever hitbox is coming:
 
 1. `Fighter_KnockbackCalculate` gives the knockback, with the hit's damage in the defender's `dmg.percent_temp`.
    `src/edgeguard.c` calls it for Fox's shine. Multiply it by 0.6667 if the defender's `state_id` is `ASID_SQUAT` or

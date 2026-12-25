@@ -1,0 +1,798 @@
+/* Crouch Cancel Training: the CPU hits you with one hitbox of one move, at the
+ * last percent a crouch cancel holds up against it, and you punish it before it
+ * can shield. docs/CROUCH-CANCEL-TRAINING.md */
+#include "../MexTK/mex.h"
+#include "events.h"
+#include "stage_points.h"
+#include "match_swap.h"
+#include "crouch_cancel.h"
+#include "crouch_cancel_hits.h"
+
+#define FOLLOWER_GAP 6.f    // Your Nana starts this far behind Popo.
+#define WAIT_LEAST 45       // Frames before the CPU attacks,
+#define WAIT_RANDOM 65      // and up to this many more.
+#define SHIELD_EARLY 8      // It holds L this many frames ahead, so it shields without powershielding.
+#define PUNISH_WINDOW 60    // Frames of its shield before the attempt ends with no punish.
+#define RESET_FRAMES 50     // The result stays this long before the next attempt.
+#define NEVER_PERCENT 100   // Where a hit that never knocks you down starts.
+#define MOST_PERCENT 999
+#define LEVEL_REACH 1.f     // How far off the CPU's floor you can be.
+#define WRONG_DAMAGE .5f    // Another hitbox did this much more or less.
+
+#define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
+
+// The setup: whose hits, against whom, and what the game's knockback makes of each.
+static struct {
+    int hmn_kind, cpu_kind; // FTKIND_*, or -1 before the first attempt.
+    int first, count;       // The CPU's hits in cc_hits.
+    int pick;               // The one in use, from `first`.
+    int offset;             // The percent's distance from the limit, from the D-pad.
+    int side;               // 1: you're on the right.
+    int changed;            // A menu pick to start over with.
+} setup = {.hmn_kind = -1, .cpu_kind = -1, .side = -1};
+static CCLimits limits[CC_MOST_HITS];
+
+enum { PHASE_WAIT, PHASE_ATTACK, PHASE_DONE };
+enum { TOOK_NOTHING, TOOK_STANDING, TOOK_TECHED, TOOK_DOWN, TOOK_POPPED, TOOK_SHIELDED, TOOK_OTHER };
+enum { PUNISH_NONE, PUNISH_EARLY, PUNISH_HIT, PUNISH_LATE, PUNISH_IMPOSSIBLE, PUNISH_MISSED };
+static struct {
+    int phase, timer, now;
+    int misplaced;   // The CPU can't stand its distance from where you are.
+    int percent;     // Yours, before the hit.
+    int free_at;     // The first frame the CPU can have a shield up.
+    int shielding;   // It has had one.
+    int hit;         // You've been hit.
+    int out;         // The first think you were out of the hitlag, or 0.
+    int acted;       // You could act again.
+} attempt;
+
+// What the last attempt came to, which stays up until the next attack.
+static struct {
+    int took, crouched, dealt;
+    int punish, frames;
+    int has_stick, has_lead, lead;
+    Vec2 stick, cstick;
+} result;
+
+static const CCHit *Hit(int index) { return &cc_hits[setup.first + index]; }
+static int Spacing(int index) {
+    const CCHit *hit = Hit(index);
+    return hit->kind == CC_GROUND ? cc_spacing[hit->spacing][setup.hmn_kind] : CC_NO_REACH;
+}
+static int Ready(int index) { return Hit(index)->kind == CC_GROUND && Spacing(index) < CC_NO_REACH; }
+
+// Menu -----------------------------------------------------------------------
+
+static void OpenMoves(GOBJ *menu);
+static void ChangePercent(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_PERCENT, value);
+    setup.offset = 0;
+    setup.changed = 1;
+}
+static void Exit(GOBJ *menu) {
+    Memcard_SaveIfChanged();
+    stc_match->state = 3;
+    Match_EndVS();
+}
+static void MatchSwap_BeforeRestart(void) {}
+
+static char move_value[80], move_desc[3][80];
+static const char *Options_Percent[TM_CC_PERCENT_COUNT] = {"Last Standing", "Last Knockdown"};
+enum { OPT_SWAP, OPT_MOVE, OPT_PERCENT, OPT_HELP, OPT_EXIT, OPT_COUNT };
+static EventOption Options_Main[OPT_COUNT] = {
+    {
+        .kind = OPTKIND_MENU,
+        .name = "Change Characters/Stage",
+        .desc = {"Pick your character, the CPU's and a legal",
+                 "stage, then restart once with all of them."},
+        .menu = &MatchSwap_Menu,
+    },
+    {
+        .kind = OPTKIND_FUNC,
+        .name = "Move Selection",
+        .desc = {move_desc[0], move_desc[1], move_desc[2],
+                 "A: see every hit. This setting is saved."},
+        .value_string = move_value,
+        .OnSelect = OpenMoves,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .name = "Percent",
+        .value_num = TM_CC_PERCENT_COUNT,
+        .values = Options_Percent,
+        .OnChange = ChangePercent,
+        .desc = {"Last Standing: the last percent a crouch cancel",
+                 "keeps you standing. Last Knockdown: the last one",
+                 "that only knocks you down, so tech and punish.",
+                 "Both are DIing straight down. This setting is saved."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Help",
+        .desc = {"Crouch, take the hit, then hit or grab the CPU before",
+                 "it can shield. Hold down and the C-stick down.",
+                 "D-pad left/right: switch sides.",
+                 "D-pad up/down: change your percent."},
+    },
+    {
+        .kind = OPTKIND_FUNC,
+        .name = "Exit",
+        .desc = {"Return to the Event Select Screen."},
+        .OnSelect = Exit,
+    },
+};
+static EventMenu Menu_Main = {
+    .on_exit = Exit,
+    .name = "Crouch Cancel Training",
+    .option_num = OPT_COUNT,
+    .options = Options_Main,
+};
+EventMenu *Event_Menu = &Menu_Main;
+
+static const char *FighterName(int slot) {
+    int kind = Fighter_GetExternalID(slot), index = FighterSwap_Index(kind);
+    return index < 0 ? (slot ? "the CPU" : "you") : FighterSwap_Names[index];
+}
+// The menus print these as formats, so a percent sign is doubled.
+static void PercentText(char *out, int percent) {
+    if (percent < 0) sprintf(out, "Never");
+    else if (percent >= CC_NEVER - 1) sprintf(out, "Always");
+    else sprintf(out, "%d%%%%", percent);
+}
+static void CopyFormat(char *out, const char *text) {
+    while (*text) {
+        if (*text == '%') *out++ = '%';
+        *out++ = *text++;
+    }
+    *out = 0;
+}
+static void DescribePick(void) {
+    char good[12], bad[12], down[12];
+    const CCLimits *limit = &limits[setup.pick];
+    CopyFormat(move_value, Hit(setup.pick)->name);
+    PercentText(good, CC_LastStanding(limit, 0));
+    PercentText(bad, CC_LastStanding(limit, 1));
+    PercentText(down, CC_LastKnockdown(limit));
+    sprintf(move_desc[0], "The last percent it leaves you standing at:");
+    sprintf(move_desc[1], "%s DIing down, or %s with the worst DI.", good, bad);
+    sprintf(move_desc[2], "The last it only knocks you down at: %s.", down);
+}
+
+// Setup ----------------------------------------------------------------------
+
+static int StartPercent(void) {
+    const CCLimits *limit = &limits[setup.pick];
+    int last = Options_Main[OPT_PERCENT].val == TM_CC_LAST_KNOCKDOWN ? CC_LastKnockdown(limit) : CC_LastStanding(limit, 0);
+    if (last >= CC_NEVER - 1) // It never gets that far. A knockdown needs one that does.
+        last = limit->down < CC_NEVER && limit->down > NEVER_PERCENT ? limit->down : NEVER_PERCENT;
+    return last < 0 ? 0 : last;
+}
+static int Percent(void) {
+    int percent = StartPercent() + setup.offset;
+    return percent < 0 ? 0 : percent > MOST_PERCENT ? MOST_PERCENT : percent;
+}
+static void UsePick(int pick) {
+    setup.pick = pick;
+    DescribePick();
+}
+/* Work everything out for the two fighters playing now. A saved hit that isn't
+ * ready against you gives way to the first that is, but stays saved. */
+static void Refresh(void) {
+    FighterData *you = Fighter_GetGObj(0)->userdata, *cpu = Fighter_GetGObj(1)->userdata;
+    if (you->kind == setup.hmn_kind && cpu->kind == setup.cpu_kind) return;
+    setup.hmn_kind = you->kind;
+    setup.cpu_kind = cpu->kind;
+    setup.first = cc_first[cpu->kind];
+    setup.count = cc_first[cpu->kind + 1] - setup.first;
+    setup.offset = 0;
+    CC_MeasureAll(you, &cc_hits[setup.first], setup.count, limits);
+    int pick = 0;
+    if (TM_GetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_CPU) == cpu->kind)
+        pick = TM_GetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_HIT);
+    if (pick >= setup.count || !Ready(pick))
+        for (pick = 0; pick < setup.count - 1 && !Ready(pick); ++pick);
+    UsePick(pick);
+}
+
+static void SetPercent(FighterData *ft, int percent) {
+    ft->dmg.percent = percent;
+    ft->dmg.percent_temp = 0; // Pending damage, not a copy of the percent.
+    Fighter_SetHUDDamage(ft->ply, percent);
+}
+static void PlaceFighter(GOBJ *fighter, float x, int facing) {
+    FighterData *ft = fighter->userdata;
+    Vec3 ground;
+    int line;
+    GroundPoint(x, &ground, &line);
+    // Rebirth also clears a KO, and both what's left of a hit or a throw.
+    Fighter_EnterSleep(fighter, ft->flags.ms);
+    Fighter_EnterRebirth(fighter);
+    ft->flags.hitstun = 0;
+    ft->dmg.hitlag_frames = 0;
+    ft->shield.health = (*stc_ftcommon)->x260;
+    GroundAt(fighter, ground, line);
+    ft->facing_direction = ft->facing_direction_prev = facing;
+    Fighter_EnterWait(fighter);
+    Fighter_UpdateCameraBox(fighter);
+    CmSubject *subject = ft->camera_subject;
+    subject->boundtop_curr = subject->boundtop_proj;
+    subject->boundbottom_curr = subject->boundbottom_proj;
+    subject->boundleft_curr = subject->boundleft_proj;
+    subject->boundright_curr = subject->boundright_proj;
+}
+// Zelda and Sheik's second GObj is a sleeping form; only Nana follows along.
+static GOBJ *Follower(int ply) {
+    GOBJ *leader = Fighter_GetGObj(ply);
+    return leader && ((FighterData *)leader->userdata)->flags.has_follower ? Fighter_GetSubcharGObj(ply, 1) : 0;
+}
+// Nana follows where Popo was a few frames ago; point that history at him.
+static void SeedFollower(GOBJ *sub, GOBJ *leader) {
+    FighterData *ft = sub->userdata, *main = leader->userdata;
+    for (unsigned i = 0; i < countof(ft->cpu.leader_log); ++i) {
+        ft->cpu.leader_log[i].pos = main->phys.pos;
+        ft->cpu.leader_log[i].facing_direction = main->facing_direction;
+    }
+}
+// The CPU's Nana sits out, so only Popo's hits reach you.
+static void BenchFollower(void) {
+    GOBJ *nana = Follower(1);
+    if (!nana) return;
+    FighterData *ft = nana->userdata;
+    if (ft->state_id != ASID_SLEEP) Fighter_EnterSleep(nana, 1);
+    ft->phys.pos.X = 999.f;
+    ft->phys.pos.Y = -999.f;
+}
+static float Distance(void) { return Spacing(setup.pick) * CC_SPACING_UNIT; }
+
+/* A new attempt: the two of you around the center, as far apart as the hit
+ * needs. A distance under 0 puts the CPU's back to you. */
+static void Place(void) {
+    GOBJ *you = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
+    Refresh();
+    float distance = Distance(), x = setup.side * fabs(distance) * .5f;
+    PlaceFighter(you, x, -setup.side);
+    PlaceFighter(cpu, -x, distance < 0 ? -setup.side : setup.side);
+    GOBJ *nana = Follower(0);
+    if (nana) {
+        PlaceFighter(nana, x + setup.side * FOLLOWER_GAP, -setup.side);
+        SeedFollower(nana, you);
+        SetPercent(nana->userdata, 0);
+    }
+    BenchFollower();
+    memset(&attempt, 0, sizeof(attempt));
+    attempt.percent = Percent();
+    attempt.timer = WAIT_LEAST + HSD_Randi(WAIT_RANDOM + 1);
+    SetPercent(you->userdata, attempt.percent);
+    SetPercent(cpu->userdata, 0);
+    setup.changed = 0;
+    Match_CorrectCamera();
+}
+static void StartOver(void) {
+    memset(&result, 0, sizeof(result));
+    Place();
+}
+
+// The CPU --------------------------------------------------------------------
+
+/* Some moves need their own code to start: Ness's bat, Mr. Game & Watch's
+ * weapons, and the second hit of the Links' forward smash. The rest only
+ * change state, which is all their own code does with nothing in hand. */
+static void EnterAttack(GOBJ *cpu, int state) {
+    FighterData *ft = cpu->userdata;
+    void (*enter)(GOBJ *) = 0;
+    if (ft->kind == FTKIND_NESS && state == 341) enter = (void *)0x80114C24;
+    else if (ft->kind == FTKIND_GAW && state == 341) enter = (void *)0x8014C07C;
+    else if (ft->kind == FTKIND_GAW && state == 345) enter = (void *)0x8014ADB8;
+    else if (ft->kind == FTKIND_GAW && state == 346) enter = (void *)0x8014AA10;
+    else if (ft->kind == FTKIND_KIRBY && state == 351) enter = (void *)0x800F1F68;
+    else if ((ft->kind == FTKIND_LINK || ft->kind == FTKIND_YOUNGLINK) && state == 341) enter = (void *)0x800CED30;
+    if (enter) {
+        enter(cpu);
+        return;
+    }
+    ft->flags.past_iasa = 0;
+    ft->state_var.state_var1 = ft->state_var.state_var2 = ft->state_var.state_var3 = 0;
+    ActionStateChange(0, 1, 0, cpu, state, 0, 0);
+    Fighter_AdvanceScript(cpu);
+}
+/* Jab 1, jab 2 and down tilt can be interrupted by a crouch before a shield. */
+static int CantShieldOut(FighterData *ft) {
+    int state = ft->state_id;
+    return state == ASID_ATTACK11 || state == ASID_ATTACK12 || state == ASID_ATTACKLW3 ||
+        (ft->kind == FTKIND_GAW && (state == 341 || state == 345));
+}
+/* Frames until the CPU can have a shield up, 0 for this one. Its hitlag holds
+ * the animation, which moves again on the frame that ends. */
+static int ShieldIn(FighterData *cpu) {
+    int left = Hit(setup.pick)->shield - (int)cpu->state.frame;
+    if (cpu->flags.hitlag) {
+        int held = cpu->dmg.hitlag_frames;
+        if (held < cpu->dmg.hitlag_frames) ++held;
+        if (held > 0) left += held - 1;
+    }
+    return left > 0 ? left : 0;
+}
+static int Guarding(int state) { return state >= ASID_GUARDON && state <= ASID_GUARDREFLECT; }
+static int Down(int state) { return state >= ASID_DOWNBOUNDU && state <= ASID_DOWNSPOTD; }
+static int Teched(int state) { return state >= ASID_PASSIVE && state <= ASID_PASSIVESTANDB; }
+static int Damaged(int state) {
+    return (state >= ASID_DAMAGEHI1 && state <= ASID_DAMAGEFLYROLL) || state == ASID_DAMAGEFALL;
+}
+// Hit or grabbed, by anything.
+static int Struck(int state) {
+    return Damaged(state) || Down(state) || (state >= ASID_CAPTUREPULLEDHI && state <= ASID_CAPTUREFOOT) ||
+        (state >= ASID_THROWNF && state <= ASID_THROWNLWWOMEN) ||
+        (state >= ASID_SHOULDEREDWAIT && state < ASID_ENTRY) || (state > ASID_ENTRYEND && state <= ASID_THROWNCRAZYHAND);
+}
+
+/* While it waits, the CPU keeps its distance as you move, so the hit still
+ * lands where it should. */
+static void KeepDistance(FighterData *you, GOBJ *cpu) {
+    FighterData *ft = cpu->userdata;
+    float x = you->phys.pos.X - setup.side * fabs(Distance());
+    Vec3 ground;
+    int line;
+    attempt.misplaced = !FindSolidGround(x, &ground, &line) || fabs(ground.Y - you->phys.pos.Y) > LEVEL_REACH;
+    if (attempt.misplaced || fabs(ft->phys.pos.X - x) < .01f) return;
+    GroundAt(cpu, ground, line);
+}
+
+// The attempt ----------------------------------------------------------------
+
+static void Finish(int punish, int frames) {
+    result.punish = punish;
+    result.frames = frames;
+    attempt.phase = PHASE_DONE;
+    attempt.timer = RESET_FRAMES;
+}
+static void Attack(GOBJ *cpu) {
+    memset(&result, 0, sizeof(result));
+    attempt.phase = PHASE_ATTACK;
+    EnterAttack(cpu, Hit(setup.pick)->state);
+    attempt.free_at = attempt.now + ShieldIn(cpu->userdata);
+}
+static void Wait(FighterData *you, GOBJ *cpu) {
+    FighterData *ft = cpu->userdata;
+    if (Struck(ft->state_id)) {
+        memset(&result, 0, sizeof(result));
+        Finish(PUNISH_EARLY, 0);
+        return;
+    }
+    if (attempt.timer > 0) --attempt.timer;
+    if (you->phys.air_state) return; // The CPU waits for you to land.
+    KeepDistance(you, cpu);
+    if (attempt.timer) return;
+    // Off to a side or up on a platform: back to the center.
+    if (attempt.misplaced || you->kind != setup.hmn_kind) Place();
+    else if (ft->state_id == ASID_WAIT) Attack(cpu);
+}
+
+/* What the hit did to you. The sticks count as the hitlag ends, and where you
+ * are a frame later is how it ended up. */
+static void WatchHit(FighterData *you) {
+    int state = you->state_id;
+    if (!attempt.hit) {
+        if (state == ASID_GUARDSETOFF) result.took = TOOK_SHIELDED;
+        float dealt = you->dmg.percent - attempt.percent;
+        if (dealt <= 0 || !Damaged(state)) return;
+        int before = you->TM.state_prev[0];
+        attempt.hit = 1;
+        result.dealt = dealt + .5f;
+        result.crouched = before == ASID_SQUAT || before == ASID_SQUATWAIT;
+    }
+    if (!attempt.out) {
+        if (you->flags.hitlag) return;
+        attempt.out = attempt.now;
+        result.has_stick = 1;
+        result.stick = you->input.lstick;
+        result.cstick = you->input.cstick;
+        return;
+    }
+    if (result.took == TOOK_NOTHING || result.took == TOOK_SHIELDED) {
+        float off = result.dealt - Hit(setup.pick)->damage;
+        if (fabs(off) > WRONG_DAMAGE) result.took = TOOK_OTHER;
+        else if (Teched(state)) result.took = TOOK_TECHED;
+        else if (Down(state)) result.took = TOOK_DOWN;
+        else result.took = you->phys.air_state ? TOOK_POPPED : TOOK_STANDING;
+    }
+    // You can already grab or attack in Squat, which the cue counts to the end of.
+    if (attempt.acted || you->flags.hitlag || you->flags.hitstun ||
+        (!Damaged(state) && state != ASID_SQUAT && event_vars->cue_remaining(you->fighter) != 0)) return;
+    attempt.acted = 1;
+    result.has_lead = 1;
+    result.lead = attempt.free_at - attempt.now;
+}
+static void Watch(FighterData *you, FighterData *cpu) {
+    int state = cpu->state_id, attacking = state == Hit(setup.pick)->state;
+    if (attacking) attempt.free_at = attempt.now + ShieldIn(cpu);
+    else if (Guarding(state) && !attempt.shielding) {
+        attempt.shielding = 1;
+        // It went up last frame, whatever the count said.
+        if (state == ASID_GUARDON) attempt.free_at = attempt.now - 1;
+    }
+    WatchHit(you);
+    if (Struck(state) || state == ASID_GUARDSETOFF) {
+        int spare = attempt.free_at - attempt.now;
+        if (spare >= 0) Finish(PUNISH_HIT, spare);
+        else Finish(PUNISH_LATE, -spare);
+        return;
+    }
+    if (attempt.acted && result.lead <= 0) Finish(PUNISH_IMPOSSIBLE, 0);
+    else if (attempt.now > attempt.free_at + PUNISH_WINDOW) Finish(PUNISH_MISSED, 0);
+}
+static void SetCPUInputs(FighterData *cpu) {
+    cpu->cpu.ai = 15;
+    Fighter_ZeroCPUInputs(cpu);
+    if (attempt.phase == PHASE_WAIT || Struck(cpu->state_id)) return;
+    int attacking = cpu->state_id == Hit(setup.pick)->state;
+    if (!attacking || ShieldIn(cpu) <= SHIELD_EARLY) cpu->cpu.held = PAD_TRIGGER_L;
+    if (attacking && cpu->flags.past_iasa && CantShieldOut(cpu)) cpu->cpu.lstickY = -127;
+}
+
+// HUD ------------------------------------------------------------------------
+
+#define HUD_TOP 34      // The hit and your percent, at the top.
+#define HUD_RESULT 84   // How the last attempt went, under them.
+enum { HUD_HEADER, HUD_OUTCOME, HUD_TEXTS };
+static Text *hud[HUD_TEXTS];
+static const GXColor White = {255, 255, 255, 255}, Yellow = {255, 240, 0, 255}, Green = {80, 255, 90, 255},
+                     Red = {255, 70, 70, 255};
+
+static void SetLine(int text, int line, const char *string, const GXColor *color) {
+    if (!hud[text]) return;
+    Text_SetText(hud[text], line, "%s", string);
+    Text_SetColor(hud[text], line, (GXColor *)color);
+}
+// The percent you're at, and how far that is from the limit it started on.
+static void PercentLine(char *out) {
+    const CCLimits *limit = &limits[setup.pick];
+    int knockdown = Options_Main[OPT_PERCENT].val == TM_CC_LAST_KNOCKDOWN;
+    int last = knockdown ? CC_LastKnockdown(limit) : CC_LastStanding(limit, 0), off = Percent() - StartPercent();
+    const char *name = last >= CC_NEVER - 1 ? (knockdown ? "Never Pops You Up" : "Always Leaves You Standing") :
+        last < 0 ? (knockdown ? "Always Pops You Up" : "Never Leaves You Standing") : Options_Percent[knockdown];
+    if (off) sprintf(out, "%d%% (%s %s%d)", Percent(), name, off > 0 ? "+" : "", off);
+    else sprintf(out, "%d%% (%s)", Percent(), name);
+}
+static const GXColor *TookLine(char *out) {
+    static const char *const names[] = {
+        [TOOK_NOTHING] = "It didn't hit you", [TOOK_STANDING] = "Stayed standing",
+        [TOOK_TECHED] = "Knocked down, teched", [TOOK_DOWN] = "Knocked down, no tech",
+        [TOOK_POPPED] = "Popped up", [TOOK_SHIELDED] = "You shielded it",
+    };
+    if (result.punish == PUNISH_EARLY) sprintf(out, "You hit it before it attacked");
+    else if (result.took == TOOK_NOTHING && !result.punish) *out = 0;
+    else if (result.took == TOOK_OTHER) sprintf(out, "Another part of the move hit you: %d%%", result.dealt);
+    else sprintf(out, "%s%s", names[result.took],
+        result.crouched || result.took == TOOK_NOTHING || result.took == TOOK_SHIELDED ? "" : ", not crouching");
+    if (result.took == TOOK_STANDING) return &Green;
+    if (result.took == TOOK_TECHED) return Options_Main[OPT_PERCENT].val == TM_CC_LAST_KNOCKDOWN ? &Green : &Yellow;
+    return result.took == TOOK_DOWN || result.took == TOOK_POPPED ? &Red : &White;
+}
+static const GXColor *PunishLine(char *out) {
+    const char *frames = result.frames == 1 ? "frame" : "frames";
+    *out = 0;
+    switch (result.punish) {
+        case PUNISH_HIT:
+            if (result.frames) sprintf(out, "Punished: %d %s to spare", result.frames, frames);
+            else sprintf(out, "Punished on the last frame");
+            return &Green;
+        case PUNISH_LATE: sprintf(out, "Late by %d %s", result.frames, frames); return &Red;
+        case PUNISH_IMPOSSIBLE: sprintf(out, "No punish possible"); return &Red;
+        case PUNISH_MISSED: sprintf(out, "No punish"); return &White;
+    }
+    return &White;
+}
+static void UpdateHUD(int hidden) {
+    char line[64];
+    for (int i = 0; i < HUD_TEXTS; ++i)
+        if (hud[i]) hud[i]->hidden = hidden || setup.cpu_kind < 0;
+    if (hidden || setup.cpu_kind < 0) return;
+    SetLine(HUD_HEADER, 0, Hit(setup.pick)->name, &White);
+    PercentLine(line);
+    SetLine(HUD_HEADER, 1, line, &White);
+    const GXColor *color = TookLine(line);
+    SetLine(HUD_OUTCOME, 0, line, color);
+    color = PunishLine(line);
+    SetLine(HUD_OUTCOME, 1, line, color);
+}
+
+// Where a stick was, in degrees off straight down.
+static void StickText(char *out, Vec2 stick) {
+    if (stick.X * stick.X + stick.Y * stick.Y < .08f) {
+        sprintf(out, "None");
+        return;
+    }
+    int off = fabs(atan2(stick.X, -stick.Y)) / CC_DEGREE + .5f;
+    if (off) sprintf(out, "%d off", off);
+    else sprintf(out, "Down");
+}
+/* What you were holding as the hitlag ended, when the DI and the pull down
+ * count, and how long before the CPU you could act. */
+static void DrawPanel(GOBJ *gobj, int pass) {
+    static const char *labels[] = {"Crouching", "Stick", "C-Stick", "Head Start"};
+    static char info[countof(labels)][16];
+    static const char *shown[countof(labels)] = {info[0], info[1], info[2], info[3]};
+    if (pass != 2 || !result.has_stick || Pause_CheckStatus(1) == 2) return;
+    sprintf(info[0], result.crouched ? "Yes" : "No");
+    StickText(info[1], result.stick);
+    StickText(info[2], result.cstick);
+    if (result.has_lead) sprintf(info[3], "%df", result.lead);
+    else sprintf(info[3], "-");
+    event_vars->HUD_DrawInfoPanelWithStick(labels, shown, countof(labels), 1, &result.stick);
+}
+static void CreateHUD(GOBJ *gobj) {
+    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+    for (int i = 0; i < HUD_TEXTS; ++i) {
+        Text *text = hud[i] = Text_CreateText(2, canvas);
+        if (!text) continue;
+        text->kerning = text->align = 1;
+        text->trans = (Vec3){320, i == HUD_HEADER ? HUD_TOP : HUD_RESULT, 0};
+        text->viewport_scale.X = text->viewport_scale.Y = 1;
+        text->scale.X = text->scale.Y = i == HUD_HEADER ? .45f : .6f;
+        text->hidden = 1;
+        Text_AddSubtext(text, 0, 0, "");
+        Text_AddSubtext(text, 0, i == HUD_HEADER ? 20 : 26, "");
+    }
+    GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
+}
+
+// Move Selection -------------------------------------------------------------
+
+/* Every hit the CPU has, with its percents against you: a screen of its own,
+ * since a menu row has one value. */
+#define TABLE_HEADER_Y -272
+#define TABLE_NAME_ASPECT 470
+#define TABLE_VALUE_ASPECT 110
+enum { COLUMN_GOOD, COLUMN_BAD, COLUMN_KNOCKDOWN, COLUMNS };
+static const s16 column_x[COLUMNS] = {115, 235, 360};
+static const char *const column_names[COLUMNS] = {"Good DI", "Bad DI", "Knockdown"};
+static struct {
+    GOBJ *gobj;
+    Text *title, *names, *values[COLUMNS], *desc;
+    JOBJ *highlight, *scroll_top, *scroll_bot;
+    int cursor, scroll; // The row on screen, and the hit the first one is.
+} table;
+
+static const char *WhyNot(int index) {
+    static const char *const kinds[] = {
+        [CC_AERIAL] = "Not ready yet: the aerials come next.",
+        [CC_SPECIAL] = "Not ready yet: specials and getup attacks come later.",
+        [CC_PROJECTILE] = "Not ready yet: projectiles come later.",
+        [CC_CODED] = "Not ready yet: the yo-yo needs its own spacing.",
+    };
+    if (Hit(index)->kind != CC_GROUND) return kinds[Hit(index)->kind];
+    switch (Spacing(index)) {
+        case CC_NO_REACH: return "It can't reach your crouch.";
+        case CC_BEHIND: return "Another part of the move always hits you first.";
+        case CC_AGAIN: return "The move hits you again after this one.";
+    }
+    return "A: practice this hit. B: back.";
+}
+static void UpdateTable(void) {
+    static const GXColor gray = {128, 128, 128, 255};
+    int count = setup.count;
+    for (int row = 0; row < MENU_MAXOPTION; ++row) {
+        int index = table.scroll + row;
+        char value[COLUMNS][12] = {"", "", ""};
+        const GXColor *color = index < count && Ready(index) ? index == setup.pick ? &Green : &White : &gray;
+        if (index < count) {
+            PercentText(value[COLUMN_GOOD], CC_LastStanding(&limits[index], 0));
+            PercentText(value[COLUMN_BAD], CC_LastStanding(&limits[index], 1));
+            PercentText(value[COLUMN_KNOCKDOWN], CC_LastKnockdown(&limits[index]));
+        }
+        Text_SetText(table.names, row, "%s", index < count ? Hit(index)->name : "");
+        Text_SetColor(table.names, row, (GXColor *)color);
+        for (int i = 0; i < COLUMNS; ++i) {
+            Text_SetText(table.values[i], row, value[i]);
+            Text_SetColor(table.values[i], row, (GXColor *)color);
+        }
+    }
+    Text_SetText(table.desc, 0, "%s", WhyNot(table.scroll + table.cursor));
+    table.highlight->trans.Y = table.cursor * MENUHIGHLIGHT_YOFFSET;
+    // Everyone has more hits than rows. The bar grows and moves down, hence the minus.
+    float length = (float)MENU_MAXOPTION / count * MENUSCROLL_MAXLENGTH;
+    table.scroll_top->trans.Y = -(MENUSCROLL_MAXLENGTH - length) * table.scroll / (count - MENU_MAXOPTION);
+    table.scroll_bot->trans.Y = -length;
+    JOBJ_SetMtxDirtySub(table.gobj->hsd_object);
+}
+static void MoveCursor(int by) {
+    int index = table.scroll + table.cursor + by;
+    if (index < 0) index = 0;
+    if (index >= setup.count) index = setup.count - 1;
+    // Keep a couple of rows past the cursor in view, like the pause menu.
+    int most = setup.count - MENU_MAXOPTION, scroll = table.scroll;
+    if (index - scroll < MENU_SCROLLOFF) scroll = index - MENU_SCROLLOFF;
+    if (index - scroll >= MENU_MAXOPTION - MENU_SCROLLOFF) scroll = index - MENU_MAXOPTION + MENU_SCROLLOFF + 1;
+    table.scroll = scroll < 0 ? 0 : scroll > most ? most : scroll;
+    table.cursor = index - table.scroll;
+}
+static Text *TableText(MenuData *menu, float aspect, int centered) {
+    Text *text = Text_CreateText(2, menu->canvas_menu);
+    text->kerning = text->use_aspect = 1;
+    text->align = centered;
+    text->aspect.X = aspect;
+    text->viewport_scale.X = text->viewport_scale.Y = MENU_CANVASSCALE;
+    return text;
+}
+static void CloseMoves(GOBJ *gobj) {
+    MenuData *menu = event_vars->menu_gobj->userdata;
+    Text_Destroy(table.title);
+    Text_Destroy(table.names);
+    for (int i = 0; i < COLUMNS; ++i) Text_Destroy(table.values[i]);
+    Text_Destroy(table.desc);
+    GObj_Destroy(gobj);
+    memset(&table, 0, sizeof(table));
+    menu->custom_gobj = 0;
+    menu->custom_gobj_think = 0;
+    menu->custom_gobj_destroy = 0;
+}
+static int ThinkMoves(GOBJ *gobj) {
+    MenuData *menu = event_vars->menu_gobj->userdata;
+    HSD_Pad *pad = PadGetMaster(menu->controller_index);
+    int index = table.scroll + table.cursor, by = 0;
+    if ((pad->held & HSD_TRIGGER_R || pad->triggerRight >= ANALOG_TRIGGER_THRESHOLD) && pad->repeat_timer > MENU_RAPID_R)
+        pad->repeat_timer = MENU_RAPID_R; // Faster, like the pause menu.
+    if (pad->repeat & (HSD_BUTTON_DOWN | HSD_BUTTON_DPAD_DOWN)) by = 1;
+    else if (pad->repeat & (HSD_BUTTON_UP | HSD_BUTTON_DPAD_UP)) by = -1;
+    else if (pad->repeat & (HSD_BUTTON_RIGHT | HSD_BUTTON_DPAD_RIGHT)) by = MENU_MAXOPTION;
+    else if (pad->repeat & (HSD_BUTTON_LEFT | HSD_BUTTON_DPAD_LEFT)) by = -MENU_MAXOPTION;
+    if (by) {
+        MoveCursor(by);
+        if (table.scroll + table.cursor == index) return 1;
+        SFX_PlayCommon(2);
+        UpdateTable();
+    }
+    else if (pad->down & HSD_BUTTON_B) {
+        SFX_PlayCommon(0);
+        CloseMoves(gobj);
+    }
+    else if (pad->down & HSD_BUTTON_A) {
+        if (!Ready(index)) {
+            SFX_PlayCommon(4);
+            return 1;
+        }
+        SFX_PlayCommon(1);
+        TM_SetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_CPU, setup.cpu_kind);
+        TM_SetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_HIT, index);
+        UsePick(index);
+        setup.offset = 0;
+        setup.changed = 1;
+        CloseMoves(gobj);
+    }
+    return 1;
+}
+static void OpenMoves(GOBJ *menu_gobj) {
+    static const char *const help[] = {
+        "Good DI and Bad DI: the last percent it leaves you standing at.",
+        "Knockdown: the last percent it only knocks you down at.",
+        "Left/Right: a page at a time. Hold R: scroll faster.",
+    };
+    MenuData *menu = menu_gobj->userdata;
+    evMenu *assets = event_vars->menu_assets;
+    JOBJ *corners[4];
+    if (setup.cpu_kind < 0) return;
+    // The pause menu's own panel, highlight and scroll bar (EventMenu_CreateModel).
+    GOBJ *gobj = table.gobj = GObj_Create(0, 0, 0);
+    JOBJ *panel = JOBJ_LoadJoint(assets->menu);
+    GObj_AddObject(gobj, 3, panel);
+    GObj_AddGXLink(gobj, GXLink_Common, GXLINK_MENUMODEL, GXPRI_MENUMODEL);
+    JOBJ *highlight = table.highlight = JOBJ_LoadJoint(assets->popup);
+    JOBJ_AddChild(panel, highlight);
+    DOBJ_SetFlags(highlight->dobj, DOBJ_HIDDEN); // Its outline.
+    JOBJ_GetChild(highlight, corners, 2, 3, 4, 5, -1);
+    for (int i = 0; i < 4; ++i) {
+        corners[i]->trans.X = MENUHIGHLIGHT_X + (i & 1 ? .5f : -.5f) * MENUHIGHLIGHT_WIDTH;
+        corners[i]->trans.Y = MENUHIGHLIGHT_Y + (i & 2 ? -.5f : .5f) * MENUHIGHLIGHT_HEIGHT;
+    }
+    highlight->dobj->next->mobj->mat->alpha = .4f;
+    highlight->dobj->next->mobj->mat->diffuse = (GXColor)MENUHIGHLIGHT_COLOR;
+    JOBJ *bar = JOBJ_LoadJoint(assets->scroll);
+    JOBJ_AddChild(panel, bar);
+    JOBJ_GetChild(bar, corners, 2, 3, -1);
+    table.scroll_top = corners[0];
+    table.scroll_bot = corners[1];
+    bar->scale.X = MENUSCROLL_SCALE;
+    bar->scale.Y = MENUSCROLL_SCALEY;
+    bar->trans.X = MENUSCROLL_X;
+    bar->trans.Y = MENUSCROLL_Y;
+    bar->dobj->next->mobj->mat->alpha = .6f;
+    bar->dobj->next->mobj->mat->diffuse = (GXColor)MENUSCROLL_COLOR;
+
+    table.title = TableText(menu, MENU_TITLEASPECT, 0);
+    Text_AddSubtext(table.title, MENU_TITLEXPOS, MENU_TITLEYPOS, "%s's Hits vs %s", FighterName(1), FighterName(0));
+    Text_SetScale(table.title, 0, MENU_TITLESCALE, MENU_TITLESCALE);
+    table.names = TableText(menu, TABLE_NAME_ASPECT, 0);
+    for (int row = 0; row < MENU_MAXOPTION; ++row)
+        Text_AddSubtext(table.names, MENU_OPTIONNAMEXPOS, MENU_OPTIONNAMEYPOS + row * MENU_TEXTYOFFSET, "");
+    for (int i = 0; i < COLUMNS; ++i) {
+        table.values[i] = TableText(menu, TABLE_VALUE_ASPECT, 1);
+        for (int row = 0; row < MENU_MAXOPTION; ++row)
+            Text_AddSubtext(table.values[i], column_x[i], MENU_OPTIONVALYPOS + row * MENU_TEXTYOFFSET, "");
+        Text_AddSubtext(table.values[i], column_x[i], TABLE_HEADER_Y, (char *)column_names[i]);
+        Text_SetScale(table.values[i], MENU_MAXOPTION, .8f, .8f);
+        Text_SetColor(table.values[i], MENU_MAXOPTION, (GXColor *)&Yellow);
+    }
+    table.desc = TableText(menu, MENU_DESCTXTASPECT, 0);
+    table.desc->trans.X = MENU_DESCXPOS;
+    table.desc->trans.Y = MENU_DESCYPOS;
+    Text_AddSubtext(table.desc, 0, 0, "");
+    for (unsigned i = 0; i < countof(help); ++i)
+        Text_AddSubtext(table.desc, 0, (i + 1) * MENU_DESCYOFFSET, (char *)help[i]);
+
+    MoveCursor(setup.pick);
+    UpdateTable();
+    menu->custom_gobj = gobj;
+    menu->custom_gobj_think = ThinkMoves;
+    menu->custom_gobj_destroy = CloseMoves;
+    menu->hide_menu = 1;
+}
+
+// Input ----------------------------------------------------------------------
+
+/* Moving you clears your buttons, so a held D-pad would taunt next frame. */
+static void KeepDPadHeld(FighterData *ft) {
+    int dpad = PadGetEngine(ft->pad_index)->held & DPAD_BUTTONS;
+    ft->input.held |= dpad;
+    ft->input.x664 |= dpad;
+}
+static int ReadDPad(FighterData *you) {
+    HSD_Pad *pad = PadGetEngine(you->pad_index);
+    int down = pad->down, repeat = down | pad->repeat;
+    if (down & HSD_BUTTON_DPAD_LEFT) setup.side = -1;
+    else if (down & HSD_BUTTON_DPAD_RIGHT) setup.side = 1;
+    else if (repeat & (HSD_BUTTON_DPAD_UP | HSD_BUTTON_DPAD_DOWN)) {
+        int percent = Percent() + (repeat & HSD_BUTTON_DPAD_UP ? 1 : -1);
+        if (percent >= 0 && percent <= MOST_PERCENT) setup.offset = percent - StartPercent();
+    }
+    else return 0;
+    StartOver();
+    KeepDPadHeld(you);
+    return 1;
+}
+
+void Event_Init(GOBJ *gobj) {
+    setup.hmn_kind = setup.cpu_kind = -1;
+    setup.side = -1;
+    setup.offset = 0;
+    memset(&result, 0, sizeof(result));
+    memset(&attempt, 0, sizeof(attempt));
+    Menu_Main.cursor = Menu_Main.scroll = 0;
+    MatchSwap_Init();
+    Options_Main[OPT_PERCENT].val = Options_Main[OPT_PERCENT].val_prev =
+        TM_GetSetting(TM_SETTING_CROUCH_CANCEL, TM_CC_PERCENT);
+    CreateHUD(gobj);
+    stc_match->end_kind = MATCHENDKIND_NONE;
+}
+static void Step(void) {
+    GOBJ *hmn = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
+    if (!hmn || !cpu) return;
+    FighterData *you = hmn->userdata, *ft = cpu->userdata;
+    // Fresh moves: every attempt does the table's damage.
+    for (int i = 0; i < 2; ++i) memset(Fighter_GetStaleMoveTable(i), 0, 0x2C);
+    if (event_vars->game_timer == 1 || setup.changed || you->flags.dead || ft->flags.dead) {
+        StartOver();
+        return;
+    }
+    if (ReadDPad(you)) return;
+    ++attempt.now;
+    BenchFollower();
+    switch (attempt.phase) {
+        case PHASE_WAIT: Wait(you, cpu); break;
+        case PHASE_ATTACK: Watch(you, ft); break;
+        case PHASE_DONE:
+            WatchHit(you);
+            if (--attempt.timer <= 0) {
+                Place();
+                return;
+            }
+            break;
+    }
+    SetCPUInputs(ft);
+    // They don't push each other off the spot until the hit lands.
+    if (attempt.phase != PHASE_DONE && !attempt.hit) you->flags.nudge_disable = ft->flags.nudge_disable = 1;
+}
+void Event_Think(GOBJ *event) {
+    int paused = Pause_CheckStatus(1) == 2;
+    if (!paused) Step();
+    UpdateHUD(paused);
+}

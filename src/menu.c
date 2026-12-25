@@ -302,7 +302,11 @@ void EventMenu_Update(GOBJ *gobj)
         // returns nonzero when it allows unpause. While delegating we hide the
         // menu
         menu_data->hide_menu = 1;
-        if(menu_data->custom_gobj_think(menu_data->custom_gobj) && pause_pressed)
+        int can_unpause = menu_data->custom_gobj_think(menu_data->custom_gobj);
+        // It closed itself, and may have changed its row.
+        if (!menu_data->custom_gobj_think)
+            EventMenu_UpdateText(gobj);
+        if (can_unpause && pause_pressed)
             EventMenu_ExitMenu(gobj);
         return;
     }

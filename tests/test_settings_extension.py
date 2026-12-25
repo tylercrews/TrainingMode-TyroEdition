@@ -39,6 +39,7 @@ EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 # their nibbles, from bit FAVORITE_BIT, and whether Favorites is the page shown.
 COLORS, COLOR_SLOTS = 32, 51
 EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT.
+CROUCH_CANCEL = 64  # TM_SETTING_CROUCH_CANCEL: its hit, its percent and the CPU the hit is for (T14).
 FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
 # slot 19. Threat Lines (Opps) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
@@ -5294,6 +5295,37 @@ class EventColorTests(unittest.TestCase):
             m.call('Settings_Set', 31, index, value)
         self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (0, 0x800000))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (whole, core))
+
+    def test_crouch_cancel_trainings_picks_take_the_spare_bits_of_slots_14_and_16(self):
+        m = self.m
+        hit, percent, cpu = range(3)  # TMCrouchCancelPreference.
+        get = lambda: [m.call('Settings_Get', CROUCH_CANCEL, i) for i in range(3)]
+        slot14 = lambda: self.ps_shots()[4:8]
+        slot16 = lambda: bytes(m.cpu.mem_read(EXT - LOWEST, 4))
+        self.assertEqual(get(), [0, 0, 0])  # Without a record,
+        m.call('Settings_Set', 31, PS_SHOTS, 0xABCDEF)
+        self.assertEqual(get(), [0, 0, 0])  # and in one that never set them.
+        m.call('Settings_Set', LEDGE, 10, 3)  # Ledgechase's Double Laser Height, beside the CPU.
+        self.assertEqual((slot14(), slot16()[0]), (b'\x00\xAB\xCD\xEF', 3))
+        others = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), slot16()[1:], self.ps_shots()[:4], self.ps_shots()[8:]
+        for want, byte14, byte16 in (((127, 0, 0), 0x7F, 3), ((127, 1, 26), 0xFF, 26 << 3 | 3), ((21, 1, 18), 0x95, 18 << 3 | 3),
+                                     ((21, 0, 18), 0x15, 18 << 3 | 3), ((0, 0, 1), 0, 1 << 3 | 3)):
+            for index, value in enumerate(want):
+                before = get()[index]
+                m.call('TestClearDirty')
+                m.call('Settings_Set', CROUCH_CANCEL, index, value)
+                self.assertEqual(m.call('TestDirty'), int(before != value))  # Only a change saves.
+            self.assertEqual((tuple(get()), slot14(), slot16()[0]), (want, bytes((byte14,)) + b'\xAB\xCD\xEF', byte16))
+            self.assertEqual((m.call('Settings_Get', 31, PS_SHOTS), m.call('Settings_Get', LEDGE, 10)), (0xABCDEF, 3))
+        m.call('TestClearDirty')
+        for index, value in ((hit, 128), (percent, 2), (cpu, 27), (cpu, 0xFFFFFFFF), (3, 1)):  # Not a choice, or past the last.
+            m.call('Settings_Set', CROUCH_CANCEL, index, value)
+        self.assertEqual((m.call('TestDirty'), get()), (0, [0, 0, 1]))
+        m.call('Settings_Set', 31, PS_SHOTS, 0x123456)  # Its neighbors leave it alone too.
+        m.call('Settings_Set', CROUCH_CANCEL, hit, 77)
+        m.call('Settings_Set', LEDGE, 10, 1)
+        self.assertEqual((get(), slot14(), slot16()[0]), ([77, 0, 1], b'\x4D\x12\x34\x56', 1 << 3 | 1))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), slot16()[1:], self.ps_shots()[:4], self.ps_shots()[8:]), others)
 
     def test_every_older_version_claims_the_colors_and_the_global_words_when_it_migrates(self):
         for version, payload in ((25, 80), (24, 76), (23, 76), (22, 72), (21, 68), (20, 64), (18, 56), (17, 44),

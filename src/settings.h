@@ -340,6 +340,7 @@ enum TMSettingsField {
     TM_SETTING_TECHCHASE_DISTANCES, /* Index 0 only: Techchase Distances (T13), 0 Off or the TM_COLOR it's drawn in, the second global word's byte 1 bits 4-7; Techchase Training's row is the same setting. */
     TM_SETTING_EVENT_FAVORITE, /* Index: an event on the page shown. 1 if it's a favorite (T13), saved by its color slot; see TM_EVENT_FAVORITE_FIRST_BIT. */
     TM_SETTING_EVENT_FAVORITE_SLOT, /* Internal: the same by color slot, one bit each above the name colors, and at TM_EVENT_FAVORITES_SHOWN whether Favorites is the page shown. Use EVENT_FAVORITE and EVENT_PAGE. */
+    TM_SETTING_CROUCH_CANCEL, /* Crouch Cancel Training's menu (T14): score slot 14's byte 0 and the fourth global word's byte 0 bits 3-7; see TMCrouchCancelPreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -470,6 +471,13 @@ enum TMUnderFirePreference {
     TM_UNDERFIRE_REMOVE_PILLARS, /* TYEX word 9 bit 23, no version bump. */
     TM_UNDERFIRE_PREF_COUNT
 };
+/* Crouch Cancel Training (T14). The hit is its place among its character's in
+ * src/crouch_cancel_hits.h, and the CPU the FTKIND_* it's that character's: it
+ * goes back to the first hit when the CPU is anyone else. */
+enum TMCrouchCancelPercent { TM_CC_LAST_STANDING, TM_CC_LAST_KNOCKDOWN, TM_CC_PERCENT_COUNT };
+enum TMCrouchCancelPreference { TM_CC_HIT, TM_CC_PERCENT, TM_CC_CPU, TM_CC_PREF_COUNT };
+#define TM_CC_HIT_COUNT 128 /* 7 bits. */
+#define TM_CC_CPU_COUNT 27  /* Mario to Roy. */
 enum TMLowLaserPreference {
     TM_LOW_LASER_OSDS, TM_LOW_LASER_SUPPRESS_GLOBAL,
     TM_LOW_LASER_POSITION, TM_LOW_LASER_HEIGHT, /* TYEX byte 35, still version 15. */

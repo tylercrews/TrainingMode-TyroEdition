@@ -1,0 +1,61 @@
+# Crouch Cancel Training
+
+Select **General Tech → Crouch Cancel Training** (the last event), or find it in All Events. The CPU hits you with one hitbox of one move, spaced so that's the part that connects, at the last percent a crouch cancel holds up against it. Crouch, take the hit, and punish before the CPU can shield. Then it sets up again. Source: [src/crouchcancel.c](../src/crouchcancel.c). How crouch canceling works, and every percent, are in [the crouch cancel note](../notes/frame-curiosities/CROUCH-CANCEL.md).
+
+Pick any two characters and any legal stage. It takes place around the center of the stage.
+
+| D-pad | Does |
+| --- | --- |
+| Left / Right | Puts you on that side |
+| Up / Down | Changes your percent by 1 (hold for more), so you can see how the hit changes past its limit |
+
+## An attempt
+
+1. You and the CPU stand as far apart as the hit needs. Yours is the **Percent** setting's, and the CPU's is 0%.
+2. The CPU attacks after a random wait, 45 to 110 frames, whether you're crouching or not. It waits for you to be on the ground, and keeps its distance if you move. If there's no level floor for it, you both go back to the center.
+3. It shields on the first frame it can, so a hit or a grab has to land before that.
+4. The result stays up until the next attack.
+
+Every attempt's move is fresh, so staling never changes a percent, and your shield is full.
+
+## What it shows
+
+At the top is the hit, then your percent and how far that is from the limit, like "64% (Last Standing +2)". Under them:
+
+- **What the hit did:** Stayed standing, Knocked down (teched or not) or Popped up. It says so if you weren't crouching, if you shielded it, or if another part of the move is what hit you.
+- **The punish:** "Punished: 4 frames to spare" in green is a hit or grab that landed with 4 frames left before the CPU could have a shield up. "Late by 3 frames" in red is one after that, since a late grab still beats a shield. "No punish possible" means the CPU could act before you could.
+
+On the right, as the hitlag ended, which is when DI and the pull to the floor count:
+
+| Row | Is |
+| --- | --- |
+| Crouching | Whether you were crouching when it hit |
+| Stick | How many degrees off straight down it was |
+| C-Stick | The same for the C-stick, which does the pull in the stick's place |
+| Head Start | How many frames you could act before the CPU could shield |
+
+## The menu
+
+- **Change Characters/Stage:** both characters and the stage at once.
+- **Move Selection** (saved): every hit the CPU has, with your character's percents. The one in use is green, and the gray ones aren't ready, with the reason at the bottom. **Good DI** and **Bad DI** are the last percent it leaves you standing at, DIing straight down and with the worst DI that still crouches. **Knockdown** is the last percent it only knocks you down at. Left and right go a page at a time, and holding R scrolls faster. It goes back to the first hit when the CPU is someone else.
+- **Percent** (saved): **Last Standing**, the last percent that hit leaves you standing at, or **Last Knockdown**, the last one that only knocks you down, so tech and then punish. Both are with good DI. A hit that never gets that far starts you at 100%, and one that's always past it at 0%.
+- **Help** and **Exit.**
+
+## Which hits are ready
+
+Every jab, tilt, smash and dash attack. The rest are listed, so a saved pick never moves, and they're coming in this order: aerials, specials, then projectiles and moves that hit more than once.
+
+Some can't be done against some characters:
+
+- **It can't reach your crouch.** Marth's up smash tipper goes over a crouching Fox.
+- **Another part of the move always hits you first,** wherever you stand.
+- **The move hits you again after this one,** like a rapid jab. The percents are for one hit.
+- Ness's up and down smashes are his yo-yo, which needs its own spacing.
+
+## How it works
+
+- **The percents** are worked out when the event starts, with the game's own knockback on your character ([src/crouch_cancel.h](../src/crouch_cancel.h)). `tests/test_crouchcancel.py` checks them against all 35,126 cells of the crouch cancel table.
+- **The distances** are in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), which `python -I scripts/crouch_cancel_spacing.py --write` makes from `melee.iso`. It poses each attack frame by frame against each character's crouch and finds where that hitbox touches first, on every frame of the crouch's animation. The two of you don't push each other apart until the hit lands.
+- **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
+- **Dash attacks** start from standing, without the dash before them.
+- **As the CPU, Popo is alone,** so Nana can't hit you.

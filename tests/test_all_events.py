@@ -51,7 +51,7 @@ COLOR_SLOT_NAMES = [
     'Ledgetech Marth Counter', 'Edgeguard Training', 'Side-B Sweetspot', 'Up-B Sweetspot', 'Laser Land Training',
     'Escape Sheik Techchase', 'Escape DThrow Knee', 'Float Cancel Training', 'Low Laser Puff Practice',
     'Escape Samus Up-B', 'Escape ICs Grab (Beta)', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op (Beta)',
-    'Powershield Powershielded Laser', 'Home Run Contest Field Play',
+    'Powershield Powershielded Laser', 'Home Run Contest Field Play', 'Crouch Cancel Training',
 ]
 COLOR_SLOTS = 51  # The most events there can be, since the favorites took the rest (T13).
 # The colors' 32 bytes, slot N's nibble at bit N * 4, little-endian, then each
@@ -114,14 +114,14 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(a.text(a.m.call(a.f[4], ALL_EVENTS)), NAME)
         listed = a.events(ALL_EVENTS)
         home = [d for page in range(ALL_EVENTS) for d in a.events(page)]
-        self.assertEqual(len(home), 41)
+        self.assertEqual(len(home), 42)
         # The same descriptors, not copies: each event once.
         self.assertEqual(sorted(listed), sorted(home))
         self.assertEqual(len(set(listed)), len(listed))
         names = [a.name(d) for d in listed]
         self.assertEqual(names, sorted(names, key=str.lower))
         self.assertEqual((names[0], names[-1]), ('Amsah-Tech Training', 'Waveshine SDI'))
-        self.assertEqual(a.m.call(a.f[5], ALL_EVENTS), 40)  # GetPageEventNum: the last event's index.
+        self.assertEqual(a.m.call(a.f[5], ALL_EVENTS), 41)  # GetPageEventNum: the last event's index.
         for index, descriptor in enumerate(listed):
             self.assertEqual(a.m.call(a.f[1], ALL_EVENTS, index), descriptor)  # GetEventDesc
 
@@ -232,17 +232,17 @@ class PageSwitchTests(unittest.TestCase):
     def test_each_list_keeps_its_own_cursor(self):
         # Leaving Minigames' sixth event for All Events, which starts at the top.
         self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 0, (0, 0))
-        # All Events' 34th event, scrolled to the bottom row, back to Minigames' sixth.
-        self.assertShows(self.press(RIGHT, row=8, scroll=25), 0, 5, (5, 0))
-        # And back: 33 tops the window but 32 is the last scroll, so it's row 1.
-        self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 33, (1, 32))
+        # All Events' 35th event, scrolled to the bottom row, back to Minigames' sixth.
+        self.assertShows(self.press(RIGHT, row=8, scroll=26), 0, 5, (5, 0))
+        # And back: 34 tops the window but 33 is the last scroll, so it's row 1.
+        self.assertShows(self.press(LEFT, row=5), ALL_EVENTS, 34, (1, 33))
         # Doubles wasn't the page All Events was entered from: the top.
-        self.assertShows(self.press(LEFT, row=1, scroll=32), 3, 0, (0, 0))
-        self.assertShows(self.press(RIGHT), ALL_EVENTS, 33, (1, 32))
+        self.assertShows(self.press(LEFT, row=1, scroll=33), 3, 0, (0, 0))
+        self.assertShows(self.press(RIGHT), ALL_EVENTS, 34, (1, 33))
         # Nor, now, is Minigames.
-        self.assertShows(self.press(RIGHT, row=1, scroll=32), 0, 0, (0, 0))
+        self.assertShows(self.press(RIGHT, row=1, scroll=33), 0, 0, (0, 0))
         # A cursor short of the last nine tops the window: leave All Events at 12.
-        self.assertShows(self.press(LEFT), ALL_EVENTS, 33, (1, 32))
+        self.assertShows(self.press(LEFT), ALL_EVENTS, 34, (1, 33))
         self.assertShows(self.press(LEFT, row=0, scroll=12), 3, 0, (0, 0))
         self.assertShows(self.press(RIGHT), ALL_EVENTS, 12, (0, 12))
         # The categorized pages still start at the top when you move between them.
@@ -820,15 +820,15 @@ class FavoritesPageTests(unittest.TestCase):
         self.assertShows(self.press(RIGHT, row=3), 0, 5, (5, 0))  # Back to it,
         self.assertShows(self.press(LEFT), FAVORITES, 3, (3, 0))  # and Favorites kept its fourth.
         self.assertShows(self.press(LEFT, row=4), ALL_EVENTS, 0, (0, 0))
-        self.assertShows(self.press(RIGHT, row=8, scroll=25), FAVORITES, 4, (4, 0))
-        self.assertShows(self.press(LEFT, row=1), ALL_EVENTS, 33, (1, 32))
+        self.assertShows(self.press(RIGHT, row=8, scroll=26), FAVORITES, 4, (4, 0))
+        self.assertShows(self.press(LEFT, row=1), ALL_EVENTS, 34, (1, 33))
         # The page it's turned to from shows if it loses its favorites before
         # the save is loaded again (Reset Records in an older build).
-        self.press(RIGHT, row=1, scroll=32)
+        self.press(RIGHT, row=1, scroll=33)
         self.favor(*self.FAVORED, value=0)
         fresh = AllEventsMachine()
         fresh.m.cpu.mem_write(0x8045A6C0, bytes(a.m.cpu.mem_read(0x8045A6C0, 0x2000)))
-        self.assertEqual((fresh.get(PAGE), fresh.get(SELECTION)), (ALL_EVENTS, 33))
+        self.assertEqual((fresh.get(PAGE), fresh.get(SELECTION)), (ALL_EVENTS, 34))
         self.assertEqual(fresh.m.call(fresh.f[9]), ALL_EVENTS)
 
     def test_it_is_still_shown_when_the_save_is_loaded_again(self):
@@ -922,16 +922,16 @@ class CStickPageTests(unittest.TestCase):
     scroll = PageSwitchTests.scroll
 
     def test_down_shows_the_next_nine_events_with_the_cursor_on_its_row(self):
-        self.a.set(PAGE, 0, ALL_EVENTS)  # 41 events: the last scroll is 32.
+        self.a.set(PAGE, 0, ALL_EVENTS)  # 42 events: the last scroll is 33.
         self.assertEqual(self.flick(CSTICK_DOWN), (0, 9))
         self.assertEqual(self.flick(CSTICK_DOWN, row=4, scroll=9), (4, 18))
         self.assertEqual(self.flick(CSTICK_DOWN, row=8, scroll=18), (8, 27))
         # Fewer than nine events left: the last screen, and nine events on, or the last.
-        self.assertEqual(self.flick(CSTICK_DOWN, row=0, scroll=28), (5, 32))   # 28 to 37
-        self.assertEqual(self.flick(CSTICK_DOWN, row=4, scroll=28), (8, 32))   # 32 to 40
-        self.assertEqual(self.flick(CSTICK_DOWN, row=5, scroll=32), (8, 32))   # 37 to 40
-        self.assertIsNone(self.flick(CSTICK_DOWN, row=8, scroll=32))           # Already on the last.
-        self.assertEqual((self.row(), self.scroll()), (8, 32))
+        self.assertEqual(self.flick(CSTICK_DOWN, row=0, scroll=29), (5, 33))   # 29 to 38
+        self.assertEqual(self.flick(CSTICK_DOWN, row=4, scroll=29), (8, 33))   # 33 to 41
+        self.assertEqual(self.flick(CSTICK_DOWN, row=5, scroll=33), (8, 33))   # 38 to 41
+        self.assertIsNone(self.flick(CSTICK_DOWN, row=8, scroll=33))           # Already on the last.
+        self.assertEqual((self.row(), self.scroll()), (8, 33))
 
     def test_up_shows_the_nine_events_before(self):
         self.a.set(PAGE, 0, ALL_EVENTS)
@@ -1156,14 +1156,14 @@ class OpenTests(unittest.TestCase):
     def test_the_screen_opens_where_all_events_was_left(self):
         a = AllEventsMachine()
         a.set(PAGE, 0, ALL_EVENTS)
-        a.set(SELECTION, 0, 33)
+        a.set(SELECTION, 0, 34)
         a.m.install_hook(0x8024E858, 0x80610000)  # Remember Selected Event
         a.m.call(0x8024E858, 0, 0, stop=0x8024E85C)
-        self.assertEqual(a.m.cpu.reg_read(gpr(30)), 33)
+        self.assertEqual(a.m.cpu.reg_read(gpr(30)), 34)
         a.m.install_hook(0x8024E438, 0x80612000)
         a.m.install_hook(0x8024CFFC, 0x80614000)
         cursor = 0x8050A000
-        for event, row, scroll in ((33, 1, 32), (40, 8, 32), (3, 0, 3), (0, 0, 0)):
+        for event, row, scroll in ((34, 1, 33), (41, 8, 33), (3, 0, 3), (0, 0, 0)):
             a.m.call(0x8024E420, cursor, event)
             self.assertEqual((a.m.cpu.mem_read(cursor, 1)[0], a.word(cursor + 4)), (row, scroll))
 

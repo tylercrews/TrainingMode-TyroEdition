@@ -1072,3 +1072,16 @@ Slalom's OSDs row is Off (the default), Run-Crouch-Dash-Turnaround or Crouch Das
 - **`timerShowsHours`** in `EventMatchData` sets the match rules bit that shows hours on a count-up timer, for any event that can run past 100 minutes. The HUD reads it when it's created, so it can't be set from `Event_Init`.
 - **Max Dash Dance OSDs.** `Dash_Timing` follows the player's state changes through TM's observer (`set_powershield_observer`, let go on Exit and Retry), and the think only draws. `longest_dash` is by internal kind, the frame before each Dash script sets command variable 0, and `tests/test_homerun.py` checks it against `melee.iso`. Both OSDs use `OSD_1F_PER_COLOR` in `Dash_Show`. For more lenient colors, pass `OSD_MORE_FORGIVING` for that one ([Timing color schemes](#timing-color-schemes)).
 - **Save.** The OSDs' row is `TM_FLAG_MAX_DASH_DANCE`, the second global word's byte 3 bit 6, Off as 0, no version bump. There's no score. The event took event color slot 40.
+
+## Crouch Cancel Training (T14)
+
+`src/crouchcancel.c`, with the percent math in `src/crouch_cancel.h` and its hits in `src/crouch_cancel_hits.h`. [docs/CROUCH-CANCEL-TRAINING.md](docs/CROUCH-CANCEL-TRAINING.md) says what it does.
+
+- **The hits are generated.** `python -I scripts/crouch_cancel_spacing.py --write` makes the header from `melee.iso` and the crouch cancel table, in under a minute. Never edit it by hand. A hit's place among its character's is what's saved, so the table's order can't change: a new kind of hit becomes ready where it already is.
+- **Making more hits ready.** `CCHit.kind` says what the event has to do for a hit, and only `CC_GROUND` is in. `Ready`, `Spacing` and `WhyNot` go by it, and `kind_of` in the script sets it.
+- **`CCHit.shield`** is the first `state.frame` the CPU can have a shield up, from the script, since `cue_remaining` stops counting at 3. `ShieldIn` adds its hitlag. Attack11, Attack12, AttackLw3 and Mr. Game & Watch's 341 and 345 don't check for a shield in their interrupts, so theirs is a frame later and the CPU crouches first (`CantShieldOut`, `NO_SHIELD` in the script).
+- **Starting an attack.** `EnterAttack` changes state the way the game's own entries do. The ones that also spawn an article or pick by kind are called at their native addresses; check a new move's entry in the decomp before leaving it out of that list.
+- **`CC_MeasureAll`** needs `dmg.percent` and `percent_temp` for the native knockback, and puts them back. It costs about a million instructions, so it only runs when a character changes.
+- **The Move Selection screen** is a `custom_gobj` on the pause menu, like the Lab's export screen. When one closes itself, `EventMenu_Update` now redraws the menu's text, since it may have changed its row's value. `value_string` and `desc` are printed as formats, so double a percent sign (`CopyFormat`).
+- **Emulating the game's `sin` and `cos`** needs `0x80326578` run once first. It fills in their table, which the game does as it boots; without it they come out as if the angle were 0.785 times what it is.
+- **Save.** `TM_SETTING_CROUCH_CANCEL`: score slot 14's byte 0 and the fourth global word's byte 0 bits 3-7, all 0 as the defaults, no version bump. There's no score. The event took event color slot 41.
