@@ -972,9 +972,10 @@ def jab_shield(fighter):
     return (fighter.frames('Attack100Start') if fighter.kind == GAW else 0) + end + fighter.frames(JAB_END)
 
 
-def header(data, cells, plans, wholes, iso_path):
+def header(data, cells, plans, wholes, longs, iso_path):
     """src/crouch_cancel_hits.h: every hit by its character, in the table's order, and the distances and timings of the
-    ones that are in. `wholes` is crouch_cancel_whole.whole_moves()'s: {a move's first hit: (all its hits, how, [Whole])}."""
+    ones that are in. `wholes` is crouch_cancel_whole.whole_moves()'s: {a move's first hit: (all its hits, how, [Whole])}.
+    `longs` is its long_hits()'s: {hit: [Whole]}."""
     column = {d['kind']: i for i, d in enumerate(data['defenders'])}
     iso = open(iso_path, 'rb')
     word = rw.read_dol(iso)
@@ -985,7 +986,10 @@ def header(data, cells, plans, wholes, iso_path):
     parts = {part: some[0] for some, _, _ in wholes.values() for part in some[1:]}  # They're only in as their move's first.
     grounded, flying = (sum(kind_of(row) == kind and index not in parts for index, row in enumerate(data['hits']))
                         for kind in (GROUND, AERIAL))
-    limits, number = [], {}
+    limits, number, alone = [], {}, []
+    def percents(some):
+        return '    {' + ', '.join('{%d, %d, %d}' % (one[2:5] if one else (-1,) * 3) for one in (
+            some[column.get(defender, column[10])] for defender in range(len(jt.CAST)))) + '},'
     for kind in range(len(jt.CAST)):
         first.append(len(hits))
         rows, split = by_kind.get(kind, []), {}
@@ -999,8 +1003,10 @@ def header(data, cells, plans, wholes, iso_path):
                     late, row = row['frames'][-1][0], data['hits'][index - 1]
             if whole:
                 name, number[index] = f"{row['move']}, all hits", len(limits) + 1
-                limits.append('    {' + ', '.join('{%d, %d, %d}' % (one[2:5] if one else (-1,) * 3) for one in (
-                    whole[2][column.get(defender, column[10])] for defender in range(len(jt.CAST)))) + '},')
+                limits.append(percents(whole[2]))
+            elif index in longs:  # After all of the whole moves.
+                number[index] = len(wholes) + len(alone) + 1
+                alone.append(percents(longs[index]))
             if index in parts:
                 at = -3
             elif index in cells and what != CODED:
@@ -1065,9 +1071,10 @@ typedef struct CCHit {
     u16 angle, growth, base, set;
     u8 damage;
     u8 kind;
-    u8 whole;    /* Which of cc_whole it is, from 1, if it's every hit of its
-                    move. The numbers above are only its first one's. The parts
-                    after it have the same one. */
+    u8 whole;    /* Which of cc_whole it is, from 1, if its percents are there.
+                    Up to CC_SEVERAL it's every hit of its move: the numbers
+                    above are only its first one's, and the parts after it have
+                    the same one. */
     u8 from;     /* Its hitboxes don't count before this state.frame. */
 } CCHit;
 
@@ -1123,6 +1130,7 @@ typedef struct CCSpecial {
 #define CC_GROUND_ROWS %d  /* The aerials' rows come after these, */
 #define CC_SPECIAL_ROWS %d /* and the specials' after those. */
 #define CC_WHOLES %d
+#define CC_SEVERAL %d /* The ones of those that are every hit of a move. */
 
 /* By FTKIND_*: where each character's hits start. */
 static const u16 cc_first[%d] = {
@@ -1169,9 +1177,10 @@ static const u8 cc_turn_shields[%d] = {
 %s
 };
 
-/* A whole move's last percents, by FTKIND_* of the one crouching: standing with
- * the stick down, with the worst DI, and only knocked down. -1 is never, and
- * 999 always (scripts/crouch_cancel_whole.py). */
+/* The last percents of a whole move, or of a hit that freezes you for 10 frames
+ * or more, by FTKIND_* of the one crouching: standing with the stick down, with
+ * the worst DI, and only knocked down. -1 is never, and 999 always
+ * (scripts/crouch_cancel_whole.py). */
 static const s16 cc_whole[CC_WHOLES][%d][3] = {
 %s
 };
@@ -1182,14 +1191,14 @@ static const s16 cc_spacing[%d][%d] = {
 };
 
 #endif
-''' % (len(hits), most, grounded, grounded + flying, len(limits), len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
+''' % (len(hits), most, grounded, grounded + flying, len(limits + alone), len(limits), len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
        len(presses), '\n'.join(presses), sum(map(len, inputs)),
        '\n'.join('    ' + ' '.join('{CC_%s, %d, %d},' % (PRESS[one.how], one.at, one.until) for one in some) for some in inputs),
        FALL_LOW, FALL_STEP, FALL_BANDS, len(falls), '\n'.join('    {' + ', '.join(
            '{%d, %d}' % ((math.floor(round(band[0], 1)), math.ceil(round(band[1], 1))) if band else (1, 0)) for band in fall) + '},' for fall in falls),
        len(turns), '\n'.join('    {%d, %d, %d},' % turn[1:] for turn in turns.values()), len(after),
        '\n'.join('    ' + ' '.join(f'{n},' for n in after[i:i + 20]) for i in range(0, len(after), 20)),
-       len(jt.CAST), '\n'.join(limits), len(distances + aerials + specials), len(jt.CAST),
+       len(jt.CAST), '\n'.join(limits + alone), len(distances + aerials + specials), len(jt.CAST),
        '\n'.join(distances + aerials + specials))
 
 
@@ -1201,7 +1210,8 @@ def main():
         import crouch_cancel_whole
         with Pool(16) as pool:
             wholes = crouch_cancel_whole.whole_moves(pool, iso_path, data)
-        HEADER.write_text(header(data, cells, plans, wholes, iso_path), encoding='utf-8', newline='\n')
+            longs = crouch_cancel_whole.long_hits(pool, iso_path, data, cells, plans)
+        HEADER.write_text(header(data, cells, plans, wholes, longs, iso_path), encoding='utf-8', newline='\n')
         return
     reasons = ['ready', 'no reach', 'behind another', 'hits again']
     total = [0] * 4

@@ -82,6 +82,8 @@ static int Spacing(int index) {
     return hit->spacing < 0 ? CC_NO_REACH : cc_spacing[hit->spacing][setup.hmn_kind];
 }
 static int Ready(int index) { return Spacing(index) < CC_NO_REACH; }
+// Whether it's every hit of its move, and not just one with its percents worked out ahead of time.
+static int Several(int index) { return Hit(index)->whole && Hit(index)->whole <= CC_SEVERAL; }
 // How the CPU does the one in use, or 0 if it's not an aerial.
 static const CCAerial *Aerial(void) {
     const CCHit *hit = Hit(setup.pick);
@@ -191,7 +193,7 @@ static void DescribePick(void) {
     PercentText(good, CC_LastStanding(limit, 0));
     PercentText(bad, CC_LastStanding(limit, 1));
     PercentText(down, CC_LastKnockdown(limit));
-    sprintf(move_desc[0], "The last percent %s leaves you standing at:", Hit(setup.pick)->whole ? "all of it" : "it");
+    sprintf(move_desc[0], "The last percent %s leaves you standing at:", Several(setup.pick) ? "all of it" : "it");
     sprintf(move_desc[1], "%s DIing down, or %s with the worst DI.", good, bad);
     sprintf(move_desc[2], "The last it only knocks you down at: %s.", down);
 }
@@ -229,7 +231,8 @@ static void Refresh(void) {
     for (int i = 0; i < setup.count; ++i) {
         if (Hit(i)->spacing != CC_PART) listed[listed_count++] = i;
         if (!Hit(i)->whole) continue;
-        // What the hits after the first do depends on where each leaves you, so it's worked out ahead of time.
+        // What the hits after the first do depends on where each leaves you, and a long hitlag lets go of your feet, so
+        // these are worked out ahead of time.
         const s16 *last = cc_whole[Hit(i)->whole - 1][you->kind];
         limits[i] = (CCLimits){.down = last[0] + 1, .up = last[2] + 1, .up_bad = last[1] + 1};
     }
@@ -577,7 +580,7 @@ static void WatchHit(FighterData *you) {
     if (!attempt.judged && result.took != TOOK_OTHER) {
         attempt.judged = 1;
         float off = result.dealt - Hit(setup.pick)->damage;
-        if (fabs(off) > WRONG_DAMAGE && !Hit(setup.pick)->whole) result.took = TOOK_OTHER;
+        if (fabs(off) > WRONG_DAMAGE && !Several(setup.pick)) result.took = TOOK_OTHER;
         else if (Teched(state)) result.took = TOOK_TECHED;
         else if (Down(state)) result.took = TOOK_DOWN;
         else result.took = you->phys.air_state ? TOOK_POPPED : TOOK_STANDING;
@@ -738,7 +741,7 @@ static const GXColor *TookLine(char *out) {
     else {
         // How many, for a move that has several or a hit that wasn't the last.
         *hits = 0;
-        if (Hit(setup.pick)->whole || result.hits > 1) sprintf(hits, ", %d %s", result.hits, result.hits == 1 ? "hit" : "hits");
+        if (Several(setup.pick) || result.hits > 1) sprintf(hits, ", %d %s", result.hits, result.hits == 1 ? "hit" : "hits");
         sprintf(out, "%s%s%s", result.took == TOOK_NOTHING ? "It hit you" : names[result.took], hits, result.crouched ? "" : ", not crouching");
     }
     if (result.took == TOOK_STANDING) return &Green;

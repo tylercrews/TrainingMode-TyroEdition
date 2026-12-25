@@ -47,7 +47,8 @@ CC_NOT_YET, CC_TOO_LONG, CC_PART = -1, -2, -3
 GROUND_ROWS, SPECIAL_ROWS = (int(re.search(rf'#define CC_{name}_ROWS (\d+)', spacing.HEADER.read_text(encoding='utf-8'))[1])
                              for name in ('GROUND', 'SPECIAL'))
 FOX, DK, KIRBY, LINK, SHEIK, NESS, PEACH, POPO, MARTH, ZELDA, YLINK, GAW, GANON, ROY = 1, 3, 4, 6, 7, 8, 9, 10, 18, 19, 20, 24, 25, 26
-WHOLES = 55  # The moves that hit several times.
+WHOLES = 55  # The moves that hit several times,
+LONGS = 5    # and the hits that freeze you so long that the table's percents aren't theirs.
 WAIT, SQUAT, SQUATWAIT, DAMAGE, FLY = 14, 39, 40, 75, 87
 GUARDON, GUARDSETOFF, GUARDREFLECT = 178, 181, 182
 DOWNBOUND, PASSIVE, CAPTURE = 183, 199, 223
@@ -114,7 +115,7 @@ class Probe:
         return self.read(self.call('TestSpacing', row), '27h')
 
     def whole(self, hit, you):
-        """A whole move's last percents on this character: standing, with the worst DI, and only knocked down."""
+        """A whole move's last percents on this character, or a long hit's: standing, with the worst DI, and only knocked down."""
         return self.read(self.symbols['cc_whole'] + 6 * (27 * (hit[10] - 1) + you), '3h')
 
     def ready(self, hit, you):
@@ -215,19 +216,39 @@ class HitListTests(unittest.TestCase):
             hits, moves = self.p.hits(kind), {}
             for hit, row in zip(hits, rows):
                 self.assertTrue(hit[10] or hit[1] != CC_PART, hit)
-                if hit[10]:
+                if 0 < hit[10] <= WHOLES:
                     moves.setdefault(hit[10], []).append((hit, row['move'].replace(' landing', '')))
             for (first, name), *parts in moves.values():
                 count += 1
                 self.assertEqual(first[0], f'{name}, all hits')
                 self.assertGreaterEqual(first[1], 0)
                 self.assertEqual({(part[1], move) for part, move in parts} or {(CC_PART, name)}, {(CC_PART, name)})
-                self.assertNotIn(name, [row['move'].replace(' landing', '') for hit, row in zip(hits, rows) if not hit[10]])
+                self.assertNotIn(name, [row['move'].replace(' landing', '') for hit, row in zip(hits, rows) if not 0 < hit[10] <= WHOLES])
                 for you in range(27):
                     if self.p.ready(first, you):
                         standing, bad, down = self.p.whole(first, you)
                         self.assertTrue(-1 <= standing <= down <= NEVER - 1 and -1 <= bad < NEVER, (first, you))
         self.assertEqual(count, WHOLES)
+
+    def test_a_hit_that_freezes_you_long_enough_to_let_go_of_your_feet_has_percents_of_its_own(self):
+        found, soon = 0, 0
+        for kind in range(27):
+            for hit, row in zip(self.p.hits(kind), (r for r in TABLE['hits'] if r['kind'] == kind)):
+                long = row['hitlag'][0] >= TABLE['constants']['ecb_lock_frames']
+                self.assertEqual(hit[10] > WHOLES, long and hit[1] >= 0, hit)
+                if hit[10] <= WHOLES:
+                    continue
+                found += 1
+                for column, you in enumerate(d['kind'] for d in TABLE['defenders']):
+                    if self.p.ready(hit, you):
+                        standing, bad, down = self.p.whole(hit, you)
+                        self.assertTrue(-1 <= bad <= standing <= down, (hit, you))
+                        # It only ever pops you up sooner than the table says.
+                        self.assertLessEqual(standing, min(row['crouch_down'][column], row['crouch_up'][column]) - 1, (hit, you))
+                        self.assertLessEqual(down, row['crouch_up'][column] - 1, (hit, you))
+                        soon += down < row['crouch_up'][column] - 1
+        self.assertEqual(found, LONGS)
+        self.assertGreater(soon, 13 * LONGS)
 
     def test_peach_s_and_sheik_s_down_smashes_are_their_first_and_last_hits(self):
         for kind, first, last in ((PEACH, 14, 14), (SHEIK, 13, 10)):
@@ -329,7 +350,7 @@ class Event(Probe):
         return [self.text(self.call('TestPanel', row)) for row in range(4)]
 
     def percents(self, index):
-        """The table's, or a whole move's: standing with good DI and bad, and knocked down."""
+        """The table's, or a whole move's or a long hit's: standing with good DI and bad, and knocked down."""
         hit = self.hits(self.cpu_kind)[index]
         if hit[10]:
             standing, bad, down = self.whole(hit, self.hmn_kind)
@@ -676,9 +697,14 @@ class SeveralHitsTests(unittest.TestCase):
             self.assertEqual([n for n in (5, 9, 13, 17, 18, 20, 21, 22) if not e.call('TestHitboxes', n)], [*off])
 
     def test_the_menu_says_the_percents_are_for_all_of_it(self):
-        for name, line in (('Forward smash, all hits', 'The last percent all of it leaves you standing at:'),
-                           ('Down smash, first hit 13%', 'The last percent it leaves you standing at:')):
-            self.assertEqual(named(SHEIK, name).text(named(SHEIK, name).call('TestString', 0)), line)
+        for kind, name, line in ((SHEIK, 'Forward smash, all hits', 'The last percent all of it leaves you standing at:'),
+                                 (SHEIK, 'Down smash, first hit 13%', 'The last percent it leaves you standing at:'),
+                                 (GANON, 'Down air, 22%', 'The last percent it leaves you standing at:')):
+            self.assertEqual(named(kind, name).text(named(kind, name).call('TestString', 0)), line)
+
+    def test_a_long_hit_is_still_one_hit(self):
+        e = named(GANON, 'Down air, 22%')
+        self.assertEqual((e.info(PERCENT), e.whole(e.pick(), FOX)), (5, (5, 5, 5)))
 
 
 class Jabber(special_flight.Flier):
@@ -789,7 +815,7 @@ class RapidJabTests(unittest.TestCase):
 # Whole moves ------------------------------------------------------------------
 
 def way(kind, hit, rows):
-    """A whole move as the event does it: (how wide its owner is, its Beats, the first that's this move's)."""
+    """A whole move or a long hit as the event does it: (how wide its owner is, its Beats, the first that's this move's)."""
     p, (iso, co) = Probe(), spacing.open_iso(str(ISO))
     ft = spacing.Fighter(iso, jump_tops.CAST[kind], kind, co)
     if hit[9] == KINDS['CC_GROUND']:
@@ -798,10 +824,13 @@ def way(kind, hit, rows):
         aerial = spacing.Aerial(ft, co, spacing.air_state(rows[0][1]))
         return ft.push, whole.air_way(aerial, next(plan for plan in aerial.plans() if plan[:4] == p.aerial(hit[1])))[1], 0
     names = list(spacing.PRESS)
+    row = rows[0][1]
     press = {'JUMP': 0, 'NEUTRAL': 1, 'SIDE': 2, 'UP': 3, 'DOWN': 4, 'AHEAD': 5, 'WAIT': 6, 'CHARGED': 7, 'ROLL': 8}
     how = {press[spacing.PRESS[name]]: name for name in names}
     ft.kind, ft.flier, ft.waits = kind, special_flight.Flier(kind), {}
     inputs = tuple(special_flight.Input(at, until, how[which]) for which, at, until in p.special(hit[1])[0])
+    if hit[10] > WHOLES:
+        return ft.push, whole.one_way(ft, co, row, rows, SimpleNamespace(inputs=inputs)), 0
     _, attack, mine, path = spacing.fly(ft, rows, inputs)
     first, beats = whole.beats_of(dict(attack), lambda n: path[n].x, lambda n: path[n].low <= 0)
     return ft.push, beats, next(n for n, outs in attack if any(is_it(n, o.box) for is_it in mine.values() for o in outs)) - first
@@ -878,14 +907,16 @@ def wrong_alone(column):
 
 class WholeMoveTests(unittest.TestCase):
     def test_the_percents_are_the_last_before_the_game_s_code_does_something_else(self):
-        """Each on two of eight characters."""
+        """Each on two of eight characters, and the long hits on all eight."""
         columns = [[d['kind'] for d in TABLE['defenders']].index(kind) for kind in (15, GAW, FOX, PEACH, MARTH, 2, 16, 5)]
         found = whole_moves()
-        self.assertEqual(len(found), WHOLES)
+        longs = [move for move in found if move[1][10] > WHOLES]
+        found = [move for move in found if move not in longs]
+        self.assertEqual((len(found), len(longs)), (WHOLES, LONGS))
         jobs = [(column, [move for i, move in enumerate(found) if (i - k) % 4 == 0]) for k, column in enumerate(columns)]
         with ProcessPoolExecutor(8) as pool:
-            parts = list(pool.map(wrong_wholes, jobs))
-        self.assertEqual(sum(count for count, _ in parts), 2 * WHOLES)
+            parts = list(pool.map(wrong_wholes, jobs + [(column, longs) for column in columns]))
+        self.assertEqual(sum(count for count, _ in parts), 2 * WHOLES + 8 * LONGS)
         self.assertEqual([row for _, rows in parts for row in rows], [])
 
     def test_the_game_s_damage_code_agrees_with_the_table(self):

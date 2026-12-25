@@ -18,9 +18,10 @@ typedef struct CCHit {
     u16 angle, growth, base, set;
     u8 damage;
     u8 kind;
-    u8 whole;    /* Which of cc_whole it is, from 1, if it's every hit of its
-                    move. The numbers above are only its first one's. The parts
-                    after it have the same one. */
+    u8 whole;    /* Which of cc_whole it is, from 1, if its percents are there.
+                    Up to CC_SEVERAL it's every hit of its move: the numbers
+                    above are only its first one's, and the parts after it have
+                    the same one. */
     u8 from;     /* Its hitboxes don't count before this state.frame. */
 } CCHit;
 
@@ -75,7 +76,8 @@ typedef struct CCSpecial {
 #define CC_MOST_HITS 88 /* The most any character has. */
 #define CC_GROUND_ROWS 557  /* The aerials' rows come after these, */
 #define CC_SPECIAL_ROWS 828 /* and the specials' after those. */
-#define CC_WHOLES 55
+#define CC_WHOLES 60
+#define CC_SEVERAL 55 /* The ones of those that are every hit of a move. */
 
 /* By FTKIND_*: where each character's hits start. */
 static const u16 cc_first[28] = {
@@ -643,7 +645,7 @@ static const CCHit cc_hits[CC_HITS] = {
     {"Up tilt, strong 7% #2", 238, 56, 24, 96, 124, 45, 0, 7, CC_GROUND, 0, 0},
     {"Up tilt, weak 6%", 239, 56, 24, 88, 124, 45, 0, 6, CC_GROUND, 0, 0},
     {"Down tilt, 7%", 240, 57, 20, 35, 100, 12, 0, 7, CC_GROUND, 0, 0},
-    {"Forward smash, 21%", 241, 60, 50, 361, 92, 25, 0, 21, CC_GROUND, 0, 0},
+    {"Forward smash, 21%", 241, 60, 50, 361, 92, 25, 0, 21, CC_GROUND, 56, 0},
     {"Forward smash, late 19% #1", 242, 60, 50, 361, 95, 25, 0, 19, CC_GROUND, 0, 0},
     {"Forward smash, late 19% #2", 243, 60, 50, 361, 90, 25, 0, 19, CC_GROUND, 0, 0},
     {"Forward smash, late 18% #1", 244, 60, 50, 361, 95, 22, 0, 18, CC_GROUND, 0, 0},
@@ -675,7 +677,7 @@ static const CCHit cc_hits[CC_HITS] = {
     {"Thunder Jolt (neutral-B), in the air, 10%", -1, 0, 0, 361, 30, 50, 0, 10, CC_PROJECTILE, 0, 0},
     {"Thunder Jolt (neutral-B), along the ground, 7%", -1, 0, 0, 361, 20, 10, 0, 7, CC_PROJECTILE, 0, 0},
     {"Skull Bash (side-B), uncharged, 4%", 903, 347, 97, 361, 90, 15, 0, 4, CC_SPECIAL, 0, 0},
-    {"Skull Bash (side-B), full charge, 29%", 904, 347, 176, 361, 90, 15, 0, 29, CC_SPECIAL, 0, 0},
+    {"Skull Bash (side-B), full charge, 29%", 904, 347, 176, 361, 90, 15, 0, 29, CC_SPECIAL, 57, 0},
     {"Quick Attack (up-B), first zip, 3%", 905, 353, 126, 0, 40, 5, 0, 3, CC_SPECIAL, 0, 0},
     {"Quick Attack (up-B), second zip, 2%", -1, 354, 0, 0, 40, 5, 0, 2, CC_SPECIAL, 0, 0},
     {"Thunder (down-B), the bolt landing on you, 17%", -1, 361, 0, 361, 60, 100, 0, 17, CC_SPECIAL, 0, 0},
@@ -1243,7 +1245,7 @@ static const CCHit cc_hits[CC_HITS] = {
     {"Thunder Jolt (neutral-B), in the air, 10%", -1, 0, 0, 361, 30, 50, 0, 10, CC_PROJECTILE, 0, 0},
     {"Thunder Jolt (neutral-B), along the ground, 7%", -1, 0, 0, 361, 20, 10, 0, 7, CC_PROJECTILE, 0, 0},
     {"Skull Bash (side-B), uncharged, 4%", 989, 347, 79, 361, 90, 15, 0, 4, CC_SPECIAL, 0, 0},
-    {"Skull Bash (side-B), full charge, 39%", 990, 347, 247, 361, 90, 15, 0, 39, CC_SPECIAL, 0, 0},
+    {"Skull Bash (side-B), full charge, 39%", 990, 347, 247, 361, 90, 15, 0, 39, CC_SPECIAL, 58, 0},
     {"Thunder (down-B), the bolt landing on you, 13%", -1, 361, 0, 361, 60, 90, 0, 13, CC_SPECIAL, 0, 0},
     {"Thunder (down-B), bolt, 4%", -1, 0, 0, 94, 55, 80, 0, 4, CC_PROJECTILE, 0, 0},
     {"Jab 1, 3%", 481, 341, 17, 83, 100, 0, 20, 3, CC_GROUND, 0, 0},
@@ -1336,7 +1338,7 @@ static const CCHit cc_hits[CC_HITS] = {
     {"Up air, weak 10%", 811, 68, 12, 30, 80, 30, 0, 10, CC_AERIAL, 0, 0},
     {"Up air, strong 8%", 812, 68, 12, 0, 70, 20, 0, 8, CC_AERIAL, 0, 0},
     {"Up air, weak 6%", 813, 68, 12, 0, 70, 20, 0, 6, CC_AERIAL, 0, 0},
-    {"Down air, 22%", 814, 69, 17, 270, 100, 50, 0, 22, CC_AERIAL, 0, 0},
+    {"Down air, 22%", 814, 69, 17, 270, 100, 50, 0, 22, CC_AERIAL, 59, 0},
     {"Getup attack (face up), 6%", -1, 187, 0, 361, 50, 80, 0, 6, CC_SPECIAL, 0, 0},
     {"Getup attack (face down), 6%", -1, 195, 0, 361, 50, 80, 0, 6, CC_SPECIAL, 0, 0},
     {"Ledge attack (under 100%), 10%", -1, 257, 0, 361, 100, 0, 90, 10, CC_SPECIAL, 0, 0},
@@ -1399,7 +1401,7 @@ static const CCHit cc_hits[CC_HITS] = {
     {"Ledge attack (100% and up), strong 8%", -1, 256, 0, 361, 100, 0, 90, 8, CC_SPECIAL, 0, 0},
     {"Ledge attack (100% and up), weak 6%", -1, 256, 0, 361, 100, 0, 90, 6, CC_SPECIAL, 0, 0},
     {"Flare Blade (neutral-B), uncharged, 6%", 1006, 343, 44, 361, 110, 40, 0, 6, CC_SPECIAL, 0, 0},
-    {"Flare Blade (neutral-B), full charge, 50%", 1007, 344, 255, 361, 83, 50, 0, 50, CC_SPECIAL, 0, 0},
+    {"Flare Blade (neutral-B), full charge, 50%", 1007, 344, 255, 361, 83, 50, 0, 50, CC_SPECIAL, 60, 0},
     {"Double-Edge Dance (side-B), swing 1, strong 5% at 96", 1008, 349, 29, 96, 25, 40, 0, 5, CC_SPECIAL, 0, 0},
     {"Double-Edge Dance (side-B), swing 1, strong 5% at 80", 1009, 349, 29, 80, 25, 40, 0, 5, CC_SPECIAL, 0, 0},
     {"Double-Edge Dance (side-B), swing 1, strong 5% at 60", 1010, 349, 29, 60, 25, 50, 0, 5, CC_SPECIAL, 0, 0},
@@ -2077,9 +2079,10 @@ static const u8 cc_turn_shields[255] = {
     243, 244, 245, 245, 245, 245, 245, 245, 245, 245, 245, 246, 246, 247, 247,
 };
 
-/* A whole move's last percents, by FTKIND_* of the one crouching: standing with
- * the stick down, with the worst DI, and only knocked down. -1 is never, and
- * 999 always (scripts/crouch_cancel_whole.py). */
+/* The last percents of a whole move, or of a hit that freezes you for 10 frames
+ * or more, by FTKIND_* of the one crouching: standing with the stick down, with
+ * the worst DI, and only knocked down. -1 is never, and 999 always
+ * (scripts/crouch_cancel_whole.py). */
 static const s16 cc_whole[CC_WHOLES][27][3] = {
     {{999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}, {999, 999, 999}},
     {{59, -1, 130}, {50, -1, 122}, {59, -1, 134}, {63, -1, 139}, {49, -1, 108}, {63, -1, 144}, {59, -1, 132}, {55, -1, 124}, {56, -1, 124}, {55, -1, 121}, {54, -1, 121}, {54, -1, 121}, {52, -1, 117}, {61, -1, 132}, {61, -1, 135}, {45, -1, 100}, {52, -1, 117}, {59, -1, 128}, {54, -1, 119}, {55, -1, 120}, {53, -1, 120}, {59, -1, 130}, {50, -1, 120}, {-1, -1, 168}, {44, -1, 101}, {60, -1, 138}, {999, -1, 999}},
@@ -2136,6 +2139,11 @@ static const s16 cc_whole[CC_WHOLES][27][3] = {
     {{-1, -1, 999}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, -1}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, 999}, {-1, -1, -1}},
     {{-1, -1, 51}, {-1, -1, 52}, {-1, -1, 55}, {-1, -1, 56}, {-1, -1, 40}, {-1, -1, 60}, {-1, -1, 54}, {-1, -1, 50}, {-1, -1, 49}, {-1, -1, 47}, {-1, -1, 48}, {-1, -1, 48}, {-1, -1, 46}, {-1, -1, 52}, {-1, -1, 54}, {-1, -1, 36}, {-1, -1, 45}, {-1, -1, 49}, {-1, -1, 46}, {-1, -1, 46}, {-1, -1, 47}, {-1, -1, 51}, {-1, -1, 50}, {36, -1, 133}, {-1, -1, 38}, {-1, -1, 57}, {-1, -1, 48}},
     {{39, 39, 399}, {32, 32, 366}, {40, 40, 414}, {42, 42, 429}, {30, 30, 338}, {43, 43, 441}, {40, 40, 410}, {36, 36, 382}, {37, 37, 386}, {36, 36, 376}, {35, 35, 375}, {35, 35, 375}, {33, 33, 360}, {41, 41, 415}, {41, 41, 416}, {27, 27, 312}, {34, 34, 366}, {39, 39, 395}, {35, 35, 371}, {36, 36, 375}, {34, 34, 370}, {39, 39, 399}, {33, 33, 369}, {26, 26, 307}, {27, 27, 316}, {41, 41, 424}, {34, 34, 371}},
+    {{2, -1, 2}, {25, 25, 38}, {7, -1, 7}, {35, 35, 147}, {24, 24, 111}, {7, 3, 7}, {-1, -1, -1}, {0, -1, 0}, {1, -1, 1}, {-1, -1, -1}, {28, -1, 34}, {28, -1, 34}, {8, -1, 8}, {-1, -1, -1}, {3, -1, 3}, {21, 21, 103}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {3, -1, 3}, {23, 9, 23}, {19, -1, 19}, {-1, -1, -1}, {5, -1, 5}, {0, -1, 0}},
+    {{16, 16, 38}, {10, 10, 74}, {17, 17, 78}, {19, 19, 104}, {9, 9, 76}, {20, 20, 58}, {17, 17, 55}, {14, 14, 53}, {15, 15, 42}, {14, 14, 27}, {13, 13, 38}, {13, 13, 38}, {11, 11, 42}, {18, 18, 31}, {18, 18, 53}, {7, 7, 69}, {13, 13, 85}, {16, 16, 33}, {13, 13, 42}, {14, 14, 25}, {13, 13, 48}, {16, 16, 41}, {11, 11, 79}, {6, 6, 35}, {7, 7, 70}, {18, 18, 55}, {13, 13, 54}},
+    {{-1, -1, 11}, {-1, -1, 38}, {-1, -1, 39}, {-1, -1, 61}, {-1, -1, 40}, {-1, -1, 26}, {-1, -1, 24}, {-1, -1, 21}, {-1, -1, 13}, {-1, -1, 6}, {-1, -1, 10}, {-1, -1, 10}, {-1, -1, 14}, {-1, -1, 2}, {-1, -1, 20}, {-1, -1, 35}, {-1, -1, 16}, {-1, -1, 2}, {-1, -1, 13}, {-1, -1, 4}, {-1, -1, 19}, {-1, -1, 12}, {-1, -1, 40}, {-1, -1, 8}, {-1, -1, 36}, {-1, -1, 23}, {-1, -1, 21}},
+    {{8, 8, 8}, {5, 5, 5}, {9, 9, 9}, {11, 11, 60}, {4, 4, 42}, {11, 11, 11}, {9, 9, 9}, {7, 7, 7}, {8, 8, 8}, {7, 7, 7}, {7, 7, 7}, {7, 7, 7}, {5, 5, 5}, {10, 10, 10}, {10, 10, 10}, {2, 2, 38}, {6, 6, 14}, {8, 8, 8}, {6, 6, 6}, {7, 7, 7}, {6, 6, 6}, {8, 8, 8}, {5, 5, 5}, {1, 1, 1}, {2, 2, 39}, {10, 10, 10}, {6, 6, 6}},
+    {{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, 24}, {-1, -1, 8}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, 4}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, 5}, {-1, -1, -1}, {-1, -1, -1}},
 };
 
 /* By FTKIND_* of the one crouching. Nana's are Popo's. */

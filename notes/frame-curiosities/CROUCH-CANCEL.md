@@ -79,8 +79,10 @@ ends.
 - **Smash DI**, slopes and platform edges.
 - **Hits with 10 frames of hitlag or more**, the ones with a `*`, may knock you up sooner. Leaving the ground locks your
   feet's collision to the floor for 10 frames, and hitlag uses them up. After that your feet are wherever the hurt pose
-  has them, which I haven't worked out. Crouching, that's only 9 hits, like Ganondorf's down air, Pikachu's forward smash
-  and a full Charge Shot. Standing, it's 71, Captain Falcon's knee included.
+  has them. Crouching, that's only 9 hits, like Ganondorf's down air, Pikachu's forward smash and a full Charge Shot.
+  Standing, it's 71, Captain Falcon's knee included. The table doesn't count it, but
+  [Crouch Cancel Training](../../docs/CROUCH-CANCEL-TRAINING.md) does for the ones it has: Pikachu's forward smash knocks
+  Marth up from 0% instead of 126%, and Ganondorf's down air from 7% instead of 50%.
 
 ## Using it in an event
 

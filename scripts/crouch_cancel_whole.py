@@ -13,6 +13,10 @@ The attacker's only its hitboxes on each frame, from scripts/crouch_cancel_spaci
 - Every hitbox group that touches a hurtbox and hasn't yet does its damage. The most knockback's the hit
   (ftColl_8007A06C), and it goes away from the attacker's middle.
 - A tumble that reaches the floor is a knockdown, which ends it: they'd tech, or lie there.
+
+A few hits on their own need it too. Leaving the ground holds the bottom of someone's collision box to their feet for 10
+frames, and hitlag uses them up. After 10 frames of it the box is the hurt pose's, which can be too high for the pull down
+to reach the floor, so they pop up long before the table's percents.
 """
 from collections import namedtuple
 import math
@@ -350,10 +354,19 @@ class Opponent:
         result = bout.fight(beats, distance, 0)
         if only_hits:
             return Whole(distance, len(result.hits), None, None, None, result.hits[0][0])
+        return self.lasts(beats, distance, own)
+
+    def lasts(self, beats, distance, own=None):
+        """The Whole from a distance, or with `own`, from there or somewhere that lands more by the last percent it leaves
+        them standing at."""
+        bout = self.bout()
+        for b in self.bouts.values():
+            b.paths.clear(), b.shapes.clear()
+        bout.fight(beats, distance, 0)
         hit = next(events[0][1] for _, events in bout.paths)  # The first one, which every percent starts with.
         most = self.alone(hit, [DOWN_STICK])[0]
         standing = self.last_standing(beats, distance, DOWN_STICK, most)
-        if standing > 0:  # They slide farther then, so somewhere else might be better.
+        if standing > 0 and own is not None:  # They slide farther then, so somewhere else might be better.
             bout.paths.clear()
             again, there = spot(bout, beats, standing, own)
             if again > len(bout.fight(beats, distance, standing).hits):
@@ -567,3 +580,49 @@ def whole_moves(pool, iso_path, data, want=lambda row: True, say=lambda *a: None
     found = solve(range(len(data['defenders'])), [(move[0], *move[3][way][2:]) for move, way in zip(moves, best)])
     out = {move[2][0]: (move[2], move[3][way][0], [part[k] for part in found.values()]) for k, (move, way) in enumerate(zip(moves, best))}
     return {index: move for index, move in out.items() if lands_several(data['hits'][index], move[2])}
+
+
+# Hits that freeze you for so long that the table's percents aren't theirs ------------------------------------------
+
+def freezes(data, row):
+    return row['hitlag'][0] >= data['constants']['ecb_lock_frames']
+
+
+def one_way(ft, co, row, rows, how):
+    """The Beats of an attack one of the event's hits is from. `rows` are its character's, with the specials' for one."""
+    what = spacing.kind_of(row)
+    if what == spacing.GROUND:
+        return ground_way(ft, row['actions'][0], row['move'])[1]
+    if what == spacing.AERIAL:
+        return air_way(spacing.Aerial(ft, co, spacing.air_state(row)), how)[1]
+    ft.kind, ft.flier, ft.waits = row['kind'], sf.Flier(row['kind']), {}
+    _, attack, mine, path = spacing.fly(ft, rows, how.inputs)
+    is_it = next(is_it for index, is_it in mine.items() if dict(rows)[index] is row)
+    hit = tuple(cc.Hit(row['damage'], row['angle'], row['growth'], row['base'], row['set']))
+    attack = {n: [o._replace(box=o.box._replace(hit=hit)) if is_it(n, o.box) else o for o in outs] for n, outs in attack}
+    return beats_of(attack, lambda n: path[n].x, lambda n: path[n].low <= 0)[1]
+
+
+def lasts_against(job):
+    """[A Whole for each (its attacker's push, beats, distance)] on one opponent, or None without a distance."""
+    iso_path, defender, hits = job
+    them, out = Opponent(iso_path, defender, 0), []
+    for push, beats, distance in hits:
+        them.stand_off(push)
+        out.append(None if distance is None else them.lasts(beats, distance))
+    return out
+
+
+def long_hits(pool, iso_path, data, cells, plans):
+    """{hit index: [Whole or None for each defender]} for the hits in the event that freeze you that long."""
+    iso, co = spacing.open_iso(iso_path)
+    indices, hits = [i for i in sorted(cells) if freezes(data, data['hits'][i])], []
+    for index in indices:
+        row = data['hits'][index]
+        ft = spacing.Fighter(iso, spacing.jt.CAST[row['kind']], row['kind'], co)
+        rows = [(i, r) for i, r in enumerate(data['hits']) if i in cells and r['kind'] == row['kind'] and spacing.kind_of(r) == spacing.SPECIAL]
+        hits.append((ft.push, one_way(ft, co, row, rows, plans.get(index))))
+    jobs = [(iso_path, defender, [(*hit, cells[i][column].distance if cells[i][column].why == spacing.READY else None)
+                                  for i, hit in zip(indices, hits)]) for column, defender in enumerate(data['defenders'])]
+    found = list(pool.imap(lasts_against, jobs, chunksize=1))
+    return {index: [part[k] for part in found] for k, index in enumerate(indices)}
