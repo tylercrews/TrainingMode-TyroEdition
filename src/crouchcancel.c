@@ -15,6 +15,7 @@
 #define SHIELD_EARLY 8      // It holds L this many frames ahead, so it shields without powershielding.
 #define PUNISH_WINDOW 60    // Frames of its shield before the attempt ends with no punish.
 #define RESET_FRAMES 50     // The result stays this long before the next attempt.
+#define HITS_LATE 10        // How long after it should have hit a projectile's given.
 #define NEVER_PERCENT 100   // Where a hit that never knocks you down starts.
 #define MOST_PERCENT 999
 #define LEVEL_REACH 1.f     // How far off the CPU's floor you can be.
@@ -62,6 +63,8 @@ static struct {
     int swung;       // whether it has pressed the attack itself yet,
     int going;       // and how many frames a special or a rapid jab has been going, outside its hitlag.
     int shield;      // The one of those a special can shield on, which can change when it hits you.
+    int provoked;    // Its Counter or Toad has gone off.
+    int caught;      // It came down on a platform, or up on one.
     // An aerial's: its frames in the air and since it landed, and how fast it was going up, which only goes up itself
     // when it bounces off you.
     int air, landed, bounced;
@@ -81,7 +84,20 @@ static int Spacing(int index) {
     const CCHit *hit = Hit(index);
     return hit->spacing < 0 ? CC_NO_REACH : cc_spacing[hit->spacing][setup.hmn_kind];
 }
-static int Ready(int index) { return Spacing(index) < CC_NO_REACH; }
+// How the CPU does a hit, or 0 if it's not a special.
+static const CCSpecial *SpecialOf(const CCHit *hit) {
+    return (hit->kind == CC_SPECIAL || hit->kind == CC_PROJECTILE) && hit->spacing >= 0 ? &cc_specials[hit->spacing - CC_SPECIAL_ROWS] : 0;
+}
+// Whether the stage has room for the two of you that far apart, and for wherever the CPU goes.
+static int Fits(int index) {
+    const CCSpecial *special = SpecialOf(Hit(index));
+    float left, right, distance = Spacing(index) * CC_SPACING_UNIT;
+    float ahead = STAGE_ROOM + fmax(distance, 0), behind = STAGE_ROOM - fmin(distance, 0);
+    if (special) ahead = fmax(ahead, END_ROOM + special->far), behind = fmax(behind, END_ROOM - special->back);
+    GroundEdges(&left, &right);
+    return ahead + behind <= right - left;
+}
+static int Ready(int index) { return Spacing(index) < CC_NO_REACH && Fits(index); }
 // Whether it's every hit of its move, and not just one with its percents worked out ahead of time.
 static int Several(int index) { return Hit(index)->whole && Hit(index)->whole <= CC_SEVERAL; }
 // How the CPU does the one in use, or 0 if it's not an aerial.
@@ -89,11 +105,8 @@ static const CCAerial *Aerial(void) {
     const CCHit *hit = Hit(setup.pick);
     return hit->kind == CC_AERIAL && hit->spacing >= 0 ? &cc_aerials[hit->spacing - CC_GROUND_ROWS] : 0;
 }
-// The same for a special.
-static const CCSpecial *Special(void) {
-    const CCHit *hit = Hit(setup.pick);
-    return hit->kind == CC_SPECIAL && hit->spacing >= 0 ? &cc_specials[hit->spacing - CC_SPECIAL_ROWS] : 0;
-}
+// The same for a special, whether it's the special or its projectile that hits you.
+static const CCSpecial *Special(void) { return SpecialOf(Hit(setup.pick)); }
 
 // A rapid jab goes through states of its own once it starts, so it's counted like a special.
 static int RapidJab(void) {
@@ -361,11 +374,23 @@ static float Center(float x) {
     return 0;
 }
 
+/* Whatever the last attempt left: a bomb in hand, a boomerang on its way back,
+ * a turnip on the floor. */
+static void ClearItems(void) {
+    GOBJ *last = 0, *item;
+    // From the first one each time, since some take others with them.
+    while ((item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]) && item != last) {
+        last = item;
+        Item_Destroy(item);
+    }
+}
+
 /* A new attempt: the two of you around the center, as far apart as the hit
  * needs. A distance under 0 puts the CPU's back to you. */
 static void Place(void) {
     GOBJ *you = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
     Refresh();
+    ClearItems();
     memset(&attempt, 0, sizeof(attempt));
     float distance = Distance(), x = setup.side * fabs(distance) * .5f, center = Center(x);
     PlaceFighter(you, center + x, -setup.side);
@@ -507,13 +532,18 @@ static void Finish(int punish, int frames) {
     attempt.timer = RESET_FRAMES;
 }
 /* A stored charge would make a neutral B another move, so it's only what the
- * hit needs: Donkey Kong's punch wound up all the way, or nothing. */
+ * hit needs: a punch or a shot charged some or all of the way, or nothing. */
 #define GIANT_PUNCH_MAX 10
+#define SHOT_MAX 7 // Samus's and Mewtwo's.
 static void SetCharge(FighterData *cpu, const CCSpecial *special) {
-    int charged = 0;
-    for (int i = 0; i < special->inputs; ++i) charged |= cc_inputs[special->input + i].press == CC_CHARGED;
-    if (cpu->kind == FTKIND_DK) cpu->fighter_var.ft_var1 = charged ? GIANT_PUNCH_MAX : 0;
-    else if (cpu->kind == FTKIND_MEWTWO) cpu->fighter_var.ft_var3 = 0;
+    int *stored = cpu->kind == FTKIND_DK ? &cpu->fighter_var.ft_var1 : cpu->kind == FTKIND_SAMUS ? &cpu->fighter_var.ft_var2 :
+        cpu->kind == FTKIND_MEWTWO ? &cpu->fighter_var.ft_var3 : 0;
+    if (!stored) return;
+    *stored = 0;
+    for (int i = 0; i < special->inputs; ++i) {
+        const CCInput *input = &cc_inputs[special->input + i];
+        if (input->press == CC_CHARGED) *stored = input->at ? input->at : cpu->kind == FTKIND_DK ? GIANT_PUNCH_MAX : SHOT_MAX;
+    }
 }
 static void Attack(GOBJ *cpu) {
     memset(&result, 0, sizeof(result));
@@ -605,17 +635,19 @@ static void HoldHitboxes(FighterData *cpu) {
     for (unsigned i = 0; i < countof(cpu->hitbox); ++i) cpu->hitbox[i].active = 0;
 }
 /* Some specials stop or bounce when they hit you, so they're over sooner. */
-static void Turn(void) {
+static void Turn(FighterData *cpu) {
     const CCSpecial *special = Special();
     if (!special || !special->turn) return;
     const CCTurn *turn = &cc_turns[special->turn - 1];
-    int frame = attempt.going - turn->from;
+    // The hit was last frame, and only hitlag would have kept the count where it was.
+    int frame = attempt.going - !cpu->flags.hitlag - turn->from;
     if (frame >= 0 && frame < turn->count) attempt.shield = cc_turn_shields[turn->shield + frame];
 }
 static void Watch(FighterData *you, FighterData *cpu) {
     int state = cpu->state_id, hit = attempt.hit;
     WatchHit(you);
-    if (attempt.hit && !hit) Turn();
+    if (attempt.hit && !hit) Turn(cpu);
+    if (Special() && !cpu->phys.air_state && fabs(cpu->phys.pos.Y - attempt.floor) > LEVEL_REACH) attempt.caught = 1;
     if (Attacking(cpu)) attempt.free_at = attempt.now + ShieldIn(cpu);
     else if (Guarding(state) && !attempt.shielding) {
         attempt.shielding = 1;
@@ -634,7 +666,9 @@ static void Watch(FighterData *you, FighterData *cpu) {
         return;
     }
     if (attempt.acted && result.lead <= 0) Finish(PUNISH_IMPOSSIBLE, 0);
-    else if (attempt.now > attempt.free_at + PUNISH_WINDOW) Finish(PUNISH_MISSED, 0);
+    else if (!attempt.hit && Special() && attempt.going <= Special()->hits + HITS_LATE) return; // It's still on its way.
+    else if (attempt.hit && (!attempt.out || attempt.now <= attempt.out + 1)) return; // It just did, and how you came out of it's next.
+    else if (attempt.now > attempt.free_at + PUNISH_WINDOW) Finish(attempt.hit && !attempt.acted ? PUNISH_IMPOSSIBLE : PUNISH_MISSED, 0);
 }
 /* An aerial's buttons, the ones a person would press: a jump, the aerial, a fast
  * fall and an L-cancel. The game's own checks do the rest. */
@@ -659,28 +693,49 @@ static void SetAerialInputs(FighterData *cpu, const CCAerial *aerial) {
     // Any L in the last 7 frames L-cancels. Once it can interrupt the aerial, an L would air dodge instead.
     else if (cpu->state_id == state && !cpu->flags.past_iasa && attempt.now & 1) cpu->cpu.held = PAD_TRIGGER_L;
 }
+/* A Counter's or a Toad's: what it does when something hits it, as if you had. */
+#define ON_STRUCK(ft) (*(void (**)(GOBJ *))((u8 *)(ft) + 0x21C4))
+static void Provoke(FighterData *cpu) {
+    if (attempt.provoked || !cpu->flags.shield_enable || !ON_STRUCK(cpu)) return;
+    attempt.provoked = 1;
+    cpu->shield.dmg_taken2 = 0; // So it does the least it can.
+    cpu->shield.hit_direction = cpu->facing_direction;
+    ON_STRUCK(cpu)(cpu->fighter);
+}
 /* A special's: what cc_inputs has held on this frame. After the last of them L
  * does nothing until it's over, so it shields as soon as it can even if it
  * lands somewhere else. */
+#define GAW_CHEF 353
 static void SetSpecialInputs(FighterData *cpu, const CCSpecial *special) {
     int ahead = cpu->facing_direction < 0 ? -127 : 127, more = 0, roll = 0;
     for (int i = 0; i < special->inputs; ++i) {
         const CCInput *input = &cc_inputs[special->input + i];
         if (input->press == CC_ROLL) roll = input->at;
+        if (input->press == CC_STRUCK && attempt.going == input->at) Provoke(cpu);
         if (attempt.going > input->until || input->press >= CC_CHARGED) continue;
         more = 1;
         if (attempt.going < input->at) continue;
         if (input->press == CC_JUMP) cpu->cpu.held = PAD_BUTTON_X;
-        else if (input->press <= CC_DOWN) {
+        else if (input->press <= CC_EASED) {
             cpu->cpu.held = PAD_BUTTON_B;
             attempt.swung = 1;
         }
-        if (input->press == CC_SIDE || input->press == CC_AHEAD) cpu->cpu.lstickX = ahead;
-        else if (input->press == CC_UP) cpu->cpu.lstickY = 127;
-        else if (input->press == CC_DOWN) cpu->cpu.lstickY = -127;
+        switch (input->press) {
+            case CC_EASED: // It's been there too long to be a smash input.
+                cpu->input.lstick.X = ahead / 127;
+            case CC_SIDE:
+            case CC_AHEAD: cpu->cpu.lstickX = ahead; break;
+            case CC_BACK: cpu->cpu.lstickX = -ahead; break;
+            case CC_UP:
+            case CC_ABOVE: cpu->cpu.lstickY = 127; break;
+            case CC_DOWN:
+            case CC_BELOW: cpu->cpu.lstickY = -127; break;
+        }
     }
     if (!more) cpu->cpu.held = PAD_TRIGGER_L;
-    if (cpu->cpu.held == PAD_BUTTON_B) event_vars->rng->gnw_hammer = event_vars->rng->luigi_misfire = roll;
+    if (cpu->kind == FTKIND_PEACH) event_vars->rng->peach_item = more ? roll : 0; // She pulls it a while after the B.
+    else if (cpu->state_id == GAW_CHEF) event_vars->rng->gnw_chef = roll; // So does a sausage.
+    else if (cpu->cpu.held == PAD_BUTTON_B) event_vars->rng->gnw_hammer = event_vars->rng->luigi_misfire = roll;
 }
 static void SetCPUInputs(FighterData *cpu) {
     const CCAerial *aerial = Aerial();
@@ -688,7 +743,7 @@ static void SetCPUInputs(FighterData *cpu) {
     cpu->cpu.ai = 15;
     Fighter_ZeroCPUInputs(cpu);
     // Only for the frame of its B, so they're random for you and for the next event.
-    event_vars->rng->gnw_hammer = event_vars->rng->luigi_misfire = 0;
+    event_vars->rng->gnw_hammer = event_vars->rng->luigi_misfire = event_vars->rng->peach_item = event_vars->rng->gnw_chef = 0;
     if (attempt.phase == PHASE_WAIT || Struck(cpu->state_id)) return;
     if (aerial && attempt.began && !attempt.landed) {
         SetAerialInputs(cpu, aerial);
@@ -737,6 +792,7 @@ static const GXColor *TookLine(char *out) {
     if (result.punish == PUNISH_EARLY) sprintf(out, "You hit it before it attacked");
     else if (result.took == TOOK_NOTHING && !result.punish) *out = 0;
     else if (result.took == TOOK_OTHER) sprintf(out, "Another part of the move hit you: %d%%", result.dealt);
+    else if (!result.hits && result.took == TOOK_NOTHING && attempt.caught) sprintf(out, "It landed on a platform instead");
     else if (!result.hits) sprintf(out, "%s", names[result.took]);
     else {
         // How many, for a move that has several or a hit that wasn't the last.
@@ -834,20 +890,25 @@ static struct {
 } table;
 
 static const char *WhyNot(int index) {
-    static const char *const kinds[] = {
-        [CC_SPECIAL] = "Not ready yet: this special comes later.",
-        [CC_PROJECTILE] = "Not ready yet: projectiles come later.",
-        [CC_CODED] = "Not ready yet: the yo-yo needs its own spacing.",
-    };
-    if (Hit(index)->spacing == CC_TOO_LONG) return "It always lands before this comes out.";
-    if (Hit(index)->spacing < 0 && Hit(index)->state == ASID_APPEALR) return "Not ready yet: his taunt comes later.";
-    if (Hit(index)->spacing < 0 && Hit(index)->state < FIRST_SPECIAL) return "Not ready yet: getup and ledge attacks come later.";
-    if (Hit(index)->spacing < 0) return kinds[Hit(index)->kind];
+    const CCHit *hit = Hit(index);
+    switch (hit->spacing) {
+        case CC_TOO_LONG: return "It always lands before this comes out.";
+        case CC_NANA: return "It needs the CPU's Nana, who sits this out.";
+        case CC_CLEARED: return "The game turns this off before it can hit.";
+        case CC_FOLLOWS: return "It only comes out once the spark has hit you.";
+        case CC_FRONT: return "The front of the egg always hits you first.";
+        case CC_NOT_YET:
+            if (hit->state == ASID_APPEALR) return "Not ready yet: his taunt comes later.";
+            if (hit->kind == CC_CODED) return "Not ready yet: the yo-yo needs its own spacing.";
+            if (hit->state && hit->state < FIRST_SPECIAL) return "Not ready yet: getup and ledge attacks come later.";
+            return "Not ready yet.";
+    }
     switch (Spacing(index)) {
         case CC_NO_REACH: return "It can't reach your crouch.";
         case CC_BEHIND: return "Another part of the move always hits you first.";
         case CC_AGAIN: return "The move hits you again after this one.";
     }
+    if (!Fits(index)) return "This stage is too small for it.";
     return "A: practice this hit. B: back.";
 }
 static void UpdateTable(void) {

@@ -250,6 +250,7 @@ typedef struct RNGControl
     u8 luigi_misfire;   // 0x2
     u8 gnw_hammer;      // 0x3
     u8 nana_throw;      // 0x4
+    u8 gnw_chef;        // 0x5
 } RNGControl;
 
 typedef struct HUDCamData {

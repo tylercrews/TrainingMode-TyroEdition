@@ -5,6 +5,7 @@
 .set CharRng_Setting_Luigi_Misfire, 0x2
 .set CharRng_Setting_GnW_Hammer, 0x3
 .set CharRng_Setting_Nana_Throw, 0x4
+.set CharRng_Setting_GnW_Chef, 0x5
 
 .macro CharRng_FetchSetting reg, setting, default_branch
 load \reg, EventVars_Ptr

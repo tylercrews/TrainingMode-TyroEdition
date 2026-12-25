@@ -8,7 +8,7 @@ and the damage, landing and crouch states' own code, with one stick held all alo
 The attacker's only its hitboxes on each frame, from scripts/crouch_cancel_spacing.py. Each frame, in the game's order:
 
 - Whoever's in hitlag waits. A crouch's hitlag is shorter than the attacker's, so there's more time to the next hit than
-  the attack has frames.
+  the attack has frames. A projectile's hit only stops the one it hits.
 - Two on the ground push each other apart while they overlap (ftCommon_8007DD7C), PUSH_SPEED each.
 - Every hitbox group that touches a hurtbox and hasn't yet does its damage. The most knockback's the hit
   (ftColl_8007A06C), and it goes away from the attacker's middle.
@@ -35,6 +35,7 @@ import move_sim as sim  # noqa: E402
 import recovery_sim as rs  # noqa: E402
 import recovery_windows as rw  # noqa: E402
 import special_flight as sf  # noqa: E402
+from item_flight import Thrower  # noqa: E402
 
 SQUAT, SQUAT_WAIT, DOWN = 39, 40, 183
 LAUNCH, DOWN_ENTER = 0x8008DCE0, 0x80097D40
@@ -247,7 +248,7 @@ class Bout:
                 events += (since, cc.Hit(*box.hit), box.element, damage, -1. if x > ax + beat.x else 1., region),
                 hits.append((index, damage, now.state in (SQUAT, SQUAT_WAIT)))
                 since, base = 0, x - self.at(percent, events, 0).x
-                lag = cc.hitlag(self.common, box.hit[0], box.element, False)
+                lag = 0 if isinstance(box.bone, tuple) else cc.hitlag(self.common, box.hit[0], box.element, False)  # Not for an item.
             # On to the next frame.
             lag -= lag > 0
             index += lag <= 0
@@ -401,6 +402,11 @@ def beats_of(outs, x, standing):
     return first, [Beat(outs.get(n, ()), x(n), standing(n)) for n in range(first, last + 1)]
 
 
+def flight_beats(attack, path):
+    end = len(path) - 1  # What's thrown goes on after it.
+    return beats_of(dict(attack), lambda n: path[min(n, end)].x, lambda n: path[min(n, end)].low <= 0)
+
+
 def air_way(aerial, plan):
     """A timed aerial's, at its height on each frame."""
     outs = {}
@@ -451,6 +457,19 @@ def repeats(attack):
     return groups > 1
 
 
+def set_up(ft, kind, rows):
+    """Gets a character ready for spacing.fly, with what they throw if any of these hits are from that."""
+    ft.kind, ft.waits, ft.throws = kind, {}, kind == spacing.SHEIK or any(row['item'] for _, row in rows)
+    ft.flier = Thrower(kind) if ft.throws else sf.Flier(kind)
+
+
+def with_elements(attack, rows):
+    """An attack with the table's element on what's thrown, since electric hits last longer."""
+    elements = {tuple(row['item']): row['element'] for _, row in rows if row['item']}
+    return [(n, [o._replace(box=o.box._replace(element=elements[o.box.bone])) if o.box.bone in elements else o for o in outs])
+            for n, outs in attack]
+
+
 def ways(job):
     """The best few ways to do each of a character's moves: [(move, hit indices, [(how, first frame, Beats, own)])], how being
     a Plan, a Special or None, and `own` the first Beat that's this move's."""
@@ -481,7 +500,7 @@ def ways(job):
         cost = lambda plan, end: (plan.land - end + spacing.FULL_COST * plan.full  # noqa: E731
                                   + spacing.SLACK_COST * (plan.slack < spacing.SLACK))
         return [(move, some, [(plan, *air_way(aerial, plan), 0) for plan in plans]) for move, some, plans in best(rows, found, cost)]
-    ft.kind, ft.flier, ft.waits = kind, sf.Flier(kind), {}
+    set_up(ft, kind, rows)
     out, moves = [], {}
     for index, row in rows:
         moves.setdefault(row['move'], []).append((index, row))
@@ -495,7 +514,7 @@ def ways(job):
         flights = [flight for flight in (spacing.fly(ft, rows, way) for way in inputs) if flight]
         for move in now:
             found = []
-            for special, attack, hits, path in flights:
+            for special, attack, hits, path, _ in flights:
                 mine = [is_it for index, is_it in hits.items() if index in dict(moves[move])]
                 line = [(n, [o for o in outs if any(is_it(n, o.box) for is_it in mine)], 0., 0.) for n, outs in attack]
                 line = [part for part in line if part[1]]
@@ -508,7 +527,7 @@ def ways(job):
             for _, which, hows in best(moves[move], found, cost):
                 them = []
                 for special, attack, path, own in hows:
-                    first, beats = beats_of(dict(attack), lambda n: path[n].x, lambda n: path[n].low <= 0)
+                    first, beats = flight_beats(with_elements(attack, rows), path)
                     them.append((special, first, beats, own - first))
                 out.append((move, which, them))
     return out
@@ -545,12 +564,11 @@ def whole_moves(pool, iso_path, data, want=lambda row: True, say=lambda *a: None
     rows = {}
     for index, row in enumerate(data['hits']):
         what = spacing.kind_of(row)
-        if not spacing.jt.CAST[row['kind']] or what > spacing.SPECIAL or (row['kind'], row['move']) in spacing.SPLIT or not want(row):
+        if not spacing.jt.CAST[row['kind']] or what == spacing.CODED or (row['kind'], row['move']) in spacing.SPLIT or not want(row):
             continue
-        if what == spacing.SPECIAL:
-            if row['states'] and row['states'][0] >= spacing.FIRST_SPECIAL and not row['move'].startswith(spacing.NOT_YET):
-                for which in spacing.WAYS:
-                    rows.setdefault((row['kind'], what, which), []).append((index, row))
+        if what in (spacing.SPECIAL, spacing.PROJECTILE):
+            if spacing.is_pressed(row):
+                rows.setdefault((row['kind'], spacing.SPECIAL, spacing.which_way(row)), []).append((index, row))
         else:
             rows.setdefault((row['kind'], what, row['actions'][0] if what == spacing.GROUND else spacing.air_state(row)), []).append((index, row))
     jobs = [(iso_path, *key, some, data['defenders']) for key, some in rows.items()
@@ -595,12 +613,12 @@ def one_way(ft, co, row, rows, how):
         return ground_way(ft, row['actions'][0], row['move'])[1]
     if what == spacing.AERIAL:
         return air_way(spacing.Aerial(ft, co, spacing.air_state(row)), how)[1]
-    ft.kind, ft.flier, ft.waits = row['kind'], sf.Flier(row['kind']), {}
-    _, attack, mine, path = spacing.fly(ft, rows, how.inputs)
+    set_up(ft, row['kind'], rows)
+    _, attack, mine, path, _ = spacing.fly(ft, rows, how.inputs)
     is_it = next(is_it for index, is_it in mine.items() if dict(rows)[index] is row)
     hit = tuple(cc.Hit(row['damage'], row['angle'], row['growth'], row['base'], row['set']))
-    attack = {n: [o._replace(box=o.box._replace(hit=hit)) if is_it(n, o.box) else o for o in outs] for n, outs in attack}
-    return beats_of(attack, lambda n: path[n].x, lambda n: path[n].low <= 0)[1]
+    attack = [(n, [o._replace(box=o.box._replace(hit=hit)) if is_it(n, o.box) else o for o in outs]) for n, outs in attack]
+    return flight_beats(with_elements(attack, rows), path)[1]
 
 
 def lasts_against(job):
@@ -620,7 +638,7 @@ def long_hits(pool, iso_path, data, cells, plans):
     for index in indices:
         row = data['hits'][index]
         ft = spacing.Fighter(iso, spacing.jt.CAST[row['kind']], row['kind'], co)
-        rows = [(i, r) for i, r in enumerate(data['hits']) if i in cells and r['kind'] == row['kind'] and spacing.kind_of(r) == spacing.SPECIAL]
+        rows = [(i, r) for i, r in enumerate(data['hits']) if i in cells and r['kind'] == row['kind'] and spacing.same_way(r, row)]
         hits.append((ft.push, one_way(ft, co, row, rows, plans.get(index))))
     jobs = [(iso_path, defender, [(*hit, cells[i][column].distance if cells[i][column].why == spacing.READY else None)
                                   for i, hit in zip(indices, hits)]) for column, defender in enumerate(data['defenders'])]

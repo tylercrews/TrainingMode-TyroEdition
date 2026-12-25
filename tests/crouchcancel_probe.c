@@ -20,6 +20,9 @@ static CollVert verts[4];
 static int paused, ended, saved_card, sleeps, camera, joints_used, destroyed_texts, destroyed_gobjs, sounds;
 static int attack_iasa, attack_length, entered_by, stale[2][11];
 static u32 values[TM_CC_PREF_COUNT], writes;
+static GOBJ items[4], *item_lists[64]; // What's still out from the last attempt, linked in this order.
+static int provoked;
+static float eased; // Where the event's think leaves the CPU's stick.
 static struct { int crouch, shield; } entered; // When the CPU last crouched and shielded.
 static int frame;
 
@@ -65,6 +68,18 @@ void Memcard_SaveIfChanged(void) { ++saved_card; }
 int Pause_CheckStatus(int arg) { return paused ? 2 : 0; }
 int HSD_Randi(int max) { return 0; }
 int SFX_PlayCommon(int id) { sounds = id; return 0; }
+/* The second takes the third with it, like someone's bomb, and the fourth won't go. */
+void Item_Destroy(GOBJ *item) {
+    if (item == &items[3]) return;
+    GOBJ **at = &item_lists[MATCHPLINK_ITEM];
+    while (*at && *at != item) at = &(*at)->next;
+    if (*at) *at = item == &items[1] && item->next == &items[2] ? items[2].next : item->next;
+}
+static int ItemsOut(void) {
+    int count = 0;
+    for (GOBJ *item = item_lists[MATCHPLINK_ITEM]; item; item = item->next) ++count;
+    return count;
+}
 /* The entry leaves the state on its first frame, as the native ones do. */
 void ActionStateChange(float start, float speed, float blend, GOBJ *fighter, int state, int flags, GOBJ *other) {
     State(fighter->userdata, state);
@@ -191,7 +206,9 @@ void TestStart(int hmn, int cpu, int weight, int gravity, int hit, int percent, 
     verts[0].pos_curr = (Vec2){-85, 0}; verts[1].pos_curr = (Vec2){85, 0};
     stage.line_num = 1; stage.vert_num = 2;
     *stc_colldata = &stage; *stc_collline = lines; *stc_collvert = verts;
-    frame = texts_used = panel_draws = paused = writes = ended = saved_card = 0;
+    memset(item_lists, 0, sizeof(item_lists));
+    *stc_gobj_lookup = item_lists;
+    provoked = frame = texts_used = panel_draws = paused = writes = ended = saved_card = 0;
     Event_Init(&event);
 }
 void TestTiming(int iasa, int length) { attack_iasa = iasa; attack_length = length; }
@@ -224,7 +241,9 @@ void TestFrame(int down) {
     }
     HSD_Pad *pad = PadGetEngine(0);
     pad->down = pad->held = pad->repeat = down;
+    cpu->input.lstick.X = 0;
     Event_Think(&event);
+    eased = cpu->input.lstick.X;
     pad->down = pad->held = pad->repeat = 0;
     cpu->input.held_prev = cpu->input.held;
     cpu->input.held = cpu->cpu.held;
@@ -308,6 +327,19 @@ void TestHitCPU(int state) { State(&ft[1], state); }
 void TestMove(int x, int y) { ft[0].phys.pos = (Vec3){x / 1000.f, y / 1000.f, 0}; }
 void TestFollower(int who) { ft[who].flags.has_follower = 1; }
 void TestPause(int value) { paused = value; }
+void TestItems(int count) {
+    for (int i = 0; i < count; ++i) items[i].next = i + 1 < count ? &items[i + 1] : 0;
+    item_lists[MATCHPLINK_ITEM] = count ? &items[0] : 0;
+}
+// Whether the CPU's in a move that does something when it's hit, and where the event puts what that move looks at.
+static void Provoked(GOBJ *fighter) { ++provoked; }
+void TestWaiting(int on) { ft[1].flags.shield_enable = on; ON_STRUCK(&ft[1]) = on ? Provoked : 0; }
+int TestOffset(int which) {
+    FighterData *f = &ft[1];
+    void *at[] = {&ON_STRUCK(f), &f->shield.hit_direction, &f->fighter_var.ft_var1, &f->fighter_var.ft_var2, &f->fighter_var.ft_var3,
+        &f->input.lstick.X};
+    return (u8 *)at[which] - (u8 *)f;
+}
 void TestOption(int value) { Options_Main[OPT_PERCENT].val = value; ChangePercent(&menu_gobj, value); }
 void TestOpen(void) { texts_used = 8; destroyed_texts = destroyed_gobjs = 0; OpenMoves(&menu_gobj); }
 int TestMenu(int down) {
@@ -380,6 +412,14 @@ int TestInfo(int key) {
         case 37: return listed_count;
         case 38: return listed[table.scroll + table.cursor];
         case 35: return rng.gnw_hammer == rng.luigi_misfire ? rng.gnw_hammer : -1;
+        case 39: return provoked;
+        case 40: return ft[1].fighter_var.ft_var2;
+        case 41: return ft[1].fighter_var.ft_var3;
+        case 42: return rng.peach_item;
+        case 43: return eased * 1000;
+        case 44: return ItemsOut();
+        case 45: return Ready(setup.pick);
+        case 46: return rng.gnw_chef;
     }
     return 0;
 }

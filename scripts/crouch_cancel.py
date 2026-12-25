@@ -109,8 +109,8 @@ SLOTS = {'N': (0, 'neutral-B'), 'S': (1, 'side-B'), 'Hi': (2, 'up-B'), 'Lw': (3,
 PARTS = {('Fx', 307): 'charging', ('Fx', 308): 'charging', ('Dk', 323): 'full charge', ('Dk', 328): 'full charge',
          ('Ca', 309): None, ('Gn', 309): None, ('Ca', 314): 'landing', ('Gn', 314): 'landing', ('Kp', 315): 'landing',
          ('Kp', 301): 'claw', ('Kp', 306): 'claw', ('Kp', 304): None, ('Kp', 309): None, ('Lk', 312): None, ('Cl', 312): None,
-         ('Ss', 311): None, ('Ns', 312): 'Ness', ('Ns', 316): 'Ness', ('Pk', 306): 'first zip', ('Pk', 307): 'second zip',
-         ('Pk', 309): 'first zip', ('Pk', 310): 'second zip', ('Pk', 314): 'the bolt landing on you',
+         ('Ss', 311): None, ('Ns', 312): 'Ness', ('Ns', 316): 'Ness', ('Pk', 306): 'taking off', ('Pk', 307): 'either zip',
+         ('Pk', 309): 'taking off', ('Pk', 310): 'either zip', ('Pk', 314): 'the bolt landing on you',
          ('Pk', 318): 'the bolt landing on you', ('Pc', 314): 'the bolt landing on you', ('Pc', 318): 'the bolt landing on you',
          ('Lg', 300): 'misfire', ('Lg', 306): 'misfire', ('Mt', 296): 'while charging', ('Mt', 297): 'while charging',
          ('Mt', 301): 'while charging', ('Mt', 302): 'while charging', ('Ms', 298): 'full charge', ('Ms', 302): 'full charge',
@@ -118,7 +118,6 @@ PARTS = {('Fx', 307): 'charging', ('Fx', 308): 'charging', ('Dk', 323): 'full ch
          ('Gw', 322): None, ('Zd', 303): 'disappearing', ('Zd', 305): 'disappearing', ('Zd', 304): 'reappearing',
          ('Zd', 306): 'reappearing', ('Kb', 325): 'the jump', ('Kb', 329): 'the jump', ('Pp', 297): 'alone',
          ('Pp', 299): 'alone', ('Pp', 298): "with Nana (Popo's hits)", ('Pp', 300): "with Nana (Popo's hits)"}
-AIRBORNE = {('Pr', 312)}  # Rollout's in the air, whose script has the ground one's name.
 for _base in 297, 306:  # G&W's nine, on the ground and in the air.
     PARTS |= {('Gw', _base + i): f'#{i + 1}' for i in range(9)}
 for _base in 303, 312:
@@ -131,18 +130,20 @@ def _speed(offset, scale, speeds):
     return [(label, int(scale * (offset + speed))) for label, speed in speeds]
 
 
-# Damage the move's own code sets, as (what to call it, damage), from the attributes it uses:
-# Green Missile 5 + 0.2333 a frame, Skull Bash 4 + 0.2778 (Pichu's 0.1944), let go at one frame over 90 (180), the
-# uncharged sword specials' 7 and 6, Rollout's 3 * (2 + speed) from 2 up to a full charge's 3.9 and Egg Roll's
-# 3 * (1.5 + speed).
-ROLLOUT = _speed(2, 3, [('slowest that hits', 2), ('full charge', 3.9)])
-EGG_ROLL = _speed(1.5, 3, [('slowest', 0), ('speed 1', 1), ('speed 2', 2)])
+# Damage the move's own code sets, as (what to call it, damage) and which hitboxes if it isn't all of them, from the
+# attributes it uses: Green Missile 5 + 0.2333 a frame, Skull Bash 4 + 0.2778 (Pichu's 0.1944), let go at one frame over
+# 90 (180), the uncharged sword specials' 7 and 6, Rollout's 3 * (2 + speed) from 2 up to a full charge's 4.2 and Egg
+# Roll's 3 * (1.5 + speed) up to 2. The rolls only set their first hitbox's (ftPr_SpecialS_8013D8E4 and
+# ftYs_SpecialSLoop_0_Anim), so the others always do what their script says.
+ROLLOUT = _speed(2, 3, [('air, slowest that hits', 2), ('air, full charge', 4.2)])
+ROLLOUT_GROUND = [('ground, outside', None, (1, 2)), ('ground, middle at full charge', _speed(2, 3, [('', 4.2)])[0][1], (0,))]
+EGG_ROLL = [('front', None, (1,)), *((*one, (0,)) for one in _speed(1.5, 3, [('the egg, half speed', 1), ('the egg, full speed', 2)]))]
 CODED = {('Lg', 299): [('uncharged', 5), ('full charge', 26)], ('Lg', 305): [('uncharged', 5), ('full charge', 26)],
          ('Pk', 299): [('uncharged', 4), ('full charge', 29)], ('Pk', 304): [('uncharged', 4), ('full charge', 29)],
          ('Pc', 299): [('uncharged', 4), ('full charge', 39)], ('Pc', 304): [('uncharged', 4), ('full charge', 39)],
          ('Ms', 297): [('uncharged', 7)], ('Ms', 301): [('uncharged', 7)],
          ('Fe', 297): [('uncharged', 6)], ('Fe', 301): [('uncharged', 6)],
-         ('Pr', 304): ROLLOUT, ('Pr', 312): ROLLOUT, ('Ys', 302): EGG_ROLL, ('Ys', 307): EGG_ROLL}
+         ('Pr', 304): ROLLOUT_GROUND, ('Pr', 312): ROLLOUT, ('Ys', 302): EGG_ROLL, ('Ys', 307): EGG_ROLL}
 # Hitboxes that are items: (article, state script, slot, what to call it, the damages its code sets).
 ITEMS = {
     'Mr': [(0, 0, 'N', '', None)], 'Lg': [(0, 0, 'N', '', None)], 'Dr': [(1, 0, 'N', '', None)],
@@ -156,7 +157,7 @@ ITEMS = {
     'Sk': [(0, 0, 'N', '', None), (2, 0, 'Hi', '', None)],
     'Ns': [(8, 0, 'N', '', [('full charge', 36)]), (0, 0, 'S', 'spark', None), (1, 0, 'S', 'pillar', None),
            (3, 0, 'Hi', 'the ball', None), (4, 0, 'Hi', 'the tail', None)],
-    'Pe': [(4, 0, 'N', 'spores', None), (0, 0, 'S', 'ground', None), (0, 1, 'S', 'air', None),
+    'Pe': [(4, 0, 'N', 'spores', None), (0, 0, 'S', 'tilted', None), (0, 1, 'S', 'smashed', None),
            (1, 2, 'Lw', '', [('most faces', 2), ('winking', 6), ('dot eyes', 12), ('stitch face', 30)])],
     'Pk': [(1, 0, 'N', 'in the air', None), (2, 0, 'N', 'along the ground', None),
            (0, 0, 'Lw', 'bolt', None)],
@@ -346,10 +347,9 @@ class Table:
                     for action in actions:
                         part = PARTS.get((prefix, action), '')
                         if part is not None:
-                            for more, damage in CODED.get((prefix, action), [('', None)]):
-                                found = self.scripted(fighter, action, ', '.join(filter(None, (part, more))), damage)
-                                side = 'Air' if (prefix, action) in AIRBORNE else air
-                                parts.setdefault(', '.join(filter(None, (part, more))), {}).setdefault(side, []).extend(found)
+                            for more, damage, *only in CODED.get((prefix, action), [('', None)]):
+                                found = self.scripted(fighter, action, ', '.join(filter(None, (part, more))), damage, *only)
+                                parts.setdefault(', '.join(filter(None, (part, more))), {}).setdefault(air, []).extend(found)
             for part, sides in parts.items():
                 rows += named(special, button, part, sides)
             for article, state, item_slot, part, damages in ITEMS.get(prefix, ()):
@@ -364,14 +364,14 @@ class Table:
                 rows += [row._replace(attacker=name(POPO)) for row in self.scripted(nana, action, move)]
         return rows
 
-    def scripted(self, fighter, action, move, damage=None):
+    def scripted(self, fighter, action, move, damage=None, only=None):
         script = fighter.actions[action][2]
         source = self.fighters[POPO] if fighter.kind == NANA else fighter
         try:
             length = source.length(action)
         except struct.error:
             length = 0
-        found = boxes(fighter.body, script, length)
+        found = [box for box in boxes(fighter.body, script, length) if only is None or box.id in only]
         if damage is not None:
             found = [box._replace(hit=box.hit._replace(damage=damage)) for box in found]
         states = sorted({s for s, a in fighter.states.items() if a == action} |
