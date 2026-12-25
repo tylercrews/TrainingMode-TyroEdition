@@ -6,6 +6,7 @@
 #include <stdarg.h>
 
 static EventVars vars;
+static RNGControl rng;
 static GOBJ event, fighters[2], nanas[2], menu_gobj;
 static FighterData ft[2], nana_ft[2];
 static JOBJ joints[2], joint_pool[32];
@@ -38,7 +39,9 @@ GOBJ *Fighter_GetSubcharGObj(int ply, int ms) { return ms ? &nanas[ply] : &fight
 int Fighter_GetExternalID(int ply) { return ply ? CKIND_MARTH : CKIND_FOX; }
 int Fighter_GetCostumeID(int ply) { return 0; }
 int *Fighter_GetStaleMoveTable(int ply) { return stale[ply]; }
-int Stage_GetExternalID(void) { return GRKINDEXT_FD; }
+static int stage_id = GRKINDEXT_FD;
+int Stage_GetExternalID(void) { return stage_id; }
+void TestStage(int fountain) { stage_id = fountain ? GRKINDEXT_IZUMI : GRKINDEXT_FD; }
 void Fighter_EnterSleep(GOBJ *object, int ms) { State(object->userdata, ASID_SLEEP); ++sleeps; }
 void Fighter_EnterRebirth(GOBJ *object) { State(object->userdata, ASID_REBIRTH); ((FighterData *)object->userdata)->flags.dead = 0; }
 void Fighter_EnterWait(GOBJ *object) { State(object->userdata, ASID_WAIT); }
@@ -165,6 +168,7 @@ void TestStart(int hmn, int cpu, int weight, int gravity, int hit, int percent, 
     vars.game_timer = 1;
     vars.settings = &api;
     vars.cue_remaining = CueRemaining;
+    vars.rng = &rng;
     vars.menu_gobj = &menu_gobj;
     vars.menu_assets = &assets;
     vars.HUD_DrawInfoPanelWithStick = InfoPanel;
@@ -361,6 +365,7 @@ int TestInfo(int key) {
         case 32: return ended * 10 + stc_match->state;
         case 33: return attempt.crowded;
         case 34: return ft[1].fighter_var.ft_var1;
+        case 35: return rng.gnw_hammer == rng.luigi_misfire ? rng.gnw_hammer : -1;
     }
     return 0;
 }

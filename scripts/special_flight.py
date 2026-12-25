@@ -42,11 +42,14 @@ LONGEST = 400
 # high the bottom of its collision box is, which is what lands.
 At = namedtuple('At', 'state frame x y low')
 # What's held from one frame to another, both counted from the first press: a STICK way with B, or JUMP, or the stick AHEAD
-# without a button, or nothing, to WAIT. CHARGED isn't held: the punch is wound up before the B. L is held from the last
-# one on, which is what shields.
+# without a button, or nothing, to WAIT. L is held from the last one on, which is what shields. Two aren't held: CHARGED,
+# the punch wound up before the B, and ROLL, what a random number comes out as (`at`): Judge's, or Luigi's misfire, which
+# is 1 for one and 2 for none, as in the event's RNGControl.
 Input = namedtuple('Input', 'at until how')
-JUMP, AHEAD, WAITS, CHARGED = 'jump', 'ahead', 'wait', 'charged'
+JUMP, AHEAD, WAITS, CHARGED, ROLL = 'jump', 'ahead', 'wait', 'charged', 'roll'
 GIANT_PUNCH, GIANT_PUNCH_MAX = 0x222C, 10  # How many times Donkey Kong has wound up, and how many it takes.
+LUIGI, GAW, JUDGE_ODDS, MISFIRE_ODDS = 17, 24, 0x34, 0x44  # In their own attributes: a weight for each, and 1 in so many.
+DEAL_DAMAGE = 0x21C0  # What a move does to itself when it hits.
 
 
 def lifts(body, p):
@@ -91,6 +94,7 @@ class Flier(rs.Fighter):
     WAIT_ENTER, LENGTH, RATE, FRICTION = 0x8008A2BC, 0x8006F484, 0x8006F190, 0x8004CA6C
     KNEEBEND_ENTER, SHIELD = 0x800CB4E0, 0x80091A4C  # What an interrupt asks to shield (ftCo_80091A4C).
     GROUND_CHECKS = range(0x8004A000, 0x8004CA00)
+    misfires = False
     allowed = rs.Fighter.allowed + [(0x8008C9C0, 0x8008D7F0), (0x800CB110, 0x800CB6EC), (0x800D5AEC, 0x800D5F58)]
 
     def __init__(self, kind):
@@ -162,6 +166,8 @@ class Flier(rs.Fighter):
             uc.reg_write(sim.UC_PPC_REG_0 + 3, 0)
         elif address in self.GROUND_CHECKS:
             uc.reg_write(sim.UC_PPC_REG_0 + 3, int(self.get(rs.POS + 4) <= .001))
+        elif address == sim.RANDI and self.misfires:
+            uc.reg_write(sim.UC_PPC_REG_0 + 3, 0)
         else:
             return super().block(uc, address, size, extra)
         uc.reg_write(sim.UC_PPC_REG_PC, uc.reg_read(sim.UC_PPC_REG_LR))
@@ -206,23 +212,35 @@ class Flier(rs.Fighter):
 
     def hold(self, inputs, n):
         """Hold what the inputs have on this frame."""
-        held, x, y = 0, 0, 0
+        held, x, y, inputs = 0, 0, 0, [one for one in inputs if one.how not in (CHARGED, ROLL)]
         for one in inputs:
             if one.at <= n <= one.until:
-                held |= {JUMP: X, AHEAD: 0, WAITS: 0, CHARGED: 0}.get(one.how, sim.B)
+                held |= {JUMP: X, AHEAD: 0, WAITS: 0}.get(one.how, sim.B)
                 x, y = STICK.get(one.how, (127 if one.how == AHEAD else x, y))
         if n > max(one.until for one in inputs):
             held = sim.L
         self.press(held, x, y, 0, 0)
 
-    def attempt(self, inputs, frames=LONGEST):
+    def prepare(self, inputs):
+        """What the event sets before the first press."""
+        for one in inputs:
+            if one.how == CHARGED:
+                self.put(GIANT_PUNCH, GIANT_PUNCH_MAX, '>I')
+            elif one.how == ROLL and self.kind == GAW:
+                for n in range(9):
+                    self.put(JUDGE_ODDS + 4 * n, 2 * (n == one.at - 1), '>i', sim.SPECIAL)
+            elif one.how == ROLL:
+                self.put(MISFIRE_ODDS, 0. if one.at == 1 else 8., '>f', sim.SPECIAL)
+                self.misfires = one.at == 1
+
+    def attempt(self, inputs, frames=LONGEST, hit=None):
         """[At]: the end of every frame from the first press (0) to the last before a shield could be up, or None if it
         never could. So its length is the first frame of a shield. Afterwards `slack` is how near the collision box's
-        bottom came to the floor on the frame before a landing, or past it on that one, whichever's nearer."""
+        bottom came to the floor on the frame before a landing, or past it on that one, whichever's nearer. It hits
+        someone at the end of frame `hit`, with the hitlag left out, and `reacts` is whether that does anything to it."""
         self.stand()
-        self.now = 0
-        if inputs[-1].how == CHARGED:
-            self.put(GIANT_PUNCH, GIANT_PUNCH_MAX, '>I')
+        self.now, self.misfires, self.reacts = 0, False, False
+        self.prepare(inputs)
         self.hold(inputs, 0)
         self.call(rs.INPUT, sim.GOBJ)
         if inputs[0].how == JUMP:
@@ -233,6 +251,9 @@ class Flier(rs.Fighter):
         for n in range(1, frames):
             self.move()
             out.append(self.where())
+            if n - 1 == hit and self.get(DEAL_DAMAGE, '>I'):
+                self.reacts = True
+                self.call(self.get(DEAL_DAMAGE, '>I'), sim.GOBJ)
             self.now = n
             self.animate()
             if self.state == WAIT:

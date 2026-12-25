@@ -45,11 +45,19 @@ On the right, as the hitlag ended, which is when DI and the pull to the floor co
 
 Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land, and most specials: on the ground or out of a hop, fully charged, and every swing of Dancing Blade and Double-Edge Dance that can be the first to reach you.
 
-The rest are listed, so a saved pick never moves. The specials still to come are the ones that change when they connect or need a hit or some luck, like Raptor Boost, Skull Bash, Green Missile, Counter and Judge, and a few others like Sheik's chain and the second half of Farore's Wind. Then projectiles and moves that hit more than once.
+The rest are listed, so a saved pick never moves. The specials still to come:
+
+- the ones that need a hit or a grab first: Raptor Boost, Gerudo Dragon, Koopa Klaw, Counter
+- the rolling ones, Rollout and Egg Roll
+- the ones with something else on the screen: Sheik's chain, PK Thunder on Ness himself, Pikachu's and Pichu's bolt landing on them, and Nana's hits
+- the second halves of Quick Attack and Farore's Wind
+
+Then projectiles and moves that hit more than once.
 
 Some can't be done against some characters:
 
 - **It can't reach your crouch.** Marth's up smash tipper goes over a crouching Fox.
+- **It always lands before it comes out.** Ganondorf's air Warlock Punch takes 70 frames, longer than he can stay up even with a double jump.
 - **Another part of the move always hits you first,** wherever you stand.
 - **The move hits you again after this one,** like a rapid jab or the start of a drill. The percents are for one hit. An aerial's last hits are ready, since it lands before the next one.
 - Ness's up and down smashes are his yo-yo, which needs its own spacing.
@@ -61,7 +69,10 @@ Some can't be done against some characters:
 - **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
 - **Aerials** are done with the buttons a person would press: a jump, the C-stick (or A for a neutral air), a fast fall and an L-cancel. The CPU hops straight up, so the distance is the only thing that changes with your character. The same script tries every frame to start and fast fall on, and picks the timing that lands the hit on the most characters, with the least time between the hit and the landing. It's a short hop unless only a full hop can do it.
 - **Specials** are done with the buttons a person would press: usually one B, from the ground if it can be. If a hit can't reach enough characters from there, or only happens in the air, the CPU hops first. It holds B for a full charge, and presses it again for the later swings of a Dancing Blade. The script runs each one in the game's own code, from the first press to the frame it can shield, to know where the CPU is on every frame and how long you have. Fox and Falco aim their up-Bs straight ahead along the ground. Donkey Kong's full Giant Punch is already wound up.
-- **Marth's and Roy's late up-B hits on Battlefield** are the only ones where the CPU can land on a platform. It shields from up there, so practice those two on another stage.
+- **Double jumps.** Falcon's air Falcon Punch and the last hits of Mario's, Dr. Mario's and Luigi's air down-Bs only come out in time from one.
+- **Judge and Green Missile** always come out as the hit you picked: that number, or a misfire or not. Yours stay random.
+- **Skull Bash and Green Missile** stop when they hit you, so you have less time than on a whiff. The CPU can fly off the stage if you dodge one, and then it starts over.
+- **Roy's late up-B hit on Battlefield** is the only one where the CPU lands on a platform. It shields from up there, so practice that one on another stage.
 - **Mr. Game & Watch's neutral, back and up airs can't be L-cancelled** in Melee, so you get their whole landing lag to punish.
 - **Link's and Young Link's down airs** bounce off you, so their landing comes later than it would have. The early hit isn't ready, because the late one always hits you after it.
 - **Dash attacks** start from standing, without the dash before them.

@@ -123,10 +123,12 @@ class Fighter(jt.Fighter):
         return self.scale * (z[min(frame, len(z) - 1)] - z[0]) if root and z else 0.
 
 
-def frames_out(ft, action, times=None, still=False):
+def frames_out(ft, action, times=None, still=False, carried=None):
     """[(index, [Out])]: every time an action has a hitbox out, of the animation frames it's shown on. An attack's are 1
-    to its length. Its timing is crouch_cancel.boxes()'s. `still` leaves its root motion out."""
-    move, script = ft.names[action], f.u32(ft.body, f.u32(ft.body, ft.ftdata + 0x0C) + action * 0x18 + 0x0C)
+    to its length. Its timing is crouch_cancel.boxes()'s. `still` leaves its root motion out. `carried` is the action
+    whose hitboxes it still has from before it started, for good."""
+    owner = action if carried is None else carried
+    move, script = ft.names[action], f.u32(ft.body, f.u32(ft.body, ft.ftdata + 0x0C) + owner * 0x18 + 0x0C)
     body, p, length = ft.body, script, ft.frames(move)
     frame, early, loops, calls, events = 0, 1, [], [], []
     for _ in range(6000):
@@ -159,6 +161,8 @@ def frames_out(ft, action, times=None, still=False):
         elif op in (11, 12, 15, 16):
             events.append((frame, op, [f.u32(body, p + 4 * i) for i in range(5)]))
         p += 4 * (rw.WORDS[op - 10] if op >= 10 else 1)
+    if carried is not None:
+        events = [event for event in events if event[0] <= times[0]]
     live, last, out, done = {}, {}, [], 0
     for index, time in enumerate(times) if times is not None else ((n, n) for n in range(1, length + 1)):
         fresh = set()
@@ -582,17 +586,27 @@ def solve_air(job):
 # How the CPU does one: its Inputs (scripts/special_flight.py), the frame it could shield on, and what of the stage it
 # needs. That's how high its feet get if it leaves the ground (or 0), how far ahead it is from there on at the least, since
 # a platform there would catch it, and how far ahead it ever gets. Then how near the floor it is around its landing.
-Special = namedtuple('Special', 'inputs shield top over far hop slack')
+# `turns` is for a move that changes when it hits: the first frame it can, and the shield's frame for a hit on each one from
+# there. The room is what it needs when it hits, then.
+Special = namedtuple('Special', 'inputs shield top back far falls slack turns', defaults=((),))
+FALL_LOW, FALL_STEP, FALL_BANDS = 8, 4, 13  # The heights of every legal stage's platforms.
 WAYS = ('N', 'S', 'Hi', 'Lw')
 AIM = 45  # Held longer than Fox and Falco charge their up-Bs for, which is when they aim.
 FOX, FALCO = 1, 22
 # Grabs, speeds and numbers that aren't always the same, and moves whose hit is another state's or an item's.
-NOT_YET = ('Koopa Klaw', 'Rollout', 'Judge', "Farore's Wind (up-B), reappearing", 'Raptor Boost', 'Gerudo Dragon', 'Chain')
-DK, MEWTWO, MARTH, ROY = 3, 16, 18, 26
-LONGEST_CHARGE = {MARTH: 131, ROY: 221}  # The last frame of holding a neutral B before it goes by itself.
-PRESS = {'wait': 'WAIT', 'charged': 'CHARGED', 'jump': 'JUMP', 'N': 'NEUTRAL', 'S': 'SIDE', 'Hi': 'UP', 'Lw': 'DOWN', 'ahead': 'AHEAD'}
+NOT_YET = ('Koopa Klaw', 'Rollout', 'Egg Roll', "Farore's Wind (up-B), reappearing", 'Raptor Boost', 'Gerudo Dragon', 'Chain')
+MARIO, CAPTAIN, DK, PIKACHU, MEWTWO, LUIGI, MARTH, DR_MARIO, PICHU, GANON, ROY = 0, 2, 3, 12, 16, 17, 18, 21, 23, 25, 26
+# The last frame of holding B before it goes by itself.
+LONGEST_CHARGE = {(MARTH, 'N'): 131, (ROY, 'N'): 221, (PIKACHU, 'S'): 83, (PICHU, 'S'): 173, (LUIGI, 'S'): 87}
+CHARGE_DAMAGE = 'Skull Bash', 'Green Missile'  # Their damage comes from the charge, not their script.
+JUDGED = 2, 3, 4, 5, 6, 7, 9  # Judge's hammers with a hit that's in the table.
+LONG_AIR = {(CAPTAIN, 'N'), (MARIO, 'Lw'), (LUIGI, 'Lw'), (DR_MARIO, 'Lw')}  # They need a double jump to come out before landing.
+TOO_LONG = 'Warlock Punch (neutral-B), air'  # It lands first even then.
+FLYING = {(PIKACHU, 350), (PICHU, 350), (LUIGI, 351)}  # They launch with the hitbox of the state before.
+PRESS = {'wait': 'WAIT', 'charged': 'CHARGED', 'roll': 'ROLL', 'jump': 'JUMP', 'N': 'NEUTRAL', 'S': 'SIDE', 'Hi': 'UP', 'Lw': 'DOWN', 'ahead': 'AHEAD'}
 HOP = 3.  # Anything that rises less than this is still on the ground.
 HOP_KEPT = 4  # How many ways to do a hit out of a hop go on to everyone.
+LATE_TOUCH = 2  # How much later than its Cell says a hit can be, with the crouch in another pose.
 WORTH_IT = 4  # A hit that works from the ground only takes a hop if it's ready on this many more of them.
 
 
@@ -604,7 +618,8 @@ def flown(ft, path):
         while last + 1 < len(path) and path[last + 1].state == path[first].state and path[last + 1].frame > path[last].frame:
             last += 1
         action = ft.flier.action(path[first].state)
-        for i, outs in frames_out(ft, action, [at.frame for at in path[first:last + 1]], True) if action in ft.names else ():
+        before = ft.flier.action(path[first - 1].state) if (ft.kind, path[first].state) in FLYING else None
+        for i, outs in frames_out(ft, action, [at.frame for at in path[first:last + 1]], True, before) if action in ft.names else ():
             n = first + i
             now = np.array((0, path[n].y, path[n].x))
             before = np.array((0, path[n - 1].y, path[n - 1].x)) if n else now
@@ -615,19 +630,23 @@ def flown(ft, path):
 
 def recipes(ft, which):
     """The ways to do a special, the plainest first: lists of lists of Inputs."""
-    from special_flight import AHEAD, CHARGED, JUMP, WAITS, Input
-    ways, b = [], Input(0, 0, which)
+    from special_flight import AHEAD, CHARGED, JUMP, ROLL, WAITS, Input
+    ways, b, rolls = [], Input(0, 0, which), [()]
+    if (ft.kind, which) == (GAW, 'S'):
+        rolls = [(Input(n, n, ROLL),) for n in JUDGED]
     if ft.kind in (FOX, FALCO) and which == 'Hi':
         ways = [[b, Input(1, AIM, AHEAD)]]
-    elif ft.kind in LONGEST_CHARGE and which == 'N':
-        ways = [[b], [Input(0, LONGEST_CHARGE[ft.kind], which)]]
+    elif (ft.kind, which) in LONGEST_CHARGE:
+        ways = [[b], [Input(0, LONGEST_CHARGE[ft.kind, which], which)]]
+        if ft.kind == LUIGI:
+            ways = [[*way, Input(2, 2, ROLL)] for way in ways] + [[b, Input(1, 1, ROLL)]]
     elif ft.kind == DK and which == 'N':
         ways = [[b, Input(7, 7, which)], [b, Input(0, 0, CHARGED)]]
     elif ft.kind == MEWTWO and which == 'N':  # An L cancels the charge, from its loop on.
         ways = [[b, Input(n, n, WAITS)] for n in range(17, 27)]
     elif ft.kind in (MARTH, ROY) and which == 'S':
         ways = swings(ft, [b], (('N', 'Hi'), ('N', 'Hi', 'Lw'), ('N', 'Hi', 'Lw')))
-    yield ways or [[b]]
+    yield ways or [[b, *roll] for roll in rolls]
     squat = ft.flier.squat()
     for full in (0, 1):
         jump = Input(0, squat if full else 0, JUMP)
@@ -637,8 +656,12 @@ def recipes(ft, which):
                    for last in (Input(n + 7, n + 7, which), Input(0, 0, CHARGED))]
         elif ft.kind == ROY and which == 'S':  # His third swing up is its own hit in the air.
             yield [way for n in presses for way in swings(ft, [jump, Input(n, n, which)], (('N',), ('Hi',)))]
+        elif ft.kind == LUIGI and which == 'S':
+            yield [[jump, Input(n, n, which), Input(roll, roll, ROLL)] for n in presses for roll in (1, 2)]
         else:
-            yield [[jump, Input(n, n, which)] for n in presses]
+            yield [[jump, Input(n, n, which), *roll] for n in presses for roll in rolls]
+    if (ft.kind, which) in LONG_AIR:
+        yield [[jump, Input(t, t, JUMP), Input(n, n, which)] for t in range(squat + 12, presses[-1], 3) for n in range(t + 1, t + 30, 2)]
 
 
 def swings(ft, inputs, sticks):
@@ -665,14 +688,23 @@ def swings(ft, inputs, sticks):
 
 
 def as_special(inputs, path, slack):
-    """A Special from how it went. Its room is in two parts, since a hop comes down where it started before the up-B after
-    it goes up again: `hop` is how high it falls from there, and `top` how high it gets, which it comes down from anywhere
-    between `over` and `far`."""
-    peak = max(range(len(path)), key=lambda n: path[n].low)
-    up = path[peak].low > HOP
-    hops = [a.low for a, b in zip(path[:peak], path[1:]) if b.low < a.low and a.low > HOP]
-    return Special(tuple(inputs), len(path), path[peak].low if up else 0., min(at.x for at in path[peak if up else 0:]),
-                   max(at.x for at in path), max(hops, default=0.), slack)
+    """A Special from how it went. `falls` is where it could land on a platform: for every FALL_STEP of height from
+    FALL_LOW up, the nearest and farthest ahead it is as it comes down through there, or None if it never does."""
+    top, falls = max(at.low for at in path), []
+    for low in range(FALL_LOW, FALL_LOW + FALL_STEP * FALL_BANDS, FALL_STEP):
+        xs = [at.x for a, b in zip(path, path[1:]) if b.low < a.low and b.low < low + FALL_STEP and a.low > low for at in (a, b)]
+        falls.append((min(xs), max(xs)) if xs else None)
+    return Special(tuple(inputs), len(path), top if top > HOP else 0., min(at.x for at in path), max(at.x for at in path),
+                   tuple(falls), slack)
+
+
+def with_turns(flier, how, cells, first, last):
+    """A Special that changes when it hits, with the shield's frame for a hit on each frame from first to last, and the
+    room for the latest it hits anyone."""
+    ways = [flier.attempt(how.inputs, hit=n) for n in range(first, last + 1)]
+    late = max(c.when for c in cells if c.why == READY) + LATE_TOUCH
+    room = as_special(how.inputs, ways[min(late, last) - first], how.slack)
+    return room._replace(shield=how.shield, turns=(first, tuple(map(len, ways))))
 
 
 def solve_special(job):
@@ -689,17 +721,34 @@ def solve_special(job):
         attack = flown(ft, path) if path else []
         mine = {}
         charged = any(one.how == special_flight.CHARGED or one.how in WAYS and one.until > one.at for one in inputs)
+        misfires = any(one == (1, 1, special_flight.ROLL) for one in inputs)
+        twice = sum(one.how == special_flight.JUMP for one in inputs) > 1
         for index, row in rows:
-            if 'charge' in row['move'] and ('full charge' in row['move']) != charged:
+            if twice and ', air' not in row['move']:
+                continue
+            if 'charge' in row['move'] and ('full charge' in row['move']) != charged or misfires != ('misfire' in row['move']):
                 continue
 
             def is_it(n, box, row=row):
+                if row['move'].startswith(CHARGE_DAMAGE):
+                    return box.id in row['boxes'] and ((kind, path[n].state) in FLYING or path[n].state in row['states'])
                 return path[n].state in row['states'] and in_row(row, max(1, int(path[n].frame)), box)
             if any(is_it(n, o.box) for n, outs in attack for o in outs):
                 mine[index] = is_it
         if not mine:
             return None
-        return as_special(inputs, path, ft.flier.slack), attack, mine
+        special, first = as_special(inputs, path, ft.flier.slack), next(n for n, _ in attack)
+        struck = ft.flier.attempt(inputs, hit=first)
+        if ft.flier.reacts and [at.state for at in struck or ()] != [at.state for at in path]:
+            special = special._replace(turns=(first, ()))  # `turned` has the rest.
+        return special, attack, mine
+
+    def turned(how, cells):
+        """It with the shield's frame for a hit on each frame, and the room for the latest it hits anyone."""
+        if not how.turns or not any(c.why == READY for c in cells):
+            return how
+        last = max(n for n, _ in flown(ft, ft.flier.attempt(how.inputs)))
+        return with_turns(ft.flier, how, cells, how.turns[0], last)
 
     def on(i, flight, only, poses=slice(None)):
         """{hit index: Cell} on one opponent."""
@@ -707,7 +756,9 @@ def solve_special(job):
         _, attack, mine = flight
         crouch = starts[poses], ends[poses], radii[poses]
         touches = [[gaps(o, crouch)[0] for o in outs] for _, outs in attack]
-        return {index: spacing(attack, touches, is_it, ft.push + push, slide_model(dict(rows)[index], defenders[i], friction, i))
+        slide = (lambda index: None) if flight[0].turns else (  # Its hitbox goes as it changes.
+            lambda index: slide_model(dict(rows)[index], defenders[i], friction, i))
+        return {index: spacing(attack, touches, is_it, ft.push + push, slide(index))
                 for index, is_it in mine.items() if index in only}
 
     def rank(how, cells):
@@ -739,7 +790,7 @@ def solve_special(job):
                 these = [c[index] for c in cells]
                 if index not in best or rank(flight[0], these) < rank(*best[index]):
                     best[index] = flight[0], these
-    return [(index, *found) for index, found in best.items()]
+    return [(index, turned(how, cells), cells) for index, (how, cells) in best.items()]
 
 
 def solve_all(iso_path, workers=16, only=None):
@@ -848,14 +899,14 @@ def header(data, cells, plans, iso_path):
     by_kind = {}
     for index, row in enumerate(data['hits']):
         by_kind.setdefault(row['kind'], []).append((index, row))
-    first, hits, distances, timings, aerials, presses, specials, inputs = [], [], [], [], [], [], [], {}
+    first, hits, distances, timings, aerials, presses, specials, inputs, turns, after, falls = [], [], [], [], [], [], [], {}, {}, [], {}
     grounded, flying = (sum(kind_of(row) == kind for row in data['hits']) for kind in (GROUND, AERIAL))
     for kind in range(len(jt.CAST)):
         first.append(len(hits))
         rows = by_kind.get(kind, [])
         fighter = rw.Fighter(iso, word, kind) if rows else None
         for name, (index, row) in zip(names([row for _, row in rows]), rows):
-            what, at = kind_of(row), -1
+            what, at = kind_of(row), -2 if row['move'].startswith(TOO_LONG) else -1
             if index in cells and what != CODED:
                 mine, start = {GROUND: (distances, 0), AERIAL: (aerials, grounded), SPECIAL: (specials, grounded + flying)}[what]
                 at, line = start + len(mine), []
@@ -877,8 +928,15 @@ def header(data, cells, plans, iso_path):
                 how = plans[index]
                 shield = how.shield
                 list_at = inputs.setdefault(how.inputs, sum(map(len, inputs)))
-                presses.append('    {%d, %d, %d, %d, %d, %d},' % (
-                    list_at, len(how.inputs), math.ceil(how.top), math.floor(round(how.over, 1)), math.ceil(how.far), math.ceil(how.hop)))
+                if how.turns and how.turns not in turns:
+                    turns[how.turns] = len(turns) + 1, how.turns[0], len(how.turns[1]), len(after)
+                    after += how.turns[1]
+                    assert max(after) < 256
+                if how.top:
+                    falls.setdefault(how.falls, len(falls) + 1)
+                presses.append('    {%d, %d, %d, %d, %d, %d, %d},' % (
+                    list_at, len(how.inputs), math.floor(round(how.back, 1)), math.ceil(round(how.far, 1)), math.ceil(how.top),
+                    falls[how.falls] if how.top else 0, turns[how.turns][0] if how.turns else 0))
             assert shield < 256
             hits.append('    {"%s", %d, %d, %d, %d, %d, %d, %d, %d, %s},' % (
                 name, at, state, shield, row['angle'], row['growth'], row['base'], row['set'], row['damage'],
@@ -921,8 +979,9 @@ typedef struct CCAerial {
 
 /* What's held from one frame to another, both counted from the first press: X,
  * B with the stick a way, the stick ahead without a button, or nothing.
- * CC_CHARGED isn't held: Donkey Kong's punch is wound up before the B. */
-enum CCPress { CC_JUMP, CC_NEUTRAL, CC_SIDE, CC_UP, CC_DOWN, CC_AHEAD, CC_WAIT, CC_CHARGED };
+ * The last two aren't held: Donkey Kong's punch is wound up before the B, and
+ * a random number comes out as `at`, Judge's or Luigi's misfire (RNGControl). */
+enum CCPress { CC_JUMP, CC_NEUTRAL, CC_SIDE, CC_UP, CC_DOWN, CC_AHEAD, CC_WAIT, CC_CHARGED, CC_ROLL };
 typedef struct CCInput {
     u8 press;
     u8 at;
@@ -933,10 +992,11 @@ typedef struct CCInput {
 typedef struct CCSpecial {
     u16 input;
     u8 inputs;
-    u8 top;  /* How high its feet get, or 0 if it stays on the ground, */
-    s8 over; /* how far ahead it is from there on, at the least, or under 0 if it slides back, */
-    u8 far;  /* how far ahead it ever gets, */
-    u8 hop;  /* and how high it comes down from where it started, before all that. */
+    s8 back; /* How far ahead it ever is, at the least (under 0 if it slides back) */
+    u8 far;  /* and at the most, */
+    u8 top;  /* how high its feet get, or 0 if it stays on the ground, */
+    u8 fall; /* which of cc_falls it is then, from 1, */
+    u8 turn; /* and which of cc_turns, from 1, if it changes when it hits you. */
 } CCSpecial;
 
 /* Where the CPU stands: center to center, in quarters of a unit, less than 0
@@ -945,6 +1005,9 @@ typedef struct CCSpecial {
 #define CC_NO_REACH 1000 /* It can't reach that character's crouch. */
 #define CC_BEHIND 1001   /* Another of the move's hitboxes always touches first. */
 #define CC_AGAIN 1002    /* The move hits again after it. */
+
+/* CCHit.spacing without a row: it always lands before this comes out. */
+#define CC_TOO_LONG -2
 
 #define CC_HITS %d
 #define CC_MOST_HITS %d /* The most any character has. */
@@ -973,6 +1036,29 @@ static const CCInput cc_inputs[%d] = {
 %s
 };
 
+/* How far ahead a special is as it comes down through each CC_FALL_STEP of
+ * height from CC_FALL_LOW up, the nearest and the farthest. It never comes down
+ * through the ones with the nearest past the farthest. */
+#define CC_FALL_LOW %d
+#define CC_FALL_STEP %d
+#define CC_FALL_BANDS %d
+static const s8 cc_falls[%d][CC_FALL_BANDS][2] = {
+%s
+};
+
+/* A special that changes when it hits you: the frames it can shield on are in
+ * cc_turn_shields, for a hit on `from`, the frame after that, and so on. */
+typedef struct CCTurn {
+    u8 from, count;
+    u16 shield;
+} CCTurn;
+static const CCTurn cc_turns[%d] = {
+%s
+};
+static const u8 cc_turn_shields[%d] = {
+%s
+};
+
 /* By FTKIND_* of the one crouching. Nana's are Popo's. */
 static const s16 cc_spacing[%d][%d] = {
 %s
@@ -982,6 +1068,10 @@ static const s16 cc_spacing[%d][%d] = {
 ''' % (len(hits), most, grounded, grounded + flying, len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
        len(presses), '\n'.join(presses), sum(map(len, inputs)),
        '\n'.join('    ' + ' '.join('{CC_%s, %d, %d},' % (PRESS[one.how], one.at, one.until) for one in some) for some in inputs),
+       FALL_LOW, FALL_STEP, FALL_BANDS, len(falls), '\n'.join('    {' + ', '.join(
+           '{%d, %d}' % ((math.floor(round(band[0], 1)), math.ceil(round(band[1], 1))) if band else (1, 0)) for band in fall) + '},' for fall in falls),
+       len(turns), '\n'.join('    {%d, %d, %d},' % turn[1:] for turn in turns.values()), len(after),
+       '\n'.join('    ' + ' '.join(f'{n},' for n in after[i:i + 20]) for i in range(0, len(after), 20)),
        len(distances + aerials + specials), len(jt.CAST),
        '\n'.join(distances + aerials + specials))
 
