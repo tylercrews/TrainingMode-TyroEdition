@@ -252,6 +252,17 @@ void TestFly(int state, int air, int state_frame, int y, int rise, int feet, int
     Event_Think(&event);
     ++vars.game_timer;
 }
+// Every hitbox out before the event's think, and how many still are after it, with the CPU on this frame of its state.
+int TestHitboxes(int state_frame) {
+    ft[1].state.frame = state_frame;
+    for (int i = 0; i < 4; ++i) ft[1].hitbox[i].active = 1;
+    Event_Think(&event);
+    int out = 0;
+    for (int i = 0; i < 4; ++i) out += ft[1].hitbox[i].active;
+    return out;
+}
+// What the event uses for a hit, which for a whole move isn't what its first hit measures.
+int TestLimit(int index) { return (int)&limits[index]; }
 int TestButtons(void) { return (int)&ft[1].cpu.held; }
 /* Another stage's floors, one line at a time from 0 (x1000), and a new attempt
  * with this hit on it. */
@@ -365,6 +376,9 @@ int TestInfo(int key) {
         case 32: return ended * 10 + stc_match->state;
         case 33: return attempt.crowded;
         case 34: return ft[1].fighter_var.ft_var1;
+        case 36: return result.hits;
+        case 37: return listed_count;
+        case 38: return listed[table.scroll + table.cursor];
         case 35: return rng.gnw_hammer == rng.luigi_misfire ? rng.gnw_hammer : -1;
     }
     return 0;

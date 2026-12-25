@@ -1,6 +1,6 @@
 # Crouch Cancel Training
 
-Select **General Tech → Crouch Cancel Training** (the last event), or find it in All Events. The CPU hits you with one hitbox of one move, spaced so that's the part that connects, at the last percent a crouch cancel holds up against it. Crouch, take the hit, and punish before the CPU can shield. Then it sets up again. Source: [src/crouchcancel.c](../src/crouchcancel.c). How crouch canceling works, and every percent, are in [the crouch cancel note](../notes/frame-curiosities/CROUCH-CANCEL.md).
+Select **General Tech → Crouch Cancel Training** (the last event), or find it in All Events. The CPU hits you with one hitbox of one move, spaced so that's the part that connects, or with all of a move that hits several times, at the last percent a crouch cancel holds up against it. Crouch, take the hit, and punish before the CPU can shield. Then it sets up again. Source: [src/crouchcancel.c](../src/crouchcancel.c). How crouch canceling works, and every percent, are in [the crouch cancel note](../notes/frame-curiosities/CROUCH-CANCEL.md).
 
 Pick any two characters and any legal stage. It takes place around the center of the stage, or off to a side when an aerial or a special would land on a platform or run off the edge.
 
@@ -22,7 +22,7 @@ Every attempt's move is fresh, so staling never changes a percent, and your shie
 
 At the top is the hit, then your percent and how far that is from the limit, like "64% (Last Standing +2)". Under them:
 
-- **What the hit did:** Stayed standing, Knocked down (teched or not) or Popped up. It says so if you weren't crouching, if you shielded it, or if another part of the move is what hit you.
+- **What the hit did:** Stayed standing, Knocked down (teched or not) or Popped up. It says so if you weren't crouching, if you shielded it, or if another part of the move is what hit you. For a move that hits several times it's how the last one left you, with how many landed, like "Stayed standing, 3 hits".
 - **The punish:** "Punished: 4 frames to spare" in green is a hit or grab that landed with 4 frames left before the CPU could have a shield up. "Late by 3 frames" in red is one after that, since a late grab still beats a shield. "No punish possible" means the CPU could act before you could. Hitting it in its hop, before the aerial's out, is "You hit it before it attacked".
 
 On the right, as the hitlag ended, which is when DI and the pull to the floor count:
@@ -52,20 +52,32 @@ The rest are listed, so a saved pick never moves. The specials still to come:
 - the ones with something else on the screen: Sheik's chain, PK Thunder on Ness himself, Pikachu's and Pichu's bolt landing on them, and Nana's hits
 - the second halves of Quick Attack and Farore's Wind
 
-Then projectiles and moves that hit more than once.
+Then projectiles.
 
 Some can't be done against some characters:
 
 - **It can't reach your crouch.** Marth's up smash tipper goes over a crouching Fox.
 - **It always lands before it comes out.** Ganondorf's air Warlock Punch takes 70 frames, longer than he can stay up even with a double jump.
 - **Another part of the move always hits you first,** wherever you stand.
-- **The move hits you again after this one,** like a rapid jab or the start of a drill. The percents are for one hit. An aerial's last hits are ready, since it lands before the next one.
+- **The move hits you again after this one,** wherever you stand, and it doesn't do it to enough of the cast to be a row of its own (see below).
 - Ness's up and down smashes are his yo-yo, which needs its own spacing.
+
+## Moves that hit several times
+
+Drills, rapid jabs, multi-hit smashes and the like are one row, called "all hits". It spaces you where the most of them land, and the percents are for after the whole thing: the last one you're still standing at when it's over.
+
+- **Usually only the first hit is crouch canceled.** The rest find you in hitstun, unless one leaves you on the ground long enough to crouch again. That's why these run out sooner than their hits would one at a time, and some never leave you standing at all.
+- **The worst DI is worse here.** It's held through every hit, so it can also carry you into more of the move, or out of it.
+- **Peach's down smash and Sheik's down smash have two rows,** for their first and last hits. Sheik's last one is on the other side, behind her, where only it reaches. Every spin of Peach's reaches equally far, so for her last hit you're near the end of her range and the first four spins don't hit you, which can't happen in a real game.
+- **A move is only one row if it lands at least twice on half of the characters it reaches.** Otherwise its hits are on their own, like Falcon's neutral air.
+- **Rapid jabs** go around once and stop, as they do when you press A just enough to start one.
+- **Fire Fox's charge** counts its launch too, if that reaches you.
 
 ## How it works
 
 - **The percents** are worked out when the event starts, with the game's own knockback on your character ([src/crouch_cancel.h](../src/crouch_cancel.h)). `tests/test_crouchcancel.py` checks them against all 35,126 cells of the crouch cancel table.
 - **The distances** are in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), which `python -I scripts/crouch_cancel_spacing.py --write` makes from `melee.iso`. It poses each attack frame by frame against each character's crouch and finds where that hitbox touches first, on every frame of the crouch's animation. The two of you don't push each other apart until the hit lands.
+- **Whole moves' percents** can't be worked out as the event starts, since each hit depends on where the last one left you. [scripts/crouch_cancel_whole.py](../scripts/crouch_cancel_whole.py) runs the game's own damage, landing and crouch code on your character through every hit of the move, at each percent, and they're kept in the same file as the distances.
 - **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
 - **Aerials** are done with the buttons a person would press: a jump, the C-stick (or A for a neutral air), a fast fall and an L-cancel. The CPU hops straight up, so the distance is the only thing that changes with your character. The same script tries every frame to start and fast fall on, and picks the timing that lands the hit on the most characters, with the least time between the hit and the landing. It's a short hop unless only a full hop can do it.
 - **Specials** are done with the buttons a person would press: usually one B, from the ground if it can be. If a hit can't reach enough characters from there, or only happens in the air, the CPU hops first. It holds B for a full charge, and presses it again for the later swings of a Dancing Blade. The script runs each one in the game's own code, from the first press to the frame it can shield, to know where the CPU is on every frame and how long you have. Fox and Falco aim their up-Bs straight ahead along the ground. Donkey Kong's full Giant Punch is already wound up.

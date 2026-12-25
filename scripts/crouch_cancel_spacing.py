@@ -41,8 +41,8 @@ they can. A hit that can't do to everyone is tried out of a hop too, with B on e
 an aerial, a hit has one way to do it, whoever it's on. NOT_YET has the ones left out.
 
 Usage: python -I scripts/crouch_cancel_spacing.py [path/to/melee.iso] [--write | --specials]
-       It prints every hit's distances, or just the specials', or with --write, makes src/crouch_cancel_hits.h. All of
-       them take a few minutes.
+       It prints every hit's distances, or just the specials', or with --write, makes src/crouch_cancel_hits.h. That
+       takes close to an hour, most of it the moves that hit several times.
 """
 from collections import Counter, namedtuple
 import json
@@ -67,11 +67,12 @@ STEP = .25
 COARSE = np.arange(-45, 70.01, 1.)
 FINE = np.arange(-45, 70.01, STEP)
 FAR = 9.  # A gap past any that matters.
+TIP_ROOM = 1.  # How far past the edge the tip of a hit is, to be sure of it.
 SLIDE_FRAMES = 60
 
 READY, NO_REACH, BEHIND_ANOTHER, HITS_AGAIN = range(4)
 
-Box = namedtuple('Box', 'id group bone radius offset hit element ground')
+Box = namedtuple('Box', 'id group bone radius offset hit element ground air')
 Out = namedtuple('Out', 'id box start end fresh')  # A hitbox out on a frame: its segment, and whether it's new.
 # One hit on one opponent: whether it works, how far apart, how much room that leaves (3 at most) and the frame it hits.
 Cell = namedtuple('Cell', 'why distance room when')
@@ -123,15 +124,69 @@ class Fighter(jt.Fighter):
         return self.scale * (z[min(frame, len(z) - 1)] - z[0]) if root and z else 0.
 
 
-def frames_out(ft, action, times=None, still=False, carried=None):
+JAB_LOOP, JAB_END = 'Attack100Loop', 'Attack100End'
+
+
+def rapid_jab(ft):
+    """A rapid jab with nothing held after it starts, as (the frame it goes into its end on, its hitbox commands as
+    frames_out() has them, on frames that keep counting as it goes around).
+
+    Its script and its animation don't always go around together: most wait for the animation to (command 8), but Mewtwo's
+    and Mr. Game & Watch's only count. So this is the game's own timer (ftAction_80073240). It stops at the first command
+    20 once the animation's been around (ftCo_Attack100Loop_Anim)."""
+    action = next(i for i, name in ft.names.items() if name == JAB_LOOP)
+    body, length = ft.body, ft.frames(JAB_LOOP)
+    p, timer, loops, calls, events = f.u32(body, f.u32(body, ft.ftdata + 0x0C) + action * 0x18 + 0x0C), -1, [], [], []
+    for n in range(4 * length):
+        frame, stops = n % length, False
+        if timer is not None and n:
+            timer -= 1
+        while timer is None and frame < 1 or timer is not None and timer <= 0:
+            timer = -frame if timer is None else timer
+            word = f.u32(body, p)
+            op, low, at = word >> 26, word & 0x3FFFFFF, p
+            p += 4 * (rw.WORDS[op - 10] if op >= 10 else 1)
+            assert op, 'it never stops'
+            if op == 1:
+                timer += low
+            elif op == 2:
+                timer = low - frame
+            elif op == 3:
+                loops.append([low, p])
+            elif op == 4:
+                loops[-1][0] -= 1
+                if loops[-1][0]:
+                    p = loops[-1][1]
+                else:
+                    loops.pop()
+            elif op == 5:
+                calls.append(at + 8)
+                p = f.u32(body, at + 4)
+            elif op == 6:
+                p = calls.pop()
+            elif op == 7:
+                p = f.u32(body, at + 4)
+            elif op == 8:
+                timer = None  # Until the animation goes around.
+            elif op == 20 and low == 0:
+                stops = n >= length
+            elif op in (11, 12, 15, 16):
+                events.append((n, op, [f.u32(body, at + 4 * i) for i in range(5)]))
+        if stops:
+            return n, events
+    raise AssertionError('it never stops')
+
+
+def frames_out(ft, action, times=None, still=False, carried=None, events=None):
     """[(index, [Out])]: every time an action has a hitbox out, of the animation frames it's shown on. An attack's are 1
     to its length. Its timing is crouch_cancel.boxes()'s. `still` leaves its root motion out. `carried` is the action
-    whose hitboxes it still has from before it started, for good."""
-    owner = action if carried is None else carried
+    whose hitboxes it still has from before it started, for good. `events` are its hitbox commands if they've been
+    worked out, for one that goes around."""
+    owner, around = action if carried is None else carried, events is not None
     move, script = ft.names[action], f.u32(ft.body, f.u32(ft.body, ft.ftdata + 0x0C) + owner * 0x18 + 0x0C)
     body, p, length = ft.body, script, ft.frames(move)
-    frame, early, loops, calls, events = 0, 1, [], [], []
-    for _ in range(6000):
+    frame, early, loops, calls, events = 0, 1, [], [], events or []
+    for _ in range(0 if around else 6000):
         word = f.u32(body, p)
         op, low = word >> 26, word & 0x3FFFFFF
         if op == 0 or frame > length:
@@ -177,7 +232,7 @@ def frames_out(ft, action, times=None, still=False, carried=None):
                 hit = (w[0] & 0x3FF, w[3] >> 23, w[3] >> 14 & 511, w[4] >> 23, w[3] >> 5 & 511)
                 live[which] = Box(which, group, w[0] >> 11 & 0xFF, (w[1] >> 16) * SCRIPT_UNITS,
                                   tuple(s16(v) * SCRIPT_UNITS for v in (w[1] & 0xFFFF, w[2] >> 16, w[2] & 0xFFFF)),
-                                  hit, w[4] >> 18 & 31, bool(w[4] >> 1 & 1) and not only)
+                                  hit, w[4] >> 18 & 31, bool(w[4] >> 1 & 1) and not only, bool(w[4] & 1) and not only)
                 assert not w[0] >> 10 & 1, 'common bone ids are not followed'
             elif op == 12:
                 which = w[0] >> 23 & 7
@@ -190,7 +245,7 @@ def frames_out(ft, action, times=None, still=False, carried=None):
         if not live:
             last = {}
             continue
-        shown = int(time + .5)
+        shown = int(time + .5) % (length if around else 9999)
         world, dx, now, here = ft.world(move, shown), 0. if still else ft.travel(move, shown), {}, []
         for which, box in sorted(live.items()):
             m = np.array(world[ft.part_joint[box.bone]])[:3]
@@ -257,10 +312,11 @@ def in_row(row, frame, box):
     return (box.id in row['boxes'] and any(a <= frame <= b for a, b in row['frames']) and box.hit[0] == row['damage'])
 
 
-def spacing(attack, touches, mine, push, slide, front=.01):
+def spacing(attack, touches, mine, push, slide, front=.01, far=False):
     """One hit's Cell on one opponent. touches[frame index][box index] is gaps(), and mine(frame, box) whether that's the
     hit. `slide` is how far it has moved the opponent by so many frames after it, or None if nothing can hit again.
-    `front` is what facing them is worth, in units of room."""
+    `front` is what facing them is worth, in units of room. `far` is as far in front as it surely reaches instead of the
+    roomiest spot."""
     shape = touches[0][0].shape
     done, lost, when = np.zeros(shape, bool), np.zeros(shape, bool), np.zeros(shape, int)
     room = np.full(shape, FAR)  # How far past the edge the hit, or the nearest wrong one before it, is.
@@ -289,6 +345,8 @@ def spacing(attack, touches, mine, push, slide, front=.01):
     apart = fine & (np.abs(FINE) >= push + .2)
     pool = apart if apart.any() else fine
     score = np.where(pool, np.minimum(np.minimum(edge(pool), room.min(0)), 3) + (FINE > 0) * front - np.abs(FINE) * 1e-4, -1)
+    if far:
+        score += FINE * (pool & (room.min(0) >= TIP_ROOM))
     best = int(score.argmax())
     return Cell(READY, float(FINE[best]), float(min(edge(pool)[best], room.min(0)[best], 3)), int(when[:, best].min()))
 
@@ -387,6 +445,15 @@ def solve(job):
     out = {index: [] for index, _ in rows}
     for i, (defender, (crouch, push, friction)) in enumerate(zip(defenders, crouches)):
         touches = [[gaps(o, crouch)[0] for o in outs] for _, outs in attack]
+        if (kind, rows[0][1]['move']) == (PEACH, 'Down smash'):
+            # Her two are the first spin and the last by itself, both the strong hitbox. Every one reaches as far as the
+            # rest, so the event keeps the ones before the last from hitting. It's from near the end of its reach.
+            (first, strong), (last, _) = rows
+            spin = [k for k, (frame, _) in enumerate(attack) if frame >= strong['frames'][-1][0]]
+            for index, frames, far in ((first, range(len(attack)), False), (last, spin, True)):
+                out[index].append(spacing([attack[k] for k in frames], [touches[k] for k in frames],
+                                          lambda frame, box: in_row(strong, frame, box), ft.push + push, None, far=far))
+            continue
         for index, row in rows:
             out[index].append(spacing(attack, touches, lambda frame, box: in_row(row, frame, box), ft.push + push,
                                       slide_model(row, defender, friction, i)))
@@ -707,6 +774,38 @@ def with_turns(flier, how, cells, first, last):
     return room._replace(shield=how.shield, turns=(first, tuple(map(len, ways))))
 
 
+def fly(ft, rows, inputs):
+    """One way to do a special: (Special, its hitboxes, {hit index: whether a box is that hit}, its flight), or None if it
+    doesn't end or hit."""
+    import special_flight
+    kind = ft.kind
+    path = ft.flier.attempt(inputs)
+    attack = flown(ft, path) if path else []
+    mine = {}
+    charged = any(one.how == special_flight.CHARGED or one.how in WAYS and one.until > one.at for one in inputs)
+    misfires = any(one == (1, 1, special_flight.ROLL) for one in inputs)
+    twice = sum(one.how == special_flight.JUMP for one in inputs) > 1
+    for index, row in rows:
+        if twice and ', air' not in row['move']:
+            continue
+        if 'charge' in row['move'] and ('full charge' in row['move']) != charged or misfires != ('misfire' in row['move']):
+            continue
+
+        def is_it(n, box, row=row):
+            if row['move'].startswith(CHARGE_DAMAGE):
+                return box.id in row['boxes'] and ((kind, path[n].state) in FLYING or path[n].state in row['states'])
+            return path[n].state in row['states'] and in_row(row, max(1, int(path[n].frame)), box)
+        if any(is_it(n, o.box) for n, outs in attack for o in outs):
+            mine[index] = is_it
+    if not mine:
+        return None
+    special, first = as_special(inputs, path, ft.flier.slack), next(n for n, _ in attack)
+    struck = ft.flier.attempt(inputs, hit=first)
+    if ft.flier.reacts and [at.state for at in struck or ()] != [at.state for at in path]:
+        special = special._replace(turns=(first, ()))  # `turned` has the rest.
+    return special, attack, mine, path
+
+
 def solve_special(job):
     """A character's specials against everyone: [(hit index, Special, [Cell])], without the ones it can't do yet."""
     import special_flight  # Unicorn's only needed here.
@@ -714,34 +813,6 @@ def solve_special(job):
     iso, co = open_iso(iso_path)
     ft = Fighter(iso, jt.CAST[kind], kind, co)
     ft.kind, ft.flier, ft.waits = kind, special_flight.Flier(kind), {}
-
-    def fly(inputs):
-        """(Special, its hitboxes, {hit index: whether a box is that hit}), or None if it doesn't end or hit."""
-        path = ft.flier.attempt(inputs)
-        attack = flown(ft, path) if path else []
-        mine = {}
-        charged = any(one.how == special_flight.CHARGED or one.how in WAYS and one.until > one.at for one in inputs)
-        misfires = any(one == (1, 1, special_flight.ROLL) for one in inputs)
-        twice = sum(one.how == special_flight.JUMP for one in inputs) > 1
-        for index, row in rows:
-            if twice and ', air' not in row['move']:
-                continue
-            if 'charge' in row['move'] and ('full charge' in row['move']) != charged or misfires != ('misfire' in row['move']):
-                continue
-
-            def is_it(n, box, row=row):
-                if row['move'].startswith(CHARGE_DAMAGE):
-                    return box.id in row['boxes'] and ((kind, path[n].state) in FLYING or path[n].state in row['states'])
-                return path[n].state in row['states'] and in_row(row, max(1, int(path[n].frame)), box)
-            if any(is_it(n, o.box) for n, outs in attack for o in outs):
-                mine[index] = is_it
-        if not mine:
-            return None
-        special, first = as_special(inputs, path, ft.flier.slack), next(n for n, _ in attack)
-        struck = ft.flier.attempt(inputs, hit=first)
-        if ft.flier.reacts and [at.state for at in struck or ()] != [at.state for at in path]:
-            special = special._replace(turns=(first, ()))  # `turned` has the rest.
-        return special, attack, mine
 
     def turned(how, cells):
         """It with the shield's frame for a hit on each frame, and the room for the latest it hits anyone."""
@@ -753,7 +824,7 @@ def solve_special(job):
     def on(i, flight, only, poses=slice(None)):
         """{hit index: Cell} on one opponent."""
         (starts, ends, radii), push, friction = crouches[i]
-        _, attack, mine = flight
+        _, attack, mine, _ = flight
         crouch = starts[poses], ends[poses], radii[poses]
         touches = [[gaps(o, crouch)[0] for o in outs] for _, outs in attack]
         slide = (lambda index: None) if flight[0].turns else (  # Its hitbox goes as it changes.
@@ -777,7 +848,7 @@ def solve_special(job):
                 sum(c.why == READY for c in best[index][1]) < len(defenders)}
         if not left:
             break
-        flights = [flight for flight in map(fly, ways) if flight]
+        flights = [flight for flight in (fly(ft, rows, way) for way in ways) if flight]
         if len(flights) > HOP_KEPT:
             tried = [[on(i, flight, left, slice(0, 1)) for i in scouts] for flight in flights]
             keep = {q for index in left for q in sorted(
@@ -831,6 +902,10 @@ def solve_all(iso_path, workers=16, only=None):
 GROUND, AERIAL, SPECIAL, PROJECTILE, CODED = range(5)
 AERIALS = ('Neutral air', 'Forward air', 'Back air', 'Up air', 'Down air')
 NESS, FIRST_SPECIAL = 8, 341
+SHEIK, PEACH = 7, 9
+# Two rows of their own for a move's first and last hits, instead of one for all of it. Both of Peach's are her strong one.
+SPLIT = {(PEACH, 'Down smash'): ('first hit 14%', 'last hit 14%'), (SHEIK, 'Down smash'): ('first hit 13%', 'last hit 10%')}
+RAPID_JAB, GAW_JAB_START = 'Rapid jab', 342  # He has to start his to have his spray in hand.
 HEADER = ROOT / 'src/crouch_cancel_hits.h'
 WHY = {NO_REACH: 'CC_NO_REACH', BEHIND_ANOTHER: 'CC_BEHIND', HITS_AGAIN: 'CC_AGAIN'}
 
@@ -890,9 +965,16 @@ def names(rows):
     return named
 
 
-def header(data, cells, plans, iso_path):
+def jab_shield(fighter):
+    """The first frame a rapid jab that's let go of can shield on. The one it starts on is 1, as for any attack, and the
+    states after it start on 0 (Fighter_ChangeMotionState, which leaves the rest to an attack's own code)."""
+    end, _ = rapid_jab(fighter)
+    return (fighter.frames('Attack100Start') if fighter.kind == GAW else 0) + end + fighter.frames(JAB_END)
+
+
+def header(data, cells, plans, wholes, iso_path):
     """src/crouch_cancel_hits.h: every hit by its character, in the table's order, and the distances and timings of the
-    ones that are in."""
+    ones that are in. `wholes` is crouch_cancel_whole.whole_moves()'s: {a move's first hit: (all its hits, how, [Whole])}."""
     column = {d['kind']: i for i, d in enumerate(data['defenders'])}
     iso = open(iso_path, 'rb')
     word = rw.read_dol(iso)
@@ -900,32 +982,52 @@ def header(data, cells, plans, iso_path):
     for index, row in enumerate(data['hits']):
         by_kind.setdefault(row['kind'], []).append((index, row))
     first, hits, distances, timings, aerials, presses, specials, inputs, turns, after, falls = [], [], [], [], [], [], [], {}, {}, [], {}
-    grounded, flying = (sum(kind_of(row) == kind for row in data['hits']) for kind in (GROUND, AERIAL))
+    parts = {part: some[0] for some, _, _ in wholes.values() for part in some[1:]}  # They're only in as their move's first.
+    grounded, flying = (sum(kind_of(row) == kind and index not in parts for index, row in enumerate(data['hits']))
+                        for kind in (GROUND, AERIAL))
+    limits, number = [], {}
     for kind in range(len(jt.CAST)):
         first.append(len(hits))
-        rows = by_kind.get(kind, [])
+        rows, split = by_kind.get(kind, []), {}
         fighter = rw.Fighter(iso, word, kind) if rows else None
         for name, (index, row) in zip(names([row for _, row in rows]), rows):
-            what, at = kind_of(row), -2 if row['move'].startswith(TOO_LONG) else -1
-            if index in cells and what != CODED:
+            what, at, late, whole = kind_of(row), -2 if row['move'].startswith(TOO_LONG) else -1, 0, wholes.get(index)
+            if (kind, row['move']) in SPLIT:
+                which = split[row['move']] = split.get(row['move'], -1) + 1
+                name = f"{row['move']}, {SPLIT[kind, row['move']][which]}"
+                if kind == PEACH and which:
+                    late, row = row['frames'][-1][0], data['hits'][index - 1]
+            if whole:
+                name, number[index] = f"{row['move']}, all hits", len(limits) + 1
+                limits.append('    {' + ', '.join('{%d, %d, %d}' % (one[2:5] if one else (-1,) * 3) for one in (
+                    whole[2][column.get(defender, column[10])] for defender in range(len(jt.CAST)))) + '},')
+            if index in parts:
+                at = -3
+            elif index in cells and what != CODED:
                 mine, start = {GROUND: (distances, 0), AERIAL: (aerials, grounded), SPECIAL: (specials, grounded + flying)}[what]
                 at, line = start + len(mine), []
                 for defender in range(len(jt.CAST)):
+                    if whole:
+                        one = whole[2][column.get(defender, column[10])]
+                        line.append(str(round(one.distance * 4)) if one else WHY[NO_REACH])
+                        continue
                     why, distance, _, _ = cells[index][column.get(defender, column[10])]
-                    if row['move'] == 'Rapid jab' and why == READY:
-                        why = HITS_AGAIN  # It keeps going.
                     line.append(str(round(distance * 4)) if why == READY else WHY[why])
                 mine.append('    {' + ', '.join(line) + '},')
             special = [s for s in row['states'] if s >= FIRST_SPECIAL]
             state = special[0] if special else row['states'][0] if row['states'] else 0
             shield = first_shield(fighter, row['actions'][0], state) if what == GROUND else 0
+            if row['move'] == RAPID_JAB:
+                shield = jab_shield(Fighter(*open_iso(iso_path)[:1], jt.CAST[kind], kind, open_iso(iso_path)[1]))
+                state = GAW_JAB_START if kind == GAW else state
+            how = whole[1] if whole else plans.get(index)
             if what == AERIAL:
-                state, plan = air_state(row), plans[index]
+                state = air_state(row)
                 state = GAW_AIRS.get(state, state) if kind == GAW else state
-                shield = plan.lag if plan else 0
-                timings.append('    {%d, %d, %d, %d},' % (plan[:4] if plan else (0,) * 4))
-            elif index in cells and what == SPECIAL:
-                how = plans[index]
+                shield = how.lag if how else 0
+                if index not in parts:
+                    timings.append('    {%d, %d, %d, %d},' % (how[:4] if how else (0,) * 4))
+            elif index in cells and what == SPECIAL and index not in parts:
                 shield = how.shield
                 list_at = inputs.setdefault(how.inputs, sum(map(len, inputs)))
                 if how.turns and how.turns not in turns:
@@ -938,9 +1040,9 @@ def header(data, cells, plans, iso_path):
                     list_at, len(how.inputs), math.floor(round(how.back, 1)), math.ceil(round(how.far, 1)), math.ceil(how.top),
                     falls[how.falls] if how.top else 0, turns[how.turns][0] if how.turns else 0))
             assert shield < 256
-            hits.append('    {"%s", %d, %d, %d, %d, %d, %d, %d, %d, %s},' % (
+            hits.append('    {"%s", %d, %d, %d, %d, %d, %d, %d, %d, %s, %d, %d},' % (
                 name, at, state, shield, row['angle'], row['growth'], row['base'], row['set'], row['damage'],
-                ('CC_GROUND', 'CC_AERIAL', 'CC_SPECIAL', 'CC_PROJECTILE', 'CC_CODED')[what]))
+                ('CC_GROUND', 'CC_AERIAL', 'CC_SPECIAL', 'CC_PROJECTILE', 'CC_CODED')[what], number.get(parts.get(index, index), 0), late))
     first.append(len(hits))
     most = max(b - a for a, b in zip(first, first[1:]))
     return '''#ifndef TM_CROUCH_CANCEL_HITS_H
@@ -955,14 +1057,18 @@ def header(data, cells, plans, iso_path):
 
 typedef struct CCHit {
     const char *name;
-    s16 spacing; /* Its row in cc_spacing, or -1. */
+    s16 spacing; /* Its row in cc_spacing, or less than 0. */
     u16 state;
     u16 shield;  /* Its first frame with a shield up instead, by state.frame. An
                     aerial's is counted from the frame it lands on, and a
-                    special's from the press. */
+                    special's and a rapid jab's from the press. */
     u16 angle, growth, base, set;
     u8 damage;
     u8 kind;
+    u8 whole;    /* Which of cc_whole it is, from 1, if it's every hit of its
+                    move. The numbers above are only its first one's. The parts
+                    after it have the same one. */
+    u8 from;     /* Its hitboxes don't count before this state.frame. */
 } CCHit;
 
 /* What the event has to do for a hit. The ones without a spacing row aren't in
@@ -1006,13 +1112,17 @@ typedef struct CCSpecial {
 #define CC_BEHIND 1001   /* Another of the move's hitboxes always touches first. */
 #define CC_AGAIN 1002    /* The move hits again after it. */
 
-/* CCHit.spacing without a row: it always lands before this comes out. */
+/* CCHit.spacing without a row: it isn't ready yet, it always lands before this
+ * comes out, or it's part of a whole move before it, so it's never shown. */
+#define CC_NOT_YET -1
 #define CC_TOO_LONG -2
+#define CC_PART -3
 
 #define CC_HITS %d
 #define CC_MOST_HITS %d /* The most any character has. */
 #define CC_GROUND_ROWS %d  /* The aerials' rows come after these, */
 #define CC_SPECIAL_ROWS %d /* and the specials' after those. */
+#define CC_WHOLES %d
 
 /* By FTKIND_*: where each character's hits start. */
 static const u16 cc_first[%d] = {
@@ -1059,20 +1169,27 @@ static const u8 cc_turn_shields[%d] = {
 %s
 };
 
+/* A whole move's last percents, by FTKIND_* of the one crouching: standing with
+ * the stick down, with the worst DI, and only knocked down. -1 is never, and
+ * 999 always (scripts/crouch_cancel_whole.py). */
+static const s16 cc_whole[CC_WHOLES][%d][3] = {
+%s
+};
+
 /* By FTKIND_* of the one crouching. Nana's are Popo's. */
 static const s16 cc_spacing[%d][%d] = {
 %s
 };
 
 #endif
-''' % (len(hits), most, grounded, grounded + flying, len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
+''' % (len(hits), most, grounded, grounded + flying, len(limits), len(first), ', '.join(map(str, first)), '\n'.join(hits), len(timings), '\n'.join(timings),
        len(presses), '\n'.join(presses), sum(map(len, inputs)),
        '\n'.join('    ' + ' '.join('{CC_%s, %d, %d},' % (PRESS[one.how], one.at, one.until) for one in some) for some in inputs),
        FALL_LOW, FALL_STEP, FALL_BANDS, len(falls), '\n'.join('    {' + ', '.join(
            '{%d, %d}' % ((math.floor(round(band[0], 1)), math.ceil(round(band[1], 1))) if band else (1, 0)) for band in fall) + '},' for fall in falls),
        len(turns), '\n'.join('    {%d, %d, %d},' % turn[1:] for turn in turns.values()), len(after),
        '\n'.join('    ' + ' '.join(f'{n},' for n in after[i:i + 20]) for i in range(0, len(after), 20)),
-       len(distances + aerials + specials), len(jt.CAST),
+       len(jt.CAST), '\n'.join(limits), len(distances + aerials + specials), len(jt.CAST),
        '\n'.join(distances + aerials + specials))
 
 
@@ -1081,7 +1198,10 @@ def main():
     iso_path = paths[0] if paths else str(ROOT / 'melee.iso')
     data, cells, plans = solve_all(iso_path, only=SPECIAL if '--specials' in sys.argv else None)
     if '--write' in sys.argv:
-        HEADER.write_text(header(data, cells, plans, iso_path), encoding='utf-8', newline='\n')
+        import crouch_cancel_whole
+        with Pool(16) as pool:
+            wholes = crouch_cancel_whole.whole_moves(pool, iso_path, data)
+        HEADER.write_text(header(data, cells, plans, wholes, iso_path), encoding='utf-8', newline='\n')
         return
     reasons = ['ready', 'no reach', 'behind another', 'hits again']
     total = [0] * 4
@@ -1104,4 +1224,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    import crouch_cancel_spacing  # As the module crouch_cancel_whole.py knows, so its Plans and Specials are the same.
+    crouch_cancel_spacing.main()

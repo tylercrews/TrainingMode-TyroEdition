@@ -6,12 +6,14 @@ percents come from the game's own knockback (Damage_KnockbackCalculate) and trig
 PlCo.dat's common data in melee.iso, and are checked against every cell of the crouch cancel table
 (notes/frame-curiosities/crouch-cancel). The CPU's aerials and specials are done by the game's own jump, aerial, special,
 landing, physics and input code from the buttons the event presses. The rest of the engine is a model, so this doesn't
-check that a hit lands where scripts/crouch_cancel_spacing.py says it does.
+check that a hit lands where scripts/crouch_cancel_spacing.py says it does. A whole move's percents are checked with
+scripts/crouch_cancel_whole.py, which hits someone the game's own damage, landing and crouch code moves.
 """
 from concurrent.futures import ProcessPoolExecutor
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -22,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'build/test-deps'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import crouch_cancel_spacing as spacing
+import crouch_cancel_whole as whole
 import fighter_move_data as moves
 import jump_tops
 import legal_stage_positions as stages
@@ -40,16 +43,19 @@ TABLE = json.loads(spacing.TABLE.read_text(encoding='utf-8'))
 NEVER, UNIT = 1000, .25
 KINDS = {'CC_GROUND': 0, 'CC_AERIAL': 1, 'CC_SPECIAL': 2, 'CC_PROJECTILE': 3, 'CC_CODED': 4}
 CC_NO_REACH, CC_BEHIND, CC_AGAIN = 1000, 1001, 1002
-GROUND_ROWS = sum(spacing.kind_of(row) == spacing.GROUND for row in TABLE['hits'])
-SPECIAL_ROWS = GROUND_ROWS + sum(spacing.kind_of(row) == spacing.AERIAL for row in TABLE['hits'])
-FOX, DK, KIRBY, LINK, NESS, POPO, MARTH, ZELDA, YLINK, GAW, GANON, ROY = 1, 3, 4, 6, 8, 10, 18, 19, 20, 24, 25, 26
+CC_NOT_YET, CC_TOO_LONG, CC_PART = -1, -2, -3
+GROUND_ROWS, SPECIAL_ROWS = (int(re.search(rf'#define CC_{name}_ROWS (\d+)', spacing.HEADER.read_text(encoding='utf-8'))[1])
+                             for name in ('GROUND', 'SPECIAL'))
+FOX, DK, KIRBY, LINK, SHEIK, NESS, PEACH, POPO, MARTH, ZELDA, YLINK, GAW, GANON, ROY = 1, 3, 4, 6, 7, 8, 9, 10, 18, 19, 20, 24, 25, 26
+WHOLES = 55  # The moves that hit several times.
 WAIT, SQUAT, SQUATWAIT, DAMAGE, FLY = 14, 39, 40, 75, 87
 GUARDON, GUARDSETOFF, GUARDREFLECT = 178, 181, 182
 DOWNBOUND, PASSIVE, CAPTURE = 183, 199, 223
 LEFT, RIGHT, DDOWN, DUP, A, B = 1, 2, 4, 8, 0x100, 0x200
 (YOU_X, CPU_X, YOU_FACE, CPU_FACE, PERCENT, CPU_STATE, PHASE, PICK, SHIELDED, CROUCHED, FRAME, SHIELD_IN, NUDGE_OFF,
  CPU_NANA, YOUR_NANA, SAVED_HIT, SAVED_CPU, SAVED_PERCENT, WRITES, TABLE_AT, DESTROYED, TABLE_OPEN, YOUR_HELD,
- HIDDEN, FIRST, CAMERA, COUNT, SOUND, CPU_FRAME, LEAD, FIRSTS, CPU_HELD, ENDED, CROWDED, CHARGE, ROLL) = range(36)
+ HIDDEN, FIRST, CAMERA, COUNT, SOUND, CPU_FRAME, LEAD, FIRSTS, CPU_HELD, ENDED, CROWDED, CHARGE, ROLL, HITS, LISTED,
+ CURSOR) = range(39)
 WAITING, ATTACKING, DONE = range(3)
 GREEN, RED, WHITE, YELLOW = 0x50FF5AFF, 0xFF4646FF, 0xFFFFFFFF, 0xFFF000FF
 
@@ -95,16 +101,21 @@ class Probe:
         return bytes(self.m.cpu.mem_read(address & 0xFFFFFFFF, 160)).split(b'\0', 1)[0].decode()
 
     def hits(self, kind):
-        """The header's rows for a character: (name, spacing row, state, shield, angle, growth, base, set, damage, kind)."""
+        """The header's rows for a character: (name, spacing row, state, shield, angle, growth, base, set, damage, kind,
+        which whole move it is from 1, the first frame its hitboxes count)."""
         firsts = self.read(self.symbols['cc_first'], '28H')
         out = []
         for i in range(firsts[kind], firsts[kind + 1]):
-            name, *rest = self.read(self.call('TestHitAt', i), 'IhHHHHHHBB')
+            name, *rest = self.read(self.call('TestHitAt', i), 'IhHHHHHHBBBB')
             out.append((self.text(name), *rest))
         return out
 
     def spacing(self, row):
         return self.read(self.call('TestSpacing', row), '27h')
+
+    def whole(self, hit, you):
+        """A whole move's last percents on this character: standing, with the worst DI, and only knocked down."""
+        return self.read(self.symbols['cc_whole'] + 6 * (27 * (hit[10] - 1) + you), '3h')
 
     def ready(self, hit, you):
         """Whether the event can do one of hits() to this character."""
@@ -145,6 +156,8 @@ def wrong_percents(columns):
         for kind, rows in by_kind.items():
             got = p.read(p.call('TestLimits', kind, defender['weight'], gravity), f'{3 * len(rows)}h')
             for i, row in enumerate(rows):
+                if kind == PEACH and row['move'] == 'Down smash':
+                    row = next(r for r in rows if r['move'] == row['move'])  # Both of its rows are the strong hitbox.
                 want = tuple(first(row[k][column]) for k in ('crouch_down', 'crouch_up', 'crouch_up_bad'))
                 cells += 1
                 if got[3 * i:3 * i + 3] != want:
@@ -181,13 +194,54 @@ class HitListTests(unittest.TestCase):
         self.assertEqual(max(b - a for a, b in zip(firsts, firsts[1:])), 88)  # CC_MOST_HITS, under the 128 that save.
         for kind, rows in by_kind.items():
             hits = self.p.hits(kind)
-            self.assertEqual([h[4:9] for h in hits], [(r['angle'], r['growth'], r['base'], r['set'], r['damage']) for r in rows])
-            self.assertEqual(len({h[0] for h in hits}), len(hits))  # Each has a name of its own,
+            numbers = [(r['angle'], r['growth'], r['base'], r['set'], r['damage']) for r in rows]
+            if kind == PEACH:  # Both of her down smash's are the strong hitbox.
+                last = next(i for i, h in enumerate(hits) if h[0] == 'Down smash, last hit 14%')
+                numbers[last] = numbers[last - 1]
+            self.assertEqual([h[4:9] for h in hits], numbers)
+            shown = [h for h in hits if h[1] != CC_PART]
+            self.assertEqual(len({h[0] for h in shown}), len(shown))  # Each has a name of its own,
             self.assertTrue(all(h[0].isascii() and len(h[0]) < 60 for h in hits))  # that fits the menu's text.
             for hit, row in zip(hits, rows):
                 self.assertTrue(hit[0].startswith(row['move']) or hit[9] != KINDS['CC_GROUND'], hit)
                 if hit[9] != KINDS['CC_SPECIAL']:  # Only some of the specials are in.
-                    self.assertEqual(hit[1] >= 0, hit[9] in (KINDS['CC_GROUND'], KINDS['CC_AERIAL']))
+                    self.assertEqual(hit[1] >= 0 or hit[1] == CC_PART, hit[9] in (KINDS['CC_GROUND'], KINDS['CC_AERIAL']))
+
+    def test_a_whole_move_is_one_row_and_its_other_hits_are_never_shown(self):
+        by_kind, count = {}, 0
+        for row in TABLE['hits']:
+            by_kind.setdefault(row['kind'], []).append(row)
+        for kind, rows in by_kind.items():
+            hits, moves = self.p.hits(kind), {}
+            for hit, row in zip(hits, rows):
+                self.assertTrue(hit[10] or hit[1] != CC_PART, hit)
+                if hit[10]:
+                    moves.setdefault(hit[10], []).append((hit, row['move'].replace(' landing', '')))
+            for (first, name), *parts in moves.values():
+                count += 1
+                self.assertEqual(first[0], f'{name}, all hits')
+                self.assertGreaterEqual(first[1], 0)
+                self.assertEqual({(part[1], move) for part, move in parts} or {(CC_PART, name)}, {(CC_PART, name)})
+                self.assertNotIn(name, [row['move'].replace(' landing', '') for hit, row in zip(hits, rows) if not hit[10]])
+                for you in range(27):
+                    if self.p.ready(first, you):
+                        standing, bad, down = self.p.whole(first, you)
+                        self.assertTrue(-1 <= standing <= down <= NEVER - 1 and -1 <= bad < NEVER, (first, you))
+        self.assertEqual(count, WHOLES)
+
+    def test_peach_s_and_sheik_s_down_smashes_are_their_first_and_last_hits(self):
+        for kind, first, last in ((PEACH, 14, 14), (SHEIK, 13, 10)):
+            hits = [h for h in self.p.hits(kind) if h[0].startswith('Down smash')]
+            self.assertEqual([h[0] for h in hits], [f'Down smash, first hit {first}%', f'Down smash, last hit {last}%'])
+            self.assertEqual([h[10] for h in hits], [0, 0])
+            near, far = (self.p.spacing(h[1]) for h in hits)
+            for you in range(27):
+                self.assertTrue(self.p.ready(hits[0], you) and self.p.ready(hits[1], you), (kind, you))
+                if kind == PEACH:
+                    self.assertGreater(far[you], near[you] + 2 / UNIT)  # The last is from near the end of her reach.
+                else:
+                    self.assertTrue(near[you] > 0 > far[you])  # Only it reaches behind her.
+            self.assertEqual([h[11] for h in hits], [0, 21 if kind == PEACH else 0])
 
     def test_every_cpu_has_hits_ready_against_everyone(self):
         for kind, least in (('CC_GROUND', 5), ('CC_AERIAL', 4)):
@@ -275,7 +329,11 @@ class Event(Probe):
         return [self.text(self.call('TestPanel', row)) for row in range(4)]
 
     def percents(self, index):
-        """The table's: standing with good DI and bad, and knocked down."""
+        """The table's, or a whole move's: standing with good DI and bad, and knocked down."""
+        hit = self.hits(self.cpu_kind)[index]
+        if hit[10]:
+            standing, bad, down = self.whole(hit, self.hmn_kind)
+            return standing, min(standing, bad), down
         rows = [r for r in TABLE['hits'] if r['kind'] == self.cpu_kind]
         column = [d['kind'] for d in TABLE['defenders']].index(self.hmn_kind)
         down, up, bad = (first(rows[index][k][column]) for k in ('crouch_down', 'crouch_up', 'crouch_up_bad'))
@@ -343,8 +401,7 @@ class AttemptTests(unittest.TestCase):
                 e.frame()
                 e.frame()
                 last = e.percents(index)[2 if setting else 0]
-                down = first([r for r in TABLE['hits'] if r['kind'] == MARTH][index]['crouch_down'][
-                    [d['kind'] for d in TABLE['defenders']].index(FOX)])
+                down = e.percents(index)[0] + 1  # The first that knocks you down, for one that never pops you up.
                 want = max(100, down if down < NEVER else 0) if last == NEVER - 1 else max(last, 0)
                 self.assertEqual((e.info(PERCENT), e.lines()[0]), (want, names[index]), (hit, setting))
 
@@ -567,6 +624,277 @@ class ReadoutTests(unittest.TestCase):
         self.assertEqual(e.info(HIDDEN), 1)
 
 
+def named(kind, name):
+    """An Event with this CPU on the hit of its that's called this."""
+    index = next(i for i, h in enumerate(Probe().hits(kind)) if h[0] == name)
+    return Event(cpu=kind, saved_for=kind, hit=index)
+
+
+class SeveralHitsTests(unittest.TestCase):
+    def test_every_hit_of_a_whole_move_counts_and_the_last_says_how_it_went(self):
+        e = named(SHEIK, 'Forward smash, all hits')
+        self.assertEqual(e.info(PERCENT), e.whole(e.pick(), FOX)[0])
+        e.attack()
+        e.frame(count=11)
+        e.take()
+        self.assertEqual((e.lines()[2], e.info(HITS)), ('Stayed standing, 1 hit', 1))
+        e.call('TestYou', WAIT, 0, 0)  # You could act before the next one,
+        e.frame()
+        self.assertNotEqual(e.panel()[3], '-')
+        e.call('TestHitYou', 8, 4, 4, WAIT, DAMAGE, 0)  # which does another damage, and isn't crouch canceled.
+        e.frame()
+        self.assertEqual((e.lines()[2], e.panel()[3]), ('Stayed standing, 2 hits', '-'))
+        e.frame(count=4)
+        self.assertEqual((e.lines()[2], e.color(1, 0), e.info(PHASE)), ('Stayed standing, 2 hits', GREEN, ATTACKING))
+        e.call('TestHitCPU', DAMAGE)
+        e.frame()
+        self.assertTrue(e.lines()[3].startswith('Punished: '), e.lines())
+
+    def test_a_later_hit_can_pop_you_up_or_find_you_down(self):
+        for state, air, line in ((FLY, 1, 'Popped up, 2 hits'), (DOWNBOUND, 0, 'Knocked down, no tech, 2 hits')):
+            e = named(SHEIK, 'Forward smash, all hits')
+            e.attack()
+            e.frame(count=11)
+            e.take()
+            e.take(state=state, air=air)
+            self.assertEqual((e.lines()[2], e.color(1, 0)), (line, RED))
+
+    def test_getting_hit_again_by_the_rest_of_the_move_shows(self):
+        for kind, name in ((PEACH, 'Down smash, first hit 14%'), (SHEIK, 'Down smash, first hit 13%')):
+            e = named(kind, name)
+            e.attack()
+            e.frame(count=4)
+            e.take()
+            self.assertEqual(e.lines()[2], 'Stayed standing')
+            e.take(state=FLY, air=1)
+            self.assertEqual(e.lines()[2], 'Popped up, 2 hits')
+
+    def test_only_the_last_spin_counts_for_peach_s_last_hit(self):
+        for name, off in (('Down smash, first hit 14%', ()), ('Down smash, last hit 14%', (5, 9, 13, 17, 18, 20))):
+            e = named(PEACH, name)
+            e.attack()
+            self.assertEqual([n for n in (5, 9, 13, 17, 18, 20, 21, 22) if not e.call('TestHitboxes', n)], [*off])
+
+    def test_the_menu_says_the_percents_are_for_all_of_it(self):
+        for name, line in (('Forward smash, all hits', 'The last percent all of it leaves you standing at:'),
+                           ('Down smash, first hit 13%', 'The last percent it leaves you standing at:')):
+            self.assertEqual(named(SHEIK, name).text(named(SHEIK, name).call('TestString', 0)), line)
+
+
+class Jabber(special_flight.Flier):
+    """A rapid jab that nobody holds A for, with the game's own states and script timer. Of its script, only what waits,
+    goes around or stops it runs."""
+    TIMER, HANDLERS, STOPS, ENTRY = 0x80073240, 0x803C06E8, 20, {GAW: 0x8014C1E8}
+    SCRIPTS, LOOPS = 0x81400000, {48, 343}
+    allowed = special_flight.Flier.allowed + [(0x80073240, 0x80073354), (0x80005940, 0x80005BC0), (0x800718A4, 0x80071908),
+                                              (0x800D6A50, 0x800D7100), (0x8014C1E8, 0x8014C460)]
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.handlers = {self.word(self.HANDLERS + 4 * i): size for i, size in enumerate(windows.WORDS) if i != self.STOPS - 10}
+        self.uc.mem_write(self.SCRIPTS, bytes(self.ft.body))
+        self.owed = []
+
+    def script_of(self, action):
+        """A script's address, with what it calls and goes to pointed at where it is here."""
+        start = self.ft.actions[action][2]
+        todo, seen = [start], set()
+        while todo:
+            p = todo.pop()
+            while p not in seen:
+                seen.add(p)
+                word = moves.u32(self.ft.body, p)
+                op = word >> 26
+                if op in (5, 7):
+                    to = moves.u32(self.ft.body, p + 4)
+                    self.uc.mem_write(self.SCRIPTS + p + 4, struct.pack('>I', self.SCRIPTS + to))
+                    todo.append(to)
+                if op in (0, 6, 7):
+                    break
+                p += 4 * (windows.WORDS[op - 10] if op >= 10 else 2 if op == 5 else 1)
+        return self.SCRIPTS + start
+
+    def enter(self, state, change, start, speed):
+        super().enter(state, change, start, speed)
+        self.owed = []
+        if self.action(state) >= 0 and self.ft.actions[self.action(state)][2]:
+            for offset, value in ((0x3E4, 0), (0x3EC, self.script_of(self.action(state))), (0x3F0, 0), (0x898, 0)):
+                self.put(offset, value, '>I')
+            self.owed = [self.frame]
+
+    def script(self):
+        self.owed.append(self.frame)
+
+    def advance(self):
+        if self.state in self.LOOPS and self.frame + self.speed >= self.length:
+            self.frame -= self.length
+        super().advance()
+
+    def catch_up(self):
+        """Run the script for each frame since the last time, which can't be done in the middle of the game's code."""
+        owed, self.owed = self.owed, []
+        for frame in owed:
+            self.put(0x894, frame)
+            self.call(self.TIMER, sim.GOBJ)
+        self.put(0x894, self.frame)
+
+    def block(self, uc, address, size, extra):
+        if address not in self.handlers:
+            return super().block(uc, address, size, extra)
+        command = uc.reg_read(sim.UC_PPC_REG_0 + 4) + 8
+        at = struct.unpack('>I', uc.mem_read(command, 4))[0]
+        uc.mem_write(command, struct.pack('>I', at + 4 * self.handlers[address]))
+        uc.reg_write(sim.UC_PPC_REG_PC, uc.reg_read(sim.UC_PPC_REG_LR))
+
+    def jab(self, event):
+        """[(frame, state, the event's own count to the shield)], up to the frame it's standing again."""
+        self.stand()
+        self.owed = []
+        event.attack()
+        if self.kind in self.ENTRY:
+            self.call(self.ENTRY[self.kind], sim.GOBJ)
+        else:
+            self.enter(48, 0, 0, 1)
+            self.advance()
+        self.catch_up()
+        seen = [(0, self.state, event.info(SHIELD_IN))]
+        for n in range(1, 200):
+            self.advance()
+            self.catch_up()
+            self.call(self.get(recovery_sim.CALLBACKS + 4, '>I'), sim.GOBJ)
+            self.catch_up()
+            event.fly(self.state, 0, self.frame, 0, 0, 0, 0, 0)
+            seen.append((n, self.state, event.info(SHIELD_IN)))
+            if self.state == WAIT:
+                assert event.buttons()[0] & L
+                return seen
+        raise AssertionError('it never stopped')
+
+
+class RapidJabTests(unittest.TestCase):
+    def test_it_stops_by_itself_and_shields_when_the_event_says(self):
+        p, count = Probe(), 0
+        for kind in range(27):
+            for index, hit in enumerate(p.hits(kind)):
+                if hit[0] == 'Rapid jab, all hits':
+                    count += 1
+                    event = Event(cpu=kind, saved_for=kind, hit=index)
+                    for entry in Jabber.ENTRY.values():  # Jabber does the entry's work.
+                        event.m.cpu.mem_write(entry, struct.pack('>I', 0x4E800020))
+                    seen = Jabber(kind).jab(event)
+                    self.assertEqual({n + left for n, _, left in seen}, {seen[-1][0]}, (kind, seen))
+        self.assertEqual(count, 9)
+
+
+# Whole moves ------------------------------------------------------------------
+
+def way(kind, hit, rows):
+    """A whole move as the event does it: (how wide its owner is, its Beats, the first that's this move's)."""
+    p, (iso, co) = Probe(), spacing.open_iso(str(ISO))
+    ft = spacing.Fighter(iso, jump_tops.CAST[kind], kind, co)
+    if hit[9] == KINDS['CC_GROUND']:
+        return ft.push, whole.ground_way(ft, rows[0][1]['actions'][0], rows[0][1]['move'])[1], 0
+    if hit[9] == KINDS['CC_AERIAL']:
+        aerial = spacing.Aerial(ft, co, spacing.air_state(rows[0][1]))
+        return ft.push, whole.air_way(aerial, next(plan for plan in aerial.plans() if plan[:4] == p.aerial(hit[1])))[1], 0
+    names = list(spacing.PRESS)
+    press = {'JUMP': 0, 'NEUTRAL': 1, 'SIDE': 2, 'UP': 3, 'DOWN': 4, 'AHEAD': 5, 'WAIT': 6, 'CHARGED': 7, 'ROLL': 8}
+    how = {press[spacing.PRESS[name]]: name for name in names}
+    ft.kind, ft.flier, ft.waits = kind, special_flight.Flier(kind), {}
+    inputs = tuple(special_flight.Input(at, until, how[which]) for which, at, until in p.special(hit[1])[0])
+    _, attack, mine, path = spacing.fly(ft, rows, inputs)
+    first, beats = whole.beats_of(dict(attack), lambda n: path[n].x, lambda n: path[n].low <= 0)
+    return ft.push, beats, next(n for n, outs in attack if any(is_it(n, o.box) for is_it in mine.values() for o in outs)) - first
+
+
+def whole_moves():
+    """[(character, its hits_ row, [(index, table row)])] for each."""
+    p, out = Probe(), []
+    for kind in range(27):
+        rows, moves_ = [row for row in TABLE['hits'] if row['kind'] == kind], {}
+        for hit, row in zip(p.hits(kind), rows):
+            if hit[10]:
+                moves_.setdefault(hit[10], (hit, []))[1].append((len(moves_), row))
+        out += [(kind, hit, list(enumerate(row for _, row in some))) for hit, some in moves_.values()]
+    return out
+
+
+def wrong_wholes(job):
+    """The percents the event has for some whole moves on one character that aren't where the game's code changes."""
+    column, moves_ = job
+    defender = TABLE['defenders'][column]
+    p, them, wrong = Probe(), whole.Opponent(str(ISO), defender, 0), []
+    for kind, hit, rows in moves_:
+        if not p.ready(hit, defender['kind']):
+            continue
+        push, beats, own = way(kind, hit, rows)
+        them.stand_off(push)
+        distance = p.spacing(hit[1])[defender['kind']] * UNIT
+        standing, bad, down = p.whole(hit, defender['kind'])
+        end = lambda percent, stick=whole.DOWN_STICK: them.bout(stick).fight(beats, distance, percent)  # noqa: E731
+        for bout in them.bouts.values():
+            bout.paths.clear(), bout.shapes.clear()
+        checks = [('hits', end(max(standing, 0)).hits[0][0] >= own)]
+        if standing >= 0:
+            under = {standing * i // 5 for i in range(6)}  # A later hit can miss at some percents and not others.
+            checks.append(('standing', all(end(percent).end == 'standing' for percent in under)))
+        if standing < NEVER - 1:
+            checks.append(('no more', end(standing + 1).end != 'standing'))
+        if 0 <= down:
+            under = {standing + 1 + (down - standing - 1) * i // 5 for i in range(6)} if down > standing else {down}
+            checks.append(('down', all(end(percent).end != 'up' for percent in under)))
+        if down < NEVER - 1:
+            checks.append(('up', end(down + 1).end == 'up'))
+        if 0 <= bad:
+            checks.append(('bad', bad <= standing and all(end(percent, stick).end == 'standing' for stick in whole.BAD_STICKS
+                                                          for percent in {bad // 2, bad})))
+        if bad < standing:
+            checks.append(('worse', any(end(bad + 1, stick).end != 'standing' for stick in whole.BAD_STICKS)))
+        wrong += [(kind, hit[0], defender['name'], distance, (standing, bad, down), what) for what, ok in checks if not ok]
+    return len(moves_), wrong
+
+
+def wrong_alone(column):
+    """The table's percents that the game's own damage code doesn't agree with, for a hit in 40 on one character. A few
+    freeze you for so long that your feet aren't held to the floor anymore, which the table says it doesn't work out."""
+    defender, wrong, count = TABLE['defenders'][column], [], 0
+    them = whole.Opponent(str(ISO), defender, 0)
+    for row in TABLE['hits'][column::40]:
+        if row['hitlag'][0] >= TABLE['constants']['ecb_lock_frames']:
+            continue
+        hit = row['damage'], row['angle'], row['growth'], row['base'], row['set']
+        box = spacing.Box(0, 0, 0, 40., (0, 0, 0), hit, row['element'], True, True)
+        beats = [whole.Beat([spacing.Out(0, box, (0, 5, 0), (0, 5, 0), True)], 0., True)]
+        down, up = (first(row[k][column]) for k in ('crouch_down', 'crouch_up'))
+        them.bout().paths.clear(), them.bout().shapes.clear()
+        for percent, ends in ((min(down, up) - 1, {'standing'}), (min(down, up), {'down', 'up'}), (up - 1, {'standing', 'down'}), (up, {'up'})):
+            if 0 <= percent < NEVER:
+                count += 1
+                end = them.bout().fight(beats, 20., percent).end
+                if end not in ends:
+                    wrong.append((row['attacker'], row['move'], row['hit'], defender['name'], percent, end, ends))
+    return count, wrong
+
+
+class WholeMoveTests(unittest.TestCase):
+    def test_the_percents_are_the_last_before_the_game_s_code_does_something_else(self):
+        """Each on two of eight characters."""
+        columns = [[d['kind'] for d in TABLE['defenders']].index(kind) for kind in (15, GAW, FOX, PEACH, MARTH, 2, 16, 5)]
+        found = whole_moves()
+        self.assertEqual(len(found), WHOLES)
+        jobs = [(column, [move for i, move in enumerate(found) if (i - k) % 4 == 0]) for k, column in enumerate(columns)]
+        with ProcessPoolExecutor(8) as pool:
+            parts = list(pool.map(wrong_wholes, jobs))
+        self.assertEqual(sum(count for count, _ in parts), 2 * WHOLES)
+        self.assertEqual([row for _, rows in parts for row in rows], [])
+
+    def test_the_game_s_damage_code_agrees_with_the_table(self):
+        with ProcessPoolExecutor(8) as pool:
+            parts = list(pool.map(wrong_alone, range(1, 26, 3)))
+        self.assertGreater(sum(count for count, _ in parts), 500)
+        self.assertEqual([row for _, rows in parts for row in rows], [])
+
+
 class MoveSelectionTests(unittest.TestCase):
     ROWS, LAST = range(9), 9
     TITLE, NAMES, GOOD, BAD, KNOCKDOWN, DESC = range(8, 14)
@@ -584,17 +912,23 @@ class MoveSelectionTests(unittest.TestCase):
         self.assertEqual(e.text(e.call('TestText', self.TITLE, 0)), "Marth's Hits vs Fox")
         self.assertEqual([e.text(e.call('TestText', t, self.LAST)) for t in (self.GOOD, self.BAD, self.KNOCKDOWN)],
                          ['Good DI', 'Bad DI', 'Knockdown'])
-        names, seen = [h[0] for h in e.hits(MARTH)], {}
+        hits, seen = e.hits(MARTH), {}
+        listed = [i for i, h in enumerate(hits) if h[1] != CC_PART]
+        self.assertLess(len(listed), len(hits))  # His Dancing Blade's last swing down is one row.
         while e.info(TABLE_AT) > 0:  # To the top,
             e.call('TestMenu', DUP)
-        for _ in range(e.info(COUNT)):  # then past every one.
+        for _ in listed:  # then past every one.
             scroll = e.info(TABLE_AT) // 100
             for row, line in enumerate(self.table(e)):
                 seen[scroll + row] = line
             e.call('TestMenu', DDOWN)
-        self.assertEqual(len(seen), len(names))
-        for index, line in seen.items():
-            self.assertEqual(line, [names[index]] + [self.shown(v) for v in e.percents(index)])
+        self.assertEqual((sorted(seen), e.info(LISTED)), ([*range(len(listed))], len(listed)))
+        for at, line in seen.items():
+            self.assertEqual(line, [hits[listed[at]][0]] + [self.shown(v) for v in e.percents(listed[at])])
+        for index in (listed[-1], listed[0]):  # The list ends where the hits do.
+            self.assertEqual(e.info(CURSOR), index)
+            for _ in listed:
+                e.call('TestMenu', DUP)
 
     def test_the_one_in_use_is_highlighted_and_the_ones_that_are_not_ready_are_gray(self):
         e = Event(hit=SMASH)
@@ -633,6 +967,18 @@ class MoveSelectionTests(unittest.TestCase):
         self.assertEqual(e.text(e.call('TestText', self.DESC, 0)), 'Not ready yet: getup and ledge attacks come later.')
         e.call('TestMenu', B)
         self.assertEqual((e.info(TABLE_OPEN), e.info(PICK), e.info(DESTROYED)), (0, SMASH, 61))
+
+    def test_a_saved_hit_that_is_part_of_a_whole_move_is_that_move_s(self):
+        for kind, name in ((SHEIK, 'Forward smash, all hits'), (KIRBY, 'Forward air, all hits')):
+            hits = Probe().hits(kind)
+            index = next(i for i, h in enumerate(hits) if h[0] == name)
+            parts = [i for i, h in enumerate(hits) if h[10] == hits[index][10] and i != index]
+            self.assertTrue(parts)
+            for part in parts:  # Kirby's landing hit comes after his down air's.
+                e = Event(cpu=kind, saved_for=kind, hit=part)
+                self.assertEqual((e.info(PICK), e.info(SAVED_HIT), e.info(WRITES)), (index, part, 0))
+            e.call('TestOpen')
+            self.assertEqual(e.info(CURSOR), index)
 
     def test_the_saved_hit_is_only_for_its_character(self):
         self.assertEqual(Event(hit=SMASH, saved_for=MARTH).info(PICK), SMASH)
@@ -841,7 +1187,7 @@ def place_all(cpu, kind):
     event = Event(cpu=kind, saved_for=kind)
     event.weigh(cpu.attributes)
     for index, hit in enumerate(event.hits(kind)):
-        if hit[9] == KINDS['CC_AERIAL']:
+        if hit[9] == KINDS['CC_AERIAL'] and hit[1] >= 0:
             near, you = max(((abs(d), you) for you, d in enumerate(event.spacing(hit[1])) if d < CC_NO_REACH), default=(0, None))
             key = hit[2], event.aerial(hit[1])
             if you is not None and near >= farthest.get(key, (0,))[0]:
@@ -873,7 +1219,7 @@ def fly_all(kind):
     p, out, done = Probe(), [], set()
     cpu = Hopper(kind)
     for index, hit in enumerate(p.hits(kind)):
-        if hit[9] != KINDS['CC_AERIAL']:
+        if hit[9] != KINDS['CC_AERIAL'] or hit[1] < 0:
             continue
         timing = p.aerial(hit[1])
         you = next((k for k, near in enumerate(p.spacing(hit[1])) if near < CC_NO_REACH), None)
@@ -1180,7 +1526,7 @@ class HopTests(unittest.TestCase):
 class NativeEntryTests(unittest.TestCase):
     def test_the_moves_with_their_own_code_start_with_it(self):
         p = Probe()
-        want = {(NESS, 341): 0x80114C24, (GAW, 341): 0x8014C07C, (GAW, 345): 0x8014ADB8, (GAW, 346): 0x8014AA10,
+        want = {(NESS, 341): 0x80114C24, (GAW, 341): 0x8014C07C, (GAW, 342): 0x8014C1E8, (GAW, 345): 0x8014ADB8, (GAW, 346): 0x8014AA10,
                 (KIRBY, 351): 0x800F1F68, (LINK, 341): 0x800CED30, (YLINK, 341): 0x800CED30}
         for address in set(want.values()):  # Each notes it was called, in the fixture.
             to = p.symbols['TestNativeEntry']
