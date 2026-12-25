@@ -1,6 +1,7 @@
 #include "events.h"
 #include "stage_swap.h"
 #include "upb_guides.h"
+#include "wallride.h"
 #include "zoom_camera.h"
 
 /* Up-B Sweetspot: start on an angel platform off one ledge and grab the ledge
@@ -9,7 +10,8 @@
  * whenever you arrive and overshooting onto the stage gets you hit. The guides
  * and every number behind them are in notes/UPB-SWEETSPOT-RESEARCH.md; each
  * fighter's up-B and the guides Edgeguard's overlays share are in
- * upb_guides.h. The guides are drawn for a standstill and never move. Knockback
+ * upb_guides.h, and Fox's and Falco's angles up the stage's side in wallride.h.
+ * The guides are drawn for a standstill and never move. Knockback
  * that's left keeps carrying you through an up-B and moves where it starts
  * ("Knockback" below), which the live lines show while you aim. The Knockback
  * rows send you off the platform with some, to practice that, and Start: Midair
@@ -324,6 +326,54 @@ enum menu_options {
 
 static const char *Values_Marth[] = {"Forward Smash", "Down Tilt", "Off"};
 
+static EventOption Options_Help[] = {
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Recovering",
+        .desc = {"Recover with your up-B, from the platform or midair.",
+                 "Coming down, aim at the bar over the X: you grab there.",
+                 "D-Pad left/right resets on that ledge.",
+                 "A D-Pad reset doesn't count as an attempt."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Wallriding: Myth",
+        .desc = {"Up-B into a wall doesn't take you any higher than",
+                 "the same angle in open air. You rise just as far and",
+                 "only lose the sideways part. An underside, like",
+                 "Battlefield's, does cut you short."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Wallriding: Fox and Falco",
+        .desc = {"Inside the ring, aim into the wall and ride it up.",
+                 "Numbers by the wall: the angle to hold as the travel",
+                 "starts at that height, however far out you are.",
+                 "Up-B about 6 higher: the charge drops you that far."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Wallriding: Yoshi's Story",
+        .desc = {"Fox can't up-B straight up to the ledge here: he'd",
+                 "start under the blast zone. Get beside the wall and",
+                 "hold the angle at your height, up to about 70.",
+                 "Held / Need shows it as you charge."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Wallriding: Teleports",
+        .desc = {"A wall ends Sheik's, Zelda's and Mewtwo's teleports",
+                 "and Quick Attack if you hit it too head-on: aim 45",
+                 "degrees up or steeper (Pichu 40) to slide up it.",
+                 "Everyone else's up-B rises as usual on a wall."},
+    },
+};
+static EventMenu Menu_Help = {
+    .name = "Up-B Sweetspot Help",
+    .option_num = countof(Options_Help),
+    .options = Options_Help,
+};
+
 static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_TOGGLE,
@@ -414,12 +464,11 @@ static EventOption Options_Main[] = {
         .menu = &StageSwap_Menu,
     },
     {
-        .kind = OPTKIND_INFO,
+        .kind = OPTKIND_MENU,
         .name = "Help",
-        .desc = {"Recover with your up-B, from the platform or midair.",
-                 "Coming down, aim at the bar over the X: you grab there.",
-                 "D-Pad left/right resets on that ledge.",
-                 "A D-Pad reset doesn't count as an attempt."}
+        .menu = &Menu_Help,
+        .desc = {"How to recover, the D-Pad resets, and what riding up",
+                 "the stage's side does to your up-B."},
     },
     {
         .kind = OPTKIND_FUNC,
@@ -475,7 +524,16 @@ static struct upb {
     bool aiming, locked;
     Vec2 launch, aim;
     float distance;
+    // Fox and Falco (wallride.h): whether the stick rides up the stage's side,
+    // and whether the ledge needs a ride, and which way, with where each meets it.
+    bool rides, needs_ride;
+    Vec2 contact, need, need_contact;
 } upb = { 0 };
+
+// The stage's side on this ledge, and the angles up it, for each of B0XX Angles'
+// choices. Fox and Falco only; set each reset.
+static WallRun wall = { 0 };
+static WallMarks wall_marks[2] = { 0 };
 
 static struct marth {
     bool swinging, frozen, measured;
@@ -741,6 +799,20 @@ static void AimFromStick(FighterData *ft) {
     }
 }
 
+/* Fox and Falco: whether the stick sends the travel up the stage's side, and
+ * whether the ledge needs that. From on the ring, the travel ends at the X. From
+ * closer than the grab box has room for, it would go past it, into the wall. */
+static void TrackWall(FighterData *ft) {
+    upb.rides = upb.needs_ride = false;
+    if (!IsSpacie(ft))
+        return;
+    upb.rides = Wall_Rides(&wall, ft, upb.launch, upb.aim, &upb.contact);
+    float x = attempt.target.X - upb.launch.X, y = attempt.target.Y - upb.launch.Y;
+    if (upb.distance - sqrtf(x * x + y * y) > ft->coll_data.cliffgrab_height * 0.5f)
+        upb.needs_ride = Wall_Way(&wall, ft, upb.launch.Y, attempt.target.Y, &upb.need)
+                         && Wall_Rides(&wall, ft, upb.launch, upb.need, &upb.need_contact);
+}
+
 static void TrackAim(FighterData *ft, const UpBInfo *info) {
     if (info->guide != GUIDE_AIMED || upb.locked)
         return;
@@ -749,6 +821,7 @@ static void TrackAim(FighterData *ft, const UpBInfo *info) {
         upb.aiming = true;
         upb.launch = PredictLaunch(ft);
         AimFromStick(ft);
+        TrackWall(ft);
         return;
     }
     // The charge has ended: the travel's velocity is the direction it took.
@@ -760,6 +833,7 @@ static void TrackAim(FighterData *ft, const UpBInfo *info) {
     upb.launch = (Vec2) { ft->phys.pos_prev.X, ft->phys.pos_prev.Y };
     upb.aim = (Vec2) { vel.X / speed, vel.Y / speed };
     upb.distance = IsSpacie(ft) ? AimedDistance(ft, 1) : TravelFrames(ft) * speed;
+    TrackWall(ft);
 }
 
 /* The angle the up-B set out at, taken once from where it started, and then left
@@ -838,6 +912,51 @@ static bool B0XXSpot(FighterData *ft, const Stick *stick, Vec2 target, Vec2 snap
     return true;
 }
 
+/* The wall's marks (wallride.h) at the B0XX's angles, up and toward the stage. */
+static WallMarks WallB0XXMarks(FighterData *ft, float target_y) {
+    static const struct { const s8 (*sticks)[2]; int count; } sets[] = {
+        { B0XX_Plain, countof(B0XX_Plain) },
+        { B0XX_ModB, countof(B0XX_ModB) },
+    };
+    WallMarks marks = { .count = 0 };
+    // In order up the wall, so every other one can be staggered.
+    float last = 0;
+    for (;;) {
+        Vec2 next = { 0, 0 };
+        float least = 90;
+        bool plain = false;
+        for (int set = 0; set < (int)countof(sets); set++)
+            for (int i = 0; i < sets[set].count; i++) {
+                float x = sets[set].sticks[i][0], y = sets[set].sticks[i][1];
+                float angle = x && y ? atan2(y, x) / M_1DEGREE : 0;
+                if (angle <= last + 0.5f || angle >= least)
+                    continue;
+                float length = sqrtf(x * x + y * y);
+                least = angle;
+                next = (Vec2) { x / length, y / length };
+                plain = set == 0;
+            }
+        if (least == 90)
+            return marks;
+        Wall_AddMark(&marks, &wall, ft, target_y, next, plain);
+        last = least;
+    }
+}
+
+static void FindWall(FighterData *ft) {
+    wall = (WallRun) { 0 };
+    wall_marks[0].count = wall_marks[1].count = 0;
+    if (!IsSpacie(ft))
+        return;
+    Vec2 ledge = ledge_positions[side_idx];
+    float target_y = ledge.Y - ft->coll_data.cliffgrab_y_offset;
+    wall = Wall_Find(ledge, Outward());
+    if (!wall.count)
+        return;
+    wall_marks[0] = Wall_StickMarks(&wall, ft, target_y);
+    wall_marks[1] = WallB0XXMarks(ft, target_y);
+}
+
 static bool IsDrawn(Vec2 spot, const Vec2 *spots, int count) {
     for (int i = 0; i < count; i++) {
         float x = spot.X - spots[i].X, y = spot.Y - spots[i].Y;
@@ -895,8 +1014,13 @@ static Vec2 AimTarget(void) {
 
 /* Green when the travel crosses the grab box on its way down, or, level or
  * rising, ends with the ledge in reach; yellow when close (coming down, that
- * includes ending just above the box and falling into it); red otherwise. */
+ * includes ending just above the box and falling into it); red otherwise. Up
+ * the stage's side, only the height it ends at matters. */
 static GXColor AimColor(FighterData *ft) {
+    if (upb.rides) {
+        float over = upb.launch.Y + upb.aim.Y * upb.distance - Wall_AimY(attempt.target.Y);
+        return fabs(over) <= WALL_AIM_ROOM ? Green : over > -WALL_AIM_LOWEST && over <= WALL_AIM_ROOM * 2 ? Yellow : Red;
+    }
     Vec2 end = { upb.launch.X + upb.aim.X * upb.distance, upb.launch.Y + upb.aim.Y * upb.distance };
     bool down = upb.aim.Y < 0;
     if (down && CrossesGrabBox(ft, upb.launch, end))
@@ -987,6 +1111,12 @@ static void DrawLandingLine(FighterData *ft) {
     GFX_AddVtx(ledge.X + outward * (travel + LEVEL_TICK), y, 0, Pink);
 }
 
+// From the launch to the stage's side, and up it.
+static void DrawRide(Vec2 contact, Vec2 end, GXColor color, int width) {
+    DrawLine(upb.launch, contact, color, width, true);
+    DrawLine(contact, end, color, width, true);
+}
+
 static void DrawAimedGuide(FighterData *ft) {
     // Fox and Falco can recover from under the stage, so their marks carry on
     // under it, drawn over the stage. The rest get the offstage half.
@@ -999,12 +1129,22 @@ static void DrawAimedGuide(FighterData *ft) {
     else
         UpB_DrawRing(ft, target, snap, Outward(), &UpB_Colors);
     DrawSnapBar(snap, White);
+    int b0xx = Options_Main[OPT_B0XX].val != 0;
+    Wall_DrawMarks(&wall_marks[b0xx], &wall, b0xx);
     if (!upb.aiming)
         return;
-    DrawLine(upb.launch, AimTarget(), White, 8, spacie);
+    if (upb.needs_ride)
+        DrawRide(upb.need_contact, Wall_At(&wall, upb.need_contact, Wall_AimY(target.Y)), White, 8);
+    else
+        DrawLine(upb.launch, AimTarget(), White, 8, spacie);
     Vec2 end = { upb.launch.X + upb.aim.X * upb.distance, upb.launch.Y + upb.aim.Y * upb.distance };
     GXColor color = AimColor(ft);
-    DrawLine(upb.launch, end, color, 12, spacie);
+    if (upb.rides) {
+        end = Wall_At(&wall, upb.contact, end.Y);
+        DrawRide(upb.contact, end, color, 12);
+    } else {
+        DrawLine(upb.launch, end, color, 12, spacie);
+    }
     DrawDot(end, color, spacie);
 }
 
@@ -1069,7 +1209,7 @@ static void DrawHUD(GOBJ *gobj, int pass) {
     int rows = upb_info && upb_info->guide == GUIDE_AIMED ? 3 : 2;
     if (upb.aiming && attempt.has_target) {
         Vec2 at = AimTarget();
-        Vec2 need = { at.X - upb.launch.X, at.Y - upb.launch.Y };
+        Vec2 need = upb.needs_ride ? upb.need : (Vec2) { at.X - upb.launch.X, at.Y - upb.launch.Y };
         sprintf(angle_text, "%d / %d", Degrees(upb.aim), Degrees(need));
     } else {
         sprintf(angle_text, "-");
@@ -1090,6 +1230,7 @@ static void Reset(int new_side) {
     GOBJ *hmn = Fighter_GetGObj(0);
     FighterData *hmn_data = hmn->userdata;
     Options_Main[OPT_LANDING].disable = !GetLandingECB(hmn_data); // Fox and Falco only.
+    FindWall(hmn_data);
 
     float outward = Outward();
     Vec2 spot = PlatformSpot(hmn_data, ledge_positions[side_idx], outward);

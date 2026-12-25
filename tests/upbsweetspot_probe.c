@@ -253,6 +253,45 @@ void TestUpBBlastSide(int x) { blast_side = x; }
 void TestUpBDraw(void) { on_top_vertices = 0; Draw_Guides(0, 2); }
 int TestUpBDrawPass(int pass) { on_top_vertices = 0; Draw_Guides(0, pass); return on_top_vertices; }
 int TestUpBOnTopVertices(void) { return on_top_vertices; }
+/* Wallriding, for tests/test_wallride.py, which loads a stage's own collision
+ * and Fox's or Falco's own attributes first. Positions are hundredths. */
+void TestUpBWall(int kind, void *attributes, int side, int x, int y, int bottom) {
+    blast_bottom = bottom;
+    side_idx = side;
+    ledge_positions[side] = (Vec2){ x / 100.f, y / 100.f };
+    ft[HMN].kind = kind;
+    ft[HMN].special_attributes = attributes;
+    ft[HMN].coll_data.cliffgrab_width = 11;
+    ft[HMN].coll_data.cliffgrab_y_offset = 13;
+    ft[HMN].coll_data.cliffgrab_height = 9;
+    ft[HMN].facing_direction = -Outward();
+    attempt.midair = true;
+    SetTargets(&ft[HMN]);
+    FindWall(&ft[HMN]);
+}
+/* A charge ending at (x, y), with the stick held this many tenths of a degree up. */
+void TestUpBWallAim(int x, int y, int tenths) {
+    float a = tenths * .1f * M_1DEGREE;
+    upb = (struct upb){ .aiming = true, .launch = { x / 100.f, y / 100.f }, .aim = { -Outward() * cos(a), sin(a) } };
+    upb.distance = AimedDistance(&ft[HMN], 1);
+    TrackWall(&ft[HMN]);
+}
+int TestUpBWallInfo(int key) {
+    GXColor color;
+    switch (key) {
+    case 0: return wall.count;
+    case 1: return upb.rides;
+    case 2: return upb.needs_ride;
+    case 3: return atan2(upb.need.Y, -upb.need.X * Outward()) / M_1DEGREE * 100;
+    case 4: return Degrees(upb.need);
+    case 5: color = AimColor(&ft[HMN]); return color.r << 16 | color.g << 8 | color.b;
+    }
+    const WallMarks *marks = &wall_marks[key >= 100];
+    int i = key % 100 - 10;
+    if (i < 0) return marks->count;
+    const WallMark *mark = &marks->mark[i / 3];
+    return i % 3 == 0 ? mark->y * 100 : i % 3 == 1 ? mark->degrees : mark->plain;
+}
 int TestUpBInfo(int key) {
     switch (key) {
     case 0: return swings;

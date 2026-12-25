@@ -174,7 +174,7 @@ From `PlMs.dat` (`AttackS4`, the forward smash's subaction script):
 - **Per-stage work.** None for the overlay: everything is ledge-relative, and the ledge table in [`sweetspot.c`](../src/sweetspot.c) covers every stage. What changes per stage is the underside:
     - Battlefield's undercut, Yoshi's Story's and Final Destination's sloped sides, and Pokémon Stadium's straight walls.
     - Very low launch points can hit those before reaching the ledge (the game's own bonk shows it).
-    - The overlay could mark a blocked path by raycasting the predicted path against the stage's lines, but that can wait.
+    - Since T14 Fox's and Falco's are checked against the stage's lines, for [wallriding](#wallriding-t14).
 - **Restricting to the six legal stages.** `event_vars->restart_on_stage` only works for events with `.stage = -1` (`Events_RestartOnStage`, [`events.c`](../src/events.c)). Options, simplest first:
     1. **(Recommended)** Keep the stage select (`.stage = -1`). On the first Think frame, if `Stage_GetExternalID()` isn't one of `StageSwap_Stages`, call `restart_on_stage(GRKINDEXT_BATTLE)`. The [Change Stage](../src/stage_swap.h) menu already offers only the six. No ASM.
     2. **Fixed stage.** Give the event a fixed stage, skipping the select, and let `Events_RestartOnStage` accept it through a new `EventDesc` flag, so Change Stage still works.
@@ -367,10 +367,67 @@ From 60 degrees up the sides are at the game's 2-unit minimum, which is also whe
 **Left out, so the line is the safe one.**
 
 - **What's left of your speed after the travel.** It carries on up and in for a few frames, so you might make it from a unit or two lower. That depends on gravity and drift, so the line doesn't count on it.
-- **Wallriding.** Aimed into the stage's side below the ledge, Firefox can ride up the wall and over (`ftFx_SpecialAirHi_Coll` doesn't end the travel on a wall; the decompilation marks its match as fake, so the details aren't settled). That depends on each stage's wall and underside (Battlefield's undercut, Final Destination's and Yoshi's Story's slopes), so it isn't drawn. It's on the README's investigate list.
+- **Wallriding.** Aimed into the stage's side below the ledge, he rides up it as far as the same angle rises in open air ([Wallriding](#wallriding-t14)), and can land from lower than the line that way. It depends on each stage's side, so it isn't drawn here.
 - **Coming down onto the stage.** Starting above the line isn't the lowest, so the line stops at level.
 
 The other aimed up-Bs don't get it yet: their travels don't turn the model the same way, so their ECBs would need their own posing.
+
+## Wallriding (T14)
+
+**Up-B into a wall doesn't go any higher than the same angle in open air.** That's a myth ([the short version](frame-curiosities/WALLRIDING.md)). You keep all of the angle's rise and lose the sideways part.
+
+**Why.** `mpColl_80044E10_RightWall` and `mpColl_800454A4_RightWall` (and the left ones) only push `cur_pos.x`. On a wall, `ftFx_SpecialAirHi_Coll` turns the model and never touches `self_vel` (checked in the disassembly at 800E7974 to 800E7A74, since the decompilation marks its match as fake). Only an underside pushes y.
+
+**How high each up-B rises**, on Yoshi's Story's side from 6 out and 125 under the ledge (blast zone ignored, so nobody reaches the ledge), with the stick held at each angle. Two numbers are open air → wall. `python scripts/wallride.py` prints it:
+
+| Fighter | 20 | 30 | 40 | 45 | 50 | 60 | 70 | 80 | 90 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mario | 24.8 | 26.3 | 28.1 | 29.0 | 30.0 | 30.2 | 30.2 | 30.2 | 30.2 |
+| Dr. Mario | 29.9 | 31.4 | 33.2 | 34.1 | 35.1 | 35.3 | 35.3 | 35.3 | 35.3 |
+| Luigi | 41.7 | 41.7 | 41.7 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 |
+| Marth | 46.1 | 47.1 | 48.4 | 49.0 | 49.6 | 50.6 | 50.6 | 50.6 | 50.6 |
+| Roy | 29.5 | 32.9 | 37.0 | 38.9 | 40.8 | 43.7 | 43.7 | 43.7 | 43.7 |
+| Falcon | 37.5 | 37.5 | 37.5 | 37.5 | 37.5 | 37.5 | 37.5 | 37.5 | 37.5 |
+| Ganondorf | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 | 41.8 |
+| Peach | 26.9 | 27.6 | 28.3 | 28.6 | 28.8 | 28.9 | 28.9 | 28.9 | 28.9 |
+| Kirby | 45.5 | 45.5 | 45.5 | 45.5 | 45.5 | 45.5 | 45.5 | 45.5 | 45.5 |
+| Samus | 46.0 | 46.0 | 46.0 | 46.0 | 46.0 | 46.0 | 46.0 | 46.0 | 46.0 |
+| Mr. Game & Watch | 67.5 | 68.8 | 70.4 | 71.2 | 72.0 | 73.6 | 75.0 | 75.5 | 75.5 |
+| Donkey Kong | 25.1 | 25.1 | 25.1 | 25.1 | 25.1 | 25.1 | 25.1 | 25.1 | 25.1 |
+| Bowser | 30.7 | 30.7 | 30.7 | 30.7 | 30.7 | 30.7 | 30.7 | 30.7 | 30.7 |
+| Link | 46.8 | 46.8 | 46.8 | 46.8 | 46.8 | 46.8 | 46.8 | 46.8 | 46.8 |
+| Young Link | 47.2 | 47.2 | 47.2 | 47.2 | 47.2 | 47.2 | 47.2 | 47.2 | 47.2 |
+| Fox | 22.2 | 35.5 | 48.1 | 53.3 | 58.2 | 66.9 | 73.5 | 78.7 | 78.7 |
+| Falco | 14.5 | 24.3 | 33.6 | 37.5 | 41.1 | 47.5 | 52.4 | 56.2 | 56.2 |
+| Sheik | 40.9 → 30.4 | 47.7 → 30.4 | 54.2 → 30.4 | 56.9 | 59.3 | 63.7 | 66.9 | 69.2 | 69.5 |
+| Zelda | 13.7 → -0.1 | 27.7 → -0.1 | 41.0 → -0.1 | 46.6 | 51.5 | 60.6 | 67.1 | 71.9 | 72.6 |
+| Mewtwo | 17.4 → 3.6 | 26.2 → 6.1 | 34.5 → 8.5 | 38.0 | 41.2 | 46.9 | 51.1 | 54.2 | 54.6 |
+| Pikachu | 18.3 → 4.7 | 26.9 → 7.0 | 35.1 → 9.3 | 38.5 | 41.6 | 47.1 | 51.2 | 54.2 | 54.5 |
+| Pichu | 16.5 → 7.3 | 24.6 → 11.3 | 32.5 | 35.9 | 38.9 | 44.5 | 48.7 | 51.7 | 52.1 |
+
+**Teleports and Quick Attack** end when they hit a surface too head-on (`ftCommon_HandleTeleportCollisions`): the angle between its normal and their velocity is over 90° plus an attribute (Sheik x50, Pikachu and Pichu xA0). On an upright wall that's anything aimed under 45° up, or 40° for Pichu. A slope in the side can do it too: Yoshi's Story's bump 26 to 27 under the ledge ends Sheik's at some angles over 45°.
+
+### Fox's and Falco's angle up the side
+
+- **The angle.** Rise is `travel · sin(angle)`, so from height y beside the wall it's `asin((aim − y) / travel)`, however far out he is, as long as he's inside the ring.
+- **What to aim for** is 6 over the X (7 under the ledge), not the X. The travel ends still moving up, so he carries on up a little and grabs coming down. More than about 2 to 3 higher lands on the stage. Lower works on a straight side (down to 5 under the X on Final Destination), but not on Yoshi's Story: its side goes in 3.33 under the ledge, and until he's back out from under it the ledge is behind him. 6 over, give or take 2, grabs on every stage.
+- **Yoshi's Story.** Fox's spot straight below the ledge is y −98, and the blast zone is −91. Beside the wall he has every angle up to about 70, which starts 4 above the blast zone.
+- **Which sides can be ridden:**
+
+| Stage | Side under the ledge | From right beside it |
+| --- | --- | --- |
+| Yoshi's Story | wall to far under the blast zone | every angle, Fox and Falco |
+| Final Destination | wall and a slope in, to 54 under | every angle |
+| Fountain of Dreams | wall to 42 under | every angle |
+| Dream Land | wall to 36 under, then an underside | Falco every angle, Fox under 30° |
+| Pokémon Stadium | wall and a slope in, to 17.5 under, then an underside | Falco at 20° and 70°, Fox none |
+| Battlefield | a 6 tall lip over the underside | none |
+
+  From farther out, more of them miss the underside.
+
+**In the event** (`src/wallride.h`): `Wall_Find` follows the wall lines down from the ledge, and `Wall_Rides` checks that the travel meets one of them before any underside or other wall, using his ECB's side and top at that angle. A tick beside the wall for every 10° from 20 to 70 (or each B0XX angle, with B0XX Angles on) has the angle to hold from that height. It's only there if it works from right against the wall, which works from anywhere farther out too. While you charge inside the ring, the white line and Held / Need are the ride's, and the live line goes up the wall: green within 2 of the 6, yellow where it only grabs from some sides.
+
+**Checked against the game's own code** (`tests/test_wallride.py`): every mark flown from 0 to 45 out, the angle Need gives from a grid of spots, and green and red rides, on all six stages.
 
 ## Knockback (T11)
 
@@ -526,3 +583,4 @@ Most characters are at the 2 minimum. Since the X is half of (ECB front + ledge 
 23. [The gap fill](#the-sticks-dead-zones-and-b0xx-angles-t10): Fox's and Falco's gaps should be a faint red band along the ring, as wide as the ticks are long, you can see the background through, behind fighters, items and the stage's front (a Fox or a Shy Guy in it should show in full), its edges where the ring stops, with each straight direction (straight up from under the X included) left clear. The ring should go on over the stage past straight up, with the gap after straight up filled too, and stop short of the 45 degree diagonal. Up-B from its far end, down and back toward the ledge: it should pass over the corner and grab. Up-B from the middle of a gap with the stick held a little off straight: Held should read straight, and the live line miss the X.
 24. (The All-in-One Gecko codes, which 19 replaced.)
 25. [Start: Midair](#the-knockback-rows-t11): with Knockback 100 and Down, a D-pad reset should start Fox tumbling at the platform's spot with no platform, already falling fast. With 50 or 75 he should start in a normal fall instead. Check the X sits where the platform start puts it, that the double jump is there, and the Ice Climbers start together. Change Stage should keep the row.
+26. [Wallriding](#wallriding-t14): as Fox on Yoshi's Story, drop beside the wall, up-B about 6 above a tick, and hold its angle: he should ride up and grab. The same from farther out at that height. The numbers should be readable on Normal and Zoomed Out, on both ledges, and with B0XX Angles on. The live line should turn green at Need's angle, and Battlefield should have no ticks.

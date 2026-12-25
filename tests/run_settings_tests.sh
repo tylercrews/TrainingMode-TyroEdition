@@ -90,6 +90,7 @@ python tests/test_escapeic.py -v
 python tests/test_grabercise.py -v
 python tests/test_targets.py -v
 python tests/test_upbsweetspot.py -v
+python tests/test_wallride.py -v
 python tests/test_savestate.py -v
 python tests/test_stage_swap.py -v
 python tests/test_form_toggle.py -v

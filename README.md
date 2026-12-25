@@ -117,7 +117,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
 - edge cancelling moves event, with overlays on platforms where you need to hit, different overlays for every character with gecko codes
-- expand up b sweetspot event to include differences for wallriding
 - sdi practice where you're trying to get out of like falcon nair
 - double jump sweet spot event (really good for luigi where you have to do like a reverse double jump in a specific spot)
 - new objects in eggsercise. practice hitting in other spots other than on the floor
@@ -243,9 +242,14 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **A menu for each CPU**, so you only see the rows it uses: **Shot** (the Links and Samus), **From** (a short hop or the ground), **Charge** (Charge Shot, Shadow Ball and arrows), **Needles** (1 or 6), **Turnip** (Normal, Dot Eyes, Stitch, Bob-omb or Beam Sword) and **Throw** (Hard, like the C-stick's, or Soft). They're all saved, and most have a Random.
         - The CPU starts as close as its shot needs, and walks up or turns around to follow you, since most of them don't reach across the stage like a laser.
 
+    - **Up-B Sweetspot**
+        - **Wallriding for Fox and Falco**: ticks beside the stage's wall have the angle to hold from each height to ride it up to the ledge. Fox needs it on Yoshi's Story, since his spot straight below the ledge is under the blast zone. While you charge, the lines and Held / Need go up the wall too. They follow B0XX Angles, and only show where the stage's underside won't stop you.
+        - **Help** is its own menu now, with what a wall does to your up-B.
+
 - **Program changes**
     - The save record is now version 33, which gives 24 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 4 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
     - **[Crouch cancel table](notes/frame-curiosities/CROUCH-CANCEL.md)**: a [spreadsheet](notes/frame-curiosities/crouch-cancel/crouch-cancel.xlsx) of every hit against every character, so you can see what percent you can crouch cancel it to, and whether it knocks you down or up after that. Strong and weak hitboxes are separate, and each one has straight-down DI next to the worst DI that still crouches. The note has how to crouch cancel and why it stops working.
+    - **[Wallriding myth](notes/frame-curiosities/WALLRIDING.md)**: I'd heard that up-B into a wall makes it go farther up. It doesn't, for anyone: you rise exactly as far as the same angle in open air. Teleports even stop short if they hit the wall too head-on.
 
 For T14 I'm using Claude Opus 5.6 on High.
 
