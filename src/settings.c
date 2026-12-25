@@ -14,7 +14,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * escape, punish, ledge/items, and both overrides in the bottom-right corner.
  * Page 1, Global Overlays & Gameplay: the left column has the character
  * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
- * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
+ * and Behind, the flashes (Boost Grab Overlay (T14) under Run Turnaround, which
+ * filled the column), Invincibility Overlay with Invincibility Stoplight under it,
  * Threat Range Lines' three rows, yours, your teammates' and your opponents'
  * (T13: Team came between them), then Techchase Distances and Knockback
  * Trajectory (T13), everyone's landings). The right column has everyone's
@@ -41,9 +42,10 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
 const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
-    { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
+    { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,TM_GLOBAL_BOOST_GRAB_ROW,11,25,
+      TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
       TM_GLOBAL_THREAT_LINES_YOU_ROW,TM_GLOBAL_THREAT_LINES_TEAM_ROW,TM_GLOBAL_THREAT_LINES_ROW,
-      TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,255,
+      TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,
       TM_GLOBAL_RECOVERY_PUNISH_ROW,TM_GLOBAL_SMASH_TIMING_ROW,
       TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_RECOVERY_SPOTS_ROW,TM_GLOBAL_DJ_SWEETSPOT_ROW,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
@@ -103,6 +105,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_DJ_SWEETSPOT_ROW: return TM_FLAG_DJ_SWEETSPOT;
     case TM_GLOBAL_SMASH_TIMING_ROW: return TM_FLAG_SMASH_TIMING;
     case TM_GLOBAL_THREAT_DRIFT_ROW: return TM_FLAG_THREAT_DRIFT;
+    case TM_GLOBAL_BOOST_GRAB_ROW: return TM_FLAG_BOOST_GRAB;
     default: return -1;
     }
 }

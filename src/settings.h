@@ -133,6 +133,10 @@
 #define TM_GLOBAL_DRIFT_COLOR_ROW 63
 #define TM_GLOBAL_THREAT_DRIFT_ROW 64
 #define TM_GLOBAL_THREAT_DRIFT_NAME "Threat Wavedash Drift"
+/* Editor-only logical row 65 (T14): Boost Grab Overlay, under Run Turnaround
+ * with the other flashes. */
+#define TM_GLOBAL_BOOST_GRAB_ROW 65
+#define TM_GLOBAL_BOOST_GRAB_NAME "Boost Grab Overlay"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -286,6 +290,10 @@ enum TMSettingsFlag {
      * Threat Range Line's On/Off, stored as Off like the other lines', so 0
      * reads On. */
     TM_FLAG_THREAT_DRIFT,
+    /* Score slot 14's byte 1 bit 7 (T14, no version bump), its last free bit:
+     * Boost Grab Overlay, a flash for which frame a boost grab was on, or that
+     * it was missed (src/boost_grab.h). Off as 0. */
+    TM_FLAG_BOOST_GRAB,
 };
 /* The first Threat Range Lines' On/Off rows, one per line: stored as Off, so
  * they read On (1) by default. The drift's (TM_FLAG_THREAT_DRIFT) is stored
@@ -300,7 +308,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
     (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
-    (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT)
+    (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT || (index) == TM_FLAG_BOOST_GRAB)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

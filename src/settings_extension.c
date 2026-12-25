@@ -716,7 +716,8 @@ static unsigned ps_shots_value(uint8_t *r) { uint8_t *g=ps_shots(r); return g[2]
 typedef char TMExtension_PSShots[(TM_PS_SHOTS_SIZE==4 && TM_PS_SHOTS_COUNT==1u<<16) ? 1 : -1];
 /* The wavedash drift (T14, no version bump): byte 1's bits 0..3 are its line color, stored as the
  * other lines' (global_line), and bit 4 its Threat Range Line's On/Off, set when it's Off, so 0
- * reads as Yellow and On. Bits 5..6 are Meteor Cancel Training's (METEOR_SHIFT), and bit 7 is free. */
+ * reads as Yellow and On. Bits 5..6 are Meteor Cancel Training's (METEOR_SHIFT), and bit 7 is
+ * Boost Grab Overlay, Off as 0 (T14, BOOST_GRAB_BIT), which fills the byte. */
 #define DRIFT_BYTE 1
 #define DRIFT_OFF_BIT 0x10u
 static int global_drift(unsigned field,unsigned index) { return field==TM_SETTING_FLAG && index==TM_FLAG_THREAT_DRIFT; }
@@ -758,9 +759,12 @@ static void set_crouch(uint8_t *r,unsigned index,unsigned value) {
  * itself, which every version 33 record zeroed, so an older save reads as the CPU's first. */
 #define METEOR_SHIFT 5
 #define METEOR_MASK (3u<<METEOR_SHIFT)
+#define BOOST_GRAB_BIT 0x80u
 typedef char TMExtension_MeteorCancel[(TM_MC_MOVE_COUNT==(METEOR_MASK>>METEOR_SHIFT)+1 && TM_MC_PREF_COUNT==1 &&
-    !(METEOR_MASK&(DRIFT_OFF_BIT|15u))) ? 1 : -1];
+    !(METEOR_MASK&(DRIFT_OFF_BIT|15u)) && BOOST_GRAB_BIT==1u<<(METEOR_SHIFT+2)) ? 1 : -1];
 static int global_meteor(unsigned field,unsigned index) { return field==TM_SETTING_METEOR_CANCEL && index==TM_MC_MOVE; }
+/* Boost Grab Overlay (T14, no version bump), the byte's last bit: every version 33 record zeroed it. */
+static int global_boost(unsigned field,unsigned index) { return field==TM_SETTING_FLAG && index==TM_FLAG_BOOST_GRAB; }
 static int global_pikachu(unsigned field,unsigned index) { return field==TM_SETTING_EDGEGUARD && index==TM_EG_RECOVERY_PIKACHU; }
 #define THREAT_BYTE 2
 #define THREAT_TEAM_BIT 0x20u
@@ -1407,6 +1411,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         unsigned value=owns_globals4(r)?globals4((uint8_t *)r)[LEDGE_LASER_BYTE]&LEDGE_LASER_MASK:0;
         return value<TM_LEDGECHASE_LASER_COUNT?value:0;
     }
+    if(global_boost(field,index)) return supported(r) && !!(ps_shots((uint8_t *)r)[DRIFT_BYTE]&BOOST_GRAB_BIT);
     if(global_meteor(field,index)) return supported(r)?(ps_shots((uint8_t *)r)[DRIFT_BYTE]&METEOR_MASK)>>METEOR_SHIFT:0;
     if(global_crouch(field,index)) {
         unsigned value=(index==TM_CC_CPU?owns_globals4(r):supported(r))?crouch_value((uint8_t *)r,index):0;
@@ -1623,14 +1628,15 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int drift=global_drift(field,index);
     int crouch=global_crouch(field,index);
     int meteor=global_meteor(field,index);
+    int boost=global_boost(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !drift && !crouch && !meteor && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?TM_LEDGECHASE_ROWS_COUNT:shots?TM_PS_SHOTS_COUNT:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !drift && !crouch && !meteor && !boost && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?TM_LEDGECHASE_ROWS_COUNT:shots?TM_PS_SHOTS_COUNT:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1649,7 +1655,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     unsigned more_before=more?eg_more(r,index):0;
     unsigned rows_before=rows?ledge_rows_value(r,index):0;
     unsigned shots_before=shots?ps_shots_value(r):0;
-    uint8_t drift_before=drift || meteor?ps_shots(r)[DRIFT_BYTE]:0;
+    uint8_t drift_before=drift || meteor || boost?ps_shots(r)[DRIFT_BYTE]:0;
     unsigned crouch_before=crouch?crouch_value(r,index):0;
     uint8_t ledge_laser_before=ledge_laser?globals4(r)[LEDGE_LASER_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
@@ -1700,6 +1706,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(drift) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~DRIFT_OFF_BIT)|(value?0:DRIFT_OFF_BIT); }
     else if(crouch) set_crouch(r,index,value);
     else if(meteor) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~METEOR_MASK)|value<<METEOR_SHIFT; }
+    else if(boost) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~BOOST_GRAB_BIT)|(value?BOOST_GRAB_BIT:0); }
     else if(ledge_laser) { uint8_t *byte=&globals4(r)[LEDGE_LASER_BYTE]; *byte=(*byte&~LEDGE_LASER_MASK)|value; }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
@@ -1726,7 +1733,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(more && eg_more(r,index)!=more_before) return 1;
     if(rows && ledge_rows_value(r,index)!=rows_before) return 1;
     if(shots && ps_shots_value(r)!=shots_before) return 1;
-    if((drift || meteor) && ps_shots(r)[DRIFT_BYTE]!=drift_before) return 1;
+    if((drift || meteor || boost) && ps_shots(r)[DRIFT_BYTE]!=drift_before) return 1;
     if(crouch && crouch_value(r,index)!=crouch_before) return 1;
     if(ledge_laser && globals4(r)[LEDGE_LASER_BYTE]!=ledge_laser_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;

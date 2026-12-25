@@ -4,6 +4,7 @@
 #include "asmash_osd.h"
 #include "full_charge.h"
 #include "smash_timing.h" // and recovery_punish.h
+#include "boost_grab.h"
 #include <stddef.h>
 
 typedef char cue_script_layout[(sizeof(TMCueScript) == 0x24 &&
@@ -24,6 +25,7 @@ typedef struct CueFighter {
      * them went down by one since the frame before (TMCueEngine.counting). */
     int timers[3], timers_seen;
     unsigned counting;
+    BoostGrab boost; /* Boost Grab Overlay (boost_grab.h). */
 } CueFighter;
 static CueFighter fighters[12];
 static GOBJ *manager;
@@ -190,7 +192,7 @@ static CueFighter *get_fighter(GOBJ *gobj) {
         entry->spawn = data->spawn_num;
         entry->cue = (TMCueState){0}; entry->color = TM_CUE_NONE; entry->missed_entry = -1;
         entry->local_active = 0; entry->tangible_red = 0; entry->timing_active = 0;
-        entry->timers_seen = 0; entry->counting = 0;
+        entry->timers_seen = 0; entry->counting = 0; entry->boost = (BoostGrab){0};
     }
     /* Retain the wrapper even for local Off, so a paused palette edit is
      * visible immediately without waiting for the next simulation update. */
@@ -198,6 +200,7 @@ static CueFighter *get_fighter(GOBJ *gobj) {
         (cpu_invincibility_option && cpu_fighter(data)) || Settings_Get(TM_SETTING_FLAG, TM_FLAG_LAST_BLOCKED_FRAME) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND) ||
+        Settings_Get(TM_SETTING_FLAG, TM_FLAG_BOOST_GRAB) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_INVINCIBILITY_ENDING) ||
         Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH) ||
@@ -389,6 +392,7 @@ static void Cue_Think(GOBJ *gobj) {
     int squat = !timing && squat_cue(); /* The global cue already covers Squat. */
     int missed = Settings_Get(TM_SETTING_FLAG, TM_FLAG_MISSED_LCANCEL);
     int turn = Settings_Get(TM_SETTING_FLAG, TM_FLAG_RUN_TURNAROUND);
+    int boost = Settings_Get(TM_SETTING_FLAG, TM_FLAG_BOOST_GRAB);
     for (int ply = 0; ply < 6; ++ply)
         for (int sub = 0; sub < 2; ++sub) {
             GOBJ *ft = Fighter_GetSubcharGObj(ply, sub);
@@ -399,7 +403,7 @@ static void Cue_Think(GOBJ *gobj) {
             if (data->flags.dead) {
                 entry->cue = (TMCueState){0}; entry->color = TM_CUE_NONE; entry->missed_entry = -1;
                 entry->local_active = 0; entry->tangible_red = 0; entry->timing_active = 0;
-                entry->timers_seen = 0; entry->counting = 0;
+                entry->timers_seen = 0; entry->counting = 0; entry->boost = (BoostGrab){0};
                 continue;
             }
             /* After event code, so a timer it re-arms every frame never counts. */
@@ -411,6 +415,8 @@ static void Cue_Think(GOBJ *gobj) {
             memcpy(entry->timers, timers, sizeof(timers));
             entry->timers_seen = 1;
             int frozen = data->flags.hitlag || data->flags.freeze;
+            if (boost) BoostGrab_Step(&entry->boost, data, BoostGrab_Pad(data));
+            else entry->boost = (BoostGrab){0};
             if (!tangibility_enabled() || ActionCues_IsProtected(ft)) entry->tangible_red = 0;
             else if (!entry->tangible_red) entry->tangible_red = 1;
             else if (!frozen) entry->tangible_red = entry->tangible_red % TM_CUE_PULSE_FRAMES + 1;
@@ -463,7 +469,9 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     if (live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH)) recovery = Recovery_Now(data);
     RecoveryMove smash;
     if (live && !recovery.move && Settings_Get(TM_SETTING_FLAG, TM_FLAG_SMASH_TIMING)) recovery = Smash_Now(data, &smash);
-    if (!cue && !protected && !local && !tangible && !timing_local && !ending && !recovery.move) {
+    /* Boost Grab Overlay (boost_grab.h): a boost grab or a missed one. */
+    int boost = live && !data->flags.dead && entry->boost.color && Settings_Get(TM_SETTING_FLAG, TM_FLAG_BOOST_GRAB);
+    if (!cue && !protected && !local && !tangible && !timing_local && !ending && !recovery.move && !boost) {
         entry->draw(gobj, pass); return;
     }
     /* Render-time composition: native/event colanim state survives byte-for-byte.
@@ -491,6 +499,8 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     /* Over the protection tint and the Stoplight, as the Gecko code's wrapper
      * is inside theirs; an event's own tints below still win. */
     if (recovery.move) color = Recovery_Tint(recovery, ActionCues_IsProtected(gobj));
+    /* The same places as its Gecko code: over those, under Actionable. */
+    if (boost && cue != TM_CUE_YELLOW && cue != TM_CUE_GREEN) color = BoostGrab_Tint(&entry->boost);
     /* Dropped invincibility must remain visible even over timing/local tints. */
     if (tangible) {
         color = colors[TM_CUE_RED];
@@ -514,6 +524,7 @@ void ActionCues_Clear(void) {
         fighters[i].local_active = 0; fighters[i].timing_active = 0;
         fighters[i].tangible_red = 0;
         fighters[i].timers_seen = 0; fighters[i].counting = 0;
+        fighters[i].boost = (BoostGrab){0};
     }
     seen_frame = 0; /* Retain original draw callbacks while clearing tracking. */
 }

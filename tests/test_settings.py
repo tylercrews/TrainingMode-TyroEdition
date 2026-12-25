@@ -21,8 +21,8 @@ IDS = [0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28]
 EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
-    # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes,
-    # Invincibility Overlay (25) and Stoplight (36), Threat Lines (You) (42),
+    # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes with
+    # Boost Grab Overlay (65) under Run Turnaround (17), Invincibility Overlay (25) and Stoplight (36), Threat Lines (You) (42),
     # (Team) (53) and (Opps) (41), Techchase Distances (52), Knockback
     # Trajectory (59). The right column, after the column break, has everyone's
     # fuses, Recovery Punish Timing (60) and Smash Attack Timing (62), and your own
@@ -31,7 +31,7 @@ EDITOR = [
     # Minimap 38), then after another the gameplay rows, Infinite Shields (23),
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
     # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
-    [2,4,39,40,7,17,11,25,36,42,53,41,52,59,255, 60,62,50,51,61,255,35,31,38,255,23,49,34,37],
+    [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,255,35,31,38,255,23,49,34,37],
     # Line Colors & Threat Lines: the line colors (43..48 and 63: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash, Wavedash Drift (63) and Drop-Through (48) Lines) down the left column, and
     # beside each its Threat Range Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash,
@@ -3713,7 +3713,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60, 61, 62, 63, 64]))
+                                                     60, 61, 62, 63, 64, 65]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -3723,22 +3723,24 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.m.call("TMSettings_EditorIDFor", 4, 0), 255)
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
-        character = [2, 4, 39, 40, 7, 17, 11, 25, 36, 42, 53, 41, 52, 59]
+        character = [2, 4, 39, 40, 7, 17, 65, 11, 25, 36, 42, 53, 41, 52, 59]
         fuses, yours, gameplay, stage = [60, 62], [50, 51, 61], [23, 49, 34, 37], [35, 31, 38]
         # Techchase Distances (T13) outgrew the left column, so the gameplay rows moved right, and
         # Knockback Trajectory (T13) moved your own overlays to the right column's top. Smash Attack
-        # Timing (T14) had no room under Recovery Punish Timing (T13), so both are over those.
-        self.assertEqual(EDITOR[1][:15], character + [255])
+        # Timing (T14) had no room under Recovery Punish Timing (T13), so both are over those. Boost
+        # Grab Overlay (T14) took the left column's last free row.
+        self.assertEqual(EDITOR[1][:15], character)
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend moved to its own page (T13).
         self.assertEqual(EDITOR[1][15:], fuses + yours + [255] + stage + [255] + gameplay)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (14, 20, 24): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row in (12, 13, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 0)
-        for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
-                           (9, "Threat Lines (You)"), (10, "Threat Lines (Team)"), (11, "Threat Lines (Opps)"),
-                           (12, "Techchase Distances"), (13, "Knockback Trajectory"),
+        for row in (20, 24): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row in (12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 0)
+        for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (6, "Boost Grab Overlay"),
+                           (9, "Invincibility Stoplight"),
+                           (10, "Threat Lines (You)"), (11, "Threat Lines (Team)"), (12, "Threat Lines (Opps)"),
+                           (13, "Techchase Distances"), (14, "Knockback Trajectory"),
                            (15, "Recovery Punish Timing"), (16, "Smash Attack Timing"), (17, "Hop Peak Lines (You)"),
                            (18, "Recovery Sweetspots"), (19, "DJ Sweetspot (You)"), (21, "Blast Zone Overlay"),
                            (22, "Randall Overlay"), (23, "Randall Timer Minimap"), (25, "Infinite Shields"),
@@ -4375,6 +4377,36 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorInput", MENU_B, row)
         self.assertEqual((m.call("Settings_Get", 11, SMASH), self.choice(m, row)), (0, "Off"))
         self.assertEqual(bytes(m.cpu.mem_read(word, 4)), bytes(4))
+
+    def test_boost_grab_row_sits_under_run_turnaround_and_saves_slot_14s_last_bit(self):
+        BOOST = 44  # TM_FLAG_BOOST_GRAB: bit 7 of score slot 14's byte 1.
+        extension = 0x8045A6C0 + 0x1AE0
+        slot = 0x8045A6C0 + 0x1A70 + 14 * 4
+        m = self.m
+        self.assertEqual(m.call("Settings_Get", 11, BOOST), 0)  # Off by default.
+        self.assertEqual(editor_row(65), (1, editor_row(17)[1] + 1))
+        open_editor(m, 1)
+        row = editor_row(65)[1]
+        label = "Boost Grab Overlay"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core = m.record()
+        record, before = bytes(m.cpu.mem_read(extension, 92)), bytes(m.cpu.mem_read(slot, 4))
+        self.assertEqual(before, bytes(4))
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, BOOST), self.choice(m, row)), (1, "On"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), b"\0\x80\0\0")
+        self.assertEqual([m.call("Settings_Get", 11, each) for each in (3, 4, 5, 6, 7, 40)], [0] * 6)
+        self.assertEqual((bytes(m.cpu.mem_read(extension, 92)), m.record()), (record, core))
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, BOOST), 1)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, BOOST), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), before)
 
     def test_dj_sweetspot_row_sits_under_up_b_overlay_you_and_saves_the_global_flags_last_bit(self):
         DJ = 38  # TM_FLAG_DJ_SWEETSPOT: byte 3 bit 7 of the global flags word, its last free bit.
@@ -6559,6 +6591,99 @@ class SmashTimingTintTests(unittest.TestCase):
         m.cpu.mem_write(data + 0x408, bytes((i * 7 + 3) & 255 for i in range(384)))
         before = bytes(m.cpu.mem_read(data + 0x408, 384))
         self.assertEqual([self.color(frame) for frame in (3, 10, 30)], [self.CYAN, self.MAGENTA, self.CYAN])
+        self.assertEqual(bytes(m.cpu.mem_read(data + 0x408, 384)), before)
+
+
+class BoostGrabTintTests(unittest.TestCase):
+    """Boost Grab Overlay's flash, Cue_Think's and Cue_Draw's. Its rules, with the game's own dash attack
+    check, are tests/test_boost_grab_gecko.py's: both use src/boost_grab.h."""
+    BOOST, ACTIONABLE, OVERLAY, SMASH = 44, 4, 7, 40  # TM_FLAG_BOOST_GRAB, ...
+    RUN, DASH_ATTACK, GRAB, WAIT = 21, 50, 214, 14
+    LR, A, Z = 0x80000000, 0x100, 0x10
+    PULSE = (180, 140, 100, 60, 20, 60, 100, 140)
+    RED, YELLOW, GREEN, CYAN = 0xFF2828, 0xFFF000, 0x50FF5A, 0x00FFFF
+
+    def setUp(self):
+        m = self.m = Machine()
+        m.init(); m.call("TestCueInit")
+        m.call("Settings_Set", 11, self.BOOST, 1)
+        m.call("TestCuePlayer", 0, 1, 0)
+        self.frame = 1
+
+    def flash(self, color, frames):
+        return [color << 8 | self.PULSE[i % 8] for i in range(frames)]
+
+    def show(self, state, timer=0, held=0, pressed=0, pad=0, slot=0, at=5, end=40):
+        """One frame ending in this state: dash attack's window timer, the game's inputs and the pad."""
+        m = self.m
+        m.call("TestCueState", slot, state, at, end, 100)
+        data = m.call("TestCueData", slot)
+        for offset, value in ((0x65C, held), (0x668, pressed), (0x2340, timer)):
+            m.cpu.mem_write(data + offset, struct.pack(">I", value))
+        m.cpu.mem_write(0x804C21CC, struct.pack(">I", pad))
+        self.frame += 1; m.call("TestCueTick", self.frame)
+        m.call("TestCueDraw", slot)
+        return m.call("TestCueDrawColor", slot)
+
+    def test_each_frame_a_late_press_and_an_early_one(self):
+        for timer, color in ((3, self.YELLOW), (2, self.GREEN), (1, self.CYAN)):
+            self.assertEqual([self.show(self.RUN)] + [self.show(self.DASH_ATTACK, t) for t in range(3, timer - 1, -1)],
+                             [0] * (5 - timer))
+            self.assertEqual([self.show(self.GRAB, held=self.LR) for _ in range(10)], self.flash(color, 10))
+        self.show(self.RUN)
+        self.assertEqual([self.show(self.DASH_ATTACK, t) for t in (3, 2, 1, 0)], [0] * 4)
+        self.assertEqual([self.show(self.DASH_ATTACK, 0, self.LR, self.LR * (i == 0)) for i in range(9)], self.flash(self.RED, 9))
+        self.assertEqual(self.show(self.WAIT), 0)
+        self.show(self.RUN)  # Shield and A together: a plain dash grab.
+        self.assertEqual([self.show(self.GRAB, held=self.LR | self.A, pad=self.A) for _ in range(9)], self.flash(self.RED, 9))
+        self.show(self.RUN)  # Z by itself.
+        self.assertEqual([self.show(self.GRAB, held=self.LR | self.A | self.Z, pad=self.Z) for _ in range(9)], [0] * 9)
+
+    def test_off_shows_nothing_and_unwraps_and_on_starts_over(self):
+        m = self.m
+        self.show(self.DASH_ATTACK, 2)
+        self.assertEqual(self.show(self.GRAB), self.flash(self.GREEN, 1)[0])
+        m.call("Settings_Set", 11, self.BOOST, 0)
+        m.call("TestCueDraw", 0)  # Paused, the change shows right away.
+        self.assertEqual(m.call("TestCueDrawColor", 0), 0)
+        self.assertEqual((self.show(self.GRAB), m.call("TestCueWrapped", 0)), (0, 0))
+        m.call("Settings_Set", 11, self.BOOST, 1)
+        self.assertEqual((self.show(self.GRAB), m.call("TestCueWrapped", 0)), (0, 1))  # Partway through a grab.
+
+    def test_a_death_a_respawn_or_a_clear_starts_over(self):
+        m = self.m
+        for change in (("TestCueSpawn", 0, 1, 0), ("TestCueSpawn", 0, 1, 1), ("ActionCues_Clear",)):
+            m.call("TestCueSpawn", 0, 0, 0)
+            self.show(self.RUN); self.show(self.DASH_ATTACK, 3)
+            self.assertEqual(self.show(self.GRAB), self.flash(self.YELLOW, 1)[0])
+            m.call(*change)
+            self.assertEqual(self.show(self.GRAB), 0)
+
+    def test_everyone_gets_it_but_the_second_ice_climber_never_reads_the_pad(self):
+        for slot in (0, 1, 2):
+            self.show(self.RUN, slot=slot); self.show(self.DASH_ATTACK, 1, slot=slot)
+            self.assertEqual(self.show(self.GRAB, slot=slot), self.flash(self.CYAN, 1)[0])
+        self.show(self.RUN, slot=1)
+        self.assertEqual(self.show(self.GRAB, held=self.LR | self.A | self.Z, pad=self.Z | self.A, slot=1), 0)
+
+    def test_over_the_protection_tint_and_under_actionable(self):
+        m = self.m
+        m.call("Settings_Set", 11, self.OVERLAY, 1)
+        m.call("Settings_Set", 11, self.ACTIONABLE, 1)
+        m.call("TestCueProtection", 0, 0, 1, 0)
+        self.assertEqual(self.show(self.RUN), 0x4691FF70)
+        self.show(self.DASH_ATTACK, 3)
+        self.assertEqual([self.show(self.GRAB, at=at) for at in (36, 37, 38, 39)],
+                         self.flash(self.YELLOW, 2) + [0xFFF000DC] * 2)
+        self.assertEqual([self.show(self.WAIT) for _ in range(3)], [0x50FF5ADC] * 2 + [0x4691FF70])
+
+    def test_the_colors_come_back(self):
+        m = self.m
+        data = m.call("TestCueData", 0)
+        m.cpu.mem_write(data + 0x408, bytes((i * 7 + 3) & 255 for i in range(384)))
+        before = bytes(m.cpu.mem_read(data + 0x408, 384))
+        self.show(self.DASH_ATTACK, 3)
+        self.assertEqual(self.show(self.GRAB), self.flash(self.YELLOW, 1)[0])
         self.assertEqual(bytes(m.cpu.mem_read(data + 0x408, 384)), before)
 
 

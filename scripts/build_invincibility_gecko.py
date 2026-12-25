@@ -19,10 +19,11 @@ BUILD = ROOT / "build/invincibility-gecko"
 HOOK = 0x80080E18  # Fighter GX callback, first instruction (mflr r0).
 
 
-def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.c", defines=()):
+def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.c", defines=(), tick=None):
     """Link source's entry.S and overlay.c with a shared Tyro source (src/action_cues.c
     unless given; None for a code whose shared code is all in headers) into one C2 code.
-    defines are extra -D flags for the C sources."""
+    defines are extra -D flags for the C sources. tick is the address of a second C2, source's
+    tick.S, which calls into the first once per simulated frame."""
     build.mkdir(parents=True, exist_ok=True)
     # No jump tables: action_cues.c's single .got2 would otherwise keep the
     # script lookahead's switch table, needing a relocation per case.
@@ -49,6 +50,10 @@ def build_code(source, build, hook, lines, stem, shared=ROOT / "src/action_cues.
     body += b"".join(struct.pack(">I", at) for at in offsets)
     # Slippi's bootloader supports 04/06/C2, not standard Gecko conditionals.
     code = c2(hook, body)
+    if tick:
+        run("as", "-mregnames", "-mgekko", source / "tick.S", "-o", build / "tick.o")
+        run("objcopy", "-O", "binary", "-j", ".text", build / "tick.o", build / "tick.bin")
+        code += c2(tick, (build / "tick.bin").read_bytes())
     lines = lines + [f"{a:08X} {b:08X}" for a, b in struct.iter_unpack(">II", code)]
     gecko_versions.write(source / f"{stem}.txt", lines)
     (source / f"{stem}.gct").write_bytes(

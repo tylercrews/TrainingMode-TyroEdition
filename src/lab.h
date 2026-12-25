@@ -991,6 +991,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 18)
 #define LABOSD_RECOVERY_SPOTS (TM_SETTINGS_OSDS + 19)
 #define LABOSD_THREAT_LINES_TEAM (TM_SETTINGS_OSDS + 20)
+#define LABOSD_BOOST_GRAB (TM_SETTINGS_OSDS + 21)
 static const char *LabOptions_RecoverySpots[] = { TM_RECOVERY_SPOTS_CHOICES };
 void Lab_ChangeRecoverySpots(GOBJ *menu_gobj, int value);
 static EventOption LabOptions_OSDs[] = {
@@ -1264,6 +1265,14 @@ static EventOption LabOptions_OSDs[] = {
         .desc = {"Threat Range Lines for your teammates in a teams match,",
                  "humans and CPUs: everyone on your team but you.",
                  "Threat Lines (You) and (Opps) are yours and the others'."},
+        .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_BOOST_GRAB_NAME,
+        .desc = {"Flashes your boost grab's frame: 1f yellow, 2f green, 3f cyan.",
+                 "Red in a dash attack: too late. Red in a dash grab: shield",
+                 "came with or before A, too early to boost."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };

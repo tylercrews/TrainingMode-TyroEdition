@@ -166,7 +166,8 @@ LMENU(LabUI_Timing, "Action Timing OSDs", "Global action and interrupt OSD color
 /* The global trail rows have their own menu, linked from the top of this one. */
 static EventMenuRow LabUI_GlobalVisuals_rows[] = {
     LREF(LabLink_GlobalTrails, 1),
-    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 5, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 6, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 7, 3),
+    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 5, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 6, 3),
+    LR(LabOptions_OSDs, LABOSD_BOOST_GRAB, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 7, 3),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 9, 3), LR(LabOptions_OSDs, LABOSD_INVINCIBILITY_ENDING, 3),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 8, 4), LR(LabOptions_OSDs, LABOSD_FULL_CHARGE, 4),
 };

@@ -81,7 +81,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
 - slalom crouch on the target spot mode?
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
-- a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
@@ -177,6 +176,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Cyan** means they can't be hit: a Fox who's still invincible as he charges his up-B is cyan instead of untinted. Green is still safe to hit, and magenta still hits you back. The [Fox Up-B Fuse](slippi-gecko-codes/fox-up-b-fuse/README.md) Gecko code does the same.
         - **[Recovery Punish Timing](slippi-gecko-codes/recovery-punish-timing/README.md)** is a new Gecko code with all of it, which replaces the Fox Up-B Fuse.
     - **[Smash Attack Timing](docs/SMASH-ATTACK-TIMING.md)** (saved): Recovery Punish Timing's fuse for every character's smash attacks, so you can learn when they hit and how long you have to punish them. They're green while you can hit them and magenta while they'd hit you, and the fuse over them ends on the first frame they can act. Charging holds the fuse. It's a new [Gecko code](slippi-gecko-codes/smash-attack-timing/README.md) too, which works alongside the recovery one.
+    - **[Boost Grab Overlay](docs/BOOST-GRAB-OVERLAY.md)** (saved): everyone flashes by which frame they boost grabbed on, so you can see yours without reading an OSD: 1f (the worst one) is yellow, 2f green and 3f cyan. Too late flashes the dash attack red, like Run Turnaround. Too early flashes red too, but on a dash grab, since pressing shield first never gets you the dash attack. It's a new [Gecko code](slippi-gecko-codes/boost-grab-overlay/README.md) too.
     - **Knockback Trajectory** puts a little circle around a ledge the character would grab on the way, instead of an X, so you can tell when a hit sends them to the ledge. A launched character can only grab one once hitstun and its launch animation are both over, so a lot of lines that go right past a ledge don't get one ([when they can](docs/KNOCKBACK-TRAJECTORY.md#grabbing-a-ledge)). The [Gecko code](slippi-gecko-codes/knockback-trajectory/README.md) does the same.
     - **[Recovery Sweetspots](docs/RECOVERY-SWEETSPOTS.md)** (Off / You / Everyone, saved) replaces **Up-B Overlay (You)**: it shows where to start every recovery from to grab the ledge, not just the up-B, for all 26 characters. Your side-B, double jump, air dodge, grapple and mashed down-B each get their own shape and color.
         - **Everyone** draws whoever's in the match, CPUs too, in their port's color.

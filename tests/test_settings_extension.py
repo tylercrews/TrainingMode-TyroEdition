@@ -71,6 +71,7 @@ PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 # Bits 5-6 are Meteor Cancel Training's.
 PS_SHOTS, PS_SHOTS_AT = 16, 56
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
+BOOST_GRAB, BOOST_GRAB_ROW = 44, 65  # TM_FLAG_BOOST_GRAB: the byte's bit 7.
 BELOW = COLORS + GLOBALS + GLOBALS2
 # The third global word (T14, version 30): the 4 bytes below the second, score slot 17.
 # Edgeguard's rows for Pikachu (TM_EG_RECOVERY_PIKACHU) are its byte 0, stored as what's
@@ -5334,7 +5335,7 @@ class EventColorTests(unittest.TestCase):
                                     (11, THREAT_DRIFT, 2), (LINE_COLOR, LINE_DRIFT, 15)):  # or not a choice.
             m.call('Settings_Set', field, index, value)
         self.assertEqual((m.call('TestDirty'), get()), (0, (4, 0)))
-        # The free bits: reading ignores them and writing keeps them. A stored 15 isn't a color: the default.
+        # The byte's other bits: reading ignores them and writing keeps them. A stored 15 isn't a color: the default.
         m.cpu.mem_write(EXT - PS_SHOTS_AT + 1, b'\xEF')
         self.assertEqual(get(), (4, 1))
         m.call('Settings_Set', 11, THREAT_DRIFT, 0)
@@ -5377,7 +5378,7 @@ class EventColorTests(unittest.TestCase):
         for index, value in ((0, 4), (0, 0xFFFFFFFF), (1, 1)):  # Not a choice, or past the last setting.
             m.call('Settings_Set', METEOR_CANCEL, index, value)
         self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', METEOR_CANCEL, 1)), (0, 3, 0))
-        # The free bit stays as it is, and its neighbors leave it alone.
+        # Boost Grab Overlay's bit stays as it is, and its neighbors leave it alone.
         m.cpu.mem_write(EXT - PS_SHOTS_AT + 1, b'\xF1')
         self.assertEqual((get(), drift()), (3, (5, 0)))
         m.call('Settings_Set', METEOR_CANCEL, 0, 1)
@@ -5394,6 +5395,44 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(m.call('TMExtension_Read', EXT, METEOR_CANCEL, 0), 0)
         m.call('TMExtension_Write', EXT, METEOR_CANCEL, 0, 2)
         self.assertEqual((slot14(), get()), (b'\x00\x40\x00\x00', 2))
+
+    def test_boost_grab_overlay_takes_slot_14s_byte_1_bit_7(self):
+        m = self.m
+        get = lambda: m.call('Settings_Get', 11, BOOST_GRAB)
+        others = lambda: (m.call('Settings_Get', LINE_COLOR, LINE_DRIFT), m.call('Settings_Get', 11, THREAT_DRIFT),
+                          m.call('Settings_Get', METEOR_CANCEL, 0), m.call('Settings_Get', CROUCH_CANCEL, 0),
+                          m.call('Settings_Get', 31, PS_SHOTS))
+        slot14 = lambda: self.ps_shots()[4:8]
+        self.assertEqual(get(), 0)  # Without a record,
+        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)
+        m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
+        m.call('Settings_Set', 11, THREAT_DRIFT, 0)
+        m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 5)
+        m.call('Settings_Set', METEOR_CANCEL, 0, 3)
+        self.assertEqual((get(), slot14()), (0, b'\x55\x71\xCD\xEF'))  # and in one with the byte's other bits set.
+        rest = others(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:]
+        now = lambda: (others(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:])
+        for field, index in ((11, BOOST_GRAB), (16, BOOST_GRAB_ROW)):  # The flag, and its logical editor row.
+            for on in (1, 0):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', field, index, on)
+                self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', 16, BOOST_GRAB_ROW)), (1, on, on))
+                self.assertEqual((slot14(), now()), (bytes((0x55, 0xF1 if on else 0x71, 0xCD, 0xEF)), rest))
+                m.call('TestClearDirty')
+                for value in (on, 2, 0xFFFFFFFF):  # Only a change saves, and only 0 and 1 are choices.
+                    m.call('Settings_Set', field, index, value)
+                self.assertEqual((m.call('TestDirty'), get()), (0, on))
+        m.call('Settings_Set', 11, BOOST_GRAB, 1)
+        m.call('Settings_Set', METEOR_CANCEL, 0, 0)  # Its neighbors leave it alone.
+        m.call('Settings_Set', 11, THREAT_DRIFT, 1)
+        m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 4)
+        self.assertEqual((get(), slot14()), (1, b'\x55\x80\xCD\xEF'))
+        # A version 32 record doesn't own the slot: Off until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 32
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, BOOST_GRAB), 0)
+        m.call('TMExtension_Write', EXT, 11, BOOST_GRAB, 1)
+        self.assertEqual((slot14(), get()), (b'\x00\x80\x00\x00', 1))
 
     def test_crouch_cancel_trainings_picks_take_the_spare_bits_of_slots_14_and_16(self):
         m = self.m
