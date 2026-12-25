@@ -73,15 +73,17 @@
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only yours. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
-/* Editor-only logical rows 43..48, one per TMLine: the line colors, the left
- * column of the Line Colors & Threat Lines page (T13; the Global Overlays &
- * Gameplay page's legend before). */
+/* Editor-only logical rows 43..48, one per TMLine up to the drop's: the line
+ * colors, the left column of the Line Colors & Threat Lines page (T13; the
+ * Global Overlays & Gameplay page's legend before). The wavedash drift's is
+ * row 63 (TM_GLOBAL_DRIFT_COLOR_ROW). */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
 /* Editor-only logical row 49, past the line colors: Full Charge B Moves,
  * under Infinite Shields in character gameplay. */
 #define TM_GLOBAL_FULL_CHARGE_ROW 49
 #define TM_GLOBAL_FULL_CHARGE_NAME "Full Charge B Moves"
-#define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
+#define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines", \
+    "Drop-Through Lines", "Wavedash Drift Lines"
 /* Editor-only logical rows 50 and 51, after Full Charge B Moves: Hop Peak
  * Lines and Recovery Sweetspots, for human players' fighters (everyone's too). */
 #define TM_GLOBAL_HOP_LINES_YOU_ROW 50
@@ -125,6 +127,12 @@
  * Punish Timing at the right column's top. */
 #define TM_GLOBAL_SMASH_TIMING_ROW 62
 #define TM_GLOBAL_SMASH_TIMING_NAME "Smash Attack Timing"
+/* Editor-only logical rows 63 and 64 (T14): the wavedash drift's line color
+ * (TM_LINE_WAVEDASH_DRIFT) and its Threat Range Line's On/Off, under the
+ * wavedash's on the Line Colors & Threat Lines page. */
+#define TM_GLOBAL_DRIFT_COLOR_ROW 63
+#define TM_GLOBAL_THREAT_DRIFT_ROW 64
+#define TM_GLOBAL_THREAT_DRIFT_NAME "Threat Wavedash Drift"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -274,9 +282,14 @@ enum TMSettingsFlag {
      * bit: the same row's Pivot Fsmash choice. Off as 0. The event writes both,
      * so at most one is On. */
     TM_FLAG_PIVOT_FSMASH,
+    /* Score slot 14's byte 1 bit 4 (T14, no version bump): the Wavedash Drift
+     * Threat Range Line's On/Off, stored as Off like the other lines', so 0
+     * reads On. */
+    TM_FLAG_THREAT_DRIFT,
 };
-/* The Threat Range Lines' On/Off rows, one per line: stored as Off, so they
- * read On (1) by default. */
+/* The first Threat Range Lines' On/Off rows, one per line: stored as Off, so
+ * they read On (1) by default. The drift's (TM_FLAG_THREAT_DRIFT) is stored
+ * the same way, but not beside them. */
 #define TM_THREAT_LINE_FLAG(index) ((index) >= TM_FLAG_THREAT_DASH && (index) <= TM_FLAG_THREAT_DROP)
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
@@ -287,7 +300,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
     (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
-    (index) == TM_FLAG_PIVOT_FSMASH)
+    (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -403,15 +416,17 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
  * TM_TARGETS_SH_COLOR), which Grabs-ercise's Jump Lines share. The double
  * jump's, the dash's, the wavedash's and the platform drop's are the global
  * flags word's byte 1 low nibble, byte 1 high nibble, byte 2 low nibble and
- * byte 2 high nibble (no version bump), each stored as its distance from its
- * default, so the word's zeros read as the defaults, and a stored 15 reads as
- * the default too. Append-only: the legend's rows are its order. */
+ * byte 2 high nibble (no version bump), and the wavedash drift's (T14, no
+ * version bump) score slot 14's byte 1 low nibble, each stored as its distance
+ * from its default, so zeros read as the defaults, and a stored 15 reads as
+ * the default too. Append-only. */
 enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
-              TM_LINE_COUNT };
+              TM_LINE_WAVEDASH_DRIFT, TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
 #define TM_LINE_DASH_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
 #define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_LAVENDER - TM_COLOR_WHITE)
 #define TM_LINE_DROP_DEFAULT (TM_COLOR_BLUE - TM_COLOR_WHITE)
+#define TM_LINE_WAVEDASH_DRIFT_DEFAULT (TM_COLOR_YELLOW - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -500,10 +515,10 @@ enum TMPowershieldPreference {
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
     TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. */
-    TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 3 bytes (version 33). 0 is every row's default. */
+    TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 2 bytes (version 33). 0 is every row's default. */
     TM_PS_PREF_COUNT
 };
-#define TM_PS_SHOTS_COUNT 0x1000000
+#define TM_PS_SHOTS_COUNT 0x10000
 /* The Links' Shot, Samus's Shot and Peach's Turnip (T14), as TM_PS_SHOTS packs them. */
 enum TMPowershieldLinkShot { TM_PS_LINK_BOMB, TM_PS_LINK_BOOMERANG, TM_PS_LINK_ARROW, TM_PS_LINK_RANDOM };
 enum TMPowershieldSamusShot { TM_PS_SAMUS_MISSILE, TM_PS_SAMUS_CHARGE, TM_PS_SAMUS_MIX };
@@ -799,7 +814,8 @@ enum TMTargetsSize { TM_TARGETS_SIZE_TINY, TM_TARGETS_SIZE_SMALL, TM_TARGETS_SIZ
 static inline unsigned TM_LineDefault(unsigned line) {
     return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
         line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :
-        line == TM_LINE_WAVEDASH ? TM_LINE_WAVEDASH_DEFAULT : TM_LINE_DROP_DEFAULT;
+        line == TM_LINE_WAVEDASH ? TM_LINE_WAVEDASH_DEFAULT :
+        line == TM_LINE_WAVEDASH_DRIFT ? TM_LINE_WAVEDASH_DRIFT_DEFAULT : TM_LINE_DROP_DEFAULT;
 }
 /* Lowest Laser Lines: 0 Off, else line color value - 1 (White 1..Lavender 15). */
 #define TM_TARGETS_LOW_LINE_COUNT (TM_TARGETS_COLOR_COUNT + 1)

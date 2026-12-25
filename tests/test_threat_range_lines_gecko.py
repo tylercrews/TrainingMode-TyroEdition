@@ -36,7 +36,7 @@ FOLDER = ROOT / "slippi-gecko-codes/threat-range-lines"
 # them ('you-dash'), and its stem and its name's parenthesized part.
 WHO = {'you': 'You', 'teammates': 'Teammates', 'opponents': 'Opponents', 'all': 'All'}
 LINE_CODES = {'dash': ('Dash', tl.DASH), 'short-hop': ('Short Hop', tl.SH), 'full-hop': ('Full Hop', tl.FH),
-              'wavedash': ('Wavedash', tl.WD), 'drop': ('Drop', tl.DROP)}
+              'wavedash': ('Wavedash', tl.WD), 'wavedash-drift': ('Wavedash Drift', tl.DRIFT), 'drop': ('Drop', tl.DROP)}
 CODES, NAMES = {}, {}
 for _who, _name in WHO.items():
     CODES[_who], NAMES[_who] = f'threat-range-lines-{_who}', _name
@@ -308,7 +308,7 @@ class Machine:
         for n, value in saved_fpr.items():
             assert self.cpu.reg_read(fpr(n)) == value, f'f{n} preserved'
         batches = self.batches()
-        split = tl.fighters(batches, rgba_of(tl.OUTLINE), dash_only=lines_of(self.which) == {tl.DASH})
+        split = tl.fighters(batches, dash_only=lines_of(self.which) == {tl.DASH})
         return [vertices for _, vertices in batches] if outlines else [lines for _, lines in split]
 
     def batches(self):
@@ -695,7 +695,7 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, FOX, -52.0, 0.0, state=DASH, speed=2.1)
         batch = m.draw()[0]
         self.assertDrawn(batch, m, FOX, -52.0, 0.0, held=1, eaten=8.0, speed=2.1, dash=-60.0)
-        self.assertEqual({v[2] for v in batch}, {rgba(tl.DASH), rgba(tl.SH), rgba(tl.FH), rgba(tl.WD)})
+        self.assertEqual({v[2] for v in batch}, {rgba(tl.DASH), rgba(tl.SH), rgba(tl.FH), rgba(tl.WD), rgba(tl.DRIFT)})
         m.fighter(0, FOX, -50.0, 0.0, state=DASH, frame=9.0, speed=2.2)
         self.assertDrawn(m.draw()[0], m, FOX, -50.0, 0.0, held=1, eaten=10.0, speed=2.2, dash=-60.0)
         m.fighter(0, FOX, -48.0, 0.0, state=DASH, frame=0.0, speed=2.0)  # Again the same way: a new dash.
@@ -708,7 +708,7 @@ class DrawTests(unittest.TestCase):
                 batch = m.draw()[0]
                 self.assertDrawn(batch, m, FOX, x, 0.0, held=1, speed=speed)
                 colors = {v[2] for v in batch}
-                self.assertEqual(colors, {rgba(tl.SH), rgba(tl.WD)})  # (No double jump in a run.)
+                self.assertEqual(colors, {rgba(tl.SH), rgba(tl.WD), rgba(tl.DRIFT)})  # (No double jump in a run.)
         m.fighter(0, FOX, 20.0, 0.0, state=RUN, facing=-1.0, speed=-2.2)  # Left.
         self.assertDrawn(m.draw()[0], m, FOX, 20.0, 0.0, held=-1, speed=2.2)
 

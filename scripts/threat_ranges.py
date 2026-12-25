@@ -514,17 +514,42 @@ def double_jump(a, row, c, v, near, heights):
     return best, r(top + rise)
 
 
-def wavedash(a, c, v, stick):
+def wavedash_slide(a, c, v, stick):
     """ThreatLines_Wavedash: out of a run at speed v, jumpsquat slides, then the air dodge on the
     frame it leaves the ground, at the shallowest angle forward (stick 1) or back (-1), replaces
     the momentum (ftCo_80099A9C), decays a frame and lands, and the landing slides with friction
-    through its lag (PlCo 0x344) until it can act: how far from where it pressed jump."""
+    through its lag (PlCo 0x344) until it can act: (how far from where it pressed jump, how fast
+    it's still sliding)."""
     x, gr = slide(a, c, v, int(a['jump_startup_time']))
     vx = r(r(c['dodge_speed'] * r(stick * WD_COS)) * c['dodge_decay'])
     x = r(x + vx)
     gr = max(-a['ground_max_h'], min(vx, a['ground_max_h']))
-    dx, _ = slide(a, c, gr, int(c['dodge_landing']))
-    return r(x + dx)
+    dx, gr = slide(a, c, gr, int(c['dodge_landing']))
+    return r(x + dx), gr
+
+
+def wavedash(a, c, v, stick):
+    """How far from where it pressed jump a wavedash can act (wavedash_slide())."""
+    return wavedash_slide(a, c, v, stick)[0]
+
+
+def wavedash_drift(a, c, v, stick):
+    """ThreatLines_Wavedash's stop: how far from where it pressed jump a wavedash's slide stops, with
+    nothing pressed once it can act. Wait slows down as the landing does (ft_80084F3C), and so do
+    crouching, shielding and jumpsquat. The air dodge replaces the speed it had, so the slide goes
+    on as far at any v."""
+    x, gr = wavedash_slide(a, c, v, stick)
+    return r(x + slide(a, c, gr, MAX_AIR_FRAMES)[0])
+
+
+def drift_frames(a, c):
+    """How many frames a wavedash slides on once it can act."""
+    _, gr = wavedash_slide(a, c, 0.0, 1.0)
+    frames = 0
+    while gr:
+        _, gr = slide(a, c, gr, 1)
+        frames += 1
+    return frames
 
 
 def hop_reach(a, row, c, v, heights, full):
@@ -546,8 +571,8 @@ def hop_reach(a, row, c, v, heights, full):
 def run_reach(a, row, c, v, heights, dash=False):
     """The run lines' ranges out of a run at speed v, as the header plans them: {'sh': [(lo, hi)
     or None per height], 'dj': [...] (None with no double jump line: the table's dj_frames is 0
-    for a special double jump), 'wd': (lo, hi) on the floor it's on, 'ceiling': {'sh': apex,
-    'dj': apex}}. With dash, a dash's at speed v: the full hop ('fh', and its ceiling) in the
+    for a special double jump), 'wd': (lo, hi) on the floor it's on, 'drift': where a wavedash back's
+    slide stops and a wavedash forward's, 'ceiling': {'sh': apex, 'dj': apex}}. With dash, a dash's at speed v: the full hop ('fh', and its ceiling) in the
     double jump's place."""
     sh, sh_apex = hop_reach(a, row, c, v, heights, False)
     out = {'sh': sh, 'dj': [None] * len(heights), 'ceiling': {'sh': sh_apex, 'dj': 0.0}}
@@ -562,6 +587,7 @@ def run_reach(a, row, c, v, heights, dash=False):
             out['dj'][i] = (lo, hi) if hi is not None and hi > lo else None
     back, forward = wavedash(a, c, v, -1.0), wavedash(a, c, v, 1.0)
     out['wd'] = (back, forward) if forward > back else None
+    out['drift'] = wavedash_drift(a, c, v, -1.0), wavedash_drift(a, c, v, 1.0)
     return out
 
 
@@ -645,11 +671,13 @@ def main():
 
 def markdown(rows, c):
     """The doc's table: each line's reach on the floor it stands on, and on a floor DOC_HEIGHT
-    above and below, as the header draws them (shortest–farthest), and a wavedash in place's.
+    above and below, as the header draws them (shortest–farthest), a wavedash in place's, and
+    where that wavedash's slide stops and how many frames it slides on for once it can act.
     c: PlCo's common values (read_common())."""
     drop_vy = c['pass_vy']
-    out = ['| Character | Dash | Jump on dash frame | SH | FH | WD | SH up 27.2 | FH up 27.2 | Drop down 27.2 '
-           '| SH down 27.2 | FH down 27.2 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    out = ['| Character | Dash | Jump on dash frame | SH | FH | WD | WD drift | SH up 27.2 | FH up 27.2 '
+           '| Drop down 27.2 | SH down 27.2 | FH down 27.2 |',
+           '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     h = r(DOC_HEIGHT)
     for kind, row in sorted(rows.items()):
         if kind == NANA:
@@ -660,6 +688,7 @@ def markdown(rows, c):
         cells = [f'{dash_x:.1f} ({dash_n} frames)', str(row['jump_frame'])]
         cells += [span(reach(a, row, line, 0.0, drop_vy)) for line in ('sh', 'fh')]
         cells.append(f'{wavedash(a, c, 0.0, 1.0):.1f}')
+        cells.append(f'{wavedash_drift(a, c, 0.0, 1.0):.1f} ({drift_frames(a, c)} frames)')
         cells += [span(reach(a, row, line, h, drop_vy)) for line in ('sh', 'fh')]
         cells += [span(reach(a, row, line, -h, drop_vy)) for line in ('drop', 'sh', 'fh')]
         out.append(f'| {name} | ' + ' | '.join(cells) + ' |')

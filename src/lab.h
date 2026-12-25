@@ -1212,8 +1212,8 @@ static EventOption LabOptions_OSDs[] = {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_NAME,
         .desc = {"How far your opponents dash (teal), short hop (sky blue),",
-                 "full hop (gray), wavedash (lavender) and drop (blue), on",
-                 "every floor. Each line On/Off: Line Colors & Threat Lines."},
+                 "full hop (gray), wavedash (lavender, then yellow as far as it",
+                 "slides) and drop (blue). On/Offs: Line Colors & Threat Lines."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {
@@ -1221,7 +1221,7 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
         .desc = {"Threat Range Lines for you: the human player on the lowest",
                  "port. Teal dash, sky blue short hop, gray full hop, lavender",
-                 "wavedash, blue drop. (Team) and (Opps) add theirs."},
+                 "wavedash, yellow its slide on, blue drop."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {

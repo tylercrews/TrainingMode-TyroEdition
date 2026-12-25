@@ -11,7 +11,7 @@ float cos(float x) { return 1; }
 float sin(float x) { return 0; }
 
 static unsigned test_flags; /* TM_SETTING_FLAG bits that read On, but the lines' rows: */
-static unsigned test_lines_off; /* a bit per TM_THREAT_LINE_FLAG from the dash's, set when it's Off. */
+static unsigned test_lines_off; /* a bit per TM_THREAT_LINE_FLAG from the dash's, then the drift's, set when it's Off. */
 static u8 test_teams, test_team[6]; /* Match_CheckIfTeams, and each port's Fighter_GetTeam. */
 static int test_team_requests; /* Calls to either. */
 static u8 test_line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's, the defaults unless set. */
@@ -54,6 +54,8 @@ static uint32_t test_bits(float value) {
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? test_line_colors[index] : 0;
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_THREAT_DRIFT)
+        return !(test_lines_off >> (TM_FLAG_THREAT_DROP - TM_FLAG_THREAT_DASH + 1) & 1);
     if (field == TM_SETTING_FLAG && TM_THREAT_LINE_FLAG(index)) return !(test_lines_off >> (index - TM_FLAG_THREAT_DASH) & 1);
     return field == TM_SETTING_FLAG && index < 32 && (test_flags >> index & 1);
 }
@@ -159,7 +161,7 @@ void TestSet(int what, int value) {
     case 3: test_stage.line_num = value, test_stage.vert_num = value * 2; break;
     case 4: test_sub_requests = test_slot_requests = test_enabled_requests = test_team_requests = 0; break;
     case 5: test_line_colors[value >> 8] = value & 255; break; /* A line (TMLine) and its color. */
-    case 6: test_lines_off = value; break; /* The lines' rows that are Off (TM_THREAT_LINE_FLAG). */
+    case 6: test_lines_off = value; break; /* The lines' rows that are Off (TM_THREAT_LINE_FLAG, then the drift's). */
     case 7: test_teams = value; break; /* A teams match. */
     case 8: test_team[value >> 8] = value & 255; break; /* A port and its team. */
     }
@@ -273,7 +275,8 @@ void TestReplan(int ply) {
 }
 /* threat_plan (TestReplan's): 0, how many
  * floors; for floor i, 1 its h, 2 its chain, 3 line n's lo, 4 its hi, 5 end n
- * (x0, y0, x1, y1); 6, line n's ceiling. */
+ * (x0, y0, x1, y1); 6, line n's ceiling; 7, the drift behind's start (n 0) and
+ * end (1). */
 uint32_t TestPlan(int i, int what, int n) {
     const ThreatFloor *f = &threat_plan.floors[i];
     switch (what) {
@@ -283,6 +286,7 @@ uint32_t TestPlan(int i, int what, int n) {
     case 3: return test_bits(f->lo[n]);
     case 4: return test_bits(f->hi[n]);
     case 5: return test_bits((&f->x0)[n]);
+    case 7: return test_bits(n ? threat_plan.drift_hi : threat_plan.drift_lo);
     }
     return test_bits(threat_plan.ceiling[n]);
 }
@@ -291,11 +295,15 @@ uint32_t TestPlan(int i, int what, int n) {
  * floating; 3, its apex; 4, the double jump forward's landing; 5, back's; 6,
  * its highest; 7, the wavedash forward; 8, back; 9, where the short hop forward
  * leaves the ground; 10, how fast; 11, back's speed; 12 to 15, the full hop's
- * as 0 to 3. */
+ * as 0 to 3; 24, where the wavedash forward's slide stops; 25, back's. */
 uint32_t TestRun(int ply, int what, uint32_t speed, uint32_t h) {
     const FighterData *ft = &test_data[ply][test_which[ply]];
     const ThreatChar *c = &ThreatChars[ft->kind];
-    float v = test_float(speed), height = test_float(h), land = THREAT_NONE, apex = 0;
+    float v = test_float(speed), height = test_float(h), land = THREAT_NONE, apex = 0, stop;
+    if (what >= 24) {
+        ThreatLines_Wavedash(ft, v, what == 24 ? 1 : -1, &stop);
+        return test_bits(stop);
+    }
     bool full = what >= 12;
     if (full) what -= 12;
     ThreatLaunch l;
@@ -315,7 +323,7 @@ uint32_t TestRun(int ply, int what, uint32_t speed, uint32_t h) {
         apex = ThreatLines_DoubleJump(ft, c, v, what == 5, &height, 1, &land);
         return test_bits(what == 6 ? apex : land);
     case 7: case 8:
-        return test_bits(ThreatLines_Wavedash(ft, v, what == 7 ? 1 : -1));
+        return test_bits(ThreatLines_Wavedash(ft, v, what == 7 ? 1 : -1, &stop));
     }
     return 0;
 }
@@ -329,8 +337,9 @@ uint32_t TestFly(int ply, int flight, uint32_t h, int what) {
 }
 /* The table's values for a kind, in ThreatChar's order. */
 uint32_t TestChar(int kind, int what) { return test_bits(((const float *)&ThreatChars[kind])[what]); }
+/* Line's default color, or with 32 added its outline's. */
 uint32_t TestColor(int line) {
-    GXColor c = line < 0 ? ThreatOutline : ThreatColors[line];
+    GXColor c = line >= 32 ? ThreatLines_Outline(line - 32) : ThreatColors[line];
     return (uint32_t)c.r << 24 | c.g << 16 | c.b << 8 | c.a;
 }
 int TestInfo(int what) {
@@ -371,6 +380,8 @@ int TestInfo(int what) {
     case 33: return TM_FLAG_THREAT_LINES_TEAM;
     case 34: return TM_FLAG_THREAT_DASH;
     case 35: return TM_FLAG_THREAT_DROP;
+    case 36: return TM_FLAG_THREAT_DRIFT;
+    case 37: return THREAT_DRIFT_ALPHA;
     }
     return -1;
 }

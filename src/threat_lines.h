@@ -3,8 +3,9 @@
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
  * around each fighter, as far as its burst movement reaches on each. Teal is
  * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash,
- * lavender a wavedash in place and blue a platform drop, each over a black
- * outline so it shows on any stage.
+ * lavender a wavedash in place, yellow how far that wavedash slides on once it
+ * can act, and blue a platform drop, each over a black outline so it shows on
+ * any stage.
  * Each is the Global Overlays page's line color for it (TMLine), which
  * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
  * (ThreatColors). Each hop's line runs from its shortest landing (a fast
@@ -16,6 +17,11 @@
  * drawn last, over every fighter's other lines and ticks (THREAT_LAYER_DASH).
  * The wavedash sits a little below its floor (THREAT_WD_BELOW) and under the
  * other lines, so the dash line doesn't cover it.
+ * The wavedash's drift (T14) carries on from the wavedash's end, as low as it
+ * is and fainter (THREAT_DRIFT_ALPHA), to a tick where the slide stops by
+ * itself: a wavedash can act after 10 frames of landing, but Luigi and the Ice
+ * Climbers slide a long way past that, and a jump, a shield or a smash attack
+ * out of it starts from wherever the slide has got to.
  * Each line can be left out (T13): ThreatLines_Plan plans only the ones its
  * mask has (THREAT_LINE_BIT), Training Mode's Line Colors & Threat Lines rows
  * or one Gecko code's line. Whose lines are drawn is the caller's, by whose
@@ -23,7 +29,8 @@
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
- * (sky blue) and a wavedash (lavender, on its own floor). A short or full hop
+ * (sky blue) and a wavedash (lavender, on its own floor) with its drift past
+ * both of its ends (yellow). A short or full hop
  * and a double jump (red) was one too, and is commented out. Each runs from landing as far back as it can
  * (holding back) to as far forward (holding forward), which can be behind the
  * fighter, with the start tick at the back end. In a dash the hops and the
@@ -64,15 +71,16 @@
  * first. */
 
 /* The lines. A run's or dash's short hop is THREAT_SH and a dash's full hop
- * THREAT_FH, and THREAT_WD is a wavedash standing, in a run or in a dash. THREAT_DJ was a run's double
+ * THREAT_FH, and THREAT_WD is a wavedash standing, in a run or in a dash, with
+ * THREAT_DRIFT its slide after it can act. THREAT_DJ was a run's double
  * jump, which isn't drawn (it's commented out in ThreatLines_PlanRun), but it
  * keeps its place and color in case it comes back. */
-enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_LINE_COUNT };
+enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_DRIFT, THREAT_LINE_COUNT };
 /* Which lines to plan and draw: a bit per line. THREAT_LINES_ALL is every line
  * that's drawn (not THREAT_DJ). */
 #define THREAT_LINE_BIT(m) (1u << (m))
 #define THREAT_LINES_ALL (THREAT_LINE_BIT(THREAT_DASH) | THREAT_LINE_BIT(THREAT_SH) | THREAT_LINE_BIT(THREAT_FH) | \
-    THREAT_LINE_BIT(THREAT_DROP) | THREAT_LINE_BIT(THREAT_WD))
+    THREAT_LINE_BIT(THREAT_DROP) | THREAT_LINE_BIT(THREAT_WD) | THREAT_LINE_BIT(THREAT_DRIFT))
 
 /* Whose a port's lines are, for which to draw: yours, the port you (-1 when
  * there's no one, so every port is an opponent's); a teammate's, another port
@@ -131,16 +139,22 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
     {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f, 4.3501315f, 50.0f}, // Roy
 };
 /* The lines' default colors, the OSD palette's (OSD_PaletteColor) Teal,
- * Sky Blue, Gray, Blue, Red and Lavender, premultiplied at THREAT_LINE_ALPHA as
- * GFX_AddVtx expects, and the outline's black under them. Training Mode draws
- * each line in its line color instead (TMLine). */
+ * Sky Blue, Gray, Blue, Red, Lavender and Yellow, premultiplied at each one's
+ * alpha (ThreatLines_Alpha: the drift's is lower, so it's fainter, its outline
+ * too) as GFX_AddVtx expects, and the outline's black under them. Training Mode
+ * draws each line in its line color instead (TMLine). */
 #define THREAT_LINE_ALPHA 230
-#define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
+#define THREAT_DRIFT_ALPHA 170
+#define THREAT_COLOR(rgb, alpha) {(u8)(((rgb) >> 16 & 255) * (alpha) / 255), \
+    (u8)(((rgb) >> 8 & 255) * (alpha) / 255), (u8)(((rgb) & 255) * (alpha) / 255), (alpha)}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0x00B4A0), THREAT_COLOR(0x78C8FF), THREAT_COLOR(0xA0A0A0), THREAT_COLOR(0x4691FF),
-    THREAT_COLOR(0xFF4646), THREAT_COLOR(0xC8A0FF),
+    THREAT_COLOR(0x00B4A0, THREAT_LINE_ALPHA), THREAT_COLOR(0x78C8FF, THREAT_LINE_ALPHA),
+    THREAT_COLOR(0xA0A0A0, THREAT_LINE_ALPHA), THREAT_COLOR(0x4691FF, THREAT_LINE_ALPHA),
+    THREAT_COLOR(0xFF4646, THREAT_LINE_ALPHA), THREAT_COLOR(0xC8A0FF, THREAT_LINE_ALPHA),
+    THREAT_COLOR(0xFFF000, THREAT_DRIFT_ALPHA),
 };
-static const GXColor ThreatOutline = THREAT_COLOR(0x000000);
+static inline int ThreatLines_Alpha(int m) { return m == THREAT_DRIFT ? THREAT_DRIFT_ALPHA : THREAT_LINE_ALPHA; }
+static inline GXColor ThreatLines_Outline(int m) { return (GXColor)THREAT_COLOR(0x000000, ThreatLines_Alpha(m)); }
 
 /* The flights: each hop's farthest (drifting forward, no fast fall) and
  * shortest (holding back, fast falling the first frame it can), and the drop's
@@ -286,11 +300,11 @@ static inline float ThreatLines_Deaccel(float v, float friction) {
 }
 /* frames of ground friction from ground speed *gr (threat_ranges.py's slide()),
  * as jumpsquat and the landings slow down (ft_80084F3C): ground_friction,
- * times PlCo 0x6C above walking speed. Returns how far it goes; *gr is the
- * speed left. */
+ * times PlCo 0x6C above walking speed. It ends early once it's stopped.
+ * Returns how far it goes; *gr is the speed left. */
 static inline float ThreatLines_Slide(const FighterData *ft, float *gr, int frames) {
     float x = 0, v = *gr, walk = ft->attr.walk_maximum_velocity;
-    for (int i = 0; i < frames; ++i) {
+    for (int i = 0; i < frames && v != 0; ++i) {
         float friction = ft->attr.ground_friction;
         if (v > walk || v < -walk) friction = ThreatLines_Round(friction * (**stc_ftcommon).friction_mult);
         float acc = ThreatLines_Deaccel(v, friction);
@@ -413,15 +427,20 @@ static inline float ThreatLines_DoubleJump(const FighterData *ft, const ThreatCh
  * it can act. Jumpsquat slides, the air dodge on the frame it leaves the
  * ground replaces the speed with PlCo 0x338 at its angle (ftCo_80099A9C),
  * decays a frame by 0x33C and lands, and the landing (its speed held to
- * grounded_max_horizontal_velocity) slides through its lag, 0x344. */
-static inline float ThreatLines_Wavedash(const FighterData *ft, float v, float stick) {
+ * grounded_max_horizontal_velocity) slides through its lag, 0x344.
+ * Into *stop, where its slide stops if nothing's pressed after that
+ * (wavedash_drift()): Wait (ftCo_Wait_Phys) slows down the way the landing
+ * does, and so do shielding, crouching and jumpsquat. */
+static inline float ThreatLines_Wavedash(const FighterData *ft, float v, float stick, float *stop) {
     ftCommonData *common = *stc_ftcommon;
     float gr = v, max = ft->attr.grounded_max_horizontal_velocity;
     float x = ThreatLines_Slide(ft, &gr, (int)ft->attr.jump_startup_time);
     float vx = ThreatLines_Round(common->escapeair_vel * (stick * THREAT_WD_COS) * common->escapeair_veldecaymult);
     x = x + vx;
     gr = vx > max ? max : vx < -max ? -max : vx;
-    return x + ThreatLines_Slide(ft, &gr, (int)common->x344);
+    x = x + ThreatLines_Slide(ft, &gr, (int)common->x344);
+    *stop = x + ThreatLines_Slide(ft, &gr, THREAT_FLY_FRAMES);
+    return x;
 }
 
 /* An enabled floor line's ends, left first, from the live collision (so
@@ -603,6 +622,8 @@ typedef struct ThreatFloor {
 } ThreatFloor;
 typedef struct ThreatPlan {
     float ceiling[THREAT_LINE_COUNT]; /* A floor below this height (above the anchor) can catch the line. */
+    float drift_lo, drift_hi; /* The drift behind, out from the anchor the other way: a run's or dash's wavedash
+                               * back's, which its lo and hi (the wavedash forward's) don't mirror. */
     int count;
     ThreatFloor floors[THREAT_FLOORS];
 } ThreatPlan;
@@ -633,7 +654,8 @@ static inline void ThreatLines_PlanHop(const ThreatAnchor *a, const FighterData 
  * of it at the anchor's speed, those in lines (THREAT_LINE_BIT): the short hop
  * on every floor, then a dash's full hop on every floor, each from its
  * farthest back landing to its farthest forward, and the wavedash on the floor
- * it's on (a dash's own line is ThreatLines_DashLine's).
+ * it's on, with its drift past each end (a dash's own line is
+ * ThreatLines_DashLine's).
  * A run's double jump on every floor is commented out: it wasn't needed in a
  * run. To bring it back, put the block back (it searches the double jump once
  * for each different height), and the tests' Mirror.plan_run with it. */
@@ -665,14 +687,22 @@ static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData 
         }
     }
     */
-    if (!(lines & THREAT_LINE_BIT(THREAT_WD))) return;
-    float back = ThreatLines_Wavedash(ft, a->speed, -1), forward = ThreatLines_Wavedash(ft, a->speed, 1);
+    if (!(lines & (THREAT_LINE_BIT(THREAT_WD) | THREAT_LINE_BIT(THREAT_DRIFT)))) return;
+    float back_stop, forward_stop;
+    float back = ThreatLines_Wavedash(ft, a->speed, -1, &back_stop);
+    float forward = ThreatLines_Wavedash(ft, a->speed, 1, &forward_stop);
+    p->drift_lo = -back;
+    p->drift_hi = -back_stop;
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
         if (f->chain != mine) continue;
-        if (forward > back) {
+        if ((lines & THREAT_LINE_BIT(THREAT_WD)) && forward > back) {
             f->lo[THREAT_WD] = back;
             f->hi[THREAT_WD] = forward;
+        }
+        if (lines & THREAT_LINE_BIT(THREAT_DRIFT)) {
+            f->lo[THREAT_DRIFT] = forward;
+            f->hi[THREAT_DRIFT] = forward_stop;
         }
     }
 }
@@ -700,6 +730,7 @@ static inline int ThreatLines_Floors(const ThreatAnchor *a, ThreatPlan *p, float
         for (int line = 0; line < THREAT_LINE_COUNT; ++line) f->lo[line] = f->hi[line] = 0;
     }
     for (int line = 0; line < THREAT_LINE_COUNT; ++line) p->ceiling[line] = 0;
+    p->drift_lo = p->drift_hi = 0;
     return mine;
 }
 /* The dash line on p's floors of chain mine (ThreatLines_Floors), the floor
@@ -713,8 +744,8 @@ static inline void ThreatLines_DashLine(const ThreatAnchor *a, const ThreatChar 
  * each floor line's height, the dash, the hops back and a wavedash in place
  * (from standing, with no momentum) on the floor it stood on (height 0), the
  * hops on the rest, and the drop on those below the platform it stood on. Each
- * hop reaches from its shortest landing, no less than 0, to its farthest, and
- * the wavedash from the fighter. In a run or a dash, ThreatLines_PlanRun's
+ * hop reaches from its shortest landing, no less than 0, to its farthest, the
+ * wavedash from the fighter, and its drift from the wavedash's end. In a run or a dash, ThreatLines_PlanRun's
  * instead, and a dash's own line. Only the lines in lines (THREAT_LINE_BIT)
  * are planned, and only their flights flown; the rest have none. */
 static inline int ThreatLines_FlightLine(int flight) {
@@ -736,10 +767,17 @@ static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft
             apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
     if (lines & THREAT_LINE_BIT(THREAT_SH)) p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
     if (lines & THREAT_LINE_BIT(THREAT_FH)) p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
-    float wavedash = lines & THREAT_LINE_BIT(THREAT_WD) ? ThreatLines_Wavedash(ft, 0, 1) : 0; /* Back is the same, mirrored. */
+    float wavedash = 0, stop = 0; /* Back is the same, mirrored. */
+    if (lines & (THREAT_LINE_BIT(THREAT_WD) | THREAT_LINE_BIT(THREAT_DRIFT))) wavedash = ThreatLines_Wavedash(ft, 0, 1, &stop);
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];
-        if (f->chain == mine && wavedash > 0) f->hi[THREAT_WD] = wavedash;
+        if (f->chain == mine && wavedash > 0) {
+            if (lines & THREAT_LINE_BIT(THREAT_WD)) f->hi[THREAT_WD] = wavedash;
+            if (lines & THREAT_LINE_BIT(THREAT_DRIFT)) {
+                f->lo[THREAT_DRIFT] = wavedash;
+                f->hi[THREAT_DRIFT] = stop;
+            }
+        }
         for (int hop = 0; hop < 2; ++hop) {
             if (!(lines & THREAT_LINE_BIT(hop ? THREAT_FH : THREAT_SH))) continue;
             float far = land[hop ? THREAT_FH_FAR : THREAT_SH_FAR][i], near = land[hop ? THREAT_FH_NEAR : THREAT_SH_NEAR][i];
@@ -776,18 +814,17 @@ static inline float ThreatLines_FloorY(const ThreatFloor *f, float x) {
 #define THREAT_OUTLINE_REACH 0.25f /* How far it reaches past each piece's ends: about 1.5 pixels on Battlefield. */
 #define THREAT_TICK 3.f       /* How far each line's far end rises above it. */
 #define THREAT_START_TICK 1.5f /* How far a line's start drops below it. */
-/* How far below its floor the wavedash's line is, ticks and all: about 4.5
+/* How far below its floor the wavedash's line and its drift's are, ticks and all: about 4.5
  * pixels on Battlefield, a line's width and its outline's, so it shows under
  * the dash line (and the hops on the same floor) instead of on it. */
 #define THREAT_WD_BELOW 0.75f
 /* One piece of a line, (x0, y0) to (x1, y1), as two vertices to vertex (if
- * any). With outline it's ThreatOutline, and THREAT_OUTLINE_REACH longer at
- * each end along the piece, so the outline goes round the ends too. */
+ * any). With outline it's THREAT_OUTLINE_REACH longer at each end along the
+ * piece, so the outline goes round the ends too. */
 static inline int ThreatLines_Piece(void (*vertex)(float x, float y, GXColor color), float x0, float y0, float x1,
                                     float y1, GXColor color, bool outline) {
     if (!vertex) return 2;
     if (outline) {
-        color = ThreatOutline;
         if (x0 == x1) {
             float d = y1 > y0 ? THREAT_OUTLINE_REACH : -THREAT_OUTLINE_REACH;
             y0 -= d;
@@ -808,14 +845,15 @@ static inline int ThreatLines_Piece(void (*vertex)(float x, float y, GXColor col
  * around the floors that catch it first, left to right; side is the way it goes out (1 right),
  * so its far end is e going right and s going left. Without ticks, each piece's
  * ends; with them, a far end that's left whole rises THREAT_TICK, and with
- * start, a near end left whole drops THREAT_START_TICK. The wavedash is all
- * THREAT_WD_BELOW lower. With outline, each piece's outline
- * (ThreatLines_Piece). */
+ * start, a near end left whole drops THREAT_START_TICK. The wavedash and its
+ * drift are all THREAT_WD_BELOW lower. With outline, each piece's outline
+ * (ThreatLines_Piece), in the line's black (ThreatLines_Outline). */
 static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f, int m, float s, float e, int side,
                                       bool start, bool ticks, void (*vertex)(float x, float y, GXColor color),
                                       const GXColor *colors, bool outline) {
-    GXColor color = colors[m];
-    float far = side > 0 ? e : s, near = side > 0 ? s : e, below = m == THREAT_WD ? THREAT_WD_BELOW : 0;
+    GXColor color = outline ? ThreatLines_Outline(m) : colors[m];
+    float far = side > 0 ? e : s, near = side > 0 ? s : e;
+    float below = m == THREAT_WD || m == THREAT_DRIFT ? THREAT_WD_BELOW : 0;
     int count = 0;
     if (s < f->x0) s = f->x0;
     if (e > f->x1) e = f->x1;
@@ -857,19 +895,23 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
  * draw THREAT_OUTLINE_WIDTH wide under them; every line but the dash; or the
  * dash line, which ThreatLines_Draw draws last, over every fighter's others. */
 enum ThreatLayer { THREAT_LAYER_OUTLINE, THREAT_LAYER_LINES, THREAT_LAYER_DASH };
-/* Where line m goes in the order a floor's lines are drawn: the wavedash
- * first, under the rest, then the farthest reaching. */
-static inline float ThreatLines_Rank(const ThreatFloor *f, int m) { return m == THREAT_WD ? THREAT_NONE : f->hi[m]; }
+/* Where line m goes in the order a floor's lines are drawn: the wavedash's
+ * drift and then the wavedash first, under the rest, then the farthest
+ * reaching. */
+static inline float ThreatLines_Rank(const ThreatFloor *f, int m) {
+    return m == THREAT_DRIFT ? 2 * THREAT_NONE : m == THREAT_WD ? THREAT_NONE : f->hi[m];
+}
 /* A planned fighter's lines of a layer (ThreatLayer) as GX_LINES vertices to
  * vertex(x, y, color), line m in colors[m] (ThreatColors, or the line colors),
  * and how many; with no vertex, only how many, for GXBegin (0: nothing to
  * draw). The outline is the other two's pieces in the same order, black and a
  * little longer, with as many vertices as both.
- * Every line but the dash: floor by floor, the wavedash and then the rest from
- * the farthest reaching (ThreatLines_Rank), each side left then right, then all
+ * Every line but the dash: floor by floor, the wavedash's drift, the wavedash
+ * and then the rest from the farthest reaching (ThreatLines_Rank), each side left then right, then all
  * their ticks in the same order, so a tick shows over every line. Then the
  * dash's, and its ticks. A run's and a dash's lines are only ahead (dir), each
- * with its start tick, however far back it starts. The dash line goes both
+ * with its start tick, however far back it starts, but the drift: it's past
+ * both of the wavedash's ends, whose ticks it starts from. The dash line goes both
  * ways from x, but a dash's ahead (dir) runs from eaten past dash_x, where the
  * fighter is, to its end past dash_x, with no start tick. */
 static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color),
@@ -891,19 +933,24 @@ static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, v
                 for (int k = 0; k < lines; ++k) {
                     int m = order[k];
                     for (int side = -1; side <= 1; side += 2) {
-                        float near = f->lo[m], x = a->x;
-                        bool start = near > 0;
+                        float near = f->lo[m], far = f->hi[m], x = a->x;
+                        bool start = near > 0 && m != THREAT_DRIFT;
                         if (dash) {
                             if (a->dash && side == a->dir) {
                                 x = a->dash_x;
                                 near = a->eaten;
                             }
+                        } else if (m == THREAT_DRIFT) {
+                            if ((a->run || a->dash) && side != a->dir) {
+                                near = p->drift_lo;
+                                far = p->drift_hi;
+                            }
                         } else if (a->run || a->dash) {
                             if (side != a->dir) continue;
                             start = true;
                         }
-                        if (near >= f->hi[m]) continue;
-                        float s = side > 0 ? x + near : x - f->hi[m], e = side > 0 ? x + f->hi[m] : x - near;
+                        if (near >= far) continue;
+                        float s = side > 0 ? x + near : x - far, e = side > 0 ? x + far : x - near;
                         count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex, colors, outline);
                     }
                 }

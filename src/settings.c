@@ -29,8 +29,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * outgrew the left column (T13), so the gameplay rows moved right, under the
  * stage overlays, and Knockback Trajectory (T13) moved your own overlays to
  * the right column's top.
- * Page 2, Line Colors & Threat Lines (T13): the line colors (TMLine: Double
- * Jump, Full Hop, Short Hop, Dash, Wavedash and Drop-Through Lines) down the
+ * Page 2, Line Colors & Threat Lines (T13): the line colors (Double Jump, Full
+ * Hop, Short Hop, Dash, Wavedash, Wavedash Drift (T14) and Drop-Through Lines) down the
  * left column, the Global Overlays page's legend until then, and beside each
  * its Threat Range Line's On/Off in the right column, so each line's color and
  * whether it's drawn read across one row. The double jump has no Threat
@@ -50,10 +50,10 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
       TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF, },
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
-      TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
-      255,255,255,255,255,255,255,255,255,
+      TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_DRIFT_COLOR_ROW,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
+      255,255,255,255,255,255,255,255,
       255,TM_GLOBAL_THREAT_FULL_HOP_ROW,TM_GLOBAL_THREAT_SHORT_HOP_ROW,TM_GLOBAL_THREAT_DASH_ROW,
-      TM_GLOBAL_THREAT_WAVEDASH_ROW,TM_GLOBAL_THREAT_DROP_ROW,255,255,255,255,255,255,255,255, },
+      TM_GLOBAL_THREAT_WAVEDASH_ROW,TM_GLOBAL_THREAT_DRIFT_ROW,TM_GLOBAL_THREAT_DROP_ROW,255,255,255,255,255,255,255, },
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,TM_GRID_JC_SHINE_ROW,TM_GRID_RESET_ROW, },
 };
@@ -102,6 +102,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_RECOVERY_PUNISH_ROW: return TM_FLAG_RECOVERY_PUNISH;
     case TM_GLOBAL_DJ_SWEETSPOT_ROW: return TM_FLAG_DJ_SWEETSPOT;
     case TM_GLOBAL_SMASH_TIMING_ROW: return TM_FLAG_SMASH_TIMING;
+    case TM_GLOBAL_THREAT_DRIFT_ROW: return TM_FLAG_THREAT_DRIFT;
     default: return -1;
     }
 }

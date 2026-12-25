@@ -5,11 +5,12 @@
  * anyone else on your team in a teams match, and an opponent anyone else.
  * For each of those fighters it draws colored lines on the floors around it,
  * as far as its dash (teal), and its short hop (sky blue) and full hop (gray)
- * out of a dash, reach on each, its wavedash (lavender), and below a platform
- * it stands on its drop through it (blue); in a run, its short hop (sky blue)
- * and wavedash (lavender) out of the run. -DLINES=<mask> (THREAT_LINE_BIT, all
- * of them by default) draws only some: each line has a code of its own. Each
- * is drawn over a black outline, so it shows on any stage.
+ * out of a dash, reach on each, its wavedash (lavender) and how far that keeps
+ * sliding once it can act (yellow, fainter), and below a platform it stands on
+ * its drop through it (blue); in a run, its short hop (sky blue), wavedash
+ * (lavender) and that one's slide (yellow) out of the run. -DLINES=<mask>
+ * (THREAT_LINE_BIT, all of them by default) draws only some: each line has a
+ * code of its own. Each is drawn over a black outline, so it shows on any stage.
  * src/threat_lines.h, which Training Mode draws them with, has the flights and
  * places them: where the fighter stands, held in the air, through landing lag
  * and while it dashes, following it in a run, and hidden in knockback and

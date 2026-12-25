@@ -17,10 +17,10 @@ from build_invincibility_gecko import ROOT, build_code  # noqa: E402
 
 SOURCE = ROOT / "slippi-gecko-codes/threat-range-lines"
 HOOK = 0x802F390C  # InitHUD, first instruction (mflr r0); only StartMelee calls it. Every code uses it: enable one.
-COLORS = "*Teal: dash. Sky blue: short hop. Gray: full hop. Lavender: wavedash. Blue: platform drop."
+COLORS = "*Teal: dash. Sky blue: short hop. Gray: full hop. Lavender: wavedash. Yellow: its slide. Blue: drop."
 TICKS = "*Each hop's line: shortest landing (tick down) to farthest (tick up)."
-DASH = "*In a dash, ahead: sky blue short hop, gray full hop, lavender wavedash."
-RUN = "*In a run, ahead: sky blue short hop and lavender wavedash."
+DASH = "*In a dash, ahead: sky blue short hop, gray full hop, lavender wavedash, yellow its slide."
+RUN = "*In a run, ahead: sky blue short hop, lavender wavedash and yellow its slide."
 SAME_HOOK = "*Enable only one Threat Range Lines code."
 # Whose lines each code draws: its stem's part, its name's, the define, the
 # every-line code's description, and whose for the one-line codes'.
@@ -51,6 +51,9 @@ LINES = [
     ("wavedash", "Wavedash", "THREAT_WD",
      ["*Lavender: how far {who} wavedash in place, just under the floor.",
       "*In a dash or run: out of it at its speed, ahead."]),
+    ("wavedash-drift", "Wavedash Drift", "THREAT_DRIFT",
+     ["*Yellow: how far {who} keep sliding past a wavedash's end, just under the floor.",
+      "*In a dash or run: past both ends of the wavedash out of it."]),
     ("drop", "Drop", "THREAT_DROP",
      ["*Blue: where {who} land dropping through a platform."]),
 ]

@@ -3,8 +3,11 @@
 
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
 static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
-/* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
-typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
+/* The line color rows are named by line_names: one per TMLine from
+ * TM_GLOBAL_LINE_COLOR_ROW up to the drop's, and the wavedash drift's (T14),
+ * the last line, at TM_GLOBAL_DRIFT_COLOR_ROW (row_line). */
+typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP + 1 == TM_GLOBAL_FULL_CHARGE_ROW &&
+    TM_LINE_WAVEDASH_DRIFT == TM_LINE_DROP + 1 && TM_LINE_COUNT == TM_LINE_WAVEDASH_DRIFT + 1) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
     TM_GLOBAL_RECOVERY_SPOTS_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
     TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_RECOVERY_SPOTS_ROW + 1 &&
@@ -17,11 +20,14 @@ typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_T
 /* Knockback Trajectory (T13) came after the Threat Range Lines' rows. */
 typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
 /* Recovery Punish Timing (T13) came after Knockback Trajectory, and DJ
- * Sweetspot (You) (T13) and Smash Attack Timing (T14) after it. */
+ * Sweetspot (You) (T13), Smash Attack Timing (T14) and the wavedash drift's
+ * two (T14) after it. */
 typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1 &&
     TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1 &&
-    TM_GLOBAL_SMASH_TIMING_ROW == TM_GLOBAL_DJ_SWEETSPOT_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_SMASH_TIMING_ROW + 1] = {
+    TM_GLOBAL_SMASH_TIMING_ROW == TM_GLOBAL_DJ_SWEETSPOT_ROW + 1 &&
+    TM_GLOBAL_DRIFT_COLOR_ROW == TM_GLOBAL_SMASH_TIMING_ROW + 1 &&
+    TM_GLOBAL_THREAT_DRIFT_ROW == TM_GLOBAL_DRIFT_COLOR_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_THREAT_DRIFT_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -58,6 +64,7 @@ static const char *row_names[TM_GLOBAL_SMASH_TIMING_ROW + 1] = {
     [TM_GLOBAL_RECOVERY_PUNISH_ROW] = TM_GLOBAL_RECOVERY_PUNISH_NAME,
     [TM_GLOBAL_DJ_SWEETSPOT_ROW] = TM_GLOBAL_DJ_SWEETSPOT_NAME,
     [TM_GLOBAL_SMASH_TIMING_ROW] = TM_GLOBAL_SMASH_TIMING_NAME,
+    [TM_GLOBAL_THREAT_DRIFT_ROW] = TM_GLOBAL_THREAT_DRIFT_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
@@ -91,7 +98,8 @@ static unsigned row_id(unsigned row) {
 /* A line color row's line (TMLine), or -1 for any other row. */
 static int row_line(unsigned row) {
     unsigned id = row_id(row);
-    return id >= TM_GLOBAL_LINE_COLOR_ROW && id < TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT ?
+    if (id == TM_GLOBAL_DRIFT_COLOR_ROW) return TM_LINE_WAVEDASH_DRIFT;
+    return id >= TM_GLOBAL_LINE_COLOR_ROW && id <= TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP ?
         (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
 }
 /* Techchase Distances' row: Off or a color, like an OSD's, but its own setting. */

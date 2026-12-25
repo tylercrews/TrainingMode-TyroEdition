@@ -81,7 +81,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
 - slalom crouch on the target spot mode?
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
-- expand the threat lines to include the horizontal drift potential for slidey characters like icies and luigi
 - a color overlay that shows you when you successfully do a perfect boost grab - 1f is red, 2f is yellow or green (not sure which is better), 3f is cyan
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
@@ -112,7 +111,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
-- wavedash drift in the Threat Range Lines, to account for Luigi's and the Ice Climbers' drift especially: the lavender wavedash line only slides through the landing's 10 frames, to where you can act, but low-traction characters keep sliding well past that, and whatever they do next carries the slide with it. Maybe a fainter stretch past the wavedash's end for how far the slide goes on.
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
@@ -184,6 +182,9 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Pikachu and Pichu get [a second line](docs/RECOVERY-SWEETSPOTS.md#both-zips) for how far away both zips can sweetspot the ledge from, like the deepest you can recover with a narrow zip up toward it and then one straight up. The ring only shows how far the first zip gets you. It's in Edgeguard Training and Up-B Sweetspot too.
         - Fox, Falco, Pikachu and Pichu get [markers for platform edge cancels](docs/RECOVERY-SWEETSPOTS.md#platform-edge-cancels) on the legal stages: a bar by each platform edge to land in with a side-B or zip, and for Fox and Falco an outline of where to start the side-B from.
         - Mario's, Dr. Mario's, Luigi's, Marth's, Roy's, Peach's, Kirby's and Samus's up-B marks moved, by up to 10 units, in Edgeguard Training and Up-B Sweetspot too. They counted on rise those up-Bs don't get in the air, so some were too low to make it.
+    - **Threat Range Lines** have a **[wavedash drift](docs/THREAT-RANGE-LINES.md#the-distances)** line now, since the wavedash one stops where you can act, but slidey characters keep going well past that and whatever they do next carries the slide with it. It's a fainter yellow line from the end of the wavedash's to where you'd stop sliding, right under the other lines. Luigi goes 57 units farther and the Ice Climbers 33, when Fox only goes 10.
+        - **Wavedash Drift Lines** (its color) and **Threat Wavedash Drift** (On/Off) are under the wavedash's rows on the Line Colors & Threat Lines page, saved.
+        - The [Gecko codes](slippi-gecko-codes/threat-range-lines/README.md) draw it too, with a new one for just the drift. There are 28 now, and still only one can be enabled at a time.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
     - **[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md)** has a 65% Gecko code now, between 50% and 75%, since 50% isn't enough to see the blast zones the way I want.
 

@@ -909,8 +909,8 @@ Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 CPU Vulnerability is its bits 4-5, Off as 0, and Powershield Bubble its byte
 1's bits 0-3, stored as its distance from Gray mod 16, so 0 is Gray, its
 default, and a save from before version 29 reads Gray too, each with no version
-bump. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14
-(`0x1AA8`) since `TYEX` version 33: Shot for the Links in bits 0-1 and for Samus in 2-3,
+bump. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14's
+last two bytes (`0x1AAA`) since `TYEX` version 33: Shot for the Links in bits 0-1 and for Samus in 2-3,
 From 4-5, Charge 6-7, Needles 8-9, Throw 10-11 and Turnip 12-14 (`shot_rows`), each with
 its default as 0. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#powershield-trainings-shot-rows-0x1aa80x1aab).
 
