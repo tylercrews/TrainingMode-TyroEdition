@@ -40,6 +40,7 @@ EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 51
 EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT.
 CROUCH_CANCEL = 64  # TM_SETTING_CROUCH_CANCEL: its hit, its percent and the CPU the hit is for (T14).
+METEOR_CANCEL = 65  # TM_SETTING_METEOR_CANCEL, index 0: its move (T14), in slot 14's byte 1 bits 5-6.
 FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
 # slot 19. Threat Lines (Opps) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
@@ -67,6 +68,7 @@ PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 # Powershield Training's shot rows (TM_PS_SHOTS, T14, version 33): score slot 14, 56 bytes below the record,
 # its last 2 bytes. Byte 0 is Crouch Cancel Training's, and byte 1 the wavedash drift's: its line color in bits
 # 0-3, as its distance from Yellow, and its Threat Range Line's On/Off (TM_FLAG_THREAT_DRIFT) bit 4, set when Off.
+# Bits 5-6 are Meteor Cancel Training's.
 PS_SHOTS, PS_SHOTS_AT = 16, 56
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
 BELOW = COLORS + GLOBALS + GLOBALS2
@@ -5351,6 +5353,47 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual((m.call('TMExtension_Read', EXT, LINE_COLOR, LINE_DRIFT), m.call('TMExtension_Read', EXT, 11, THREAT_DRIFT)), (4, 1))
         m.call('TMExtension_Write', EXT, 11, THREAT_DRIFT, 0)
         self.assertEqual((slot14(), get()), (b'\x00\x10\x00\x00', (4, 0)))
+
+    def test_meteor_cancel_trainings_move_takes_slot_14s_byte_1_bits_5_and_6(self):
+        m = self.m
+        get = lambda: m.call('Settings_Get', METEOR_CANCEL, 0)
+        drift = lambda: (m.call('Settings_Get', LINE_COLOR, LINE_DRIFT), m.call('Settings_Get', 11, THREAT_DRIFT))
+        slot14 = lambda: self.ps_shots()[4:8]
+        self.assertEqual(get(), 0)  # Without a record,
+        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)
+        m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
+        self.assertEqual((get(), slot14()), (0, b'\x55\x00\xCD\xEF'))  # and in one that never set it.
+        m.call('Settings_Set', 11, THREAT_DRIFT, 0)  # The wavedash drift, in the byte's other bits.
+        m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 5)
+        others = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:]
+        for move in (3, 1, 2, 0, 3):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', METEOR_CANCEL, 0, move)
+            self.assertEqual((m.call('TestDirty'), get(), drift()), (1, move, (5, 0)))
+            self.assertEqual(slot14(), bytes((0x55, move << 5 | 0x11, 0xCD, 0xEF)))
+            m.call('TestClearDirty')
+            m.call('Settings_Set', METEOR_CANCEL, 0, move)
+            self.assertEqual(m.call('TestDirty'), 0)  # Only a change saves.
+        for index, value in ((0, 4), (0, 0xFFFFFFFF), (1, 1)):  # Not a choice, or past the last setting.
+            m.call('Settings_Set', METEOR_CANCEL, index, value)
+        self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', METEOR_CANCEL, 1)), (0, 3, 0))
+        # The free bit stays as it is, and its neighbors leave it alone.
+        m.cpu.mem_write(EXT - PS_SHOTS_AT + 1, b'\xF1')
+        self.assertEqual((get(), drift()), (3, (5, 0)))
+        m.call('Settings_Set', METEOR_CANCEL, 0, 1)
+        self.assertEqual(slot14()[1], 0xB1)
+        m.call('Settings_Set', 11, THREAT_DRIFT, 1)
+        m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 4)
+        m.call('Settings_Set', 31, PS_SHOTS, 0x1234)
+        m.call('Settings_Set', CROUCH_CANCEL, 0, 0x2A)
+        self.assertEqual((get(), slot14()), (1, b'\x2A\xA0\x12\x34'))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:]), others)
+        # A version 32 record doesn't own the slot: the first move until it migrates, which zeroes it.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 32
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, METEOR_CANCEL, 0), 0)
+        m.call('TMExtension_Write', EXT, METEOR_CANCEL, 0, 2)
+        self.assertEqual((slot14(), get()), (b'\x00\x40\x00\x00', 2))
 
     def test_crouch_cancel_trainings_picks_take_the_spare_bits_of_slots_14_and_16(self):
         m = self.m

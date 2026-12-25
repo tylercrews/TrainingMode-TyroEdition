@@ -85,7 +85,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
-- meteor cancel training event: the cpu hits you offstage with whichever meteor you pick, like Crouch Cancel Training's move selection, and up and down on the dpad change your percent. An OSD shows how many frames late your jump or up-b was, or that you pressed too early and got locked out. You can cancel from the 8th frame after hitlag at any percent, but at higher percents you fall farther before that. See [the meteor cancel notes](notes/UPB-SWEETSPOT-RESEARCH.md#meteor-cancels).
 - make powershield dotted line a global setting for you and for opponents? not sure if it's necessary
 - A new shield setting that isn't Infinite, but not normal either - it should be called something like "Instant Refresh." The shield should still degrade as they normally would both from being attacked and from time held up. (include in the help section for attack on shield whether the shields deteriorate due to time while in hitlag.) And the setting should be a global setting but should let you select a few frame settings for a number of frames Without Being Hit (after being hit by the player, the number of frames after hitlag ends) before the shield recharges back to full. Settings should be like Off, 0f, 15f, 30f, 60f, 90f, 120f, 150f, 180f
 - more for [Crouch Cancel Training](docs/CROUCH-CANCEL-TRAINING.md): different locations (platforms, near the ledge, slopes), getup and ledge attacks, Ness's yo-yo smashes, and a setting for what the cpu does after its attack instead of shielding, like a grab or a shine. Maybe an overlay that shows you the hit trajectory better too, so you can see how it gets reduced and why it stops working.
@@ -148,6 +147,10 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Percent** (saved) is Last Standing or Last Knockdown, where you tech and then punish.
         - **D-pad left/right** switches your side, and **up/down** changes your percent so you can see how things work differently for yourself.
         - It proves you got the punish: how many frames you had to spare before the CPU could shield, or how late you were. It also shows whether you were crouching, how far off straight down your stick was, and your C-stick.
+    - **[Meteor Cancel Training](docs/METEOR-CANCEL-TRAINING.md)** (General Tech): you're out off the side of the stage, the CPU hits you down with a meteor smash, and you cancel it with a double jump or an up-B and make it back. Only the 19 CPUs that have one can be picked.
+        - It shows how many frames late your jump or up-B was, or how many too early, which locks you out of it for 40 frames. You can cancel from the 8th frame after the hit's freeze, whatever hits you.
+        - **Move** (saved) picks which of the CPU's meteors hits you, like Donkey Kong's forward air, down air or Headbutt.
+        - **D-pad left/right** switches your side, and **up/down** changes your percent, since you fall farther before you can cancel at higher ones.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:

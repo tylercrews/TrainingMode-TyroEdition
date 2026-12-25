@@ -359,6 +359,7 @@ enum TMSettingsField {
     TM_SETTING_EVENT_FAVORITE, /* Index: an event on the page shown. 1 if it's a favorite (T13), saved by its color slot; see TM_EVENT_FAVORITE_FIRST_BIT. */
     TM_SETTING_EVENT_FAVORITE_SLOT, /* Internal: the same by color slot, one bit each above the name colors, and at TM_EVENT_FAVORITES_SHOWN whether Favorites is the page shown. Use EVENT_FAVORITE and EVENT_PAGE. */
     TM_SETTING_CROUCH_CANCEL, /* Crouch Cancel Training's menu (T14): score slot 14's byte 0 and the fourth global word's byte 0 bits 3-7; see TMCrouchCancelPreference. */
+    TM_SETTING_METEOR_CANCEL, /* Meteor Cancel Training's menu (T14): score slot 14's byte 1 bits 5-6; see TMMeteorCancelPreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -498,6 +499,10 @@ enum TMCrouchCancelPercent { TM_CC_LAST_STANDING, TM_CC_LAST_KNOCKDOWN, TM_CC_PE
 enum TMCrouchCancelPreference { TM_CC_HIT, TM_CC_PERCENT, TM_CC_CPU, TM_CC_PREF_COUNT };
 #define TM_CC_HIT_COUNT 128 /* 7 bits. */
 #define TM_CC_CPU_COUNT 27  /* Mario to Roy. */
+/* Meteor Cancel Training (T14). The move is its place among the CPU's in
+ * src/meteor_hits.h, whoever that is: one with fewer starts on its first. */
+enum TMMeteorCancelPreference { TM_MC_MOVE, TM_MC_PREF_COUNT };
+#define TM_MC_MOVE_COUNT 4 /* 2 bits. */
 enum TMLowLaserPreference {
     TM_LOW_LASER_OSDS, TM_LOW_LASER_SUPPRESS_GLOBAL,
     TM_LOW_LASER_POSITION, TM_LOW_LASER_HEIGHT, /* TYEX byte 35, still version 15. */

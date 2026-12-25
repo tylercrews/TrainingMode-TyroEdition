@@ -249,6 +249,45 @@ EventDesc CrouchCancel = {
     .matchData = &CrouchCancel_MatchData,
 };
 
+// Meteor Cancel Training
+static EventMatchData MeteorCancel_MatchData = {
+    .timer = MATCH_TIMER_HIDE,
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = true, // Your percent is what it's about.
+    .timerRunOnPause = false,
+    .isCheckForZRetry = false,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerSeconds = 0,
+};
+EventDesc MeteorCancel = {
+    .tyro_edited = true,
+    .eventName = "Meteor Cancel Training\n",
+    .eventDescription = "Cancel a meteor smash as soon as\nyou can, then make it back!",
+    .eventFile = "meteorcancel",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = {
+        .hmn = -1,
+        // The ones with a meteor (src/meteor_hits.h). The event makes Sheik Zelda.
+        .cpu = CSSID_MARIO | CSSID_LUIGI | CSSID_PEACH | CSSID_YOSHI | CSSID_DONKEY_KONG |
+            CSSID_CAPTAIN_FALCON | CSSID_GANONDORF | CSSID_FALCO | CSSID_NESS | CSSID_ICE_CLIMBERS | CSSID_KIRBY |
+            CSSID_SAMUS | CSSID_ZELDA | CSSID_LINK | CSSID_YOUNG_LINK | CSSID_MEWTWO | CSSID_GAME_AND_WATCH |
+            CSSID_MARTH | CSSID_ROY,
+    },
+    .cpuKind = -1,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3, // Before the fighters' input, after their animation.
+    .matchData = &MeteorCancel_MatchData,
+};
+
 // Home Run Contest Field Play
 static EventMatchData HomeRunField_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -1132,6 +1171,7 @@ static EventDesc *General_Events[] = {
     &LedgeChase,
     &HomeRunField,
     &CrouchCancel,
+    &MeteorCancel,
 };
 static EventPage General_Page = {
     .name = "General Tech",
@@ -1200,6 +1240,7 @@ static EventDesc *AllEvents_Events[] = {
     &TechCounter,
     &Ledgetech,
     &LowLaser,
+    &MeteorCancel,
     &CoopPassing,
     &Passing,
     &PowershieldRally,
@@ -1255,7 +1296,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 19 && countof(CharacterSpecific_Events) == 12 &&
+    countof(General_Events) == 20 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events or Favorites entry to where it sits on its own page. The
  * caller has checked page and event. */
@@ -1317,6 +1358,7 @@ static EventDesc *const EventColor_Slots[] = {
     &PowershieldRally,
     &HomeRunField,
     &CrouchCancel,
+    &MeteorCancel,
 };
 /* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
  * most events there can be. */

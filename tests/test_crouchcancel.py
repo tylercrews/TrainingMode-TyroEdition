@@ -73,10 +73,12 @@ def build():
 
 
 class Probe:
+    elf = ELF
+
     def __init__(self):
         self.m = NativeMachine()
         self.symbols = {}
-        elf = ELF.read_bytes()
+        elf = self.elf.read_bytes()
         at = struct.unpack_from('>I', elf, 0x20)[0]
         stride, count = struct.unpack_from('>HH', elf, 0x2E)
         sections = [struct.unpack_from('>10I', elf, at + i * stride) for i in range(count)]

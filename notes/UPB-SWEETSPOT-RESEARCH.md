@@ -483,6 +483,8 @@ A hit is a meteor smash when its hitbox's angle, before DI, is 260 to 280 (`mete
 
 A cancelled up-B has no knockback left, and the plain ring is exact. It only works in hitstun: after hitstun, an up-B keeps what's left, even from a meteor. So against a meteor, up-B during hitstun (from 8 frames in, without mashing first) instead of waiting it out. Hits outside 260 to 280 can't be cancelled.
 
+[Meteor Cancel Training](../docs/METEOR-CANCEL-TRAINING.md) (T14) is for practicing it, and its test (`tests/test_meteorcancel.py`) runs these rules in the game's own code: the first frame that works is the 8th out of hitlag, a press 1 to 40 frames before that is refused and one 41 before isn't, and presses in hitlag don't count, since the timers stop with you.
+
 ### What the guides draw
 
 **The guides never move.** They're drawn for a standstill, from the character and the ledge only. During the charge, Up-B Sweetspot's white and live lines do start where the knockback will carry the travel's start (`PredictLaunch` steps it with the charge's fall), since they're for the up-B you're in.

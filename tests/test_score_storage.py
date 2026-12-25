@@ -31,7 +31,7 @@ LEDGE_START, LEDGE_SIZE = 0x1A8C, 12  # Slots 7..9: Ledgechase's rows since vers
 SHOTS_START, SHOTS_SIZE = 0x1AA8, 4  # Slot 14: Powershield Training's shot rows since version 33 (T14).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
-PAGE_SIZES = (8, 19, 12, 3)
+PAGE_SIZES = (8, 20, 12, 3)
 SAVE_START, SAVE_SIZE = 0x1868, 0x1790
 STOP = 0x100000
 
@@ -146,9 +146,9 @@ class ScoreStorageAudit(unittest.TestCase):
         # Passing Practice Co-op (T11) joined the end of Doubles, and Powershield
         # Powershielded Laser (T11) the end of Character-specific Tech,
         # neither of which saves a score.
-        # Home Run Contest Field Play and Crouch Cancel Training (T14) joined the
-        # end of General Tech.
-        self.assertEqual(counts, [8, 19, 12, 3])
+        # Home Run Contest Field Play, Crouch Cancel Training and Meteor Cancel
+        # Training (T14) joined the end of General Tech.
+        self.assertEqual(counts, [8, 20, 12, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)
         self.assertEqual(SCORE_START + 51 * 4, SPARE_END)
         self.assertEqual(SPARE_END, SCORE_END)
