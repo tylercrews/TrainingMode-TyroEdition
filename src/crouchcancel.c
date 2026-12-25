@@ -18,9 +18,11 @@
 #define MOST_PERCENT 999
 #define LEVEL_REACH 1.f     // How far off the CPU's floor you can be.
 #define WRONG_DAMAGE .5f    // Another hitbox did this much more or less.
-#define CENTER_FARTHEST 60  // An aerial goes this far off the center to stay clear of a platform,
+#define CENTER_FARTHEST 60  // An aerial or a special goes this far off the center to stay clear of a platform,
 #define HEADROOM 8.f        // which it could land on from this far under it.
-#define STAGE_ROOM 5.f      // How far from the edge of the stage you both are, at least.
+#define STAGE_ROOM 5.f      // How far from the edge of the stage you both are, at least,
+#define END_ROOM 2.f        // and the CPU still is once its move has taken it wherever it goes.
+#define FIRST_SPECIAL 341   // The states from here on are the character's own.
 
 #define DPAD_BUTTONS (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
 
@@ -48,9 +50,11 @@ static struct {
     int hit;         // You've been hit.
     int out;         // The first think you were out of the hitlag, or 0.
     int acted;       // You could act again.
-    // An aerial's: the frame it jumped, its frames in the air and since it landed, whether the attack's out, and how
-    // fast it was going up, which only goes up itself when it bounces off you.
-    int jumped, air, landed, swung, bounced;
+    int began;       // The frame it pressed jump for an aerial, or B for a special,
+    int going;       // and how many a special has been going, outside its hitlag.
+    // An aerial's: its frames in the air and since it landed, whether the attack's out, and how fast it was going up,
+    // which only goes up itself when it bounces off you.
+    int air, landed, swung, bounced;
     float rise, floor;
 } attempt;
 
@@ -72,6 +76,11 @@ static int Ready(int index) { return Spacing(index) < CC_NO_REACH; }
 static const CCAerial *Aerial(void) {
     const CCHit *hit = Hit(setup.pick);
     return hit->kind == CC_AERIAL && hit->spacing >= 0 ? &cc_aerials[hit->spacing - CC_GROUND_ROWS] : 0;
+}
+// The same for a special.
+static const CCSpecial *Special(void) {
+    const CCHit *hit = Hit(setup.pick);
+    return hit->kind == CC_SPECIAL && hit->spacing >= 0 ? &cc_specials[hit->spacing - CC_SPECIAL_ROWS] : 0;
 }
 
 // Menu -----------------------------------------------------------------------
@@ -257,23 +266,42 @@ static void BenchFollower(void) {
 }
 static float Distance(void) { return Spacing(setup.pick) * CC_SPACING_UNIT; }
 
-/* Whether the CPU can hop here without a platform it might land on. */
+/* Whether the CPU can do its move here: without a platform it might land on,
+ * or an edge it would run off. */
 static int Clear(float x, float floor) {
     const CCAerial *aerial = Aerial();
-    if (!aerial) return 1;
-    FighterData *cpu = Fighter_GetGObj(1)->userdata;
-    float v = aerial->full ? cpu->attr.jump_v_initial_velocity : cpu->attr.hop_v_initial_velocity;
-    float top = floor + v * v / (2 * cpu->attr.gravity) + v + HEADROOM;
+    const CCSpecial *special = Special();
+    float top = floor, end = x;
+    if (aerial) {
+        FighterData *cpu = Fighter_GetGObj(1)->userdata;
+        float v = aerial->full ? cpu->attr.jump_v_initial_velocity : cpu->attr.hop_v_initial_velocity;
+        top += v * v / (2 * cpu->attr.gravity) + v + HEADROOM;
+    }
+    else if (special) {
+        float ahead = Distance() < 0 ? -setup.side : setup.side, left, right;
+        Vec3 ground;
+        int line;
+        end += ahead * special->far;
+        GroundEdges(&left, &right);
+        if (end < left + END_ROOM || end > right - END_ROOM) return 0;
+        if (!special->top) return 1;
+        // Lower or higher ground would change when it lands.
+        if (!FindSolidGround(end, &ground, &line) || fabs(ground.Y - floor) > LEVEL_REACH) return 0;
+        x += ahead * special->over;
+        top += special->top;
+    }
+    else return 1;
     for (int i = 0; i < LineCount(); ++i) {
         Vec2 a, b;
         int platform;
         float y;
-        if (FloorLine(i, &a, &b, &platform) && platform && LineY(i, x, &y) && y > floor + LEVEL_REACH && y < top) return 0;
+        if (FloorLine(i, &a, &b, &platform) && platform && (LineY(i, x, &y) || LineY(i, end, &y)) &&
+            y > floor + LEVEL_REACH && y < top) return 0;
     }
     return 1;
 }
 /* The middle of the two of you: the center of the stage, or the nearest spot to
- * it where the CPU's hop is clear of the platforms. */
+ * it where the CPU's move has room. */
 static float Center(float x) {
     float left, right;
     GroundEdges(&left, &right);
@@ -358,15 +386,16 @@ static int Struck(int state) {
         (state >= ASID_THROWNF && state <= ASID_THROWNLWWOMEN) ||
         (state >= ASID_SHOULDEREDWAIT && state < ASID_ENTRY) || (state > ASID_ENTRYEND && state <= ASID_THROWNCRAZYHAND);
 }
-/* Count an aerial's frames, which its hitlag doesn't move. The think runs after
- * the frame's animation, so the first one in the air is already 1. */
+/* Count an aerial's or a special's frames, which its hitlag doesn't move. The
+ * think runs after the frame's animation, so the first one is already 1. */
 static void CountFrames(FighterData *cpu) {
     float rise = cpu->phys.self_vel.Y;
-    if (Struck(cpu->state_id)) return;
+    if (!attempt.began || Struck(cpu->state_id)) return;
     if (attempt.air > 1 && cpu->phys.air_state && rise > attempt.rise) attempt.bounced = 1;
     attempt.rise = rise;
-    if (!Aerial() || !attempt.jumped || cpu->flags.hitlag) return;
-    if (cpu->phys.air_state) ++attempt.air;
+    if (cpu->flags.hitlag) return;
+    if (Special()) ++attempt.going;
+    else if (cpu->phys.air_state) ++attempt.air;
     else if (attempt.air) ++attempt.landed;
 }
 /* Link's and Young Link's down airs bounce off you, so where they are is all
@@ -381,10 +410,12 @@ static int FallsIn(FighterData *cpu) {
     } while (y > 0 && ++frames < 200);
     return frames;
 }
-/* Whether the CPU's still in its move, or in the hop to the landing of one. */
+/* Whether the CPU's still in its move: an aerial's from its jump to the end of
+ * its landing, and a special's whatever states it goes through. */
 static int Attacking(FighterData *cpu) {
     const CCHit *hit = Hit(setup.pick);
     if (Struck(cpu->state_id)) return 0;
+    if (Special()) return attempt.going < hit->shield && !Guarding(cpu->state_id); // Or it landed early.
     return Aerial() ? attempt.landed < hit->shield : cpu->state_id == hit->state;
 }
 /* Frames until the CPU can have a shield up, 0 for this one. Its hitlag holds
@@ -392,11 +423,12 @@ static int Attacking(FighterData *cpu) {
 static int ShieldIn(FighterData *cpu) {
     const CCAerial *aerial = Aerial();
     int left = Hit(setup.pick)->shield;
-    if (!aerial) left -= (int)cpu->state.frame;
+    if (Special()) left -= attempt.going;
+    else if (!aerial) left -= (int)cpu->state.frame;
     else if (attempt.landed) left -= attempt.landed;
     else if (attempt.bounced) left += FallsIn(cpu);
     else if (attempt.air) left += aerial->land - attempt.air;
-    else left += aerial->land - 1 + (int)cpu->attr.jump_startup_time - (attempt.now - attempt.jumped);
+    else left += aerial->land - 1 + (int)cpu->attr.jump_startup_time - (attempt.now - attempt.began);
     if (cpu->flags.hitlag) {
         int held = cpu->dmg.hitlag_frames;
         if (held < cpu->dmg.hitlag_frames) ++held;
@@ -429,8 +461,8 @@ static void Finish(int punish, int frames) {
 static void Attack(GOBJ *cpu) {
     memset(&result, 0, sizeof(result));
     attempt.phase = PHASE_ATTACK;
-    if (Aerial()) {
-        attempt.jumped = attempt.now; // SetCPUInputs does the rest.
+    if (Aerial() || Special()) {
+        attempt.began = attempt.now; // SetCPUInputs does the rest.
         attempt.floor = ((FighterData *)cpu->userdata)->phys.pos.Y;
     }
     else EnterAttack(cpu, Hit(setup.pick)->state);
@@ -518,7 +550,7 @@ static void SetAerialInputs(FighterData *cpu, const CCAerial *aerial) {
     int state = Hit(setup.pick)->state, ahead = cpu->facing_direction < 0 ? -127 : 127;
     if (!attempt.air) {
         // Letting go of X before it leaves the ground makes it a short hop.
-        if (attempt.now == attempt.jumped || aerial->full) cpu->cpu.held = PAD_BUTTON_X;
+        if (attempt.now == attempt.began || aerial->full) cpu->cpu.held = PAD_BUTTON_X;
     }
     else if (attempt.air == aerial->start && !attempt.swung && attempt.phase == PHASE_ATTACK) {
         attempt.swung = 1;
@@ -532,13 +564,34 @@ static void SetAerialInputs(FighterData *cpu, const CCAerial *aerial) {
     // Any L in the last 7 frames L-cancels. Once it can interrupt the aerial, an L would air dodge instead.
     else if (cpu->state_id == state && !cpu->flags.past_iasa && attempt.now & 1) cpu->cpu.held = PAD_TRIGGER_L;
 }
+/* A special's: B with the stick its way, then ahead for as long as it aims. L
+ * does nothing until it's over, so it shields as soon as it can even if it
+ * lands somewhere else. */
+static void SetSpecialInputs(FighterData *cpu, const CCSpecial *special) {
+    int ahead = cpu->facing_direction < 0 ? -127 : 127;
+    if (attempt.now != attempt.began) {
+        cpu->cpu.held = PAD_TRIGGER_L;
+        if (attempt.going <= special->hold) cpu->cpu.lstickX = ahead;
+    }
+    else {
+        cpu->cpu.held = PAD_BUTTON_B;
+        if (special->press == CC_SIDE) cpu->cpu.lstickX = ahead;
+        else if (special->press == CC_UP) cpu->cpu.lstickY = 127;
+        else if (special->press == CC_DOWN) cpu->cpu.lstickY = -127;
+    }
+}
 static void SetCPUInputs(FighterData *cpu) {
     const CCAerial *aerial = Aerial();
+    const CCSpecial *special = Special();
     cpu->cpu.ai = 15;
     Fighter_ZeroCPUInputs(cpu);
     if (attempt.phase == PHASE_WAIT || Struck(cpu->state_id)) return;
-    if (aerial && attempt.jumped && !attempt.landed) {
+    if (aerial && attempt.began && !attempt.landed) {
         SetAerialInputs(cpu, aerial);
+        return;
+    }
+    if (special && attempt.began) {
+        SetSpecialInputs(cpu, special);
         return;
     }
     int attacking = Attacking(cpu);
@@ -672,10 +725,12 @@ static struct {
 
 static const char *WhyNot(int index) {
     static const char *const kinds[] = {
-        [CC_SPECIAL] = "Not ready yet: specials and getup attacks come later.",
+        [CC_SPECIAL] = "Not ready yet: this special comes later.",
         [CC_PROJECTILE] = "Not ready yet: projectiles come later.",
         [CC_CODED] = "Not ready yet: the yo-yo needs its own spacing.",
     };
+    if (Hit(index)->spacing < 0 && Hit(index)->state == ASID_APPEALR) return "Not ready yet: his taunt comes later.";
+    if (Hit(index)->spacing < 0 && Hit(index)->state < FIRST_SPECIAL) return "Not ready yet: getup and ledge attacks come later.";
     if (Hit(index)->spacing < 0) return kinds[Hit(index)->kind];
     switch (Spacing(index)) {
         case CC_NO_REACH: return "It can't reach your crouch.";

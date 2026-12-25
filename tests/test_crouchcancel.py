@@ -4,9 +4,9 @@ python tests/test_crouchcancel.py -v
 Builds tests/crouchcancel_probe.c, which includes the production src/crouchcancel.c, and runs it as PowerPC code. The
 percents come from the game's own knockback (Damage_KnockbackCalculate) and trigonometry in build/Start.dol and
 PlCo.dat's common data in melee.iso, and are checked against every cell of the crouch cancel table
-(notes/frame-curiosities/crouch-cancel). The CPU's aerials are flown by the
-game's own jump, aerial, landing, physics and input code from the buttons the event presses. The rest of the engine is a
-model, so this doesn't check that a hit lands where scripts/crouch_cancel_spacing.py says it does.
+(notes/frame-curiosities/crouch-cancel). The CPU's aerials and specials are done by the game's own jump, aerial, special,
+landing, physics and input code from the buttons the event presses. The rest of the engine is a model, so this doesn't
+check that a hit lands where scripts/crouch_cancel_spacing.py says it does.
 """
 from concurrent.futures import ProcessPoolExecutor
 import json
@@ -28,6 +28,7 @@ import legal_stage_positions as stages
 import move_sim as sim
 import recovery_sim
 import recovery_windows as windows
+import special_flight
 from test_score_storage import NativeMachine
 
 ELF, ISO = ROOT / 'build/crouchcancel-probe.elf', ROOT / 'melee.iso'
@@ -40,6 +41,7 @@ NEVER, UNIT = 1000, .25
 KINDS = {'CC_GROUND': 0, 'CC_AERIAL': 1, 'CC_SPECIAL': 2, 'CC_PROJECTILE': 3, 'CC_CODED': 4}
 CC_NO_REACH, CC_BEHIND, CC_AGAIN = 1000, 1001, 1002
 GROUND_ROWS = sum(spacing.kind_of(row) == spacing.GROUND for row in TABLE['hits'])
+SPECIAL_ROWS = GROUND_ROWS + sum(spacing.kind_of(row) == spacing.AERIAL for row in TABLE['hits'])
 FOX, DK, KIRBY, LINK, NESS, POPO, MARTH, ZELDA, YLINK, GAW = 1, 3, 4, 6, 8, 10, 18, 19, 20, 24
 WAIT, SQUAT, SQUATWAIT, DAMAGE, FLY = 14, 39, 40, 75, 87
 GUARDON, GUARDSETOFF, GUARDREFLECT = 178, 181, 182
@@ -112,6 +114,11 @@ class Probe:
         """How the CPU does an aerial, from its spacing row: (full hop, start, fast fall, land)."""
         return self.read(self.symbols['cc_aerials'] + 4 * (row - GROUND_ROWS), '4B')
 
+    def special(self, row):
+        """How the CPU does a special, from its spacing row: (0-3 for B, side, up or down, how long it holds the stick
+        ahead, its height, how far ahead it is from there on, and how far ahead it gets)."""
+        return self.read(self.symbols['cc_specials'] + 5 * (row - SPECIAL_ROWS), '5B')
+
 
 def first(value):
     return NEVER if value is None else value
@@ -170,7 +177,8 @@ class HitListTests(unittest.TestCase):
             self.assertTrue(all(h[0].isascii() and len(h[0]) < 60 for h in hits))  # that fits the menu's text.
             for hit, row in zip(hits, rows):
                 self.assertTrue(hit[0].startswith(row['move']) or hit[9] != KINDS['CC_GROUND'], hit)
-                self.assertEqual(hit[1] >= 0, hit[9] in (KINDS['CC_GROUND'], KINDS['CC_AERIAL']))  # The ones that are in.
+                if hit[9] != KINDS['CC_SPECIAL']:  # Only some of the specials are in.
+                    self.assertEqual(hit[1] >= 0, hit[9] in (KINDS['CC_GROUND'], KINDS['CC_AERIAL']))
 
     def test_every_cpu_has_hits_ready_against_everyone(self):
         for kind, least in (('CC_GROUND', 5), ('CC_AERIAL', 4)):
@@ -189,6 +197,10 @@ class HitListTests(unittest.TestCase):
                     full, start, fast, land = self.p.aerial(hit[1])
                     self.assertTrue(full < 2 and 0 < start <= land < 70 and fast < land, hit)
                     self.assertTrue(4 <= hit[3] < 30, hit)  # Its landing's lag.
+                elif hit[9] == KINDS['CC_SPECIAL']:
+                    way, hold, top, over, far = self.p.special(hit[1])
+                    self.assertTrue(way < 4 and hold in (0, 45) and top < 100 and over <= far < 100, hit)
+                    self.assertTrue(25 < hit[3] < 256, hit)  # A shield's frame, from the press.
                 else:
                     self.assertTrue(10 < hit[3] < 120, hit)  # A shield's frame.
                 for near in self.p.spacing(hit[1]):
@@ -608,7 +620,7 @@ class MoveSelectionTests(unittest.TestCase):
         self.assertEqual((e.info(TABLE_OPEN), e.info(PICK), e.info(WRITES)), (1, SMASH, 0))
         while e.hits(MARTH)[e.info(TABLE_AT) // 100 + e.info(TABLE_AT) % 100][9] != KINDS['CC_SPECIAL']:
             e.call('TestMenu', DDOWN)
-        self.assertEqual(e.text(e.call('TestText', self.DESC, 0)), 'Not ready yet: specials and getup attacks come later.')
+        self.assertEqual(e.text(e.call('TestText', self.DESC, 0)), 'Not ready yet: getup and ledge attacks come later.')
         e.call('TestMenu', B)
         self.assertEqual((e.info(TABLE_OPEN), e.info(PICK), e.info(DESTROYED)), (0, SMASH, 61))
 
@@ -621,6 +633,7 @@ class MoveSelectionTests(unittest.TestCase):
 
 
 KNEEBEND, JUMP, LANDING, X, L = 24, 25, 42, 0x400, 0x40
+DEAL_DAMAGE = 0x21C0
 NEAR = 1e-3
 
 
@@ -726,6 +739,67 @@ class Hopper(recovery_sim.Fighter):
         raise AssertionError('it never got to shield')
 
 
+class Presser(special_flight.Flier):
+    """A CPU whose special the game's own code picks and does from the event's buttons."""
+    # Side, up, neutral and down B's checks from standing, in the game's order (ftCo_Wait_IASA), and what reads the
+    # buttons for each, which tests/recovery_sim.py has always say no.
+    CHECKS, READS = (0x80096540, 0x800D695C, 0x800D6824, 0x800D68C0), (0x800964FC, 0x800D6928, 0x800D67C4, 0x800D688C)
+    allowed = special_flight.Flier.allowed + [(0x800964FC, 0x8009665C), (0x800D67C4, 0x800D69C4)]
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        game = NativeMachine().cpu
+        for at in self.READS:
+            self.uc.mem_write(at, bytes(game.mem_read(at, 8)))
+
+    def attempt(self, event, hit_on=None, lag=0):
+        """Do the event's special, from the press to the frame it has a shield up on. It hits you this many of its frames
+        after the press, for this much hitlag. Returns what it did as (frame, its frames outside hitlag, state, animation
+        frame, x ahead, height, the height of its collision box's bottom, the event's own count to the shield)."""
+        facing = float(event.info(CPU_FACE))
+        self.stand(facing)
+        self.now = 0
+        self.press(0)
+        self.call(recovery_sim.INPUT, sim.GOBJ)  # So a B is newly pressed.
+        event.attack()
+        self.press(*event.buttons())
+        self.call(recovery_sim.INPUT, sim.GOBJ)
+        for check in self.CHECKS:
+            if self.state == WAIT:
+                self.call(check, sim.GOBJ)
+        assert self.state != WAIT, 'B did nothing'
+        seen, count, stopped = [], 0, 0
+        for n in range(300):
+            if n:
+                self.now, held = n, event.buttons()[0]
+                stopped = max(0, stopped - 1)
+                if not stopped:
+                    count += 1
+                    self.animate()
+                self.flag(0x2219, 0x04, stopped > 0)  # Its state's own input code waits out the hitlag.
+                event.fly(self.state, self.get(recovery_sim.AIR, '>I'), self.frame, self.get(recovery_sim.POS + 4),
+                          self.get(recovery_sim.VEL + 4), 0, stopped, 0)
+                buttons = event.buttons()
+                if self.state == WAIT:
+                    assert buttons[0] & L, 'no shield'
+                    assert held & L, 'a powershield'
+                    return seen + [(n, count, WAIT, 0, 0, 0, 0, 0)]
+                self.press(*buttons)
+                self.call(recovery_sim.INPUT, sim.GOBJ)
+            if not stopped:
+                self.move()
+            y = self.get(recovery_sim.POS + 4)
+            low = y + self.foot if self.get(recovery_sim.AIR, '>I') else y
+            seen.append((n, count, self.state, self.frame, facing * self.get(recovery_sim.POS), y, low,
+                         event.info(SHIELD_IN)))
+            if count == hit_on:
+                hit_on, stopped = None, lag
+                event.call('TestHitYou', event.pick()[8], lag, lag, SQUATWAIT, DAMAGE, 0)
+                if self.get(DEAL_DAMAGE, '>I'):  # What its hits do to it, like slowing a Falcon Kick.
+                    self.call(self.get(DEAL_DAMAGE, '>I'), sim.GOBJ)
+        raise AssertionError('it never got to shield')
+
+
 def floors():
     """Each legal stage's floors, as [(left x, y, right x, y, is a platform)]."""
     out = {}
@@ -786,6 +860,111 @@ def fly_all(kind):
         event = lambda: Event(you, kind, hit=index, saved_for=kind)  # noqa: E731
         out.append((hit, timing, cpu.hop(event()), cpu.hop(event(), hit_on=timing[3] - 2, lag=7)))
     return kind, (out, *place_all(cpu, kind))
+
+
+def press_all(kind):
+    """Each of a character's specials, done by the game: [(hit, its row in the table, how, what it did, and with a hit
+    while its hitbox is out, facing the other way)]. Then what's wrong with where each goes on each stage, how many, and
+    the ones with nowhere to go."""
+    p, out, wrong, crowded, count, flights = Probe(), [], [], [], 0, {}
+    cpu = Presser(kind)
+    rows = [row for row in TABLE['hits'] if row['kind'] == kind]
+    spots = {}
+    for index, hit in enumerate(p.hits(kind)):
+        near = {d: you for you, d in enumerate(p.spacing(hit[1])) if d < CC_NO_REACH} if hit[9] == KINDS['CC_SPECIAL'] and hit[1] >= 0 else 0
+        if not near:
+            continue
+        how, you = p.special(hit[1]), next(iter(near.values()))
+        for d in (min(near), max(near)):
+            spots.setdefault(how, {})[d] = near[d], index
+        plain = cpu.attempt(Event(you, kind, hit=index, saved_for=kind))
+        on = next(n for _, n, state, frame, *_ in plain
+                  if state in rows[index]['states'] and any(a <= max(frame, 1) <= b for a, b in rows[index]['frames']))
+        event = Event(you, kind, hit=index, saved_for=kind)
+        event.frame(RIGHT)
+        out.append((hit, rows[index], how, plain, cpu.attempt(event, on, 7)))
+        flights[how] = plain
+    event = Event(cpu=kind, saved_for=kind)
+    for name, lines in floors().items():
+        for i, (ax, ay, bx, by, platform) in enumerate(lines):
+            event.call('TestFloor', i, *(round(v * 1000) for v in (ax, ay, bx, by)), platform)
+        def ground(x, over=False):  # noqa: E306
+            return [ay + (by - ay) * (x - ax) / (bx - ax) for ax, ay, bx, by, platform in lines if platform == over and ax <= x <= bx]
+        for how, near in spots.items():
+            for d, (you, index) in near.items():
+                for side in (-1, 1):
+                    event.call('TestPlace', index, you, side)
+                    x, at, facing = event.info(YOU_X) / 1000, event.info(CPU_X) / 1000, event.info(CPU_FACE)
+                    count += 1
+                    if event.info(CROWDED):
+                        crowded.append((name, how, d * UNIT, side))
+                        continue
+                    floor = max(ground(at), default=None)
+                    path = [(at + facing * ahead, floor + low) for *_, ahead, _, low, _ in flights[how][:-1]] if floor is not None else []
+                    falls = [(b, y) for a, b in zip(path, path[1:]) for y in ground(b[0], True) if a[1] >= y > b[1]]
+                    if (not path or not ground(x) or not all(ground(spot) for spot, _ in path) or falls
+                            or how[2] and abs(max(ground(path[-1][0])) - floor) > 1):
+                        wrong.append((name, how, d * UNIT, side, at, falls))
+    return kind, (out, wrong, crowded, count)
+
+
+class SpecialTests(unittest.TestCase):
+    """The CPU's specials: the event's buttons, and the game's own code for what they do."""
+
+    @classmethod
+    def setUpClass(cls):
+        with ProcessPoolExecutor(9) as pool:
+            cls.done = dict(pool.map(press_all, [k for k in range(27) if k != 11]))
+
+    def specials(self):
+        for kind, (rows, *_) in self.done.items():
+            for row in rows:
+                yield (kind, *row)
+
+    def test_each_comes_out_with_its_hitbox(self):
+        self.assertGreater(len(list(self.specials())), 60)
+        for kind, hit, row, how, seen, _ in self.specials():
+            self.assertTrue({state for _, _, state, *_ in seen} & set(row['states']), (kind, hit[0], how))
+
+    def test_it_shields_as_soon_as_it_can(self):
+        for kind, hit, _, how, seen, _ in self.specials():
+            self.assertEqual(seen[-1][0], hit[3], (kind, hit[0], how))
+            self.assertEqual({n + left for n, *_, left in seen[:-1]}, {hit[3]}, (kind, hit[0], how))
+
+    def test_a_hit_puts_its_shield_off_by_its_hitlag(self):
+        for kind, hit, _, how, seen, struck in self.specials():
+            what = kind, hit[0], how
+            self.assertEqual(struck[-1][0], hit[3] + 6, what)
+            hit_at = next(n for (n, count, *_), (_, after, *_) in zip(struck, struck[1:]) if count == after)
+            self.assertEqual({n + left for n, *_, left in struck[:-1] if n > hit_at}, {hit[3] + 6}, what)
+
+    def test_the_room_it_asks_for_is_the_room_it_takes(self):
+        for kind, hit, _, (_, _, top, over, far), seen, _ in self.specials():
+            path = [(x, low) for *_, x, _, low, _ in seen[:-1]]
+            peak = max(y for _, y in path)
+            self.assertTrue(peak <= 3 if not top else top - 1 <= peak <= top, (kind, hit[0], top, peak))
+            self.assertTrue(far - 1 <= max(x for x, _ in path) <= far, (kind, hit[0], far))
+
+    def test_it_never_lands_on_a_platform_or_leaves_the_stage(self):
+        nowhere = set()
+        for kind, (_, wrong, crowded, count) in self.done.items():
+            self.assertEqual(wrong, [], (kind, count))
+            nowhere |= {(kind, name, how[0]) for name, how, _, _ in crowded}
+        # His feet get .06 over the top platform, and the hit's far enough away that nowhere else fits the two of you.
+        self.assertEqual(nowhere, {(MARTH, 'Battlefield', 2)})
+
+    def test_landing_early_is_a_shield_that_early(self):
+        p = Probe()
+        index = next(i for i, h in enumerate(p.hits(MARTH)) if h[9] == KINDS['CC_SPECIAL'] and p.ready(h, FOX) and h[2] == 367)
+        e = Event(hit=index)
+        e.attack()
+        for n in range(1, 30):
+            e.fly(367 if n < 20 else 43, n < 20, n, 0, 0, 0, 0, 0)
+            self.assertEqual(e.buttons()[0], L)
+        e.fly(GUARDON, 0, 0, 0, 0, 0, 0, 0)
+        self.assertEqual((e.info(SHIELD_IN), e.info(PHASE)), (-1, ATTACKING))  # It went up a frame ago.
+        e.fly(GUARDSETOFF, 0, 1, 0, 0, 0, 0, 0)
+        self.assertEqual(e.lines()[3], 'Late by 2 frames')
 
 
 class AerialTests(unittest.TestCase):

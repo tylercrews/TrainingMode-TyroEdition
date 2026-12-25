@@ -2,7 +2,7 @@
 
 Select **General Tech → Crouch Cancel Training** (the last event), or find it in All Events. The CPU hits you with one hitbox of one move, spaced so that's the part that connects, at the last percent a crouch cancel holds up against it. Crouch, take the hit, and punish before the CPU can shield. Then it sets up again. Source: [src/crouchcancel.c](../src/crouchcancel.c). How crouch canceling works, and every percent, are in [the crouch cancel note](../notes/frame-curiosities/CROUCH-CANCEL.md).
 
-Pick any two characters and any legal stage. It takes place around the center of the stage, or a few steps off it when an aerial would land on a platform.
+Pick any two characters and any legal stage. It takes place around the center of the stage, or off to a side when an aerial or a special would land on a platform or run off the edge.
 
 | D-pad | Does |
 | --- | --- |
@@ -12,8 +12,8 @@ Pick any two characters and any legal stage. It takes place around the center of
 ## An attempt
 
 1. You and the CPU stand as far apart as the hit needs. Yours is the **Percent** setting's, and the CPU's is 0%.
-2. The CPU attacks after a random wait, 45 to 110 frames, whether you're crouching or not. It waits for you to be on the ground, and keeps its distance if you move. If there's no level floor for it, or a platform its hop would land on, you both go back to the center.
-3. It shields on the first frame it can, so a hit or a grab has to land before that. It L-cancels every aerial, so that's right after the landing lag.
+2. The CPU attacks after a random wait, 45 to 110 frames, whether you're crouching or not. It waits for you to be on the ground, and keeps its distance if you move. If there's no level floor for it, or its move would land on a platform or run off the edge, you both start over from where you were set up.
+3. It shields on the first frame it can, so a hit or a grab has to land before that. It L-cancels every aerial, so that's right after the landing lag. For an up-B that's after the helpless fall and its landing.
 4. The result stays up until the next attack.
 
 Every attempt's move is fresh, so staling never changes a percent, and your shield is full.
@@ -43,7 +43,9 @@ On the right, as the hitlag ended, which is when DI and the pull to the floor co
 
 ## Which hits are ready
 
-Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land. The rest are listed, so a saved pick never moves, and they're coming in this order: specials, then projectiles and moves that hit more than once.
+Every jab, tilt, smash, dash attack and aerial, including the aerials that hit as they land, and every special that's one press of B from the ground: up-Bs, capes, shines, Falcon Punch, Falcon Kick, tornadoes, Rest, the first swing of Dancing Blade and so on.
+
+The rest are listed, so a saved pick never moves. The specials still to come are the ones started in the air, charged ones, the later swings of Dancing Blade and Double-Edge Dance, and the ones that need a hit or some luck, like Counter, Raptor Boost and Judge. So are Sheik's chain and the second half of Farore's Wind. Then projectiles and moves that hit more than once.
 
 Some can't be done against some characters:
 
@@ -58,6 +60,8 @@ Some can't be done against some characters:
 - **The distances** are in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), which `python -I scripts/crouch_cancel_spacing.py --write` makes from `melee.iso`. It poses each attack frame by frame against each character's crouch and finds where that hitbox touches first, on every frame of the crouch's animation. The two of you don't push each other apart until the hit lands.
 - **The CPU's shield.** The same script reads each move's first interruptible frame. Jab 1, jab 2 and down tilt (and Mr. Game & Watch's own versions) can't go straight into a shield in Melee, only into things like a crouch, so the CPU crouches for a frame and shields on the next. It holds L from 8 frames before, so it never powershields.
 - **Aerials** are done with the buttons a person would press: a jump, the C-stick (or A for a neutral air), a fast fall and an L-cancel. The CPU hops straight up, so the distance is the only thing that changes with your character. The same script tries every frame to start and fast fall on, and picks the timing that lands the hit on the most characters, with the least time between the hit and the landing. It's a short hop unless only a full hop can do it.
+- **Specials** are one press of B with the stick its way. The script runs each one in the game's own code, from the press to the frame it can shield, to know where the CPU is on every frame and how long you have. Fox and Falco aim their up-Bs straight ahead along the ground, and everyone else leaves the stick alone after the press.
+- **Marth's late up-B hit on Battlefield** is the one spot where the CPU can land on a platform, the top one. It shields from up there.
 - **Mr. Game & Watch's neutral, back and up airs can't be L-cancelled** in Melee, so you get their whole landing lag to punish.
 - **Link's and Young Link's down airs** bounce off you, so their landing comes later than it would have. The early hit isn't ready, because the late one always hits you after it.
 - **Dash attacks** start from standing, without the dash before them.
