@@ -55,7 +55,7 @@ Some of Pikachu's farthest spots, and how he makes it from them (degrees up from
 
 Fox's and Falco's side-B and Pikachu's and Pichu's zips can land on a platform and slide off its edge, which skips the landing lag. Each edge of each platform has:
 
-- **A bar on the platform.** Land in it going toward that edge, **hold that way**, and you slide off. If you let go, you stop on the edge.
+- **A bar on the platform.** Land in it going toward that edge, **hold that way**, and you slide off. If you let go, you teeter on the edge instead, which skips the lag too but stops you there.
 - **An outline in the air, for Fox and Falco.** Start a full side-B toward that edge with your feet in the outline, from a standstill, and you land in the bar. It's widest from a little under the platform's height, and it comes to a point about 13 over it.
 
 Pikachu's bar is short, since he only slides 4.4 units, and it's for coming down on it right after a zip ends. A zip that hits the platform before that keeps going or stops, and it's still the up-B when it goes off the edge.

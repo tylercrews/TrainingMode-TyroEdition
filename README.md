@@ -111,7 +111,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
-- edge cancelling moves event, with overlays on platforms where you need to hit, different overlays for every character with gecko codes
+- edge cancelling moves event, with overlays on platforms where you need to hit, different overlays for every character with gecko codes. See [what it takes and how it could work](notes/EDGE-CANCELS.md#an-event)
 - sdi practice where you're trying to get out of like falcon nair
 - double jump sweet spot event (really good for luigi where you have to do like a reverse double jump in a specific spot)
 - new objects in eggsercise. practice hitting in other spots other than on the floor
@@ -254,6 +254,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - The save record is now version 33, which gives 24 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 4 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
     - **[Crouch cancel table](notes/frame-curiosities/CROUCH-CANCEL.md)**: a [spreadsheet](notes/frame-curiosities/crouch-cancel/crouch-cancel.xlsx) of every hit against every character, so you can see what percent you can crouch cancel it to, and whether it knocks you down or up after that. Strong and weak hitboxes are separate, and each one has straight-down DI next to the worst DI that still crouches. The note has how to crouch cancel and why it stops working.
     - **[Wallriding myth](notes/frame-curiosities/WALLRIDING.md)**: I'd heard that up-B into a wall makes it go farther up. It doesn't, for anyone: you rise exactly as far as the same angle in open air. Teleports even stop short if they hit the wall too head-on.
+    - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land, for an event to practice them. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

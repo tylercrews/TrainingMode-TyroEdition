@@ -1,8 +1,8 @@
 """Where Fox's and Falco's side-B and Pikachu's and Pichu's zips edge cancel on a platform.
 
 They land from the move's ending (LandingFallSpecial) still moving, and slide. Off the edge they fall, free to
-act (ftCo_Fall_Enter), instead of standing out the landing lag. Facing the edge they stop on it unless the stick is
-held at least 0.75 that way (mpColl_8004A678_Floor). So an edge cancel only takes landing within a slide of the edge.
+act (ftCo_Fall_Enter), instead of standing out the landing lag. Facing the edge they teeter on it, free to act too,
+unless the stick is held at least 0.75 that way (mpColl_8004A678_Floor). So an edge cancel only takes landing within a slide of the edge.
 
 - The slide: the ground friction each frame, times a common multiplier over the walk speed (Physics_Friction), for as
   long as the landing lag lasts.
