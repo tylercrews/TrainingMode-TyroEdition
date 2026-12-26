@@ -2072,7 +2072,7 @@ class BubbleTests(unittest.TestCase):
         desc = [self.text(self.row(ROW_BUBBLE, k)) for k in (6, 7, 8, 9)]
         self.assertTrue(all(len(line) <= 60 for line in desc), desc)
         self.assertIn('shrinking as your', desc[1])
-        self.assertEqual(desc[3], 'Defaults Gray. Saved, shared with Powershielded Laser.')
+        self.assertEqual(desc[3], "Defaults Gray. Saved, and the global setting's color.")
         self.m.call('TestPSBubbleModel', 1)
         self.joint(0, 1, 0, 0, 0, 0)
         self.you()

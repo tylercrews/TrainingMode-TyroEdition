@@ -1,6 +1,7 @@
-"""Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You): the global overlays that
+"""Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You) and Powershield Bubble: the global overlays that
 draw Target Practice's and Grabs-ercise's Hop Peak Lines, where to start every recovery from and,
-under every ledge, where a double jump grabs it at its peak, for every human player (Recovery
+under every ledge, where a double jump grabs it at its peak, and the powershield events' circle around
+where a powershield would reflect, for every human player (Recovery
 Sweetspots for everyone too).
 
 python tests/test_player_overlays.py -v
@@ -8,7 +9,7 @@ Builds tests/player_overlays_probe.c, which includes the production
 src/player_overlays_game.c, and runs it as PowerPC code. The lines and the overlays are
 stand-ins that record each call (their drawing has its own tests), so this checks whose
 overlays draw, where and when: humans only (or everyone), each character's lines once, both ledges of
-the legal stages only (DJ Sweetspot's on any stage), behind the fighters, and never in an
+the legal stages only (DJ Sweetspot's and Powershield Bubble on any stage), behind the fighters, and never in an
 event that draws its own. It needs build/Start.dol.
 """
 from pathlib import Path
@@ -23,7 +24,7 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from test_score_storage import NativeMachine
 
 ELF = ROOT / "build/player-overlays-test.elf"
-MEASURE, HOPS, UPB, DJ = range(4)
+MEASURE, HOPS, UPB, DJ, BATCH, BUBBLE = range(6)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
@@ -282,7 +283,7 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.on(FLAG_DJ)
         event = self.m.info(EVENT)
-        for owns in ((1, 0), (0, 1), (1, 1), (0, 0)):
+        for owns in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1), (0, 0, 0)):
             with self.subTest(owns=owns):
                 self.m.fn("TestEvent", event, *owns)
                 self.assertEqual([call[0] for call in self.m.draw()], [DJ])
@@ -294,15 +295,65 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.on(FLAG_HOPS, FLAG_UPB)
         event = self.m.info(EVENT)
-        self.m.fn("TestEvent", event, 1, 0)  # Target Practice, Grabs-ercise.
+        self.m.fn("TestEvent", event, 1, 0, 0)  # Target Practice, Grabs-ercise.
         self.assertEqual({call[0] for call in self.m.draw()}, {UPB})
-        self.m.fn("TestEvent", event, 0, 1)  # Up-B Sweetspot.
+        self.m.fn("TestEvent", event, 0, 1, 0)  # Up-B Sweetspot.
         self.assertEqual({call[0] for call in self.m.draw()}, {MEASURE, HOPS})
-        self.m.fn("TestEvent", event, 0, 0)  # Any other event (Fox's lines are measured now).
+        self.m.fn("TestEvent", event, 0, 0, 0)  # Any other event (Fox's lines are measured now).
         self.assertEqual({call[0] for call in self.m.draw()}, {HOPS, UPB})
         # The last event's desc stays after leaving it: out of the events, both draw.
-        self.m.fn("TestEvent", event + 1, 1, 1)
+        self.m.fn("TestEvent", event + 1, 1, 1, 1)
         self.assertEqual({call[0] for call in self.m.draw()}, {HOPS, UPB})
+
+
+    def bubbles(self):
+        """Each Powershield Bubble drawn: (port, radius, dots, color), each after a batch of its own of
+        two vertices a dot, lines 2 pixels wide with no depth test."""
+        calls = self.m.draw()
+        self.assertEqual([call[0] for call in calls], [BATCH, BUBBLE] * (len(calls) // 2))
+        for batch, bubble in zip(calls[::2], calls[1::2]):
+            self.assertEqual(batch[1:], (2 * bubble[3], 1, 12, 1))
+        return [(ply, radius, dots, color & 0xFFFFFFFF) for _, ply, radius, dots, color in calls[1::2]]
+
+    def test_powershield_bubble_for_each_human_on_any_stage_in_its_color(self):
+        """Humans' fighters only, Off by default, in the events' shade of each line color."""
+        import test_targets as tt
+        for ply, slot in enumerate((HUMAN, CPU, HUMAN, HUMAN)):
+            self.m.fn("TestPort", ply, slot, FOX)  # On one character, each still gets their own.
+            self.m.fn("TestShield", ply, 10 + ply)
+        self.assertEqual(self.bubbles(), [])
+        for color in range(1, 16):
+            with self.subTest(color=color):
+                self.m.fn("TestBubble", color)
+                r, g, b, a = tt.line_color(color - 1, tt.BASE)
+                rgba = r << 24 | g << 16 | b << 8 | a
+                self.assertEqual(self.bubbles(), [(ply, 10 + ply, 10 + ply, rgba) for ply in (0, 2, 3)])
+        for stage in range(len(ledge_lines())):
+            self.m.fn("TestStage", stage)
+            self.assertEqual([ply for ply, *_ in self.bubbles()], [0, 2, 3])
+        self.m.fn("TestShield", 2, 0)  # In the air, or in the shield's other states: no circle.
+        self.m.fn("TestPort", 3, ABSENT, FOX)
+        self.assertEqual([ply for ply, *_ in self.bubbles()], [0])
+        self.m.fn("TestBubble", 16)  # Not a color.
+        self.assertEqual(self.bubbles(), [])
+
+    def test_powershield_bubble_leaves_the_powershield_events_to_draw_yours(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.fn("TestShield", 0, 10)
+        self.m.fn("TestBubble", 13)
+        event = self.m.info(EVENT)
+        for major, owns, drawn in ((event, (0, 0, 1), 0), (event, (1, 1, 0), 1), (event + 1, (0, 0, 1), 1)):
+            with self.subTest(major=major, owns=owns):
+                self.m.fn("TestEvent", major, *owns)
+                self.assertEqual(len(self.bubbles()), drawn)
+        for pass_ in range(3):
+            if pass_ != self.m.info(LINES_GX_PASS):
+                self.assertEqual(self.m.draw(pass_), [])
+        # Only the two that draw it say so.
+        text = (ROOT / "src/events.c").read_text(encoding="utf-8")
+        owners = [name for name, body in re.findall(r"^EventDesc (\w+) = \{\n(.*?)^\};", text, re.M | re.S)
+                  if ".own_ps_bubble = true," in body]
+        self.assertEqual(owners, ["Powershield", "PowershieldRally"])
 
 
 if __name__ == "__main__":

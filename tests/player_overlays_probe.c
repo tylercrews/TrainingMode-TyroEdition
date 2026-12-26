@@ -1,14 +1,15 @@
-/* Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You) from the
- * production src/player_overlays_game.c: whose overlays it draws, where and
- * when. jump_lines.h, recovery_spots.h, edge_cancels.h and dj_sweetspot.h, which
- * draw them, have their own tests (test_targets.py, test_grabercise.py,
- * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py), so here they're stand-ins that record each call;
+/* Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You) and Powershield
+ * Bubble from the production src/player_overlays_game.c: whose overlays it draws, where and
+ * when. jump_lines.h, recovery_spots.h, edge_cancels.h, dj_sweetspot.h and powershield_bubble.h,
+ * which draw them, have their own tests (test_targets.py, test_grabercise.py,
+ * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py, test_powershield.py), so here they're stand-ins that record each call;
  * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
  * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
 #define TM_RECOVERY_SPOTS_H
 #define TM_EDGE_CANCELS_H
 #define TM_DJ_SWEETSPOT_H
+#define TM_POWERSHIELD_BUBBLE_H
 #include "../src/laser_lines.h"
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
@@ -19,7 +20,7 @@ static const GXColor Recovery_Colors[] = { { 1 }, { 2 }, { 3 } };
  * the lines), and three values. Recovery Sweetspots' third is its one color
  * (0 for each move's own), or a bit for each move it leaves out when it has
  * none. */
-enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ };
+enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
 static FighterData test_data[6];
@@ -68,16 +69,34 @@ static inline int DJSweetspot_Ledges(DJLedge *ledges, int max) {
 static inline void DJSweetspot_Draw(const FighterData *ft, const DJLedge *ledges, int count, int color) {
     TestRecord(CALL_DJ, ft - test_data, JumpLines_NextJump(ft), count, color);
 }
+/* Powershield Bubble's: a fighter with a shield has a circle, its radius its
+ * shield, at its port (x). One dot a unit of radius, and each batch it starts. */
+#define PS_BUBBLE_GX_LINK MATCHGX_4
+#define PS_BUBBLE_GX_PASS 0
+static int PSBubble_Circle(FighterData *ft, Vec3 *center, float *radius) {
+    *center = (Vec3){ft - test_data, 0, 0};
+    *radius = ft->shield.health;
+    return *radius > 0;
+}
+static int PSBubble_Dots(float radius) { return radius; }
+static void PSBubble_Emit(Vec3 at, float radius, int dots, GXColor color) {
+    TestRecord(CALL_BUBBLE, at.X, radius, dots, color.r << 24 | color.g << 16 | color.b << 8 | color.a);
+}
+static void TestGFXStart(u16 count, GFX_Params params) {
+    TestRecord(CALL_BATCH, count, params.shape == GX_LINES, params.size, params.no_depth);
+}
 
 #include "../src/player_overlays_game.c"
 
 static unsigned long long test_flags; /* TM_SETTING_FLAG bits that read On. */
+static unsigned test_bubble; /* TM_SETTING_POWERSHIELD_BUBBLE. */
 static int test_slot_type[6], test_stage, test_major, test_links, test_link, test_creates;
 static EventVars test_event_vars;
 static EventDesc test_desc;
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR) return 10 + index; /* So each line's color reads apart. */
+    if (field == TM_SETTING_POWERSHIELD_BUBBLE && !index) return test_bubble;
     return field == TM_SETTING_FLAG && index < 64 && (test_flags >> index & 1);
 }
 int Fighter_GetSlotType(int ply) { return ply >= 0 && ply < 6 ? test_slot_type[ply] : 3; }
@@ -103,6 +122,8 @@ int TestInit(void) {
     TestClear(test_fighters, sizeof(test_fighters));
     TestClear(test_slot_type, sizeof(test_slot_type));
     event_vars = &test_event_vars;
+    test_event_vars.GFX_Start = TestGFXStart;
+    test_bubble = 0;
     test_lines_base = hop_lines;
     for (int ply = 0; ply < 6; ++ply) {
         test_fighters[ply].userdata = &test_data[ply];
@@ -125,14 +146,18 @@ void TestPort(int ply, int slot_type, int kind) {
 void TestFlags(unsigned low, unsigned high) { test_flags = (unsigned long long)high << 32 | low; }
 /* Port ply's jumps used, and how many ledges the stage has. */
 void TestJumps(int ply, int used) { test_data[ply].jump.jumps_used = used; }
+/* The global Powershield Bubble's color, and port ply's shield. */
+void TestBubble(int value) { test_bubble = value; }
+void TestShield(int ply, int health) { test_data[ply].shield.health = health; }
 void TestLedges(int count) { test_ledge_count = count; }
 int TestLedgeSearches(void) { return test_ledge_searches; }
 void TestStage(int stage) { test_stage = stage; }
-/* In an event's match (or not), that owns hop lines and up-B overlay or not. */
-void TestEvent(int major, int own_hops, int own_upb) {
+/* In an event's match (or not), that owns hop lines, up-B overlay and Powershield Bubble or not. */
+void TestEvent(int major, int own_hops, int own_upb, int own_bubble) {
     test_major = major;
     test_desc.own_hop_lines = own_hops;
     test_desc.own_upb_overlay = own_upb;
+    test_desc.own_ps_bubble = own_bubble;
     test_event_vars.event_desc = &test_desc;
 }
 int TestEdges(int ply) { return ply < 0 ? test_edge_color : test_edges[ply]; }

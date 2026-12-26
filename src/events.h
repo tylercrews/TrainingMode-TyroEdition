@@ -118,6 +118,9 @@ typedef struct EventDesc
     u8 own_hop_lines : 1;
     u8 own_upb_overlay : 1;
     u8 stage_swap : 1; // `stage` is only where it starts: its Change Stage can restart it on another
+    /* The event draws your Powershield Bubble itself, in its own row's color
+     * (mask 0x01), so the global one leaves it alone. */
+    u8 own_ps_bubble : 1;
     u8 CSSType;
     AllowedCharacters allowed_characters;
     s8 playerKind;                    // -1 = use selected fighter
@@ -504,8 +507,9 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
-/* Global Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You),
- * TM_FLAG_HOP_LINES_YOU, TM_FLAG_RECOVERY_SPOTS and TM_FLAG_DJ_SWEETSPOT
+/* Global Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You) and
+ * Powershield Bubble, TM_FLAG_HOP_LINES_YOU, TM_FLAG_RECOVERY_SPOTS,
+ * TM_FLAG_DJ_SWEETSPOT and TM_SETTING_POWERSHIELD_BUBBLE
  * (player_overlays_game.c): a GX callback made at each match start, behind
  * the fighters. */
 void PlayerOverlays_MatchStart(void);

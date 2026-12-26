@@ -702,6 +702,7 @@ static EventMatchData Powershield_MatchData = {
  * select's stage. Zelda's icon is Sheik's: the event restarts a Zelda as her. */
 EventDesc Powershield = {
     .tyro_edited = true,
+    .own_ps_bubble = true,
     .eventName = "Powershield Training\n",
     .eventDescription = "Powershield Falco's lasers, or any\nother character's projectile!",
     .eventFile = "powershield",
@@ -724,6 +725,7 @@ EventDesc Powershield = {
  * locked on the character select; Final Destination, no stage select. */
 EventDesc PowershieldRally = {
     .tyro_edited = true,
+    .own_ps_bubble = true,
     .eventName = "Powershield Powershielded Laser\n",
     .eventDescription = "Shoot a laser: the CPU powershields\nit back. Now powershield it!",
     .eventFile = "psrally",

@@ -376,7 +376,7 @@ class BubbleTests(unittest.TestCase):
         desc = [self.text(self.bubble(120 + i)) for i in range(4)]
         self.assertTrue(all(len(line) <= 60 for line in desc), desc)
         self.assertIn('Defaults Gray.', desc[2])
-        self.assertEqual(desc[3], 'Saved, and shared with Powershield Training.')
+        self.assertEqual(desc[3], "Saved, and the global setting's color.")
         self.m.call('TestRallyBubbleJoint', 0, 1000, 0, 0, 0)
         self.you()
         self.assertEqual(len(self.draw()[0]), 1)  # On from the start,

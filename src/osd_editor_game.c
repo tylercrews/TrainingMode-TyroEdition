@@ -21,14 +21,15 @@ typedef char editor_threat_line_names[(countof(threat_line_names) == TM_GLOBAL_T
 typedef char editor_kb_trajectory_row[(TM_GLOBAL_KB_TRAJECTORY_ROW == TM_GLOBAL_THREAT_DROP_ROW + 1) ? 1 : -1];
 /* Recovery Punish Timing (T13) came after Knockback Trajectory, and DJ
  * Sweetspot (You) (T13), Smash Attack Timing (T14), the wavedash drift's
- * two (T14) and Boost Grab Overlay (T14) after it. */
+ * two (T14), Boost Grab Overlay (T14) and Powershield Bubble (T14) after it. */
 typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLOBAL_KB_TRAJECTORY_ROW + 1 &&
     TM_GLOBAL_DJ_SWEETSPOT_ROW == TM_GLOBAL_RECOVERY_PUNISH_ROW + 1 &&
     TM_GLOBAL_SMASH_TIMING_ROW == TM_GLOBAL_DJ_SWEETSPOT_ROW + 1 &&
     TM_GLOBAL_DRIFT_COLOR_ROW == TM_GLOBAL_SMASH_TIMING_ROW + 1 &&
     TM_GLOBAL_THREAT_DRIFT_ROW == TM_GLOBAL_DRIFT_COLOR_ROW + 1 &&
-    TM_GLOBAL_BOOST_GRAB_ROW == TM_GLOBAL_THREAT_DRIFT_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_BOOST_GRAB_ROW + 1] = {
+    TM_GLOBAL_BOOST_GRAB_ROW == TM_GLOBAL_THREAT_DRIFT_ROW + 1 &&
+    TM_GLOBAL_PS_BUBBLE_ROW == TM_GLOBAL_BOOST_GRAB_ROW + 1) ? 1 : -1];
+static const char *row_names[TM_GLOBAL_PS_BUBBLE_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -67,6 +68,7 @@ static const char *row_names[TM_GLOBAL_BOOST_GRAB_ROW + 1] = {
     [TM_GLOBAL_SMASH_TIMING_ROW] = TM_GLOBAL_SMASH_TIMING_NAME,
     [TM_GLOBAL_THREAT_DRIFT_ROW] = TM_GLOBAL_THREAT_DRIFT_NAME,
     [TM_GLOBAL_BOOST_GRAB_ROW] = TM_GLOBAL_BOOST_GRAB_NAME,
+    [TM_GLOBAL_PS_BUBBLE_ROW] = TM_GLOBAL_PS_BUBBLE_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };
@@ -104,8 +106,14 @@ static int row_line(unsigned row) {
     return id >= TM_GLOBAL_LINE_COLOR_ROW && id <= TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP ?
         (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
 }
-/* Techchase Distances' row: Off or a color, like an OSD's, but its own setting. */
-static int row_distances(unsigned row) { return row_id(row) == TM_GLOBAL_TECHCHASE_DISTANCES_ROW; }
+/* A color overlay's row, Techchase Distances' or Powershield Bubble's (T14): Off
+ * or a color, like an OSD's, but its own setting. Its field, or -1 for any
+ * other row. */
+static int row_overlay_color(unsigned row) {
+    unsigned id = row_id(row);
+    return id == TM_GLOBAL_TECHCHASE_DISTANCES_ROW ? TM_SETTING_TECHCHASE_DISTANCES :
+        id == TM_GLOBAL_PS_BUBBLE_ROW ? TM_SETTING_POWERSHIELD_BUBBLE : -1;
+}
 /* Recovery Sweetspots' row (T14): Off, You or Everyone, from its two flags. */
 static int row_spots(unsigned row) { return row_id(row) == TM_GLOBAL_RECOVERY_SPOTS_ROW; }
 static const char *spots_names[TM_RECOVERY_SPOTS_COUNT] = { TM_RECOVERY_SPOTS_CHOICES };
@@ -174,10 +182,10 @@ static void hide_gaps(void *data) {
     for (unsigned row = 0; row < TM_EDITOR_ROWS; ++row) {
         JOBJ *joint = row_joint(data, row), *box = 0;
         if (!row_name(row)) { if (joint) hide_tree(joint); continue; }
-        /* Reset All is an action, a line color row and Techchase Distances a
-         * color, and Recovery Sweetspots three choices, not an On/Off row: hide
-         * only its checkbox. */
-        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_distances(row) || row_spots(row))) {
+        /* Reset All is an action, a line color row, Techchase Distances and
+         * Powershield Bubble a color, and Recovery Sweetspots three choices, not
+         * an On/Off row: hide only its checkbox. */
+        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0 || row_overlay_color(row) >= 0 || row_spots(row))) {
             JOBJ_GetChild(joint, &box, 2, -1);
             if (box) hide_tree(box);
         }
@@ -223,7 +231,8 @@ static void refresh_row(void *data, unsigned row) {
     if (row_line(row) >= 0) { refresh_line(data, row); return; }
     unsigned id = row_id(row);
     int flag = grid_page() ? -1 : flag_for(id);
-    unsigned value = row_distances(row) ? Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0) :
+    int overlay = row_overlay_color(row);
+    unsigned value = overlay >= 0 ? Settings_Get(overlay, 0) :
         Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG, flag < 0 ? shown_id(id) : (unsigned)flag);
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
@@ -344,11 +353,12 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
     if (grid_page()) return grid_input(data, buttons, row);
     if (!(buttons & (MENU_A | MENU_B))) return 0;
     if (row >= TM_EDITOR_ROWS || !row_name(row)) return 1;
-    if (row_distances(row)) {
+    int overlay = row_overlay_color(row);
+    if (overlay >= 0) {
         /* Off and the colors, like an OSD's, without toggling the hidden box. */
-        unsigned value = Settings_Get(TM_SETTING_TECHCHASE_DISTANCES, 0);
+        unsigned value = Settings_Get(overlay, 0);
         value = (value + ((buttons & MENU_A) ? 1 : TM_COLOR_COUNT - 1)) % TM_COLOR_COUNT;
-        Settings_Set(TM_SETTING_TECHCHASE_DISTANCES, 0, value);
+        Settings_Set(overlay, 0, value);
         refresh_row(data, row);
         RSS_SELECTED = ((uint8_t *)data)[row + 2];
         return 1;

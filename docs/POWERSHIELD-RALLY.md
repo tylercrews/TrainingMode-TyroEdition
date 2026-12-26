@@ -13,7 +13,7 @@ The pause menu contains:
 - **Help:** how the rally works and what the CPU can't do.
 - **Exit:** back to the event select. The exit combo does the same.
 
-Only Strict Powershield OSD and Powershield Bubble are saved, and each is the same setting as Powershield Training's: changing it in either event changes it in both. Strict Powershield OSD is the global flags word's bit (`TM_FLAG_STRICT_POWERSHIELD_OSD`), and Powershield Bubble is Powershield Training's `TM_PS_BUBBLE`, the second global word's byte 1 ([save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb)), which `Event_Init` loads and the row writes on its own. The other rows start at their defaults each time the event loads, a character change included.
+Only Strict Powershield OSD and Powershield Bubble are saved, and each is the same setting as Powershield Training's: changing it in either event changes it in both. The global Powershield Bubble (T14) shares the color too ([how](POWERSHIELD-TRAINING.md#on-everywhere)). Strict Powershield OSD is the global flags word's bit (`TM_FLAG_STRICT_POWERSHIELD_OSD`), and Powershield Bubble is Powershield Training's `TM_PS_BUBBLE`, the second global word's byte 1 ([save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb)), which `Event_Init` loads and the row writes on its own. The other rows start at their defaults each time the event loads, a character change included.
 
 ## The OSDs
 

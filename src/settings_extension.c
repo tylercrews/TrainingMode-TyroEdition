@@ -708,12 +708,21 @@ static uint8_t *eg_more_word(uint8_t *r,unsigned index) { return index==TM_EG_RE
 static unsigned eg_more(uint8_t *r,unsigned index) { uint8_t *g=eg_more_word(r,index); return g[1]<<16|g[2]<<8|g[3]; }
 /* Powershield Training's shot rows, in score slot 14 (TM_PS_SHOTS_OFFSET), which only a
  * version 33 record owns: byte 0 is Crouch Cancel Training's (CC_HIT_MASK), byte 1 the Wavedash
- * Drift Threat Range Line's (DRIFT_BYTE) and Meteor Cancel Training's, and the last 2 are one setting, the highest bits first.
+ * Drift Threat Range Line's (DRIFT_BYTE) and Meteor Cancel Training's, and the last 2 are one setting, the highest bits first,
+ * but for their top bit, the global Powershield Bubble's (PS_BUBBLE_ALL_BIT).
  * (It was the last 3 until the drift, but never used byte 1, so it's 0 in every version 33 record.) */
 static uint8_t *ps_shots(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_PS_SHOTS_OFFSET); }
 static int global_ps_shots(unsigned field,unsigned index) { return field==TM_SETTING_POWERSHIELD && index==TM_PS_SHOTS; }
-static unsigned ps_shots_value(uint8_t *r) { uint8_t *g=ps_shots(r); return g[2]<<8|g[3]; }
-typedef char TMExtension_PSShots[(TM_PS_SHOTS_SIZE==4 && TM_PS_SHOTS_COUNT==1u<<16) ? 1 : -1];
+/* The global Powershield Bubble (T14, no version bump): byte 2's top bit, the slot's last free one, which
+ * the shot rows never used, so it's 0 in every version 33 record. The setting is the events' color
+ * (TM_PS_BUBBLE, in the second global word) while the bit is set, and Off without it, so the events' Gray
+ * default doesn't turn it on everywhere. */
+#define PS_BUBBLE_ALL_BYTE 2
+#define PS_BUBBLE_ALL_BIT 0x80u
+static int global_bubble(unsigned field,unsigned index) { return field==TM_SETTING_POWERSHIELD_BUBBLE && index==0; }
+static unsigned ps_shots_value(uint8_t *r) { uint8_t *g=ps_shots(r); return (g[2]&~PS_BUBBLE_ALL_BIT)<<8|g[3]; }
+typedef char TMExtension_PSShots[(TM_PS_SHOTS_SIZE==4 && TM_PS_SHOTS_COUNT==PS_BUBBLE_ALL_BIT<<8 &&
+    TM_COLOR_COUNT==TM_TARGETS_LOW_LINE_COUNT) ? 1 : -1];
 /* The wavedash drift (T14, no version bump): byte 1's bits 0..3 are its line color, stored as the
  * other lines' (global_line), and bit 4 its Threat Range Line's On/Off, set when it's Off, so 0
  * reads as Yellow and On. Bits 5..6 are Meteor Cancel Training's (METEOR_SHIFT), and bit 7 is
@@ -1405,6 +1414,9 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     if(global_eg_more(field,index))
         return (index==TM_EG_RECOVERY_MORE?owns_globals3(r):owns_globals4(r))?eg_more((uint8_t *)r,index):0;
     if(global_ps_shots(field,index)) return supported(r)?ps_shots_value((uint8_t *)r):0;
+    if(global_bubble(field,index))
+        return supported(r) && (ps_shots((uint8_t *)r)[PS_BUBBLE_ALL_BYTE]&PS_BUBBLE_ALL_BIT)?
+            TMExtension_Read(r,TM_SETTING_POWERSHIELD,TM_PS_BUBBLE):TM_COLOR_OFF;
     if(global_drift(field,index)) return !(supported(r) && (ps_shots((uint8_t *)r)[DRIFT_BYTE]&DRIFT_OFF_BIT));
     if(global_ledge_rows(field,index)) return owns_ledge_rows(r)?ledge_rows_value((uint8_t *)r,index):0;
     if(global_ledge_laser(field,index)) {
@@ -1603,6 +1615,17 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
 }
 int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(hop_line(field,index)) return TMExtension_Write(r,TM_SETTING_TARGETS,hop_line_index(index),value);
+    /* The global Powershield Bubble: the events' color, and its bit. Off puts the events back on their
+     * default, since the row steps through every color on its way there. A record this build can't read
+     * isn't supported after the first write either, and keeps its bytes. */
+    if(global_bubble(field,index)) {
+        if(value>=TM_COLOR_COUNT || value==TMExtension_Read(r,field,index)) return 0;
+        int changed=TMExtension_Write(r,TM_SETTING_POWERSHIELD,TM_PS_BUBBLE,value?value:TM_PS_BUBBLE_DEFAULT);
+        if(!supported(r)) return changed;
+        uint8_t *byte=&ps_shots(r)[PS_BUBBLE_ALL_BYTE], before=*byte;
+        *byte=(*byte&~PS_BUBBLE_ALL_BIT)|(value?PS_BUBBLE_ALL_BIT:0);
+        return changed || *byte!=before;
+    }
     int line=global_line(field,index);
     int color=field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ASMASH_RELEASE_ID;
     int attack=field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ACT_OO_ATTACK_ID;
@@ -1702,7 +1725,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(pikachu) globals3(r)[PIKACHU_BYTE]=value^TM_EG_PIKACHU_DEFAULT;
     else if(more) { uint8_t *g=eg_more_word(r,index); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
     else if(rows) { uint8_t *g=ledge_rows(r,index); g[0]=value>>16; g[1]=value>>8; g[2]=value; }
-    else if(shots) { uint8_t *g=ps_shots(r); g[2]=value>>8; g[3]=value; }
+    else if(shots) { uint8_t *g=ps_shots(r); g[2]=(g[2]&PS_BUBBLE_ALL_BIT)|value>>8; g[3]=value; }
     else if(drift) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~DRIFT_OFF_BIT)|(value?0:DRIFT_OFF_BIT); }
     else if(crouch) set_crouch(r,index,value);
     else if(meteor) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~METEOR_MASK)|value<<METEOR_SHIFT; }

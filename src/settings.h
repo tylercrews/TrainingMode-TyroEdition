@@ -137,6 +137,11 @@
  * with the other flashes. */
 #define TM_GLOBAL_BOOST_GRAB_ROW 65
 #define TM_GLOBAL_BOOST_GRAB_NAME "Boost Grab Overlay"
+/* Editor-only logical row 66 (T14): Powershield Bubble, a color row like
+ * Techchase Distances' (Off or a color, TM_SETTING_POWERSHIELD_BUBBLE), under
+ * DJ Sweetspot (You) with your own overlays. */
+#define TM_GLOBAL_PS_BUBBLE_ROW 66
+#define TM_GLOBAL_PS_BUBBLE_NAME "Powershield Bubble"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -368,6 +373,10 @@ enum TMSettingsField {
     TM_SETTING_EVENT_FAVORITE_SLOT, /* Internal: the same by color slot, one bit each above the name colors, and at TM_EVENT_FAVORITES_SHOWN whether Favorites is the page shown. Use EVENT_FAVORITE and EVENT_PAGE. */
     TM_SETTING_CROUCH_CANCEL, /* Crouch Cancel Training's menu (T14): score slot 14's byte 0 and the fourth global word's byte 0 bits 3-7; see TMCrouchCancelPreference. */
     TM_SETTING_METEOR_CANCEL, /* Meteor Cancel Training's menu (T14): score slot 14's byte 1 bits 5-6; see TMMeteorCancelPreference. */
+    /* Index 0 only: the global Powershield Bubble (T14), 0 Off or the TM_COLOR it's drawn in. The color is
+     * the powershield events' (TM_PS_BUBBLE), so theirs and this are one setting, and score slot 14's byte 2
+     * bit 7 says it's on everywhere. Off as 0, though the events' is Gray by default. */
+    TM_SETTING_POWERSHIELD_BUBBLE,
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -527,11 +536,11 @@ enum TMPowershieldPreference {
     TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
-    TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. */
-    TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 2 bytes (version 33). 0 is every row's default. */
+    TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. The global row (T14, TM_SETTING_POWERSHIELD_BUBBLE) shares its color. */
+    TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 2 bytes (version 33), but their top bit, the global Powershield Bubble's. 0 is every row's default. */
     TM_PS_PREF_COUNT
 };
-#define TM_PS_SHOTS_COUNT 0x10000
+#define TM_PS_SHOTS_COUNT 0x8000
 /* The Links' Shot, Samus's Shot and Peach's Turnip (T14), as TM_PS_SHOTS packs them. */
 enum TMPowershieldLinkShot { TM_PS_LINK_BOMB, TM_PS_LINK_BOOMERANG, TM_PS_LINK_ARROW, TM_PS_LINK_RANDOM };
 enum TMPowershieldSamusShot { TM_PS_SAMUS_MISSILE, TM_PS_SAMUS_CHARGE, TM_PS_SAMUS_MIX };

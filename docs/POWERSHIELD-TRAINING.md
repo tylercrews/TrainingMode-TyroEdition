@@ -848,9 +848,10 @@ of the 15 line colors, White to Lavender, and defaults to Gray, the Gecko
 code's color, so it's on for anyone who hasn't picked. A color draws a dotted
 circle around your powershield's reflector, behind your character and your
 shield, so you can see what a shot has to touch and know when to press.
-It's the same saved setting as Powershield Powershielded Laser's row, and the
+It's the same saved setting as Powershield Powershielded Laser's row and the
+global [Powershield Bubble](#on-everywhere)'s color, and the
 [Powershield Bubble Gecko code](../slippi-gecko-codes/powershield-bubble/README.md)
-draws it in gray in any match. All three use
+draws it in gray in any match. They all use
 [src/powershield_bubble.h](../src/powershield_bubble.h).
 The reflector is a sphere on the shield's bone, 3/4 of the shield's size
 ([above](#where-the-reflector-is-and-angling-the-shield)), and the circle is
@@ -897,6 +898,28 @@ outside it hits the shield), that it shrinks with shield damage, that it moves
 when you crouch, that it draws behind your character and shows through your
 shield, the live circle on the reflect frames, and the color saving.
 
+### On everywhere
+
+**Powershield Bubble** on the Global Overlays & Gameplay page (T14, saved),
+under DJ Sweetspot (You), is Off or a color, picked like Techchase Distances:
+A goes forward through the colors and B back. A color draws the same circle
+around every human player's fighter, in any event, VS mode or the Training Lab,
+on any stage. CPUs don't get one, and Ice Climbers' is Popo's.
+
+Its color is this event's row's, so picking one here, in Powershield
+Powershielded Laser or on the global page changes all three, and Off in either
+event turns it off everywhere. The one difference is that the global row starts
+Off, like the other overlays, while the events start on Gray. So with the global
+one Off the two events still draw theirs, a color picked in an event doesn't turn
+it on everywhere, and turning the global one Off puts the events back on Gray.
+
+The two events draw your circle themselves, and the global one leaves them alone
+(`own_ps_bubble`), so it's never drawn twice. Everywhere else it's
+[src/player_overlays_game.c](../src/player_overlays_game.c)'s, beside Hop Peak
+Lines (You). Still to check in game: that the row's longest colors fit the right
+column, that it draws around both players in VS mode, and that turning it on
+doesn't draw two circles in the powershield events.
+
 ## Persistence and verification
 
 Since T11 Laser Height's range keeps word 16's bits 14-16 for its old values
@@ -909,7 +932,8 @@ Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 CPU Vulnerability is its bits 4-5, Off as 0, and Powershield Bubble its byte
 1's bits 0-3, stored as its distance from Gray mod 16, so 0 is Gray, its
 default, and a save from before version 29 reads Gray too, each with no version
-bump. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14's
+bump. The global Powershield Bubble (T14, `TM_SETTING_POWERSHIELD_BUBBLE`) is that
+color while score slot 14's byte 2 bit 7 is set, and Off without it. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14's
 last two bytes (`0x1AAA`) since `TYEX` version 33: Shot for the Links in bits 0-1 and for Samus in 2-3,
 From 4-5, Charge 6-7, Needles 8-9, Throw 10-11 and Turnip 12-14 (`shot_rows`), each with
 its default as 0. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#powershield-trainings-shot-rows-0x1aa80x1aab).

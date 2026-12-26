@@ -3,14 +3,16 @@
 #include "dj_sweetspot.h"
 #include "recovery_spots.h"
 #include "edge_cancels.h"
+#include "powershield_bubble.h"
 
-/* Global Hop Peak Lines (You), Recovery Sweetspots and DJ Sweetspot (You):
+/* Global Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You) and Powershield Bubble:
  * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and where
  * to start every recovery from (recovery_spots.h, T14, which was only the up-Bs
  * as Up-B Overlay (You)), for every human player's fighter, in any match on the
  * six legal stages, and since T13 where a double
  * jump grabs each ledge at its peak (dj_sweetspot.h), under every ledge of any
- * stage. "You" is each port the game says is human
+ * stage, and since T14 the powershield events' dotted circle where a powershield would
+ * reflect (powershield_bubble.h), on any stage. "You" is each port the game says is human
  * (Fighter_GetSlotType 0), so in a VS match with two humans both get theirs,
  * as each human gets their own OSDs (Threat Lines (You)'s rule until T13, when
  * it became only the lowest human, so teammates' and opponents' lines split). Each port's active fighter
@@ -25,9 +27,11 @@
  * port's are in its color, CPUs' included.
  *
  * An event that draws one of them itself (EventDesc's own_hop_lines,
- * own_upb_overlay) is left alone: Target Practice and Grabs-ercise draw their
+ * own_upb_overlay and own_ps_bubble) is left alone: Target Practice and Grabs-ercise draw their
  * Hop Peak Lines while their row or Hop Peak Lines (You) is On, and Up-B
- * Sweetspot keeps only its own guides. Edgeguard's own rows for these leave a
+ * Sweetspot keeps only its own guides. The two powershield events draw your
+ * Powershield Bubble in their own row's color, which is this setting's while it's on.
+ * Edgeguard's own rows for these leave a
  * fighter to this when it's drawing for them. No event draws DJ Sweetspot itself:
  * Ledgedash Training's and Under Fire's rows turn on this setting. */
 
@@ -37,10 +41,12 @@ static GOBJ *drawer;
 
 /* Whether the event being played draws this overlay itself. event_desc stays
  * the last event's after leaving it, so only an event's match counts. */
-static bool EventDraws(bool hops) {
+enum { OWN_HOP_LINES, OWN_UPB_OVERLAY, OWN_PS_BUBBLE };
+static bool EventDraws(int overlay) {
     EventDesc *desc = event_vars->event_desc;
     if (Scene_GetCurrentMajor() != MJRKIND_EVENT || !desc) return false;
-    return hops ? desc->own_hop_lines : desc->own_upb_overlay;
+    return overlay == OWN_HOP_LINES ? desc->own_hop_lines :
+        overlay == OWN_UPB_OVERLAY ? desc->own_upb_overlay : desc->own_ps_bubble;
 }
 
 /* Port ply's fighter, if a human player's and set up. */
@@ -138,13 +144,33 @@ static void DrawDJSweetspots(void) {
     }
 }
 
+/* Each human player's Powershield Bubble (PSBubble_Circle), as the powershield
+ * events draw yours and the Gecko code everyone's offline: where a powershield
+ * would reflect if they pressed now, and the live reflector on its two frames.
+ * Hidden in the air and the shield's other states. LINES_GX_LINK and its pass are
+ * PS_BUBBLE_GX_LINK's. */
+typedef char player_overlays_bubble_link[(PS_BUBBLE_GX_LINK == LINES_GX_LINK && PS_BUBBLE_GX_PASS == LINES_GX_PASS) ? 1 : -1];
+static void DrawPowershieldBubbles(unsigned color) {
+    for (int ply = 0; ply < PORTS; ++ply) {
+        FighterData *ft = Yours(ply);
+        Vec3 at;
+        float radius;
+        if (!ft || !PSBubble_Circle(ft, &at, &radius)) continue;
+        int dots = PSBubble_Dots(radius);
+        event_vars->GFX_Start(dots * 2, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+        PSBubble_Emit(at, radius, dots, ShadedColor(color - TM_COLOR_WHITE, SHADE_BASE));
+    }
+}
+
 static void PlayerOverlays_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS) return;
-    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU) && LegalStage() && !EventDraws(true))
+    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU) && LegalStage() && !EventDraws(OWN_HOP_LINES))
         DrawHopLines();
-    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS) && !EventDraws(false))
+    if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS) && !EventDraws(OWN_UPB_OVERLAY))
         DrawRecoverySpots(Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_SPOTS_ALL));
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT)) DrawDJSweetspots();
+    unsigned bubble = Settings_Get(TM_SETTING_POWERSHIELD_BUBBLE, 0);
+    if (bubble && bubble < TM_COLOR_COUNT && !EventDraws(OWN_PS_BUBBLE)) DrawPowershieldBubbles(bubble);
 }
 void PlayerOverlays_SceneChange(void) {
     drawer = 0; /* Native scene cleanup owns the old GObj. */

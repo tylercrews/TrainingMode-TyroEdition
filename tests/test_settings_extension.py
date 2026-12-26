@@ -68,8 +68,10 @@ PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 # Powershield Training's shot rows (TM_PS_SHOTS, T14, version 33): score slot 14, 56 bytes below the record,
 # its last 2 bytes. Byte 0 is Crouch Cancel Training's, and byte 1 the wavedash drift's: its line color in bits
 # 0-3, as its distance from Yellow, and its Threat Range Line's On/Off (TM_FLAG_THREAT_DRIFT) bit 4, set when Off.
-# Bits 5-6 are Meteor Cancel Training's.
+# Bits 5-6 are Meteor Cancel Training's. The rows are 15 bits: byte 2's top one is the global Powershield Bubble's
+# (TM_SETTING_POWERSHIELD_BUBBLE, index 0), which is the events' color (PS_BUBBLE) while it's set and Off without it.
 PS_SHOTS, PS_SHOTS_AT = 16, 56
+GLOBAL_BUBBLE = 66
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
 BOOST_GRAB, BOOST_GRAB_ROW = 44, 65  # TM_FLAG_BOOST_GRAB: the byte's bit 7.
 BELOW = COLORS + GLOBALS + GLOBALS2
@@ -5298,15 +5300,15 @@ class EventColorTests(unittest.TestCase):
         m.cpu.mem_write(EXT - PS_SHOTS_AT - 4, b'\xA5' * 4)
         m.cpu.mem_write(EXT - PS_SHOTS_AT + 4, b'\xA5' * 4)
         whole, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
-        for value in (0xFFFF, 1, 0x5FFF, 0x8000):
+        for value in (0x7FFF, 1, 0x5FFF, 0x4000):
             m.call('TestClearDirty')
             m.call('Settings_Set', 31, PS_SHOTS, value)
             self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (1, value))
             self.assertEqual(self.ps_shots(), b'\xA5' * 4 + value.to_bytes(4, 'big') + b'\xA5' * 4)
         m.call('TestClearDirty')
-        for index, value in ((PS_SHOTS, 0x8000), (PS_SHOTS, 0x10000), (PS_SHOTS + 1, 1)):  # No change, too big, past the last.
+        for index, value in ((PS_SHOTS, 0x4000), (PS_SHOTS, 0x8000), (PS_SHOTS + 1, 1)):  # No change, too big, past the last.
             m.call('Settings_Set', 31, index, value)
-        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (0, 0x8000))
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_SHOTS)), (0, 0x4000))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (whole, core))
 
     def test_the_wavedash_drifts_color_and_on_off_take_slot_14s_byte_1(self):
@@ -5314,9 +5316,9 @@ class EventColorTests(unittest.TestCase):
         get = lambda: (m.call('Settings_Get', LINE_COLOR, LINE_DRIFT), m.call('Settings_Get', 11, THREAT_DRIFT))
         slot14 = lambda: self.ps_shots()[4:8]
         self.assertEqual(get(), (4, 1))  # No record: Yellow and On.
-        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)  # Makes the record. The slot's other settings,
+        m.call('Settings_Set', 31, PS_SHOTS, 0x4DEF)  # Makes the record. The slot's other settings,
         m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
-        self.assertEqual((slot14(), get()), (b'\x55\x00\xCD\xEF', (4, 1)))  # and byte 1's zeros read the defaults.
+        self.assertEqual((slot14(), get()), (b'\x55\x00\x4D\xEF', (4, 1)))  # and byte 1's zeros read the defaults.
         whole, core, below = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:]
         beside = self.ps_shots()[:4], self.ps_shots()[8:]
         for on in (0, 1):
@@ -5341,7 +5343,7 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', 11, THREAT_DRIFT, 0)
         self.assertEqual(slot14()[1], 0xFF)
         m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 5)
-        self.assertEqual((slot14(), get()), (b'\x55\xF1\xCD\xEF', (5, 0)))
+        self.assertEqual((slot14(), get()), (b'\x55\xF1\x4D\xEF', (5, 0)))
         # Its neighbors in the slot leave it alone, and it leaves them and everything else alone.
         m.call('Settings_Set', 31, PS_SHOTS, 0x1234)
         m.call('Settings_Set', CROUCH_CANCEL, 0, 0x2A)
@@ -5361,9 +5363,9 @@ class EventColorTests(unittest.TestCase):
         drift = lambda: (m.call('Settings_Get', LINE_COLOR, LINE_DRIFT), m.call('Settings_Get', 11, THREAT_DRIFT))
         slot14 = lambda: self.ps_shots()[4:8]
         self.assertEqual(get(), 0)  # Without a record,
-        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)
+        m.call('Settings_Set', 31, PS_SHOTS, 0x4DEF)
         m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
-        self.assertEqual((get(), slot14()), (0, b'\x55\x00\xCD\xEF'))  # and in one that never set it.
+        self.assertEqual((get(), slot14()), (0, b'\x55\x00\x4D\xEF'))  # and in one that never set it.
         m.call('Settings_Set', 11, THREAT_DRIFT, 0)  # The wavedash drift, in the byte's other bits.
         m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 5)
         others = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:]
@@ -5371,7 +5373,7 @@ class EventColorTests(unittest.TestCase):
             m.call('TestClearDirty')
             m.call('Settings_Set', METEOR_CANCEL, 0, move)
             self.assertEqual((m.call('TestDirty'), get(), drift()), (1, move, (5, 0)))
-            self.assertEqual(slot14(), bytes((0x55, move << 5 | 0x11, 0xCD, 0xEF)))
+            self.assertEqual(slot14(), bytes((0x55, move << 5 | 0x11, 0x4D, 0xEF)))
             m.call('TestClearDirty')
             m.call('Settings_Set', METEOR_CANCEL, 0, move)
             self.assertEqual(m.call('TestDirty'), 0)  # Only a change saves.
@@ -5404,12 +5406,12 @@ class EventColorTests(unittest.TestCase):
                           m.call('Settings_Get', 31, PS_SHOTS))
         slot14 = lambda: self.ps_shots()[4:8]
         self.assertEqual(get(), 0)  # Without a record,
-        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)
+        m.call('Settings_Set', 31, PS_SHOTS, 0x4DEF)
         m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
         m.call('Settings_Set', 11, THREAT_DRIFT, 0)
         m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 5)
         m.call('Settings_Set', METEOR_CANCEL, 0, 3)
-        self.assertEqual((get(), slot14()), (0, b'\x55\x71\xCD\xEF'))  # and in one with the byte's other bits set.
+        self.assertEqual((get(), slot14()), (0, b'\x55\x71\x4D\xEF'))  # and in one with the byte's other bits set.
         rest = others(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:]
         now = lambda: (others(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()[4:], self.ps_shots()[:4], self.ps_shots()[8:])
         for field, index in ((11, BOOST_GRAB), (16, BOOST_GRAB_ROW)):  # The flag, and its logical editor row.
@@ -5417,7 +5419,7 @@ class EventColorTests(unittest.TestCase):
                 m.call('TestClearDirty')
                 m.call('Settings_Set', field, index, on)
                 self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', 16, BOOST_GRAB_ROW)), (1, on, on))
-                self.assertEqual((slot14(), now()), (bytes((0x55, 0xF1 if on else 0x71, 0xCD, 0xEF)), rest))
+                self.assertEqual((slot14(), now()), (bytes((0x55, 0xF1 if on else 0x71, 0x4D, 0xEF)), rest))
                 m.call('TestClearDirty')
                 for value in (on, 2, 0xFFFFFFFF):  # Only a change saves, and only 0 and 1 are choices.
                     m.call('Settings_Set', field, index, value)
@@ -5426,13 +5428,63 @@ class EventColorTests(unittest.TestCase):
         m.call('Settings_Set', METEOR_CANCEL, 0, 0)  # Its neighbors leave it alone.
         m.call('Settings_Set', 11, THREAT_DRIFT, 1)
         m.call('Settings_Set', LINE_COLOR, LINE_DRIFT, 4)
-        self.assertEqual((get(), slot14()), (1, b'\x55\x80\xCD\xEF'))
+        self.assertEqual((get(), slot14()), (1, b'\x55\x80\x4D\xEF'))
         # A version 32 record doesn't own the slot: Off until it migrates, which zeroes it.
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 32
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, BOOST_GRAB), 0)
         m.call('TMExtension_Write', EXT, 11, BOOST_GRAB, 1)
         self.assertEqual((slot14(), get()), (b'\x00\x80\x00\x00', 1))
+
+    def test_the_global_powershield_bubble_is_the_events_color_and_slot_14s_byte_2_bit_7(self):
+        m = self.m
+        get = lambda: (m.call('Settings_Get', GLOBAL_BUBBLE, 0), m.call('Settings_Get', 31, PS_BUBBLE))
+        others = lambda: (m.call('Settings_Get', TECHCHASE_DISTANCES, 0), m.call('Settings_Get', 31, PS_SHOTS),
+                          bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.ps_shots()[:4], self.ps_shots()[8:])
+        slot14, nibble = lambda: self.ps_shots()[4:8], lambda: m.cpu.mem_read(EXT - BELOW + 1, 1)[0] & 15
+        self.assertEqual(get(), (0, PS_BUBBLE_DEFAULT))  # Without a record: Off, and Gray in the events.
+        m.call('Settings_Set', 31, PS_SHOTS, 0x4DEF)
+        m.call('Settings_Set', CROUCH_CANCEL, 0, 0x55)
+        m.call('Settings_Set', TECHCHASE_DISTANCES, 0, 7)
+        self.assertEqual(get(), (0, PS_BUBBLE_DEFAULT))  # So a save from before it.
+        m.call('Settings_Set', 31, PS_BUBBLE, 5)  # A color picked in an event doesn't turn it on everywhere.
+        self.assertEqual((get(), slot14()), ((0, 5), b'\x55\x00\x4D\xEF'))
+        rest = others()
+        for value in list(range(1, 16)) + [0]:
+            m.call('TestClearDirty')
+            m.call('Settings_Set', GLOBAL_BUBBLE, 0, value)
+            color = value or PS_BUBBLE_DEFAULT  # Off puts the events back on their default.
+            self.assertEqual((m.call('TestDirty'), get()), (1, (value, color)))
+            self.assertEqual((slot14(), nibble()), (bytes((0x55, 0, 0xCD if value else 0x4D, 0xEF)), (color - PS_BUBBLE_DEFAULT) % 16))
+            self.assertEqual(others(), rest)
+            m.call('TestClearDirty')
+            for index, ignored in ((0, value), (0, 16), (0, 0xFFFFFFFF), (1, 3)):  # No change, not a color, past the last.
+                m.call('Settings_Set', GLOBAL_BUBBLE, index, ignored)
+            self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', GLOBAL_BUBBLE, 1)), (0, (value, color), 0))
+        # An Off that's already Off leaves a color picked in an event alone.
+        m.call('Settings_Set', 31, PS_BUBBLE, 2)
+        m.call('Settings_Set', GLOBAL_BUBBLE, 0, 0)
+        self.assertEqual(get(), (0, 2))
+        # While it's on, the events' row changes it too, its Off included, and the shot rows leave its bit alone.
+        m.call('Settings_Set', GLOBAL_BUBBLE, 0, 9)
+        for value in (4, 0, 11):
+            m.call('Settings_Set', 31, PS_BUBBLE, value)
+            self.assertEqual(get(), (value, value))
+        for shots in (0, 0x7FFF, 0x1234):
+            m.call('Settings_Set', 31, PS_SHOTS, shots)
+            self.assertEqual((get(), m.call('Settings_Get', 31, PS_SHOTS), slot14()[2:]), ((11, 11), shots, (0x8000 | shots).to_bytes(2, 'big')))
+        # A version 32 record doesn't own the slot: Off until it migrates, which zeroes it and keeps the events' color.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 32
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual([m.call('TMExtension_Read', EXT, *key) for key in ((GLOBAL_BUBBLE, 0), (31, PS_BUBBLE))], [0, 11])
+        self.assertEqual(m.call('TMExtension_Write', EXT, GLOBAL_BUBBLE, 0, 6), 1)
+        self.assertEqual((slot14(), get()), (b'\x00\x00\x80\x00', (6, 6)))
+        # A record this build can't read keeps every byte.
+        new = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); new[4] = 34
+        m.cpu.mem_write(EXT, bytes(new))
+        kept = bytes(m.cpu.mem_read(EXT - 128, 128 + REGION_SIZE))
+        self.assertEqual((m.call('TMExtension_Read', EXT, GLOBAL_BUBBLE, 0), m.call('TMExtension_Write', EXT, GLOBAL_BUBBLE, 0, 3)), (0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(EXT - 128, 128 + REGION_SIZE)), kept)
 
     def test_crouch_cancel_trainings_picks_take_the_spare_bits_of_slots_14_and_16(self):
         m = self.m
@@ -5441,10 +5493,10 @@ class EventColorTests(unittest.TestCase):
         slot14 = lambda: self.ps_shots()[4:8]
         slot16 = lambda: bytes(m.cpu.mem_read(EXT - LOWEST, 4))
         self.assertEqual(get(), [0, 0, 0])  # Without a record,
-        m.call('Settings_Set', 31, PS_SHOTS, 0xCDEF)
+        m.call('Settings_Set', 31, PS_SHOTS, 0x4DEF)
         self.assertEqual(get(), [0, 0, 0])  # and in one that never set them.
         m.call('Settings_Set', LEDGE, 10, 3)  # Ledgechase's Double Laser Height, beside the CPU.
-        self.assertEqual((slot14(), slot16()[0]), (b'\x00\x00\xCD\xEF', 3))
+        self.assertEqual((slot14(), slot16()[0]), (b'\x00\x00\x4D\xEF', 3))
         others = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), slot16()[1:], self.ps_shots()[:4], self.ps_shots()[8:]
         for want, byte14, byte16 in (((127, 0, 0), 0x7F, 3), ((127, 1, 26), 0xFF, 26 << 3 | 3), ((21, 1, 18), 0x95, 18 << 3 | 3),
                                      ((21, 0, 18), 0x15, 18 << 3 | 3), ((0, 0, 1), 0, 1 << 3 | 3)):
@@ -5453,8 +5505,8 @@ class EventColorTests(unittest.TestCase):
                 m.call('TestClearDirty')
                 m.call('Settings_Set', CROUCH_CANCEL, index, value)
                 self.assertEqual(m.call('TestDirty'), int(before != value))  # Only a change saves.
-            self.assertEqual((tuple(get()), slot14(), slot16()[0]), (want, bytes((byte14,)) + b'\x00\xCD\xEF', byte16))
-            self.assertEqual((m.call('Settings_Get', 31, PS_SHOTS), m.call('Settings_Get', LEDGE, 10)), (0xCDEF, 3))
+            self.assertEqual((tuple(get()), slot14(), slot16()[0]), (want, bytes((byte14,)) + b'\x00\x4D\xEF', byte16))
+            self.assertEqual((m.call('Settings_Get', 31, PS_SHOTS), m.call('Settings_Get', LEDGE, 10)), (0x4DEF, 3))
         m.call('TestClearDirty')
         for index, value in ((hit, 128), (percent, 2), (cpu, 27), (cpu, 0xFFFFFFFF), (3, 1)):  # Not a choice, or past the last.
             m.call('Settings_Set', CROUCH_CANCEL, index, value)

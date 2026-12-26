@@ -26,12 +26,12 @@ EDITOR = [
     # (Team) (53) and (Opps) (41), Techchase Distances (52), Knockback
     # Trajectory (59). The right column, after the column break, has everyone's
     # fuses, Recovery Punish Timing (60) and Smash Attack Timing (62), and your own
-    # overlays, Hop Peak Lines (You) (50), Recovery Sweetspots (51) and DJ
-    # Sweetspot (You) (61), then after a gap the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
+    # overlays, Hop Peak Lines (You) (50), Recovery Sweetspots (51), DJ
+    # Sweetspot (You) (61) and Powershield Bubble (66), then the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
     # Minimap 38), then after another the gameplay rows, Infinite Shields (23),
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
     # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
-    [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,255,35,31,38,255,23,49,34,37],
+    [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,66,35,31,38,255,23,49,34,37],
     # Line Colors & Threat Lines: the line colors (43..48 and 63: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash, Wavedash Drift (63) and Drop-Through (48) Lines) down the left column, and
     # beside each its Threat Range Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash,
@@ -3713,7 +3713,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60, 61, 62, 63, 64, 65]))
+                                                     60, 61, 62, 63, 64, 65, 66]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -3724,25 +3724,26 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
         character = [2, 4, 39, 40, 7, 17, 65, 11, 25, 36, 42, 53, 41, 52, 59]
-        fuses, yours, gameplay, stage = [60, 62], [50, 51, 61], [23, 49, 34, 37], [35, 31, 38]
+        fuses, yours, gameplay, stage = [60, 62], [50, 51, 61, 66], [23, 49, 34, 37], [35, 31, 38]
         # Techchase Distances (T13) outgrew the left column, so the gameplay rows moved right, and
         # Knockback Trajectory (T13) moved your own overlays to the right column's top. Smash Attack
         # Timing (T14) had no room under Recovery Punish Timing (T13), so both are over those. Boost
-        # Grab Overlay (T14) took the left column's last free row.
+        # Grab Overlay (T14) took the left column's last free row, and Powershield Bubble (T14) the
+        # right column's gap over the stage overlays.
         self.assertEqual(EDITOR[1][:15], character)
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend moved to its own page (T13).
-        self.assertEqual(EDITOR[1][15:], fuses + yours + [255] + stage + [255] + gameplay)
+        self.assertEqual(EDITOR[1][15:], fuses + yours + stage + [255] + gameplay)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (20, 24): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row in (12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 0)
+        self.assertEqual(m.call("TestEditorHidden", 24), 1)
+        for row in (12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 0)
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (6, "Boost Grab Overlay"),
                            (9, "Invincibility Stoplight"),
                            (10, "Threat Lines (You)"), (11, "Threat Lines (Team)"), (12, "Threat Lines (Opps)"),
                            (13, "Techchase Distances"), (14, "Knockback Trajectory"),
                            (15, "Recovery Punish Timing"), (16, "Smash Attack Timing"), (17, "Hop Peak Lines (You)"),
-                           (18, "Recovery Sweetspots"), (19, "DJ Sweetspot (You)"), (21, "Blast Zone Overlay"),
+                           (18, "Recovery Sweetspots"), (19, "DJ Sweetspot (You)"), (20, "Powershield Bubble"), (21, "Blast Zone Overlay"),
                            (22, "Randall Overlay"), (23, "Randall Timer Minimap"), (25, "Infinite Shields"),
                            (26, "Full Charge B Moves"), (27, "Don't Reset Timers"), (28, "Disable Dev Debug Menu")):
             self.assertEqual(self.label(m, row, len(label)), label)
@@ -4171,6 +4172,52 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorInput", MENU_L, 0)
         m.call("TestEditorReload")
         self.assertEqual((m.call("Settings_Get", TECHCHASE_DISTANCES, 0), self.choice(m, row)), (14, "Sky Blue"))
+
+    def test_powershield_bubble_row_is_off_until_picked_and_shares_the_powershield_events_color(self):
+        BUBBLE, POWERSHIELD, EVENT_ROW, GRAY = 66, 31, 15, 13  # TM_SETTING_POWERSHIELD_BUBBLE; TM_SETTING_POWERSHIELD's TM_PS_BUBBLE.
+        extension = 0x8045A6C0 + 0x1AE0
+        word, slot = extension - 32 - 4 - 4, 0x8045A6C0 + 0x1A70 + 14 * 4
+        palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
+                   "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
+        m = self.m
+        now = lambda: (m.call("Settings_Get", BUBBLE, 0), m.call("Settings_Get", POWERSHIELD, EVENT_ROW))
+        self.assertEqual(now(), (0, GRAY))  # Off everywhere, though the events' is Gray.
+        self.assertEqual(editor_row(66), (1, editor_row(61)[1] + 1))  # Under DJ Sweetspot (You).
+        row = editor_row(66)[1]
+        open_editor(m, 1)
+        m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
+        label = "Powershield Bubble"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual((self.choice(m, row), m.call("TestEditorColor", row)), ("Off", 0xB4B4B4FF))
+        self.assertEqual((m.call("TestEditorHidden", row), m.call("TestEditorBoxHidden", row)), (0, 1))  # A color, not an On/Off.
+        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core, record = m.record(), bytes(m.cpu.mem_read(extension, 92))
+        # A steps forward through Off and the colors and B back, and the events' row follows.
+        for value in list(range(1, 16)) + [0]:
+            m.call("TestEditorInput", MENU_A, row)
+            self.assertEqual((now(), self.choice(m, row)), ((value, value or GRAY), palette[value]))
+            self.assertEqual(m.call("TestEditorColor", row), editor_color(m, value) if value else 0xB4B4B4FF)
+            self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), b"\0\0\x80\0" if value else bytes(4))
+            self.assertEqual(m.cpu.mem_read(word + 1, 1)[0], ((value or GRAY) - GRAY) % 16)
+        for value in (15, 14, 13):
+            m.call("TestEditorInput", MENU_B, row)
+            self.assertEqual((now(), self.choice(m, row)), ((value, value), palette[value]))
+        # It never toggles the hidden On/Off box, and neither the native exit save nor a page switch touches it.
+        m.call("TestEditorAnimate", row)
+        self.assertEqual(m.call("TestEditorCache", row), 0)
+        for r, native in enumerate(PHYSICAL):
+            m.call("TestSettingsEditorWrite", native, 1 if r == row else m.call("TestEditorCache", r))
+        m.call("TestEditorInput", MENU_R, row)
+        m.call("TestEditorReload")
+        m.call("TestEditorInput", MENU_L, 0)
+        m.call("TestEditorReload")
+        self.assertEqual((now(), self.choice(m, row)), ((GRAY, GRAY), "Gray"))
+        self.assertEqual((bytes(m.cpu.mem_read(extension, 92)), m.record()), (record, core))
+        # A color picked in an event shows here while it's on.
+        m.call("Settings_Set", POWERSHIELD, EVENT_ROW, 2)
+        open_editor(m, 1)
+        self.assertEqual((now(), self.choice(m, row)), ((2, 2), "Red"))
 
     def test_the_line_colors_fill_the_lines_page_s_left_column(self):
         # TM_SETTING_LINE_COLOR, by TMLine: double jump, full hop, short hop, dash, wavedash, drop, wavedash drift.

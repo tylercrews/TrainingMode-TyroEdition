@@ -118,7 +118,7 @@ static EventOption Options_Main[] = {
      .desc = {"Off, or a color for a dotted circle where a powershield",
               "would reflect if you pressed now, then the real one",
               "on its two frames. Defaults Gray.",
-              "Saved, and shared with Powershield Training."}},
+              "Saved, and the global setting's color."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"How the rally works and what the CPU can't do."}},
     {.kind = OPTKIND_FUNC, .name = "Exit", .OnSelect = Exit,
