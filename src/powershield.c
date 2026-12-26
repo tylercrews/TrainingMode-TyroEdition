@@ -8,7 +8,7 @@
 #include "fighter_swap.h"
 
 /* Final Destination's numbers. On another stage each scales by that side's
- * live edge (stage_points.h's FD_EDGE), so FD keeps them exactly: you start at
+ * live edge (stage_floors.h's FD_EDGE), so FD keeps them exactly: you start at
  * -60 and the CPU at +60, where FD's spawns put you and Falco, and Falco never
  * moves past +-70. */
 #define START_X 60.f

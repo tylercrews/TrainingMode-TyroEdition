@@ -1,8 +1,8 @@
-/* Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You) and Powershield
- * Bubble from the production src/player_overlays_game.c: whose overlays it draws, where and
- * when. jump_lines.h, recovery_spots.h, edge_cancels.h, dj_sweetspot.h and powershield_bubble.h,
+/* Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You), Powershield
+ * Bubble and Edge Cancel Overlay from the production src/player_overlays_game.c: whose overlays it draws, where and
+ * when. jump_lines.h, recovery_spots.h, edge_cancels.h, dj_sweetspot.h, powershield_bubble.h and edge_cancel_overlay.h,
  * which draw them, have their own tests (test_targets.py, test_grabercise.py,
- * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py, test_powershield.py), so here they're stand-ins that record each call;
+ * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py, test_powershield.py, test_edgecancel.py), so here they're stand-ins that record each call;
  * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
  * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
@@ -10,6 +10,7 @@
 #define TM_EDGE_CANCELS_H
 #define TM_DJ_SWEETSPOT_H
 #define TM_POWERSHIELD_BUBBLE_H
+#define TM_EDGE_CANCEL_OVERLAY_H
 #include "../src/laser_lines.h"
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
@@ -20,7 +21,7 @@ static const GXColor Recovery_Colors[] = { { 1 }, { 2 }, { 3 } };
  * the lines), and three values. Recovery Sweetspots' third is its one color
  * (0 for each move's own), or a bit for each move it leaves out when it has
  * none. */
-enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE };
+enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE, CALL_EDGES };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
 static FighterData test_data[6];
@@ -82,6 +83,19 @@ static int PSBubble_Dots(float radius) { return radius; }
 static void PSBubble_Emit(Vec3 at, float radius, int dots, GXColor color) {
     TestRecord(CALL_BUBBLE, at.X, radius, dots, color.r << 24 | color.g << 16 | color.b << 8 | color.a);
 }
+/* Edge Cancel Overlay's: the floors are counted by search, and a fighter's move
+ * is its state while that's set, and stays. */
+#define EDGE_FLOORS 8
+typedef struct EdgeFloor { float left, right; int line; } EdgeFloor;
+static int test_floor_searches;
+static int EdgeFloors_Find(EdgeFloor *floors) {
+    floors[0].line = ++test_floor_searches;
+    return 3;
+}
+static void EdgeOverlay_DrawAll(FighterData *ft, const EdgeFloor *floors, int count, u8 *move) {
+    if (ft->state_id) *move = ft->state_id;
+    TestRecord(CALL_EDGES, ft - test_data, *move, count, floors[0].line == test_floor_searches);
+}
 static void TestGFXStart(u16 count, GFX_Params params) {
     TestRecord(CALL_BATCH, count, params.shape == GX_LINES, params.size, params.no_depth);
 }
@@ -132,7 +146,7 @@ int TestInit(void) {
     }
     test_flags = test_calls = test_links = test_creates = test_major = 0;
     test_ledge_count = 2;
-    test_ledge_searches = 0;
+    test_ledge_searches = test_floor_searches = 0;
     test_stage = GRKINDEXT_BATTLE;
     PlayerOverlays_SceneChange();
     PlayerOverlays_MatchStart();
@@ -152,12 +166,16 @@ void TestShield(int ply, int health) { test_data[ply].shield.health = health; }
 void TestLedges(int count) { test_ledge_count = count; }
 int TestLedgeSearches(void) { return test_ledge_searches; }
 void TestStage(int stage) { test_stage = stage; }
-/* In an event's match (or not), that owns hop lines, up-B overlay and Powershield Bubble or not. */
-void TestEvent(int major, int own_hops, int own_upb, int own_bubble) {
+/* Port ply's state, and how often the floors were found. */
+void TestState(int ply, int state) { test_data[ply].state_id = state; }
+int TestFloorSearches(void) { return test_floor_searches; }
+/* In an event's match (or not), that owns hop lines, up-B overlay, Powershield Bubble and Edge Cancel Overlay or not. */
+void TestEvent(int major, int own_hops, int own_upb, int own_bubble, int own_edges) {
     test_major = major;
     test_desc.own_hop_lines = own_hops;
     test_desc.own_upb_overlay = own_upb;
     test_desc.own_ps_bubble = own_bubble;
+    test_desc.own_edge_cancel = own_edges;
     test_event_vars.event_desc = &test_desc;
 }
 int TestEdges(int ply) { return ply < 0 ? test_edge_color : test_edges[ply]; }
@@ -190,6 +208,7 @@ int TestInfo(int what) {
         case 15: return FTKIND_KIRBY;
         case 16: return TM_FLAG_RECOVERY_SPOTS_ALL;
         case 17: return test_skip;
+        case 18: return TM_FLAG_EDGE_CANCEL;
     }
     return -1;
 }

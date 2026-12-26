@@ -12,7 +12,8 @@ typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
  * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), Hitbox
  * Trails Behind, Full Charge B Moves, Hop Peak Lines (You), Recovery
- * Sweetspots, Threat Lines (Team) (T13) and Boost Grab Overlay (T14). */
+ * Sweetspots, Threat Lines (Team) (T13), Boost Grab Overlay (T14) and Edge
+ * Cancel Overlay (T14). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&
@@ -23,7 +24,8 @@ typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO
     LABOSD_RECOVERY_SPOTS == LABOSD_HOP_LINES_YOU + 1 &&
     LABOSD_THREAT_LINES_TEAM == LABOSD_RECOVERY_SPOTS + 1 &&
     LABOSD_BOOST_GRAB == LABOSD_THREAT_LINES_TEAM + 1 &&
-    countof(LabOptions_OSDs) == LABOSD_BOOST_GRAB + 1) ? 1 : -1];
+    LABOSD_EDGE_CANCEL == LABOSD_BOOST_GRAB + 1 &&
+    countof(LabOptions_OSDs) == LABOSD_EDGE_CANCEL + 1) ? 1 : -1];
 
 // Static Variables
 static DIDraw didraws[6];
@@ -537,6 +539,7 @@ static const struct { unsigned char row, flag; } global_cues[] = {
     {LABOSD_HOP_LINES_YOU, TM_FLAG_HOP_LINES_YOU},
     {LABOSD_THREAT_LINES_TEAM, TM_FLAG_THREAT_LINES_TEAM},
     {LABOSD_BOOST_GRAB, TM_FLAG_BOOST_GRAB},
+    {LABOSD_EDGE_CANCEL, TM_FLAG_EDGE_CANCEL},
 };
 static void Lab_ChangeOSDDisplay(GOBJ *menu, int value) {
     MenuData *data = menu->userdata;

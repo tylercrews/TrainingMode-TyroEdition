@@ -80,6 +80,7 @@ python tests/test_recovery_sweetspots_gecko.py -v
 python tests/test_recovery_punish_gecko.py -v
 python tests/test_smash_timing_gecko.py -v
 python tests/test_boost_grab_gecko.py -v
+python tests/test_edge_cancel_gecko.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v

@@ -21,11 +21,11 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * Trajectory (T13), everyone's landings). The right column has everyone's
  * fuses (Recovery Punish Timing (T13), which filled the left column until
  * Smash Attack Timing (T14) came) and under them your own overlays (Hop Peak
- * Lines (You), Recovery Sweetspots, DJ Sweetspot (You) (T13) and Powershield
- * Bubble (T14)), then the stage overlays (Blast Zones, Randall, Randall Timer
- * Minimap under Randall Overlay), with no room for a blank row between the
- * three, then after a blank row the gameplay section (Infinite
- * Shields, Full Charge B Moves, Don't Reset Timers and the development builds'
+ * Lines (You), Recovery Sweetspots, DJ Sweetspot (You) (T13), Powershield
+ * Bubble (T14) and Edge Cancel Overlay (T14), which filled the column), then the
+ * stage overlays (Blast Zones, Randall, Randall Timer Minimap under Randall
+ * Overlay), then the gameplay section, with no room for a blank row between
+ * the four (Infinite Shields, Full Charge B Moves, Don't Reset Timers and the development builds'
  * Disable Dev Debug Menu, a gap in release builds). Techchase Distances
  * outgrew the left column (T13), so the gameplay rows moved right, under the
  * stage overlays, and Knockback Trajectory (T13) moved your own overlays to
@@ -48,7 +48,7 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
       TM_GLOBAL_TECHCHASE_DISTANCES_ROW,TM_GLOBAL_KB_TRAJECTORY_ROW,
       TM_GLOBAL_RECOVERY_PUNISH_ROW,TM_GLOBAL_SMASH_TIMING_ROW,
       TM_GLOBAL_HOP_LINES_YOU_ROW,TM_GLOBAL_RECOVERY_SPOTS_ROW,TM_GLOBAL_DJ_SWEETSPOT_ROW,TM_GLOBAL_PS_BUBBLE_ROW,
-      TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,
+      TM_GLOBAL_EDGE_CANCEL_ROW,TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,23,TM_GLOBAL_FULL_CHARGE_ROW,
       TM_GLOBAL_DONT_RESET_TIMERS_ROW,TM_EDITOR_DEBUG_CONSOLE_OFF, },
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
@@ -106,6 +106,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_SMASH_TIMING_ROW: return TM_FLAG_SMASH_TIMING;
     case TM_GLOBAL_THREAT_DRIFT_ROW: return TM_FLAG_THREAT_DRIFT;
     case TM_GLOBAL_BOOST_GRAB_ROW: return TM_FLAG_BOOST_GRAB;
+    case TM_GLOBAL_EDGE_CANCEL_ROW: return TM_FLAG_EDGE_CANCEL;
     default: return -1;
     }
 }

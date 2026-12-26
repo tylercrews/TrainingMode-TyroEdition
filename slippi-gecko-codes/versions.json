@@ -5,6 +5,7 @@
   "boost-grab-overlay/boost-grab-overlay.txt": {"version": 1, "sha256": "b72a95b9d0e2f1f1"},
   "double-jump-height/double-jump-height.txt": {"version": 6, "sha256": "89c9104f36d57fdf"},
   "double-jump-ledge-sweetspot/double-jump-ledge-sweetspot.txt": {"version": 2, "sha256": "9e9f59e834e3b313"},
+  "edge-cancel-overlay/edge-cancel-overlay.txt": {"version": 1, "sha256": "2265a1881765fa49"},
   "fox-up-b-fuse/fox-up-b-fuse.txt": {"version": 2, "sha256": "2b0a32de1ee0670d"},
   "hitbox-trails/hitbox-trails-instant-behind-translucent.txt": {"version": 1, "sha256": "f9d0dfb62a64a920"},
   "hitbox-trails/hitbox-trails-instant-behind.txt": {"version": 1, "sha256": "c9d632dbe3875fbb"},

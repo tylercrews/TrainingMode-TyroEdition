@@ -16,7 +16,7 @@ static EventMenu LabUI_DI, LabUI_Tech, LabUI_TechChances, LabUI_GetupChances;
 static EventMenu LabUI_TechFeedback, LabUI_Counter, LabUI_Shield, LabUI_Position;
 static EventMenu LabUI_Playback, LabUI_Files, LabUI_Chances;
 static EventMenu LabUI_Collision, LabUI_Fighters, LabUI_Tools;
-static EventMenu LabUI_Movement, LabUI_Combat, LabUI_Timing, LabUI_GlobalVisuals, LabUI_GlobalTrails;
+static EventMenu LabUI_Movement, LabUI_Combat, LabUI_Timing, LabUI_GlobalVisuals, LabUI_GlobalTrails, LabUI_GlobalLines;
 
 LLINK(LabLink_DI, "DI & Survival", LabUI_DI, "Choose CPU escape inputs during hits and grabs.");
 LLINK(LabLink_TechChances, "Tech Chances", LabUI_TechChances, "Weight the random tech outcomes.");
@@ -35,6 +35,7 @@ LLINK(LabLink_Movement, "Movement & Landing OSDs", LabUI_Movement, "Choose movem
 LLINK(LabLink_Combat, "Combat & Defense OSDs", LabUI_Combat, "Choose combat, grab and defense OSD colors.");
 LLINK(LabLink_Timing, "Action Timing OSDs", LabUI_Timing, "Choose action and interrupt OSD colors.");
 LLINK(LabLink_GlobalVisuals, "Global Visuals & Shields", LabUI_GlobalVisuals, "Shared trails, fighter cues, shield refill and full charges.");
+LLINK(LabLink_GlobalLines, "Global Guide Lines", LabUI_GlobalLines, "Shared threat ranges, jump heights, recovery spots and edge cancels.");
 LLINK(LabLink_GlobalTrails, "Hitbox Trails", LabUI_GlobalTrails, "Very Fast or Instant trails in every match, see-thru or behind.");
 static EventOption LabLink_ChangeStage = { .kind = OPTKIND_MENU, .name = "Change Stage", .menu = &StageSwap_Menu,
     .desc = { "Restart on another tournament-legal stage.", "Lab settings are kept; recordings and saved positions are cleared." } };
@@ -145,7 +146,7 @@ static EventMenuRow LabUI_Global_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS, 3),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 2, 0), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 1, 0),
     LREF(LabLink_Movement, 1), LREF(LabLink_Combat, 4), LREF(LabLink_Timing, 3),
-    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 10, 0), LREF(LabLink_GlobalVisuals, 0),
+    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 10, 0), LREF(LabLink_GlobalVisuals, 0), LREF(LabLink_GlobalLines, 0),
 };
 LMENU(LabUI_Global, "Global Settings", "Saved shared preferences apply across events.");
 static EventMenuRow LabUI_Movement_rows[] = {
@@ -172,6 +173,13 @@ static EventMenuRow LabUI_GlobalVisuals_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 8, 4), LR(LabOptions_OSDs, LABOSD_FULL_CHARGE, 4),
 };
 LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues, full shield refill and full charges.");
+/* The lines on the stage, in the Global Overlays & Gameplay page's order. */
+static EventMenuRow LabUI_GlobalLines_rows[] = {
+    LR(LabOptions_OSDs, LABOSD_THREAT_LINES_YOU, 1), LR(LabOptions_OSDs, LABOSD_THREAT_LINES_TEAM, 1),
+    LR(LabOptions_OSDs, LABOSD_THREAT_LINES, 1), LR(LabOptions_OSDs, LABOSD_HOP_LINES_YOU, 3),
+    LR(LabOptions_OSDs, LABOSD_RECOVERY_SPOTS, 3), LR(LabOptions_OSDs, LABOSD_EDGE_CANCEL, 3),
+};
+LMENU(LabUI_GlobalLines, "Global Guide Lines", "Shared lines on the stage in every match: ranges, jump heights and where to start or land.");
 static EventMenuRow LabUI_GlobalTrails_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 3, 1), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 4, 1),
     LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3), LR(LabOptions_OSDs, LABOSD_TRAILS_BEHIND, 3),

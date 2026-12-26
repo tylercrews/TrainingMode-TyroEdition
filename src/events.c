@@ -318,6 +318,7 @@ EventDesc EdgeCancel = {
     .scoreType = SCORETYPE_KO,
     .callbackPriority = 3, // Before the fighters' input, after their animation.
     .matchData = &EdgeCancel_MatchData,
+    .own_edge_cancel = true,
 };
 
 // Jab Reset Training

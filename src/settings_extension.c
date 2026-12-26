@@ -736,21 +736,24 @@ static uint8_t *ledge_rows(uint8_t *r,unsigned index) {
     return r-(TM_EXTENSION_OFFSET-TM_LEDGE_ROWS_OFFSET)+(index-TM_LEDGECHASE_ROWS)*3; }
 static int global_ledge_rows(unsigned field,unsigned index) { return field==TM_SETTING_LEDGECHASE &&
     index>=TM_LEDGECHASE_ROWS && index<=TM_LEDGECHASE_ROWS4; }
-/* The last setting's top bit is Edge Cancel Training's Mode, and the one under it Jab Reset
- * Training's Knockdown (T14, no version bump), stored as themselves. No row ever used them, so
- * they're 0 in every record that owns the slots: Reset and Lying Down. */
+/* The last setting's top bit is Edge Cancel Training's Mode, the one under it Jab Reset Training's
+ * Knockdown, and the one under that the global Edge Cancel Overlay (T14, no version bump), stored as
+ * themselves. No row ever used them, so they're 0 in every record that owns the slots: Reset, Lying
+ * Down and Off. */
 #define EDGE_CANCEL_BIT 0x80u
 #define JAB_RESET_BIT 0x40u
-static unsigned ledge_rows_kept(unsigned index) { return index==TM_LEDGECHASE_ROWS4?EDGE_CANCEL_BIT|JAB_RESET_BIT:0; }
+#define EDGE_OVERLAY_BIT 0x20u
+static unsigned ledge_rows_kept(unsigned index) { return index==TM_LEDGECHASE_ROWS4?EDGE_CANCEL_BIT|JAB_RESET_BIT|EDGE_OVERLAY_BIT:0; }
 static unsigned ledge_rows_count(unsigned index) { return index==TM_LEDGECHASE_ROWS4?TM_LEDGECHASE_ROWS4_COUNT:TM_LEDGECHASE_ROWS_COUNT; }
 static unsigned ledge_rows_value(uint8_t *r,unsigned index) {
     uint8_t *g=ledge_rows(r,index); return (g[0]&~ledge_rows_kept(index))<<16|g[1]<<8|g[2]; }
 /* The bit of theirs that a setting is, or 0. */
 static unsigned ledge_rows_flag(unsigned field,unsigned index) { return field==TM_SETTING_EDGE_CANCEL && index==TM_EC_MODE?EDGE_CANCEL_BIT:
-    field==TM_SETTING_JAB_RESET && index==TM_JR_START?JAB_RESET_BIT:0; }
+    field==TM_SETTING_JAB_RESET && index==TM_JR_START?JAB_RESET_BIT:
+    field==TM_SETTING_FLAG && index==TM_FLAG_EDGE_CANCEL?EDGE_OVERLAY_BIT:0; }
 typedef char TMExtension_LedgeRows[(TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_PREF_COUNT-1 && TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_ROWS+3 &&
     TM_LEDGE_ROWS_SIZE==4*3 && TM_LEDGECHASE_ROWS_COUNT==1u<<TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS_EACH==3*8 &&
-    TM_LEDGECHASE_ROWS4_COUNT==JAB_RESET_BIT<<16 && TM_EC_MODE_COUNT==2 && TM_EC_PREF_COUNT==1 &&
+    TM_LEDGECHASE_ROWS4_COUNT==EDGE_OVERLAY_BIT<<16 && TM_EC_MODE_COUNT==2 && TM_EC_PREF_COUNT==1 &&
     TM_JR_START_COUNT==2 && TM_JR_PREF_COUNT==1) ? 1 : -1];
 #define LEDGE_LASER_BYTE 0
 #define LEDGE_LASER_MASK 7u

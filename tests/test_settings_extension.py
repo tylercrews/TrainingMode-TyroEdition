@@ -75,6 +75,7 @@ PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 PS_SHOTS, PS_SHOTS_AT = 16, 56
 GLOBAL_BUBBLE = 66
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
+EDGE_OVERLAY, EDGE_OVERLAY_ROW = 45, 67  # TM_FLAG_EDGE_CANCEL (T14): the bit under JAB_RESET's.
 BOOST_GRAB, BOOST_GRAB_ROW = 44, 65  # TM_FLAG_BOOST_GRAB: the byte's bit 7.
 BELOW = COLORS + GLOBALS + GLOBALS2
 # The third global word (T14, version 30): the 4 bytes below the second, score slot 17.
@@ -5249,7 +5250,7 @@ class EventColorTests(unittest.TestCase):
         above = bytes(m.cpu.mem_read(EXT - LEDGE_ROWS_AT + LEDGE_ROWS_SIZE, LEDGE_ROWS_AT - LEDGE_ROWS_SIZE + REGION_SIZE))
         core, want = m.record(), [0] * 4
         for i, index in enumerate(LEDGE_ROWS):
-            top = 0x800000 if index != LEDGE_ROWS[-1] else 0x200000  # The last one's top 2 bits are other events'.
+            top = 0x800000 if index != LEDGE_ROWS[-1] else 0x100000  # The last one's top 3 bits are others'.
             for value in (top * 2 - 1, 1, top, 0x123456 + i):
                 m.call('TestClearDirty')
                 m.call('Settings_Set', LEDGE, index, value)
@@ -5265,40 +5266,47 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(EXT - LEDGE_ROWS_AT + LEDGE_ROWS_SIZE, len(above))), above)
         self.assertEqual(m.record(), core)
 
-    def test_two_events_settings_take_the_top_bits_of_ledgechases_rows(self):
+    def test_two_events_settings_and_the_edge_cancel_overlay_take_the_top_bits_of_ledgechases_rows(self):
         m = self.m
+        settings = ((EDGE_CANCEL, 0), (JAB_RESET, 0), (11, EDGE_OVERLAY))
         rows = lambda: [m.call('Settings_Get', LEDGE, i) for i in LEDGE_ROWS]
-        both = lambda: [m.call('Settings_Get', field, 0) for field in (EDGE_CANCEL, JAB_RESET)]
-        self.assertEqual(both(), [0, 0])  # Without a record,
-        want = [0xFFFFFF, 0x123456, 0xABCDEF, 0x3FFFFF]
+        flags = lambda: [m.call('Settings_Get', *key) for key in settings]
+        self.assertEqual(flags(), [0, 0, 0])  # Without a record,
+        want = [0xFFFFFF, 0x123456, 0xABCDEF, 0x1FFFFF]
         for index, value in zip(LEDGE_ROWS, want):
             m.call('Settings_Set', LEDGE, index, value)
-        self.assertEqual((both(), rows()), ([0, 0], want))  # and in one with every other bit set.
+        self.assertEqual((flags(), rows()), ([0, 0, 0], want))  # and in one with every other bit set.
         core, region, below = m.record(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.below()
         beside = self.ledge_rows()
-        now = [0, 0]
-        for which, value in ((0, 1), (1, 1), (0, 0), (1, 0), (1, 1), (0, 1)):  # Either, whatever the other is.
-            field, now[which] = (EDGE_CANCEL, JAB_RESET)[which], value
+        now = [0, 0, 0]
+        for which, value in ((0, 1), (1, 1), (2, 1), (0, 0), (1, 0), (2, 0), (2, 1), (1, 1), (0, 1)):  # Any, whatever the others are.
+            (field, index), now[which] = settings[which], value
             m.call('TestClearDirty')
-            m.call('Settings_Set', field, 0, value)
-            self.assertEqual((m.call('TestDirty'), both(), rows()), (1, now, want))
+            m.call('Settings_Set', field, index, value)
+            self.assertEqual((m.call('TestDirty'), flags(), rows()), (1, now, want))
             changed = bytearray(beside)
-            changed[4 + 9] = 0x3F | now[0] << 7 | now[1] << 6
+            changed[4 + 9] = 0x1F | now[0] << 7 | now[1] << 6 | now[2] << 5
             self.assertEqual(self.ledge_rows(), bytes(changed))
             m.call('TestClearDirty')
-            for index, other in ((0, value), (0, 2), (0, 0xFFFFFFFF), (1, 1)):  # No change, or not a choice.
+            for other in (value, 2, 0xFFFFFFFF):  # No change, or not a choice.
                 m.call('Settings_Set', field, index, other)
-            self.assertEqual((m.call('TestDirty'), both(), m.call('Settings_Get', field, 1)), (0, now, 0))
+            if field != 11:
+                m.call('Settings_Set', field, 1, 1)  # They have one setting each.
+                self.assertEqual(m.call('Settings_Get', field, 1), 0)
+            self.assertEqual((m.call('TestDirty'), flags()), (0, now))
         m.call('Settings_Set', LEDGE, LEDGE_ROWS[-1], 5)  # Their neighbors leave them alone.
-        self.assertEqual((both(), rows()[-1], self.ledge_rows()[4 + 9:4 + 12]), ([1, 1], 5, b'\xC0\x00\x05'))
+        self.assertEqual((flags(), rows()[-1], self.ledge_rows()[4 + 9:4 + 12]), ([1, 1, 1], 5, b'\xE0\x00\x05'))
+        for value in (0, 1):  # The overlay's logical editor row is its flag.
+            m.call('Settings_Set', 16, EDGE_OVERLAY_ROW, value)
+            self.assertEqual((m.call('Settings_Get', 16, EDGE_OVERLAY_ROW), flags()), (value, [1, 1, value]))
         self.assertEqual((m.record(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.below()), (core, region, below))
         # A version 31 record doesn't own the rows: 0 until it migrates, which zeroes them.
         old = bytearray(region); old[4] = 31
-        for field, byte in (EDGE_CANCEL, b'\x80'), (JAB_RESET, b'\x40'):
+        for (field, index), byte in zip(settings, (b'\x80', b'\x40', b'\x20')):
             m.cpu.mem_write(EXT, bytes(old))
-            self.assertEqual(m.call('TMExtension_Read', EXT, field, 0), 0)
-            m.call('TMExtension_Write', EXT, field, 0, 1)
-            self.assertEqual((m.call('TMExtension_Read', EXT, field, 0), self.ledge_rows()[4:16]), (1, bytes(9) + byte + bytes(2)))
+            self.assertEqual(m.call('TMExtension_Read', EXT, field, index), 0)
+            m.call('TMExtension_Write', EXT, field, index, 1)
+            self.assertEqual((m.call('TMExtension_Read', EXT, field, index), self.ledge_rows()[4:16]), (1, bytes(9) + byte + bytes(2)))
 
     def ps_shots(self):
         """Slots 13 to 15: Powershield Training's shot rows and the slot on each side of them."""

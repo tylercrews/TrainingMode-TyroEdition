@@ -10,9 +10,9 @@ static FighterData ft;
 static JOBJ joint;
 static CmSubject subject;
 static CollDataStage stage;
-static CollLine lines[FLOORS];
-static CollLineDesc descs[FLOORS];
-static CollVert verts[2 * FLOORS];
+static CollLine lines[EDGE_FLOORS];
+static CollLineDesc descs[EDGE_FLOORS];
+static CollVert verts[2 * EDGE_FLOORS];
 static int paused, ended, saved_card, placed, random_next, stood_line;
 static u32 values[TM_EC_PREF_COUNT], writes;
 
@@ -162,7 +162,7 @@ int TestText(int text, int line) { return (int)drawn[text][line]; }
 int TestColor(int text, int line) { return colors[text][line]; }
 int TestPanel(int row, int column) { return (int)panel_rows[row][column]; }
 int TestDrawPanel(void) { int before = panel_draws; panel(&event, 0); panel(&event, 2); return panel_draws - before; }
-int TestReach(int speed, int lag) { return Reach(&ft, speed / 1000.f, lag, 1) * 1000; }
+int TestReach(int speed, int lag) { return EdgeOverlay_Reach(&ft, speed / 1000.f, lag, 1) * 1000; }
 int TestDescription(int option, int line) {
     int help = option >= OPT_COUNT;
     if (help && option - OPT_COUNT >= (int)countof(Options_Help)) return -1;

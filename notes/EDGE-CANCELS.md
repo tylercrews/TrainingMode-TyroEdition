@@ -59,13 +59,13 @@ It depends on your speed, your friction and the move's lag. At top drift speed, 
 
 ## The event
 
-[Edge Cancel Training](../docs/EDGE-CANCEL-TRAINING.md) (T14) is built on this. The bar and what it says are worked out live from the fighter's own numbers, so there are no tables for each character.
+[Edge Cancel Training](../docs/EDGE-CANCEL-TRAINING.md) (T14) is built on this. The lines on the floor and what it says are worked out live from the fighter's own numbers, so there are no tables for each character.
 
 - **A teeter counts as a success**, since it ends the lag on the same frame.
 - **There's a mode that resets**, which picks a platform and side, and one for free play, which doesn't.
 - **There's no CPU**, since its body can keep you from sliding off.
 - **It has the aerials, wavelands and empty landings**, which work the same for everyone. The specials in the table aren't in it.
-- **There are no Gecko codes yet.** Since the bar comes from the fighter's attributes, one code could cover all 26 characters.
+- **The lines are on their own too**, as a global setting (Edge Cancel Overlay) and [a Gecko code](../slippi-gecko-codes/edge-cancel-overlay/README.md). Since they come from the fighter's attributes, that's one code for all 26 characters.
 
 ## Teetering to the ledge
 

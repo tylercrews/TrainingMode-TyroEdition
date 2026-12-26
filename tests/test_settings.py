@@ -27,11 +27,11 @@ EDITOR = [
     # Trajectory (59). The right column, after the column break, has everyone's
     # fuses, Recovery Punish Timing (60) and Smash Attack Timing (62), and your own
     # overlays, Hop Peak Lines (You) (50), Recovery Sweetspots (51), DJ
-    # Sweetspot (You) (61) and Powershield Bubble (66), then the stage overlays (Blast Zones 35, Randall Overlay 31 and Randall Timer
-    # Minimap 38), then after another the gameplay rows, Infinite Shields (23),
+    # Sweetspot (You) (61), Powershield Bubble (66) and Edge Cancel Overlay (67), then the stage overlays (Blast Zones 35, Randall
+    # Overlay 31 and Randall Timer Minimap 38), then the gameplay rows, Infinite Shields (23),
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
     # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
-    [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,66,35,31,38,255,23,49,34,37],
+    [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,66,67,35,31,38,23,49,34,37],
     # Line Colors & Threat Lines: the line colors (43..48 and 63: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash, Wavedash Drift (63) and Drop-Through (48) Lines) down the left column, and
     # beside each its Threat Range Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash,
@@ -3713,7 +3713,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60, 61, 62, 63, 64, 65, 66]))
+                                                     60, 61, 62, 63, 64, 65, 66, 67]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -3724,27 +3724,26 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
         character = [2, 4, 39, 40, 7, 17, 65, 11, 25, 36, 42, 53, 41, 52, 59]
-        fuses, yours, gameplay, stage = [60, 62], [50, 51, 61, 66], [23, 49, 34, 37], [35, 31, 38]
+        fuses, yours, gameplay, stage = [60, 62], [50, 51, 61, 66, 67], [23, 49, 34, 37], [35, 31, 38]
         # Techchase Distances (T13) outgrew the left column, so the gameplay rows moved right, and
         # Knockback Trajectory (T13) moved your own overlays to the right column's top. Smash Attack
         # Timing (T14) had no room under Recovery Punish Timing (T13), so both are over those. Boost
         # Grab Overlay (T14) took the left column's last free row, and Powershield Bubble (T14) the
-        # right column's gap over the stage overlays.
+        # right column's gap over the stage overlays, and Edge Cancel Overlay (T14) the one under them.
         self.assertEqual(EDITOR[1][:15], character)
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend moved to its own page (T13).
-        self.assertEqual(EDITOR[1][15:], fuses + yours + stage + [255] + gameplay)
+        self.assertEqual(EDITOR[1][15:], fuses + yours + stage + gameplay)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        self.assertEqual(m.call("TestEditorHidden", 24), 1)
-        for row in (12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28): self.assertEqual(m.call("TestEditorHidden", row), 0)
+        for row in range(29): self.assertEqual(m.call("TestEditorHidden", row), 0)
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (6, "Boost Grab Overlay"),
                            (9, "Invincibility Stoplight"),
                            (10, "Threat Lines (You)"), (11, "Threat Lines (Team)"), (12, "Threat Lines (Opps)"),
                            (13, "Techchase Distances"), (14, "Knockback Trajectory"),
                            (15, "Recovery Punish Timing"), (16, "Smash Attack Timing"), (17, "Hop Peak Lines (You)"),
-                           (18, "Recovery Sweetspots"), (19, "DJ Sweetspot (You)"), (20, "Powershield Bubble"), (21, "Blast Zone Overlay"),
-                           (22, "Randall Overlay"), (23, "Randall Timer Minimap"), (25, "Infinite Shields"),
+                           (18, "Recovery Sweetspots"), (19, "DJ Sweetspot (You)"), (20, "Powershield Bubble"), (21, "Edge Cancel Overlay"),
+                           (22, "Blast Zone Overlay"), (23, "Randall Overlay"), (24, "Randall Timer Minimap"), (25, "Infinite Shields"),
                            (26, "Full Charge B Moves"), (27, "Don't Reset Timers"), (28, "Disable Dev Debug Menu")):
             self.assertEqual(self.label(m, row, len(label)), label)
 
@@ -4455,6 +4454,34 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, BOOST), self.choice(m, row)), (0, "Off"))
         self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), before)
 
+    def test_edge_cancel_row_sits_under_powershield_bubble_and_saves_ledgechases_third_spare_bit(self):
+        EDGE = 45  # TM_FLAG_EDGE_CANCEL: bit 5 of score slot 9's byte 1, under Edge Cancel Training's and Jab Reset's.
+        extension, slot = 0x8045A6C0 + 0x1AE0, 0x8045A6C0 + 0x1A70 + 9 * 4
+        m = self.m
+        self.assertEqual(m.call("Settings_Get", 11, EDGE), 0)  # Off by default.
+        self.assertEqual(editor_row(67), (1, editor_row(66)[1] + 1))
+        open_editor(m, 1)
+        row = editor_row(67)[1]
+        label = "Edge Cancel Overlay"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core = m.record()
+        record, before = bytes(m.cpu.mem_read(extension, 92)), bytes(m.cpu.mem_read(slot, 4))
+        self.assertEqual(before, bytes(4))
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, EDGE), self.choice(m, row)), (1, "On"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), b"\0\x20\0\0")
+        self.assertEqual([m.call("Settings_Get", field, 0) for field in (67, 68)], [0, 0])  # The two events' own.
+        self.assertEqual((bytes(m.cpu.mem_read(extension, 92)), m.record()), (record, core))
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, EDGE), 1)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, EDGE), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), before)
+
     def test_dj_sweetspot_row_sits_under_up_b_overlay_you_and_saves_the_global_flags_last_bit(self):
         DJ = 38  # TM_FLAG_DJ_SWEETSPOT: byte 3 bit 7 of the global flags word, its last free bit.
         extension = 0x8045A6C0 + 0x1AE0
@@ -4541,9 +4568,9 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorReload")
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
-        gap = editor_row(38)[1] + 1  # Under Randall Timer Minimap: Global OSDs has a row there.
-        self.assertEqual((EDITOR[0][gap] != 255, EDITOR[1][gap]), (True, 255))
-        self.assertEqual(m.call("TestEditorHidden", gap), 1)
+        gap = EDITOR[0].index(255)  # A gap on Global OSDs, but this page has a row there.
+        self.assertNotEqual(EDITOR[1][gap], 255)
+        self.assertEqual(m.call("TestEditorHidden", gap), 0)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         self.assertEqual([row for row in range(29) if m.call("TestEditorHidden", row)],
                          [row for row in range(29) if EDITOR[1][row] == 255])
@@ -4566,6 +4593,18 @@ class OSDEditorTests(unittest.TestCase):
 
     def cell(self, slot):
         return self.m.call("Settings_Get", GRID_CELL, slot)
+
+    def test_page_switch_hides_the_rows_the_new_page_leaves_blank(self):
+        m = self.m; open_editor(m, 1)
+        gaps = lambda page: [row for row in range(29) if EDITOR[page][row] == 255]
+        hidden = lambda: [row for row in range(29) if m.call("TestEditorHidden", row)]
+        self.assertEqual((hidden(), gaps(1)), ([], []))  # Global Overlays & Gameplay is full.
+        for button, page in ((MENU_R, 2), (MENU_L, 1), (MENU_L, 0), (MENU_R, 1)):
+            m.call("TestEditorInput", button, 0); m.call("TestEditorReload")
+            self.assertEqual(hidden(), gaps(page))
+            m.call("TestEditorInput", 0, 0)  # The next idle frame keeps them.
+            self.assertEqual(hidden(), gaps(page))
+        self.assertTrue(gaps(2) and gaps(0))
 
     def test_positions_page_reuses_page_one_rows_and_l_goes_back(self):
         m = self.m; open_editor(m, 3)

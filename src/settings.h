@@ -142,6 +142,10 @@
  * DJ Sweetspot (You) with your own overlays. */
 #define TM_GLOBAL_PS_BUBBLE_ROW 66
 #define TM_GLOBAL_PS_BUBBLE_NAME "Powershield Bubble"
+/* Editor-only logical row 67 (T14): Edge Cancel Overlay, under Powershield
+ * Bubble with your own overlays. */
+#define TM_GLOBAL_EDGE_CANCEL_ROW 67
+#define TM_GLOBAL_EDGE_CANCEL_NAME "Edge Cancel Overlay"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -299,6 +303,10 @@ enum TMSettingsFlag {
      * Boost Grab Overlay, a flash for which frame a boost grab was on, or that
      * it was missed (src/boost_grab.h). Off as 0. */
     TM_FLAG_BOOST_GRAB,
+    /* The third bit from the top of Ledgechase's last setting (score slot 9's
+     * byte 1 bit 5, T14, no version bump): Edge Cancel Overlay, where to land to
+     * slide off each edge (src/edge_cancel_overlay.h). Off as 0. */
+    TM_FLAG_EDGE_CANCEL,
 };
 /* The first Threat Range Lines' On/Off rows, one per line: stored as Off, so
  * they read On (1) by default. The drift's (TM_FLAG_THREAT_DRIFT) is stored
@@ -313,7 +321,8 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_SLALOM_CROUCH_DASHBACK || (index) == TM_FLAG_SLALOM_SQUAT_CUE || \
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
     (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
-    (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT || (index) == TM_FLAG_BOOST_GRAB)
+    (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT || (index) == TM_FLAG_BOOST_GRAB || \
+    (index) == TM_FLAG_EDGE_CANCEL)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -503,7 +512,8 @@ enum TMLedgechasePreference {
 };
 #define TM_LEDGECHASE_ROWS_EACH 24
 #define TM_LEDGECHASE_ROWS_COUNT 0x1000000
-#define TM_LEDGECHASE_ROWS4_COUNT 0x400000 /* The top bit is Edge Cancel Training's, and the next Jab Reset Training's. */
+/* The top bit is Edge Cancel Training's, the next Jab Reset Training's, and the one after the Edge Cancel Overlay's. */
+#define TM_LEDGECHASE_ROWS4_COUNT 0x200000
 #define TM_LEDGECHASE_LASER_COUNT 4 /* Random, Both Low, First Mid, First High; 3 bits hold up to 8. */
 enum TMUnderFirePreference {
     TM_UNDERFIRE_ATTACK_PARTICLES,

@@ -1,4 +1,4 @@
-"""Edge Cancel Training: what it says about a landing, where it puts you, and the bar it draws.
+"""Edge Cancel Training: what it says about a landing, where it puts you, and the lines it draws.
 
 python tests/test_edgecancel.py -v
 Builds tests/edgecancel_probe.c, which includes the production src/edgecancel.c, and runs it as PowerPC code. The landings
@@ -445,7 +445,7 @@ class EdgeCancelTests(unittest.TestCase):
 
     def test_the_words(self):
         event = Event()
-        self.assertEqual(event.lines(), ['Free Play', 'Bar: neutral air', '', ''])
+        self.assertEqual(event.lines(), ['Free Play', 'Lines: neutral air', '', ''])
         self.assertIsNone(event.panel())
         event.land(57.5, 27.2, .9, end=FALL, after=1)
         self.assertEqual(event.lines()[2:], ['Edge canceled: saved 5 of 5 frames', 'Landed 0.1 from the edge'])
@@ -543,7 +543,7 @@ class EdgeCancelTests(unittest.TestCase):
         for state, move, name in ((66, 1, 'forward air'), (69, 4, 'down air'), (AIRDODGE, 5, 'waveland'), (68, 3, 'up air')):
             event.be(state, 0, 35, 1., air=True)
             event.be(JUMP, 0, 35, 1.)  # It stays until the next one.
-            self.assertEqual((event.info(MOVE), event.lines()[1]), (move, f'Bar: {name}'))
+            self.assertEqual((event.info(MOVE), event.lines()[1]), (move, f'Lines: {name}'))
         event.be(JUMP, 0, 35, 0.)
         event.be(69, 0, 35, 1., air=True)
         self.assertEqual(len([line for line in event.bars() if line[3] == BAR]), 4 * (11 - 2))  # Its 22 frames, L-canceled.

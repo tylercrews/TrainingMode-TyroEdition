@@ -992,6 +992,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_RECOVERY_SPOTS (TM_SETTINGS_OSDS + 19)
 #define LABOSD_THREAT_LINES_TEAM (TM_SETTINGS_OSDS + 20)
 #define LABOSD_BOOST_GRAB (TM_SETTINGS_OSDS + 21)
+#define LABOSD_EDGE_CANCEL (TM_SETTINGS_OSDS + 22)
 static const char *LabOptions_RecoverySpots[] = { TM_RECOVERY_SPOTS_CHOICES };
 void Lab_ChangeRecoverySpots(GOBJ *menu_gobj, int value);
 static EventOption LabOptions_OSDs[] = {
@@ -1273,6 +1274,14 @@ static EventOption LabOptions_OSDs[] = {
         .desc = {"Flashes your boost grab's frame: 1f yellow, 2f green, 3f cyan.",
                  "Red in a dash attack: too late. Red in a dash grab: shield",
                  "came with or before A, too early to boost."},
+        .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_EDGE_CANCEL_NAME,
+        .desc = {"A line by each edge: land on it moving that way to slide off",
+                 "and skip the lag. Green saves the most. The arrow means hold",
+                 "toward the edge. Goes by your last aerial. Legal stages only."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };
