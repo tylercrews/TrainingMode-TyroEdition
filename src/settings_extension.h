@@ -12,7 +12,9 @@
  * 18, below that, a second global word since version 29 (T11), slot 17,
  * below that, a third since version 30 (T14), and slot 16, below that, a fourth
  * since version 31 (T14). Slots 7..9, on their own among the scores, are
- * Ledgechase's rows since version 32 (T14). */
+ * Ledgechase's rows since version 32 (T14), slot 14 Powershield Training's shot
+ * rows since version 33 (T14), and slot 12 a fifth global word since version 34
+ * (T14). */
 #define TM_EVENT_SCORE_OFFSET 0x1A70
 #define TM_EVENT_LEGACY_SCORE_SLOTS 28
 #define TM_EVENT_UNDERFIRE_SCORE_SLOT 4
@@ -21,7 +23,7 @@
 #define TM_EXTENSION_REGION_END (TM_EVENT_SCORE_OFFSET + TM_EVENT_NATIVE_SCORE_SLOTS * 4)
 #define TM_EXTENSION_SIZE 92
 #define TM_EXTENSION_REGION_SIZE (TM_EXTENSION_REGION_END - TM_EXTENSION_OFFSET)
-#define TM_EXTENSION_VERSION 33
+#define TM_EXTENSION_VERSION 34
 /* The event name colors (TM_SETTING_EVENT_COLOR_SLOT): one nibble per color
  * slot, low nibble first, in the 32 bytes just before the record. A record of
  * version 27 or later owns them, and every migration to 27 and every new record
@@ -99,6 +101,14 @@ typedef char TMExtension_LedgeRowsBelowGlobals4[(TM_LEDGE_ROWS_OFFSET + TM_LEDGE
 #define TM_PS_SHOTS_OFFSET (TM_EVENT_SCORE_OFFSET + TM_PS_SHOTS_SLOT * 4)
 typedef char TMExtension_PSShotsAboveLedgeRows[(TM_PS_SHOTS_OFFSET >= TM_LEDGE_ROWS_OFFSET + TM_LEDGE_ROWS_SIZE &&
     TM_PS_SHOTS_OFFSET + TM_PS_SHOTS_SIZE <= TM_GLOBALS4_OFFSET) ? 1 : -1];
+/* The fifth global word (T14), for settings with no room left anywhere else: score
+ * slot 12, right below SDI Training's score, which no event's score ever used, from
+ * version 34 on. */
+#define TM_GLOBALS5_SLOT 12
+#define TM_GLOBALS5_SIZE 4
+#define TM_GLOBALS5_OFFSET (TM_EVENT_SCORE_OFFSET + TM_GLOBALS5_SLOT * 4)
+typedef char TMExtension_Globals5AboveLedgeRows[(TM_GLOBALS5_OFFSET >= TM_LEDGE_ROWS_OFFSET + TM_LEDGE_ROWS_SIZE &&
+    TM_GLOBALS5_OFFSET + TM_GLOBALS5_SIZE <= TM_PS_SHOTS_OFFSET) ? 1 : -1];
 #define TM_EXTENSION_COSTUMES 6 /* Most costumes any character has (Falcon, Kirby, Yoshi). */
 #define TM_EXTENSION_LEGACY_SIZE 12
 typedef char TMExtension_FitsSpareScores[(TM_EXTENSION_SIZE <= TM_EXTENSION_REGION_SIZE) ? 1 : -1];

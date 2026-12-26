@@ -115,6 +115,14 @@ static void PSReadouts_Contact(PSReadouts *r, FighterData *ft, int kind, int fra
     r->cue_green = r->cue_color = 0;
     PSReadouts_ApplyCue(r, cue);
 }
+/* Something else hit you or your shield (TM_LASER_HIT or TM_LASER_SHIELD): a
+ * count still running stops there without a frame, one that's done stays up,
+ * and the recovery cue follows the new stun. */
+static inline void PSReadouts_Interrupt(PSReadouts *r, FighterData *ft, int kind) {
+    if (ft != r->fighter) return;
+    r->armed = r->in_iasa = r->ready = r->cue_green = 0;
+    r->kind = kind;
+}
 static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int next, int cue) {
     if (ft != r->fighter || ft->ply != 0 || ft->flags.ms) return;
     if (ft->spawn_num != r->spawn || ft->flags.dead || ft->flags.sleep) { PSReadouts_Clear(r, cue); return; }
@@ -126,7 +134,7 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
              * the frame after it: one less than the game's hitlag, which
              * counts the contact's. Hitlag, stun and the act frame then add up
              * to the frames since the contact, as a powershield's act frame does. */
-            if (!r->ready && tick != r->lag_tick && r->lag < 32767) ++r->lag;
+            if (r->armed && !r->ready && tick != r->lag_tick && r->lag < 32767) ++r->lag;
             r->lag_tick = tick;
             r->cue_color = 0; PSReadouts_ApplyCue(r, cue);
         }
@@ -145,7 +153,7 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
         /* This runs after the animation that counts the stun down and before the
          * input, so each frame still in it here is one you couldn't act on, and
          * the first one that isn't is 1f. Hitlag was counted above. */
-        if (!r->ready && r->stun < 32767) ++r->stun;
+        if (r->armed && !r->ready && r->stun < 32767) ++r->stun;
         r->cue_color = 0;
         if (r->kind == TM_LASER_HIT) {
             float stun;

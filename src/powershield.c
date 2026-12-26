@@ -123,6 +123,7 @@ static void ChangeHeightMax(GOBJ *menu, int value);
 static void ChangeLocation(GOBJ *menu, int value);
 static void ChangePosition(GOBJ *menu, int value);
 static void ChangeShot(GOBJ *menu, int value);
+static void ChangeVulnerability(GOBJ *menu, int value);
 static float ShotStartX(FighterData *ft);
 static void ClearShot(void);
 static void ShotRecovered(FighterData *ft);
@@ -151,6 +152,7 @@ enum menu_options {
     OPT_POSITION,
     OPT_MOVEMENT,
     OPT_CPU_VULN,
+    OPT_FOLLOWUP,
     OPT_ALLOW_NANA,
     OPT_OSDS,
     OPT_STRICT,
@@ -189,13 +191,15 @@ enum movement {
     MOVEMENT_RANDOM,
     MOVEMENT_APPROACHING,
     MOVEMENT_RETREATING,
+    MOVEMENT_APPROACH_ATTACK, /* Saved as Approaching with TM_PS_ATTACK on. */
 };
 
 static const char *Options_FireSpeed[] = { "Random", "Slow", "Medium", "Fast" };
 static const char *Options_Height[HEIGHT_COUNT] = { "Very Low", "Low", "Mid", "High" };
 static const char *Options_Direction[] = { "Right", "Left" };
-static const char *Options_Movement[] = { "In-Place", "Random", "Approaching", "Retreating" };
+static const char *Options_Movement[] = { "In-Place", "Random", "Approaching", "Retreating", "Approach + Attack" };
 static const char *Options_Vulnerability[TM_PS_VULN_COUNT] = { "Off", "On 0f", "On 4f", "On 8f" };
+static const char *Options_Followup[TM_PS_FOLLOWUP_COUNT] = { "Off", "4f", "8f", "16f" };
 static const char *Options_SamusPattern[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform", "Random" };
 /* Final Destination has no platforms: both patterns with one play short hops. */
 static const char *Options_SamusPatternFD[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform (N/A)", "Random (N/A)" };
@@ -286,6 +290,11 @@ static EventOption help_options[] = {
               "Green: first 2 recovery frames; 4 after a reflection.",
               "Both your character and shield receive the cue.",
               "Green while shielding does not mean an instant dash."}},
+    {.kind = OPTKIND_INFO, .name = "Approach + Attack",
+     .desc = {"Falco approaches with lasers. Once one hits you or your",
+              "shield and you're in reach, half the time he comes in",
+              "with a dair, then shines if it connects. A powershield",
+              "or a miss keeps him out."}},
     {.kind = OPTKIND_INFO, .name = "Samus's Patterns",
      .desc = {"Short Hop: a super missile on the way down, at its height.",
               "Platform: a platform cancel up to a side platform, then",
@@ -504,6 +513,17 @@ static EventOption Options_Main[] = {
                  "he fastfalls first) and jumps out into a laser.",
                  "Defaults Off. This setting is saved."},
         .values = Options_Vulnerability,
+        .OnChange = ChangeVulnerability,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_PS_FOLLOWUP_COUNT,
+        .name = "Powershield Followups",
+        .desc = {"Off, or how long your own hits and grabs work on the",
+                 "CPU: through a reflected shot's stun and this many",
+                 "frames past it. Each hit's stun starts it over.",
+                 "Needs CPU Vulnerability. This setting is saved."},
+        .values = Options_Followup,
         .OnChange = ChangePreference,
     },
     {
@@ -595,6 +615,21 @@ static struct {
     int active, started, air, wait;
     HopPlan plan;
 } hop;
+/* Movement's Approach + Attack (T14; see StartAttack): a laser that hit you or
+ * your shield lets Falco come in with a short hop dair, then a shine if the
+ * dair connected. */
+static struct {
+    int pressure; /* Thinks left to come in after that laser; 0 for none. */
+    int active;   /* He's coming in. */
+    int dash;     /* From a dash, not from where he stands. */
+    int jumped;   /* The jump's been pressed. */
+    int wait;     /* Thinks on the ground waiting for it. */
+    int air;      /* Airborne thinks, not counting hitlag. */
+    int tap;      /* The L-cancel's L is down this think. */
+    int hit;      /* The dair connected. */
+    int shining;  /* He's landed after one that did, and shines. */
+    HopPlan plan;
+} attack;
 /* Laser Pattern's combos for Falco (laser_jumps.h), and each laser_height's
  * short hop laser above the floor, as the short hops shoot it: the heights a
  * hop between floors aims for, above the floor it lands on. */
@@ -642,7 +677,7 @@ static int samus_next;
  * he then presses down-B, which their IASA (after the think) takes that
  * frame, holds the shine to its ground Loop (the shine's 4th frame, the first
  * a jump cancels) and jumps there into the next cycle's hop, with no wait and
- * no dash. In the air he fastfalls instead (out of hitstun the Damage states'
+ * no dash (ShineOut). In the air he fastfalls instead (out of hitstun the Damage states'
  * air physics are ft_80084DB0, which checks for one, and Fall keeps it,
  * Ft_MF_KeepFastFall), and shines once he's landed and can act. Samus waits
  * those frames, then hops as soon as she can, firing nothing more in an
@@ -660,13 +695,32 @@ static struct {
     GOBJ *shots[SHOT_SLOTS];  /* Its own shots, and its reflected ones, last think. */
     int shot_count;
     int hit;     /* Hit by a reflected shot, until it's back to its cycle. */
-    int tries;   /* Falco: thinks since his hitstun ended without a shine. */
-    int pressed; /* Falco: the last think pressed down-B. */
-    int shined;  /* Falco: his shine came out. */
     int wait;    /* Frames of the delay left. */
-    int jump;    /* Falco: this think jumps out of the shine. */
     int fall;    /* Falco: thinks the fastfall's stick has been held down. */
 } vuln;
+/* Falco's shine, after a reflected shot's stun or a dair that connected (ShineOut). */
+static struct {
+    int tries;   /* Thinks without one coming out. */
+    int pressed; /* The last think pressed down-B. */
+    int out;     /* It came out. */
+    int jump;    /* This think jumps out of it. */
+} shine;
+/* Powershield Followups (T14): your own hits and grabs work on the CPU too,
+ * from a reflected shot's hit to this many frames after it can act again. The
+ * same two flags as above decide it: no_reaction_always is off and grab.vuln
+ * is 0 on every think of the window, so a hit on frames 1 to 4 of 4f connects
+ * and one on frame 5 doesn't. Whatever stuns the CPU inside it (your hit, a
+ * grab, a throw, a knockdown and its getup) holds it open and starts the
+ * frames over, so a combo keeps going as long as each hit is in time. Its
+ * percent builds up through it, for the knockback your moves really have, and
+ * goes back to 0 once it closes. */
+static const u8 followup_frames[TM_PS_FOLLOWUP_COUNT] = { 0, 4, 8, 16 };
+static struct {
+    int open;    /* The window's open. */
+    int left;    /* Frames of it left once the CPU can act. */
+    int away;    /* It opened, and the CPU hasn't been on the ground since it closed. */
+} punish;
+static int falco_connected; /* Falco's dair or shine was in hitlag on you last think. */
 static int restarting;
 
 typedef struct PowershieldData {
@@ -682,6 +736,8 @@ static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
     OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES, OPT_CPU_VULN, OPT_BUBBLE,
     OPT_FROM, /* TM_PS_SHOTS: all of shot_rows (PackShots). */
+    OPT_MOVEMENT, /* TM_PS_ATTACK: Approach + Attack (SavedValue). */
+    OPT_FOLLOWUP,
 };
 /* The other CPUs' rows, packed into one saved value (TM_PS_SHOTS): each one's
  * place in it and bits. A value past the row's last reads as its default. */
@@ -766,7 +822,11 @@ static void DisableShotRows(void) {
 /* The shared powershield observer's calls, to the readouts (powershield_readouts.h). */
 static void ApplyCue(void) { PSReadouts_ApplyCue(&Data()->readouts, Options_Main[OPT_OVERLAY].val); }
 static void ClearTiming(void) { PSReadouts_Clear(&Data()->readouts, Options_Main[OPT_OVERLAY].val); }
+/* How long after a laser connects Falco can still come in on it (StartAttack):
+ * long enough for him to land from the hop he shot it in. */
+#define PRESSURE_FRAMES 30
 static void LaserContact(FighterData *ft, int kind, int frame, int reason, int damage) {
+    if (ft->ply == 0 && !ft->flags.ms) attack.pressure = kind == TM_LASER_POWERSHIELD ? 0 : PRESSURE_FRAMES;
     PSReadouts_Contact(&Data()->readouts, ft, kind, frame, reason, damage, Options_Main[OPT_OVERLAY].val);
 }
 static void LaserTiming(FighterData *ft, int phase, int next) {
@@ -827,6 +887,8 @@ static void LabelRows(void) {
     Options_Main[OPT_MOVEMENT].desc[1] = samus ? "Falco only: Samus shoots from where she stands." :
         "On Platforms, Approaching and Retreating hop him";
     Options_Main[OPT_MOVEMENT].desc[2] = samus ? 0 : "from platform to platform toward you or away.";
+    Options_Main[OPT_MOVEMENT].desc[3] = samus ? 0 : "+ Attack: he dairs, then shines, once a laser connects.";
+    Options_Main[OPT_FOLLOWUP].disable = Options_Main[OPT_CPU_VULN].val == TM_PS_VULN_OFF;
     Options_Main[OPT_LASER_PATTERN].disable = Options_Main[OPT_LOCATION].disable =
         Options_Main[OPT_POSITION].disable = !falco;
     Options_Main[OPT_LOCATION].values = StageHasPlatform(1) ? Options_Location : Options_LocationFD;
@@ -901,7 +963,7 @@ void Event_Init(GOBJ *event) {
     PowershieldData *data = event->userdata;
     EventDesc *desc = data->desc;
     memset(data, 0, sizeof(*data)); data->desc = desc;
-    restarting = combos_ready = 0;
+    restarting = combos_ready = falco_connected = 0;
     ClearPlans();
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i) {
         unsigned value = TM_GetSetting(TM_SETTING_POWERSHIELD, i);
@@ -913,6 +975,9 @@ void Event_Init(GOBJ *event) {
             position_code = value < TM_PS_POSITION_COUNT ? value : TM_PS_POS_RIGHT;
         } else if (i == TM_PS_SHOTS) {
             UnpackShots(value);
+        } else if (i == TM_PS_ATTACK) {
+            EventOption *option = &Options_Main[OPT_MOVEMENT];
+            if (value && option->val == MOVEMENT_APPROACHING) option->val = option->val_prev = MOVEMENT_APPROACH_ATTACK;
         } else {
             EventOption *option = &Options_Main[preference_rows[i]];
             option->val = option->val_prev = value;
@@ -943,11 +1008,21 @@ void Event_Update(void) {
     PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, ShotNoun(),
         Options_Main[OPT_STRICT].val);
 }
-static void ChangePreference(GOBJ *menu, int value) {
-    for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i)
-        TM_SetSetting(TM_SETTING_POWERSHIELD, i, i == TM_PS_HEIGHT ? HeightCode() :
-            i == TM_PS_POSITION ? position_code : i == TM_PS_SHOTS ? PackShots() : Options_Main[preference_rows[i]].val);
+/* A preference as it's saved: its row's value, except for these. */
+static unsigned SavedValue(unsigned i) {
+    int attacks = Options_Main[OPT_MOVEMENT].val == MOVEMENT_APPROACH_ATTACK;
+    if (i == TM_PS_HEIGHT) return HeightCode();
+    if (i == TM_PS_POSITION) return position_code;
+    if (i == TM_PS_SHOTS) return PackShots();
+    if (i == TM_PS_ATTACK) return attacks;
+    if (i == TM_PS_MOVEMENT && attacks) return MOVEMENT_APPROACHING;
+    return Options_Main[preference_rows[i]].val;
 }
+static void ChangePreference(GOBJ *menu, int value) {
+    for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i) TM_SetSetting(TM_SETTING_POWERSHIELD, i, SavedValue(i));
+}
+/* Powershield Followups needs it on. */
+static void ChangeVulnerability(GOBJ *menu, int value) { ChangePreference(menu, value); LabelRows(); }
 static void ChangeOverlay(GOBJ *menu, int value) { ChangePreference(menu, value); ApplyCue(); }
 /* Strict Powershield OSD is in the global flags word, shared with Powershield
  * Powershielded Laser, not one of this event's preferences. */
@@ -1082,17 +1157,17 @@ static void ClearFalco(void) {
     falco_shoot_direction = 0;
     falco_in_place = 0;
     hop.active = 0;
+    memset(&attack, 0, sizeof(attack));
+    memset(&shine, 0, sizeof(shine));
 }
-static void ClearRecovery(void) {
-    vuln.hit = vuln.tries = vuln.pressed = vuln.shined = vuln.wait = vuln.jump = 0;
-    vuln.fall = 0;
-}
+static void ClearRecovery(void) { vuln.hit = vuln.wait = vuln.fall = 0; }
 static void ClearPlans(void) {
     ClearFalco();
     samus = (SamusPlan){ .wait = -1 };
     samus_next = SAMUS_PICK;
     ClearShot();
     ClearRecovery();
+    memset(&punish, 0, sizeof(punish));
 }
 /* Place both fighters as Direction Right has them and keep it as the event's
  * savestate: you on the left facing left, as before, and the CPU facing you. */
@@ -1383,6 +1458,19 @@ static int PlanMove(FighterData *ft, int dest_line, float dest_x, float height, 
     }
     return found;
 }
+/* How far along floor `line` a hop may land: a platform's ends, or the main
+ * floor's (Battlefield's is three lines). */
+static void LandBounds(int line, float *low, float *high) {
+    const HopFloor *f = FloorOf(line);
+    if (f && f->platform) {
+        *low = f->a.X + LAND_INSET;
+        *high = f->b.X - LAND_INSET;
+    } else {
+        GroundEdges(low, high);
+        *low += COMBO_EDGE;
+        *high -= COMBO_EDGE;
+    }
+}
 /* A full hop combo that lands back on Falco's floor (on the ground, any floor
  * but a platform) with all its shots out, drifting toward you (never past
  * you), away or staying, as `intent` says, as near that as works: from under
@@ -1395,16 +1483,8 @@ static int PlanCombo(FighterData *ft, int combo, int intent, int dir, int ground
         { -30, -22, -13, -6, 0, 8, 16, 24, 32 },
     };
     LaserCombo *c = &combos[combo];
-    const HopFloor *from = FloorOf(ft->coll_data.ground_index);
     float x = ft->phys.pos.X, y0 = ft->phys.pos.Y, low, high, y[JUMP_FRAMES];
-    if (ground || !from) {
-        GroundEdges(&low, &high);
-        low += COMBO_EDGE;
-        high -= COMBO_EDGE;
-    } else {
-        low = from->a.X + LAND_INSET;
-        high = from->b.X - LAND_INSET;
-    }
+    LandBounds(ft->coll_data.ground_index, &low, &high);
     Jump(ft, ft->attr.jump_v_initial_velocity, c->press, c->fastfall, y);
     HopPlan plan = { .full = 1, .press = c->press, .shots = c->shots, .fastfall = c->fastfall, .dir = dir };
     plan.mash_end = c->shots > 1 ? c->press + LASER_START - 1 + Blasters[1].loop * (c->shots - 1) : c->press;
@@ -1446,7 +1526,7 @@ static int PickCombo(void) {
 /* Stay, come toward you or go away, at Movement's odds (the short hops'
  * table, its full and slight moves together). */
 static int PickIntent(void) {
-    static const u8 odds[][3] = { {1, 0, 0}, {4, 6, 4}, {2, 7, 2}, {4, 2, 6} };
+    static const u8 odds[][3] = { {1, 0, 0}, {4, 6, 4}, {2, 7, 2}, {4, 2, 6}, {2, 7, 2} };
     const u8 *o = odds[Options_Main[OPT_MOVEMENT].val];
     int total = o[0] + o[1] + o[2];
     if (o[0] == total) return INTENT_IN_PLACE;
@@ -1589,7 +1669,7 @@ static void RunHop(FighterData *player, FighterData *ft) {
         if (ft->state_id == ASID_KNEEBEND) {
             if (plan->full) ft->cpu.held |= PAD_BUTTON_Y;
             ft->cpu.lstickX = 127 * TakeoffStick(plan, ft->phys.pos.X);
-        } else if (!hop.started && (GroundActionable(ft) || vuln.jump)) {
+        } else if (!hop.started && (GroundActionable(ft) || shine.jump)) {
             ft->cpu.held |= PAD_BUTTON_Y;
             hop.started = 1;
         } else if (++hop.wait > HOP_START_LIMIT) {
@@ -1608,6 +1688,153 @@ static void RunHop(FighterData *player, FighterData *ft) {
     if (frame == plan->press || (frame > plan->press && frame <= plan->mash_end && !((frame - plan->press) & 1)))
         ft->cpu.held |= PAD_BUTTON_B;
     if (plan->fastfall && frame >= plan->fastfall && frame < plan->fastfall + FASTFALL_HOLD) ft->cpu.lstickY = -127;
+}
+/* Whether a fighter is in hitlag. */
+static int Frozen(FighterData *ft) { return ft->flags.hitlag || ft->flags.freeze || ft->dmg.hitlag_frames > 0; }
+/* Falco's shine, from the ground: down-B until it comes out, held to its
+ * ground Loop (the 4th frame, the first a jump cancels; a shine that went off
+ * a floor falls in the air one until it lands there). GOING while it drives
+ * him, JUMP on the think to jump out of it, OVER if it never came or ended
+ * some other way. */
+enum { SHINE_GOING, SHINE_JUMP, SHINE_OVER };
+static int ShineOut(FighterData *ft) {
+    int state = ft->state_id, shining = state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST;
+    if (shining) shine.out = 1;
+    if (!shine.out) {
+        /* Past a landing's lag (as his cycle waits it out), a fresh press every
+         * other think until one takes. */
+        if (state == ASID_LANDINGAIRLW || (state == ASID_LANDING && !GroundActionable(ft))) return SHINE_GOING;
+        if (++shine.tries > SHINE_TRIES) return SHINE_OVER;
+        shine.pressed = !shine.pressed;
+        if (shine.pressed) {
+            ft->cpu.held |= PAD_BUTTON_B;
+            ft->cpu.lstickY = -127;
+        }
+        return SHINE_GOING;
+    }
+    if (!shining) return SHINE_OVER;
+    if (state == FALCO_SHINE_LOOP) return SHINE_JUMP;
+    ft->cpu.held |= PAD_BUTTON_B;
+    return SHINE_GOING;
+}
+
+/* Approach + Attack (T14) ----------------------------------------------------
+ *
+ * Movement's Approaching, and once a laser hits you or your shield Falco can
+ * come in on it: from the first think he can act on the ground with you in
+ * reach, half the time he skips his fire delay and short hops at you with a
+ * dair. Reach is decided by walking the hop, from where he stands if that gets
+ * there and else out of a dash. A powershield, or a laser that missed, keeps
+ * him shooting. The dair's numbers are PlFc.dat's, posed by
+ * scripts/crouch_cancel_spacing.py: its hitboxes are out on its 5th to 24th
+ * frames (12% to the 14th), up to 9 in front of him and 1.5 under his feet.
+ * Pressed on his 7th airborne frame it's out from the short hop's peak to the
+ * ground, where the fastfall on the 14th puts him on the 18th, and he
+ * L-cancels its 18 frames of landing lag to 9. If it hit you or your shield he
+ * shines on the first frame he can, then jumps out into his next laser. */
+#define DAIR_FRAME 7       /* The airborne frame he dairs on, */
+#define DAIR_FASTFALL 14   /* and fastfalls on. */
+#define DAIR_LAST 24       /* The dair's last frame with a hitbox. */
+#define DAIR_GAP 4.f       /* He aims to land this far short of you, */
+#define DAIR_REACH 9.f     /* and comes in if the walk lands him this near you, */
+#define DAIR_LEVEL 6.f     /* on a floor this near yours in height. */
+static float DairSpot(FighterData *player, const HopPlan *plan) {
+    float low, high, x = player->phys.pos.X - plan->dir * DAIR_GAP;
+    LandBounds(plan->land_line, &low, &high);
+    return x < low ? low : x > high ? high : x;
+}
+/* The hop to you and whether it's from a dash, if there's one that reaches. */
+static int PlanDair(FighterData *player, FighterData *ft, HopPlan *out, int *from_dash) {
+    float x = ft->phys.pos.X, y0 = ft->phys.pos.Y, you = player->phys.pos.X, floor = player->phys.pos.Y, y[JUMP_FRAMES];
+    if (player->phys.air_state != 0) return 0;
+    CollectFloors();
+    HopPlan plan = { .fastfall = DAIR_FASTFALL, .dir = you < x ? -1 : 1, .land_line = player->coll_data.ground_index };
+    Jump(ft, ft->attr.hop_v_initial_velocity, 0, DAIR_FASTFALL, y);
+    plan.land_frame = LandingFrame(y, y0, floor);
+    if (!plan.land_frame || plan.land_frame > DAIR_FRAME + DAIR_LAST) return 0;
+    plan.target_x = DairSpot(player, &plan);
+    for (int dash = 0; dash < 2; ++dash) {
+        /* The dash's first frame, on his own floor, then the jump out of it. */
+        if (dash && fabs(floor - y0) > DAIR_LEVEL) break;
+        float speed = dash ? plan.dir * ft->attr.dash_initial_velocity : ft->phys.self_vel_ground.X;
+        HopResult result;
+        if (!SimulateHop(ft, &plan, dash ? x + speed : x, y0, speed, &result) ||
+            fabs(result.y - floor) > DAIR_LEVEL || fabs(result.x - you) > DAIR_REACH) continue;
+        *out = plan;
+        *from_dash = dash;
+        return 1;
+    }
+    return 0;
+}
+/* Whether the attack drives him this think, which his cycle then sits out. */
+static int RunAttack(FighterData *player, FighterData *ft) {
+    HopPlan *plan = &attack.plan;
+    int state = ft->state_id;
+    if (attack.shining) {
+        int step = ShineOut(ft);
+        if (step == SHINE_GOING) return 1;
+        ClearFalco();
+        shine.jump = step == SHINE_JUMP;
+        return 0;
+    }
+    if (ft->phys.air_state != 1) {
+        if (attack.air) {  /* Landed: a miss is back to his lasers. */
+            if (!attack.hit) {
+                ClearFalco();
+                return 0;
+            }
+            attack.shining = 1;
+            ShineOut(ft);
+            return 1;
+        }
+        plan->target_x = DairSpot(player, plan);
+        if (state == ASID_KNEEBEND) {
+            ft->cpu.lstickX = 127 * TakeoffStick(plan, ft->phys.pos.X);
+        } else if (++attack.wait > HOP_START_LIMIT) {
+            ClearFalco();
+            return 0;
+        } else if (attack.dash && state != ASID_DASH) {
+            ft->cpu.lstickX = 127 * plan->dir;  /* Into the dash, turning around first if he has to. */
+        } else if (!attack.jumped) {
+            ft->cpu.held |= PAD_BUTTON_Y;
+            attack.jumped = 1;
+        }
+        return 1;
+    }
+    /* Any L in the 7 frames before he lands L-cancels, so a fresh one every
+     * other think while the dair lasts, hitlag too. */
+    attack.tap = state == ASID_ATTACKAIRLW && !ft->flags.past_iasa && !attack.tap;
+    if (attack.tap) ft->cpu.held |= PAD_TRIGGER_L;
+    if (Frozen(ft)) {
+        if (state == ASID_ATTACKAIRLW) attack.hit = 1;
+        return 1;
+    }
+    if (++attack.air > HOP_TIMEOUT) {
+        ClearFalco();
+        return 0;
+    }
+    int frame = attack.air;
+    plan->target_x = DairSpot(player, plan);
+    ft->cpu.lstickX = 127 * HopStick(plan, frame, ft->phys.pos.X, ft->phys.self_vel.X);
+    if (frame == DAIR_FRAME) ft->cpu.cstickY = -127;
+    if (frame >= DAIR_FASTFALL && frame < DAIR_FASTFALL + FASTFALL_HOLD) ft->cpu.lstickY = -127;
+    return 1;
+}
+/* Whether he comes in now: one draw a laser, on the first think he could. */
+static int StartAttack(FighterData *player, FighterData *ft) {
+    if (!attack.pressure) return 0;
+    --attack.pressure;
+    if (Options_Main[OPT_MOVEMENT].val != MOVEMENT_APPROACH_ATTACK || hop.active || shine.jump || !GroundActionable(ft)) return 0;
+    HopPlan plan;
+    int dash;
+    if (!PlanDair(player, ft, &plan, &dash)) return 0;
+    attack.pressure = 0;
+    if (HSD_Randi(2)) return 0;
+    ClearFalco();
+    attack.plan = plan;
+    attack.dash = dash;
+    attack.active = 1;
+    return RunAttack(player, ft);
 }
 /* Laser Pattern's combos and each height's short hop laser, from Falco's
  * live attributes: the fastfall the short hop's falling thinks reach, as
@@ -1636,6 +1863,7 @@ static void PrepareFalco(FighterData *ft) {
 /* Falco's lasers. Distances that keep him on the stage scale like START_X.
  * A planned hop (above) takes over the cycle it's picked for. */
 static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
+    if (attack.active ? RunAttack(player_data, falco_data) : StartAttack(player_data, falco_data)) return;
     if (hop.active) {
         RunHop(player_data, falco_data);
         return;
@@ -1643,10 +1871,10 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
     int state = falco_data->state_id;
     int state_frame = falco_data->TM.state_frame;
 
-    /* Out of the recovery shine (CPU Vulnerability), the cycle starts now:
-     * its delay came before the shine. */
-    bool ground_actionable = (state == ASID_LANDING && state_frame > 4) || state == ASID_WAIT || vuln.jump;
-    if (vuln.jump) falco_wait_delay = 0;
+    /* Out of a shine (CPU Vulnerability's, whose delay came before it, or
+     * after a dair), the cycle starts now. */
+    bool ground_actionable = (state == ASID_LANDING && state_frame > 4) || state == ASID_WAIT || shine.jump;
+    if (shine.jump) falco_wait_delay = 0;
     bool in_turn = state == ASID_TURN;
     bool in_dash = state == ASID_DASH;
     bool in_jumpsquat = state == ASID_KNEEBEND;
@@ -1686,7 +1914,7 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
             return;
         }
         /* A short hop in place, as on a platform, out of the shine, which can't dash. */
-        if (falco_shoot_direction == 0 && (falco_in_place || vuln.jump)) {
+        if (falco_shoot_direction == 0 && (falco_in_place || shine.jump)) {
             falco_shoot_direction = falco_data->phys.pos.X < player_data->phys.pos.X ? 1 : -1;
             falco_dash_direction = 0;
             falco_jump_direction = 0;
@@ -1719,6 +1947,7 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
                 { 4, 3, 3, 1, 3 }, // MOVEMENT_RANDOM
                 { 2, 4, 3, 0, 2 }, // MOVEMENT_APPROACHING
                 { 4, 0, 2, 2, 4 }, // MOVEMENT_RETREATING
+                { 2, 4, 3, 0, 2 }, // MOVEMENT_APPROACH_ATTACK, between attacks
             };
 
             int movement = Options_Main[OPT_MOVEMENT].val;
@@ -2110,86 +2339,100 @@ static int ShotComingBack(GOBJ *cpu) {
     vuln.shot_count = count;
     return back;
 }
+/* Knocked down, until it's back on its feet. */
+static int Lying(int state) { return state >= ASID_DOWNBOUNDU && state <= ASID_DOWNSPOTD; }
+/* Out of hitstun but still not able to act: held or thrown, down, getting up
+ * or teching, dizzy, buried, asleep or frozen. */
+static int Helpless(FighterData *ft) {
+    int state = ft->state_id;
+    return ft->grab.attacker || (state >= ASID_DOWNBOUNDU && state <= ASID_FURAFURA) ||
+        (state >= ASID_CAPTUREPULLEDHI && state <= ASID_CAPTUREFOOT) || (state >= ASID_THROWNF && state <= ASID_THROWNLWWOMEN) ||
+        (state >= ASID_SHOULDEREDWAIT && state <= ASID_THROWNMEWTWOAIR) || state == ASID_DAMAGEICE || state == ASID_DAMAGEICEJUMP;
+}
+/* Whether your own hits and grabs work on the CPU this think (see punish above). */
+static int FollowupsOpen(FighterData *ft) {
+    int setting = Options_Main[OPT_FOLLOWUP].val;
+    if (Options_Main[OPT_CPU_VULN].val <= TM_PS_VULN_OFF || setting <= TM_PS_FOLLOWUP_OFF || setting >= TM_PS_FOLLOWUP_COUNT) {
+        memset(&punish, 0, sizeof(punish));
+        return 0;
+    }
+    if (ft->flags.hitstun || (punish.open && Helpless(ft))) {
+        punish.open = punish.away = 1;
+        punish.left = followup_frames[setting];
+        return 1;
+    }
+    if (punish.open && punish.left > 0) {
+        --punish.left;
+        return 1;
+    }
+    punish.open = 0;
+    return 0;
+}
+/* Your followups knocked the CPU off the stage or onto a ledge and their
+ * window's over: it has no way back, so it's as good as dead. */
+#define UNDER_STAGE 10.f  /* This far under the floor over its head is off the stage. */
+static int KnockedAway(FighterData *ft) {
+    Vec3 ground;
+    int line;
+    if (!punish.away || punish.open) return 0;
+    if (ft->state_id >= ASID_CLIFFCATCH && ft->state_id <= ASID_CLIFFJUMPQUICK2) return 1;
+    if (ft->phys.air_state == 1)
+        return !FindSolidGround(ft->phys.pos.X, &ground, &line) || ft->phys.pos.Y < ground.Y - UNDER_STAGE;
+    punish.away = 0;
+    return 0;
+}
 /* CPU Vulnerability's recovery: whether it drives the CPU this think, which
  * its own think then sits out (see vuln above). */
 static int Recover(FighterData *ft) {
     int setting = Options_Main[OPT_CPU_VULN].val;
-    vuln.jump = 0;
+    shine.jump = 0;
+    /* Knocked down, the stick up stands it up as soon as it can. */
+    if (Lying(ft->state_id)) ft->cpu.lstickY = 127;
     if (setting <= TM_PS_VULN_OFF || setting >= TM_PS_VULN_COUNT) {
         ClearRecovery();
         return 0;
     }
-    if (ft->flags.hitstun) {
-        /* Hit (again): whatever it was doing is over. */
+    if (ft->flags.hitstun || Helpless(ft)) {
+        /* Hit (again), or caught or knocked down by your followup: whatever it
+         * was doing is over. */
         if (!vuln.hit) {
-            ClearFalco();
             samus = (SamusPlan){ .wait = -1 };
             ClearShot();
         }
+        ClearFalco();
         ClearRecovery();
         vuln.hit = 1;
         vuln.wait = vuln_delays[setting];
         return 1;
     }
     if (!vuln.hit) return 0;
+    /* The delay first. */
+    if (!shine.out && vuln.wait > 0) {
+        --vuln.wait;
+        return 1;
+    }
     if (!IsFalco(ft)) {
-        if (vuln.wait > 0) {
-            --vuln.wait;
-            return 1;
-        }
         ClearRecovery();
         samus.wait = 0;  /* Her next hop as soon as she can, */
         samus.fired = ft->phys.air_state == 1;  /* and nothing more in this airtime. */
         ShotRecovered(ft);  /* The same for the other shots. */
         return 0;
     }
-    int state = ft->state_id, shining = state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST;
-    if (!vuln.shined) {
-        if (shining) vuln.shined = 1;
-        else {
-            /* The delay first. */
-            if (vuln.wait > 0) {
-                --vuln.wait;
-                return 1;
-            }
-            /* In the air, the stick down from his first falling think, which
-             * the fastfall check (ftCommon_CheckFallFast, before gravity)
-             * takes, held as a hop's is, and nothing else until he's down. */
-            if (ft->phys.air_state == 1) {
-                if (ft->phys.self_vel.Y < 0 && vuln.fall < FASTFALL_HOLD) {
-                    ++vuln.fall;
-                    ft->cpu.lstickY = -127;
-                }
-                return 1;
-            }
-            /* Down, past a landing's lag (as his cycle waits it out), down-B, a
-             * fresh press every other think until one takes. */
-            if (state == ASID_LANDING && !GroundActionable(ft)) return 1;
-            if (++vuln.tries > SHINE_TRIES) {
-                ClearRecovery();
-                return 0;
-            }
-            vuln.pressed = !vuln.pressed;
-            if (vuln.pressed) {
-                ft->cpu.held |= PAD_BUTTON_B;
-                ft->cpu.lstickY = -127;
-            }
-            return 1;
+    /* In the air, the stick down from his first falling think, which the
+     * fastfall check (ftCommon_CheckFallFast, before gravity) takes, held as a
+     * hop's is, and nothing else until he's down. */
+    if (!shine.out && ft->phys.air_state == 1) {
+        if (ft->phys.self_vel.Y < 0 && vuln.fall < FASTFALL_HOLD) {
+            ++vuln.fall;
+            ft->cpu.lstickY = -127;
         }
-    }
-    /* The shine ended some other way: back to the cycle. */
-    if (!shining) {
-        ClearRecovery();
-        return 0;
-    }
-    /* Hold it to the ground Loop's jump (a shine that went off a floor falls
-     * in the air one until it lands there). */
-    if (state != FALCO_SHINE_LOOP) {
-        ft->cpu.held |= PAD_BUTTON_B;
         return 1;
     }
+    int step = ShineOut(ft);
+    if (step == SHINE_GOING) return 1;
     ClearRecovery();
-    vuln.jump = 1;
+    ClearFalco();
+    shine.jump = step == SHINE_JUMP;
     return 0;
 }
 
@@ -2236,12 +2479,13 @@ void Event_Think(GOBJ *menu) {
 
     Fighter_ZeroCPUInputs(cpu_data);
     int vulnerable = Options_Main[OPT_CPU_VULN].val > TM_PS_VULN_OFF;
-    cpu_data->flags.no_reaction_always = !(ShotComingBack(cpu) && vulnerable);
-    if (vulnerable && cpu_data->dmg.percent != 0) {
+    int coming_back = ShotComingBack(cpu), followups = FollowupsOpen(cpu_data);
+    cpu_data->flags.no_reaction_always = !(vulnerable && (coming_back || followups));
+    if (vulnerable && !followups && cpu_data->dmg.percent != 0) {
         cpu_data->dmg.percent = 0;
         Fighter_SetHUDDamage(cpu_data->ply, 0);
     }
-    cpu_data->grab.vuln = 0x1FF;
+    cpu_data->grab.vuln = followups ? 0 : 0x1FF;
     player_data->shield.health = 60;
 
     // Manage Nana based on option. The CPU's never comes.
@@ -2262,8 +2506,15 @@ void Event_Think(GOBJ *menu) {
     }
 
     int state = cpu_data->state_id;
-    if (ASID_DEADDOWN <= state && state <= ASID_REBIRTHWAIT)
+    if ((ASID_DEADDOWN <= state && state <= ASID_REBIRTHWAIT) || KnockedAway(cpu_data))
         Reset();
+
+    /* His dair or shine hit you or your shield: that's not a laser to act out of. */
+    int connected = IsFalco(cpu_data) && Frozen(cpu_data) && Frozen(player_data) && !cpu_data->flags.hitstun &&
+        (state == ASID_ATTACKAIRLW || (state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST));
+    if (connected && !falco_connected)
+        PSReadouts_Interrupt(&Data()->readouts, player_data, player_data->flags.hitstun ? TM_LASER_HIT : TM_LASER_SHIELD);
+    falco_connected = connected;
 
     if (Recover(cpu_data)) return;
     if (IsSamus(cpu_data)) SamusShots(player_data, cpu_data);

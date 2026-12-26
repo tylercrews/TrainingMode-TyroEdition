@@ -1410,7 +1410,8 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
      * (events 12's and 11's) its third and fourth since T14
      * (TM_GLOBALS3_OFFSET, TM_GLOBALS4_OFFSET). Slots 7..9 (events 2 to 4's)
      * hold Ledgechase's rows since T14 (TM_LEDGE_ROWS_OFFSET), and slot 14
-     * (event 9's) Powershield Training's shot rows (TM_PS_SHOTS_OFFSET). */
+     * (event 9's) Powershield Training's shot rows (TM_PS_SHOTS_OFFSET), and slot
+     * 12 (event 7's) a fifth global word (TM_GLOBALS5_OFFSET). */
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were

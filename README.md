@@ -91,8 +91,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
         - this seems like it's covered by my ledgechase training, but maybe I could improve the variations on it.
     - make one where you juggle. and people get down on different stages in different ways.
     - make one where you have to start a combo and then follow up with one to two moves. 
-- for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
-- expand Powershield Training's CPU Vulnerability so that you can punish the CPU after a successful powershield
 - Powershield Powershielded Laser, past the simple version:
     - movement settings: the CPU walking, dashing or hopping around between lasers instead of standing still, and spacing presets for you
     - saved settings, so Your Side and the other OSD rows stick (Strict Powershield OSD already does)
@@ -255,6 +253,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Powershield Training** ([the numbers](docs/POWERSHIELD-TRAINING.md#every-other-projectile))
         - **Every other projectile you can powershield back**, since you run into a lot more than Falco's lasers and Samus's missiles: Fox's laser, Mario's and Luigi's fireballs, Dr. Mario's pills, Pikachu's and Pichu's Thunder Jolts, Sheik's needles, Samus's Charge Shot, Mewtwo's Shadow Ball, the Links' bombs, boomerangs and arrows, Ness's PK Fire, the Ice Climbers' ice, Mr. Game & Watch's Chef, Yoshi's eggs, and Peach's turnips, Bob-ombs and Beam Swords. Pick the CPU on the character select or in **Change Characters**.
         - **A menu for each CPU**, so you only see the rows it uses: **Shot** (the Links and Samus), **From** (a short hop or the ground), **Charge** (Charge Shot, Shadow Ball and arrows), **Needles** (1 or 6), **Turnip** (Normal, Dot Eyes, Stitch, Bob-omb or Beam Sword) and **Throw** (Hard, like the C-stick's, or Soft). They're all saved, and most have a Random.
+        - **Approach + Attack** is a new Movement for Falco, for when he's close enough that his laser is real pressure. Once one hits you or your shield, he mixes in a dair, and shines if it connects. A powershield keeps him out.
+        - **Powershield Followups** (Off, 4f, 8f or 16f) lets you punish the CPU after you powershield its shot back into it, since CPU Vulnerability only let you see the stun. It's how many frames past the stun your hits and grabs still work, and each hit starts it over so you can combo. It needs CPU Vulnerability on.
         - The CPU starts as close as its shot needs, and walks up or turns around to follow you, since most of them don't reach across the stage like a laser.
 
     - **Up-B Sweetspot**
@@ -262,7 +262,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Help** is its own menu now, with what a wall does to your up-B.
 
 - **Program changes**
-    - The save record is now version 33, which gives 24 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 4 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
+    - The save record is now version 34, which gives 28 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 8 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
     - **[Crouch cancel table](notes/frame-curiosities/CROUCH-CANCEL.md)**: a [spreadsheet](notes/frame-curiosities/crouch-cancel/crouch-cancel.xlsx) of every hit against every character, so you can see what percent you can crouch cancel it to, and whether it knocks you down or up after that. Strong and weak hitboxes are separate, and each one has straight-down DI next to the worst DI that still crouches. The note has how to crouch cancel and why it stops working.
     - **[Wallriding myth](notes/frame-curiosities/WALLRIDING.md)**: I'd heard that up-B into a wall makes it go farther up. It doesn't, for anyone: you rise exactly as far as the same angle in open air. Teleports even stop short if they hit the wall too head-on.
     - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.

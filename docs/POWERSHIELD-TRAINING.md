@@ -28,8 +28,9 @@ The menu lists only the rows this match's CPU uses (T14).
 | Direction | Right |
 | Falco Location | Ground; available only for Falco |
 | Falco Position | Right; available only for Falco |
-| Movement | In-Place; available only for Falco |
+| Movement | In-Place; available only for Falco. Approach + Attack (T14) mixes in dairs ([below](#approach--attack)) |
 | CPU Vulnerability | Off; or On 0f, 4f or 8f, so the CPU's own reflected shots hit it ([below](#cpu-vulnerability)) |
+| Powershield Followups | Off; or 4f, 8f or 16f, so your own hits work on the CPU after one does ([below](#powershield-followups)). Needs CPU Vulnerability |
 | Nana | On; available only for Ice Climbers |
 | Event OSDs | On; controls both event readouts |
 | Strict Powershield OSD | Off; shared with Powershield Powershielded Laser |
@@ -639,6 +640,52 @@ plus half how far it lands from the spot, and takes the short hop unless the
 full hop is 2 better. The worst planning frame in the tests runs about 300,000
 instructions in the probe, under a millisecond.
 
+### Approach + Attack
+
+**Movement**'s Approach + Attack (T14) is Approaching, except that a laser that
+hits you or your shield lets Falco come in on it. From the first frame he can
+act on the ground with you in reach, half the time he skips his fire delay and
+short hops at you with a dair. If it hits you or your shield he shines on the
+first frame he can, then jumps out of the shine into his next laser. If it
+misses he goes back to his lasers. A powershield, or a laser that misses you,
+keeps him out, so powershielding is how you stop him.
+
+He has 30 frames from the laser to come in (`PRESSURE_FRAMES`), one draw a laser,
+and what he does next always starts with a laser, so he never loops dair and
+shine on you.
+
+**In reach** is decided by walking the hop (`PlanDair`, with `SimulateHop`): he
+comes in if it lands him within 9 of you on your floor, from where he stands if
+that gets there (about 22 away) and else out of a dash (about 45). You have to be
+on the ground, on a floor a short hop from his reaches. He steers at you every
+frame of it, 4 short of you, and never lands nearer a ledge than 8.
+
+The dair's numbers are PlFc.dat's, posed by `scripts/crouch_cancel_spacing.py`:
+
+| | |
+| --- | --- |
+| Hitboxes | Frames 5 to 24, 12% to the 14th and then 9% |
+| Reach | About 9 in front of him, 4.5 behind and 1.5 under his feet |
+| Dair pressed | Airborne frame 7, with the C-stick, so the stick can still steer |
+| Fastfall | Airborne frame 14, landing on the 18th |
+| Landing lag | 18, or 9 with the L-cancel. He always L-cancels |
+
+A dair started on airborne frames 2 to 13 lands with its lag; from 15 on it
+auto-cancels and never hits. L is pressed every other frame of the dair, hitlag
+too, since any L in the 7 frames before landing counts.
+
+His dair or shine hitting you isn't a shot to act out of, so an **Act out of
+Laser** count still running stops with no frame, a finished one stays up, and the
+recovery cue follows the new stun (`PSReadouts_Interrupt`).
+
+`AttackTests` run it against the probe's Falco, whose dair has its real hitboxes,
+ECB, hitlag and landing lag: from 2 to 45 away on both sides, on every stage and
+on a platform, into your shield, what keeps him out, a miss, following you as you
+run, staying on the stage at the edge, the readouts, and a reflected laser ending
+it. Still to check in game: that the dair and the fastfall come out where these
+say, that the L-cancel takes, whether the shine reaches you after a dair on your
+shield, and how often half the time feels.
+
 ### Tests and what Dolphin has to show
 
 `FalcoTests` run the event against a frame model of Falco in the probe, written
@@ -841,6 +888,34 @@ hitstun and shine timing for each delay, a hit in the air (the fastfall and the
 shine on landing), Samus's knockback and return to her pattern, the percent
 staying at 0, and the setting saving.
 
+### Powershield Followups
+
+**Powershield Followups** (T14, saved), under CPU Vulnerability, is Off (the
+default), 4f, 8f or 16f: how long you have to punish the CPU after a reflected
+shot hits it. It's off limits until CPU Vulnerability is on. Your own hits and
+grabs work on it from the shot's hit, through its stun, until that many frames
+after it can act again: with 4f, one that connects on its 4th frame out of
+hitstun counts and one on its 5th doesn't.
+
+- **Combos.** Whatever stuns it inside the window holds it open and starts the
+  frames over: your hit's hitstun, a grab, a throw, or a knockdown and its getup.
+- **Percent.** It builds up through the window, so your moves have their real
+  knockback, and goes back to 0 once it closes.
+- **CPU Vulnerability's own frames are separate.** They're how long the CPU
+  waits before it acts. On 0f, Falco shines on his first frame out of the stun,
+  so punish him during it; On 8f leaves you 8 more frames.
+- **Getting up.** It never techs. Knocked down, it gets up in place as soon as it
+  can, then goes back to its recovery (Falco's shine) from where it is.
+- **Knocked away.** Off the stage or on a ledge once the window's over, it has no
+  way back, so both of you go back to the start, as when it dies.
+
+It's the same two switches CPU Vulnerability and the event already used
+(`FollowupsOpen`): `no_reaction_always` is off and `grab.vuln` is 0 on every think
+of the window. `FollowupTests` check each window's frames for Falco and Samus, a hit
+on its last frame, the percent, a grab, a knockdown, both ways of being knocked
+away and a reset. Still to check in game: throws and command grabs, each window's
+last frame, the getup, and other CPUs' recoveries from being launched.
+
 ## Powershield Bubble
 
 **Powershield Bubble** (T11, saved), under CPU Hop Peak Lines, is Off or one
@@ -933,7 +1008,10 @@ CPU Vulnerability is its bits 4-5, Off as 0, and Powershield Bubble its byte
 1's bits 0-3, stored as its distance from Gray mod 16, so 0 is Gray, its
 default, and a save from before version 29 reads Gray too, each with no version
 bump. The global Powershield Bubble (T14, `TM_SETTING_POWERSHIELD_BUBBLE`) is that
-color while score slot 14's byte 2 bit 7 is set, and Off without it. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14's
+color while score slot 14's byte 2 bit 7 is set, and Off without it. Approach + Attack is saved
+as Approaching with a bit of its own on (`TM_PS_ATTACK`), so an older build reads it as
+Approaching. That bit and Powershield Followups are the fifth global word's bits 0 and 1-2, in
+score slot 12, which `TYEX` version 34 (T14) claims. The other CPUs' rows (T14) are one packed value, `TM_PS_SHOTS`, in score slot 14's
 last two bytes (`0x1AAA`) since `TYEX` version 33: Shot for the Links in bits 0-1 and for Samus in 2-3,
 From 4-5, Charge 6-7, Needles 8-9, Throw 10-11 and Turnip 12-14 (`shot_rows`), each with
 its default as 0. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#powershield-trainings-shot-rows-0x1aa80x1aab).

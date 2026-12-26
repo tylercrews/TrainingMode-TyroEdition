@@ -557,6 +557,8 @@ enum TMPowershieldPreference {
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
     TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. The global row (T14, TM_SETTING_POWERSHIELD_BUBBLE) shares its color. */
     TM_PS_SHOTS, /* The other CPUs' shot rows (T14), packed by the event (shot_rows in powershield.c): score slot 14's last 2 bytes (version 33), but their top bit, the global Powershield Bubble's. 0 is every row's default. */
+    TM_PS_ATTACK, /* Movement's Approach + Attack (T14): it's saved as Approaching with this on, since Movement's 2 bits are full. The fifth global word (version 34). */
+    TM_PS_FOLLOWUP, /* Powershield Followups (T14), TMPowershieldFollowup: beside it. Off, the default, is 0. */
     TM_PS_PREF_COUNT
 };
 #define TM_PS_SHOTS_COUNT 0x8000
@@ -575,6 +577,8 @@ enum TMPowershieldTurnip {
  * shine past its first jump-cancel frame (Samus: waits after her hitstun)
  * before he starts shooting again. */
 enum TMPowershieldVulnerability { TM_PS_VULN_OFF, TM_PS_VULN_0F, TM_PS_VULN_4F, TM_PS_VULN_8F, TM_PS_VULN_COUNT };
+/* Powershield Followups (T14): how long after a reflected shot's stun your own hits still land. */
+enum TMPowershieldFollowup { TM_PS_FOLLOWUP_OFF, TM_PS_FOLLOWUP_4F, TM_PS_FOLLOWUP_8F, TM_PS_FOLLOWUP_16F, TM_PS_FOLLOWUP_COUNT };
 enum TMPowershieldSamusPattern { TM_PS_SAMUS_SHORT_HOP, TM_PS_SAMUS_PLATFORM, TM_PS_SAMUS_RANDOM, TM_PS_SAMUS_PATTERN_COUNT };
 /* Laser Height's range, Min to Max of Very Low, Low, Mid and High (T11). 0 to 4
  * keep what the single Laser Height row stored: Random, now Very Low to High,

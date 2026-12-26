@@ -301,7 +301,7 @@ static struct {
     float bottom;
 } sim = { .x_cross = 255, .y_cross = 255, .pass_line = -1 };
 /* CPU Vulnerability's Damage states (see Falco's model below). */
-static int IsDamage(int state) { return state == ASID_DAMAGEN2 || state == ASID_DAMAGEAIR2; }
+static int IsDamage(int state) { return state == ASID_DAMAGEN2 || state == ASID_DAMAGEAIR2 || state == ASID_DAMAGEFLYN; }
 static void SimState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; sim.frame = 0; }
 /* The tables' address, for the test to write, and how many frames each has. */
 float *TestPSSamusECB(int kind, int frames) {
@@ -491,6 +491,7 @@ static int falco_shot_count, falco_landing_count, falco_wrong, falco_cancelled, 
 static struct {
     int held, x, y, x_cross, y_cross, frame, released, first_air, laser, loop_flag, fastfall, tilt_dir, tilt_age, hop, from_line;
     int stun, gravity_delay, hit_tick;
+    int hitlag, l_age, struck, lag, cstick; /* The dair's model, below. */
     float vg;
 } fs;
 /* CPU Vulnerability's model, for Falco and Samus alike. A reflected shot's
@@ -511,9 +512,28 @@ static struct {
  * it into the ground Loop (ftFx_SpecialAirLwLoop_AirToGround). */
 enum { FALCO_SHINE = 360, FALCO_SHINE_LOOP_STATE, FALCO_AIR_SHINE = 365, FALCO_AIR_SHINE_LOOP };
 static int falco_shines, falco_shine_letgo, falco_shine_jumps;
+/* Approach + Attack's dair: the C-stick down from anything airborne that can
+ * act, PlFc.dat's hitboxes on its frames 5 to 24 (12% to the 14th, then 9%),
+ * from 1.5 under his feet, reaching 9 in front and 4.5 behind, against you,
+ * 12 tall and 2 to each side. A hit freezes both of you for floor(d / 3 + 3)
+ * frames, and puts you in hitstun, or in GuardSetOff if you're in your shield
+ * (you_shield). Landing in it is LandingAirLw, 18 frames or 9 with an L in
+ * the last 7 frames, or Landing before frame 5 and from frame 30. His ECB's
+ * bottom over his feet is its own, lower than the laser's, so he lands later.
+ * The shine's first frame hits within 9, for 8%. */
+#define DAIR_ECB_FRAMES 16
+static const float dair_ecb[DAIR_ECB_FRAMES] = { 4.84f, 5.74f, 4.6f, 3.45f, 3.23f, 2.92f, 2.75f, 2.84f, 3.14f, 3.42f, 3.49f, 3.31f, 3.f, 2.77f, 2.74f, 2.91f };
+static int falco_dairs, falco_dair_hits, falco_l_cancels, falco_full_lags, falco_auto_cancels, falco_shine_hits, falco_dair_air, falco_dair_x, you_shield, shine_hits;
+static void FalcoStrike(int damage) {
+    fs.hitlag = damage / 3 + 3;
+    ft[1].flags.hitlag = ft[0].flags.hitlag = 1;
+    if (you_shield) ft[0].state_id = ASID_GUARDSETOFF;
+    else { ft[0].flags.hitstun = 1; ft[0].state_id = ASID_DAMAGEN2; }
+}
 static void FalcoState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; fs.frame = 0; }
 static int FalcoIsPlatform(int line) { Vec2 a, b; int platform = 0; FloorLine(line, &a, &b, &platform); return platform; }
 static void FalcoLand(FighterData *f, int line, float y) {
+    int dair = f->state_id == ASID_ATTACKAIRLW ? fs.frame : 0;
     /* A shot still due in this loop, or a loop asked for, never comes. */
     if (fs.laser && (f->state_id == FALCO_LASER_START || f->state_id == FALCO_LASER_LOOP)) {
         int due = fs.laser <= 5 ? 13 : 13 + 16 * ((fs.laser - 6) / 16);
@@ -524,6 +544,13 @@ static void FalcoLand(FighterData *f, int line, float y) {
     fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0;
     if (falco_landing_count < 128) falco_landings[falco_landing_count++] = (FalcoLanding){
         line, f->phys.pos.X * 1000, y * 1000, sim_frames, fs.hop, FalcoIsPlatform(line) };
+    if (dair >= 5 && dair < 30) {
+        FalcoState(f, ASID_LANDINGAIRLW);
+        fs.lag = fs.l_age < 7 ? 9 : 18;
+        ++*(fs.lag == 9 ? &falco_l_cancels : &falco_full_lags);
+        return;
+    }
+    if (dair) ++falco_auto_cancels;
     FalcoState(f, ASID_LANDING);
 }
 /* The next frame's animation proc: the animation's frame, jumpsquat's takeoff
@@ -532,9 +559,13 @@ static void FalcoLand(FighterData *f, int line, float y) {
  * animation callback, so a state it enters reads 1 at the think. */
 static void FalcoAnim(FighterData *f, float sx) {
     ++fs.frame;
+    /* Knocked down 26 frames, up at its end or from DownWait with the stick up, 30 more to stand. */
+    if (f->state_id == ASID_DOWNBOUNDU && fs.frame > 26) FalcoState(f, f->cpu.lstickY > 84 ? ASID_DOWNSTANDU : ASID_DOWNWAITU);
+    else if (f->state_id == ASID_DOWNWAITU && f->cpu.lstickY > 84) FalcoState(f, ASID_DOWNSTANDU);
+    else if ((f->state_id == ASID_DOWNSTANDU && fs.frame >= 30) || (f->state_id == ASID_LANDINGAIRLW && fs.frame > fs.lag)) FalcoState(f, ASID_WAIT);
     if (IsDamage(f->state_id)) {
         if (fs.stun > 0 && --fs.stun == 0) f->flags.hitstun = 0;
-        if (!f->flags.hitstun && fs.frame >= 24) {
+        if (!f->flags.hitstun && fs.frame >= 24 && f->state_id != ASID_DAMAGEFLYN) {
             FalcoState(f, f->phys.air_state ? ASID_FALL : ASID_WAIT);
             ++f->TM.state_frame;
             return;
@@ -560,6 +591,15 @@ static void FalcoAnim(FighterData *f, float sx) {
 }
 static void FalcoTick(FighterData *f) {
     int held = f->cpu.held, x = f->cpu.lstickX, y = f->cpu.lstickY, pressed = held & ~fs.held;
+    int dair_input = f->cpu.cstickY <= -84 && fs.cstick > -84;
+    fs.cstick = f->cpu.cstickY;
+    if (pressed & PAD_TRIGGER_L) fs.l_age = 0; else if (fs.l_age < 255) ++fs.l_age;
+    if (fs.hitlag) {  /* Frozen: only the inputs' timers go on. */
+        fs.held = held;
+        ++sim_frames;
+        if (!--fs.hitlag) f->flags.hitlag = ft[0].flags.hitlag = 0;
+        return;
+    }
     float sx = x / 127.f, sy = y / 127.f, px = fs.x / 127.f, py = fs.y / 127.f;
     fs.x_cross = fabs(sx) >= .8f && fabs(px) < .8f ? 0 : fs.x_cross < 255 ? fs.x_cross + 1 : 255;
     fs.y_cross = sy <= -.66f && py > -.66f ? 0 : fs.y_cross < 255 ? fs.y_cross + 1 : 255;
@@ -586,6 +626,7 @@ static void FalcoTick(FighterData *f) {
             }
         } else if (actionable && shine_input) {
             ++falco_shines; FalcoState(f, FALCO_SHINE);
+            if (shine_hits && fabs(ft[0].phys.pos.X - f->phys.pos.X) < 9 && fabs(ft[0].phys.pos.Y - f->phys.pos.Y) < 9) { ++falco_shine_hits; FalcoStrike(8); }
         } else if (state == ASID_KNEEBEND) {
             if (!(held & PAD_BUTTON_Y)) fs.released = 1;
         } else if (state == ASID_TURN) {
@@ -641,7 +682,13 @@ static void FalcoTick(FighterData *f) {
     int can_act = state == ASID_JUMPF || state == ASID_JUMPB || state == ASID_FALL ||
         (state == ASID_DAMAGEAIR2 && !f->flags.hitstun);
     int air_shine = state == FALCO_AIR_SHINE || state == FALCO_AIR_SHINE_LOOP;
-    if (can_act && shine_input) {
+    if (pressed & PAD_TRIGGER_L && state != ASID_ATTACKAIRLW) ++falco_wrong;  /* An air dodge. */
+    if (can_act && dair_input) {
+        ++falco_dairs; fs.struck = 0; falco_dair_air = f->TM.state_frame;
+        FalcoState(f, ASID_ATTACKAIRLW);
+    } else if (state == ASID_ATTACKAIRLW) {
+        if (fs.frame >= 50) FalcoState(f, ASID_FALL);
+    } else if (can_act && shine_input) {
         ++falco_shines; fs.laser = 0;
         f->phys.self_vel.Y = 0; f->phys.self_vel.X /= 2; fs.gravity_delay = 4;
         FalcoState(f, FALCO_AIR_SHINE);
@@ -712,19 +759,31 @@ static void FalcoTick(FighterData *f) {
     f->phys.pos.X += vx;
     f->phys.pos.Y += f->phys.self_vel.Y;
     if (f->phys.self_vel.Y < 0) {
-        float bottom_before = before_y + FALCO_ECB, bottom = f->phys.pos.Y + FALCO_ECB, best_y = -1000;
+        float ecb = f->state_id == ASID_ATTACKAIRLW ? dair_ecb[fs.frame < DAIR_ECB_FRAMES ? fs.frame : DAIR_ECB_FRAMES - 1] : FALCO_ECB;
+        float bottom_before = before_y + ecb, bottom = f->phys.pos.Y + ecb, best_y = -1000;
         int best = -1;
         for (int i = 0; i < LineCount(); ++i) {
             float ly;
             if (!LineY(i, f->phys.pos.X, &ly)) continue;
             if (bottom_before >= ly && bottom < ly && ly > best_y) { best = i; best_y = ly; }
         }
-        if (best >= 0 && (air_shine || (IsDamage(state) && f->flags.hitstun))) {
+        if (best >= 0 && state == ASID_DAMAGEFLYN) {
+            f->phys.pos.Y = best_y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = best;
+            fs.vg = fs.fastfall = 0; f->flags.hitstun = 0; fs.stun = 0;
+            FalcoState(f, ASID_DOWNBOUNDU);
+        } else if (best >= 0 && (air_shine || (IsDamage(state) && f->flags.hitstun))) {
             f->phys.pos.Y = best_y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = best;
             fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0;
             if (air_shine) { f->state_id = FALCO_SHINE_LOOP_STATE; }
             else f->state_id = ASID_DAMAGEN2;
         } else if (best >= 0) FalcoLand(f, best, best_y);
+    }
+    /* The dair's hitboxes, after the frame's movement. */
+    float ahead = (ft[0].phys.pos.X - f->phys.pos.X) * f->facing_direction;
+    if (f->state_id == ASID_ATTACKAIRLW && fs.frame >= 5 && fs.frame <= 24 && !fs.struck && ahead < 11 && ahead > -6.5f &&
+        f->phys.pos.Y - 1.5f < ft[0].phys.pos.Y + 12 && f->phys.pos.Y + 12 > ft[0].phys.pos.Y) {
+        fs.struck = 1; ++falco_dair_hits; falco_dair_x = ahead * 1000;
+        FalcoStrike(fs.frame <= 14 ? 12 : 9);
     }
     FalcoAnim(f, sx);
 }
@@ -1072,6 +1131,10 @@ void TestPSMatch(int samus) {
     memset(&fs, 0, sizeof(fs)); fs.x_cross = fs.y_cross = 255;
     falco_shot_count = falco_landing_count = falco_wrong = falco_cancelled = falco_falls = falco_fastfalls = falco_hops = 0;
     falco_shines = falco_shine_letgo = falco_shine_jumps = 0; hud_damage = -1; hud_calls = 0;
+    falco_dairs = falco_dair_hits = falco_l_cancels = falco_full_lags = falco_auto_cancels = falco_shine_hits = falco_dair_air = you_shield = shine_hits = 0;
+    fs.l_age = 255; ft[1].attr.dash_initial_velocity = 1.9f; ft[1].grab.attacker = 0;
+    for (int i = 0; i < 2; ++i) ft[i].flags.hitlag = 0;
+    ft[0].flags.hitstun = 0;
     gobj_lists[MATCHPLINK_ITEM] = 0; ft[1].flags.hitstun = 0; ft[1].dmg.percent = 0;
     for (int i = 0; i < 2; ++i) {
         ft[i].phys.pos = (Vec3){i ? 30 : -30, 10, 0}; ft[i].phys.self_vel = (Vec3){0};
@@ -1401,6 +1464,26 @@ void TestPSShot(int slot, int live, int kind, int owner) {
     shot_data[slot].kind = kind == 0 ? ITEM_FALCOLASER : kind == 1 ? ITEM_SAMUSMISSILE : ITEM_FOXILLUSION;
     shot_data[slot].fighter_gobj = owner >= 0 ? &fighter[owner] : 0;
 }
+/* A followup's hit that knocks it into a tumble, which lands it on its back. */
+void TestPSKnock(int stun, int vx, int vy, int lift) {
+    TestPSHit(stun, vx, vy, lift);
+    ft[1].state_id = ASID_DAMAGEFLYN;
+}
+/* Grabbed by you (1), or let go (0). */
+void TestPSGrab(int held) {
+    ft[1].grab.attacker = held ? &fighter[0] : 0;
+    ft[1].state_id = held ? ASID_CAPTUREWAITLW : ASID_WAIT;
+}
+/* You, standing on a line or in the air (line -1), or the CPU in some state. */
+void TestPSPlaceYou(int x, int y, int line) {
+    ft[0].phys.pos = (Vec3){x / 1000.f, y / 1000.f, 0};
+    ft[0].phys.air_state = line < 0; ft[0].coll_data.ground_index = line;
+}
+void TestPSPlaceCPU(int x, int state) { ft[1].phys.pos.X = x / 1000.f; ft[1].state_id = state; }
+/* Whether you're in your shield when his dair lands on you, and whether his shine reaches. */
+void TestPSDefense(int shield, int shine) { you_shield = shield; shine_hits = shine; }
+/* You're out of the stun his attack put you in. */
+void TestPSUnstun(void) { ft[0].flags.hitstun = 0; ft[0].state_id = ASID_WAIT; }
 void TestPSPercent(int tenths) { ft[1].dmg.percent = tenths / 10.f; }
 int TestPSVuln(int key) {
     switch (key) {
@@ -1423,6 +1506,30 @@ int TestPSVuln(int key) {
     case 16: return ASID_WAIT;
     case 17: return ft[1].phys.self_vel.Y * 1000;
     case 18: return falco_fastfalls;
+    case 19: return ft[1].grab.vuln;
+    case 20: return punish.open;
+    case 21: return attack.active;
+    case 22: return attack.pressure;
+    case 23: return falco_dairs;
+    case 24: return falco_dair_hits;
+    case 25: return falco_l_cancels;
+    case 26: return falco_full_lags;
+    case 27: return falco_auto_cancels;
+    case 28: return falco_shine_hits;
+    case 29: return attack.dash;
+    case 30: return data.readouts.armed;
+    case 31: return data.readouts.kind;
+    case 32: return data.readouts.ready;
+    case 33: return OPT_FOLLOWUP;
+    case 34: return loads;
+    case 35: return ASID_DOWNBOUNDU;
+    case 36: return ASID_DOWNSTANDU;
+    case 37: return ASID_ATTACKAIRLW;
+    case 38: return ASID_LANDINGAIRLW;
+    case 39: return ASID_CLIFFWAIT;
+    case 40: return ASID_DASH;
+    case 41: return falco_dair_x;
+    case 42: return (s8)ft[1].cpu.cstickY;
     }
     return 0;
 }

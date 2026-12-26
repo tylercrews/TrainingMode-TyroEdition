@@ -29,6 +29,7 @@ GLOBALS3_START, GLOBALS3_SIZE = 0x1AB4, 4  # Slot 17: the third global word sinc
 GLOBALS4_START, GLOBALS4_SIZE = 0x1AB0, 4  # Slot 16: the fourth global word since version 31 (T14).
 LEDGE_START, LEDGE_SIZE = 0x1A8C, 12  # Slots 7..9: Ledgechase's rows since version 32 (T14).
 SHOTS_START, SHOTS_SIZE = 0x1AA8, 4  # Slot 14: Powershield Training's shot rows since version 33 (T14).
+GLOBALS5_START, GLOBALS5_SIZE = 0x1AA0, 4  # Slot 12: the fifth global word since version 34 (T14).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
 PAGE_SIZES = (8, 22, 12, 3)
@@ -292,18 +293,19 @@ class ScoreStorageAudit(unittest.TestCase):
             machine.cpu.mem_write(BASE + 0x1A64, b"\xA5" * 224)
             machine.call(0x8015EEC8)
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + 0x1A64, 4)), b"\xA5" * 4)
-            # The played flags and slots 0..6, 10..13 and 15 always clear. Tyro keeps
-            # Ledgechase's rows (slots 7..9) and Powershield Training's shot rows (slot 14)
+            # The played flags and slots 0..6, 10, 11, 13 and 15 always clear. Tyro keeps
+            # Ledgechase's rows (slots 7..9), the fifth global word (slot 12) and Powershield Training's shot rows (slot 14)
             # between them, the fourth to second global words (slots 16 to 18), the global flags
             # word (slot 19), the event name colors (slots 20..27) and the
             # record after them.
             self.assertEqual((GLOBALS4_START + GLOBALS4_SIZE, GLOBALS3_START + GLOBALS3_SIZE, GLOBALS2_START + GLOBALS2_SIZE,
                               GLOBALS_START + GLOBALS_SIZE), (GLOBALS3_START, GLOBALS2_START, GLOBALS_START, COLOR_START))
-            self.assertEqual((LEDGE_START, SHOTS_START), (SCORE_START + 7 * 4, SCORE_START + 14 * 4))
-            for start, end in ((0x1A68, LEDGE_START), (LEDGE_START + LEDGE_SIZE, SHOTS_START), (SHOTS_START + SHOTS_SIZE, GLOBALS4_START)):
+            self.assertEqual((LEDGE_START, GLOBALS5_START, SHOTS_START), (SCORE_START + 7 * 4, SCORE_START + 12 * 4, SCORE_START + 14 * 4))
+            for start, end in ((0x1A68, LEDGE_START), (LEDGE_START + LEDGE_SIZE, GLOBALS5_START), (GLOBALS5_START + GLOBALS5_SIZE, SHOTS_START), (SHOTS_START + SHOTS_SIZE, GLOBALS4_START)):
                 self.assertEqual(bytes(machine.cpu.mem_read(BASE + start, end - start)), bytes(end - start))
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + LEDGE_START, LEDGE_SIZE)), (b"\xA5" if preserve else b"\0") * LEDGE_SIZE)
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + SHOTS_START, SHOTS_SIZE)), (b"\xA5" if preserve else b"\0") * SHOTS_SIZE)
+            self.assertEqual(bytes(machine.cpu.mem_read(BASE + GLOBALS5_START, GLOBALS5_SIZE)), (b"\xA5" if preserve else b"\0") * GLOBALS5_SIZE)
             kept = GLOBALS4_SIZE + GLOBALS3_SIZE + GLOBALS2_SIZE + GLOBALS_SIZE + COLOR_SIZE + SPARE_SIZE
             self.assertEqual(GLOBALS4_START + kept, SPARE_END)
             self.assertEqual(bytes(machine.cpu.mem_read(BASE + GLOBALS4_START, kept)),
