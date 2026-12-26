@@ -100,7 +100,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - let the CPU powershield lasers that come in while it's still letting go of its last shield (a double laser's second shot gets through now)
     - a rally counter: how many times in a row the laser came back, with a session best
     - Change Stage, and Fox as an option for you
-- a training event where you sdi up out of jab reset
+- a training event where you sdi up out of jab reset. [How it works and when to push](notes/JAB-RESETS.md) is worked out
 - cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
@@ -261,6 +261,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **[Crouch cancel table](notes/frame-curiosities/CROUCH-CANCEL.md)**: a [spreadsheet](notes/frame-curiosities/crouch-cancel/crouch-cancel.xlsx) of every hit against every character, so you can see what percent you can crouch cancel it to, and whether it knocks you down or up after that. Strong and weak hitboxes are separate, and each one has straight-down DI next to the worst DI that still crouches. The note has how to crouch cancel and why it stops working.
     - **[Wallriding myth](notes/frame-curiosities/WALLRIDING.md)**: I'd heard that up-B into a wall makes it go farther up. It doesn't, for anyone: you rise exactly as far as the same angle in open air. Teleports even stop short if they hit the wall too head-on.
     - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.
+    - **[Jab reset table](notes/JAB-RESETS.md)**: a [spreadsheet](notes/jab-resets/jab-resets.xlsx) of every character against everyone's jab, with the percent that DIing up gets you out of a reset from. A push up works during the jab's freeze, and only Fox, Falco and Captain Falcon can be too low a percent for it.
 
 For T14 I'm using Claude Opus 5.6 on High.
 
