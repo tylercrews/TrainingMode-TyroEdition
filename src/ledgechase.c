@@ -311,7 +311,7 @@ static const LedgeRow Ledge_Rows[] = {
 #define MORE_ROWS 4
 #define LEDGE_ROW_PREF(i) ((i) < LEDGE_ROWS_FULL ? TM_LEDGECHASE_ROWS + (i) / TM_LEDGECHASE_ROWS_EACH : TM_LEDGECHASE_ROWS4)
 #define LEDGE_ROW_BIT(i) (1u << ((i) < LEDGE_ROWS_FULL ? (i) % TM_LEDGECHASE_ROWS_EACH : (i) - LEDGE_ROWS_FULL + MORE_ROWS))
-typedef char ledge_rows_fit[(countof(Ledge_Rows) <= LEDGE_ROWS_FULL + TM_LEDGECHASE_ROWS_EACH - 1 - MORE_ROWS && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
+typedef char ledge_rows_fit[(countof(Ledge_Rows) <= LEDGE_ROWS_FULL + TM_LEDGECHASE_ROWS_EACH - 2 - MORE_ROWS && TM_LEDGECHASE_ROWS4 == TM_LEDGECHASE_ROWS + 3) ? 1 : -1];
 /* The fourth 24 bits are other settings: where each one's start and how many it has. 0 is each one's default. */
 enum { MORE_REFRESHES = 0, MORE_REFRESHES_BITS = 3, MORE_PLANKING = 3, MORE_PLANKING_BITS = 1 };
 static int LoadMore(int shift, int bits) { return TM_GetSetting(TM_SETTING_LEDGECHASE, TM_LEDGECHASE_ROWS4) >> shift & ((1 << bits) - 1); }

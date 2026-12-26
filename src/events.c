@@ -320,6 +320,43 @@ EventDesc EdgeCancel = {
     .matchData = &EdgeCancel_MatchData,
 };
 
+// Jab Reset Training
+static EventMatchData JabReset_MatchData = {
+    .timer = MATCH_TIMER_HIDE,
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = false,
+    .timerRunOnPause = false,
+    .isCheckForZRetry = false,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerSeconds = 0,
+};
+EventDesc JabReset = {
+    .tyro_edited = true,
+    .eventName = "Jab Reset Training\n",
+    .eventDescription = "DI up to get out of a jab reset\nwithout a regular getup!",
+    .eventFile = "jabreset",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = {
+        .hmn = -1,
+        // Not Ganondorf, whose jab does too much, or Zelda, whose jab is three hits. The event makes her Sheik.
+        .cpu = -1 & ~CSSID_GANONDORF,
+    },
+    .cpuKind = -1,
+    .cpuDefault = CKIND_FOX,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3, // Before the fighters' input, after their animation.
+    .matchData = &JabReset_MatchData,
+};
+
 // Home Run Contest Field Play
 static EventMatchData HomeRunField_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -1207,6 +1244,7 @@ static EventDesc *General_Events[] = {
     &CrouchCancel,
     &MeteorCancel,
     &EdgeCancel,
+    &JabReset,
 };
 static EventPage General_Page = {
     .name = "General Tech",
@@ -1268,6 +1306,7 @@ static EventDesc *AllEvents_Events[] = {
     &GrabPunish,
     &Grabercise,
     &HomeRunField,
+    &JabReset,
     &LCancel,
     &LaserLand,
     &LedgeChase,
@@ -1332,7 +1371,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 21 && countof(CharacterSpecific_Events) == 12 &&
+    countof(General_Events) == 22 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events or Favorites entry to where it sits on its own page. The
  * caller has checked page and event. */
@@ -1396,6 +1435,7 @@ static EventDesc *const EventColor_Slots[] = {
     &CrouchCancel,
     &MeteorCancel,
     &EdgeCancel,
+    &JabReset,
 };
 /* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
  * most events there can be. */

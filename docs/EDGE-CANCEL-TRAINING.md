@@ -1,6 +1,6 @@
 # Edge Cancel Training
 
-Select **General Tech → Edge Cancel Training** (the last event), or find it in All Events. Land close enough to an edge that you slide off it, and the rest of your landing lag is gone. A bar on the floor shows where to land, and the text says how close you were. Source: [src/edgecancel.c](../src/edgecancel.c). The game's rules, and every character's moves, are in [the edge cancel notes](../notes/EDGE-CANCELS.md).
+Select **General Tech → Edge Cancel Training**, or find it in All Events. Land close enough to an edge that you slide off it, and the rest of your landing lag is gone. A bar on the floor shows where to land, and the text says how close you were. Source: [src/edgecancel.c](../src/edgecancel.c). The game's rules, and every character's moves, are in [the edge cancel notes](../notes/EDGE-CANCELS.md).
 
 You're alone, as any character on any legal stage. Hazards are off, so Randall isn't there.
 

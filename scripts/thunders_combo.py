@@ -66,7 +66,7 @@ class Chaser(flight.Flier):
 class Shined(j.Downed):
     """Standing and facing Fox, and shined."""
     allowed = [*j.Downed.allowed, (0x80090184, 0x800904F8), (0x8007CCE8, 0x8007CD60)]
-    KNOCKDOWN = 0x80097D40, 0x80097D88  # Picks how they land from their pose, which isn't here: `lying` says.
+    KNOCKDOWN = 0x80097D40, 0x80097D88  # Picks how they land from their pose, which isn't here: `lying_state` says.
     LAND, KEEP_SLIDING, HIT = 0x8007D7FC, 0x8007CCE8, j.struck_by.LAUNCH
 
     def block(self, uc, address, size, extra):
@@ -76,10 +76,18 @@ class Shined(j.Downed):
             return None
         return super().block(uc, address, size, extra)
 
-    def shined(self, stick=NO_DI, percent=20, frames=44, lying=j.BOUND_U):
-        """[(x, state)] by frame, holding the stick a way from the frame after the hit."""
-        self.lie()
-        self.enter(WAIT, 0, 0, 1)
+    fell, lying_state = False, j.BOUND_U
+
+    def next(self):
+        super().next()
+        if self.fell:
+            self.fell = False
+            self.call(self.LAND, sim.FIGHTER)
+            self.enter(self.lying_state, 0, 0, 1)
+            self.call(self.KEEP_SLIDING, sim.FIGHTER)
+
+    def take_shine(self, percent):
+        """Fox's shine, at the end of a frame."""
         self.fell, s = False, j.struck_by
         for offset, value, form in ((s.PERCENT, percent + 5., '>f'), (s.TAKEN, 5., '>f'), (s.ANGLE, 0, '>I'), (s.REGION, 1, '>I'),
                                     (s.KNOCKBACK, cc.knockback(spacing.COMMON, SHINE, percent, self.weight), '>f'),
@@ -89,15 +97,16 @@ class Shined(j.Downed):
         self.call(self.HIT, sim.GOBJ, 0xFFFFFFFF)
         self.freeze = cc.hitlag(spacing.COMMON, 5, cc.ELECTRIC, False)
         self.frozen(True)
+
+    def shined(self, stick=NO_DI, percent=20, frames=44):
+        """[(x, state)] by frame, holding the stick a way from the frame after the hit."""
+        self.lie()
+        self.enter(WAIT, 0, 0, 1)
+        self.take_shine(percent)
         out = [(self.x, self.state)]
         for _ in range(1, frames):
             self.stick = stick
             self.next()
-            if self.fell:
-                self.fell = False
-                self.call(self.LAND, sim.FIGHTER)
-                self.enter(lying, 0, 0, 1)
-                self.call(self.KEEP_SLIDING, sim.FIGHTER)
             out.append((self.x, self.state))
         return out
 

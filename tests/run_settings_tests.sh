@@ -104,5 +104,6 @@ python tests/test_homerun.py -v
 python tests/test_crouchcancel.py -v
 python tests/test_meteorcancel.py -v
 python tests/test_edgecancel.py -v
+python tests/test_jabreset.py -v
 
 python tests/test_shield_training.py -v

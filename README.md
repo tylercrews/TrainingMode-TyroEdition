@@ -100,7 +100,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - let the CPU powershield lasers that come in while it's still letting go of its last shield (a double laser's second shot gets through now)
     - a rally counter: how many times in a row the laser came back, with a session best
     - Change Stage, and Fox as an option for you
-- a training event where you sdi up out of jab reset. [How it works and when to push](notes/JAB-RESETS.md) is worked out
 - cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
@@ -155,6 +154,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - A teeter counts too, since it kills all of the lag. If you're facing the edge you have to hold toward it to slide off, so an arrow comes up when you are.
         - **Mode** (saved): Reset picks a platform and side and puts you back after each try, and Free Play lets you go anywhere.
         - **Help** has how to turn around from a teeter and air dodge to the ledge, so you can grab it more quickly. That's 9 to 15 frames at best, and the event times yours from the landing.
+    - **[Jab Reset Training](docs/JAB-RESET-TRAINING.md)** (General Tech): you're lying down, the CPU jabs you, and you DI up to get out of the reset without a regular getup.
+        - It tells you how many frames early or late you started pushing up, or which frame you got it on. You have to push while the jab has you frozen, which is only frames 1 to 3 for Fox's.
+        - **Knockdown** (saved): start lying down, or have a CPU Fox do Thunders combo on your Fox or Falco, where he shines you down, wavedashes in and jabs.
+        - It starts you at a percent where a push works, since Fox, Falco and Captain Falcon can be too low to get out. **D-pad up/down** changes it, and **left/right** switches sides.
+        - Only CPUs whose jab hits your character lying down can be picked in the menu, since a lot of jabs go right over.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:

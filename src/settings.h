@@ -378,6 +378,7 @@ enum TMSettingsField {
      * bit 7 says it's on everywhere. Off as 0, though the events' is Gray by default. */
     TM_SETTING_POWERSHIELD_BUBBLE,
     TM_SETTING_EDGE_CANCEL, /* Edge Cancel Training's menu (T14): the top bit of Ledgechase's rows, in score slot 9; see TMEdgeCancelPreference. */
+    TM_SETTING_JAB_RESET, /* Jab Reset Training's menu (T14): the bit under that one; see TMJabResetPreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -502,7 +503,7 @@ enum TMLedgechasePreference {
 };
 #define TM_LEDGECHASE_ROWS_EACH 24
 #define TM_LEDGECHASE_ROWS_COUNT 0x1000000
-#define TM_LEDGECHASE_ROWS4_COUNT 0x800000 /* The top bit is Edge Cancel Training's. */
+#define TM_LEDGECHASE_ROWS4_COUNT 0x400000 /* The top bit is Edge Cancel Training's, and the next Jab Reset Training's. */
 #define TM_LEDGECHASE_LASER_COUNT 4 /* Random, Both Low, First Mid, First High; 3 bits hold up to 8. */
 enum TMUnderFirePreference {
     TM_UNDERFIRE_ATTACK_PARTICLES,
@@ -525,6 +526,9 @@ enum TMMeteorCancelPreference { TM_MC_MOVE, TM_MC_PREF_COUNT };
 /* Edge Cancel Training (T14). */
 enum TMEdgeCancelMode { TM_EC_RESET, TM_EC_FREE_PLAY, TM_EC_MODE_COUNT };
 enum TMEdgeCancelPreference { TM_EC_MODE, TM_EC_PREF_COUNT };
+/* Jab Reset Training (T14): how you're knocked down. */
+enum TMJabResetStart { TM_JR_LYING, TM_JR_THUNDERS, TM_JR_START_COUNT };
+enum TMJabResetPreference { TM_JR_START, TM_JR_PREF_COUNT };
 enum TMLowLaserPreference {
     TM_LOW_LASER_OSDS, TM_LOW_LASER_SUPPRESS_GLOBAL,
     TM_LOW_LASER_POSITION, TM_LOW_LASER_HEIGHT, /* TYEX byte 35, still version 15. */
