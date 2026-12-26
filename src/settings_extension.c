@@ -736,9 +736,17 @@ static uint8_t *ledge_rows(uint8_t *r,unsigned index) {
     return r-(TM_EXTENSION_OFFSET-TM_LEDGE_ROWS_OFFSET)+(index-TM_LEDGECHASE_ROWS)*3; }
 static int global_ledge_rows(unsigned field,unsigned index) { return field==TM_SETTING_LEDGECHASE &&
     index>=TM_LEDGECHASE_ROWS && index<=TM_LEDGECHASE_ROWS4; }
-static unsigned ledge_rows_value(uint8_t *r,unsigned index) { uint8_t *g=ledge_rows(r,index); return g[0]<<16|g[1]<<8|g[2]; }
+/* The last setting's top bit is Edge Cancel Training's Mode (T14, no version bump), stored as
+ * itself. No row ever used it, so it's 0 in every record that owns the slots: Reset. */
+#define EDGE_CANCEL_BIT 0x80u
+static unsigned ledge_rows_kept(unsigned index) { return index==TM_LEDGECHASE_ROWS4?EDGE_CANCEL_BIT:0; }
+static unsigned ledge_rows_count(unsigned index) { return index==TM_LEDGECHASE_ROWS4?TM_LEDGECHASE_ROWS4_COUNT:TM_LEDGECHASE_ROWS_COUNT; }
+static unsigned ledge_rows_value(uint8_t *r,unsigned index) {
+    uint8_t *g=ledge_rows(r,index); return (g[0]&~ledge_rows_kept(index))<<16|g[1]<<8|g[2]; }
+static int global_edge_cancel(unsigned field,unsigned index) { return field==TM_SETTING_EDGE_CANCEL && index==TM_EC_MODE; }
 typedef char TMExtension_LedgeRows[(TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_PREF_COUNT-1 && TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_ROWS+3 &&
-    TM_LEDGE_ROWS_SIZE==4*3 && TM_LEDGECHASE_ROWS_COUNT==1u<<TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS_EACH==3*8) ? 1 : -1];
+    TM_LEDGE_ROWS_SIZE==4*3 && TM_LEDGECHASE_ROWS_COUNT==1u<<TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS_EACH==3*8 &&
+    TM_LEDGECHASE_ROWS4_COUNT==EDGE_CANCEL_BIT<<16 && TM_EC_MODE_COUNT==2 && TM_EC_PREF_COUNT==1) ? 1 : -1];
 #define LEDGE_LASER_BYTE 0
 #define LEDGE_LASER_MASK 7u
 typedef char TMExtension_LedgeLaser[(TM_LEDGECHASE_LASER==TM_LEDGECHASE_ROWS-1 && TM_LEDGECHASE_LASER_COUNT<=LEDGE_LASER_MASK+1) ? 1 : -1];
@@ -1419,6 +1427,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
             TMExtension_Read(r,TM_SETTING_POWERSHIELD,TM_PS_BUBBLE):TM_COLOR_OFF;
     if(global_drift(field,index)) return !(supported(r) && (ps_shots((uint8_t *)r)[DRIFT_BYTE]&DRIFT_OFF_BIT));
     if(global_ledge_rows(field,index)) return owns_ledge_rows(r)?ledge_rows_value((uint8_t *)r,index):0;
+    if(global_edge_cancel(field,index)) return owns_ledge_rows(r) && !!(ledge_rows((uint8_t *)r,TM_LEDGECHASE_ROWS4)[0]&EDGE_CANCEL_BIT);
     if(global_ledge_laser(field,index)) {
         unsigned value=owns_globals4(r)?globals4((uint8_t *)r)[LEDGE_LASER_BYTE]&LEDGE_LASER_MASK:0;
         return value<TM_LEDGECHASE_LASER_COUNT?value:0;
@@ -1652,14 +1661,15 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int crouch=global_crouch(field,index);
     int meteor=global_meteor(field,index);
     int boost=global_boost(field,index);
+    int edge=global_edge_cancel(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !drift && !crouch && !meteor && !boost && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?TM_LEDGECHASE_ROWS_COUNT:shots?TM_PS_SHOTS_COUNT:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !drift && !crouch && !meteor && !boost && !edge && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1677,6 +1687,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t pikachu_before=pikachu?globals3(r)[PIKACHU_BYTE]:0;
     unsigned more_before=more?eg_more(r,index):0;
     unsigned rows_before=rows?ledge_rows_value(r,index):0;
+    uint8_t edge_before=edge?ledge_rows(r,TM_LEDGECHASE_ROWS4)[0]:0;
     unsigned shots_before=shots?ps_shots_value(r):0;
     uint8_t drift_before=drift || meteor || boost?ps_shots(r)[DRIFT_BYTE]:0;
     unsigned crouch_before=crouch?crouch_value(r,index):0;
@@ -1724,7 +1735,8 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     }
     else if(pikachu) globals3(r)[PIKACHU_BYTE]=value^TM_EG_PIKACHU_DEFAULT;
     else if(more) { uint8_t *g=eg_more_word(r,index); g[1]=value>>16; g[2]=value>>8; g[3]=value; }
-    else if(rows) { uint8_t *g=ledge_rows(r,index); g[0]=value>>16; g[1]=value>>8; g[2]=value; }
+    else if(rows) { uint8_t *g=ledge_rows(r,index); g[0]=(g[0]&ledge_rows_kept(index))|value>>16; g[1]=value>>8; g[2]=value; }
+    else if(edge) { uint8_t *byte=ledge_rows(r,TM_LEDGECHASE_ROWS4); *byte=(*byte&~EDGE_CANCEL_BIT)|(value?EDGE_CANCEL_BIT:0); }
     else if(shots) { uint8_t *g=ps_shots(r); g[2]=(g[2]&PS_BUBBLE_ALL_BIT)|value>>8; g[3]=value; }
     else if(drift) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~DRIFT_OFF_BIT)|(value?0:DRIFT_OFF_BIT); }
     else if(crouch) set_crouch(r,index,value);
@@ -1755,6 +1767,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(pikachu && globals3(r)[PIKACHU_BYTE]!=pikachu_before) return 1;
     if(more && eg_more(r,index)!=more_before) return 1;
     if(rows && ledge_rows_value(r,index)!=rows_before) return 1;
+    if(edge && ledge_rows(r,TM_LEDGECHASE_ROWS4)[0]!=edge_before) return 1;
     if(shots && ps_shots_value(r)!=shots_before) return 1;
     if((drift || meteor || boost) && ps_shots(r)[DRIFT_BYTE]!=drift_before) return 1;
     if(crouch && crouch_value(r,index)!=crouch_before) return 1;

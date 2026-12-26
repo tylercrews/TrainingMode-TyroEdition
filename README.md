@@ -111,7 +111,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
 - a doubles event where you try to shoot or get hit by a falco laser to recover
 - teams shield pressure practice event?
-- edge cancelling moves event, with overlays on platforms where you need to hit, different overlays for every character with gecko codes. See [what it takes and how it could work](notes/EDGE-CANCELS.md#an-event)
+- Gecko codes for Edge Cancel Training's bar, so you can see where to land in vanilla Melee. [One code could cover every character](notes/EDGE-CANCELS.md#the-event)
 - sdi practice where you're trying to get out of like falcon nair
 - double jump sweet spot event (really good for luigi where you have to do like a reverse double jump in a specific spot)
 - new objects in eggsercise. practice hitting in other spots other than on the floor
@@ -149,6 +149,12 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - It shows how many frames late your jump or up-B was, or how many too early, which locks you out of it for 40 frames. You can cancel from the 8th frame after the hit's freeze, whatever hits you.
         - **Move** (saved) picks which of the CPU's meteors hits you, like Donkey Kong's forward air, down air or Headbutt.
         - **D-pad left/right** switches your side, and **up/down** changes your percent, since you fall farther before you can cancel at higher ones.
+    - **[Edge Cancel Training](docs/EDGE-CANCEL-TRAINING.md)** (General Tech): land close enough to an edge that you slide off it, which skips the rest of the landing lag. It works for every character's aerials and wavelands.
+        - A bar on the floor shows where to land. It grows with your speed, since that's what decides how close you have to be, and it's green where you save the most frames.
+        - It tells you how many frames you saved, or how far off you were and how many frames early.
+        - A teeter counts too, since it kills all of the lag. If you're facing the edge you have to hold toward it to slide off, so an arrow comes up when you are.
+        - **Mode** (saved): Reset picks a platform and side and puts you back after each try, and Free Play lets you go anywhere.
+        - **Help** has how to turn around from a teeter and air dodge to the ledge, so you can grab it more quickly. That's 9 to 15 frames at best, and the event times yours from the landing.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:
@@ -254,7 +260,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - The save record is now version 33, which gives 24 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 4 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.
     - **[Crouch cancel table](notes/frame-curiosities/CROUCH-CANCEL.md)**: a [spreadsheet](notes/frame-curiosities/crouch-cancel/crouch-cancel.xlsx) of every hit against every character, so you can see what percent you can crouch cancel it to, and whether it knocks you down or up after that. Strong and weak hitboxes are separate, and each one has straight-down DI next to the worst DI that still crouches. The note has how to crouch cancel and why it stops working.
     - **[Wallriding myth](notes/frame-curiosities/WALLRIDING.md)**: I'd heard that up-B into a wall makes it go farther up. It doesn't, for anyone: you rise exactly as far as the same angle in open air. Teleports even stop short if they hit the wall too head-on.
-    - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land, for an event to practice them. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.
+    - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.
 
 For T14 I'm using Claude Opus 5.6 on High.
 

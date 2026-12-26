@@ -1,6 +1,6 @@
 # Edge canceling
 
-An edge cancel is sliding off an edge during a landing, so you skip the rest of its lag. This is which moves do it, how close to the edge you have to land, and [how an event could teach it](#an-event).
+An edge cancel is sliding off an edge during a landing, so you skip the rest of its lag. This is which moves do it, how close to the edge you have to land, and [the event that teaches it](#the-event).
 
 **The table is [edge-cancels.xlsx](edge-cancels/edge-cancels.xlsx)**: every move of all 26 characters, whether it edge cancels, and how far from the edge you can land. [edge-cancels.json](edge-cancels/edge-cancels.json) is the same thing for an event to read.
 
@@ -57,39 +57,24 @@ It depends on your speed, your friction and the move's lag. At top drift speed, 
 - **The L-cancel doesn't matter if you make it.** Missing it even gives you longer to slide off. You need it for when you miss the edge.
 - **A little late still works.** At a speed of 1, Captain Falcon still landed with his feet 0.7 past the edge, and missed the platform at 0.9.
 
-## An event
+## The event
 
-What I'd build, and most of it can be worked out live from the fighter's own numbers, so no per-character tables are needed.
+[Edge Cancel Training](../docs/EDGE-CANCEL-TRAINING.md) (T14) is built on this. The bar and what it says are worked out live from the fighter's own numbers, so there are no tables for each character.
 
-**The overlay** is a bar on the platform from the edge in to the reach: `ThreatLines_Slide(landing speed, lag - 2) - 0.1` (`src/threat_lines.h`).
+- **A teeter counts as a success**, since it ends the lag on the same frame.
+- **There's a mode that resets**, which picks a platform and side, and one for free play, which doesn't.
+- **There's no CPU**, since its body can keep you from sliding off.
+- **It has the aerials, wavelands and empty landings**, which work the same for everyone. The specials in the table aren't in it.
+- **There are no Gecko codes yet.** Since the bar comes from the fighter's attributes, one code could cover all 26 characters.
 
-- **It moves with your speed**, since that's what decides it. While you're on the ground it shows your top drift speed, so there's something to aim for before you jump.
-- **Shaded by frames saved**: brightest at the edge, a step dimmer for each frame of sliding.
-- **An arrow at the edge** while you're facing it, since that's when you have to hold toward it.
-- Both edges of every platform and of the main stage. `EdgeCancel_Platforms` (`src/edge_cancels.h`) already finds the platforms, and it draws behind the fighters like the other overlays.
+## Teetering to the ledge
 
-**The OSD**, once per landing:
+- **Turn, jump, air dodge.** From a teeter, a tap back turns you around on the spot (Turn), and you can jump on the next frame. An air dodge about 20° below level leaves the edge with your back to the outside, and a fast fall from the first frame of the fall reaches the ledge 9 to 15 frames after the teeter's first. `python scripts/edge_cancel_landings.py ledge` flies it for everyone on Battlefield with the game's own states and ledge check, at 20, 30 and 45° below level and six fast fall timings. The fastest was always 20° and the first frame.
+- **Turning around and shielding never slid off.** Marth was tried in 48 body shapes on each of the six legal stages, plus 1,080 random tries on Fountain of Dreams and Battlefield.
 
-| What happened | What it says |
-| --- | --- |
-| Slid off | Edge canceled, frames saved out of the most possible, and how far from the edge you landed |
-| Teetered | the same, plus that you weren't holding toward the edge |
-| Stood it out | how far short, in units and in frames ("1.2 too far, 1 frame early") |
-| Missed the platform | how far past the edge you were |
-| Not moving toward it | that, instead of a distance |
+## The main stage can land you again
 
-- Missing an L-cancel could go on the same line. L-Cancel Training already counts Fall or a teeter right after an aerial's landing as an edge cancel (`src/lcancel.c`).
-- **The CPU has to stay off the platform**, since its body can keep you from sliding off.
-
-**Which moves**: start with the five aerials, wavelands and empty landings, which work the same for everyone. The specials in the table could come after.
-
-**Gecko codes**: since the zone comes from the fighter's attributes, one code could cover all 26 characters, instead of one for each.
-
-Still to decide:
-
-- Practice freely with a restart button, or get put back in place after each landing?
-- Pick one platform and side, a random one, or leave it open?
-- Should a teeter count as a success? It saves the same frames, but you lose your speed.
+`mpLib_8004ED5C`, the check for landing from the air, stretches a floor that ends at a wall by 1 unit. Every main stage ledge ends at one, and platforms don't. So a slide that leaves you less than about 1.1 past a main stage ledge usually lands you again on the next frame, back at the edge, in an ordinary landing. The event doesn't count a landing after fewer than 3 frames in the air. This is from running the collision code. It hasn't been seen in Dolphin.
 
 ## How the game does it
 
@@ -102,7 +87,7 @@ Still to decide:
 
 `tests/test_edge_cancel_moves.py` lands all 26 characters' aerials on Battlefield's side platform, L-canceled and not, right by the edge and just inside and outside the reach, and tries every way to face and hold the stick.
 
-Not checked: anything in Dolphin, slopes, moving platforms (which add their own speed), and the specials past what their callbacks say.
+Not checked: anything in Dolphin, moving platforms (which add their own speed), and the specials past what their callbacks say.
 
 ## Side-Bs and zips onto platforms
 

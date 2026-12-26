@@ -288,6 +288,38 @@ EventDesc MeteorCancel = {
     .matchData = &MeteorCancel_MatchData,
 };
 
+// Edge Cancel Training
+static EventMatchData EdgeCancel_MatchData = {
+    .timer = MATCH_TIMER_HIDE,
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = false,
+    .timerRunOnPause = false,
+    .isCheckForZRetry = false,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerSeconds = 0,
+};
+EventDesc EdgeCancel = {
+    .tyro_edited = true,
+    .eventName = "Edge Cancel Training\n",
+    .eventDescription = "Slide off the edge as you land to\nskip the landing lag!",
+    .eventFile = "edgecancel",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_EVENT,
+    .allowed_characters = { .hmn = -1, .cpu = -1 },
+    .cpuKind = -1, // Nobody, whose body could keep you from sliding off.
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = true, // Nana's could too.
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3, // Before the fighters' input, after their animation.
+    .matchData = &EdgeCancel_MatchData,
+};
+
 // Home Run Contest Field Play
 static EventMatchData HomeRunField_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -1174,6 +1206,7 @@ static EventDesc *General_Events[] = {
     &HomeRunField,
     &CrouchCancel,
     &MeteorCancel,
+    &EdgeCancel,
 };
 static EventPage General_Page = {
     .name = "General Tech",
@@ -1223,6 +1256,7 @@ static EventDesc *AllEvents_Events[] = {
     &AttackOnShield,
     &Combo,
     &CrouchCancel,
+    &EdgeCancel,
     &Edgeguard,
     &Eggs,
     &EscapeDThrowKnee,
@@ -1298,7 +1332,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 20 && countof(CharacterSpecific_Events) == 12 &&
+    countof(General_Events) == 21 && countof(CharacterSpecific_Events) == 12 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events or Favorites entry to where it sits on its own page. The
  * caller has checked page and event. */
@@ -1361,6 +1395,7 @@ static EventDesc *const EventColor_Slots[] = {
     &HomeRunField,
     &CrouchCancel,
     &MeteorCancel,
+    &EdgeCancel,
 };
 /* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
  * most events there can be. */

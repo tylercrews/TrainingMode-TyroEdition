@@ -1,6 +1,6 @@
 # Meteor Cancel Training
 
-Select **General Tech → Meteor Cancel Training** (the last event), or find it in All Events. You're out off the side of the stage, the CPU hits you down with a meteor smash, and you cancel it with a double jump or an up-B and make it back. Then it sets up again. Source: [src/meteorcancel.c](../src/meteorcancel.c). The game's rules for it are in [the meteor cancel notes](../notes/UPB-SWEETSPOT-RESEARCH.md#meteor-cancels).
+Select **General Tech → Meteor Cancel Training**, or find it in All Events. You're out off the side of the stage, the CPU hits you down with a meteor smash, and you cancel it with a double jump or an up-B and make it back. Then it sets up again. Source: [src/meteorcancel.c](../src/meteorcancel.c). The game's rules for it are in [the meteor cancel notes](../notes/UPB-SWEETSPOT-RESEARCH.md#meteor-cancels).
 
 Pick any character for yourself, any legal stage, and a CPU that has a meteor. The ones that don't can't be picked, on the character select or in the event's menu.
 

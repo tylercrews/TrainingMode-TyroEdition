@@ -12,8 +12,9 @@
  * MatchSwap_BeforeRestart for its own cleanup (it runs for a fighter change, a
  * stage change or both) and calls MatchSwap_Init from Event_Init, after any
  * FighterSwap_Restrict. It's for stage-select events with a training CSS, as
- * restart_on_stage and restart_on_fighters require. The plain pause menu lists
- * the rows through EventMenu_GetOption. See
+ * restart_on_stage and restart_on_fighters require. One with no CPU drops that
+ * row after MatchSwap_Init (edgecancel.c). The plain pause menu lists the rows
+ * through EventMenu_GetOption. See
  * notes/MID-EVENT-CHARACTER-STAGE-SWAP.md. */
 #include "fighter_swap.h"
 

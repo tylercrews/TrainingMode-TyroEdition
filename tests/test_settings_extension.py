@@ -40,6 +40,7 @@ EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 51
 EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT.
 CROUCH_CANCEL = 64  # TM_SETTING_CROUCH_CANCEL: its hit, its percent and the CPU the hit is for (T14).
+EDGE_CANCEL = 67  # TM_SETTING_EDGE_CANCEL, index 0: its mode (T14), the top bit of Ledgechase's rows.
 METEOR_CANCEL = 65  # TM_SETTING_METEOR_CANCEL, index 0: its move (T14), in slot 14's byte 1 bits 5-6.
 FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
@@ -5247,20 +5248,53 @@ class EventColorTests(unittest.TestCase):
         above = bytes(m.cpu.mem_read(EXT - LEDGE_ROWS_AT + LEDGE_ROWS_SIZE, LEDGE_ROWS_AT - LEDGE_ROWS_SIZE + REGION_SIZE))
         core, want = m.record(), [0] * 4
         for i, index in enumerate(LEDGE_ROWS):
-            for value in (0xFFFFFF, 1, 0x800000, 0x123456 + i):
+            top = 0x800000 if index != LEDGE_ROWS[-1] else 0x400000  # The last one's top bit is Edge Cancel Training's.
+            for value in (top * 2 - 1, 1, top, 0x123456 + i):
                 m.call('TestClearDirty')
                 m.call('Settings_Set', LEDGE, index, value)
                 want[i] = value
                 self.assertEqual((m.call('TestDirty'), [m.call('Settings_Get', LEDGE, j) for j in LEDGE_ROWS]), (1, want))
                 self.assertEqual(self.ledge_rows(), b'\xA5' * 4 + b''.join(v.to_bytes(3, 'big') for v in want) + b'\xA5' * 4)
             m.call('TestClearDirty')
-            for value in (want[i], 0x1000000, 0xFFFFFFFF):  # No change, then out of range.
+            for value in (want[i], top * 2, 0xFFFFFFFF):  # No change, then out of range.
                 m.call('Settings_Set', LEDGE, index, value)
             self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', LEDGE, index)), (0, want[i]))
         m.call('Settings_Set', LEDGE, LEDGE_ROWS[-1] + 1, 1)  # Past the last.
         self.assertEqual(m.call('TestDirty'), 0)
         self.assertEqual(bytes(m.cpu.mem_read(EXT - LEDGE_ROWS_AT + LEDGE_ROWS_SIZE, len(above))), above)
         self.assertEqual(m.record(), core)
+
+    def test_edge_cancel_trainings_mode_takes_the_top_bit_of_ledgechases_rows(self):
+        m = self.m
+        get = lambda index=0: m.call('Settings_Get', EDGE_CANCEL, index)
+        rows = lambda: [m.call('Settings_Get', LEDGE, i) for i in LEDGE_ROWS]
+        self.assertEqual(get(), 0)  # Without a record,
+        want = [0xFFFFFF, 0x123456, 0xABCDEF, 0x7FFFFF]
+        for index, value in zip(LEDGE_ROWS, want):
+            m.call('Settings_Set', LEDGE, index, value)
+        self.assertEqual((get(), rows()), (0, want))  # and in one with every other bit set.
+        core, region, below = m.record(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.below()
+        beside = self.ledge_rows()
+        for mode in (1, 0, 1):
+            m.call('TestClearDirty')
+            m.call('Settings_Set', EDGE_CANCEL, 0, mode)
+            self.assertEqual((m.call('TestDirty'), get(), rows()), (1, mode, want))
+            changed = bytearray(beside)
+            changed[4 + 9] = 0xFF if mode else 0x7F
+            self.assertEqual(self.ledge_rows(), bytes(changed))
+            m.call('TestClearDirty')
+            for index, value in ((0, mode), (0, 2), (0, 0xFFFFFFFF), (1, 1)):  # No change, or not a choice.
+                m.call('Settings_Set', EDGE_CANCEL, index, value)
+            self.assertEqual((m.call('TestDirty'), get(), get(1)), (0, mode, 0))
+        m.call('Settings_Set', LEDGE, LEDGE_ROWS[-1], 5)  # Its neighbors leave it alone.
+        self.assertEqual((get(), rows()[-1], self.ledge_rows()[4 + 9:4 + 12]), (1, 5, b'\x80\x00\x05'))
+        self.assertEqual((m.record(), bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.below()), (core, region, below))
+        # A version 31 record doesn't own the rows: Reset until it migrates, which zeroes them.
+        old = bytearray(region); old[4] = 31
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, EDGE_CANCEL, 0), 0)
+        m.call('TMExtension_Write', EXT, EDGE_CANCEL, 0, 1)
+        self.assertEqual((get(), self.ledge_rows()[4:16]), (1, bytes(9) + b'\x80\x00\x00'))
 
     def ps_shots(self):
         """Slots 13 to 15: Powershield Training's shot rows and the slot on each side of them."""

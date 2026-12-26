@@ -17,7 +17,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
 
     def test_general_seventeenth_entry_preserves_existing_order(self):
         pages = self.functions[0]
-        self.assertEqual([self.word(self.word(pages + page * 4) + 4) for page in range(4)], [8, 20, 12, 3])
+        self.assertEqual([self.word(self.word(pages + page * 4) + 4) for page in range(4)], [8, 21, 12, 3])
         general = self.word(pages + 4)
         events = self.word(general + 8)
         expected = ['Training Lab', 'L-Cancel Training', 'Ledgedash Training',
@@ -46,13 +46,21 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         self.assertEqual(self.m.call(self.functions[11], 1, 18), 1)  # stage select
         self.assertEqual(self.m.call(self.functions[12], 1, 18), 0xFFFFFFFF)  # any CPU
 
-    def test_meteor_cancel_training_ends_the_general_page_with_any_stage(self):
+    def test_meteor_cancel_training_has_any_stage(self):
         events = self.word(self.word(self.functions[0] + 4) + 8)
         descriptor = self.word(events + 19 * 4)
         self.assertEqual(self.text(self.word(descriptor)).strip(), 'Meteor Cancel Training')
         self.assertEqual(self.text(self.word(descriptor + 8)), 'meteorcancel')
         self.assertEqual(self.m.call(self.functions[11], 1, 19), 1)  # stage select
         self.assertEqual(self.m.call(self.functions[12], 1, 19), 0xFFFFFFFF)  # your pick of the CPUs it allows
+
+    def test_edge_cancel_training_ends_the_general_page_alone_on_any_stage(self):
+        events = self.word(self.word(self.functions[0] + 4) + 8)
+        descriptor = self.word(events + 20 * 4)
+        self.assertEqual(self.text(self.word(descriptor)).strip(), 'Edge Cancel Training')
+        self.assertEqual(self.text(self.word(descriptor + 8)), 'edgecancel')
+        self.assertEqual(self.m.call(self.functions[11], 1, 20), 1)  # stage select
+        self.assertEqual(self.m.call(self.functions[10], 1, 20), self.m.call(self.functions[10], 1, 1))  # L-Cancel Training's select: no CPU
 
     def test_the_doubles_page_has_its_three_events_on_the_team_select(self):
         pages = self.functions[0]
@@ -183,17 +191,17 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         machine.call(0x8024E858,0,0,stop=0x8024E85C)
         self.assertEqual(machine.cpu.reg_read(gpr(30)),16)
         # Execute the actual native scroll initializer and its page-size hooks.
-        # Nine visible rows over 20 events scroll down to event 12 at most, so
-        # Ledgechase (index 16) is row 5 and Meteor Cancel Training (19, T14)
+        # Nine visible rows over 21 events scroll down to event 12 at most, so
+        # Ledgechase (index 16) is row 4 and Edge Cancel Training (20, T14)
         # the last row.
         machine.install_hook(0x8024E438,0x80612000)
         machine.install_hook(0x8024CFFC,0x80614000)
         scroll=0x8050A000
-        for event, row in ((16, 5), (17, 6), (18, 7), (19, 8)):
+        for event, row in ((16, 4), (17, 5), (18, 6), (19, 7), (20, 8)):
             machine.cpu.mem_write(scroll-4,b'\xA5'*0x84)
             machine.call(0x8024E420,scroll,event)
             self.assertEqual(bytes(machine.cpu.mem_read(scroll,1)),bytes((row,)))
-            self.assertEqual(self.word(scroll+4),11)
+            self.assertEqual(self.word(scroll+4),12)
             self.assertEqual(bytes(machine.cpu.mem_read(scroll-4,4)),b'\xA5'*4)
             self.assertEqual(bytes(machine.cpu.mem_read(scroll+0x7C,4)),b'\xA5'*4)
         self.assertEqual(machine.call(functions[27],26,0),16)

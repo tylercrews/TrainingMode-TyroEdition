@@ -11,7 +11,10 @@ How it can end (END_*): it slides off into Fall, it stops on the edge in a teete
 
 Run from the repository root, with melee.iso there:
     python scripts/edge_cancel_landings.py            each rule, for a few characters
+    python scripts/edge_cancel_landings.py ledge      everyone's fastest way from a teeter to the ledge
 """
+from concurrent.futures import ProcessPoolExecutor
+import math
 from pathlib import Path
 import struct
 import sys
@@ -152,8 +155,65 @@ class Lander(wallride.Rider):
         return 0
 
 
+class Teeterer(Lander):
+    """One who can turn around, jump and air dodge out of a teeter."""
+    # ftCo_Turn, ftCo_Dash and _Run, and ftCo_Jump.
+    allowed = [*Lander.allowed, (0x800C9468, 0x800C9FFF), (0x800CA094, 0x800CAE80), (0x800CAF78, 0x800CB6EC)]
+    JUMPSQUAT, X, L = 24, 0x400, 0x40
+
+    def teeter(self):
+        """A neutral air landing right by the stage's right ledge, facing it with the stick let go."""
+        self.ledge = right, y = wallride.STAGES[self.stage][2]
+        got = self.land('nair', (right - 60, right, y), .3, .7, 1, 0)
+        assert got and got.end == END_TEETER, got
+        self.ledge, self.result = (right, y), None  # The landing puts it at 0, 0.
+
+    def to_ledge(self, angle=20, fast_fall=3, most=60):
+        """Tap back to turn around, jump on the next frame, air dodge out `angle` degrees below level as soon as you
+        leave the ground, and fast fall from this frame of the fall (0 for none). How many frames after the teeter's
+        first it grabs the ledge, or None."""
+        self.teeter()
+        squat, (startup,) = None, struct.unpack_from('>f', self.attributes, 0x38)
+        out = round(127 * math.cos(math.radians(angle))), -round(127 * math.sin(math.radians(angle)))
+        fell = 0
+        for n in range(1, most + 1):
+            self.held, self.stick = 0, (0, 0)
+            if n == 1:
+                self.stick = -127, 0
+            elif n == 2:
+                self.held = self.X
+            elif self.state == self.JUMPSQUAT:
+                squat = squat or n
+                if n - squat >= startup - 1:
+                    self.held, self.stick = self.L, out
+            elif self.state in (25, 26, 27, 28):
+                self.held, self.stick = self.L, out
+            elif self.state == FALL:
+                fell += 1
+                if fast_fall and fast_fall <= fell < fast_fall + 2:
+                    self.stick = 0, -127
+            self.step(0)
+            if self.result == 'stage':  # Only that it's on the ground.
+                self.result = None
+            if self.result:
+                return n if self.result == 'ledge' else None
+        return None
+
+
+def fastest(name, stage='Battlefield'):
+    """(frames, the air dodge's angle, the fast fall's frame) of the fastest way from a teeter to the ledge."""
+    fighter = Teeterer(name, stage)
+    ways = ((fighter.to_ledge(angle, fast), angle, fast) for angle in (20, 30, 45) for fast in range(6))
+    return name, min((way for way in ways if way[0]), default=None)
+
+
 def main():
     stage, floor = PLATFORM
+    if sys.argv[1:] == ['ledge']:
+        with ProcessPoolExecutor(8) as pool:
+            for name, way in pool.map(fastest, game.CPUS):
+                print(f'{name:18}', way and '{} frames, air dodging {} below level, fast falling on frame {} of the fall'.format(*way))
+        return
     for name in sys.argv[1:] or ('Falcon', 'Fox', 'Marth'):
         lander = Lander(name, stage)
         print(name)

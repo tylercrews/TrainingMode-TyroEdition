@@ -130,6 +130,7 @@ queue_mex_build "evFunction" "build/ledgechase.dat" "src/ledgechase.c"
 queue_mex_build "evFunction" "build/homerun.dat" "src/homerun.c"
 queue_mex_build "evFunction" "build/crouchcancel.dat" "src/crouchcancel.c"
 queue_mex_build "evFunction" "build/meteorcancel.dat" "src/meteorcancel.c"
+queue_mex_build "evFunction" "build/edgecancel.dat" "src/edgecancel.c"
 queue_mex_build "evFunction" "build/slalom.dat" "src/slalom.c" "dats/wavedash.dat"
 queue_mex_build "evFunction" "build/grabpunish.dat" "src/grabpunish.c"
 queue_mex_build "evFunction" "build/passing.dat" "src/passing.c"
@@ -192,6 +193,7 @@ ${gc_fst} fs "${tyro_output_iso}" \
     insert TM/homerun.dat build/homerun.dat \
     insert TM/crouchcancel.dat build/crouchcancel.dat \
     insert TM/meteorcancel.dat build/meteorcancel.dat \
+    insert TM/edgecancel.dat build/edgecancel.dat \
     insert TM/slalom.dat build/slalom.dat \
     insert TM/grabpunish.dat build/grabpunish.dat \
     insert TM/passing.dat build/passing.dat     insert TM/cooppassing.dat build/cooppassing.dat \
