@@ -1,6 +1,7 @@
 """Execute the production Escape ICs Grab event, frame by frame."""
 from pathlib import Path
 import math
+import re
 import struct
 import subprocess
 import unittest
@@ -19,7 +20,8 @@ JUMP_AERIAL_F, FALL, KNEE_BEND, ESCAPE_AIR = 27, 29, 24, 236
 Z = 0x10
 SETUP, GRAB, THROWN, RESULT = range(4)
 PERCENT_ROW, HANDOFF_ROW, PRECISION_ROW, FLASH_ROW, DI_ROW = 0, 1, 2, 3, 4
-NONE, DOWN_THROW = 0, 1  # Handoff choices.
+NONE, DOWN_THROW, BACK_THROW, WAVEDASH, LEDGE = range(5)  # Handoff choices.
+WEIGHTS = 55, 60, 75, 80, 90, 100, 104, 110, 117  # Pichu to Bowser.
 PERFECT, TIGHT, HUMAN, SLOPPY = range(4)  # Handoff Precision choices.
 # Each one's most frames late: Popo's down throw, and a regrab.
 PRECISION_LATE = {PERFECT: (0, 0), TIGHT: (2, 1), HUMAN: (4, 3), SLOPPY: (8, 5)}
@@ -42,8 +44,13 @@ COPIES_LEADER, NANA_OWN_BITS = 0x100, 0x01000080
 # release you didn't DI. It stays 45 frames after the release.
 FIFO, GX_LINES, DI_WIDTH, DI_LENGTH, DI_HEAD, DI_RESULT_FRAMES = 0xCC008000, 0xA8, 24, 16, 5, 45
 ARROW_YELLOW, ARROW_GREEN, ARROW_RED = bytes([255, 240, 0, 255]), bytes([80, 255, 90, 255]), bytes([255, 70, 70, 255])
-FOX, BOWSER, MARTH = 1, 5, 18  # FTKIND_*.
+MARIO, FOX, KIRBY, BOWSER, PUFF, MARTH, ROY = 0, 1, 4, 5, 15, 18, 26  # FTKIND_*.
 THROW_ANGLES = {THROW_F: 45, THROW_B: 60, THROW_HI: 88, THROW_LW: 80}  # PlPp.dat.
+
+# src/ic_wavedash.h's entries by character: (the DI it catches, the frame after your release, its angle).
+WAVEDASHES = {int(kind): [(int(v) & 31, int(v) >> 5 & 63, int(v) >> 11) for v in row.split(',')] for kind, row in
+              re.findall(r'\[(\d+)\] = \{ //[^\n]*\n([^}]*)\}', (ROOT / 'src/ic_wavedash.h').read_text(encoding='utf-8'))}
+WAVEDASH_REACH = 368, 344, 313, 273, 225, 172  # Her grab's place by angle, in tenths (scripts/ic_handoffs.py).
 
 
 def build():
@@ -260,7 +267,7 @@ class EscapeICTests(unittest.TestCase):
             'Choosing Your Release', 'Waggling Up and Down', 'Which Release Is Better', 'Fox and Falco',
             'Actionable Flash', 'Pummels', 'Reading the HUD',
             'Handoffs', 'DI on a Handoff', 'Handoff Precision', 'Escape DI', 'Which Way It Points', 'The C-Stick', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
-            'Down Air Regrab', 'Forward Air Regrab', 'Back Throw Regrab', 'Popo Alone', 'Wobbling'])
+            'Down Air Regrab', 'Forward Air Regrab', 'Back Throw Regrab', 'Wavedash Regrab', 'Popo Alone', 'Wobbling'])
         for name, lines in rows.items():
             self.assertEqual(len(lines), 4, name)
             for line in lines:
@@ -286,7 +293,7 @@ class EscapeICTests(unittest.TestCase):
         for point in ('does nothing on a throw', 'only the control stick', 'ASDI'):
             self.assertIn(point, c_stick)
         points = ' '.join(rows['Which Way It Points'])
-        for point in ('away from the climbers', 'Marth, Luigi, Mewtwo, Falcon,', 'Ganon and Bowser'):
+        for point in ('Away from the climbers', 'Marth, Luigi, Mewtwo, Falcon,', 'Ganon and Bowser', 'up and in'):
             self.assertIn(point, points)
 
     def test_the_flash_row_is_a_toggle_described_in_four_lines(self):
@@ -410,9 +417,9 @@ class EscapeICTests(unittest.TestCase):
         self.until(lambda: self.info(49) >= 0 and self.phase() == GRAB)
         self.assertEqual((self.info(41), self.info(8)), (CATCH_PULL, CAPTURE_PULLED))
 
-    def test_the_handoff_row_offers_none_and_down_throw_and_saves(self):
+    def test_the_handoff_row_offers_each_handoff_and_saves(self):
         values = [self.string(self.m.call('TestICHandoffValue', v)) for v in range(self.info(27))]
-        self.assertEqual(values, ['None', 'Down Throw'])
+        self.assertEqual(values, ['None', 'Down Throw', 'Back Throw', 'Wavedash', 'Ledge'])
         self.assertEqual((self.info(26), self.info(43), self.info(42)), (0, NONE, NONE))  # Enabled; None by default.
         self.choose(HANDOFF_ROW, DOWN_THROW)
         self.assertEqual((self.info(42), self.info(20)), (DOWN_THROW, 0))
@@ -421,7 +428,7 @@ class EscapeICTests(unittest.TestCase):
     def row_desc(self, row): return [self.string(self.m.call('TestICMainLine', row, line)) for line in range(4)]
 
     def test_the_handoff_row_shows_the_chosen_handoffs_hint(self):
-        for choice in (DOWN_THROW, NONE):
+        for choice in (DOWN_THROW, BACK_THROW, WAVEDASH, LEDGE, NONE):
             self.choose(HANDOFF_ROW, choice)
             self.assertEqual(self.row_desc(HANDOFF_ROW), self.hint(choice))
             for line in self.hint(choice):
@@ -438,10 +445,15 @@ class EscapeICTests(unittest.TestCase):
         self.m.call('TestICLoadSettings')
         self.assertEqual(self.row_desc(HANDOFF_ROW), self.hint(NONE))
 
-    def test_on_a_handoff_nana_stands_on_top_of_popo(self):
-        self.handoff()
-        self.assertEqual((self.info(2), self.info(3), self.info(4)), (0, -80, -80))
-        self.assertEqual((self.info(6), self.info(7)), (1, 1))  # Both face you.
+    def test_each_handoff_puts_nana_where_her_regrab_starts(self):
+        # Behind Popo to dash past him, or on the back throw's spot facing away from you, or on top of him.
+        self.m.call('TestICKind', FOX)
+        for choice, you, popo, nana, facing in ((DOWN_THROW, 0, -80, -127, 1), (BACK_THROW, 0, -80, -135, -1),
+                                                (WAVEDASH, 0, -80, -80, 1), (LEDGE, 620, 540, 493, 1)):
+            with self.subTest(choice=choice):
+                self.handoff(choice)
+                self.assertEqual((self.info(2), self.info(3), self.info(4)), (you, popo, nana))
+                self.assertEqual((self.info(5), self.info(6), self.info(7)), (-1, 1, facing))
 
     def test_with_no_handoff_popo_never_throws(self):
         self.grab()
@@ -509,8 +521,8 @@ class EscapeICTests(unittest.TestCase):
         self.assertEqual((self.info(41), self.info(8), self.phase()), (THROW_F, THROWN_F, THROWN))  # then throws.
 
     def test_nanas_throws_are_her_ai_s_one_in_four(self):
-        for roll, throw, thrown, text in ((0, THROW_HI, THROWN_HI, 'Up Throw'), (2, THROW_F, THROWN_F, 'Fwd Throw'),
-                                          (3, THROW_B, THROWN_B, 'Back Throw')):
+        # The two nobody regrabs. Her down and forward throws go back to Popo.
+        for roll, throw, thrown, text in ((0, THROW_HI, THROWN_HI, 'Up Throw'), (3, THROW_B, THROWN_B, 'Back Throw')):
             with self.subTest(text=text):
                 self.handoff()
                 self.m.call('TestICRandoms', 1, roll, 0, 0)  # No pummel, then the throw.
@@ -523,7 +535,7 @@ class EscapeICTests(unittest.TestCase):
                 self.assertEqual(self.shown()[:2], ['1', text])
 
     def test_near_a_ledge_nana_throws_toward_it(self):
-        # Popo and Nana are 8 left of you; Nana faces right. Within 30 of an edge
+        # Nana is 3 left of the middle; she faces right. Within 30 of an edge
         # her AI throws toward it, rolls or not: forward to the right, back to the left.
         for shift, throw in ((700, THROW_F), (-700, THROW_B)):
             with self.subTest(shift=shift):
@@ -538,7 +550,7 @@ class EscapeICTests(unittest.TestCase):
         self.m.call('TestICRandoms', 1, 0, 0, 0)
         self.down_throw()
         self.regrabbed()
-        self.m.call('TestICShift', 600)  # Nana 52 right: 33.6 from the edge, too far.
+        self.m.call('TestICShift', 560)  # Nana 53 right: 32.6 from the edge, too far.
         self.step(PULL_FRAMES + 1)
         self.assertEqual(self.info(41), THROW_HI)
 
@@ -555,6 +567,123 @@ class EscapeICTests(unittest.TestCase):
         self.assertEqual((self.info(9), self.info(8)), (THROW_LW, THROWN_LW))  # And down throws again.
         self.until(lambda: self.info(44) == 3)
         self.assertEqual(self.info(41), CATCH_PULL)
+
+    def test_nanas_forward_throw_goes_back_to_popo_too(self):
+        # He's out of his down throw in time at every weight, and dashes in front of her.
+        self.m.call('TestICRegrabWindow', 1)  # Only a grab out on your release frame has you.
+        for weight in WEIGHTS:
+            with self.subTest(weight=weight):
+                self.m.call('TestICWeight', weight)
+                self.handoff()
+                self.m.call('TestICRandoms', 1, 2, 1, 1)  # No pummel, then a forward throw.
+                self.down_throw()
+                self.regrabbed()
+                self.step(PULL_FRAMES + 1)
+                self.assertEqual((self.info(41), self.info(85)), (THROW_F, 1))
+                self.until(lambda: self.info(44) == 2)
+                self.assertEqual((self.info(9), self.info(81)), (CATCH_PULL, self.info(49)))
+                self.assertTrue(57 <= self.info(80) <= 140, self.info(80))
+
+    def test_a_chain_never_misses_on_perfect_at_any_weight(self):
+        # Nana always down throws, always forward throws, or pummels first: every
+        # regrab either lands on your release frame or, out of floor, isn't tried.
+        self.m.call('TestICRegrabWindow', 1)
+        for choice in (DOWN_THROW, BACK_THROW, LEDGE):
+            for weight in WEIGHTS:
+                for roll in (1, 2):
+                    with self.subTest(choice=choice, weight=weight, roll=roll):
+                        self.m.call('TestICWeight', weight)
+                        self.m.call('TestICRandom', 0)
+                        self.handoff(choice)  # Popo on your left, then each roll the same.
+                        self.m.call('TestICRandom', roll if roll == 1 else 6)  # 6: 0 of 2 and 3 pummels, then 2 of 4.
+                        for _ in range(900):
+                            if self.phase() == RESULT: break
+                            self.step()
+                        self.assertNotEqual(self.info(45), OUT_MISSED)
+                        self.assertGreaterEqual(self.info(44), 1)
+                        self.assertLess(max(abs(self.info(3)), abs(self.info(4))), 856)  # Both still on the stage.
+
+    # Popo's back throw.
+    def back_throw(self, choice):
+        self.handoff(choice)
+        self.grab()
+        self.step(PULL_FRAMES)
+        self.assertEqual((self.info(9), self.info(8), self.phase(), self.info(53)), (THROW_B, THROWN_B, THROWN, -127000))
+
+    def test_nana_regrabs_popos_back_throw_on_your_release_frame(self):
+        self.m.call('TestICRegrabWindow', 1)
+        for weight, frames in ((55, 10), (75, 13), (100, 17), (117, 20)):
+            with self.subTest(weight=weight):
+                self.m.call('TestICWeight', weight)
+                self.back_throw(BACK_THROW)
+                started = self.info(50)
+                self.regrabbed()
+                self.assertEqual((self.info(49) - started, self.info(81)), (frames, self.info(49)))
+                self.assertEqual((self.info(80), self.info(82), self.info(6), self.info(7)), (-55, 0, -1, -1))
+                self.assertEqual(self.info(47), self.info(49) - 6)
+
+    def test_popo_down_throws_once_the_chain_is_back_to_him(self):
+        self.back_throw(BACK_THROW)
+        self.regrabbed()
+        self.m.call('TestICRandoms', 1, 1, 1, 1)  # Nana down throws.
+        self.until(lambda: self.info(44) == 2)
+        self.until(lambda: self.info(9) != CATCH_PULL and self.phase() == THROWN)
+        self.assertEqual((self.info(9), self.info(85)), (THROW_LW, 2))
+
+    def test_the_wavedash_comes_out_when_and_where_the_table_says(self):
+        self.m.call('TestICRegrabWindow', 60)
+        for kind, weight, step in ((FOX, 75, 0), (FOX, 75, 10), (MARIO, 100, 0), (BOWSER, 117, 5), (ROY, 85, 4)):
+            with self.subTest(kind=kind, percent=step * 10):
+                caught, frame, angle = WAVEDASHES[kind][step]
+                self.assertTrue(caught)
+                self.m.call('TestICKind', kind)
+                self.m.call('TestICWeight', weight)
+                self.choose(PERCENT_ROW, step)
+                self.back_throw(WAVEDASH)
+                self.regrabbed()
+                self.assertEqual(self.info(81) - self.info(49), frame)
+                self.assertAlmostEqual(self.info(80), -WAVEDASH_REACH[angle], delta=1)
+                self.assertEqual((self.info(7), self.info(44)), (1, 1))  # She still faces the way Popo did.
+
+    def test_a_late_wavedash_is_late_by_the_precisions_roll(self):
+        self.m.call('TestICRegrabWindow', 60)
+        self.m.call('TestICKind', FOX)
+        self.m.call('TestICWeight', 75)
+        self.choose(PRECISION_ROW, SLOPPY)
+        self.handoff(WAVEDASH)
+        self.m.call('TestICRandoms', 0, 4, 1, 1)
+        self.grab()
+        self.regrabbed()
+        self.assertEqual(self.info(81) - self.info(49), WAVEDASHES[FOX][0][1] + 4)
+
+    def test_no_wavedash_for_a_character_means_the_back_throw_regrab(self):
+        self.assertFalse(any(caught for caught, _, _ in WAVEDASHES[KIRBY]))
+        self.m.call('TestICKind', KIRBY)
+        self.m.call('TestICWeight', 70)
+        self.back_throw(WAVEDASH)
+        self.assertEqual((self.info(84), self.info(4), self.info(7)), (0, -135, -1))
+        self.regrabbed()
+        self.assertEqual((self.info(80), self.info(81)), (-55, self.info(49)))
+
+    def test_the_wavedash_table_has_everyone_but_nana(self):
+        self.assertEqual(sorted(WAVEDASHES), [kind for kind in range(27) if kind != 11])
+        self.assertEqual({len(row) for row in WAVEDASHES.values()}, {21})
+
+    def test_by_the_ledge_nana_always_throws_toward_it_and_popo_regrabs_until_theres_no_floor(self):
+        self.handoff(LEDGE)
+        self.m.call('TestICRandoms', 1, 1, 1, 1)  # Her throw never rolls: mid-stage, 1 would be down.
+        self.down_throw()
+        self.regrabbed()
+        self.step(PULL_FRAMES + 1)
+        self.assertEqual((self.info(41), self.info(85)), (THROW_F, 1))
+        self.until(lambda: self.phase() == RESULT, 600)
+        self.assertEqual(self.info(45), OUT_THROWN)
+        self.assertGreaterEqual(self.info(44), 2)
+
+    def test_the_ledge_handoff_goes_either_way(self):
+        self.m.call('TestICRandom', 1)  # Popo on your right.
+        self.handoff(LEDGE)
+        self.assertEqual((self.info(2), self.info(3), self.info(4), self.info(6)), (-620, -540, -493, -1))
 
     def test_you_can_mash_out_of_nanas_grab_during_a_pummel(self):
         self.handoff()
@@ -583,7 +712,7 @@ class EscapeICTests(unittest.TestCase):
         loads = self.info(0)
         self.dpad(DPAD_RIGHT)
         self.assertEqual((self.info(0), self.phase(), self.info(44), self.info(45)), (loads + 1, SETUP, 0, 0))
-        self.assertEqual((self.info(3), self.info(4)), (-80, -80))
+        self.assertEqual((self.info(3), self.info(4)), (-80, -127))
 
     # Handoff Precision.
     def precision(self, choice):
@@ -748,13 +877,14 @@ class EscapeICTests(unittest.TestCase):
         self.handoff()  # A savestate load leaves the CPU block alone,
         self.assertEqual(self.info(56), NANA_OWN_BITS)  # so it stays clear.
 
-    def test_nana_stays_on_top_of_popo_facing_you_until_her_regrab(self):
+    def test_nana_stays_behind_popo_facing_you_until_her_dash(self):
         # The probe's Nana drifts toward Popo's stale logged spot (-60, facing
         # left) while her copy flag is set, as 800B0AF4 does.
         self.handoff()
         self.down_throw()
-        self.until(lambda: self.info(47) >= 0)  # Her Z.
-        self.assertEqual((self.info(3), self.info(4), self.info(6), self.info(7)), (-80, -80, 1, 1))
+        while self.info(41) == WAIT:
+            self.assertEqual((self.info(3), self.info(4), self.info(6), self.info(7)), (-80, -127, 1, 1))
+            self.step()
         self.regrabbed()
 
     # Escape DI.
@@ -910,6 +1040,29 @@ class EscapeICTests(unittest.TestCase):
                 self.step(PULL_FRAMES + 1)
                 self.assertEqual((self.info(41), self.info(61) // 10), (throw, 11))
                 self.assertEqual((self.info(64), self.aim()), (launch, self.expected(throw, launch)))
+
+    def test_the_back_throw_arrows_point_at_the_di_thats_harder_to_regrab(self):
+        self.choose(DI_ROW, 1)
+        for choice, kind, percent, way in ((BACK_THROW, FOX, 0, -1), (BACK_THROW, PUFF, 0, 1),
+                (WAVEDASH, MARIO, 0, -1), (WAVEDASH, ROY, 0, 1), (WAVEDASH, FOX, 12, 1), (WAVEDASH, BOWSER, 0, 1)):
+            with self.subTest(choice=choice, kind=kind):
+                self.m.call('TestICKind', kind)
+                self.choose(PERCENT_ROW, percent)
+                self.back_throw(choice)
+                if choice == WAVEDASH:  # Away unless she catches that and not the DI in.
+                    caught = WAVEDASHES[kind][percent][0]
+                    self.assertEqual(way, -1 if caught & 16 and not caught & 1 else 1)
+                self.assertEqual((self.info(64), self.aim()), (-1, self.expected(THROW_B, -1, way)))
+
+    def test_a_last_throw_off_the_ledge_points_up_and_in(self):
+        self.choose(DI_ROW, 1)
+        self.handoff(LEDGE)
+        self.m.call('TestICRandom', 1)  # Nana never pummels.
+        self.down_throw()
+        self.until(lambda: self.info(8) == THROWN_F and self.info(85) == 0, 600)
+        x, y = self.aim()
+        self.assertEqual((x, y), self.expected(THROW_F, 1, -1))
+        self.assertTrue(x < 0 < y)
 
     def test_nanas_down_throw_aims_again_for_popos_regrab(self):
         self.choose(DI_ROW, 1)

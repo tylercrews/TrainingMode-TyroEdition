@@ -233,7 +233,7 @@ ESCAPE_SAMUS_FIELDS = ((0, 2), (2, 2), (4, 2), (6, 5), (31, 1))  # (shift, width
 ESCAPE_IC_COUNTS, ESCAPE_IC_DEFAULTS, ESCAPE_IC_FIELDS = (21,), (0,), ((11, 5),)  # Word 76's rows.
 # Escape ICs Grab's Handoff (T11, no version bump) is word 84 (version 25) bits 13-15, stored as
 # itself: None, the default, is 0, and values past the choices read as None.
-ESCAPE_IC_HANDOFF, ESCAPE_IC_HANDOFFS, ESCAPE_IC_HANDOFF_SHIFT = 1, 2, 13
+ESCAPE_IC_HANDOFF, ESCAPE_IC_HANDOFFS, ESCAPE_IC_HANDOFF_SHIFT = 1, 5, 13
 # Its Handoff Precision (T11, no version bump) is the global flags word's byte 3 bits 0-1, stored
 # as itself: Perfect, the default, is 0, and every 2-bit value is a choice.
 ESCAPE_IC_PRECISION, ESCAPE_IC_PRECISIONS = 2, 4

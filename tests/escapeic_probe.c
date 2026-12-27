@@ -5,7 +5,10 @@
  * handoffs: CatchWait's IASA (A pummels, a fresh stick push throws), the
  * throws (ThrowLw and ThrowB at 100 / your weight frames a frame, released on
  * script frames 36 and 17), a pummel's hit, hitlag and flinch, and a regrab
- * that connects when a grab is out within a few frames of your release. Nana's
+ * that connects when a grab is out within a few frames of your release, from
+ * where the throw sends you (or anywhere far behind the thrower, for a
+ * wavedash). Climbers dash, jump, air dodge and slide the distances
+ * scripts/ic_handoffs.py gets from the game's own code. Nana's
  * copy flag starts set, as her AI leaves it when the match begins, and the
  * savestate load leaves the CPU block alone, as the game's does. */
 #include "../src/escapeic.c"
@@ -29,6 +32,11 @@ static unsigned overlay; // Your timing overlay's RGB, 0 for none.
 static int grab_misses, pull_frames[BODIES], catch_frames[BODIES], mash_each, mash_frames, air_release;
 static int weight = 100, regrab_window = 4, frame_now, released_at = -1, z_pressed_at[BODIES];
 static int hitlag[BODIES], flinch, popo_input_held, thrower = -1, ignore_throws;
+static float thrown_from, slide_speed[BODIES]; // Where the thrower stood; a climber's slide, this many frames more.
+static int throw_facing[BODIES], thrown_way, slide_frames[BODIES], caught_at = -1, dashes[BODIES], squats[BODIES];
+static float caught_from; // The regrabber's place ahead of the thrower as it caught you.
+#define JUMPSQUAT 3
+#define DODGE_LANDING 10
 #define GRAB_FRAME 7    // Popo's grab is out on its seventh frame.
 #define CATCH_FRAMES 30 // A missed grab's animation.
 #define PULL_FRAMES 2   // His CatchPull ends on Catch frame 8, when its script's 0x50 runs.
@@ -123,8 +131,9 @@ static int Load(void *state, int flags) {
         ft[i].grab.grab_timer = 0;
         hitlag[i] = 0;
     }
-    released_at = -1;
+    released_at = caught_at = -1;
     flinch = 0;
+    for (int i = 0; i < BODIES; ++i) slide_frames[i] = dashes[i] = 0;
     return 1;
 }
 static void Panel(const char **label, const char **info, int count) {
@@ -156,8 +165,8 @@ static int WaitIASA(GOBJ *f) { return 0; }
 /* A climber's grab: CatchWait's IASA. A fresh A pummels, and the stick pushed
  * past a quarter from inside it throws (ftCo_800DD1E4): left/right by facing,
  * then up, then down. ThrowLw and ThrowB run at 100 / your weight. */
-static const float Throw_Release[] = { 28, 17, 31, 36 };  // ThrowF, B, Hi, Lw.
-static const float Throw_Length[] = { 50, 40, 60, 50 };
+static const float Script_Release[] = { 28, 17, 31, 36 };  // ThrowF, B, Hi, Lw.
+static const float Script_Length[] = { 50, 40, 60, 50 };
 static const int Throw_Damage[] = { 5, 7, 5, 6 };
 static void ClimberCatchWaitIASA(GOBJ *f) {
     FighterData *c = f->userdata;
@@ -176,6 +185,8 @@ static void ClimberCatchWaitIASA(GOBJ *f) {
     Enter(c, state);
     if (state == ASID_THROWB || state == ASID_THROWLW) c->state.rate = 100.f / weight;
     thrower = Index(f); // Only its script lets you go.
+    thrown_from = c->phys.pos.X;
+    thrown_way = throw_facing[Index(f)] = c->facing_direction > 0 ? 1 : -1;
     Enter(&ft[YOU], ASID_THROWNF + (state - ASID_THROWF));
     ft[YOU].grab.grab_timer = 0; // The thrown state zeroes it (ftCo_800DE3FC).
 }
@@ -183,9 +194,50 @@ static void ClimberCatchWait(FighterData *c) {
     Enter(c, ASID_CATCHWAIT);
     c->cb.IASA = (void *)ClimberCatchWaitIASA;
 }
-// A climber's Wait: a fresh Z (A with the shield bit) grabs.
+static void Slide(int i, float distance, int frames) {
+    slide_speed[i] = distance / frames;
+    slide_frames[i] = frames;
+}
+// The first frame in the air: a fresh shield press air dodges into the floor.
+static void ClimberJumpIASA(GOBJ *f) {
+    static const float Reach[][2] = { {121, 36.8f}, {115, 34.4f}, {107, 31.3f}, {96, 27.3f}, {83, 22.5f}, {69, 17.2f} };
+    FighterData *c = f->userdata;
+    if (!(c->input.down & 0x80000000u) || c->input.lstick.Y > -.2f) return;
+    int i = Index(f), stick = (int)(fabs(c->input.lstick.X) * 127 + .5f);
+    for (int n = 0; n < 6; ++n)
+        if (stick == (int)Reach[n][0]) Slide(i, (c->input.lstick.X > 0 ? 1 : -1) * Reach[n][1], 16);
+    Enter(c, ASID_LANDINGFALLSPECIAL);
+}
+// In a jump's squat, Z still grabs.
+static void ClimberSquatIASA(GOBJ *f) {
+    FighterData *c = f->userdata;
+    if (!(c->input.down & PAD_BUTTON_A) || !(c->input.held & 0x80000000u)) return;
+    Enter(c, ASID_CATCH);
+    catch_frames[Index(f)] = 0;
+    z_pressed_at[Index(f)] = frame_now;
+}
+static void ClimberSquat(GOBJ *f) {
+    Enter(f->userdata, ASID_KNEEBEND);
+    ((FighterData *)f->userdata)->cb.IASA = (void *)ClimberSquatIASA;
+    squats[Index(f)] = 0;
+}
+static void ClimberDashIASA(GOBJ *f) {
+    FighterData *c = f->userdata;
+    if (!(c->input.down & PAD_BUTTON_X)) return;
+    ClimberSquat(f);
+    Slide(Index(f), (c->facing_direction > 0 ? 1 : -1) * 8.26f, 7);
+}
+// A climber's Wait: a fresh Z (A with the shield bit) grabs, X jumps, and the
+// stick freshly pushed the way it faces dashes.
 static void ClimberWaitIASA(GOBJ *f) {
     FighterData *c = f->userdata;
+    if (c->input.down & PAD_BUTTON_X) { ClimberSquat(f); return; }
+    if (c->input.lstick.X * c->facing_direction >= .8f && c->input.timer_lstick_tilt_x < 3) {
+        Enter(c, ASID_DASH);
+        c->cb.IASA = (void *)ClimberDashIASA;
+        dashes[Index(f)] = 0;
+        return;
+    }
     if ((c->input.down & PAD_BUTTON_A) && (c->input.held & 0x80000000u)) {
         Enter(c, ASID_CATCH);
         catch_frames[Index(f)] = 0;
@@ -264,6 +316,7 @@ int TestICInit(void) {
         z_pressed_at[i] = -1;
     }
     ft[POPO].flags.has_follower = 1;
+    ft[YOU].attr.weight = weight;
     ft[NANA].flags.ms = 1;
     ft[NANA].cpu.xf8 = CPU_COPIES_LEADER | 0x01000080; // Copying Popo, with bits of its own.
     ft[NANA].cpu.ai = 5; // Her own AI's kind, CpuKind_Nana, until the event's first think.
@@ -271,6 +324,18 @@ int TestICInit(void) {
     return 0;
 }
 
+/* Whether a grab from here reaches you on your release: the places
+ * scripts/ic_handoffs.py finds for every character, by throw. A back throw's
+ * past 15 behind the thrower is a wavedash's. */
+static bool InReach(int grabber) {
+    static const float Reach[][2] = { {5.7f, 15.7f}, {-9.9f, -3.0f}, {99, 99}, {2.7f, 11.1f} };
+    int index = ft[thrower].state_id - ASID_THROWF, facing = ft[grabber].facing_direction > 0 ? 1 : -1;
+    float ahead = thrown_way * (ft[grabber].phys.pos.X - thrown_from);
+    caught_from = ahead;
+    if (index < 0 || index > 3) return ahead < -15;
+    if (index == 1 && ahead < -15) return facing == thrown_way;
+    return facing == (index == 1 ? -thrown_way : thrown_way) && ahead >= Reach[index][0] && ahead <= Reach[index][1];
+}
 /* A grab connects: you're pulled in, and the timer is set as 800DA8E4 sets it. */
 static void Capture(int grabber) {
     FighterData *you = &ft[YOU];
@@ -303,7 +368,14 @@ static void ClimberAnim(int i) {
     FighterData *c = &ft[i], *you = &ft[YOU];
     int state = c->state_id;
     if (hitlag[i] > 0) { hitlag[i]--; return; }
-    if (state == ASID_CATCH) {
+    if (state == ASID_KNEEBEND) {
+        if (++squats[i] >= JUMPSQUAT) {
+            Enter(c, ASID_JUMPF);
+            c->cb.IASA = (void *)ClimberJumpIASA;
+        }
+    } else if (state == ASID_LANDINGFALLSPECIAL) {
+        if (++c->state.frame >= DODGE_LANDING) Fighter_EnterWait(&fighters[i]);
+    } else if (state == ASID_CATCH) {
         c->state.frame = ++catch_frames[i];
         if (catch_frames[i] >= CATCH_FRAMES) Fighter_EnterWait(&fighters[i]);
     } else if (state == ASID_CATCHPULL) {
@@ -323,14 +395,15 @@ static void ClimberAnim(int i) {
     } else if (state >= ASID_THROWF && state <= ASID_THROWLW) {
         int throw_index = state - ASID_THROWF;
         c->state.frame += c->state.rate;
+        if (state == ASID_THROWB && c->state.frame >= 8) c->facing_direction = -throw_facing[i];
         if (i == thrower && you->state_id >= ASID_THROWNF && you->state_id <= ASID_THROWNLW &&
-            c->state.frame >= Throw_Release[throw_index]) {
+            c->state.frame >= Script_Release[throw_index]) {
             Enter(you, ASID_DAMAGEFLYTOP);
             you->phys.air_state = 1;
             you->dmg.percent += Throw_Damage[throw_index]; // The release applies it.
             released_at = frame_now;
         }
-        if (c->state.frame >= Throw_Length[throw_index]) Fighter_EnterWait(&fighters[i]);
+        if (c->state.frame >= Script_Length[throw_index]) Fighter_EnterWait(&fighters[i]);
     }
 }
 
@@ -378,6 +451,8 @@ void TestICThink(int frames) {
         for (int i = POPO; i < BODIES; ++i) {
             unsigned held = ft[i].cpu.held;
             if (held & PAD_TRIGGER_Z) held |= PAD_BUTTON_A | 0x80000000u;
+            if (held & PAD_TRIGGER_L) held |= 0x80000000u;
+            if (ft[i].input.timer_lstick_tilt_x < 254) ft[i].input.timer_lstick_tilt_x++;
             ft[i].input.down = held & ~ft[i].input.held;
             ft[i].input.held = held;
             ft[i].input.lstick_prev = ft[i].input.lstick;
@@ -391,11 +466,24 @@ void TestICThink(int frames) {
             catch_frames[POPO] = 0;
         }
         popo_input_held = popo->cpu.held;
+        for (int i = POPO; i < BODIES; ++i) {
+            if (ft[i].state_id == ASID_DASH) {
+                ft[i].phys.pos.X += 1.4f * (ft[i].facing_direction > 0 ? 1 : -1);
+                dashes[i]++;
+            }
+            if (slide_frames[i] > 0) { slide_frames[i]--; ft[i].phys.pos.X += slide_speed[i]; }
+        }
         // Hit detection: a grab is out on its sixth and seventh frames after the press.
         for (int i = POPO; i < BODIES; ++i) {
             if (ft[i].state_id != ASID_CATCH || (catch_frames[i] != GRAB_FRAME - 1 && catch_frames[i] != GRAB_FRAME)) continue;
             bool setup = i == POPO && you->state_id == ASID_WAIT && !grab_misses;
-            bool regrab = you->state_id == ASID_DAMAGEFLYTOP && released_at >= 0 && frame_now - released_at < regrab_window;
+            bool regrab = you->state_id == ASID_DAMAGEFLYTOP && released_at >= 0 && frame_now - released_at < regrab_window
+                && InReach(i);
+            if (regrab) {
+                caught_at = frame_now;
+                you->phys.pos.X = ft[i].phys.pos.X + 8 * (ft[i].facing_direction > 0 ? 1 : -1);
+                slide_frames[i] = 0;
+            }
             if (setup || regrab) { Capture(i); break; }
         }
         MeasureGrab(&event);
@@ -416,7 +504,7 @@ void TestICRandoms(int a, int b, int c, int d) {
 void TestICAirRelease(int value) { air_release = value; }
 void TestICAct(int state) { Enter(&ft[YOU], state); } // You act: an interrupt into this state.
 void TestICHitlag(int value) { ft[YOU].flags.hitlag = value; }
-void TestICWeight(int value) { weight = value; }
+void TestICWeight(int value) { weight = value; ft[YOU].attr.weight = value; }
 void TestICIgnoreThrows(int count) { ignore_throws = count; }
 void TestICRegrabWindow(int frames) { regrab_window = frames; }
 // Puts the whole layout this far along: as if the grab had happened at x.
@@ -530,6 +618,14 @@ int TestICInfo(int key) {
     case 77: return attempt.precision;
     case 78: return Options_Main[OPT_PRECISION].value_num;
     case 79: return Tenths(ft[YOU].grab.grab_timer);
+    // Where and when a regrab caught you, and how it got there.
+    case 80: return Tenths(caught_from);
+    case 81: return caught_at;
+    case 82: return dashes[NANA];
+    case 83: return dashes[POPO];
+    case 84: return attempt.wavedash;
+    case 85: return chain.regrabber == &fighters[POPO] ? POPO : chain.regrabber == &fighters[NANA] ? NANA : 0;
+    case 86: return ft[POPO].phys.pos.X * ft[POPO].facing_direction > 0; // Popo faces the ledge he's nearer.
     }
     return -1;
 }

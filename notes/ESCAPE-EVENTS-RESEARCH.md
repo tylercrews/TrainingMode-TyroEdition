@@ -1,4 +1,4 @@
-# Escape events research (T10, T11)
+# Escape events research (T10, T11, T14)
 
 The numbers behind **Escape Samus Up-B** ([src/escapesamus.c](../src/escapesamus.c)) and **Escape ICs Grab** ([src/escapeic.c](../src/escapeic.c)), and the Ice Climbers' handoffs: the down throw handoff the IC event does since T11, and the other IC regrabs, with how to escape each.
 
@@ -204,7 +204,31 @@ Nicki's data sheet ("Ice Climbers Information and Data Sheet", section 1.2) list
 
 Nicki's notes: "handoff windows often become 1 frame smaller as an opponent gains more percent", and are larger at 0%. Against characters whose window is smaller DI'd away, like Falco, Nana can walk forward a little during the throw. Against Marth or Luigi she has to be right on top of Popo, or DI in can't be regrabbed. Pichu "only works when walking forward with Nana".
 
-So a climber standing on top of the thrower, with its grab out on the release frame, catches every DI at low and mid percents. DI only beats a late regrab, by a frame for the lighter characters DI'd away (Fox: 3 frames instead of 4).
+So a climber in the right spot, with its grab out on the release frame, catches every DI at low and mid percents (T11 took that spot to be on top of the thrower; T14 measured it, below). DI only beats a late regrab, by a frame for the lighter characters DI'd away (Fox: 3 frames instead of 4).
+
+### Where a regrab has to stand (T14)
+
+`scripts/ic_handoffs.py` works this out from the ISO: each character's hurtboxes through its launch, against Popo's two grab spheres on Catch's frames 6 and 7. The release puts you at the thrower's TransN2 joint plus your own feet-from-hips offset, launches you with everyone's weight counted as 100, applies DI at once, and moves you that same frame (`ftCo_800DDDE4`, `ftCo_8008DCE0`, `ftCo_8008E5A4`). Its down throw release frames match all 12 of Nicki's. Its regrab windows are within a frame of Nicki's for 9 of the 12. Jigglypuff's is up to 2 long, and Mewtwo's and Bowser's up to 3 short. It's a model, not seen in Dolphin.
+
+The places that catch every character with every DI on the release frame, at 0, 50 and 100%, from the thrower:
+
+| Throw | Where, along the way he faced | Why it matters |
+| --- | --- | --- |
+| Down | 2.7 to 11.1 ahead | On top of him (0), DI away is out of reach for Marth, Mario and Ganondorf, and Captain Falcon at 50%. This is Nicki's "Nana can walk forward a little". |
+| Forward | 5.7 to 15.7 ahead | |
+| Back | 3.0 to 9.9 behind, facing away from him | It lets go on frame 17 at your weight's speed, 10 frames for Pichu and 20 for Bowser, half a down throw's time. |
+| Up | none | It sends you too high to grab on the release. |
+
+One frame later the shared places shrink a lot, and a back throw has none from 50% up, so a late regrab there can miss whoever it is.
+
+**Getting there.** A dash, jump canceled into a grab (the stick, X, Z), run through the game's own code: with one frame of dash the grab is out 8 frames after the stick, 9.66 along, and each more frame of dash adds a frame and 1.4. That's soon enough for each climber to regrab the other's down throw and forward throw, for every weight, though Popo has to hold you a moment for a light character while Nana's own throw ends.
+
+**The wavedash regrab ("pitching").** Out of standing on top of Popo, Nana's fastest wavedash back has her grab out 19 frames after the jump, 17 to 37 back by the air dodge's angle. The release is 10 to 20 frames into the throw, so she commits before she sees your DI, and DI changes both when and where you come down. For each character and percent the script tries six angles and every timing, and keeps the one that catches the most of five DIs (full in, half, none, half, full away). By weight and fall speed:
+
+- **Fast fallers** (Fox, Falco, and Marth, Roy and Young Link at low percents) are caught coming down, 12 to 40 frames after the release. One wavedash covers 2 to 4 of the 5 DIs through about 140% for Fox and Falco, then 1 or 2. That fits the thread's "fast fallers to about 120%".
+- **Heavy characters** (Donkey Kong, Bowser, Samus, Yoshi, Link, Ganondorf, Captain Falcon) are let go late enough that she's already there on the release, so it covers nearly every DI.
+- **In between** it catches DI away more than in, less as percent goes up, then nothing: Mario from 100%, for one.
+- **Kirby, Ness, Jigglypuff and Pichu** are never caught by it.
 
 ### Nana's grab, from the decomp
 
@@ -218,11 +242,12 @@ The throw input is the stick at neutral for a frame, then pushed (`CpuCmd_WaitFo
 
 ### What the event does (Handoff: Down Throw)
 
-- Nana stands on top of Popo, facing you.
+- Nana stands 4.66 behind Popo, facing you (on top of him until T14), so her shortest dash ends 5 ahead of him.
 - Popo down throws on his first CatchWait frame (stick down past PlCo `0xB0`, -0.25, from neutral: CatchWait's IASA, `ftCo_800DD1E4`), before a mash can get you out.
-- Each frame of the throw, the event steps Popo's animation frame by his rate, in floats as the game does, to the frame the script releases you (36). With 6 frames to go, Nana presses Z (A and the shield bit, through Wait's own IASA), so her grab boxes come out on your release frame and the one after.
+- Each frame of the throw, the event steps Popo's animation frame by his rate, in floats as the game does, to the frame the script releases you (36). With 8 frames to go, Nana dashes, jump cancels it and presses Z (A and the shield bit, through the state's own IASA), so her grab boxes come out on your release frame and the one after.
 - Nana then holds you the way her AI would (above), with the event pressing her buttons and no AI running.
-- If she down throws, Popo, now on top of her, regrabs it the same way, and down throws again. Any other throw ends the chain, and so does mashing out, or a regrab that misses.
+- If she down throws or forward throws, Popo dashes past her the same way, regrabs you and down throws again. Her up and back throws end the chain, and so does mashing out, or a regrab that misses.
+- **Back Throw** (T14): Nana stands 5.5 behind Popo, facing away, and only presses Z. Down throws after that. **Wavedash** (T14): the table's wavedash, and Popo can't regrab after it, since he and Nana face each other. **Ledge** (T14): Down Throw with you grabbed 62 out, the ledge behind you. About four regrabs fit before Popo throws you off.
 - Each new hold is normalized as if tied with handicap off, as Popo's first grab is.
 
 ### Handoff Precision (T11)
@@ -257,7 +282,7 @@ The event's **Escape DI** row (default Off) draws an arrow on you while you're t
 - **No C-stick.** The C-stick is read only by `ftCo_Damage_OnExitHitlag` (`8008E714`), the ASDI that runs as hitlag ends, which takes it over the control stick when it's past its threshold (`800DF608`). A throw's release has no hitlag, so the C-stick does nothing on a throw, and neither does SDI.
 - **Which way you go.** `ftCo_8008DCE0` sends you at the throw's angle with `x = cos(angle) x` the thrower's facing at the release (`facing_dir_1` is minus his facing, and the velocity's x is `-x x facing_dir_1`). Popo's (and Nana's) throws: forward 45, back 60, up 88, down 80 degrees (`PlPp.dat`). The back throw's script turns him around on frame 8, so it sends you behind where he faced as it started. The event takes the side from the thrower's facing as the throw starts, reversed for a back throw.
 - **Which frame's stick.** The release runs in the thrower's animation callback, in the animation proc (s_link 1). The input proc (`PlayerThink_Interrupt`, `8006AD10`, s_link 3) builds `input.lstick`, so the release reads the stick from your last frame in the Thrown state. The arrow updates in the event's s_link 15 proc, so its color on your last Thrown frame is the stick the release reads, and it keeps that color for 45 frames after.
-- **Which side it points.** Away: straight across the launch on the side that turns it down toward its own side, so you land farther from the climbers (the down throw's 80 degrees becomes 62, against 98 DI'd in). On a down throw handoff, Nicki's data sheet has the regrab window a frame shorter DI'd in for Marth (2 against 3), Mewtwo (5, 6), Captain Falcon (3, 4), Ganondorf (3, 4) and Bowser (6, 7), and its notes say DI in escapes Luigi unless the regrabber is right on top of the thrower, so the arrow points in for those six. Fox, Falco, Pikachu and Sheik have shorter windows DI'd away, Jigglypuff, Kirby and Mario the same either way, and the sheet doesn't list the rest, so they get away. Nana's forward, back and up throws end the chain, so the arrow points away on those for everyone.
+- **Which side it points.** Away: straight across the launch on the side that turns it down toward its own side, so you land farther from the climbers (the down throw's 80 degrees becomes 62, against 98 DI'd in). On a down throw handoff, Nicki's data sheet has the regrab window a frame shorter DI'd in for Marth (2 against 3), Mewtwo (5, 6), Captain Falcon (3, 4), Ganondorf (3, 4) and Bowser (6, 7), and its notes say DI in escapes Luigi unless the regrabber is right on top of the thrower, so the arrow points in for those six. Fox, Falco, Pikachu and Sheik have shorter windows DI'd away, Jigglypuff, Kirby and Mario the same either way, and the sheet doesn't list the rest, so they get away. On a throw nobody regrabs, and on Nana's forward throw, the arrow points away for everyone, except a last throw toward a ledge within 30, which is up and in to make it back. On Popo's back throw it points the way the script's window is shorter: in for Fox, Falco, Captain Falcon, Ganondorf, Kirby, Bowser, Sheik, Zelda, Ness, Pikachu, Yoshi, Marth, Roy and the Ice Climbers, away for the rest. Against a wavedash it points in only if she catches DI away and not in.
 - **Colors.** Yellow until your stick gives at least 80% of the arrow's DI (`d|d|` against the arrow's), then green. After the release: green if your last Thrown frame's stick gave that much, red if not. The arrow is 16 long from your ECB's middle, with a 5-long head, 4 pixels wide, drawn over everything.
 - **Saved** in the global flags word's byte 0 bit 2 (`TM_FLAG_ESCAPE_IC_DI`), Off as 0: the `TYEX` record had no bit left.
 
@@ -283,7 +308,8 @@ These are the hints in the event's Help, with where each comes from.
 | At the ledge | Her throw is always toward the ledge there. Mash in her grab, and DI her throw up and in to make it back. | The decomp; general DI |
 | Down air regrab | SDI down and away with quarter circles on the control stick while holding down on the C-stick. | [Dignitas](https://dignitas.gg/articles/blogs/smash/13619/fox-vs-ice-climbers-common-mistakes-to-avoid-as-fox), SmashWiki |
 | Forward air regrab | SDI it like the down air, though players say its timing makes it much harder to SDI. | Smashboards (search summary) |
-| Back throw regrab | You come down in tumble: DI changes where you land, so tech or act as soon as you can. Which DI escapes isn't documented for Melee. A fandom wiki that may be about Project+ says to DI it up. | Physics above; unverified |
+| Back throw regrab | On the release frame no DI gets out, so mash in Nana's grab. | T14's model |
+| Wavedash regrab | Nana commits before your DI and one wavedash rarely covers all of it, so vary it. A fandom wiki that may be about Project+ says to DI it up. | T14's model; unverified |
 | Popo alone | Only a few characters, at low percents, and he has to react to your DI. At some percents you can jump out. | SmashWiki, Nicki's sheet |
 | Wobbling | It can't be escaped once it's going. Mash before it starts. | SmashWiki, the DOL |
 | Down throw, up smash | DI away, and be ready to tech the landing, or you'll most likely be jab reset. | Dignitas |
@@ -291,24 +317,26 @@ These are the hints in the event's Help, with where each comes from.
 
 ### What the other handoffs would take
 
-The event has only the down throw handoff because it's the one whose timing is fully known: the release frame from your weight, Nana on top of Popo, her grab on the release frame. The others need things no source documents:
+T14 added the back throw, wavedash and ledge handoffs. The ones left need things no source documents:
 
-1. **Back and forward throw regrabs** need Nana to move to where you'll come down and grab you there. That means predicting your flight (Passing Practice CPU Partner's `PredictEnemy` does that), the grab geometry above, and a wavedash or dash for her. How a real Nana moves for "pitching" isn't written down, and the escape advice depends on it.
-2. **Down and forward air regrabs** need Nana's short hop aerial timed to the release (like Passing Practice CPU Partner's aerials), and Popo's regrab after his throw ends. What the down air does to you next ("forces a stand-up") needs checking in Dolphin.
-3. **Popo alone** needs Popo to react to your DI after his own throw ends: walking, dashing, turning and jump-canceled grabs, per Nicki's percent bands.
-4. **Ledge handoffs** need Popo to regrab Nana's back throw toward the ledge, which is where Nicki's back throw handoff list comes in.
+1. **Down and forward air regrabs** need Nana's short hop aerial timed to the release, and Popo's regrab after his throw ends. What the down air does to you next ("forces a stand-up") needs checking in Dolphin.
+2. **Popo alone** needs Popo to react to your DI after his own throw ends: walking, dashing, turning and jump-canceled grabs, per Nicki's percent bands.
+3. **The cookhold.** No step-by-step description was found, only the video. The event's Ledge handoff is the plain one.
 
 ### To check in Dolphin
 
 - On Down Throw, Nana's grab catches you on the frame Popo's down throw lets you go, for a light, a middle and a heavy character (Pichu, Fox, Mario, Bowser), with no DI, DI in and DI away. The event's timing matches Nicki's release frames exactly, so a miss would mean the grab box doesn't reach where you're released, not a wrong frame.
-- Pichu: Nicki's sheet says the handoff only works if Nana walks forward. Nana standing on top of Popo may miss Pichu, which would be correct.
 - At high percents, whether the regrab still connects, and from what percent it stops (Nicki: the window shrinks as you take damage).
 - Nana's pummels and throws: about half her first decisions are pummels, and her throws spread evenly over up, down, forward and back.
 - How quickly Nana acts after her grab: the event decides on her first CatchWait frame. The real AI may take a frame or two longer.
 - Mashing out of Nana's grab during a pummel at 0% to 20%.
-- Popo regrabs Nana's down throw, and the chain goes on until a throw other than down.
+- Popo regrabs Nana's down and forward throws, and the chain goes on until her up or back throw.
+- Every regrab's dash looks right: a short dash through the thrower into a standing grab, not a dash grab, a run or a jump. You shouldn't be pushed as Nana goes by.
+- Back Throw: Nana, behind Popo and facing away, has you the frame he lets go, for Pichu, Fox, Marth and Bowser, DI'd each way.
+- Wavedash: Fox at 0, 50 and 100%, holding each DI. She should catch the DI the arrow doesn't point at, and miss some of the rest. Kirby gets Back Throw's regrab.
+- Ledge: Nana always throws toward the ledge, Popo keeps regrabbing without falling off, and the last throw sends you off.
 - Nana's AI level is Popo's percent / 20, and the event leaves Popo at 0%. Nothing in the grab routine reads the level.
-- Nana stays on top of Popo, facing you, from the reset until her regrab, every attempt and after missed-grab retries (the copy flag fix).
+- Nana stays on her spot from the reset until her regrab, every attempt and after missed-grab retries (the copy flag fix).
 - Handoff Precision: at Perfect nothing changes. At Human and Sloppy, Popo sometimes holds you a few frames before his down throw (your Mash count climbs), and some regrabs miss: more of them for Fox and Falco DI'd away than not, more for Marth, Falcon and Ganondorf DI'd in. A late regrab that misses says Regrab Miss.
 - The mash cutoff: at 0% to 20%, let Nana's pummel hit without mashing, then mash fast in the flinch. The Mash count turns green and stops while you're still flinching, and you get out as the flinch ends.
 - Escape DI: the arrow comes up as each throw starts, from your middle, pointing straight across the launch: down and away on Popo's down throw (in for Marth, Luigi, Mewtwo, Falcon, Ganondorf and Bowser), and away on Nana's other throws, behind her on a back throw. It's yellow, green while the stick is held its way, and after the release green or red for the stick held on your last Thrown frame. With Handoff on None it never shows.

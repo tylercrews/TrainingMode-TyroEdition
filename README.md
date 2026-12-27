@@ -102,7 +102,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
 - "smart" DI??
-- More Escape ICs Grab handoffs: the back throw regrab ("pitching"), the down air and forward air regrabs, Popo alone, and ledge handoffs. The down throw handoff and every handoff's escape hint are in since T11. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
+- More Escape ICs Grab handoffs: the down air and forward air regrabs, Popo alone and the cookhold. See [what the rest would take](notes/ESCAPE-EVENTS-RESEARCH.md#what-the-other-handoffs-would-take)
 - punish roll event?
 - MORE DOUBLES!! WHAT CAN I DO TO PRACTICE DOUBLES
 - Gecko codes that match your line colors: the Threat Range Lines, Hop Peak Lines and Double Jump Height Gecko codes run in vanilla Melee, without Training Mode's settings, so they always draw the default colors. A color option for each line in their build scripts, or their color table on its own code line so you can edit its hex, would let them match the colors you picked in Global Settings.
@@ -234,6 +234,15 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Sweetspot** is a new Knockback Height: the CPU comes out of hitstun right where one of its checked recoveries can just make the ledge, and goes right away. That way you can practice hitting the same windows over and over, instead of waiting for it to drift down to where it has to go ([where each one goes from](notes/EDGEGUARD-KNOCKBACK.md#sweetspot)). Knockback Distance still sets how far out.
         - **Fox Shine** is a new Knockback Distance: the CPU gets knocked off the edge as if Fox just shined it, so you can practice punishing that distance in particular. You start in the waveland after the shine, sliding to the ledge, with the CPU already as far out as it would be by then, since you'd never still be in shine at that point. It uses the real shine's knockback, which goes by weight, so every character ends up where it would in a match. Falco only makes it back from there with his Double Jump On.
         - A **Knockback Trajectory** row, the same global setting, so you can see the hitstun: the line is magenta until the CPU can act, then red.
+
+    - **Escape ICs Grab** ([the research](notes/ESCAPE-EVENTS-RESEARCH.md#where-a-regrab-has-to-stand-t14))
+        - Three new **Handoffs**, since Down Throw was the only one you could practice getting out of:
+            - **Back Throw**: Nana waits behind Popo and regrabs his back throw. It lets go in half the time a down throw does.
+            - **Wavedash** ("pitching"): Popo back throws and Nana wavedashes back to grab you coming down. She has to guess your DI, so mixing it up can get you out. If she can't reach your character that way, she does Back Throw's regrab.
+            - **Ledge**: they grab you by the ledge, where Nana always throws toward it, so Popo keeps regrabbing until they run out of stage and throw you off.
+        - **Down Throw**'s regrabs come from the right spot now. Nana stood on top of Popo, where DIing away could get some characters (like Marth and Mario) out of a perfect regrab, so now she dashes past him and grabs you from in front.
+        - Popo regrabs Nana's forward throw too, not just her down throw, so chains last longer.
+        - The **Escape DI** arrow covers the new throws, and points up and in on a throw off the ledge.
 
     - **Ledgechase Training** ([what's next](notes/LEDGECHASE-TODO.md))
         - **Attacks from a ledge hop** are timed like a player's now, so they hit around when the CPU lands next to you, not the same every time, and it L-cancels them. Marth, Roy, Link, Samus and Zelda never attacked from one before, since their jumps barely get over the ledge.

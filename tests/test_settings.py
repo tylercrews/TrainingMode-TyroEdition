@@ -4984,7 +4984,7 @@ class EscapeICSaveTests(EventMenuSaveTests, unittest.TestCase):
     dat_path = ROOT / 'build/escapeic-test.dat'
     field = 50  # TM_SETTING_ESCAPE_IC
     # Handoff Precision (T11) is the global flags word's byte 3 bits 0-1, not the record's.
-    saved = (('Your Percent', 21, 0), ('Handoff', 2, 0), ('Handoff Precision', 4, 0))
+    saved = (('Your Percent', 21, 0), ('Handoff', 5, 0), ('Handoff Precision', 4, 0))
     natives = EventMenuSaveTests.natives + ('GObj_AddProc',)
 
     def test_handoff_precision_saves_in_the_global_flags_word(self):

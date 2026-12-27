@@ -728,7 +728,7 @@ enum TMEscapeICPreference {
     TM_ESC_IC_PRECISION,
     TM_ESC_IC_PREF_COUNT
 };
-#define TM_ESC_IC_HANDOFF_COUNT 2 /* None, Down Throw. Its 3 bits leave room for 8. */
+#define TM_ESC_IC_HANDOFF_COUNT 5 /* None, Down Throw, Back Throw, Wavedash, Ledge (the last three T14). Its 3 bits leave room for 8. */
 #define TM_ESC_IC_PRECISION_COUNT 4 /* Perfect, Tight, Human, Sloppy: every 2-bit value. */
 #define TM_ESC_POSITION_COUNT 3 /* Ground, Air, Random. */
 #define TM_ESC_DISTANCE_COUNT 4 /* On Top Of, Side, Far Side, Random. */

@@ -1,11 +1,12 @@
 #include "events.h"
+#include "ic_wavedash.h"
 
 /* Escape ICs Grab (Character-specific Tech): the Ice Climbers grab you in
  * the middle of Final Destination and you mash out as fast as you can. The
  * counter shows the mash inputs the game counted, and each percent keeps its
- * fastest escape for the session. With Handoff set to Down Throw, they hand you
- * off instead: Popo down throws and Nana regrabs you. notes/ESCAPE-EVENTS-RESEARCH.md
- * has the handoffs and how the numbers below were read from the DOL.
+ * fastest escape for the session. With a Handoff, they hand you off instead:
+ * Popo throws you and Nana regrabs you. notes/ESCAPE-EVENTS-RESEARCH.md has the
+ * handoffs and how the numbers below were read from the DOL.
  *
  * How long a grab holds. When it connects (800DA8E4) the game sets the grabbed
  * fighter's timer (8007DBCC) from PlCo.dat's ftLoadCommonData:
@@ -61,12 +62,36 @@
  * release (ftCo_800DDDE4, in his animation callback) puts you at his TransN2
  * bone with knockback, DI applied at once (ftCo_800DE7C0: throws have no
  * hitlag), and a state change that clears the Thrown state's grab immunity
- * (x1A6A, fighter.c's Fighter_ChangeMotionState). Nana stands on top of Popo,
- * and her Catch puts its grab boxes out on its script frames 6 and 7 for
+ * (x1A6A, fighter.c's Fighter_ChangeMotionState). Nana's Catch puts its grab boxes out on its script frames 6 and 7 for
  * grounded and aerial fighters alike (PlPp.dat), so she presses Z when the
  * release is 6 frames away and her grab meets you on the frame you're
  * released. That's the first frame of every regrab window in Nicki's data
- * sheet, for DI in and away alike, so no DI escapes it.
+ * sheet, for DI in and away alike, so from the right spot no DI escapes it.
+ *
+ * The spots (scripts/ic_handoffs.py, from the game's own data). On the frame
+ * you're released, a grab catches every character with every DI from 2.7 to
+ * 11.1 ahead of the thrower on a down throw, 5.7 to 15.7 on a forward throw and
+ * 3 to 9.9 behind him on a back throw, at 0 to 100%. An up throw sends you
+ * too high. On top of the thrower a down throw DI'd away is out of reach for
+ * several characters, so the regrabber dashes past him: a dash, jump canceled
+ * into a grab (stick, X, Z), whose grab is out 8 frames after the stick, 9.66
+ * along, and each frame more of dash is 1.4 more. Nana starts just behind Popo
+ * for it. Popo regrabs Nana's down and forward throws the same way (PlanDash)
+ * when he faces her way, is out of his own throw in time and has the floor.
+ *
+ * Back Throw. Popo's back throw (his first throw only; down throws after it)
+ * turns him around on frame 8 and lets go on 17, at your weight's speed. Nana
+ * stands behind him, facing away, and only has to press Z.
+ *
+ * Wavedash. Popo back throws and Nana, on top of him, wavedashes back and grabs
+ * you as you come down. She has to pick when and how far before you DI, and DI
+ * changes both, so src/ic_wavedash.h has the pick that catches the most DI for
+ * each character and percent. Where none catches any, she stands behind him as
+ * for Back Throw.
+ *
+ * Ledge. Down Throw close enough to the ledge that Nana's throw always goes
+ * toward it, so Popo can regrab every one until they run out of floor. Then he
+ * throws you forward, off the ledge.
  *
  * Handoff Precision. A player times Popo's throws and the regrabs (Nana's
  * desynced, Popo's on his own), and only Nana's holds are her AI's. Perfect
@@ -81,8 +106,8 @@
  * chance 0.5 / (1 + pummels so far), or else throws toward the nearer edge of
  * her floor if it's within 30, or else up, down, forward or back at 1 in 4
  * each. The event does the same with no AI running, so it can time her
- * regrab. Her down throw is handed back: Popo, on top of her, regrabs it the
- * same way. Any other throw ends the chain.
+ * regrab. Her down and forward throws go back to Popo when he can reach them.
+ * Any other throw ends the chain.
  *
  * Holding Nana still. Turning her AI off (cpu.ai 15) stops it, but not her
  * copying Popo: while her copy flag is set (the CPU block's 0xF8 word & 0x100,
@@ -103,26 +128,40 @@
  * launched at the throw's angle the way the thrower faces as he lets go: ahead
  * of him, or behind him for a back throw (his script turns him on frame 8).
  * The arrow turns the launch down toward its own side, away from the climbers,
- * except on a down throw handoff for the characters Nicki's data sheet finds
- * harder to regrab DI'd in. The release runs in the thrower's animation proc
+ * except where a regrab follows and DI in is the harder one to regrab (DIsIn),
+ * and on a last throw off the ledge, where up and in gets you back. The release runs in the thrower's animation proc
  * (s_link 1), before input (3), so it reads the stick your last Thrown frame
  * left: the arrow keeps that frame's color after it. */
 
 #define SETUP_FRAMES 40   // A grab that hasn't connected by then is tried again.
 #define RESULT_FRAMES 60  // The result stays up this long before the next grab.
-#define THROWN_FRAMES 120 // A throw ends the attempt by then at the latest (releases come by 43).
+#define THROWN_FRAMES 120 // A throw ends the attempt by then at the latest (releases come by 43, and a wavedash 40 later).
 #define NANA_GAP 6        // Nana stands this far behind Popo, with no handoff.
 #define MAX_INPUTS 2      // A button and a stick direction a frame.
-#define THROW_LW_RELEASE 36.f // ThrowLw's script frame that releases you (PlPp.dat).
 #define GRAB_LEAD 6       // Catch's grab boxes come out on its script frame 6 (PlPp.dat).
 #define GRAB_LAST_FRAME 8 // Its script clears them on frame 8.
 #define STAGE_EDGE 85.5656967f // Final Destination's ledges, the floor Nana's AI throws toward.
 #define EDGE_THROW_RANGE 30.f  // The CPU grab routine throws toward an edge this close.
+#define FLOOR_REACH 80.f       // No dash to a regrab goes past this: its grab slides 3 more.
+#define LEDGE_X 62.f           // Where you're grabbed for the Ledge handoff.
+// A regrabber's dash, jump canceled into a grab (scripts/ic_handoffs.py): with n
+// frames of dash, its grab is out n + 7 frames after the stick, this far along.
+#define DASH_LEAD 7
+#define DASH_START 8.26f
+#define DASH_SPEED 1.4f
+#define DASH_MOST 12
+#define NANA_DASH_GAP 4.66f    // Behind Popo, so her shortest dash ends on the down throw's spot.
+#define NANA_BACK_GAP 5.5f     // Behind Popo, for his back throw.
 #define STICK 127
 #define CPU_COPIES_LEADER 0x100 // Nana's copy flag in the CPU block's 0xF8 word (see the top of this file).
 
 // Each throw's launch angle (PlPp.dat; Nana runs Popo's): ThrowF, B, Hi, Lw.
 static const float Throw_Angles[] = { 45, 60, 88, 80 };
+static const float Throw_Release[] = { 28, 17, 31, 36 }; // The script frame that lets you go.
+static const float Throw_Length[] = { 50, 40, 60, 50 };
+#define THROW_LW_INDEX 3
+// How far ahead of the thrower a regrab stands: the best spot, and the least and most.
+static const struct regrab_spot { float best, least, most; } Down_Spot = { 5, 3, 10 }, Forward_Spot = { 8, 5.7f, 14 };
 // The Escape DI arrow.
 #define DI_ARROW_LENGTH 16.f // From your middle.
 #define DI_HEAD_LENGTH 5.f   // Each stroke of its head, 30 degrees off the shaft.
@@ -146,40 +185,52 @@ static const char *Values_Percent[] = {
     "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%",
 };
 /* The handoffs the event can do. Help covers the other IC regrabs too. */
-enum handoff { HANDOFF_NONE, HANDOFF_DOWN_THROW };
-static const char *Values_Handoff[] = { "None", "Down Throw" };
+enum handoff { HANDOFF_NONE, HANDOFF_DOWN_THROW, HANDOFF_BACK_THROW, HANDOFF_WAVEDASH, HANDOFF_LEDGE };
+static const char *Values_Handoff[] = { "None", "Down Throw", "Back Throw", "Wavedash", "Ledge" };
 /* Each handoff's hint: the Handoff row shows the chosen one's. */
 static char *Handoff_Hints[][MENU_DESCLINEMAX] = {
-    {"Popo just holds you while you mash out. Down",
-     "Throw has the Ice Climbers hand you off. Help",
+    {"Popo just holds you while you mash out. The",
+     "others have the Ice Climbers hand you off. Help",
      "has how to escape each IC regrab. This",
      "setting is saved."},
     {"Popo down throws and Nana regrabs you. Mash in",
      "Nana's grab: she pummels first half the time.",
-     "Only her down throw hands you back to Popo.",
-     "Handoff Precision sets their timing."},
+     "Her down throw or forward throw goes back to",
+     "Popo. Handoff Precision sets their timing."},
+    {"Popo back throws and Nana, behind him, regrabs",
+     "you as you're released. Mash in Nana's grab:",
+     "she pummels first half the time. Handoff",
+     "Precision sets their timing."},
+    {"Popo back throws and Nana wavedashes back to",
+     "regrab you. She commits before you DI, so DI",
+     "the way Escape DI points. If she can't reach",
+     "you that way, she does Back Throw's regrab."},
+    {"Down Throw by the ledge: Nana always throws",
+     "toward it, so Popo can regrab each one until",
+     "they run out of stage. Mash in Nana's grab,",
+     "and DI the last throw up and in."},
 };
 
 /* How exactly the climbers time each handoff, as a player would. */
 enum precision { PRECISION_PERFECT, PRECISION_TIGHT, PRECISION_HUMAN, PRECISION_SLOPPY };
 static const char *Values_Precision[] = { "Perfect", "Tight", "Human", "Sloppy" };
 /* Each one's most frames late, each time picked at random from 0 up: Popo's
- * down throw after he has you, and each regrab. */
+ * throw after he has you, and each regrab. */
 static const struct { u8 throw_late, regrab_late; } Precision_Late[] = { {0, 0}, {2, 1}, {4, 3}, {8, 5} };
 static char *Precision_Hints[][MENU_DESCLINEMAX] = {
-    {"Popo down throws the frame he has you, and",
-     "each regrab comes out on your release frame,",
-     "so no DI escapes it. The others make the ICs",
-     "late, like a player. This setting is saved."},
-    {"Popo down throws 0 to 2 frames after he has",
+    {"Popo throws the frame he has you, and each",
+     "regrab is on time: on your release frame no DI",
+     "escapes it. The others make the ICs late, like",
+     "a player. This setting is saved."},
+    {"Popo throws you 0 to 2 frames after he has",
      "you, and each regrab is 0 to 1 frame late, at",
      "random: still inside almost every character's",
      "regrab window."},
-    {"Popo down throws 0 to 4 frames after he has",
+    {"Popo throws you 0 to 4 frames after he has",
      "you, and each regrab is 0 to 3 frames late, at",
      "random, so some miss. DI the way Escape DI",
      "points to make more of them miss."},
-    {"Popo down throws 0 to 8 frames after he has",
+    {"Popo throws you 0 to 8 frames after he has",
      "you, and each regrab is 0 to 5 frames late, at",
      "random, so many miss. DI the way Escape DI",
      "points to make more of them miss."},
@@ -218,6 +269,7 @@ static EventOption Options_Bests[] = {
     BEST_ROW(14, "140%"), BEST_ROW(15, "150%"), BEST_ROW(16, "160%"), BEST_ROW(17, "170%"),
     BEST_ROW(18, "180%"), BEST_ROW(19, "190%"), BEST_ROW(20, "200%"),
 };
+typedef char escape_ic_wavedash_percents[(IC_WAVEDASH_PERCENTS == TM_ESC_PERCENT_COUNT) ? 1 : -1];
 typedef char escape_ic_best_rows[(countof(Options_Bests) == TM_ESC_PERCENT_COUNT) ? 1 : -1];
 static EventMenu Menu_Bests = {
     .name = "Session Bests",
@@ -338,8 +390,8 @@ static EventOption Options_Help[] = {
     HELP_ROW("Handoffs",
              "The Ice Climbers' chain grab: one throws you",
              "and the other regrabs you before you can act.",
-             "Popo down throws, and Nana, on top of him,",
-             "regrabs you the frame you're released."),
+             "On Down Throw, Nana dashes past Popo and grabs",
+             "you the frame his down throw lets go."),
     HELP_ROW("DI on a Handoff",
              "Nana's grab meets you on your release frame,",
              "so no DI escapes a well-timed one at low and",
@@ -356,10 +408,10 @@ static EventOption Options_Help[] = {
              "for the most DI. It's green while you do, then",
              "green or red for the DI you got."),
     HELP_ROW("Which Way It Points",
-             "Across the throw and away from the climbers,",
-             "so you land farther from them. On a down",
-             "throw it's in for Marth, Luigi, Mewtwo, Falcon,",
-             "Ganon and Bowser: harder for them to regrab."),
+             "Away from the climbers, or in if that's harder",
+             "to regrab: on a down throw for Marth, Luigi,",
+             "Mewtwo, Falcon, Ganon and Bowser. A last throw",
+             "off the ledge is up and in, to make it back."),
     HELP_ROW("The C-Stick",
              "It does nothing on a throw: DI reads only the",
              "control stick. The C-stick only moves you as",
@@ -376,15 +428,15 @@ static EventOption Options_Help[] = {
              "pummel's flinch gives you time: at low percent",
              "a fast mash gets out before her next move."),
     HELP_ROW("Back to Popo",
-             "Only Nana's down throw keeps the chain going:",
-             "Popo, on top of her, regrabs it the same way.",
-             "Her other throws end it, so DI and tech those",
-             "as usual. Mid-stage that's 3 throws in 4."),
+             "Nana's down throw or forward throw keeps the",
+             "chain going if Popo can dash to you in time.",
+             "Her up and back throws end it, so DI and tech",
+             "those as usual. Mid-stage that's half of them."),
     HELP_ROW("At the Ledge",
-             "Near the ledge (within 30 units), Nana's throw",
-             "always goes toward it, so ICs can loop handoffs",
-             "there (and the cookhold). Mash in her grab, and",
-             "DI her throw up and in to make it back."),
+             "Within 30 units of the ledge, Nana always",
+             "throws toward it, so the Ledge handoff loops",
+             "until they run out of stage. Mash in her grab,",
+             "and DI the last throw up and in to get back."),
     HELP_ROW("Down Air Regrab",
              "Nana down airs you during Popo's down throw,",
              "which forces a stand-up they regrab. Escape it",
@@ -396,10 +448,15 @@ static EventOption Options_Help[] = {
              "like the down air, though players say its",
              "timing makes it much harder to SDI."),
     HELP_ROW("Back Throw Regrab",
-             "Popo back throws and Nana wavedashes back to",
-             "regrab you, on fast fallers up to about 120%.",
-             "You come down in tumble: DI changes where, so",
-             "tech or act the moment you can."),
+             "Popo's back throw lets go in half a down",
+             "throw's time. Nana waits behind him, facing",
+             "away, and grabs you as you're released: only",
+             "a late one can be DI'd. Mash as she has you."),
+    HELP_ROW("Wavedash Regrab",
+             "Popo back throws, and Nana wavedashes back to",
+             "grab you coming down. It's best on Fox and",
+             "Falco. She guesses your DI, and one wavedash",
+             "rarely covers all of it, so vary yours."),
     HELP_ROW("Popo Alone",
              "Without Nana, Popo can still chain down throw",
              "a few characters (Sheik, Ganondorf, Roy) at",
@@ -555,6 +612,7 @@ static struct attempt {
     int percent;  // Its Your Percent choice.
     int handoff;  // Its Handoff choice.
     int precision; // Its Handoff Precision choice.
+    int wavedash; // The Wavedash handoff's IC_Wavedash entry; 0 if none reaches you.
     int side;     // Popo's side of you: -1 or 1.
     int tries;    // Grabs tried; picks the gap.
     Vec3 you;
@@ -563,15 +621,21 @@ static struct attempt {
     int out_throw; // The throw that ended it, for OUT_THROWN.
 } attempt;
 
+enum regrab_move { MOVE_DASH, MOVE_WAVEDASH };
 /* The hand-off in flight: who threw you and who regrabs. */
 static struct chain {
     GOBJ *holder;      // Who holds you, or threw you last.
     GOBJ *regrabber;   // Who regrabs this throw; 0 if nobody does.
     int throw_state;   // The holder's throw, once it starts.
     int launch;        // The way it sends you: -1 or 1.
+    int until;         // Frames until the throw lets you go; negative after it has.
+    int move;          // How the regrabber gets there.
+    int dash;          // Its frames of dash, for MOVE_DASH. 0 stands still.
+    int lead;          // Frames from its first input to its grab being out.
+    int step;          // Its frames so far; 0 until it starts.
     bool pressed;      // The regrabber's Z is in.
     int late;          // Frames late the regrabber's grab comes out (Handoff Precision).
-    int throw_wait;    // Frames Popo still holds you before his down throw (Handoff Precision).
+    int throw_wait;    // Frames Popo still holds you before his throw (Handoff Precision).
 } chain;
 
 /* The Escape DI arrow: where to hold the control stick for this throw's DI,
@@ -718,7 +782,7 @@ static void HoldStill(GOBJ *fighter) {
 /* A climber's input this frame. CPU input processing has already run, so this
  * sets the processed input the IASA reads now and the raw input the next frame
  * decodes, as Shield Training's QueueInput does: Z is also A and the shield
- * bit. Then the state's own IASA decides, so the game's checks apply. */
+ * bit, and L the shield bit. Then the state's own IASA decides, so the game's checks apply. */
 static void Press(GOBJ *fighter, int buttons, int x, int y) {
     if (!fighter) return;
     FighterData *ft = fighter->userdata;
@@ -727,12 +791,14 @@ static void Press(GOBJ *fighter, int buttons, int x, int y) {
     ft->cpu.lstickY = y;
     unsigned processed = buttons;
     if (buttons & PAD_TRIGGER_Z) processed |= PAD_BUTTON_A | 0x80000000u;
+    if (buttons & PAD_TRIGGER_L) processed |= 0x80000000u;
     ft->input.down = processed & ~ft->input.held;
     ft->input.held = processed;
     ft->input.lstick = (Vec2){x / 127.f, y / 127.f};
     ft->input.trigger = processed & 0x80000000u ? 1 : 0;
-    if (x) ft->input.timer_lstick_tilt_x = 0;
-    if (y) ft->input.timer_lstick_tilt_y = 0;
+    // The timers count from a push out of neutral, not while it's held.
+    if (x && fabs(ft->input.lstick_prev.X) < .25f) ft->input.timer_lstick_tilt_x = 0;
+    if (y && fabs(ft->input.lstick_prev.Y) < .25f) ft->input.timer_lstick_tilt_y = 0;
     if (processed & 0x80000000u) ft->input.timer_trigger_analog = ft->input.timer_trigger_digital = 0;
     if (ft->flags.dead || ft->flags.freeze || ft->flags.hitlag || ft->dmg.hitlag_frames > 0) return;
     if (ft->cb.IASA) ft->cb.IASA(fighter);
@@ -792,18 +858,23 @@ static void UpdateFlash(void) {
 
 // The handoff ---------------------------------------------------------------
 
-/* Frames until the down throw lets you go: its animation runs `rate` frames a
- * frame, and its script releases you once the frame reaches 36. The same float
- * steps the game takes, so a rate like 4/3 lands on the same frame. */
-static int FramesUntilRelease(FighterData *thrower) {
-    float frame = thrower->state.frame, rate = thrower->state.rate;
+/* Frames until a throw's animation reaches a frame: it runs `rate` frames a
+ * frame. The same float steps the game takes, so a rate like 4/3 lands on the
+ * same frame. */
+static int FramesUntil(FighterData *thrower, const float *marks) {
+    float frame = thrower->state.frame, rate = thrower->state.rate, mark = marks[thrower->state_id - ASID_THROWF];
     if (rate <= 0) return 255;
     int frames = 0;
-    while (frame < THROW_LW_RELEASE && frames < 255) {
+    while (frame < mark && frames < 255) {
         frame += rate;
         frames++;
     }
     return frames;
+}
+// Frames until a climber can dash: at once in Wait, or as his own throw ends.
+static int FramesUntilFree(FighterData *ft) {
+    if (ft->state_id == ASID_WAIT) return 0;
+    return IsThrowing(ft) ? FramesUntil(ft, Throw_Length) + 1 : 255;
 }
 
 static GOBJ *OtherClimber(GOBJ *climber) {
@@ -858,49 +929,148 @@ static void NanaHolds(GOBJ *nana_gobj) {
     nana_ai.throw_next = true;
 }
 
-/* Whoever holds you. Popo, when a handoff follows, down throws on his first
- * CatchWait frame, before a mash can get you out, or Handoff Precision's
- * frames later. */
+/* Whether a climber can get in front of the thrower for a down or forward
+ * throw that lets you go in `until` frames, and how: the dash that puts its grab
+ * nearest the best spot, of those there's time and floor for. */
+static bool PlanDash(FighterData *ft, FighterData *thrower, int throw_state, int until) {
+    const struct regrab_spot *spot = throw_state == ASID_THROWF ? &Forward_Spot : &Down_Spot;
+    int way = thrower->facing_direction > 0 ? 1 : -1;
+    if (ft->facing_direction * way <= 0) return false;
+    int spare = until - FramesUntilFree(ft);
+    float ahead = way * (ft->phys.pos.X - thrower->phys.pos.X), nearest = 1000;
+    bool found = false;
+    for (int dash = 0; dash <= DASH_MOST; dash++) {
+        int lead = dash ? dash + DASH_LEAD : GRAB_LEAD;
+        if (lead > spare) break;
+        float along = dash ? DASH_START + DASH_SPEED * dash : 0;
+        float place = ahead + along, off = fabs(place - spot->best);
+        if (place < spot->least || place > spot->most || off >= nearest) continue;
+        if (way * ft->phys.pos.X + along > FLOOR_REACH) continue;
+        nearest = off;
+        chain.move = MOVE_DASH;
+        chain.dash = dash;
+        chain.lead = lead;
+        found = true;
+    }
+    return found;
+}
+
+/* Popo's first throw in Back Throw and Wavedash is a back throw. The rest, and
+ * every other handoff's, are down throws. */
+static bool BackThrows(void) {
+    return !attempt.regrabs && (attempt.handoff == HANDOFF_BACK_THROW || attempt.handoff == HANDOFF_WAVEDASH);
+}
+
+/* Popo's throw, once Nana can regrab it: she may still be ending her own, and a
+ * down throw lets go in 36 frames at 100 / your weight. If she's free and still
+ * can't, out of floor by the ledge, he throws you off it, forward. */
+static void PopoThrows(GOBJ *popo_gobj, int facing) {
+    FighterData *popo = popo_gobj->userdata, *nana = OtherClimber(popo_gobj)->userdata;
+    if (!StickWasNeutral(popo)) return;
+    if (BackThrows()) Press(popo_gobj, 0, -facing * STICK, 0);
+    else if (PlanDash(nana, popo, ASID_THROWLW, (int)(Throw_Release[THROW_LW_INDEX] * You()->attr.weight / 100)))
+        Press(popo_gobj, 0, 0, -STICK);
+    else if (FramesUntilFree(nana) == 0) Press(popo_gobj, 0, facing * STICK, 0);
+}
+
+/* Who regrabs the throw that just started, and how. Nana is in place for
+ * Popo's back throw already, or wavedashes; a down or forward throw needs a dash
+ * that gets there. Nobody regrabs the others. */
+static GOBJ *Regrabber(GOBJ *holder, FighterData *thrower) {
+    GOBJ *other = OtherClimber(holder);
+    chain.dash = 0;
+    if (chain.throw_state == ASID_THROWB && holder == Fighter_GetGObj(1)) {
+        chain.move = attempt.wavedash ? MOVE_WAVEDASH : MOVE_DASH;
+        chain.lead = attempt.wavedash ? IC_WAVEDASH_GRAB_OUT - IC_WAVEDASH_FRAME(attempt.wavedash) : GRAB_LEAD;
+        return other;
+    }
+    if (chain.throw_state != ASID_THROWLW && chain.throw_state != ASID_THROWF) return 0;
+    return PlanDash(other->userdata, thrower, chain.throw_state, chain.until) ? other : 0;
+}
+
+/* Whoever holds you. Popo throws on his first CatchWait frame that Nana is
+ * ready, before a mash can get you out, or Handoff Precision's frames later. */
 static void HolderActs(void) {
     GOBJ *holder = chain.holder;
     if (!holder) return;
     FighterData *ft = holder->userdata;
+    int facing = ft->facing_direction > 0 ? 1 : -1;
     if (holder == Nana()) NanaHolds(holder);
     else if (ft->state_id == ASID_CATCHWAIT) {
         if (chain.throw_wait > 0) chain.throw_wait--;
-        else if (StickWasNeutral(ft)) Press(holder, 0, 0, -STICK);
+        else PopoThrows(holder, facing);
     }
     if (!IsThrowing(ft)) return;
-    // The throw is on: the other climber regrabs only a down throw. It sends
-    // you the way he faces as he lets go, which a back throw turns around.
+    // The throw is on. It sends you the way he faces as he lets go, which a
+    // back throw turns around.
     chain.throw_state = ft->state_id;
-    int facing = ft->facing_direction > 0 ? 1 : -1;
     chain.launch = chain.throw_state == ASID_THROWB ? -facing : facing;
-    chain.regrabber = chain.throw_state == ASID_THROWLW ? OtherClimber(holder) : 0;
+    chain.until = FramesUntil(ft, Throw_Release);
+    chain.regrabber = Regrabber(holder, ft);
+    chain.step = 0;
     chain.pressed = false;
     chain.late = chain.regrabber ? Late(Precision_Late[attempt.precision].regrab_late) : 0;
     phase = PHASE_THROWN;
     phase_timer = 0;
 }
 
-/* The regrabber, on top of the thrower, presses Z so its grab boxes come out
- * on the frame you're released (GRAB_LEAD frames after the press), or
- * Handoff Precision's frames later. */
+/* The regrabber, started so its grab boxes come out on their frame, your
+ * release's for all but the wavedash, or Handoff Precision's frames later. A
+ * dash is the stick, then X, which cancels it, then Z, which cancels the jump. A
+ * wavedash is X, the air dodge on her first frame in the air, and Z once she
+ * can act. */
 static void RegrabberActs(void) {
     if (!chain.regrabber || chain.pressed) return;
-    FighterData *thrower = chain.holder->userdata;
-    if (thrower->state_id != ASID_THROWLW || FramesUntilRelease(thrower) > GRAB_LEAD - chain.late) return;
-    chain.pressed = true;
-    Press(chain.regrabber, PAD_TRIGGER_Z, 0, 0);
+    FighterData *thrower = chain.holder->userdata, *ft = chain.regrabber->userdata;
+    int frames = IsThrowing(thrower) ? FramesUntil(thrower, Throw_Release) : 0;
+    if (chain.until > 0) chain.until = frames;
+    else chain.until--;
+    if (!chain.step && (chain.until > chain.lead - chain.late || ft->state_id != ASID_WAIT)) return;
+    int step = chain.step++, facing = ft->facing_direction > 0 ? 1 : -1;
+    if (chain.move == MOVE_WAVEDASH) {
+        const s8 *stick = IC_WavedashSticks[IC_WAVEDASH_ANGLE(attempt.wavedash)];
+        if (step == 0) Press(chain.regrabber, PAD_BUTTON_X, 0, 0);
+        else if (ft->state_id == ASID_JUMPF || ft->state_id == ASID_JUMPB)
+            Press(chain.regrabber, PAD_TRIGGER_L, -facing * stick[0], -stick[1]);
+        else if (ft->state_id == ASID_WAIT) {
+            Press(chain.regrabber, PAD_TRIGGER_Z, 0, 0);
+            chain.pressed = true;
+        }
+        return;
+    }
+    if (step < chain.dash) Press(chain.regrabber, 0, facing * STICK, 0);
+    else if (chain.dash && step == chain.dash) Press(chain.regrabber, PAD_BUTTON_X, facing * STICK, 0);
+    else {
+        Press(chain.regrabber, PAD_TRIGGER_Z, 0, 0);
+        chain.pressed = true;
+    }
 }
 
 // Escape DI -----------------------------------------------------------------
 
-/* On a down throw a regrab follows, and Nicki's data sheet has these
- * characters' regrab windows a frame shorter DI'd in than away (Luigi's from
- * its notes), so they DI in. Everyone else, and every other throw, DIs away. */
+/* Which way gets you away. When a regrab follows, the DI that leaves it the
+ * shorter window: on a down throw Nicki's data sheet has it in for these
+ * characters (Luigi's from its notes), on a back throw scripts/ic_handoffs.py
+ * has it away for few, and a wavedash's is what it doesn't catch. With no
+ * regrab it's away, or up and in when the throw sends you off the ledge. */
 static bool DIsIn(FighterData *you) {
-    if (!chain.regrabber) return false;
+    if (!chain.regrabber)
+        return STAGE_EDGE - chain.launch * you->phys.pos.X < EDGE_THROW_RANGE;
+    if (chain.move == MOVE_WAVEDASH) {
+        int caught = IC_WAVEDASH_CAUGHT(attempt.wavedash);
+        return caught & IC_WAVEDASH_AWAY && !(caught & IC_WAVEDASH_IN);
+    }
+    if (chain.throw_state == ASID_THROWB) {
+        switch (you->kind) {
+            case FTKIND_FOX: case FTKIND_FALCO: case FTKIND_FALCON: case FTKIND_GANONDORF:
+            case FTKIND_KIRBY: case FTKIND_BOWSER: case FTKIND_SHEIK: case FTKIND_ZELDA:
+            case FTKIND_NESS: case FTKIND_PIKACHU: case FTKIND_YOSHI: case FTKIND_MARTH:
+            case FTKIND_ROY: case FTKIND_POPO:
+                return true;
+        }
+        return false;
+    }
+    if (chain.throw_state != ASID_THROWLW) return false;
     switch (you->kind) {
         case FTKIND_MARTH: case FTKIND_LUIGI: case FTKIND_MEWTWO:
         case FTKIND_FALCON: case FTKIND_GANONDORF: case FTKIND_BOWSER:
@@ -979,15 +1149,26 @@ static void DrawEscapeDI(GOBJ *gobj, int pass) {
 // The attempt -------------------------------------------------------------
 
 /* Popo facing you, a gap away that changes with each try, and Nana behind him,
- * or on top of him for a handoff. Held still first, so Nana's copy flag, set
- * as the match began, can't pull her off her spot next frame. */
+ * where her regrab starts: a dash back from the down throw's spot, on the back
+ * throw's spot facing away from you, or on top of him for a wavedash. Held still
+ * first, so Nana's copy flag, set as the match began, can't pull her off her
+ * spot next frame. */
 static void PlaceClimbers(void) {
     HoldStill(Fighter_GetGObj(1));
     HoldStill(Nana());
     float gap = Grab_Gaps[attempt.tries % countof(Grab_Gaps)];
-    float x = attempt.you.X + attempt.side * gap;
-    StandAt(Fighter_GetGObj(1), x, -attempt.side);
-    StandAt(Nana(), x + attempt.side * (Handoffs() ? 0 : NANA_GAP), -attempt.side);
+    float x = attempt.you.X + attempt.side * gap, behind = NANA_GAP;
+    int facing = -attempt.side;
+    StandAt(Fighter_GetGObj(1), x, facing);
+    if (Handoffs()) {
+        behind = NANA_DASH_GAP;
+        if (attempt.wavedash) behind = 0;
+        else if (BackThrows()) {
+            behind = NANA_BACK_GAP;
+            facing = attempt.side;
+        }
+    }
+    StandAt(Nana(), x + attempt.side * behind, facing);
     Match_CorrectCamera();
 }
 
@@ -1001,11 +1182,15 @@ static void Reset(void) {
     };
     if (attempt.handoff < 0 || attempt.handoff >= TM_ESC_IC_HANDOFF_COUNT) attempt.handoff = HANDOFF_NONE;
     if (attempt.precision < 0 || attempt.precision >= TM_ESC_IC_PRECISION_COUNT) attempt.precision = PRECISION_PERFECT;
+    int kind = You()->kind;
+    if (attempt.handoff == HANDOFF_WAVEDASH && kind >= 0 && kind < (int)countof(IC_Wavedash))
+        attempt.wavedash = IC_Wavedash[kind][attempt.percent];
     chain = (struct chain) {0};
     nana_ai = (struct nana_ai) {0};
     escape_di = (struct escape_di) {0};
     int line;
-    FloorUnder(0, &attempt.you, &line);
+    // By the ledge they throw you toward it, away from Popo.
+    FloorUnder(Handoffs() && attempt.handoff == HANDOFF_LEDGE ? -attempt.side * LEDGE_X : 0, &attempt.you, &line);
     StandAt(Fighter_GetGObj(0), attempt.you.X, attempt.side);
     PlaceClimbers();
     SetPercent(Fighter_GetGObj(0), attempt.percent * 10);
@@ -1064,9 +1249,9 @@ static void Escaped(void) {
     flash = (struct flash) { .armed = true };
 }
 
-/* After a throw, at s_link 15: caught again, or out. A down throw the other
- * climber regrabs is a miss once its grab is over without you in it, a late
- * one's Z still to come; any other throw ends the chain as it lets you go. */
+/* After a throw, at s_link 15: caught again, or out. A throw the other climber
+ * goes to regrab is a miss once its grab is over without you in it, a late one's
+ * Z still to come; any other throw ends the chain as it lets you go. */
 static void WatchThrow(FighterData *you) {
     if (IsCaptured(you)) {
         attempt.regrabs++;
@@ -1270,6 +1455,8 @@ void Event_Think(GOBJ *gobj) {
         case PHASE_GRAB:
             // Measured after the frame's hits. With a handoff, the holder acts.
             if (Handoffs()) HolderActs();
+            // A wavedash for a heavy character starts with the throw.
+            if (phase == PHASE_THROWN) RegrabberActs();
             break;
         case PHASE_THROWN:
             RegrabberActs();
