@@ -1,4 +1,4 @@
-"""Print src/ledge_hop.h's table: the frames each character's aerials can hit on, from a vanilla ISO.
+"""Print src/aerial_frames.h's table: the frames each character's aerials can hit on, from a vanilla ISO.
 
 Frame 1 is the frame the attack starts on: ftCo_AttackAir_EnterFromMsid advances the animation once as it
 enters the state, so that's the animation's frame 1. The first and last of all its hitboxes, gaps included.

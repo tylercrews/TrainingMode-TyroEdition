@@ -388,6 +388,7 @@ enum TMSettingsField {
     TM_SETTING_POWERSHIELD_BUBBLE,
     TM_SETTING_EDGE_CANCEL, /* Edge Cancel Training's menu (T14): the top bit of Ledgechase's rows, in score slot 9; see TMEdgeCancelPreference. */
     TM_SETTING_JAB_RESET, /* Jab Reset Training's menu (T14): the bit under that one; see TMJabResetPreference. */
+    TM_SETTING_JUGGLE, /* Juggle Training's menu (T14): the fifth global word's byte 0 bits 3-4 and bytes 1-3; see TMJugglePreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -539,6 +540,16 @@ enum TMEdgeCancelPreference { TM_EC_MODE, TM_EC_PREF_COUNT };
 /* Jab Reset Training (T14): how you're knocked down. */
 enum TMJabResetStart { TM_JR_LYING, TM_JR_THUNDERS, TM_JR_START_COUNT };
 enum TMJabResetPreference { TM_JR_START, TM_JR_PREF_COUNT };
+/* Juggle Training (T14). The first four toggles are what the CPU can do on its way down. */
+enum TMJugglePreference {
+    TM_JUGGLE_PERCENT_MIN, TM_JUGGLE_PERCENT_MAX, TM_JUGGLE_DISTANCE, TM_JUGGLE_AERIAL, TM_JUGGLE_NOTHING,
+    TM_JUGGLE_DODGE, TM_JUGGLE_JUMP, TM_JUGGLE_FALL, TM_JUGGLE_DI, TM_JUGGLE_PREF_COUNT
+};
+#define TM_JUGGLE_PERCENT_COUNT 256 /* 0% to 255%: 8 bits each. */
+#define TM_JUGGLE_PERCENT_MAX_DEFAULT 60
+enum TMJuggleDistance { TM_JUGGLE_DISTANCE_RANDOM, TM_JUGGLE_DISTANCE_NEAR, TM_JUGGLE_DISTANCE_FAR, TM_JUGGLE_DISTANCE_COUNT };
+enum TMJuggleFall { TM_JUGGLE_FALL_MIX, TM_JUGGLE_FALL_ALWAYS, TM_JUGGLE_FALL_NEVER, TM_JUGGLE_FALL_COUNT };
+enum TMJuggleDI { TM_JUGGLE_DI_RANDOM, TM_JUGGLE_DI_NONE, TM_JUGGLE_DI_TOWARD, TM_JUGGLE_DI_AWAY, TM_JUGGLE_DI_COUNT };
 enum TMLowLaserPreference {
     TM_LOW_LASER_OSDS, TM_LOW_LASER_SUPPRESS_GLOBAL,
     TM_LOW_LASER_POSITION, TM_LOW_LASER_HEIGHT, /* TYEX byte 35, still version 15. */

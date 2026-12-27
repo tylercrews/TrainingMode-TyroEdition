@@ -41,6 +41,7 @@ COLORS, COLOR_SLOTS = 32, 51
 EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _FAVORITE_SLOT.
 CROUCH_CANCEL = 64  # TM_SETTING_CROUCH_CANCEL: its hit, its percent and the CPU the hit is for (T14).
 EDGE_CANCEL = 67  # TM_SETTING_EDGE_CANCEL, index 0: its mode (T14), the top bit of Ledgechase's rows.
+JUGGLE = 69  # TM_SETTING_JUGGLE (T14): slot 12's byte 0 bits 3-4 and bytes 1-3, each what's different from its default.
 JAB_RESET = 68  # TM_SETTING_JAB_RESET, index 0: how you're knocked down (T14), the bit under that.
 METEOR_CANCEL = 65  # TM_SETTING_METEOR_CANCEL, index 0: its move (T14), in slot 14's byte 1 bits 5-6.
 FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
@@ -5419,6 +5420,46 @@ class EventColorTests(unittest.TestCase):
             m.call('Settings_Set', 31, index, value)
         self.assertEqual((m.call('TestDirty'), get()), (0, (0, 0)))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, rows))
+
+    def test_juggle_trainings_menu_takes_slot_12s_next_bits(self):
+        m = self.m
+        # (Its byte, shift, bits, default, choices), in TMJugglePreference's order.
+        rows = ((1, 0, 8, 0, 256), (2, 0, 8, 60, 256), (3, 2, 2, 0, 3), (3, 6, 1, 1, 2), (3, 7, 1, 1, 2), (0, 3, 1, 1, 2),
+                (0, 4, 1, 1, 2), (3, 0, 2, 0, 3), (3, 4, 2, 0, 4))
+        get = lambda: [m.call('Settings_Get', JUGGLE, i) for i in range(len(rows))]
+        defaults = [row[3] for row in rows]
+        self.assertEqual((get(), m.call('Settings_Get', JUGGLE, len(rows))), (defaults, 0))  # Without a record,
+        m.call('Settings_Set', 31, 0, 1)
+        self.assertEqual((get(), self.globals5()[4:8]), (defaults, bytes(4)))  # and in one that never set them.
+        m.cpu.mem_write(EXT - GLOBALS5_AT - 4, b'\xA5' * 4)
+        m.cpu.mem_write(EXT - GLOBALS5_AT + 4, b'\xA5' * 4)
+        m.cpu.mem_write(EXT - GLOBALS5_AT, b'\xE7')  # Powershield Training's, and the bits that are left.
+        whole, core, below, ledge = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()
+        now, want = list(defaults), bytearray(b'\xE7\0\0\0')
+        for pick in (max, min, lambda choices: choices[len(choices) // 2]):
+            for index, (byte, shift, bits, default, count) in enumerate(rows):
+                value = pick(range(count))
+                changed = value != now[index]
+                now[index] = value
+                want[byte] = want[byte] & ~((1 << bits) - 1 << shift) & 0xFF | (value ^ default) << shift
+                m.call('TestClearDirty')
+                m.call('Settings_Set', JUGGLE, index, value)
+                self.assertEqual((m.call('TestDirty'), get()), (int(changed), now), (index, value))
+                self.assertEqual(self.globals5(), b'\xA5' * 4 + bytes(want) + b'\xA5' * 4)
+        m.call('TestClearDirty')
+        for index, row in enumerate(rows):
+            m.call('Settings_Set', JUGGLE, index, now[index]), m.call('Settings_Set', JUGGLE, index, row[4])  # No change, too big.
+        m.call('Settings_Set', JUGGLE, len(rows), 1)
+        self.assertEqual((m.call('TestDirty'), get()), (0, now))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
+        m.cpu.mem_write(EXT - GLOBALS5_AT + 3, b'\x0F')  # Past the last choice of each: the defaults.
+        self.assertEqual((get()[2], get()[7]), (0, 0))
+        old = bytearray(whole); old[4] = 33  # A version 33 record doesn't own them until it migrates, which zeroes them.
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual([m.call('TMExtension_Read', EXT, JUGGLE, i) for i in range(len(rows))], defaults)
+        m.call('TMExtension_Write', EXT, JUGGLE, 1, 100)
+        self.assertEqual([m.call('TMExtension_Read', EXT, JUGGLE, i) for i in range(len(rows))], [0, 100, *defaults[2:]])
+        self.assertEqual(self.globals5()[4:8], bytes((0, 0, 100 ^ 60, 0)))
 
     def test_the_wavedash_drifts_color_and_on_off_take_slot_14s_byte_1(self):
         m = self.m

@@ -144,7 +144,7 @@ class LedgeHopTests(unittest.TestCase):
     def test_the_aerials_frames_match_the_iso(self):
         with open(ROOT / 'melee.iso', 'rb') as iso:
             rows = ledge_aerials.rows(iso)
-        header = (ROOT / 'src/ledge_hop.h').read_text(encoding='utf-8')
+        header = (ROOT / 'src/aerial_frames.h').read_text(encoding='utf-8')
         self.assertEqual(len(rows), 27)
         self.assertIn('[5] = {\n' + '\n'.join(rows) + '\n};', header)
 

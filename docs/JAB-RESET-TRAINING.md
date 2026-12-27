@@ -1,6 +1,6 @@
 # Jab Reset Training
 
-Select **General Tech → Jab Reset Training** (the last event), or find it in All Events. You're lying down, the CPU jabs you, and you DI up to get out of the reset instead of being forced to stand up. It says how early or late you pushed. Source: [src/jabreset.c](../src/jabreset.c). The game's rules, and every matchup, are in [the jab reset notes](../notes/JAB-RESETS.md).
+Select **General Tech → Jab Reset Training**, or find it in All Events. You're lying down, the CPU jabs you, and you DI up to get out of the reset instead of being forced to stand up. It says how early or late you pushed. Source: [src/jabreset.c](../src/jabreset.c). The game's rules, and every matchup, are in [the jab reset notes](../notes/JAB-RESETS.md).
 
 ## What to do
 

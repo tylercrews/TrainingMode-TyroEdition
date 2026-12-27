@@ -32,7 +32,7 @@ SHOTS_START, SHOTS_SIZE = 0x1AA8, 4  # Slot 14: Powershield Training's shot rows
 GLOBALS5_START, GLOBALS5_SIZE = 0x1AA0, 4  # Slot 12: the fifth global word since version 34 (T14).
 # The seven events that save a high score, by page and event, and their slots.
 SCORED = {0: {0: 0, 1: 1, 2: 2, 4: 4}, 1: {5: 10, 8: 13, 10: 15}, 2: {}, 3: {}}
-PAGE_SIZES = (8, 22, 12, 3)
+PAGE_SIZES = (8, 23, 12, 3)
 SAVE_START, SAVE_SIZE = 0x1868, 0x1790
 STOP = 0x100000
 
@@ -148,8 +148,8 @@ class ScoreStorageAudit(unittest.TestCase):
         # Powershielded Laser (T11) the end of Character-specific Tech,
         # neither of which saves a score.
         # Home Run Contest Field Play and Crouch Cancel, Meteor Cancel, Edge
-        # Cancel and Jab Reset Training (T14) joined the end of General Tech.
-        self.assertEqual(counts, [8, 22, 12, 3])
+        # Cancel, Jab Reset and Juggle Training (T14) joined the end of General Tech.
+        self.assertEqual(counts, [8, 23, 12, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)
         self.assertEqual(SCORE_START + 51 * 4, SPARE_END)
         self.assertEqual(SPARE_END, SCORE_END)

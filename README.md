@@ -89,7 +89,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - watched a "where are the 5 gods now" video on youtube where PPMD was talking about unclepunch and how sometimes there aren't the events you want to play. So on stream I asked him what kind of events he'd want. He was signing off for the day so it was a quick thought but they were the following (https://www.twitch.tv/ppmd/clip/StrangeScaryLegTakeNRG-SzxECPd1sGiPar_X):
     - make one for edgetrapping, where someone does like a conventional option from the ledge and you punish it. and then you could have a harder variation where they do a mixup, and you could have it be like a toggle, or you could have it toggle between options
         - this seems like it's covered by my ledgechase training, but maybe I could improve the variations on it.
-    - make one where you juggle. and people get down on different stages in different ways.
     - make one where you have to start a combo and then follow up with one to two moves. 
 - Powershield Powershielded Laser, past the simple version:
     - movement settings: the CPU walking, dashing or hopping around between lasers instead of standing still, and spacing presets for you
@@ -156,6 +155,12 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Knockdown** (saved): start lying down, or have a CPU Fox do Thunders combo on your Fox or Falco, where he shines you down, wavedashes in and jabs.
         - It starts you at a percent where a push works, since Fox, Falco and Captain Falcon can be too low to get out. **D-pad up/down** changes it, and **left/right** switches sides.
         - Only CPUs whose jab hits your character lying down can be picked in the menu, since a lot of jabs go right over.
+    - **[Juggle Training](docs/JUGGLE-TRAINING.md)** (General Tech): the CPU falls from the top of the screen and you keep hitting it back up while it mixes up how it gets down. This was one of PPMD's ideas for events he'd want.
+        - It comes down with an aerial, an air dodge, a double jump or nothing, with different fast fall timings and drifts. Each one has an On/Off.
+        - It picks before it knows what you're doing instead of reacting to you, so its aerials have enough time to start up and come out as it reaches you.
+        - You can keep going until it's KO'd, grabs the ledge, goes below the stage, or lands and can act again. Platforms count as landing.
+        - It's endless with a timer counting up, and it shows your hits, your average hits per attempt, your best and your KOs.
+        - **CPU Percent Min/Max**, **Start Distance** and **CPU DI** are in the menu too, and everything's saved.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:
