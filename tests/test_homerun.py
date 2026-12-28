@@ -113,6 +113,85 @@ class HomeRunFieldTests(unittest.TestCase):
             self.think()
             self.assertEqual((self.info(5), self.info(19)), (1, 0))
 
+    def frames(self, moves):
+        """The event's camera subject for each (x, facing), as (where it is, left, right)."""
+        subject, found = self.m.call('TestSubject'), []
+        for x, facing in moves:
+            self.m.call('TestSteady', round(x * 1000), facing & 0xFFFFFFFF)
+            found.append((struct.unpack('>f', self.m.cpu.mem_read(subject + 0x10, 4))[0],
+                          *struct.unpack('>2f', self.m.cpu.mem_read(subject + 0x2C, 8))))
+        return found
+
+    def test_the_steady_follow_runs_between_your_camera_update_and_the_cameras(self):
+        """All three are priority 18, run in p_link order: the fighters' 8 and the camera's 18 are in the DOL."""
+        self.assertEqual((self.info(20), self.info(21)), (17, 18))
+        links = {}
+        for name, (start, end) in {'fighter': (0x80068E98, 0x80069000), 'camera': (0x80030688, 0x80030730)}.items():
+            create, = [at for at in range(start, end, 4) if dol_word(at) >> 26 == 18 and dol_word(at) & 1
+                       and (at + (dol_word(at) & 0x03FFFFFC) - (0x04000000 if dol_word(at) & 0x02000000 else 0))
+                       & 0xFFFFFFFF == 0x803901F0]  # GObj_Create(class, p_link, priority).
+            links[name], = {dol_word(at) & 0xFFFF for at in range(create - 0x30, create, 4) if dol_word(at) >> 16 == 0x3880}
+        self.assertEqual(links, {'fighter': 8, 'camera': 18})
+
+    def test_the_camera_stays_put_while_you_dash_dance_and_keeps_up_when_you_run(self):
+        """Through the game's own camera code (CameraType_Normal), with this stage's camera numbers."""
+        import test_widescreen_zoomed_out_gecko as camera
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            data = moves.read_file(iso, 'GrHr.usd')
+        roots = moves.archive(data)
+        param = 0x20 + roots[1]['grGroundParam']
+        real = lambda at: struct.unpack_from('>f', data, param + at)[0]  # noqa: E731
+        whole = lambda at: struct.unpack_from('>i', data, param + at)[0]  # noqa: E731
+        SUBJECT, FIRST = 0x81610000, 0x804D6468
+
+        def follow(subjects):
+            m = camera.Machine()
+            m.floats(camera.STAGE, -1e5, 1e5, 5000, -200, 0, 0, 30, whole(0x14), real(0x1C), real(0x18),
+                     real(0x20), real(0x24), real(0x28), whole(0xC), whole(0x10))
+            m.floats(camera.CAMERA + 0x2BC, 1.0)
+            m.cpu.mem_write(FIRST, struct.pack('>I', SUBJECT))
+            m.cpu.mem_write(SUBJECT, bytes(0x80))
+            for at in 0x14, 0x4C:
+                m.floats(camera.CAMERA + at, 1000, 20, 0, 1000, 20, 0, 1000, 20, 150, 1000, 20, 150, 30, 30)
+            seen = []
+            for x, left, right in subjects:
+                m.floats(SUBJECT + 0x10, x, 10, 0)
+                m.floats(SUBJECT + 0x40, left, right, 16, -9, 0)
+                m.call(0x8002B3D4, 0)
+                seen.append(m.read(camera.CAMERA + 0x14)[0])
+            return seen
+
+        def swing(seen, period):
+            return max(max(part) - min(part) for part in (seen[i:i + period] for i in range(100, 160)))
+
+        x, dance = 1000.0, []
+        for t in range(190):  # Fox: 11 frames each way at 2 units, and a turn each.
+            facing = 1 if t % 24 < 11 or t % 24 == 23 else -1
+            x += 2.0 * facing * (t % 24 not in (11, 23))
+            dance.append((x, facing))
+        self.m.call('TestMove', 1000, 2)
+        self.frames([(1000, 1)])
+        raw = follow([(x, -9 if facing > 0 else -22, 22 if facing > 0 else 9) for x, facing in dance])
+        self.assertGreater(swing(raw, 24), 40)
+        self.assertLess(swing(follow(self.frames(dance)), 24), 3)
+        run = [(1000 + 2.2 * t, 1) for t in range(200)]
+        self.frames([(5000, 1)]), self.frames([(1000, 1)])
+        steady = follow(self.frames(run))
+        self.assertLess(max(abs(a - b) for a, (b, _) in zip(steady, run)), 30)  # About 49 shows on each side.
+        self.assertAlmostEqual(steady[-1] - steady[-2], 2.2, delta=.05)
+
+    def test_the_camera_frames_as_much_on_both_sides_and_jumps_with_the_d_pad(self):
+        for facing in 1, -1:
+            (x, left, right), = self.frames([(START / 1000, facing)])
+            self.assertEqual((left, right), (-15.5, 15.5))
+            self.assertAlmostEqual(x, START / 1000, delta=.01)
+        self.think(DPAD_RIGHT)
+        (x, *_), = self.frames([(END / 1000, -1)])
+        self.assertAlmostEqual(x, END / 1000, delta=.01)
+
+    def test_the_help_is_its_own_menu(self):
+        self.assertEqual(self.info(22), 4)
+
     def test_a_jump_along_the_field_builds_the_floor_around_the_camera_at_once(self):
         self.assertEqual((self.info(9), self.info(10)), (0, 0))  # At the start it's all there.
         for button, x in ((DPAD_RIGHT, END), (DPAD_DOWN, CENTER), (DPAD_LEFT, START), (DPAD_RIGHT, END)):
@@ -208,12 +287,13 @@ class MaxDashDanceTests(unittest.TestCase):
                 self.assertEqual([self.text(osd, row) for osd in (FORWARD, BACK) for row in (0, 2)],
                                  ['Dash Forward', f'Max {longest}f', 'Dash Back', ''])
 
-    def test_each_frame_off_is_green_then_yellow_then_red(self):
-        for off, color in enumerate((CYAN, GREEN, YELLOW, RED, RED)):
+    def test_each_frame_off_is_a_color_and_dash_back_has_the_looser_ones(self):
+        back = (CYAN, GREEN, GREEN, YELLOW, YELLOW, YELLOW, RED)
+        for off, color in enumerate((CYAN, GREEN, YELLOW, RED, RED, RED, RED)):
             with self.subTest(off=off):
                 self.setUp()
                 self.dash(11 - off, 1 + off)
-                self.assertEqual(self.shown(), ((f'{11 - off}f', color), (f'{1 + off}f', color)))
+                self.assertEqual(self.shown(), ((f'{11 - off}f', color), (f'{1 + off}f', back[off])))
 
     def test_they_show_only_once_you_dash_forward_again_and_then_every_time(self):
         self.dash(11)
@@ -223,7 +303,7 @@ class MaxDashDanceTests(unittest.TestCase):
         self.assertEqual(self.shown(), (('11f', CYAN), ('1f', CYAN)))
         self.setUp()
         self.dash(10, 2, 11, 1, 9, 3)
-        self.assertEqual(self.shown(), (('9f', YELLOW), ('3f', YELLOW)))
+        self.assertEqual(self.shown(), (('9f', YELLOW), ('3f', GREEN)))
 
     def test_it_goes_either_way(self):
         self.dash(11, 1, first=LEFT)

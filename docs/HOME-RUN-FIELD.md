@@ -12,7 +12,7 @@ Up is still your taunt. Popo brings Nana along, a few units behind him.
 
 - **Going off either end** puts you back at the last spot you picked. On the right, that's 30 units down after you fall off. On the left there's an invisible wall on the ground behind the pillar, so it's when you get to that. A KO does the same.
 - **The timer** counts up at the top of the screen and never runs out. From an hour on it shows the hours. Respawning and the D-pad don't touch it, and it stops while you're paused.
-- **The pause menu** has [OSDs](#osds) (Off by default, saved), Help, Retry (the timer starts over; Z while paused does the same) and Exit.
+- **The pause menu** has [OSDs](#osds) (Off by default, saved), [Help](#the-parts-of-a-dash) (the D-pad, the parts of a dash, max dash dancing and pivot fsmashes), Retry (the timer starts over; Z while paused does the same) and Exit.
 
 The contest's bat is still on top of the pillar.
 
@@ -27,7 +27,9 @@ For covering ground with a dash dance: dash forward as long as you can without r
 | OSD | Counts | Cyan | Green | Yellow | Red |
 | --- | --- | --- | --- | --- | --- |
 | **Dash Forward** | How long you dashed before you turned back | Your character's max | 1f off | 2f off | 3f or more off |
-| **Dash Back** | How long you dashed back before you turned forward | 1f | 2f | 3f | 4f or more |
+| **Dash Back** | How long you dashed back before you turned forward | 1f | 2-3f | 4-6f | 7f or more |
+
+Dash Back's colors are the looser ones, since getting it down to 1f every time is hard.
 
 Keep going and they update on every dash forward. The turn between two dashes is 1 frame and isn't in either count. **Max** under Dash Forward is the longest your character can dash:
 
@@ -49,6 +51,17 @@ Keep going and they update on every dash forward. The turn between two dashes is
 - Running, standing, jumping or anything else ends the dash dance. What's shown stays up until the next one.
 
 The counts are Training Mode's state counters, from its timing observer, as [Slalom's](SLALOM.md#how-the-osds-follow-you) are.
+
+### The parts of a dash
+
+| Frames | What you can do |
+| --- | --- |
+| 1-4, from standing | Not dash back yet. After a dashback there's no wait: you can on frame 1 |
+| From then to your **max** | Dash back on any of them |
+| The next one, still holding forward | You run. That ends the dash, and from a run you skid to turn around |
+| After it, with the stick let go | You never run. The dash coasts to the end of its animation, slowing down, and you can still dash back until about frame 20 |
+
+So **Max 11f** for Fox isn't where he stops moving. It's the last frame he can dash back on before he'd run. His whole dash is 22 frames, which is what you see if you let go of the stick or don't hold it far enough to run. The whole dash is 18 frames (Mr. Game & Watch) to 31 (Donkey Kong, Link and Young Link).
 
 ### Pivot Fsmash
 
@@ -105,6 +118,7 @@ Everything here is from the stage's file (`GrHr.usd`), its code (`grhomerun.c` i
 ## What the event works around
 
 - **The camera.** The contest follows the Sandbag, so the stage's update (map GObj 10's proc `0x8021D680`, priority 4) takes your camera box out every frame. `FollowPlayer` puts it back at priority 5, before the camera's own update at 18.
+- **Dash dancing.** The game frames 99 units ahead of you on this stage and 40 behind, so the camera swung to the other side each time you turned: 49 units back and forth in Fox's max dash dance. `SteadyCamera` frames the same on both sides and follows a point that barely moves while you're within 20 units of it, which makes it 2. In a run you're about 25 units ahead of the center, with 49 showing on each side (64 in widescreen). It runs at priority 18 between your camera update and the camera's, by its GObj's `p_link`.
 - **The floor you see** is 160-unit pieces around the camera, at most 64 (map GObj 10's first stage variable). The update adds or drops one a frame at each end, so after a D-pad jump you'd stand on nothing for a few seconds. `BuildFloor` makes the whole set at once, over the range the update would pick. It doesn't rebuild when the pieces are already there.
 - **The timer's hours.** Without `timerShowsHours` in the event's match data (the match rules' byte 1, bit `0x02`), the minutes start over at 100.
 

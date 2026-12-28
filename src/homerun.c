@@ -48,6 +48,46 @@ static void ChangeOSDs(GOBJ *menu, int value);
 enum { OSDS_OFF, OSDS_DASH, OSDS_PIVOT, OSDS_COUNT };
 static const char *osds_values[OSDS_COUNT] = {"Off", "Max Dash Dance", "Pivot Fsmash"};
 
+static EventOption Options_Help[] = {
+    {
+        .kind = OPTKIND_INFO,
+        .name = "D-Pad",
+        .desc = {"D-pad left: the start of the field, past the pillar.",
+                 "D-pad right: the far right end. D-pad down: the center.",
+                 "Go off either end and you're back at the last one",
+                 "you picked. The timer never stops counting up."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Parts of a Dash",
+        .desc = {"From standing, frames 1-4 can't dash back. After that",
+                 "you can, up to your max. Still holding forward a",
+                 "frame later, you run. Let go and you never run: the",
+                 "dash coasts to its end, 18 to 31 frames in all."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Max Dash Dance",
+        .desc = {"Covers ground without running. Dash forward up to your",
+                 "max, the last frame before you'd run, then back for",
+                 "1 frame, then forward again. The OSDs show both, and",
+                 "Dash Back is cyan at 1f, green to 3f, yellow to 6f."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Pivot Fsmash",
+        .desc = {"Dash, flick the stick back, and fsmash on the next",
+                 "frame, before you dash back. Easier: let the stick go",
+                 "after 1 frame. You stay turned around, so a late",
+                 "C-stick still fsmashes."},
+    },
+};
+static EventMenu Menu_Help = {
+    .name = "Home Run Field Help",
+    .option_num = countof(Options_Help),
+    .options = Options_Help,
+};
+
 enum { OPT_OSDS, OPT_HELP, OPT_RETRY, OPT_EXIT, OPT_COUNT };
 static EventOption Options_Main[OPT_COUNT] = {
     {
@@ -62,12 +102,11 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeOSDs,
     },
     {
-        .kind = OPTKIND_INFO,
+        .kind = OPTKIND_MENU,
         .name = "Help",
-        .desc = {"D-pad left: the start of the field, past the pillar.",
-                 "D-pad right: the far right end. D-pad down: the center.",
-                 "Go off either end and you're back at the last one",
-                 "you picked. The timer never stops counting up."},
+        .desc = {"The D-pad, the parts of a dash, max dash dancing and",
+                 "pivot fsmashes."},
+        .menu = &Menu_Help,
     },
     {
         .kind = OPTKIND_FUNC,
@@ -173,13 +212,14 @@ static void Dash_Left(FighterData *ft, int next) {
         if (next == ASID_DASH) dash.way = ft->facing_direction;
     }
 }
+/* Getting back to 1f every time is hard, so Dash Back gets the looser colors. */
 static void Dash_Show(int kind) {
     OSD_Name(OSD_LEFT, "Dash Forward", "");
     OSD_Name(OSD_RIGHT, "Dash Back", "");
     for (int i = 0; i < DASH_OSD_COUNT; ++i) {
         if (dash.frames[i]) Text_SetText(osd_text[i], 1, "%df", dash.frames[i]);
         else Text_SetText(osd_text[i], 1, "-");
-        Text_SetColor(osd_text[i], 1, dash.frames[i] ? &osd_colors[OSD_TimingRank(OSD_1F_PER_COLOR, dash.off[i])] : &text_white);
+        Text_SetColor(osd_text[i], 1, dash.frames[i] ? &osd_colors[OSD_TimingRank(i == DASH_BACK ? OSD_MORE_FORGIVING : OSD_1F_PER_COLOR, dash.off[i])] : &text_white);
     }
     /* The one that depends on your character. */
     if (kind <= FTKIND_ROY) Text_SetText(osd_text[OSD_LEFT], 2, "Max %df", longest_dash[kind]);
@@ -417,6 +457,40 @@ static void FollowPlayer(GOBJ *gobj) {
     ft->camera_subject->kind = 0;
     ft->camera_subject->is_disable = 0;
 }
+/* The camera would frame 99 units ahead of you and 40 behind, so it swung to
+ * the other side each time you turned: 49 units back and forth in a max dash
+ * dance. So it frames the same on both sides, and follows a point that barely
+ * moves while you're near it, and as fast as you by STEADY_REACH away. That's
+ * 2 units, and running still keeps you in the middle half. This runs after your
+ * own camera update and before the camera's (both priority 18, in GObj order). */
+#define STEADY_LINK 17 // The GObj's p_link: past the fighters' (8), before the camera's (18).
+#define STEADY_PRIORITY 18
+#define STEADY_REACH 20.f
+#define STEADY_NEAR .01f // How much of the way it goes each frame, right on you
+#define STEADY_FAR .1f   // and at STEADY_REACH.
+#define STEADY_MOST 40.f
+#define STEADY_JUMP 60.f // You were put somewhere else, like by a savestate.
+static float steady_x;
+static void SteadyCamera(GOBJ *gobj) {
+    GOBJ *you = Fighter_GetGObj(0);
+    if (!you) return;
+    FighterData *ft = you->userdata;
+    CmSubject *subject = ft->camera_subject;
+    if (ft->flags.dead) return;
+    float off = ft->phys.pos.X - steady_x, near = fabs(off) / STEADY_REACH;
+    if (fabs(off) > STEADY_JUMP) steady_x = ft->phys.pos.X;
+    else {
+        if (near > 1) near = 1;
+        steady_x += off * (STEADY_NEAR + (STEADY_FAR - STEADY_NEAR) * near * near);
+        off = ft->phys.pos.X - steady_x;
+        if (off > STEADY_MOST) steady_x = ft->phys.pos.X - STEADY_MOST;
+        if (off < -STEADY_MOST) steady_x = ft->phys.pos.X + STEADY_MOST;
+    }
+    float side = (subject->boundright_proj - subject->boundleft_proj) * .5f;
+    subject->cam_pos.X = steady_x;
+    subject->boundleft_curr = subject->boundleft_proj = -side;
+    subject->boundright_curr = subject->boundright_proj = side;
+}
 
 /* The floor around the camera, all at once: one piece a frame, the stage would
  * take seconds to catch up with a D-pad jump, with nothing drawn under you. The
@@ -488,6 +562,8 @@ static void GoTo(int at) {
         SeedFollower(nana, you);
     }
     FollowPlayer(0);
+    steady_x = x;
+    SteadyCamera(0);
     Match_CorrectCamera();
     BuildFloor();
 }
@@ -502,6 +578,7 @@ void Event_Init(GOBJ *gobj) {
     spot = SPOT_LEFT;
     Menu_Main.cursor = Menu_Main.scroll = 0;
     GObj_AddProc(GObj_Create(0, 7, 0), FollowPlayer, AFTER_STAGE_PRIORITY);
+    GObj_AddProc(GObj_Create(0, STEADY_LINK, 0), SteadyCamera, STEADY_PRIORITY);
     OSD_Reset();
     OSD_Create();
     Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev = SavedOSDs();

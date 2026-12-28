@@ -18,7 +18,9 @@ static CollLineDesc descs[LINES];
 static CollVert verts[LINES * 2];
 static grGroundParam params;
 static int paused, ended, saved, made, destroyed, wrong_order, sleeps, rebirths, follow_priority;
-static void (*follow)(GOBJ *);
+static void (*follow)(GOBJ *), (*steady)(GOBJ *);
+static int steady_link, steady_priority;
+static GOBJ steady_gobj;
 int GrColl_CheckIfLineEnabled(int line) { return 1; }
 int GrColl_RaycastGround(Vec3 *pos, int *index, int *kind, Vec3 *slope, int a, int b, int c, void *cb,
                          float x0, float y0, float x1, float y1, float z) { return 0; }
@@ -41,8 +43,16 @@ void JOBJ_SetMtxDirtySub(JOBJ *object) { }
 void Memcard_SaveIfChanged(void) { ++saved; }
 void Match_EndVS(void) { ++ended; }
 int Pause_CheckStatus(int arg) { return paused; }
-GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &follow_gobj; }
-GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) { follow = cb; follow_priority = priority; return 0; }
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) {
+    if (p_link == 7) return &follow_gobj;
+    steady_link = p_link;
+    return &steady_gobj;
+}
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) {
+    if (gobj == &steady_gobj) { steady = cb; steady_priority = priority; }
+    else { follow = cb; follow_priority = priority; }
+    return 0;
+}
 // The camera snaps to its subjects: with none, it stays where it was.
 void Match_CorrectCamera(void) {
     if (!subjects[0].kind && !subjects[0].is_disable) stc_matchcam->x14_current.X = ft[0].phys.pos.X;
@@ -151,6 +161,14 @@ void TestThink(int down) {
     ft[0].input.down = 0;
     ++vars.game_timer;
 }
+/* One frame of your own camera update, as Fox, at x (thousandths) facing a way, then the event's. */
+int TestSubject(void) { return (int)&subjects[0]; }
+void TestSteady(int x, int facing) {
+    ft[0].phys.pos.X = subjects[0].cam_pos.X = x / 1000.f;
+    subjects[0].boundleft_proj = facing > 0 ? -9 : -22;
+    subjects[0].boundright_proj = facing > 0 ? 22 : 9;
+    steady(0);
+}
 void TestMove(int x, int y) { ft[0].phys.pos = (Vec3){x, y, 0}; }
 void TestSet(int key, int value) {
     if (key == 0) paused = value;
@@ -218,6 +236,9 @@ int TestInfo(int key) {
         case 16: return ended;
         case 17: return stc_match->end_kind;
         case 18: return ft[0].coll_data.ground_index;
+        case 20: return steady_link;
+        case 21: return steady_priority;
+        case 22: return Options_Main[OPT_HELP].menu == &Menu_Help ? Menu_Help.option_num : 0;
         case 19: return !subjects[1].kind && !subjects[1].is_disable;
     }
     return -1;
