@@ -149,7 +149,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Move** (saved) picks which of the CPU's meteors hits you, like Donkey Kong's forward air, down air or Headbutt.
         - **D-pad left/right** switches your side, and **up/down** changes your percent, since you fall faster at higher ones. It never changes when you can first cancel.
     - **[Edge Cancel Training](docs/EDGE-CANCEL-TRAINING.md)** (General Tech): land close enough to an edge that you slide off it, which skips the rest of the landing lag. It works for every character's aerials and wavelands. Dots on the floor show where to land at the speed you're going, and a gold ! marks your **Target Edge** (saved), which you go for again and again until you pick another one or set it to Random.
-        - A thick line on the floor by the edge shows where to land. It grows with your speed, since that's what decides how close you have to be, and it's green where you save the most frames.
+        - The dots reach farther the faster you go, since your speed decides how close you have to be. Cyan ones save the most frames, green one less and yellow the rest.
         - It tells you how many frames you saved, or how far off you were and how many frames early.
         - A teeter counts too, since it kills all of the lag. If you're facing the edge you have to hold toward it to slide off, so an arrow comes up when you are.
         - **Mode** (saved): Reset picks a platform and side and puts you back after each try, and Free Play lets you go anywhere.
