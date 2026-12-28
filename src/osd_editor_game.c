@@ -4,10 +4,12 @@
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
 static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 /* The line color rows are named by line_names: one per TMLine from
- * TM_GLOBAL_LINE_COLOR_ROW up to the drop's, and the wavedash drift's (T14),
- * the last line, at TM_GLOBAL_DRIFT_COLOR_ROW (row_line). */
+ * TM_GLOBAL_LINE_COLOR_ROW up to the drop's, the wavedash drift's (T14) at
+ * TM_GLOBAL_DRIFT_COLOR_ROW, and the air dodge's (T14), the last line, at
+ * TM_GLOBAL_AIR_DODGE_COLOR_ROW (row_line). */
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP + 1 == TM_GLOBAL_FULL_CHARGE_ROW &&
-    TM_LINE_WAVEDASH_DRIFT == TM_LINE_DROP + 1 && TM_LINE_COUNT == TM_LINE_WAVEDASH_DRIFT + 1) ? 1 : -1];
+    TM_LINE_WAVEDASH_DRIFT == TM_LINE_DROP + 1 && TM_LINE_AIR_DODGE == TM_LINE_WAVEDASH_DRIFT + 1 &&
+    TM_LINE_COUNT == TM_LINE_AIR_DODGE + 1 && TM_GLOBAL_AIR_DODGE_COLOR_ROW == TM_GLOBAL_EDGE_CANCEL_ROW + 1) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
     TM_GLOBAL_RECOVERY_SPOTS_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
     TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_RECOVERY_SPOTS_ROW + 1 &&
@@ -106,6 +108,7 @@ static unsigned row_id(unsigned row) {
 static int row_line(unsigned row) {
     unsigned id = row_id(row);
     if (id == TM_GLOBAL_DRIFT_COLOR_ROW) return TM_LINE_WAVEDASH_DRIFT;
+    if (id == TM_GLOBAL_AIR_DODGE_COLOR_ROW) return TM_LINE_AIR_DODGE;
     return id >= TM_GLOBAL_LINE_COLOR_ROW && id <= TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP ?
         (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
 }

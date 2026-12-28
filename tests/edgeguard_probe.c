@@ -9,6 +9,8 @@ static float attributes[128];
 static u32 preferences[TM_EG_PREF_COUNT];
 #define FLAGS (TM_FLAG_RECOVERY_SPOTS_ALL + 1)
 static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
+static u32 air_dodge_color = TM_LINE_AIR_DODGE_DEFAULT; /* The Air Dodge Lines color. */
+void TestAirDodgeColor(int value) { air_dodge_color = value; }
 static int flag_writes;
 static float rand_float;
 static int rand_int;
@@ -18,6 +20,7 @@ void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_FLAG) return index < FLAGS ? flags[index] : 0;
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_AIR_DODGE) return air_dodge_color;
     return field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT ? preferences[index] : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {

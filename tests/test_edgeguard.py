@@ -1911,6 +1911,15 @@ class RecoverySpotsTests(unittest.TestCase):
                 self.assertTrue([1 for x, _, c in drawn if c == color and x * side > 0], (color, side))
             self.assertGreater(max(out), 85, color)  # Off the stage.
 
+    def test_your_air_dodge_line_is_the_global_color(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FOX)
+        self.m.call('TestOverlayRows', 1, 1)
+        green, cyan = self.drawn(), (0x00, 0xff, 0xff, 0xff)
+        self.m.call('TestAirDodgeColor', 5)  # Cyan, by its place in the palette from White.
+        self.assertNotIn(cyan, {c for _, _, c in green})
+        self.assertEqual(self.drawn(), [(x, y, cyan if c == self.GREEN else c) for x, y, c in green])
+
     def test_the_cpus_is_all_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.SHEIK)

@@ -44,9 +44,11 @@ static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     TestRecord(CALL_HOPS, lines - test_lines_base, short_color, full_color, dj_color);
 }
-static int test_skip;
-static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip) {
+static int test_skip, test_air_dodge; /* Its last skip and air dodge color. */
+static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip,
+                                      GXColor air_dodge) {
     test_skip = skip;
+    test_air_dodge = air_dodge.r << 24 | air_dodge.g << 16 | air_dodge.b << 8 | air_dodge.a;
     TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, one ? one->r << 16 | one->g << 8 | one->b : skip);
 }
 /* Edge cancels are counted apart, by port, so the calls stay one a ledge. */
@@ -104,11 +106,14 @@ static void TestGFXStart(u16 count, GFX_Params params) {
 
 static unsigned long long test_flags; /* TM_SETTING_FLAG bits that read On. */
 static unsigned test_bubble; /* TM_SETTING_POWERSHIELD_BUBBLE. */
+static unsigned test_air_dodge_color; /* TM_LINE_AIR_DODGE's line color. */
+void TestAirDodgeColor(int value) { test_air_dodge_color = value; }
 static int test_slot_type[6], test_stage, test_major, test_links, test_link, test_creates;
 static EventVars test_event_vars;
 static EventDesc test_desc;
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_AIR_DODGE) return test_air_dodge_color;
     if (field == TM_SETTING_LINE_COLOR) return 10 + index; /* So each line's color reads apart. */
     if (field == TM_SETTING_POWERSHIELD_BUBBLE && !index) return test_bubble;
     return field == TM_SETTING_FLAG && index < 64 && (test_flags >> index & 1);
@@ -209,6 +214,7 @@ int TestInfo(int what) {
         case 16: return TM_FLAG_RECOVERY_SPOTS_ALL;
         case 17: return test_skip;
         case 18: return TM_FLAG_EDGE_CANCEL;
+        case 19: return test_air_dodge;
     }
     return -1;
 }

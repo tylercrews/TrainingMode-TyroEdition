@@ -1,6 +1,7 @@
 #include "edgeguard.h"
 #include "recovery.c"
 #include "threat_lines.h"
+#include "line_colors.h"
 
 // how far inland the cpu starts, and the hmn with Player Position on Close
 #define DISTANCE_FROM_LEDGE 15
@@ -793,14 +794,16 @@ static const GXColor CPU_SpotColor = { 0xff, 0x96, 0x32, 0xff };
 
 /* Where a fighter starts every recovery from to grab the ledge, at both ledges,
  * and its edge cancels on the stage's platforms, as the global Recovery
- * Sweetspots draws them (player_overlays_game.c): a color for each move, or all
- * in one, without the dim marks and the X. */
+ * Sweetspots draws them (player_overlays_game.c): a color for each move, the air
+ * dodge's the global Air Dodge Lines color, or all in one, without the dim marks
+ * and the X. */
 static void DrawRecoverySpots(GOBJ *fighter, const GXColor *one, int skip) {
     if (!fighter)
         return;
     FighterData *ft = fighter->userdata;
+    GXColor air_dodge = SolidLineColor(TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE));
     for (int side = 0; side < 2; ++side)
-        RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, one, skip);
+        RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, one, skip, air_dodge);
     EdgeCancels_Draw(ft, one, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
 }
 

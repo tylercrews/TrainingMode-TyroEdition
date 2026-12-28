@@ -561,7 +561,7 @@ class LineTests(unittest.TestCase):
         self.assertIn('if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;', source)
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)',
                       (ROOT / 'src/settings.h').read_text())
-        self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/laser_lines.h').read_text())
+        self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/line_colors.h').read_text())
         self.assertIn('GXColor c = ShadedColor(color, shade);', source)
         # The live line around the fighter, as far as the next jump drifts each way (T12).
         self.assertIn('spans[count] = JumpLines_Span(ft->phys.pos.X, JumpLines_JumpReach(ft->kind, jump),\n'

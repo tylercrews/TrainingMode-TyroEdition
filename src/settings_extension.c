@@ -597,6 +597,7 @@ static int version30(const uint8_t *r) { return format(r,30,TM_EXTENSION_SIZE-8)
 static int version31(const uint8_t *r) { return format(r,31,TM_EXTENSION_SIZE-8); }
 static int version32(const uint8_t *r) { return format(r,32,TM_EXTENSION_SIZE-8); }
 static int version33(const uint8_t *r) { return format(r,33,TM_EXTENSION_SIZE-8); }
+static int version34(const uint8_t *r) { return format(r,34,TM_EXTENSION_SIZE-8); }
 /* Version 27 has version 26's bytes, and only adds the event name colors below
  * the record (TM_EVENT_COLOR_OFFSET), version 28 version 27's, and only adds
  * the global flags word below those (TM_GLOBALS_OFFSET), version 29 version
@@ -605,21 +606,23 @@ static int version33(const uint8_t *r) { return format(r,33,TM_EXTENSION_SIZE-8)
  * (TM_GLOBALS3_OFFSET), version 31 version 30's, and only adds the fourth
  * below that (TM_GLOBALS4_OFFSET), version 32 version 31's, and only adds
  * Ledgechase's rows (TM_LEDGE_ROWS_OFFSET), version 33 version 32's, and only
- * adds Powershield Training's shot rows (TM_PS_SHOTS_OFFSET), and version 34 version
- * 33's, and only adds the fifth global word (TM_GLOBALS5_OFFSET), so a version 26 to 33
+ * adds Powershield Training's shot rows (TM_PS_SHOTS_OFFSET), version 34 version
+ * 33's, and only adds the fifth global word (TM_GLOBALS5_OFFSET), and version 35 version
+ * 34's, and only adds the sixth (TM_GLOBALS6_OFFSET), so a version 26 to 34
  * record reads as the current one but for what's below it. */
-static int full(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r) || version27(r) || version26(r); }
+static int full(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r) || version27(r) || version26(r); }
 /* Records that own the event name colors, the global flags word, and the second and
- * third global words, the fourth, Ledgechase's rows, and Powershield Training's shot
- * rows. Only the current version owns the fifth global word. */
-static int owns_colors(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r) || version27(r); }
-static int owns_globals(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r); }
-static int owns_globals2(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r); }
-static int owns_globals4(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r); }
-static int owns_globals3(const uint8_t *r) { return supported(r) || version33(r) || version32(r) || version31(r) || version30(r); }
-static int owns_ledge_rows(const uint8_t *r) { return supported(r) || version33(r) || version32(r); }
-static int owns_ps_shots(const uint8_t *r) { return supported(r) || version33(r); }
-typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==34 && TM_EXTENSION_SIZE==92) ? 1 : -1];
+ * third global words, the fourth, Ledgechase's rows, Powershield Training's shot
+ * rows, and the fifth global word. Only the current version owns the sixth. */
+static int owns_colors(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r) || version27(r); }
+static int owns_globals(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r) || version28(r); }
+static int owns_globals2(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r) || version30(r) || version29(r); }
+static int owns_globals4(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r); }
+static int owns_globals3(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r) || version31(r) || version30(r); }
+static int owns_ledge_rows(const uint8_t *r) { return supported(r) || version34(r) || version33(r) || version32(r); }
+static int owns_ps_shots(const uint8_t *r) { return supported(r) || version34(r) || version33(r); }
+static int owns_globals5(const uint8_t *r) { return supported(r) || version34(r); }
+typedef char TMExtension_Version26Size[(TM_EXTENSION_VERSION==35 && TM_EXTENSION_SIZE==92) ? 1 : -1];
 /* The event name colors are the 32 bytes before the record. */
 static uint8_t *event_colors(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE; }
 static unsigned event_color(const uint8_t *r,unsigned slot) {
@@ -718,11 +721,16 @@ static unsigned eg_more(uint8_t *r,unsigned index) { uint8_t *g=eg_more_word(r,i
 static uint8_t *ps_shots(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_PS_SHOTS_OFFSET); }
 static int global_ps_shots(unsigned field,unsigned index) { return field==TM_SETTING_POWERSHIELD && index==TM_PS_SHOTS; }
 /* The fifth global word, in score slot 12 (TM_GLOBALS5_OFFSET), which only a version 34
- * record owns. Byte 0's bit 0 is Powershield Training's Approach + Attack and bits 1..2
+ * or later record owns. Byte 0's bit 0 is Powershield Training's Approach + Attack and bits 1..2
  * its Powershield Followups (T14), each stored as itself: 0 is the default and every
  * value is a choice. Bits 3..4 and bytes 1..3 are Juggle Training's (juggle_bits). Byte 0's
  * bits 5..7 are free. */
 static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5_OFFSET); }
+/* The sixth global word, in score slot 11 (TM_GLOBALS6_OFFSET), which only a version 35
+ * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), stored as
+ * the other lines' (global_line), so 0 reads as Green. The other 28 bits are free. */
+static uint8_t *globals6(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS6_OFFSET); }
+#define AIR_DODGE_BYTE 0
 #define PS_FOLLOWUP_BYTE 0
 #define PS_FOLLOWUP_MASK 3u
 static int global_ps_followup(unsigned field,unsigned index) { return field==TM_SETTING_POWERSHIELD &&
@@ -731,7 +739,7 @@ static unsigned ps_followup_shift(unsigned index) { return index==TM_PS_FOLLOWUP
 static unsigned ps_followup_mask(unsigned index) { return index==TM_PS_FOLLOWUP?PS_FOLLOWUP_MASK:1; }
 typedef char TMExtension_PSFollowup[(TM_PS_FOLLOWUP_OFF==0 && TM_PS_FOLLOWUP_COUNT==PS_FOLLOWUP_MASK+1) ? 1 : -1];
 /* Juggle Training (T14, no version bump): each setting is what's different (XOR) from its
- * default, so the zeros every version 34 record has there read as the defaults. A value past
+ * default, so the zeros every version 34 or later record has there read as the defaults. A value past
  * the last choice reads as the default too. */
 typedef struct JuggleBits { uint8_t byte, shift, mask, initial; uint16_t count; } JuggleBits;
 static const JuggleBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
@@ -973,18 +981,22 @@ static unsigned global_bit(unsigned field,unsigned index) {
         index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BIT:0;
 }
 static unsigned global_byte(unsigned index) { return index==TM_FLAG_DJ_SWEETSPOT?DJ_SWEETSPOT_BYTE:0; }
-/* A line color kept in the global flags word, or the wavedash drift's in score
- * slot 14 (DRIFT_BYTE), or 0 for any other setting. */
+/* A line color kept in the global flags word, the wavedash drift's in score slot
+ * 14 (DRIFT_BYTE), or the air dodge's in the sixth global word (AIR_DODGE_BYTE),
+ * or 0 for any other setting. */
 static int global_line(unsigned field,unsigned index) {
     return field==TM_SETTING_LINE_COLOR &&
         (index==TM_LINE_DOUBLE_JUMP || index==TM_LINE_DASH || index==TM_LINE_WAVEDASH || index==TM_LINE_DROP ||
-         index==TM_LINE_WAVEDASH_DRIFT);
+         index==TM_LINE_WAVEDASH_DRIFT || index==TM_LINE_AIR_DODGE);
 }
 static uint8_t *line_byte(uint8_t *r,unsigned line) {
     if(line==TM_LINE_WAVEDASH_DRIFT) return &ps_shots(r)[DRIFT_BYTE];
+    if(line==TM_LINE_AIR_DODGE) return &globals6(r)[AIR_DODGE_BYTE];
     return &globals(r)[line==TM_LINE_WAVEDASH || line==TM_LINE_DROP?2:1];
 }
-static int owns_line(const uint8_t *r,unsigned line) { return line==TM_LINE_WAVEDASH_DRIFT?owns_ps_shots(r):owns_globals(r); }
+static int owns_line(const uint8_t *r,unsigned line) {
+    return line==TM_LINE_AIR_DODGE?supported(r):line==TM_LINE_WAVEDASH_DRIFT?owns_ps_shots(r):owns_globals(r);
+}
 static unsigned line_shift(unsigned line) { return line==TM_LINE_DASH || line==TM_LINE_DROP?4:0; }
 /* The hops' line colors are Target Practice's Hop Peak Lines colors. */
 static int hop_line(unsigned field,unsigned index) {
@@ -994,7 +1006,7 @@ static unsigned hop_line_index(unsigned index) { return index==TM_LINE_FULL_HOP?
 typedef char TMExtension_LineColors[(TM_TARGETS_COLOR_COUNT==15 && TM_LINE_DOUBLE_JUMP_DEFAULT<TM_TARGETS_COLOR_COUNT &&
     TM_LINE_DASH_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DEFAULT<TM_TARGETS_COLOR_COUNT &&
     TM_LINE_DROP_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DRIFT_DEFAULT<TM_TARGETS_COLOR_COUNT &&
-    TM_LINE_COUNT==7) ? 1 : -1];
+    TM_LINE_AIR_DODGE_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_COUNT==8) ? 1 : -1];
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
@@ -1270,6 +1282,7 @@ void TMExtension_Init(uint8_t *r) {
     memset(ledge_rows(r,TM_LEDGECHASE_ROWS),0,TM_LEDGE_ROWS_SIZE);
     memset(ps_shots(r),0,TM_PS_SHOTS_SIZE);
     memset(globals5(r),0,TM_GLOBALS5_SIZE);
+    memset(globals6(r),0,TM_GLOBALS6_SIZE);
     init_shield_preferences(r);
     r[0]='T'; r[1]='Y'; r[2]='E'; r[3]='X';
     r[4]=TM_EXTENSION_VERSION; r[5]=TM_EXTENSION_SIZE-8; r[6]=0xA5; r[7]=0x5A;
@@ -1296,12 +1309,13 @@ int TMExtension_Prepare(uint8_t *r) {
      * claims the third below that, version 31 every byte of 30's and claims
      * the fourth below that, version 32 every byte of 31's and claims
      * Ledgechase's rows in score slots 7..9, version 33 every byte of 32's and
-     * claims Powershield Training's shot rows in slot 14, and version 34 every byte
-     * of 33's and claims the fifth global word in slot 12 (each zeroed below, with
+     * claims Powershield Training's shot rows in slot 14, version 34 every byte
+     * of 33's and claims the fifth global word in slot 12, and version 35 every byte
+     * of 34's and claims the sixth in slot 11 (each zeroed below, with
      * every older migration's). Nothing else changes, so none of the older migrations
      * below run. */
-    int claimed=version26(r), claimed_globals=claimed||version27(r), claimed_globals2=claimed_globals||version28(r), claimed_globals3=claimed_globals2||version29(r), claimed_globals4=claimed_globals3||version30(r), claimed_rows=claimed_globals4||version31(r), claimed_shots=claimed_rows||version32(r), claimed_globals5=claimed_shots||version33(r);
-    if(claimed_globals5) r[4]=TM_EXTENSION_VERSION;
+    int claimed=version26(r), claimed_globals=claimed||version27(r), claimed_globals2=claimed_globals||version28(r), claimed_globals3=claimed_globals2||version29(r), claimed_globals4=claimed_globals3||version30(r), claimed_rows=claimed_globals4||version31(r), claimed_shots=claimed_rows||version32(r), claimed_globals5=claimed_shots||version33(r), claimed_globals6=claimed_globals5||version34(r);
+    if(claimed_globals6) r[4]=TM_EXTENSION_VERSION;
     int v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r), migrated=legacy(r),
         keep_shield=version11(r)||version12(r)||version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25, keep_randall=version13(r)||v14||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25;
     if(migrated) {
@@ -1411,12 +1425,13 @@ int TMExtension_Prepare(uint8_t *r) {
     /* Version 29 claims score slot 18 the same way: every setting in it starts
      * as its default. */
     if(migrated || claimed_globals2) memset(globals2(r),0,TM_GLOBALS2_SIZE);
-    /* And version 30 score slot 17, version 31 score slot 16, version 32 score slots 7..9, version 33 slot 14, and version 34 slot 12. */
+    /* And version 30 score slot 17, version 31 score slot 16, version 32 score slots 7..9, version 33 slot 14, version 34 slot 12, and version 35 slot 11. */
     if(migrated || claimed_globals3) memset(globals3(r),0,TM_GLOBALS3_SIZE);
     if(migrated || claimed_globals4) memset(globals4(r),0,TM_GLOBALS4_SIZE);
     if(migrated || claimed_rows) memset(ledge_rows(r,TM_LEDGECHASE_ROWS),0,TM_LEDGE_ROWS_SIZE);
     if(migrated || claimed_shots) memset(ps_shots(r),0,TM_PS_SHOTS_SIZE);
     if(migrated || claimed_globals5) memset(globals5(r),0,TM_GLOBALS5_SIZE);
+    if(migrated || claimed_globals6) memset(globals6(r),0,TM_GLOBALS6_SIZE);
     int changed=0;
     for(unsigned slot=0;slot<TM_OSD_CATEGORIES;++slot)
         if(color_extra(r,slot)>=COLOR_EXTRA_COUNT) { set_color_extra(r,slot,0); changed=1; }
@@ -1445,7 +1460,7 @@ int TMExtension_Prepare(uint8_t *r) {
             if(value>=p->count) { set_preference(r,field,i,p->initial); changed=1; }
         }
     }
-    return migrated||claimed_globals5?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
+    return migrated||claimed_globals6?TM_EXTENSION_MIGRATED:changed?TM_EXTENSION_REPAIRED:TM_EXTENSION_READY;
 }
 uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     int v2=version2(r), older=v2||version3(r), v4=version4(r), v5=version5(r), v6=version6(r), v7=version7(r), v8=version8(r), v9=version9(r), v10=version10(r), v11=version11(r), v12=version12(r), v13=version13(r), v14=version14(r), v15=version15(r), v16=version16(r), v17=version17(r), v18=version18(r), v19=version19(r), v20=version20(r), v21=version21(r), v22=version22(r), v23=version23(r), v24=version24(r), v25=version25(r),
@@ -1455,18 +1470,18 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * the second global word, only a version 30 or later one the third, and only
      * a version 31 or later one the fourth, only a version 32 or later one
      * Ledgechase's rows, only a version 33 or later one Powershield Training's shot
-     * rows and the wavedash drift beside them, and only a version 34 one the fifth
-     * global word. */
+     * rows and the wavedash drift beside them, only a version 34 or later one the
+     * fifth global word, and only a version 35 one the sixth. */
     if(global_pikachu(field,index))
         return (owns_globals3(r)?globals3((uint8_t *)r)[PIKACHU_BYTE]:0)^TM_EG_PIKACHU_DEFAULT;
     if(global_eg_more(field,index))
         return (index==TM_EG_RECOVERY_MORE?owns_globals3(r):owns_globals4(r))?eg_more((uint8_t *)r,index):0;
     if(global_ps_shots(field,index)) return owns_ps_shots(r)?ps_shots_value((uint8_t *)r):0;
     if(global_ps_followup(field,index))
-        return supported(r)?globals5((uint8_t *)r)[PS_FOLLOWUP_BYTE]>>ps_followup_shift(index)&ps_followup_mask(index):0;
+        return owns_globals5(r)?globals5((uint8_t *)r)[PS_FOLLOWUP_BYTE]>>ps_followup_shift(index)&ps_followup_mask(index):0;
     const JuggleBits *juggle=global_juggle(field,index);
     if(juggle) {
-        unsigned value=((supported(r)?globals5((uint8_t *)r)[juggle->byte]>>juggle->shift:0)&juggle->mask)^juggle->initial;
+        unsigned value=((owns_globals5(r)?globals5((uint8_t *)r)[juggle->byte]>>juggle->shift:0)&juggle->mask)^juggle->initial;
         return value<juggle->count?value:juggle->initial;
     }
     if(global_bubble(field,index))
@@ -1719,7 +1734,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     const ExtensionPreference *p=preference(field,index);
     if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !followup && !juggle && !drift && !crouch && !meteor && !boost && !edge && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
     if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:juggle?juggle->count:followup?ps_followup_mask(index)+1:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
-    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r) && !version33(r)) return 0;
+    if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r) && !version33(r) && !version34(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t favorite_before=favorite?*favorite_byte(r,index):0;
@@ -1744,7 +1759,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     unsigned crouch_before=crouch?crouch_value(r,index):0;
     uint8_t ledge_laser_before=ledge_laser?globals4(r)[LEDGE_LASER_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
-    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r) || version30(r) || version31(r) || version32(r) || version33(r)) TMExtension_Prepare(r);
+    if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r) || version29(r) || version30(r) || version31(r) || version32(r) || version33(r) || version34(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
     if(color) r[8]=(r[8]&~7u)|value;
     else if(attack) r[8]=(r[8]&~ACT_OO_ATTACK_BITS)|(value<<ACT_OO_ATTACK_SHIFT);

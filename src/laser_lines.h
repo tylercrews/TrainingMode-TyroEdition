@@ -8,6 +8,7 @@
  * are measured is in src/targets.c's header comment. */
 #include "stage_points.h"
 #include "peak_dashes.h"
+#include "line_colors.h"
 
 /* Laser heights above TopN, the airborne ECB bottom on the frame before the
  * aerial shot, and the frames from a B press to the aerial shot and between
@@ -45,14 +46,6 @@ static inline float LowestLaser(const Blaster *blaster) {
 /* A side platform closer than this to the main floor is sunk: Fountain's
  * settle 0.37 above it, inside the stage, while they're hidden. */
 #define SUNK_PLATFORM 1.f
-
-/* The line colors: the OSD palette's (osd_style.c) White to Lavender,
- * TM_COLOR_WHITE + the index, and each one's RGB. Black was Purple until T13. */
-static const u8 LineColors[TM_TARGETS_COLOR_COUNT][3] = {
-    {255, 255, 255}, {255, 70, 70}, {141, 255, 110}, {70, 145, 255}, {255, 240, 0}, {0, 255, 255},
-    {255, 80, 255}, {255, 150, 40}, {255, 140, 200}, {0, 0, 0}, {0, 180, 160}, {200, 255, 50},
-    {160, 160, 160}, {120, 200, 255}, {200, 160, 255},
-};
 
 /* A floor's line in line color `value` (LineColors), at alpha 230,
  * premultiplied. Darker over the main floor (3/5 of each channel), as picked

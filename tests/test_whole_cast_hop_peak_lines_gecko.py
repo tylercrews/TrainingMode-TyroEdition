@@ -480,7 +480,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(set(STAGE_TABLE), set(STAGES))
 
     def test_the_drawing_is_the_events(self):
-        source = (ROOT / 'src/laser_lines.h').read_text()
+        source = ''.join((ROOT / 'src' / name).read_text() for name in ('laser_lines.h', 'line_colors.h'))
         self.assertIn('#define PEAK_LINE_WIDTH 12', source)
         self.assertIn('#define SUNK_PLATFORM 1.f', source)
         self.assertIn('#define PEAK_ALPHA 230', source)

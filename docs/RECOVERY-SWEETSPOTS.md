@@ -14,7 +14,7 @@
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
 | Side-B | a thick bar | yellow |
 | Double jump | a dotted line, where the jump's rings show | light red |
-| Air dodge | a dashed line | green |
+| Air dodge | a dashed line | green, or the color you [pick](#the-air-dodge-lines-color) |
 | Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | lavender |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
 | [Platform edge cancels](#platform-edge-cancels) (Fox, Falco, Pikachu, Pichu) | a thick bar on the platform by each edge, and an outline in the air for the side-Bs | yellow, or blue for zips |
@@ -30,6 +30,10 @@
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
 In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours with a color for each move, the CPU's all in orange without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
+
+## The air dodge line's color
+
+**Air Dodge Lines**, the last row in the left column of the **Line Colors & Threat Lines** page, sets the air dodge line's color. It's Green to start, and A and B step through the same 15 colors as the other [line colors](THREAT-RANGE-LINES.md#line-colors). It's saved. It colors your line on **You** and in Edgeguard Training's Player row. On **Everyone** the line stays in its port's color, the CPU row's stays orange, and the Gecko codes can't read your settings, so theirs doesn't change.
 
 ## Both zips
 

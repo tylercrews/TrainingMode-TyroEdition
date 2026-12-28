@@ -31,11 +31,11 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * stage overlays, and Knockback Trajectory (T13) moved your own overlays to
  * the right column's top.
  * Page 2, Line Colors & Threat Lines (T13): the line colors (Double Jump, Full
- * Hop, Short Hop, Dash, Wavedash, Wavedash Drift (T14) and Drop-Through Lines) down the
- * left column, the Global Overlays page's legend until then, and beside each
+ * Hop, Short Hop, Dash, Wavedash, Wavedash Drift (T14), Drop-Through and Air Dodge
+ * (T14) Lines) down the left column, the Global Overlays page's legend until then, and beside each
  * its Threat Range Line's On/Off in the right column, so each line's color and
- * whether it's drawn read across one row. The double jump has no Threat
- * Range Line, so its row on the right is blank.
+ * whether it's drawn read across one row. The double jump and the air dodge
+ * have no Threat Range Line, so their rows on the right are blank.
  * Page 3, Fixed Grid OSD Positions: page 0's OSD rows in the same places; JC
  * Shine and Reset All take the overrides' corner. Its rows edit positions, so
  * their native Booleans mirror each OSD's On/Off and saving them is a no-op. */
@@ -53,7 +53,7 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_DRIFT_COLOR_ROW,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
-      255,255,255,255,255,255,255,255,
+      TM_GLOBAL_AIR_DODGE_COLOR_ROW,255,255,255,255,255,255,255,
       255,TM_GLOBAL_THREAT_FULL_HOP_ROW,TM_GLOBAL_THREAT_SHORT_HOP_ROW,TM_GLOBAL_THREAT_DASH_ROW,
       TM_GLOBAL_THREAT_WAVEDASH_ROW,TM_GLOBAL_THREAT_DRIFT_ROW,TM_GLOBAL_THREAT_DROP_ROW,255,255,255,255,255,255,255, },
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,

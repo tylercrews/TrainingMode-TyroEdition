@@ -76,14 +76,15 @@
 /* Editor-only logical rows 43..48, one per TMLine up to the drop's: the line
  * colors, the left column of the Line Colors & Threat Lines page (T13; the
  * Global Overlays & Gameplay page's legend before). The wavedash drift's is
- * row 63 (TM_GLOBAL_DRIFT_COLOR_ROW). */
+ * row 63 (TM_GLOBAL_DRIFT_COLOR_ROW) and the air dodge's 68
+ * (TM_GLOBAL_AIR_DODGE_COLOR_ROW). */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
 /* Editor-only logical row 49, past the line colors: Full Charge B Moves,
  * under Infinite Shields in character gameplay. */
 #define TM_GLOBAL_FULL_CHARGE_ROW 49
 #define TM_GLOBAL_FULL_CHARGE_NAME "Full Charge B Moves"
 #define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines", \
-    "Drop-Through Lines", "Wavedash Drift Lines"
+    "Drop-Through Lines", "Wavedash Drift Lines", "Air Dodge Lines"
 /* Editor-only logical rows 50 and 51, after Full Charge B Moves: Hop Peak
  * Lines and Recovery Sweetspots, for human players' fighters (everyone's too). */
 #define TM_GLOBAL_HOP_LINES_YOU_ROW 50
@@ -146,6 +147,9 @@
  * Bubble with your own overlays. */
 #define TM_GLOBAL_EDGE_CANCEL_ROW 67
 #define TM_GLOBAL_EDGE_CANCEL_NAME "Edge Cancel Overlay"
+/* Editor-only logical row 68 (T14): the air dodge's line color
+ * (TM_LINE_AIR_DODGE), last on the Line Colors & Threat Lines page. */
+#define TM_GLOBAL_AIR_DODGE_COLOR_ROW 68
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -449,14 +453,17 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
  * byte 2 high nibble (no version bump), and the wavedash drift's (T14, no
  * version bump) score slot 14's byte 1 low nibble, each stored as its distance
  * from its default, so zeros read as the defaults, and a stored 15 reads as
- * the default too. Append-only. */
+ * the default too. The air dodge's (T14) is Recovery Sweetspots' dashed line
+ * off each ledge, the sixth global word's byte 0 low nibble (version 35),
+ * stored the same way. Append-only. */
 enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
-              TM_LINE_WAVEDASH_DRIFT, TM_LINE_COUNT };
+              TM_LINE_WAVEDASH_DRIFT, TM_LINE_AIR_DODGE, TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
 #define TM_LINE_DASH_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
 #define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_LAVENDER - TM_COLOR_WHITE)
 #define TM_LINE_DROP_DEFAULT (TM_COLOR_BLUE - TM_COLOR_WHITE)
 #define TM_LINE_WAVEDASH_DRIFT_DEFAULT (TM_COLOR_YELLOW - TM_COLOR_WHITE)
+#define TM_LINE_AIR_DODGE_DEFAULT (TM_COLOR_GREEN - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -871,7 +878,8 @@ static inline unsigned TM_LineDefault(unsigned line) {
     return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
         line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :
         line == TM_LINE_WAVEDASH ? TM_LINE_WAVEDASH_DEFAULT :
-        line == TM_LINE_WAVEDASH_DRIFT ? TM_LINE_WAVEDASH_DRIFT_DEFAULT : TM_LINE_DROP_DEFAULT;
+        line == TM_LINE_WAVEDASH_DRIFT ? TM_LINE_WAVEDASH_DRIFT_DEFAULT :
+        line == TM_LINE_AIR_DODGE ? TM_LINE_AIR_DODGE_DEFAULT : TM_LINE_DROP_DEFAULT;
 }
 /* Lowest Laser Lines: 0 Off, else line color value - 1 (White 1..Lavender 15). */
 #define TM_TARGETS_LOW_LINE_COUNT (TM_TARGETS_COLOR_COUNT + 1)

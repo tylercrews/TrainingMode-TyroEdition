@@ -32,11 +32,11 @@ EDITOR = [
     # Full Charge B Moves (49), Don't Reset Timers (34) and development builds'
     # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
     [2,4,39,40,7,17,65,11,25,36,42,53,41,52,59, 60,62,50,51,61,66,67,35,31,38,23,49,34,37],
-    # Line Colors & Threat Lines: the line colors (43..48 and 63: Double Jump, Full Hop, Short Hop,
-    # Dash, Wavedash, Wavedash Drift (63) and Drop-Through (48) Lines) down the left column, and
+    # Line Colors & Threat Lines: the line colors (43..48, 63 and 68: Double Jump, Full Hop, Short Hop,
+    # Dash, Wavedash, Wavedash Drift (63), Drop-Through (48) and Air Dodge (68) Lines) down the left column, and
     # beside each its Threat Range Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash,
-    # 57 Wavedash, 64 Wavedash Drift, 58 Drop), the double jump's a gap.
-    [43,44,45,46,47,63,48,255,255,255,255,255,255,255,255, 255,56,55,54,57,64,58,255,255,255,255,255,255,255],
+    # 57 Wavedash, 64 Wavedash Drift, 58 Drop), the double jump's and air dodge's gaps.
+    [43,44,45,46,47,63,48,68,255,255,255,255,255,255,255, 255,56,55,54,57,64,58,255,255,255,255,255,255,255],
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -3713,7 +3713,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60, 61, 62, 63, 64, 65, 66, 67]))
+                                                     60, 61, 62, 63, 64, 65, 66, 67, 68]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -4219,19 +4219,19 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((now(), self.choice(m, row)), ((2, 2), "Red"))
 
     def test_the_line_colors_fill_the_lines_page_s_left_column(self):
-        # TM_SETTING_LINE_COLOR, by TMLine: double jump, full hop, short hop, dash, wavedash, drop, wavedash drift.
-        LINE_COLOR, LINE_DROP, LINE_DRIFT = 60, 5, 6
-        DRIFT_ROW, DROP_ROW, ROWS = 5, 6, 7  # The drift's is under the wavedash's.
+        # TM_SETTING_LINE_COLOR, by TMLine: double jump, full hop, short hop, dash, wavedash, drop, wavedash drift, air dodge.
+        LINE_COLOR, LINE_DROP, LINE_DRIFT, LINE_AIR_DODGE = 60, 5, 6, 7
+        DRIFT_ROW, DROP_ROW, AIR_DODGE_ROW, ROWS = 5, 6, 7, 8  # The drift's is under the wavedash's.
         TARGETS, SH_COLOR, FH_COLOR = 53, 6, 7  # Target Practice's Hop Peak Lines colors.
         m = self.m
         open_editor(m, 2)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         for row in range(ROWS, 15): self.assertEqual(m.call("TestEditorHidden", row), 1)  # The rest of the column.
-        # Each line's name in its color: red, gray, sky blue, teal, lavender, yellow and blue by default.
+        # Each line's name in its color: red, gray, sky blue, teal, lavender, yellow, blue and green by default.
         for row, (id, name, color) in enumerate(((43, "Double Jump Lines", "Red"), (44, "Full Hop Lines", "Gray"),
                                                  (45, "Short Hop Lines", "Sky Blue"), (46, "Dash Lines", "Teal"),
                                                  (47, "Wavedash Lines", "Lavender"), (63, "Wavedash Drift Lines", "Yellow"),
-                                                 (48, "Drop-Through Lines", "Blue"))):
+                                                 (48, "Drop-Through Lines", "Blue"), (68, "Air Dodge Lines", "Green"))):
             with self.subTest(row=row):
                 self.assertEqual(editor_row(id), (2, row))
                 self.assertEqual(m.call("TestEditorHidden", row), 0)
@@ -4261,14 +4261,22 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DRIFT), self.choice(m, DRIFT_ROW)), (5, "Cyan"))
         self.assertEqual(m.call("TestEditorColor", DRIFT_ROW), m.call("OSD_PaletteColor", 6))
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DROP), self.choice(m, DROP_ROW)), (4, "Yellow"))
+        # And the air dodge's, in the sixth global word (score slot 11, 68 bytes below the record).
+        word = 0x8045A6C0 + 0x1AE0 - 68
+        self.assertEqual(bytes(m.cpu.mem_read(word, 4)), bytes(4))
+        m.call("TestEditorInput", MENU_B, AIR_DODGE_ROW)
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_AIR_DODGE), self.choice(m, AIR_DODGE_ROW)), (1, "Red"))
+        self.assertEqual(m.call("TestEditorColor", AIR_DODGE_ROW), m.call("OSD_PaletteColor", 2))
+        self.assertEqual(bytes(m.cpu.mem_read(word, 4)), b"\x0E\0\0\0")  # Its distance from Green, wrapping.
+        self.assertEqual(EDITOR[2][15 + AIR_DODGE_ROW], 255)  # It has no Threat Range Line.
         self.assertEqual(m.record(), core)  # The extension's, not the core record's.
         # It never toggles the hidden On/Off box, and the native exit save leaves it alone.
         m.call("TestEditorAnimate", 0)
         self.assertEqual(m.call("TestEditorCache", 0), 0)
         for row, native in enumerate(PHYSICAL):
             m.call("TestSettingsEditorWrite", native, 1 if row < ROWS else m.call("TestEditorCache", row))
-        self.assertEqual(([m.call("Settings_Get", LINE_COLOR, line) for line in (0, LINE_DROP, LINE_DRIFT)], m.record()),
-                         ([0, 4, 5], core))
+        self.assertEqual(([m.call("Settings_Get", LINE_COLOR, line) for line in (0, LINE_DROP, LINE_DRIFT, LINE_AIR_DODGE)], m.record()),
+                         ([0, 4, 5, 1], core))
         # The hops' rows are Target Practice's colors, shared with Grabs-ercise's Jump Lines.
         m.call("TestEditorInput", MENU_A, 2)
         m.call("TestEditorInput", MENU_B, 1)
@@ -4931,7 +4939,7 @@ class EventMenuSaveTests:
                 chosen[index] = value
                 self.assertEqual(self.saved_values(), chosen, name)
         self.assertEqual(m.record(), core)  # Both events live in TYEX,
-        self.assertEqual(bytes(m.cpu.mem_read(self.extension, 6)), b'TYEX\x22\x54')  # on the card itself (version 34).
+        self.assertEqual(bytes(m.cpu.mem_read(self.extension, 6)), b'TYEX\x23\x54')  # on the card itself (version 35).
         for row, (_, _, default) in zip(self.rows, self.saved):
             m.cpu.mem_write(row+6, struct.pack('>2h', default, default))
         m.call('DAT_EventInit', 0)

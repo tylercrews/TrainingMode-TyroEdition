@@ -150,7 +150,9 @@ static const u8 Recovery_First[FTKIND_ROY + 2] = {
 // End of the table.
 
 /* Each move's color when only one character's are drawn: the up-B guides' blue,
- * yellow, the double jumps' light red, green, lavender and orange. */
+ * yellow, the double jumps' light red, green, lavender and orange. Training
+ * Mode draws the air dodge's in the Air Dodge Lines color instead, green unless
+ * another's picked (TM_LINE_AIR_DODGE). */
 static const GXColor Recovery_Colors[SPOT_MOVES] = {
     [SPOT_UP_B] = { 0x30, 0xc8, 0xff, 0xff },
     [SPOT_SIDE_B] = { 0xff, 0xe0, 0x00, 0xff },
@@ -205,9 +207,11 @@ static inline GXColor Spot_Dim(GXColor c) {
  * the left. With no `one` color, each move's in its own (Recovery_Colors), with
  * the dim ones, the X and what goes with it. With one, whose they are matters
  * more: all in it, without those but a grapple's dim part, which is dim in it
- * too. skip is a bit for each move to leave out.
+ * too. skip is a bit for each move to leave out, and air_dodge the air dodge's
+ * color with no `one`.
  * Draw with the match camera current. */
-static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip) {
+static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip,
+                                      GXColor air_dodge) {
     if (ft->kind < 0 || ft->kind > FTKIND_ROY)
         return;
     UpBColors colors = UpB_Colors;
@@ -222,7 +226,7 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
         int move = ring ? SPOT_UP_B : s->move;
         if (skip >> move & 1 || (one && s->dim && move != SPOT_GRAPPLE))
             continue;
-        GXColor color = one ? *one : Recovery_Colors[move];
+        GXColor color = one ? *one : move == SPOT_AIR_DODGE ? air_dodge : Recovery_Colors[move];
         if (s->dim)
             color = Spot_Dim(color);
         Vec2 a = { ledge.X + outward * s->x0 * SPOT_TENTH, ledge.Y + s->y0 * SPOT_TENTH };

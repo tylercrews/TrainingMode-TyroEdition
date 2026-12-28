@@ -103,8 +103,8 @@ static void DrawHopLines(void) {
 }
 
 /* Recovery Sweetspots at both ledges (RecoverySpots_Draw): each human player's,
- * a color for each move, or everyone's in their port's color, the game's own
- * four and gray past them. Once per character: two on one share a set, in the
+ * a color for each move (the air dodge's the Air Dodge Lines color), or
+ * everyone's in their port's color, the game's own four and gray past them. Once per character: two on one share a set, in the
  * first's color. The double jump's stays out for a fighter whose DJ Sweetspot
  * (You) is drawn, since it's the same line. Fox, Falco, Pikachu and Pichu also
  * get their edge cancels on the stage's platforms (edge_cancels.h). */
@@ -116,6 +116,7 @@ static void DrawRecoverySpots(bool everyone) {
     Vec2 ledges[2];
     if (!LegalLedges(ledges)) return;
     bool dj = Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
+    GXColor air_dodge = SolidLineColor(Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE));
     u32 drawn = 0;
     for (int ply = 0; ply < PORTS; ++ply) {
         GOBJ *fighter = Fighter_GetGObj(ply);
@@ -124,7 +125,7 @@ static void DrawRecoverySpots(bool everyone) {
         drawn |= 1u << ft->kind;
         for (int side = 0; side < 2; ++side)
             RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, everyone ? &ports[ply] : 0,
-                               dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0);
+                               dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0, air_dodge);
         EdgeCancels_Draw(ft, everyone ? &ports[ply] : 0, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
     }
 }

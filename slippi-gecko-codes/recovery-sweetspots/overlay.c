@@ -96,7 +96,8 @@ static void draw(GOBJ *gobj, int pass) {
         FighterData *ft = fighter ? fighter->userdata : 0;
         if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn >> ft->kind & 1) continue;
         drawn |= 1u << ft->kind;
-        for (int side = 0; side < 2; ++side) RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &ports[port], 0);
+        for (int side = 0; side < 2; ++side)
+            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &ports[port], 0, ports[port]);
     }
 }
 

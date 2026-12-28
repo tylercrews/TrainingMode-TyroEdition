@@ -28,7 +28,7 @@ MEASURE, HOPS, UPB, DJ, BATCH, BUBBLE, EDGES = range(7)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
- LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES) = range(19)
+ LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE) = range(20)
 PORTS = (0xFF4646, 0x508CFF, 0xFFD228, 0x46D25A, 0xB4B4B4, 0xB4B4B4)  # Everyone's colors.
 
 
@@ -183,6 +183,14 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1])
         self.m.fn("TestPort", 1, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
         self.assertEqual([ply for ply, *_ in drawn()], [0, 0])
+
+    def test_recovery_sweetspots_air_dodge_is_in_its_line_color(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_UPB)
+        for value, rgba in ((2, 0x8DFF6EFF), (0, 0xFFFFFFFF), (5, 0x00FFFFFF), (14, 0xC8A0FFFF)):  # Green to Lavender.
+            self.m.fn("TestAirDodgeColor", value)
+            self.m.draw()
+            self.assertEqual(self.m.info(AIR_DODGE) & 0xFFFFFFFF, rgba)
 
     def test_edge_cancels_go_with_recovery_sweetspots(self):
         """Once per fighter it draws for, in the side-B's and up-B's own colors or the port's."""

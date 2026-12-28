@@ -321,7 +321,7 @@ static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
     lines->used = used;
 }
 
-/* The line colors' names (their RGB is LineColors, in laser_lines.h), after
+/* The line colors' names (their RGB is LineColors, in line_colors.h), after
  * Off: Target Practice's Lowest Laser Lines lists them all, and the hop color
  * rows, Target Practice's and Grabs-ercise's, from White (LineColorText + 1). */
 static const char *LineColorText[TM_TARGETS_LOW_LINE_COUNT] = {

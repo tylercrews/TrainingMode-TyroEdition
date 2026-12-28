@@ -390,6 +390,17 @@ class DrawTest(unittest.TestCase):
             if kind not in (12, 23):
                 self.assertFalse([b for b in self.m.draw(kind) if b[1] == 0xB0 and len(b[0]) == 46], kind)
 
+    def test_the_air_dodges_line_is_the_color_its_given(self):
+        for kind in self.marks:
+            with self.subTest(kind=kind):
+                green, one = self.m.draw(kind), self.m.draw(kind, one=True)
+                self.m.fn('TestAirDodge', 0x123456)
+                recolored = [([(x, y, 0x123456FF if c == COLORS[AIR_DODGE] else c) for x, y, c in b[0]], *b[1:]) for b in green]
+                self.assertEqual(self.m.draw(kind), recolored)
+                self.assertNotEqual(recolored, green)
+                self.assertEqual(self.m.draw(kind, one=True), one)
+                self.m.fn('TestAirDodge', 0x8DFF6E)
+
     def test_skipping_a_move(self):
         for move in (DOUBLE_JUMP, AIR_DODGE):
             batches = self.m.draw(YOSHI, skip=1 << move)

@@ -59,6 +59,9 @@ int TestInit(void) {
 }
 void *TestAttributes(int kind) { return test_attributes[kind]; }
 void *TestBox(int kind) { return test_boxes[kind]; }
+/* The air dodge's color with no one color: its default unless set. */
+static GXColor test_air_dodge = { 0x8d, 0xff, 0x6e, 0xff };
+void TestAirDodge(int rgb) { test_air_dodge = (GXColor) { rgb >> 16, rgb >> 8, rgb, 0xff }; }
 /* Every mark at a ledge 100 out on one side, in each move's colors or one. */
 int TestDraw(int kind, int outward, int one, int skip) {
     static const GXColor port = { 0x50, 0x8c, 0xff, 0xff };
@@ -71,7 +74,7 @@ int TestDraw(int kind, int outward, int one, int skip) {
         test_ft.coll_data.cliffgrab_height = test_boxes[kind][2];
         test_ft.scale.Y = 1;
     }
-    RecoverySpots_Draw(&test_ft, (Vec2) { 100.f * outward, 0 }, outward, one ? &port : 0, skip);
+    RecoverySpots_Draw(&test_ft, (Vec2) { 100.f * outward, 0 }, outward, one ? &port : 0, skip, test_air_dodge);
     return test_starts;
 }
 int TestStart(int i, int what) { return i < TEST_STARTS ? test_start[i][what] : -1; }

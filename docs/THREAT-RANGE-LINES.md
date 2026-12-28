@@ -201,7 +201,7 @@ The second global word was full by T14, so Threat Wavedash Drift (`TM_FLAG_THREA
 
 ## Line colors
 
-The **Line Colors & Threat Lines** page (the third, T13) has the line colors down its left column: **Double Jump Lines**, **Full Hop Lines**, **Short Hop Lines**, **Dash Lines**, **Wavedash Lines**, **Wavedash Drift Lines** (T14) and **Drop-Through Lines**, each written in its color. Beside each, in the right column, is its Threat Range Line's On/Off, so a line's color and whether it's drawn read across one row; the double jump has no Threat Range Line, so its row on the right is blank. Until T13 the colors were a legend in the Global Overlays & Gameplay page's bottom-right corner, at 0.9 times the size to fit the narrower right column; on the left they're the usual size. A steps a color row through the OSD palette's 15 colors (White to Lavender, with no Off) and B steps back; the color rows have no On/Off box. Each color is that line's everywhere Training Mode draws it, so the lines read the same in every overlay and event, and how they're drawn tells where they are:
+The **Line Colors & Threat Lines** page (the third, T13) has the line colors down its left column: **Double Jump Lines**, **Full Hop Lines**, **Short Hop Lines**, **Dash Lines**, **Wavedash Lines**, **Wavedash Drift Lines** (T14), **Drop-Through Lines** and **Air Dodge Lines** (T14), each written in its color. Beside each, in the right column, is its Threat Range Line's On/Off, so a line's color and whether it's drawn read across one row; the double jump and the air dodge have no Threat Range Line, so their rows on the right are blank. Until T13 the colors were a legend in the Global Overlays & Gameplay page's bottom-right corner, at 0.9 times the size to fit the narrower right column; on the left they're the usual size. A steps a color row through the OSD palette's 15 colors (White to Lavender, with no Off) and B steps back; the color rows have no On/Off box. Each color is that line's everywhere Training Mode draws it, so the lines read the same in every overlay and event, and how they're drawn tells where they are:
 
 | Line | Default | Solid, on the floors | Dashed, a hop's peak in the air | Dotted, a double jump's peak |
 | --- | --- | --- | --- | --- |
@@ -212,6 +212,9 @@ The **Line Colors & Threat Lines** page (the third, T13) has the line colors dow
 | Wavedash | Lavender | Threat Range Lines' wavedash | | |
 | Wavedash Drift | Yellow | Threat Range Lines' wavedash drift, fainter | | |
 | Drop-Through | Blue | Threat Range Lines' platform drop | | |
+| Air Dodge | Green | | | |
+
+The air dodge's (T14) is [Recovery Sweetspots](RECOVERY-SWEETSPOTS.md#the-air-dodge-lines-color)' dashed line off each ledge, which isn't a hop's peak: it's how low you can air dodge from and still grab. It's the [sixth global word](../notes/SAVE-DATA-MEMORY-MAP.md#sixth-global-word-0x1a9c0x1a9f)'s byte 0 bits 0-3, stored as its distance from Green, and logical row 68.
 
 These defaults are from T11, picked so the lines don't grab too much attention: the full hop's gray stands back, the short hop's sky blue goes well with it, the drop's blue goes with the short hop's, and the dash's teal and the wavedash's lavender are easy to see without pulling the eye. Before, the dash was cyan, the short hop orange, the full hop teal, the wavedash magenta and the drop green.
 
