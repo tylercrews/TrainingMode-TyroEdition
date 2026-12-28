@@ -1,8 +1,9 @@
-"""Build the Widescreen 16:9 Zoomed Out Gecko codes with devkitPPC.
+"""Build the Widescreen 16:9 Zoomed Out and Recovery Zoom Gecko codes with devkitPPC.
 
 Run: python -I scripts/build_widescreen_zoomed_out_gecko.py
 Each is Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
-how far they zoom out, or add another, change CODES.
+how far they zoom out, or add another, change CODES. Recovery Zoom's zoom is C
+(slippi-gecko-codes/widescreen-recovery-zoom/overlay.c), in place of zoom.S.
 """
 from pathlib import Path
 import math
@@ -11,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_actionable_gecko import c2, run  # noqa: E402
+from build_invincibility_gecko import build_code  # noqa: E402
 import gecko_versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +23,8 @@ BUILD = ROOT / 'build/widescreen-zoomed-out-gecko'
 CODES = {25: 'widescreen-zoomed-out-25.txt', 35: 'widescreen-zoomed-out.txt', 50: 'widescreen-zoomed-out-50.txt',
          65: 'widescreen-zoomed-out-65.txt', 75: 'widescreen-zoomed-out-75.txt', 100: 'widescreen-zoomed-out-100.txt'}
 FOV = 30.0  # Most stages' FOV in degrees, where the percent is exact.
+RECOVERY = ROOT / 'slippi-gecko-codes/widescreen-recovery-zoom'
+RECOVERY_TEXT = 'widescreen-recovery-zoom.txt'
 HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
 # "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.
 SLIPPI_WIDESCREEN = """\
@@ -74,6 +78,20 @@ def assemble(name, percent):
     return stem.with_suffix('.bin').read_bytes()
 
 
+def build_recovery():
+    lines = ['$Widescreen 16:9 Recovery Zoom (35%) (Slippi NTSC 1.02)'
+             ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
+             "*Slippi's Widescreen 16:9, zoomed out to show 35% more in every direction,",
+             "*and further while anyone's offstage, to show the blast zones by them.",
+             '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
+             '*Visual only: only the camera the game draws with changes.']
+    onett = c2(HOOKS[1][1], assemble(HOOKS[1][0], 35))
+    build_code(RECOVERY, BUILD / 'recovery', HOOKS[0][1],
+               lines + SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', onett)],
+               Path(RECOVERY_TEXT).stem, None)
+    (RECOVERY / RECOVERY_TEXT).with_suffix('.gct').unlink()  # build_code's has only the zoom in it.
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     for percent, text in CODES.items():
@@ -81,6 +99,7 @@ def main():
         lines = SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', code)]
         version = gecko_versions.write(FOLDER / text, description(percent) + lines)
         print(f'wrote {text} v{version} ({len(lines)} lines, FOV x{fov_scale(percent):.6f})')
+    build_recovery()
 
 
 if __name__ == '__main__':

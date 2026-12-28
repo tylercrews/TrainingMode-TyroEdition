@@ -13,6 +13,8 @@ Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out furth
 
 75% is my favorite right now, for seeing the blast zones better on recoveries and while edgeguarding.
 
+To see the blast zones without zooming out that far all the time, use [Recovery Zoom](../widescreen-recovery-zoom/README.md) instead: it's 35% until someone's offstage, then opens up further.
+
 They work in any match, netplay and replays included.
 
 They're visual only and your opponent doesn't need them. See [Are they safe online?](#are-they-safe-online)

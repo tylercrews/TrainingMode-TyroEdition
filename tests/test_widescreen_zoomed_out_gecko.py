@@ -275,7 +275,7 @@ class CodeTests(unittest.TestCase):
     def test_no_other_code_here_uses_its_addresses(self):
         mine = {address for codes in ZOOMED.values() for _, address, _ in codes}
         for path in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
-            if path.parent != build.FOLDER:
+            if path.parent not in (build.FOLDER, build.RECOVERY):  # One of these at a time.
                 for line in path.read_text(encoding='utf-8').splitlines():
                     if re.match(r'(C2|04|06)[0-9A-F]{6} ', line):
                         self.assertNotIn(0x80000000 | (int(line[:8], 16) & 0x1FFFFFF), mine, path.name)

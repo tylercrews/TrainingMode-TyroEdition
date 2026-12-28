@@ -212,6 +212,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - The [Gecko codes](slippi-gecko-codes/threat-range-lines/README.md) draw it too, with a new one for just the drift. There are 28 now, and still only one can be enabled at a time.
     - **Up-B overlays stay still**: Fox's and Falco's ring doesn't shift with their knockback anymore, in Up-B Sweetspot, Edgeguard Training and Recovery Sweetspots, because it was just too distracting and the knockback never lasts long enough for it to matter.
     - **[Widescreen 16:9 Zoomed Out](slippi-gecko-codes/widescreen-zoomed-out/README.md)** has a 65% Gecko code now, between 50% and 75%, since 50% isn't enough to see the blast zones the way I want.
+    - **[Widescreen 16:9 Recovery Zoom](slippi-gecko-codes/widescreen-recovery-zoom/README.md)** is a new Gecko code: 35% zoomed out while everyone's on the stage, and further while anyone's offstage, until you can see the blast zones by them. Even 65% cut off Fox at the bottom of Battlefield, and zooming out more all the time makes everyone tiny.
 
 - **Event changes**
     - **Edgeguard Training**
