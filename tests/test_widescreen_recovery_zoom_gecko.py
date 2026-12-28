@@ -19,13 +19,13 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import fighter_move_data as moves  # noqa: E402
 
 ISO = ROOT / 'melee.iso'
-TEXT = wide.build.RECOVERY / wide.build.RECOVERY_TEXT
-CODE = wide.parse(TEXT.read_text(encoding='utf-8').splitlines())
+CODES = {percent: wide.parse((wide.build.RECOVERY / text).read_text(encoding='utf-8').splitlines())
+         for percent, text in wide.build.RECOVERY_CODES.items()}
 NORMAL_CAMERA, SUBJECT, FIRST_SUBJECT, GLOBALS = 0x8002B3D4, 0x81610000, 0x804D6468, 0x803BCCA0
 PLAYER, STAGE_ID, LINE_LEFT, LINE_RIGHT = 0x80034110, 0x80225194, 0x80053ECC, 0x80053DA4
 FIGHTERS, WAIT, SLEEP = 0x81620000, 14, 11
 WIDE = 16 / 9
-BASE, MOST, MOST_UP = 1.2, 2.2, 2.8
+MOST, MOST_UP = 2.2, 2.8
 # Its file, external ID, and right ledge (tests/recovery_sim.py's, and the left mirrors it).
 STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('GrNLa.dat', 32, (85.57, 0.0)),
           "Yoshi's Story": ('GrSt.dat', 8, (56.0, -3.5)), 'Pokemon Stadium': ('GrPs.usd', 3, (87.75, 0.0)),
@@ -64,7 +64,7 @@ def stage(filename):
 
 
 class Machine(wide.Machine):
-    def __init__(self, name, codes=CODE):
+    def __init__(self, name, codes):
         self.id, self.ledge, self.players = STAGES[name][1], STAGES[name][2], {}
         super().__init__(codes)
         camera, self.blast, self.fov = stage(STAGES[name][0])
@@ -154,24 +154,35 @@ class Machine(wide.Machine):
 
 
 @unittest.skipUnless(wide.DOL.exists() and ISO.exists(), 'needs build/Start.dol and melee.iso')
-class RecoveryZoomTests(unittest.TestCase):
+class ZoomTests:
+    """What each version has to do, whatever it shows normally."""
+
+    percent = None
+
+    @property
+    def base(self):
+        return 1 + self.percent / 100
+
+    def machine(self, name):
+        return Machine(name, CODES[self.percent])
+
     def test_the_blast_zones_are_the_known_ones(self):
         self.assertEqual([round(v, 1) for v in stage('GrNBa.dat')[1]], [-224.0, 224.0, 200.0, -108.8])
         self.assertEqual([round(v, 1) for v in stage('GrNLa.dat')[1]], [-246.0, 246.0, 188.0, -140.0])
 
-    def test_20_percent_while_everyone_is_on_the_stage(self):
+    def test_its_percent_while_everyone_is_on_the_stage(self):
         for name in STAGES:
-            m = Machine(name)
+            m = self.machine(name)
             for places in ((20, 0), (-20, 0)), ((-50, 0), (50, 30)), ((0, 55), (40, 0)):
                 with self.subTest(name, places=places):
                     m.put(*places)
                     m.frame_them(20)
-                    self.assertAlmostEqual(m.zoom(200), BASE, places=2)
+                    self.assertAlmostEqual(m.zoom(200), self.base, places=2)
 
     def deep_recovery(self, name):
         """Both blast zones by whoever's recovering show, from either side. Battlefield's is the reported one: Fox at the
         bottom, cut off even at 65%."""
-        m = Machine(name)
+        m = self.machine(name)
         left, right, _, bottom = m.blast
         for side, x, y in ((-1, 130, -80), (1, 150, -60), (-1, 120, -40)):
             with self.subTest(side=side, at=(x, y)):
@@ -193,7 +204,7 @@ class RecoveryZoomTests(unittest.TestCase):
             self.assertEqual(m.where(-130, m.blast[3])[1] > -1, shows, percent)
 
     def test_it_opens_more_the_further_out_you_are(self):
-        m = Machine('Battlefield')
+        m = self.machine('Battlefield')
         zooms = []
         for out in range(0, 41, 5):
             m.put((-20, 0), (-68.4 - out, -20))
@@ -204,10 +215,10 @@ class RecoveryZoomTests(unittest.TestCase):
         self.assertLess(max(b - a for a, b in zip(zooms, zooms[1:])), .3)
 
     def test_it_eases_out_and_back_in_a_little_each_frame(self):
-        m = Machine('Battlefield')
+        m = self.machine('Battlefield')
         m.put((-20, 0), (20, 0))
         m.frame_them()
-        self.assertAlmostEqual(m.zoom(), BASE, places=4)  # From the first frame.
+        self.assertAlmostEqual(m.zoom(), self.base, places=4)  # From the first frame.
         for places, up in (((-20, 0), (-150, -60)), True), (((-20, 0), (20, 0)), False):
             m.put(*places)
             m.frame_them()
@@ -220,7 +231,7 @@ class RecoveryZoomTests(unittest.TestCase):
 
     def test_only_the_bottom_blast_zone_waits_until_you_are_low(self):
         """High up, the one under you doesn't matter, so it only shows the side's."""
-        m = Machine('Final Destination')
+        m = self.machine('Final Destination')
         m.put((-20, 0), (-150, 90))
         m.frame_them()
         high = m.zoom(200)
@@ -229,7 +240,7 @@ class RecoveryZoomTests(unittest.TestCase):
 
     def up_high(self, name):
         """Whoever's by the top blast zone shows, and so does it, over the stage or off its side."""
-        m = Machine(name)
+        m = self.machine(name)
         top = m.blast[2]
         for x, under in ((0, 40), (100, 25), (0, 5)):
             with self.subTest(x=x, y=top - under):
@@ -239,7 +250,7 @@ class RecoveryZoomTests(unittest.TestCase):
                 self.assertLess(m.where(x, top - under + 16)[1], 1.05)
                 if under < 30:
                     self.assertLess(m.where(x, top)[1], 1)
-        m = Machine(name)  # Hit straight up just hard enough to KO on any of them, they're in view all the way there.
+        m = self.machine(name)  # Hit straight up just hard enough to KO on any of them, they're in view all the way there.
         seen = m.fly(0, .23, hit=8)
         self.assertGreater(seen[-1][0], top - 10)
         self.assertLess(max(head for _, _, head, _ in seen), 1.12)
@@ -248,37 +259,37 @@ class RecoveryZoomTests(unittest.TestCase):
 
     def jumps(self, name):
         """Fox's and Marth's full hop and double jump from the ground don't move it."""
-        m = Machine(name)
+        m = self.machine(name)
         for jump in (3.68, .23, 4.4), (2.4, .085, 2.1):
             with self.subTest(jump=jump):
-                self.assertLess(max(zoom for _, zoom, _, _ in m.fly(*jump)), BASE + .1)
+                self.assertLess(max(zoom for _, zoom, _, _ in m.fly(*jump)), self.base + .1)
 
     def test_star_kos_and_respawns_dont_count(self):
-        m = Machine('Battlefield')
+        m = self.machine('Battlefield')
         for state in range(3, 14):  # DeadUp to RebirthWait.
             m.put((-20, 0), (0, 195), state=state)
             m.frame_them(1)
-            self.assertAlmostEqual(m.zoom(), BASE, places=4)
+            self.assertAlmostEqual(m.zoom(), self.base, places=4)
 
     def test_whoevers_out_of_stocks_or_missing_doesnt_count(self):
-        m = Machine('Battlefield')
+        m = self.machine('Battlefield')
         m.put((-20, 0), (-224, -90), state=SLEEP)
         m.frame_them()
-        self.assertAlmostEqual(m.zoom(100), BASE, places=2)
+        self.assertAlmostEqual(m.zoom(100), self.base, places=2)
         m.players = {}
-        self.assertAlmostEqual(m.zoom(100), BASE, places=2)
+        self.assertAlmostEqual(m.zoom(100), self.base, places=2)
 
-    def test_other_stages_and_other_cameras_get_the_20_percent(self):
-        m = Machine('Battlefield')
+    def test_other_stages_and_other_cameras_get_its_percent(self):
+        m = self.machine('Battlefield')
         m.put((-20, 0), (-150, -60))
         m.frame_them()
         for kind in range(1, 7):
-            self.assertAlmostEqual(m.zoom(1, kind), BASE, places=2)
+            self.assertAlmostEqual(m.zoom(1, kind), self.base, places=2)
         m.id = 20
-        self.assertAlmostEqual(m.zoom(), BASE, places=2)
+        self.assertAlmostEqual(m.zoom(), self.base, places=2)
 
     def test_it_only_writes_the_cobj_and_its_own_memory(self):
-        m = Machine('Battlefield')
+        m = self.machine('Battlefield')
         m.put((-20, 0), (-150, -60))
         m.frame_them()
         m.draw()
@@ -293,7 +304,7 @@ class RecoveryZoomTests(unittest.TestCase):
         self.assertEqual(bytes(m.cpu.mem_read(wide.CAMERA + 8, 0x3F8)), before)
 
     def test_onetts_cars_get_the_vanilla_range(self):
-        zoomed, vanilla = Machine('Battlefield'), wide.Machine()
+        zoomed, vanilla = self.machine('Battlefield'), wide.Machine()
         zoomed.put((-20, 0), (-150, -60))
         zoomed.draw()
         vanilla.draw()
@@ -301,23 +312,42 @@ class RecoveryZoomTests(unittest.TestCase):
 
 
 for _name in STAGES:  # A test each, so they can run at the same time.
-    setattr(RecoveryZoomTests, 'test_a_deep_recovery_shows_both_blast_zones_on_' + re.sub(r'\W+', '_', _name).lower(),
+    setattr(ZoomTests, 'test_a_deep_recovery_shows_both_blast_zones_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.deep_recovery(name))
-    setattr(RecoveryZoomTests, 'test_up_high_shows_the_top_blast_zone_on_' + re.sub(r'\W+', '_', _name).lower(),
+    setattr(ZoomTests, 'test_up_high_shows_the_top_blast_zone_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.up_high(name))
-    setattr(RecoveryZoomTests, 'test_jumps_dont_move_it_on_' + re.sub(r'\W+', '_', _name).lower(),
+    setattr(ZoomTests, 'test_jumps_dont_move_it_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.jumps(name))
+
+
+class Zoom0Tests(ZoomTests, unittest.TestCase):
+    percent = 0
+
+
+class Zoom10Tests(ZoomTests, unittest.TestCase):
+    percent = 10
+
+
+class Zoom20Tests(ZoomTests, unittest.TestCase):
+    percent = 20
 
 
 class CodeTests(unittest.TestCase):
     def test_slippis_widescreen_then_the_two_hooks(self):
-        self.assertEqual(CODE[:len(wide.WIDESCREEN)], wide.WIDESCREEN)
-        self.assertEqual({(kind, address) for kind, address, _ in CODE[len(wide.WIDESCREEN):]},
-                         {(0xC2, address) for _, address in wide.build.HOOKS})
-        self.assertEqual([c for c in CODE if c[1] == 0x80030828], [c for c in wide.ZOOMED[35] if c[1] == 0x80030828])
+        for percent, code in CODES.items():
+            with self.subTest(percent=percent):
+                self.assertEqual(code[:len(wide.WIDESCREEN)], wide.WIDESCREEN)
+                self.assertEqual({(kind, address) for kind, address, _ in code[len(wide.WIDESCREEN):]},
+                                 {(0xC2, address) for _, address in wide.build.HOOKS})
+                self.assertEqual([c for c in code if c[1] == 0x80030828], [c for c in wide.ZOOMED[35] if c[1] == 0x80030828])
+
+    def test_the_folder_holds_just_these_codes_each_with_its_percent_in_its_name(self):
+        self.assertEqual({path.name for path in wide.build.RECOVERY.glob('*.txt')}, set(wide.build.RECOVERY_CODES.values()))
+        for percent, text in wide.build.RECOVERY_CODES.items():
+            self.assertIn(f'Recovery Zoom ({percent}%) v', (wide.build.RECOVERY / text).read_text(encoding='utf-8').splitlines()[0])
 
     def test_only_the_zoomed_out_codes_share_its_addresses(self):
-        mine = {address for _, address, _ in CODE}
+        mine = {address for code in CODES.values() for _, address, _ in code}
         for path in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
             if path.parent not in (wide.build.FOLDER, wide.build.RECOVERY):
                 for line in path.read_text(encoding='utf-8').splitlines():

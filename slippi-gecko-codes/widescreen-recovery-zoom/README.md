@@ -1,18 +1,24 @@
-# Widescreen 16:9 Recovery Zoom (Slippi Gecko code)
+# Widescreen 16:9 Recovery Zoom (Slippi Gecko codes)
 
-Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out 20%, and further while anyone's offstage or up high, so you can see them, the blast zones and the whole recovery without everything being tiny the rest of the time.
+Slippi's own **Optional: Widescreen 16:9** code, zoomed out further while anyone's offstage or up high, so you can see them, the blast zones and the whole recovery without everything being tiny the rest of the time.
 
-[widescreen-recovery-zoom.txt](widescreen-recovery-zoom.txt): **Widescreen 16:9 Recovery Zoom (20%)**
+There are three, which only differ in how much more they show while everyone's on the stage:
 
-It works on all six tournament legal stages, each with its own blast zones: Battlefield, Final Destination, Dream Land, Yoshi's Story, Fountain of Dreams and Pokemon Stadium. Anywhere else it stays at 20%.
+| Code | On the stage |
+| --- | --- |
+| [Recovery Zoom (0%)](widescreen-recovery-zoom-0.txt) | The same as Slippi's widescreen |
+| [Recovery Zoom (10%)](widescreen-recovery-zoom-10.txt) | 10% more in every direction |
+| [Recovery Zoom (20%)](widescreen-recovery-zoom.txt) | 20% more |
 
-The [Zoomed Out codes](../widescreen-zoomed-out/README.md) show the same amount more all the time. With Fox at the bottom of Battlefield, for example, 35% cuts him off, and even 65% doesn't show the blast zone under him. This one does.
+They work on all six tournament legal stages, each with its own blast zones: Battlefield, Final Destination, Dream Land, Yoshi's Story, Fountain of Dreams and Pokemon Stadium. Anywhere else they stay at their percent.
 
-- **On the stage** it shows 20% more than Slippi's widescreen. Jumps from the ground don't change that.
+The [Zoomed Out codes](../widescreen-zoomed-out/README.md) show the same amount more all the time. With Fox at the bottom of Battlefield, for example, 35% cuts him off, and even 65% doesn't show the blast zone under him. These do.
+
+- **On the stage** it stays at its percent. Jumps from the ground don't change that.
 - **Offstage**, it opens up until the blast zone on that side and the one at the bottom are both in view. It starts at the ledge and gets all the way there by 40 units out, or 40 under the stage.
 - **The bottom one** only counts once you're within 40 units of the ledge's height, so a high recovery doesn't zoom out for nothing.
 - **Up high**, it opens up to keep whoever's there in view, from 60 units over the ledge and all the way by 100, or right away for anyone hit upward. The top blast zone comes into view over the last 90 units under it. Star KOs and respawn platforms don't count.
-- **At most** you see 120% more (2.2 times as much), or 180% more for someone by the top. On Fountain of Dreams the bottom blast zone is so far down that it can stay just out of view.
+- **At most**, with any of them, you see 120% more (2.2 times as much), or 180% more for someone by the top. On Fountain of Dreams the bottom blast zone is so far down that it can stay just out of view.
 - **It eases** out in about a quarter of a second, fast enough to follow someone hit straight up, and back in over about a second. It never jumps, even after a KO.
 - It follows whoever's furthest out, you or your opponent.
 
@@ -20,7 +26,7 @@ It's visual only and your opponent doesn't need it.
 
 ## Install
 
-1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out** code. This replaces them. They hook the same places, so only one would run.
+1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out** or other **Recovery Zoom** code. This replaces them. They hook the same places, so only one would run.
 2. Click Add, paste the whole text file, its `$` title line included, and click Add again.
 3. In Dolphin's Graphics settings, set Aspect Ratio to **Force 16:9**, and leave Dolphin's own Widescreen Hack off.
 4. Restart the game.
@@ -47,13 +53,13 @@ With devkitPPC installed and `DEVKITPPC` set, from the repository root:
 python -I scripts/build_widescreen_zoomed_out_gecko.py
 ```
 
-`BASE`, `MOST` and the rest are at the top of `overlay.c`.
+`RECOVERY_CODES` in the script lists the percents. `MOST` and the rest are at the top of `overlay.c`.
 
 ## Tests
 
-[tests/test_widescreen_recovery_zoom_gecko.py](../../tests/test_widescreen_recovery_zoom_gecko.py) runs it over the game's own match camera in a PowerPC emulator, with each legal stage's camera numbers and blast zones from the disc, and checks that:
+[tests/test_widescreen_recovery_zoom_gecko.py](../../tests/test_widescreen_recovery_zoom_gecko.py) runs each one over the game's own match camera in a PowerPC emulator, with each legal stage's camera numbers and blast zones from the disc, and checks that:
 
-- It's 20% while everyone's on the stage or jumping from it, and a deep recovery on either side of any legal stage shows both blast zones and whoever's down there.
+- It's at its percent while everyone's on the stage or jumping from it, and a deep recovery on either side of any legal stage shows both blast zones and whoever's down there.
 - Whoever's by the top blast zone of any legal stage is in view, and so is it, even when they're hit straight up fast enough to KO. Star KOs and respawns don't zoom out.
 - It opens more the further out you are, a little each frame, and never past its most.
 - Drawing writes only to the drawing cameras and its own zoom, and Onett's cars get the original range.

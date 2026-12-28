@@ -1,5 +1,5 @@
 /* Standalone Slippi NTSC 1.02 Widescreen 16:9 Recovery Zoom: the camera zoomed
- * out 20%, and further while anyone's offstage or high up, just enough to show
+ * out PERCENT (0, 10 or 20, from the build script), and further while anyone's offstage or high up, just enough to show
  * them and the blast zones by them: their side's, the bottom and the top.
  *
  * entry.S runs it where the game has just filled in the CObj it draws with, the
@@ -27,7 +27,7 @@ enum { OFFSET_X = 4, OFFSET_Y = 5, BLAST_LEFT = 29, BLAST_RIGHT = 30, BLAST_TOP 
 #define MODE_NORMAL 0
 
 /* How much is in view, in multiples of the game's own camera. */
-#define BASE 1.2f
+#define BASE (1 + PERCENT / 100.f)
 #define MOST 2.2f
 #define MOST_UP 2.8f    /* Fountain of Dreams' top blast zone takes the most. */
 #define OFF_FULL 40.f   /* How far off the stage, or under it, it zooms all the way from. */
