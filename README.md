@@ -141,9 +141,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **D-pad left/right** switches your side, and **up/down** changes your percent so you can see how things work differently for yourself.
         - It proves you got the punish: how many frames you had to spare before the CPU could shield, or how late you were. It also shows whether you were crouching, how far off straight down your stick was, and your C-stick.
     - **[Meteor Cancel Training](docs/METEOR-CANCEL-TRAINING.md)** (General Tech): you're out off the side of the stage, the CPU hits you down with a meteor smash, and you cancel it with a double jump or an up-B and make it back. Only the 19 CPUs that have one can be picked.
-        - It shows how many frames late your jump or up-B was, or how many too early, which locks you out of it for 40 frames. You can cancel from the 8th frame after the hit's freeze, whatever hits you.
+        - It shows the frame you jumped or up-B'd on: 1f is cyan, 2f is green and later is yellow. Red is a failure, like how many frames too early you were, which locks you out of it for 40 frames. You can cancel from the 8th frame after the hit's freeze, whatever hits you.
+        - The hit's damage and hitlag are at the top, so you know how long you'll be frozen before you have to press.
+        - **Game Speed** slows it down like Techchase's, so you can learn the timing.
         - **Move** (saved) picks which of the CPU's meteors hits you, like Donkey Kong's forward air, down air or Headbutt.
-        - **D-pad left/right** switches your side, and **up/down** changes your percent, since you fall farther before you can cancel at higher ones.
+        - **D-pad left/right** switches your side, and **up/down** changes your percent, since you fall faster at higher ones. It never changes when you can first cancel.
     - **[Edge Cancel Training](docs/EDGE-CANCEL-TRAINING.md)** (General Tech): land close enough to an edge that you slide off it, which skips the rest of the landing lag. It works for every character's aerials and wavelands.
         - A thick line on the floor by the edge shows where to land. It grows with your speed, since that's what decides how close you have to be, and it's green where you save the most frames.
         - It tells you how many frames you saved, or how far off you were and how many frames early.

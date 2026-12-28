@@ -11,7 +11,7 @@ Pick any character for yourself, any legal stage, and a CPU that has a meteor. T
 
 ## The timing
 
-- **You can cancel from the 8th frame after the hit's freeze (hitlag),** whatever the move or your percent is. After that you have until the hitstun ends, which is the **Window** row.
+- **You can cancel from the 8th frame after the hit's freeze (hitlag),** whatever the move or your percent is. After that you have until the hitstun ends, which is the **Window**.
 - **Too early locks you out.** If you press jump in the 40 frames before you could have canceled, a double jump won't cancel it until 40 frames after that press, and pressing again starts the 40 over. Up-B has its own 40, so if you jumped too early, an up-B still works. Presses during the hit's freeze don't count.
 - **The stick counts.** Up on the stick is a jump, so an up-B is one too.
 - **Only 260° to 280° hits are meteors.** Falco's and Marth's down airs, Fox's, and Falcon's nipple spike (the inside of his down air) are 290° spikes, which no one can cancel.
@@ -28,29 +28,34 @@ Every attempt's move is fresh, so staling never changes a percent. The Ice Climb
 
 ## What it shows
 
-At the top is the move and its damage, then the percent you start at. Under them:
+At the top is the move, its damage and its **hitlag** (how long the hit freezes you both), then your percent. Under them are two OSDs:
 
-| Line | Means |
+| Meteor Cancel | Means |
 | --- | --- |
-| Jump cancel on the first frame | Perfect, in green. "Up-B cancel" if that's what it was |
-| Jump cancel, 3 frames late | You canceled it, 3 frames after you could have |
-| Locked out: jumped 5 frames early | You pressed it 5 frames before you could cancel, and never got it back |
-| No cancel | You didn't press either one in time |
-| Out of hitstun before you could cancel | The hit was too light: its hitstun was over first, and then you can just act |
+| Jump 1f, Up-B 1f | Canceled on the first frame you could, in cyan. 2f is green, and 3f or later is yellow |
+| Jump 5f Early, Locked Out | You pressed it 5 frames before you could cancel, and never got it back. Red, like every failure |
+| None | You didn't press either one in time. Red |
+| No Window | The hit was too light: its hitstun was over before you could cancel, and then you can just act |
 
-Then **Made it back** or **Didn't make it back**. On the right:
+**Window** is how many frames you had to cancel in. On the right:
 
 | Row | Is |
 | --- | --- |
-| Jump | On time, how late, or how early it was if that locked it out |
+| Jump | The frame you canceled on, or how early it was if that locked it out |
 | Up-B | The same for your up-B |
-| Window | How many frames you had to cancel in |
+| Hitlag | How long the hit froze you |
+| Hitstun | How long you couldn't act after that. The window is what's left of it from the 8th frame |
 | Fell | How far down it took you before you canceled it |
+
+### Does your percent matter?
+
+Not for when to press. Hitlag only depends on the hit's damage, and the first frame is always the 8th after it. A higher percent is more knockback, so the hitstun and the window are longer, and you fall faster.
 
 ## The menu
 
 - **Change Characters/Stage:** both characters and the stage at once. The CPU's list only has the ones with a meteor.
 - **Move** (saved): which of the CPU's meteors hits you. It goes back to the first one if the CPU has fewer than that, but your pick stays saved.
+- **Game Speed:** 1, 5/6, 2/3, 1/2 or 1/4, to learn the timing slowed down. It's kept when you change characters, but it isn't saved.
 - **Help** and **Exit.**
 
 You start at the percent where everyone gets at least 15 frames to cancel, which is 50% for all but two moves.

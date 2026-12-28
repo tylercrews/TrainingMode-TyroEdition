@@ -36,13 +36,13 @@ MARIO, FOX, CAPTAIN, DK, KIRBY, LINK, SHEIK, NESS, PEACH, POPO, SAMUS, YOSHI, PU
     0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 25, 26)
 EDGE, LEFT, RIGHT, DDOWN, DUP, X, B = 85., 1, 2, 4, 8, 0x400, 0x200
 WAIT, FALL, KNEEBEND, TAUNT = 14, 29, 24, 264
-(PHASE, PLACED, PICK, PERCENT, SIDE, HIT, CANCEL, BY, LATE, EARLY_JUMP, EARLY_UP_B, WINDOW, BACK, ENTERED, MOVES, SAVED,
+(PHASE, PLACED, PICK, PERCENT, SIDE, HIT, CANCEL, BY, LATE, EARLY_JUMP, EARLY_UP_B, WINDOW, HITSTUN, ENTERED, MOVES, SAVED,
  WRITES, ENDED, OVERLAY, HIDDEN, YOUR_NANA_OUT, CPU_NANA_OUT, CLEARS, LANDED, MENU_MOVE, FELL, YOUR_HELD, STALE, CARD) = range(29)
 WAITING, ATTACKING, DONE = range(3)
 NOTHING, CANCELED, EARLY, NONE, NEVER, MISSED = range(6)
 JUMP, UP_B = 0, 1
 CLOSE = 2e-3
-GREEN, RED, WHITE, YELLOW = 0x50FF5AFF, 0xFF4646FF, 0xFFFFFFFF, 0xFFF000FF
+CYAN, GREEN, YELLOW, RED, WHITE = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF, 0xFFFFFFFF
 FTCKIND = {MARIO: 8, FOX: 2, CAPTAIN: 0, DK: 1, KIRBY: 4, LINK: 6, SHEIK: 19, NESS: 11, PEACH: 12, POPO: 14, SAMUS: 16, YOSHI: 17,
            PUFF: 15, MEWTWO: 10, LUIGI: 7, MARTH: 9, ZELDA: 18, YLINK: 21, FALCO: 20, GAW: 3, GANON: 25, ROY: 23}
 # Everything of yours that the event reads: your state, speeds and place, timers, animation frame, percent, flags and damage.
@@ -87,17 +87,19 @@ class Event(crouch.Probe):
         return self.read(self.cpu + rs.CPU, 'I4b')
 
     def lines(self):
-        """The hit, your percent, how the cancel went and whether you got back, as shown."""
-        return [self.text(self.call('TestText', t, i)) for t in (0, 1) for i in (0, 1)]
+        """The hit and your percent, at the top."""
+        return [self.text(self.call('TestText', 0, i)) for i in (0, 1)]
 
-    def color(self, line):
-        return self.call('TestColor', 1, line) & 0xFFFFFFFF
+    def osd(self, i=0):
+        """An OSD's value, note and color: the cancel, then the window."""
+        assert self.text(self.call('TestText', 1 + i, 0)) == ('Meteor Cancel', 'Window')[i]
+        return (*(self.text(self.call('TestText', 1 + i, line)) for line in (1, 2)), self.call('TestColor', 1 + i, 1) & 0xFFFFFFFF)
 
     def panel(self):
         """The rows by name, or None while there aren't any."""
         if not self.call('TestDrawPanel'):
             return None
-        return {self.text(self.call('TestPanel', row, 0)): self.text(self.call('TestPanel', row, 1)) for row in range(4)}
+        return {self.text(self.call('TestPanel', row, 0)): self.text(self.call('TestPanel', row, 1)) for row in range(5)}
 
 
 @functools.lru_cache(None)
@@ -629,7 +631,7 @@ class FlowTests(unittest.TestCase):
 
     def test_the_d_pad_switches_your_side_and_steps_your_percent(self):
         e = Event()
-        self.assertEqual((e.info(SIDE), e.info(PERCENT), e.lines()[:2]), (1, 50, ['Forward Air, 15%', 'You start at 50%']))
+        self.assertEqual((e.info(SIDE), e.info(PERCENT), e.lines()), (1, 50, ['Forward Air: 15%, 8f Hitlag', 'You: 50%']))
         placed = e.info(PLACED)
         e.think(LEFT)
         self.assertEqual((e.info(SIDE), e.info(PLACED), e.info(YOUR_HELD) & 0xF), (-1, placed + 1, LEFT))  # Held, or it'd be a new press: a taunt.
@@ -640,7 +642,7 @@ class FlowTests(unittest.TestCase):
             e.think(down, repeat=repeat)
             self.assertEqual((e.info(PERCENT), e.get(e.you, 0x1830)), (percent, percent))
         e.think()
-        self.assertEqual(e.lines()[1], 'You start at 52%')
+        self.assertEqual(e.lines()[1], 'You: 52%')
         e.think(count=5)
         self.assertEqual(e.info(PERCENT), 52)
         for _ in range(60):
@@ -658,18 +660,17 @@ class FlowTests(unittest.TestCase):
         while not m.frame():
             pass
         e = m.event
-        self.assertEqual((e.info(PHASE), e.info(BACK)), (WAITING, 2))
+        self.assertEqual(e.info(PHASE), WAITING)
         e.think()
-        self.assertEqual(e.lines()[2:], ['No cancel', "Didn't make it back"])
-        self.assertEqual((e.color(0), e.color(1)), (RED, RED))
-        self.assertEqual(e.panel(), {'Jump': '-', 'Up-B': '-', 'Window': '33f', 'Fell': str(round(e.info(FELL) / 1000))})
+        self.assertEqual((e.osd(), e.osd(1)), (('None', '', RED), ('33f', '', WHITE)))
+        self.assertEqual(e.info(HITSTUN), m.stun)
+        self.assertEqual(e.panel(), {'Jump': '-', 'Up-B': '-', 'Hitlag': '8f', 'Hitstun': f'{m.stun}f', 'Fell': str(round(e.info(FELL) / 1000))})
         while e.info(PHASE) == WAITING:
             m.frame()
-        self.assertEqual((e.lines()[2:], e.panel()), (['', ''], None))
+        self.assertEqual((e.osd(), e.osd(1), e.panel()), (('-', '', WHITE), ('-', '', WHITE), None))
 
     def test_getting_back_after_a_cancel(self):
-        for late, line, color, row in ((0, 'Jump cancel on the first frame', GREEN, 'On time'), (1, 'Jump cancel, 1 frame late', YELLOW, '1f late'),
-                                       (3, 'Jump cancel, 3 frames late', YELLOW, '3f late')):
+        for late, color in (0, CYAN), (1, GREEN), (2, YELLOW), (5, YELLOW):  # Red is only for not canceling it.
             m = Match(0).until_hit()
             e, over = m.event, m.you.get(rs.POS + 4)
             for _ in range(m.you.lag + OPEN + late - 1):
@@ -678,18 +679,19 @@ class FlowTests(unittest.TestCase):
             m.frame(X)
             self.assertTrue(m.you.canceled)
             m.frame()
-            self.assertEqual((e.lines()[2:], e.color(0), e.panel()['Jump'], e.info(BACK)), ([line, ''], color, row, 0))
+            shown = f'Jump {late + 1}f', '', color
+            self.assertEqual((e.osd(), e.panel()['Jump'], e.info(PHASE)), (shown, f'{late + 1}f', ATTACKING))
             self.assertAlmostEqual(e.info(FELL) / 1000, over - bottom, delta=3)
             m.you.put(rs.AIR, 0, '>I')  # You land.
             m.frame()
-            self.assertEqual((e.info(PHASE), e.info(BACK), e.lines()[3], e.color(1)), (DONE, 1, 'Made it back', GREEN))
+            self.assertEqual(e.info(PHASE), DONE)
             for count in range(1, 60):
                 m.you.put(rs.AIR, 0, '>I')
                 if m.frame():
                     break
             self.assertEqual(count, 50)
             e.think()
-            self.assertEqual(e.lines()[2:], [line, 'Made it back'])
+            self.assertEqual(e.osd(), shown)
 
     def test_grabbing_the_ledge_is_getting_back(self):
         m = Match(0).until_hit()
@@ -701,7 +703,7 @@ class FlowTests(unittest.TestCase):
             m.frame()
         finally:
             del m.you.animate
-        self.assertEqual((m.event.info(PHASE), m.event.info(BACK)), (DONE, 1))
+        self.assertEqual(m.event.info(PHASE), DONE)
 
     def test_a_hit_too_light_to_cancel_says_so(self):
         swing = Swing(24, FOX, -90)  # Zelda's weak down air at 0%.
@@ -709,8 +711,35 @@ class FlowTests(unittest.TestCase):
         *_, match = swing.press((OPEN, JUMPS))
         for _ in range(3):
             match.frame()
-        self.assertEqual((match.event.info(CANCEL), match.event.info(WINDOW), match.event.lines()[2]), (NEVER, 0, 'Out of hitstun before you could cancel'))
-        self.assertEqual(match.event.panel()['Window'], '-')
+        self.assertEqual((match.event.info(CANCEL), match.event.info(WINDOW), match.event.osd()), (NEVER, 0, ('No Window', 'Hitstun Ended', WHITE)))
+        self.assertEqual(match.event.osd(1)[0], '-')
+
+    def test_a_press_too_early_says_how_early_and_that_it_locked_you_out(self):
+        for press, by, row in (JUMPS, 'Jump', 'Jump'), (UP_BS, 'Up-B', 'Up-B'):
+            *_, match = Swing(0, FOX).press((OPEN - 5, press))
+            match.frame()
+            self.assertEqual((match.event.osd(), match.event.panel()[row]), ((f'{by} 5f Early', 'Locked Out', RED), '5f early'))
+
+    def test_the_hitlag_it_says_is_how_long_you_were_frozen(self):
+        for index in 0, 7, 14, 28, 31:
+            m = Match(index).until_hit()
+            self.assertIn(f' {m.you.lag}f Hitlag', m.event.lines()[0])
+
+    def test_your_percent_never_changes_the_hitlag_or_when_you_can_cancel(self):
+        for change in -40, 0, 60:
+            swing = Swing(0, FOX, change)
+            *_, match = swing.press((OPEN, JUMPS))
+            match.frame()
+            self.assertEqual(match.event.osd(), ('Jump 1f', '', CYAN), change)
+
+    def test_game_speed(self):
+        e = Event()
+        self.assertEqual([e.call('TestSpeed', i) for i in range(5)], [1000, 833, 667, 500, 250])
+        e.call('TestPause', 1)
+        self.assertEqual(e.call('TestSpeed', 3), 1000)  # The menu's never slowed down.
+        e.call('TestPause', 0)
+        self.assertEqual((e.call('TestSpeed', 3), e.call('TestSpeedCarried')), (500, 3))
+        self.assertEqual(Event().call('TestSpeed', 0), 1000)
 
     def test_your_percent_makes_the_hitstun_longer(self):
         stuns = [Swing(0, FOX, change).stun for change in (-20, 0, 20)]
@@ -725,7 +754,7 @@ class FlowTests(unittest.TestCase):
         e.call('TestPick', 1)
         self.assertEqual((e.info(SAVED), e.info(WRITES)), (1, 1))
         e.think()
-        self.assertEqual((e.info(PLACED), e.info(PICK), e.info(PERCENT), e.lines()[0]), (placed + 1, 1, 50, 'Down Air (Middle), 15%'))
+        self.assertEqual((e.info(PLACED), e.info(PICK), e.info(PERCENT), e.lines()[0]), (placed + 1, 1, 50, 'Down Air (Middle): 15%, 8f Hitlag'))
         # The menu prints these as formats.
         self.assertEqual([e.text(e.call('TestDescription', i)) for i in (1, 2)], ['This one does 15%%, and you start at 50%%.', 'This CPU has 3 to pick from.'])
         # One the next CPU doesn't have is its first, but stays saved.

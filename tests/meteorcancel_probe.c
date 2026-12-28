@@ -136,12 +136,14 @@ void Text_SetText(Text *text, int line, const char *fmt, ...) {
 void Text_SetColor(Text *text, int line, GXColor *color) { colors[text - texts][line] = *(u32 *)color; }
 static void (*panel)(GOBJ *, int);
 void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (gobj == &event) panel = cb; }
-static char panel_rows[4][2][16];
+static char panel_rows[5][2][16];
 static int panel_draws;
 static void InfoPanel(const char **label, const char **info, int count) {
     ++panel_draws;
     for (int i = 0; i < count; ++i) { Put(panel_rows[i][0], label[i])[0] = 0; Put(panel_rows[i][1], info[i])[0] = 0; }
 }
+
+#include "practice_speed_stubs.h"
 
 // Test ------------------------------------------------------------------------
 
@@ -159,6 +161,8 @@ void TestStart(int hmn, int cpu, int cpu_ckind, int move) {
     vars.HUD_DrawInfoPanel = InfoPanel;
     vars.set_cpu_invincibility_overlay = Overlay;
     vars.restart_on_fighters = Restart;
+    vars.carry_store = CarryStore;
+    vars.carry_take = CarryTake;
     for (int i = 0; i < 2; ++i) {
         fighters[i].userdata = &ft[i]; fighters[i].hsd_object = &joints[i];
         nanas[i].userdata = &nana_ft[i]; nanas[i].hsd_object = &joints[i];
@@ -260,14 +264,14 @@ int TestInfo(int key) {
         case 9: return result.early[JUMP];
         case 10: return result.early[UP_B];
         case 11: return result.window;
-        case 12: return result.back;
+        case 12: return result.hitstun;
         case 13: return entered;
         case 14: return Options_Main[OPT_MOVE].value_num;
         case 15: return values[TM_MC_MOVE];
         case 16: return writes;
         case 17: return ended * 10 + stc_match->state;
         case 18: return overlay ? *overlay : -1;
-        case 19: return hud[0]->hidden;
+        case 19: return event_osds.header->hidden && event_osds.osd[0]->hidden;
         case 20: return nana_ft[0].state_id == ASID_SLEEP && nana_ft[0].phys.pos.Y < -900;
         case 21: return nana_ft[1].state_id == ASID_SLEEP && nana_ft[1].phys.pos.Y < -900;
         case 22: return clears;

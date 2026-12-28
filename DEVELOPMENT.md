@@ -1099,6 +1099,11 @@ Slalom's OSDs row is Off (the default), Run-Crouch-Dash-Turnaround or Crouch Das
 - **Its tests** run the game's own dash, turn and attack checks (`Pivoter` in `tests/test_homerun.py`, on `scripts/special_flight.py`'s `Flier`), with the observer called where TM's hooks are, so they check both what comes out and what the OSDs say about it.
 - **Save.** The OSDs row is two flags, `TM_FLAG_MAX_DASH_DANCE` and `TM_FLAG_PIVOT_FSMASH`, the second global word's byte 3 bits 6 and 7, Off as 0, no version bump. `ChangeOSDs` writes both every time, one On at most, and `SavedOSDs` reads them back (Max Dash Dance first). That fills the word. There's no score. The event took event color slot 40.
 
+## Event OSDs and Game Speed (T14)
+
+- **[src/event_osds.h](src/event_osds.h)** draws an event's own stats like the regular OSDs: a name, a short value in its timing color and a short note, up to 3 side by side, under two lines about the setup. New events use it instead of sentences. Something that worked is cyan on its first possible frame, green on the next and yellow after that (`OSD_MadeColor`), and red is only for a failure. Secondary numbers go in `HUD_DrawInfoPanel`, and explanations in Help.
+- **[src/practice_speed.h](src/practice_speed.h)** is a Game Speed row like Techchase's. Its comment says which hooks to call. Tests include `tests/practice_speed_stubs.h` for it.
+
 ## Meteor Cancel Training (T14)
 
 `src/meteorcancel.c`, with its hits in `src/meteor_hits.h`. [docs/METEOR-CANCEL-TRAINING.md](docs/METEOR-CANCEL-TRAINING.md) says what it does.
@@ -1109,6 +1114,7 @@ Slalom's OSDs row is Off (the default), Run-Crouch-Dash-Turnaround or Crouch Das
 - **The CPU glides.** `Toward` gives it each frame's speed to be `ahead` and `up` from your hip on the frame the hit's meant to land, through anything, and it goes home the same way. The attack itself is pressed on raw `cpu.*` inputs, except a down tilt, which is entered as a state. `state.frame` F comes F - 1 thinks after the press.
 - **Only the picked hitboxes stay on** (`HoldHitboxes`). A right one that comes out too early, like the first part of Young Link's down air, is turned back on for its frames.
 - **The cancel's readout** is read off the game, not worked out: `flags_2227 & 0x08` is what a meteor cancel sets, and the damage state's `meteor_lockout` and `is_meteor` say when the first frame opens (`WatchCancel`). `attempt.clock` counts only the frames your input was read on, since the lockout does too. An up-B's stick up is a jump press as well, and an up-B that's locked out can still cancel as a jump, so `result.by` checks the up-B's own lockout.
+- **The hitlag at the top** is the game's formula (PlCo `0x198`, `0x19C` and `0x194`, `Hitlag`), so it's there before you're hit. The hitstun is read off your fighter during the freeze, before it counts down.
 - **A held stick counts as a new jump for several frames in a row** in the game's timers. `WatchPresses` keeps the first one, so "5 frames early" is when you pressed it.
 - **Save.** Its move is slot 14's byte 1 bits 5-6 (`TM_SETTING_METEOR_CANCEL`, field 65), stored as itself, no version bump. There's no score. The event took event color slot 42.
 

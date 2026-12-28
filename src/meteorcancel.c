@@ -6,6 +6,8 @@
 #include "stage_points.h"
 #include "match_swap.h"
 #include "meteor_hits.h"
+#include "event_osds.h"
+#include "practice_speed.h"
 
 #define OUT 26.f          // Where you hang for a move in the air: how far from the ledge,
 #define UP 5.f            // and how high over it. scripts/meteor_hits.py has these four too.
@@ -67,13 +69,12 @@ static struct {
 
 // What the last attempt came to, which stays up until the next attack.
 enum { CANCEL_NOTHING, CANCEL_YES, CANCEL_EARLY, CANCEL_NONE, CANCEL_NEVER, CANCEL_MISSED };
-enum { BACK_NOTHING, BACK_YES, BACK_NO };
 static struct {
     int cancel, by;  // By a jump or an up-B.
     int late;        // How many frames,
     int early[WAYS]; // or how many too early each was, if that locked it out.
     int window;      // How many you had, or 0 if it never opened.
-    int hit, back;
+    int hit, hitstun; // The hit's hitstun.
     float fell;
 } result;
 
@@ -86,9 +87,10 @@ static const MeteorHit *Hit(void) { return &mc_hits[setup.first + setup.pick]; }
 
 static void Detach(void) {
     restarting = 1;
+    PracticeSpeed_Stop();
     event_vars->set_cpu_invincibility_overlay(0);
 }
-static void MatchSwap_BeforeRestart(void) { Detach(); }
+static void MatchSwap_BeforeRestart(void);
 static void Exit(GOBJ *menu) {
     Detach();
     Memcard_SaveIfChanged();
@@ -96,10 +98,40 @@ static void Exit(GOBJ *menu) {
     Match_EndVS();
 }
 
+static EventOption Options_Help[] = {
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Timing",
+        .desc = {"Double jump or up-B on the 8th frame after hitlag",
+                 "(the freeze when you're hit). That's 1f, in cyan.",
+                 "Pressing early locks that button out for 40 frames.",
+                 "Each has its own lockout, so try the other one."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Hitlag and Percent",
+        .desc = {"Hitlag only depends on the hit's damage, so your",
+                 "percent never changes when you can first cancel.",
+                 "A higher percent is more hitstun: you get longer",
+                 "to cancel, but you fall faster."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "D-Pad",
+        .desc = {"D-pad left/right: switch sides.",
+                 "D-pad up/down: change your percent."},
+    },
+};
+static EventMenu Menu_Help = {
+    .name = "Meteor Cancel Training Help",
+    .option_num = countof(Options_Help),
+    .options = Options_Help,
+};
+
 static void ChangeMove(GOBJ *menu, int value);
 static const char *move_names[MC_MOST_HITS];
 static char move_desc[2][80];
-enum { OPT_SWAP, OPT_MOVE, OPT_HELP, OPT_EXIT, OPT_COUNT };
+enum { OPT_SWAP, OPT_MOVE, OPT_SPEED, OPT_HELP, OPT_EXIT, OPT_COUNT };
 static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_MENU,
@@ -118,13 +150,12 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeMove,
         .desc = {"Which of the CPU's meteors hits you.", move_desc[0], move_desc[1], "This setting is saved."},
     },
+    PRACTICE_SPEED_OPTION,
     {
-        .kind = OPTKIND_INFO,
+        .kind = OPTKIND_MENU,
         .name = "Help",
-        .desc = {"Double jump or up-B 8 frames after the hit's freeze",
-                 "to cancel the fall. Too early locks it out for 40.",
-                 "D-pad left/right: switch sides.",
-                 "D-pad up/down: change your percent."},
+        .desc = {"The timing, what your percent changes, and the D-pad."},
+        .menu = &Menu_Help,
     },
     {
         .kind = OPTKIND_FUNC,
@@ -140,6 +171,10 @@ static EventMenu Menu_Main = {
     .options = Options_Main,
 };
 EventMenu *Event_Menu = &Menu_Main;
+static void MatchSwap_BeforeRestart(void) {
+    PracticeSpeed_Carry(&Options_Main[OPT_SPEED]);
+    Detach();
+}
 
 static void UsePick(int pick) {
     setup.pick = pick;
@@ -522,6 +557,7 @@ static void WatchCancel(FighterData *you) {
         ++attempt.passed;
     }
     attempt.can = 0;
+    if (!result.hitstun && you->flags.hitstun) result.hitstun = damage->hitstun; // It counts down after the hitlag.
     if (you->flags.freeze) return;
     if (!Damaged(you->state_id) || !you->flags.hitstun) {
         TooLate();
@@ -568,13 +604,9 @@ static int Watch(FighterData *you) {
     }
     WatchCancel(you);
     if (you->flags.freeze) return 0;
-    if (Back(you)) {
-        result.back = BACK_YES;
-        Finish();
-    }
+    if (Back(you)) Finish();
     else if (Gone(you)) {
         if (attempt.open) TooLate();
-        result.back = BACK_NO;
         Place();
         return 1;
     }
@@ -583,85 +615,68 @@ static int Watch(FighterData *you) {
 
 // HUD ------------------------------------------------------------------------
 
-#define HUD_TOP 34    // The hit and your percent, at the top.
-#define HUD_RESULT 84 // How the last attempt went, under them.
-enum { HUD_HEADER, HUD_OUTCOME, HUD_TEXTS };
-static Text *hud[HUD_TEXTS];
-static const GXColor White = {255, 255, 255, 255}, Yellow = {255, 240, 0, 255}, Green = {80, 255, 90, 255},
-                     Red = {255, 70, 70, 255};
 
-static void SetLine(int text, int line, const char *string, const GXColor *color) {
-    if (!hud[text]) return;
-    Text_SetText(hud[text], line, "%s", string);
-    Text_SetColor(hud[text], line, (GXColor *)color);
-}
-static const char *Frames(int count) { return count == 1 ? "frame" : "frames"; }
-static const GXColor *CancelLine(char *out) {
-    *out = 0;
+/* The game's own (ftCo_CalcHitlag): none of these are electric, and you aren't crouching. */
+static int Hitlag(int damage) { return fmin(damage * (*stc_ftcommon)->x198 + (*stc_ftcommon)->x19c, (*stc_ftcommon)->hitlag_max); }
+
+/* How you canceled it, on frame 1 at best, or why you didn't. */
+static void CancelOSD(void) {
+    char value[24];
+    const char *by = result.by == UP_B ? "Up-B" : "Jump", *name = "Meteor Cancel";
     switch (result.cancel) {
         case CANCEL_YES:
-            if (result.late) sprintf(out, "%s cancel, %d %s late", result.by == UP_B ? "Up-B" : "Jump", result.late, Frames(result.late));
-            else sprintf(out, "%s cancel on the first frame", result.by == UP_B ? "Up-B" : "Jump");
-            return result.late ? &Yellow : &Green;
+            sprintf(value, "%s %df", by, result.late + 1);
+            EventOSD_Set(0, name, OSD_MadeColor(result.late), value, "");
+            break;
         case CANCEL_EARLY:
-            sprintf(out, "Locked out: %s %d %s early", result.by == UP_B ? "up-B" : "jumped", result.early[result.by], Frames(result.early[result.by]));
-            return &Red;
-        case CANCEL_NONE: sprintf(out, "No cancel"); return &Red;
-        case CANCEL_NEVER: sprintf(out, "Out of hitstun before you could cancel"); return &White;
-        case CANCEL_MISSED: sprintf(out, "It didn't hit you"); return &White;
+            sprintf(value, "%s %df Early", by, result.early[result.by]);
+            EventOSD_Set(0, name, &OSD_Red, value, "Locked Out");
+            break;
+        case CANCEL_NONE: EventOSD_Set(0, name, &OSD_Red, "None", ""); break;
+        case CANCEL_NEVER: EventOSD_Set(0, name, &OSD_White, "No Window", "Hitstun Ended"); break;
+        case CANCEL_MISSED: EventOSD_Set(0, name, &OSD_White, "Missed You", ""); break;
+        default: EventOSD_Clear(0, name);
     }
-    return &White;
 }
 static void UpdateHUD(int hidden) {
-    char line[64];
+    char line[64], value[24];
     hidden |= setup.cpu_kind < 0;
-    for (int i = 0; i < HUD_TEXTS; ++i)
-        if (hud[i]) hud[i]->hidden = hidden;
+    EventOSDs_Hide(hidden);
     if (hidden) return;
-    sprintf(line, "%s, %d%%", Hit()->name, Hit()->damage);
-    SetLine(HUD_HEADER, 0, line, &White);
-    sprintf(line, "You start at %d%%", setup.percent);
-    SetLine(HUD_HEADER, 1, line, &White);
-    const GXColor *color = CancelLine(line);
-    SetLine(HUD_OUTCOME, 0, line, color);
-    SetLine(HUD_OUTCOME, 1, result.back == BACK_YES ? "Made it back" : result.back == BACK_NO ? "Didn't make it back" : "",
-            result.back == BACK_YES ? &Green : &Red);
+    int hitlag = Hitlag(Hit()->damage);
+    sprintf(line, "%s: %d%%, %df Hitlag", Hit()->name, Hit()->damage, hitlag);
+    char you[32];
+    sprintf(you, "You: %d%%", setup.percent);
+    EventOSDs_Header(line, you);
+    CancelOSD();
+    if (result.window) {
+        sprintf(value, "%df", result.window);
+        EventOSD_Set(1, "Window", &OSD_White, value, "");
+    }
+    else EventOSD_Clear(1, "Window");
 }
 
 static void PressText(char *out, int way) {
-    if (result.cancel == CANCEL_YES && result.by == way) {
-        if (result.late) sprintf(out, "%df late", result.late);
-        else sprintf(out, "On time");
-    }
+    if (result.cancel == CANCEL_YES && result.by == way) sprintf(out, "%df", result.late + 1);
     else if (result.early[way]) sprintf(out, "%df early", result.early[way]);
     else sprintf(out, "-");
 }
-/* When you pressed each, how long you had to and how far down it took you. */
+/* When you pressed each, how long the hit held you, and how far down it took you. */
 static void DrawPanel(GOBJ *gobj, int pass) {
-    static const char *labels[] = {"Jump", "Up-B", "Window", "Fell"};
+    static const char *labels[] = {"Jump", "Up-B", "Hitlag", "Hitstun", "Fell"};
     static char info[countof(labels)][16];
-    static const char *shown[countof(labels)] = {info[0], info[1], info[2], info[3]};
+    static const char *shown[countof(labels)] = {info[0], info[1], info[2], info[3], info[4]};
     if (pass != 2 || !result.hit || Pause_CheckStatus(1) == 2) return;
     PressText(info[0], JUMP);
     PressText(info[1], UP_B);
-    if (result.window) sprintf(info[2], "%df", result.window);
-    else sprintf(info[2], "-");
-    sprintf(info[3], "%d", (int)(result.fell + .5f));
+    sprintf(info[2], "%df", Hitlag(Hit()->damage));
+    if (result.hitstun) sprintf(info[3], "%df", result.hitstun);
+    else sprintf(info[3], "-");
+    sprintf(info[4], "%d", (int)(result.fell + .5f));
     event_vars->HUD_DrawInfoPanel(labels, shown, countof(labels));
 }
 static void CreateHUD(GOBJ *gobj) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    for (int i = 0; i < HUD_TEXTS; ++i) {
-        Text *text = hud[i] = Text_CreateText(2, canvas);
-        if (!text) continue;
-        text->kerning = text->align = 1;
-        text->trans = (Vec3){320, i == HUD_HEADER ? HUD_TOP : HUD_RESULT, 0};
-        text->viewport_scale.X = text->viewport_scale.Y = 1;
-        text->scale.X = text->scale.Y = i == HUD_HEADER ? .45f : .6f;
-        text->hidden = 1;
-        Text_AddSubtext(text, 0, 0, "");
-        Text_AddSubtext(text, 0, i == HUD_HEADER ? 20 : 26, "");
-    }
+    EventOSDs_Create(2);
     GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
 }
 
@@ -696,7 +711,9 @@ void Event_Init(GOBJ *gobj) {
     memset(&attempt, 0, sizeof(attempt));
     Menu_Main.cursor = Menu_Main.scroll = 0;
     FighterSwap_Restrict(1, cpu_kinds, countof(cpu_kinds));
+    Menu_Help.cursor = Menu_Help.scroll = 0;
     MatchSwap_Init();
+    PracticeSpeed_Init(&Options_Main[OPT_SPEED]);
     CreateHUD(gobj);
     event_vars->set_cpu_invincibility_overlay(&no_overlay);
     stc_match->end_kind = MATCHENDKIND_NONE;
@@ -719,7 +736,6 @@ static void Step(void) {
         return;
     }
     if (you->flags.dead) {
-        result.back = BACK_NO;
         Place();
         return;
     }
@@ -754,4 +770,7 @@ void Event_Think(GOBJ *event) {
     int paused = Pause_CheckStatus(1) == 2;
     if (!paused) Step();
     UpdateHUD(paused);
+}
+void Event_Update(void) {
+    if (!restarting) PracticeSpeed_Update(&Options_Main[OPT_SPEED]);
 }
