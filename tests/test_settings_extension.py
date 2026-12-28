@@ -5299,9 +5299,6 @@ class EventColorTests(unittest.TestCase):
             m.call('TestClearDirty')
             for other in (value, 2, 0xFFFFFFFF):  # No change, or not a choice.
                 m.call('Settings_Set', field, index, other)
-            if field != 11:
-                m.call('Settings_Set', field, 1, 1)  # They have one setting each.
-                self.assertEqual(m.call('Settings_Get', field, 1), 0)
             self.assertEqual((m.call('TestDirty'), flags()), (0, now))
         m.call('Settings_Set', LEDGE, LEDGE_ROWS[-1], 5)  # Their neighbors leave them alone.
         self.assertEqual((flags(), rows()[-1], self.ledge_rows()[4 + 9:4 + 12]), ([1, 1, 1], 5, b'\xE0\x00\x05'))
@@ -5525,6 +5522,42 @@ class EventColorTests(unittest.TestCase):
         m.call('TMExtension_Write', EXT, JUGGLE, 1, 100)
         self.assertEqual([m.call('TMExtension_Read', EXT, JUGGLE, i) for i in range(len(rows))], [0, 100, *defaults[2:]])
         self.assertEqual(self.globals5()[4:8], bytes((0, 0, 100 ^ 60, 0)))
+
+    def test_the_jab_timer_and_the_target_edge_take_the_next_bits_of_slots_12_and_11(self):
+        m = self.m
+        # (Field, index, how far before the record its byte is, shift, bits, choices, the default, which is saved as 0.)
+        rows = (JAB_RESET, 1, GLOBALS5_AT, 5, 1, 2, 0), (EDGE_CANCEL, 1, GLOBALS6_AT, 4, 4, 9, 7)
+        get = lambda: [m.call('Settings_Get', *row[:2]) for row in rows]
+        self.assertEqual(get(), [0, 7])  # Without a record,
+        m.call('Settings_Set', 31, 0, 1)
+        self.assertEqual(get(), [0, 7])  # and in one that never set them.
+        for _, _, at, shift, bits, *_ in rows:  # The other bits, for whoever else has them.
+            m.cpu.mem_write(EXT - at, bytes((0xFF & ~((1 << bits) - 1 << shift),)) + b'\x12\x34\x56')
+        whole, core, below, ledge = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()
+        now = [0, 7]
+        for value in (1, 0, 8, 7, 5, 1):
+            for which, (field, index, at, shift, bits, count, first) in enumerate(rows):
+                if value >= count:
+                    continue
+                changed, now[which] = value != now[which], value
+                m.call('TestClearDirty')
+                m.call('Settings_Set', field, index, value)
+                self.assertEqual((m.call('TestDirty'), get()), (int(changed), now))
+                self.assertEqual(bytes(m.cpu.mem_read(EXT - at, 4)),
+                                 bytes((0xFF & ~((1 << bits) - 1 << shift) | (value ^ first) << shift,)) + b'\x12\x34\x56')
+        m.call('TestClearDirty')
+        for field, index, _, _, _, count, _ in rows:
+            m.call('Settings_Set', field, index, count), m.call('Settings_Set', field, 2, 1)  # Too big, or past the last.
+            self.assertEqual(m.call('Settings_Get', field, 2), 0)
+        self.assertEqual((m.call('TestDirty'), get()), (0, now))
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
+        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\xEF')  # Past the last choice: the default.
+        self.assertEqual(get(), [1, 7])
+        for version, want in (34, [1, 7]), (33, [0, 7]):  # What an older record doesn't own reads as the default.
+            old = bytearray(whole); old[4] = version
+            m.cpu.mem_write(EXT, bytes(old))
+            m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x50')
+            self.assertEqual([m.call('TMExtension_Read', EXT, *row[:2]) for row in rows], want, version)
 
     def test_the_wavedash_drifts_color_and_on_off_take_slot_14s_byte_1(self):
         m = self.m

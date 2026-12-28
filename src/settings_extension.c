@@ -723,12 +723,13 @@ static int global_ps_shots(unsigned field,unsigned index) { return field==TM_SET
 /* The fifth global word, in score slot 12 (TM_GLOBALS5_OFFSET), which only a version 34
  * or later record owns. Byte 0's bit 0 is Powershield Training's Approach + Attack and bits 1..2
  * its Powershield Followups (T14), each stored as itself: 0 is the default and every
- * value is a choice. Bits 3..4 and bytes 1..3 are Juggle Training's (juggle_bits). Byte 0's
- * bits 5..7 are free. */
+ * value is a choice. Bits 3..4 and bytes 1..3 are Juggle Training's, and bit 5 Jab Reset
+ * Training's Jab Timer (event_bits). Byte 0's bits 6..7 are free. */
 static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5_OFFSET); }
 /* The sixth global word, in score slot 11 (TM_GLOBALS6_OFFSET), which only a version 35
  * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), stored as
- * the other lines' (global_line), so 0 reads as Green. The other 28 bits are free. */
+ * the other lines' (global_line), so 0 reads as Green, and bits 4..7 Edge Cancel Training's Target Edge
+ * (event_bits). The other 24 bits are free. */
 static uint8_t *globals6(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS6_OFFSET); }
 #define AIR_DODGE_BYTE 0
 #define PS_FOLLOWUP_BYTE 0
@@ -738,17 +739,21 @@ static int global_ps_followup(unsigned field,unsigned index) { return field==TM_
 static unsigned ps_followup_shift(unsigned index) { return index==TM_PS_FOLLOWUP; }
 static unsigned ps_followup_mask(unsigned index) { return index==TM_PS_FOLLOWUP?PS_FOLLOWUP_MASK:1; }
 typedef char TMExtension_PSFollowup[(TM_PS_FOLLOWUP_OFF==0 && TM_PS_FOLLOWUP_COUNT==PS_FOLLOWUP_MASK+1) ? 1 : -1];
-/* Juggle Training (T14, no version bump): each setting is what's different (XOR) from its
- * default, so the zeros every version 34 or later record has there read as the defaults. A value past
- * the last choice reads as the default too. */
-typedef struct JuggleBits { uint8_t byte, shift, mask, initial; uint16_t count; } JuggleBits;
-static const JuggleBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
-    {1,0,0xFF,0,TM_JUGGLE_PERCENT_COUNT}, {2,0,0xFF,TM_JUGGLE_PERCENT_MAX_DEFAULT,TM_JUGGLE_PERCENT_COUNT},
-    {3,2,3,TM_JUGGLE_DISTANCE_RANDOM,TM_JUGGLE_DISTANCE_COUNT}, {3,6,1,1,2}, {3,7,1,1,2}, {0,3,1,1,2}, {0,4,1,1,2},
-    {3,0,3,TM_JUGGLE_FALL_MIX,TM_JUGGLE_FALL_COUNT}, {3,4,3,TM_JUGGLE_DI_RANDOM,TM_JUGGLE_DI_COUNT},
+/* Small event settings in the fifth and sixth words (T14, no version bump): each is what's
+ * different (XOR) from its default, so the zeros every record that owns the word has there read as the
+ * defaults. A value past the last choice reads as the default too. Most are Juggle Training's. */
+typedef struct EventBits { uint8_t word, byte, shift, mask, initial; uint16_t count; } EventBits;
+static const EventBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
+    {5,1,0,0xFF,0,TM_JUGGLE_PERCENT_COUNT}, {5,2,0,0xFF,TM_JUGGLE_PERCENT_MAX_DEFAULT,TM_JUGGLE_PERCENT_COUNT},
+    {5,3,2,3,TM_JUGGLE_DISTANCE_RANDOM,TM_JUGGLE_DISTANCE_COUNT}, {5,3,6,1,1,2}, {5,3,7,1,1,2}, {5,0,3,1,1,2}, {5,0,4,1,1,2},
+    {5,3,0,3,TM_JUGGLE_FALL_MIX,TM_JUGGLE_FALL_COUNT}, {5,3,4,3,TM_JUGGLE_DI_RANDOM,TM_JUGGLE_DI_COUNT},
 };
-static const JuggleBits *global_juggle(unsigned field,unsigned index) {
-    return field==TM_SETTING_JUGGLE && index<TM_JUGGLE_PREF_COUNT?&juggle_bits[index]:0; }
+static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT};
+static const EventBits *event_bits(unsigned field,unsigned index) {
+    return field==TM_SETTING_JUGGLE && index<TM_JUGGLE_PREF_COUNT?&juggle_bits[index]:
+        field==TM_SETTING_JAB_RESET && index==TM_JR_TIMER?&jab_timer_bits:
+        field==TM_SETTING_EDGE_CANCEL && index==TM_EC_TARGET?&edge_target_bits:0; }
+static uint8_t *event_bits_byte(uint8_t *r,const EventBits *bits) { return (bits->word==5?globals5(r):globals6(r))+bits->byte; }
 /* The global Powershield Bubble (T14, no version bump): byte 2's top bit, the slot's last free one, which
  * the shot rows never used, so it's 0 in every version 33 record. The setting is the events' color
  * (TM_PS_BUBBLE, in the second global word) while the bit is set, and Off without it, so the events' Gray
@@ -789,8 +794,8 @@ static unsigned ledge_rows_flag(unsigned field,unsigned index) { return field==T
     field==TM_SETTING_FLAG && index==TM_FLAG_EDGE_CANCEL?EDGE_OVERLAY_BIT:0; }
 typedef char TMExtension_LedgeRows[(TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_PREF_COUNT-1 && TM_LEDGECHASE_ROWS4==TM_LEDGECHASE_ROWS+3 &&
     TM_LEDGE_ROWS_SIZE==4*3 && TM_LEDGECHASE_ROWS_COUNT==1u<<TM_LEDGECHASE_ROWS_EACH && TM_LEDGECHASE_ROWS_EACH==3*8 &&
-    TM_LEDGECHASE_ROWS4_COUNT==EDGE_OVERLAY_BIT<<16 && TM_EC_MODE_COUNT==2 && TM_EC_PREF_COUNT==1 &&
-    TM_JR_START_COUNT==2 && TM_JR_PREF_COUNT==1) ? 1 : -1];
+    TM_LEDGECHASE_ROWS4_COUNT==EDGE_OVERLAY_BIT<<16 && TM_EC_MODE_COUNT==2 && TM_EC_PREF_COUNT==2 &&
+    TM_JR_START_COUNT==2 && TM_JR_PREF_COUNT==2) ? 1 : -1];
 #define LEDGE_LASER_BYTE 0
 #define LEDGE_LASER_MASK 7u
 typedef char TMExtension_LedgeLaser[(TM_LEDGECHASE_LASER==TM_LEDGECHASE_ROWS-1 && TM_LEDGECHASE_LASER_COUNT<=LEDGE_LASER_MASK+1) ? 1 : -1];
@@ -1479,10 +1484,11 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     if(global_ps_shots(field,index)) return owns_ps_shots(r)?ps_shots_value((uint8_t *)r):0;
     if(global_ps_followup(field,index))
         return owns_globals5(r)?globals5((uint8_t *)r)[PS_FOLLOWUP_BYTE]>>ps_followup_shift(index)&ps_followup_mask(index):0;
-    const JuggleBits *juggle=global_juggle(field,index);
-    if(juggle) {
-        unsigned value=((owns_globals5(r)?globals5((uint8_t *)r)[juggle->byte]>>juggle->shift:0)&juggle->mask)^juggle->initial;
-        return value<juggle->count?value:juggle->initial;
+    const EventBits *bits=event_bits(field,index);
+    if(bits) {
+        int owned=bits->word==5?owns_globals5(r):supported(r);
+        unsigned value=((owned?*event_bits_byte((uint8_t *)r,bits)>>bits->shift:0)&bits->mask)^bits->initial;
+        return value<bits->count?value:bits->initial;
     }
     if(global_bubble(field,index))
         return owns_ps_shots(r) && (ps_shots((uint8_t *)r)[PS_BUBBLE_ALL_BYTE]&PS_BUBBLE_ALL_BIT)?
@@ -1720,7 +1726,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int rows=global_ledge_rows(field,index);
     int shots=global_ps_shots(field,index);
     int followup=global_ps_followup(field,index);
-    const JuggleBits *juggle=global_juggle(field,index);
+    const EventBits *bits=event_bits(field,index);
     int drift=global_drift(field,index);
     int crouch=global_crouch(field,index);
     int meteor=global_meteor(field,index);
@@ -1732,8 +1738,8 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !followup && !juggle && !drift && !crouch && !meteor && !boost && !edge && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:juggle?juggle->count:followup?ps_followup_mask(index)+1:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !followup && !bits && !drift && !crouch && !meteor && !boost && !edge && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:bits?bits->count:followup?ps_followup_mask(index)+1:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r) && !version33(r) && !version34(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1754,7 +1760,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t edge_before=edge?ledge_rows(r,TM_LEDGECHASE_ROWS4)[0]:0;
     unsigned shots_before=shots?ps_shots_value(r):0;
     uint8_t followup_before=followup?globals5(r)[PS_FOLLOWUP_BYTE]:0;
-    uint8_t juggle_before=juggle?globals5(r)[juggle->byte]:0;
+    uint8_t bits_before=bits?*event_bits_byte(r,bits):0;
     uint8_t drift_before=drift || meteor || boost?ps_shots(r)[DRIFT_BYTE]:0;
     unsigned crouch_before=crouch?crouch_value(r,index):0;
     uint8_t ledge_laser_before=ledge_laser?globals4(r)[LEDGE_LASER_BYTE]:0;
@@ -1808,9 +1814,9 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals5(r)[PS_FOLLOWUP_BYTE];
         *byte=(*byte&~(ps_followup_mask(index)<<ps_followup_shift(index)))|value<<ps_followup_shift(index);
     }
-    else if(juggle) {
-        uint8_t *byte=&globals5(r)[juggle->byte];
-        *byte=(*byte&~(juggle->mask<<juggle->shift))|(value^juggle->initial)<<juggle->shift;
+    else if(bits) {
+        uint8_t *byte=event_bits_byte(r,bits);
+        *byte=(*byte&~(bits->mask<<bits->shift))|(value^bits->initial)<<bits->shift;
     }
     else if(drift) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~DRIFT_OFF_BIT)|(value?0:DRIFT_OFF_BIT); }
     else if(crouch) set_crouch(r,index,value);
@@ -1844,7 +1850,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(edge && ledge_rows(r,TM_LEDGECHASE_ROWS4)[0]!=edge_before) return 1;
     if(shots && ps_shots_value(r)!=shots_before) return 1;
     if(followup && globals5(r)[PS_FOLLOWUP_BYTE]!=followup_before) return 1;
-    if(juggle && globals5(r)[juggle->byte]!=juggle_before) return 1;
+    if(bits && *event_bits_byte(r,bits)!=bits_before) return 1;
     if((drift || meteor || boost) && ps_shots(r)[DRIFT_BYTE]!=drift_before) return 1;
     if(crouch && crouch_value(r,index)!=crouch_before) return 1;
     if(ledge_laser && globals4(r)[LEDGE_LASER_BYTE]!=ledge_laser_before) return 1;

@@ -6,6 +6,8 @@
 #include "stage_points.h"
 #include "match_swap.h"
 #include "jab_reset_hits.h"
+#include "event_osds.h"
+#include "practice_speed.h"
 
 #define WAIT_LEAST 50     // Frames before the CPU attacks, 26 of them the bounce when you start lying down,
 #define WAIT_RANDOM 70    // and up to this many more. The game stands you up after 220.
@@ -50,6 +52,7 @@ static struct {
     int percent;    // What you're at when the jab hits.
     // The stick. A think sees what the frame before it read.
     int up, up_at;  // It's up, and the frame it went up on.
+    int holding;    // It's been up since before you could get up with it, so you stay down for the jab.
     int down_at;    // When you hit the floor.
     // The reset:
     int hit_at;     // The frame it hit you on.
@@ -60,7 +63,7 @@ static struct {
 } attempt;
 
 // What the last attempt came to, which stays up until the next attack.
-enum { UP_NONE, UP_ON_TIME, UP_EARLY, UP_LATE };
+enum { UP_NONE, UP_ON_TIME, UP_EARLY, UP_LATE, UP_HELD };
 enum { END_NOTHING, END_OUT, END_RESET, END_DOWN, END_GOT_UP, END_ATTACKED, END_ROLLED, END_TECHED, END_IN_AIR, END_MISSED };
 static struct {
     int end;
@@ -69,7 +72,7 @@ static struct {
     int window;  // How many frames a push works on.
     int sdis;
     float rose;  // What the stick lifted you.
-    int needs;   // The least percent a push up works at.
+    const JRSpot *spot; // The least percents that a push up, and holding it from before, work at.
     int percent;
 } result;
 
@@ -77,16 +80,55 @@ static int restarting;
 
 // Menu -----------------------------------------------------------------------
 
-static void MatchSwap_BeforeRestart(void) { restarting = 1; }
+static void MatchSwap_BeforeRestart(void);
 static void Exit(GOBJ *menu) {
     restarting = 1;
+    PracticeSpeed_Stop();
     Memcard_SaveIfChanged();
     stc_match->state = 3;
     Match_EndVS();
 }
 static void ChangeStart(GOBJ *menu, int value);
+static void ChangeTimer(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_JAB_RESET, TM_JR_TIMER, value); }
+
+static EventOption Options_Help[] = {
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Getting Out",
+        .desc = {"Push up right after the jab hits, while you're both",
+                 "frozen, and hold it. Against Fox that's frames 1 to 3.",
+                 "High enough, you're in the air when the reset ends.",
+                 "Any sooner while you're lying still, you get up."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Holding Up Early",
+        .desc = {"The bounce when you hit the floor ignores the stick,",
+                 "so a jab during it finds you already holding up.",
+                 "That's 3 up and no SDI, instead of 9, so it takes a",
+                 "higher percent. Lying still, up is always a getup."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Jab Timer",
+        .desc = {"The mark over the CPU moves toward the green, which",
+                 "is every frame a push works on. Push as it gets there."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "D-Pad",
+        .desc = {"D-pad left/right: switch sides.",
+                 "D-pad up/down: change your percent."},
+    },
+};
+static EventMenu Menu_Help = {
+    .name = "Jab Reset Training Help",
+    .option_num = countof(Options_Help),
+    .options = Options_Help,
+};
+
 static const char *start_names[] = {"Lying Down", "Thunders Combo"};
-enum { OPT_SWAP, OPT_START, OPT_HELP, OPT_EXIT, OPT_COUNT };
+enum { OPT_SWAP, OPT_START, OPT_TIMER, OPT_SPEED, OPT_HELP, OPT_EXIT, OPT_COUNT };
 static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_MENU,
@@ -109,12 +151,20 @@ static EventOption Options_Main[OPT_COUNT] = {
                  "Falco. This setting is saved."},
     },
     {
-        .kind = OPTKIND_INFO,
+        .kind = OPTKIND_TOGGLE,
+        .name = "Jab Timer",
+        .OnChange = ChangeTimer,
+        .desc = {"Counts down to the jab over the CPU's head, so you",
+                 "can learn the push without having to react too.",
+                 "Push as the mark gets to the green.",
+                 "This setting is saved."},
+    },
+    PRACTICE_SPEED_OPTION,
+    {
+        .kind = OPTKIND_MENU,
         .name = "Help",
-        .desc = {"Push up right after the jab hits, while you're",
-                 "both frozen. Any sooner is a regular getup.",
-                 "D-pad left/right: switch sides.",
-                 "D-pad up/down: change your percent."},
+        .desc = {"When to push up, holding it early, and the D-pad."},
+        .menu = &Menu_Help,
     },
     {
         .kind = OPTKIND_FUNC,
@@ -130,6 +180,11 @@ static EventMenu Menu_Main = {
     .options = Options_Main,
 };
 EventMenu *Event_Menu = &Menu_Main;
+static void MatchSwap_BeforeRestart(void) {
+    restarting = 1;
+    PracticeSpeed_Carry(&Options_Main[OPT_SPEED]);
+    PracticeSpeed_Stop();
+}
 
 // Setup ----------------------------------------------------------------------
 
@@ -355,19 +410,23 @@ static int LetGo(FighterData *you) {
     return Length2(you->input.lstick) < least * least && Length2(you->input.cstick) < least * least;
 }
 /* Whatever you were still holding from the last attempt doesn't count: you
- * can't get up, and the CPU waits, until you let go. Before Fox's shine you
- * can't do anything at all. */
+ * can't get up, and the CPU waits, until you let go. Holding up is the one that
+ * goes on: the bounce ignores it, so you stay in the bounce, and the jab comes.
+ * Before Fox's shine you can't do anything at all. */
 static void HoldStill(FighterData *you) {
     if (attempt.phase != PHASE_WAIT) return;
+    attempt.holding = attempt.up && (attempt.combo || Bouncing(you->state_id));
     if (!attempt.ready) {
         attempt.ready = LetGo(you);
-        ++attempt.attack_at;
-        ++attempt.hits_at;
+        if (!attempt.holding) {
+            ++attempt.attack_at;
+            ++attempt.hits_at;
+        }
     }
     if (attempt.combo) {
         if (you->state_id == ASID_WAIT) you->cb.IASA = 0;
     }
-    else if (!attempt.ready) {
+    else if (!attempt.ready || attempt.holding) {
         if (LyingStill(you->state_id) && you->cb.IASA) {
             attempt.iasa = you->cb.IASA;
             you->cb.IASA = 0;
@@ -406,11 +465,12 @@ static void StartReset(FighterData *you) {
     attempt.phase = PHASE_RESET;
     attempt.hit_at = attempt.now - 1;
     attempt.from = attempt.last = you->phys.pos;
-    result.needs = Spots(setup.cpu_kind, setup.hmn_kind)[attempt.way].percent;
+    result.spot = &Spots(setup.cpu_kind, setup.hmn_kind)[attempt.way];
     result.percent = attempt.percent;
-    // Up since before the hit, or a push since you hit the floor that you've let go of.
-    if (attempt.up || (attempt.up_at && attempt.up_at >= attempt.down_at))
-        SetPush(UP_EARLY, attempt.hit_at + 1 - attempt.up_at);
+    // Up since before the hit, which you're only still down with if it was the bounce that the jab hit,
+    if (attempt.up) SetPush(UP_HELD, attempt.hit_at + 1 - attempt.up_at);
+    // or a push since you hit the floor that you've let go of.
+    else if (attempt.up_at && attempt.up_at >= attempt.down_at) SetPush(UP_EARLY, attempt.hit_at + 1 - attempt.up_at);
 }
 /* A push counts on any frame of the freeze but the last, whose stick isn't read
  * until it's over. So that's every one this sees frozen. */
@@ -461,113 +521,140 @@ static void WatchYou(FighterData *you) {
 
 // HUD ------------------------------------------------------------------------
 
-#define HUD_TOP 34    // How it starts and your percent, at the top.
-#define HUD_RESULT 84 // How the last attempt went, under them.
-enum { HUD_HEADER, HUD_OUTCOME, HUD_TEXTS };
-static Text *hud[HUD_TEXTS];
-static const GXColor White = {255, 255, 255, 255}, Yellow = {255, 240, 0, 255}, Green = {80, 255, 90, 255},
-                     Red = {255, 70, 70, 255};
-
-static void SetLine(int text, int line, const char *string, const GXColor *color) {
-    if (!hud[text]) return;
-    Text_SetText(hud[text], line, "%s", string);
-    Text_SetColor(hud[text], line, (GXColor *)color);
-}
-static const char *Frames(int count) { return count == 1 ? "frame" : "frames"; }
-/* When you pushed up. */
-static const GXColor *PushLine(char *out) {
-    *out = 0;
+/* When you pushed up: cyan for the first frame that works, then green, then
+ * yellow. Red is one that didn't count. */
+static void PushOSD(void) {
+    char value[24], note[24];
+    const char *name = "Up DI";
+    *note = 0;
     switch (result.end) {
-        case END_NOTHING: return &White;
-        case END_TECHED: sprintf(out, "You teched the shine"); return &White;
-        case END_IN_AIR: sprintf(out, "It hit you in the air, so it's not a reset"); return &White;
-        case END_MISSED: sprintf(out, "The jab missed you"); return &White;
+        case END_NOTHING: EventOSD_Clear(0, name); return;
+        case END_TECHED: EventOSD_Set(0, name, &OSD_White, "Teched", ""); return;
+        case END_IN_AIR: EventOSD_Set(0, name, &OSD_White, "Hit in Air", "Not a Reset"); return;
+        case END_MISSED: EventOSD_Set(0, name, &OSD_White, "Jab Missed", ""); return;
         case END_ATTACKED: case END_ROLLED:
-            sprintf(out, "%s %d %s too early", result.end == END_ROLLED ? "Rolled" : "Getup attack", result.frame, Frames(result.frame));
-            return &Red;
+            sprintf(note, "%df Early", result.frame);
+            EventOSD_Set(0, name, &OSD_Red, result.end == END_ROLLED ? "Rolled" : "Attacked", note);
+            return;
     }
     switch (result.push) {
-        case UP_ON_TIME: sprintf(out, "DI'd up on time, frame %d of %d", result.frame, result.window); return &Green;
-        case UP_EARLY: sprintf(out, "DI'd up %d %s early", result.frame, Frames(result.frame)); return &Red;
-        case UP_LATE: sprintf(out, "DI'd up %d %s late", result.frame, Frames(result.frame)); return &Yellow;
+        case UP_ON_TIME:
+            sprintf(value, "%df", result.frame);
+            EventOSD_Set(0, name, OSD_MadeColor(result.frame - 1), value, "");
+            return;
+        case UP_HELD: EventOSD_Set(0, name, &OSD_Green, "Buffered", "No SDI"); return;
+        case UP_EARLY: case UP_LATE:
+            sprintf(value, "%df %s", result.frame, result.push == UP_EARLY ? "Early" : "Late");
+            EventOSD_Set(0, name, &OSD_Red, value, "");
+            return;
     }
-    sprintf(out, "Didn't DI up");
-    return &Red;
+    EventOSD_Set(0, name, &OSD_Red, "None", "");
 }
-/* What came of it. */
-static const GXColor *EndLine(char *out) {
-    *out = 0;
+/* What came of it, and why a push that counted wasn't enough. */
+static void ResultOSD(void) {
+    char note[24];
+    const char *name = "Result";
+    *note = 0;
     switch (result.end) {
-        case END_OUT: sprintf(out, "Got out!"); return &Green;
-        case END_GOT_UP: sprintf(out, "Regular getup, before the jab hit"); return &Red;
-        case END_DOWN: sprintf(out, "Jab reset, but you picked your getup"); return &White;
+        case END_OUT: EventOSD_Set(1, name, &OSD_Green, "Got Out", ""); return;
+        case END_GOT_UP: EventOSD_Set(1, name, &OSD_Red, "Got Up", "Before the Jab"); return;
+        case END_DOWN: EventOSD_Set(1, name, &OSD_White, "Reset", "Picked Getup"); return;
         case END_RESET:
-            if (result.push != UP_ON_TIME) sprintf(out, "Jab reset");
-            else if (result.needs == JR_NEVER) sprintf(out, "Jab reset: one push can't get out of this jab");
-            else if (result.percent < result.needs) sprintf(out, "Jab reset: a push only works from %d%%", result.needs);
-            else sprintf(out, "Jab reset: push straight up, and hold it");
-            return &Red;
+            if (result.push == UP_ON_TIME || result.push == UP_HELD) {
+                int needs = result.push == UP_HELD ? result.spot->held : result.spot->percent;
+                if (needs == JR_NEVER) sprintf(note, "Never Works");
+                else if (result.percent < needs) sprintf(note, "Works From %d%%", needs);
+                else sprintf(note, "Hold Straight Up");
+            }
+            EventOSD_Set(1, name, &OSD_Red, "Reset", note);
+            return;
     }
-    return &White;
+    EventOSD_Clear(1, name);
 }
 static void UpdateHUD(int hidden) {
     char line[64];
     hidden |= setup.cpu_kind < 0;
-    for (int i = 0; i < HUD_TEXTS; ++i)
-        if (hud[i]) hud[i]->hidden = hidden;
+    EventOSDs_Hide(hidden);
     if (hidden) return;
-    SetLine(HUD_HEADER, 0, attempt.combo ? "Thunders Combo" : "Jab Reset", &White);
-    if (attempt.combo) sprintf(line, "You start at %d%%, and the shine does %d%%", setup.percent, SHINE_DAMAGE);
-    else sprintf(line, "You start at %d%%", setup.percent);
-    SetLine(HUD_HEADER, 1, line, &White);
-    if (attempt.phase == PHASE_CANT) {
-        SetLine(HUD_OUTCOME, 0, "This CPU's jab goes over you lying down", &Yellow);
-        SetLine(HUD_OUTCOME, 1, "Pick another one in the menu", &White);
-        return;
-    }
-    const GXColor *color = PushLine(line);
-    SetLine(HUD_OUTCOME, 0, line, color);
-    color = EndLine(line);
-    SetLine(HUD_OUTCOME, 1, line, color);
+    if (attempt.combo) sprintf(line, "You: %d%%, Shine: %d%%", setup.percent, SHINE_DAMAGE);
+    else sprintf(line, "You: %d%%", setup.percent);
+    const char *hint = attempt.phase == PHASE_CANT ? "This jab goes over you. Pick another CPU." :
+        attempt.phase != PHASE_WAIT ? "" : attempt.holding ? "Up Buffered" : attempt.ready || !attempt.now ? "" : "Let Go of the Stick";
+    EventOSDs_Header(line, hint);
+    PushOSD();
+    ResultOSD();
 }
 static void Tenths(char *out, float value) {
     int tenths = value < 0 ? 0 : value * 10 + .5f;
     sprintf(out, "%d.%d", tenths / 10, tenths % 10);
 }
-/* When you pushed up, how long you had to, and what it got you. */
+static void WorksFrom(char *out, int percent) {
+    if (!percent) sprintf(out, "Always");
+    else if (percent == JR_NEVER) sprintf(out, "Never");
+    else sprintf(out, "%d%%", percent);
+}
+/* How long you had to push, what the stick got you, and the percents that a
+ * push, and holding up from before, work from. */
 static void DrawPanel(GOBJ *gobj, int pass) {
-    static const char *labels[] = {"Up DI", "Window", "SDIs", "Rose", "Works From"};
+    static const char *labels[] = {"Window", "SDIs", "Rose", "Push Works", "Hold Works"};
     static char info[countof(labels)][16];
     static const char *shown[countof(labels)] = {info[0], info[1], info[2], info[3], info[4]};
     if (pass != 2 || !result.end || Pause_CheckStatus(1) == 2) return;
-    if (result.push == UP_ON_TIME) sprintf(info[0], "On time");
-    else if (result.push) sprintf(info[0], "%df %s", result.frame, result.push == UP_EARLY ? "early" : "late");
-    else sprintf(info[0], "-");
     if (result.window) {
-        sprintf(info[1], "%df", result.window);
-        sprintf(info[2], "%d", result.sdis);
-        Tenths(info[3], result.rose);
-        if (!result.needs) sprintf(info[4], "Always");
-        else if (result.needs == JR_NEVER) sprintf(info[4], "Never");
-        else sprintf(info[4], "%d%%", result.needs);
+        sprintf(info[0], "%df", result.window);
+        sprintf(info[1], "%d", result.sdis);
+        Tenths(info[2], result.rose);
+        WorksFrom(info[3], result.spot->percent);
+        WorksFrom(info[4], result.spot->held);
     }
-    else for (int i = 1; i < (int)countof(labels); ++i) sprintf(info[i], "-");
+    else for (int i = 0; i < (int)countof(labels); ++i) sprintf(info[i], "-");
     event_vars->HUD_DrawInfoPanel(labels, shown, countof(labels));
 }
+
+// The jab timer --------------------------------------------------------------
+
+#define TIMER_FRAMES 45   // It's up for this long before the jab hits.
+#define TIMER_UNIT .4f    // How wide a frame is,
+#define TIMER_LIFT 21.f   // and how far over the CPU's feet it is.
+#define TIMER_HALF .8f
+#define TIMER_EDGE .3f
+static const GXColor Timer_Back = {0, 0, 0, 200}, Timer_Track = {110, 110, 110, 255}, Timer_Push = {141, 255, 110, 255},
+                     Timer_Mark = {255, 255, 255, 255};
+
+static void TimerQuad(float left, float right, float y, float half, GXColor color) {
+    GFX_AddVtx(left, y - half, 0, color);
+    GFX_AddVtx(right, y - half, 0, color);
+    GFX_AddVtx(right, y + half, 0, color);
+    GFX_AddVtx(left, y + half, 0, color);
+}
+/* Frames since the jab hit, or how long until it does as a negative. Returns 0
+ * if there's nothing to count down to. */
+static int TimerFrame(int *frame) {
+    int hit = attempt.phase == PHASE_RESET ? attempt.hit_at : attempt.hits_at;
+    if (!Options_Main[OPT_TIMER].val || attempt.phase >= PHASE_DONE ||
+        (attempt.phase == PHASE_WAIT && !attempt.ready && !attempt.holding)) return 0;
+    *frame = attempt.now - hit;
+    return *frame >= -TIMER_FRAMES && *frame <= jr_window[setup.cpu_kind];
+}
+/* The mark goes right a frame at a time, into the frames a push works on. */
+static void DrawTimer(GOBJ *gobj, int pass) {
+    GOBJ *cpu = Fighter_GetGObj(1);
+    int frame;
+    if (pass != 2 || !cpu || restarting || setup.cpu_kind < 0 || !TimerFrame(&frame)) return;
+    int window = jr_window[setup.cpu_kind];
+    Vec3 at = ((FighterData *)cpu->userdata)->phys.pos;
+    float hit = at.X + (TIMER_FRAMES - window) * TIMER_UNIT * .5f, y = at.Y + TIMER_LIFT;
+    float left = hit - TIMER_FRAMES * TIMER_UNIT, right = hit + window * TIMER_UNIT, mark = hit + (frame - .5f) * TIMER_UNIT;
+    event_vars->GFX_Start(4 * 4, (GFX_Params) { .shape = GX_QUADS, .no_depth = true });
+    TimerQuad(left - TIMER_EDGE, right + TIMER_EDGE, y, TIMER_HALF + TIMER_EDGE, Timer_Back);
+    TimerQuad(left, hit, y, TIMER_HALF * .4f, Timer_Track);
+    TimerQuad(hit, right, y, TIMER_HALF, Timer_Push);
+    TimerQuad(mark - TIMER_UNIT * .5f, mark + TIMER_UNIT * .5f, y, TIMER_HALF * 1.7f, Timer_Mark);
+}
 static void CreateHUD(GOBJ *gobj) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    for (int i = 0; i < HUD_TEXTS; ++i) {
-        Text *text = hud[i] = Text_CreateText(2, canvas);
-        if (!text) continue;
-        text->kerning = text->align = 1;
-        text->trans = (Vec3){320, i == HUD_HEADER ? HUD_TOP : HUD_RESULT, 0};
-        text->viewport_scale.X = text->viewport_scale.Y = 1;
-        text->scale.X = text->scale.Y = i == HUD_HEADER ? .45f : .6f;
-        text->hidden = 1;
-        Text_AddSubtext(text, 0, 0, "");
-        Text_AddSubtext(text, 0, i == HUD_HEADER ? 20 : 26, "");
-    }
+    EventOSDs_Create(2);
     GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), DrawTimer, MATCHGX_EFFECT, 255);
 }
 
 // The event ------------------------------------------------------------------
@@ -599,10 +686,12 @@ void Event_Init(GOBJ *gobj) {
     setup.changed = restarting = 0;
     memset(&result, 0, sizeof(result));
     memset(&attempt, 0, sizeof(attempt));
-    Menu_Main.cursor = Menu_Main.scroll = 0;
+    Menu_Main.cursor = Menu_Main.scroll = Menu_Help.cursor = Menu_Help.scroll = 0;
     Options_Main[OPT_START].val = Options_Main[OPT_START].val_prev = TM_GetSetting(TM_SETTING_JAB_RESET, TM_JR_START);
+    Options_Main[OPT_TIMER].val = Options_Main[OPT_TIMER].val_prev = TM_GetSetting(TM_SETTING_JAB_RESET, TM_JR_TIMER);
     OfferCPUs();
     MatchSwap_Init();
+    PracticeSpeed_Init(&Options_Main[OPT_SPEED]);
     CreateHUD(gobj);
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
@@ -650,4 +739,7 @@ void Event_Think(GOBJ *event) {
     int paused = Pause_CheckStatus(1) == 2;
     if (!paused) Step();
     UpdateHUD(paused);
+}
+void Event_Update(void) {
+    if (!restarting) PracticeSpeed_Update(&Options_Main[OPT_SPEED]);
 }

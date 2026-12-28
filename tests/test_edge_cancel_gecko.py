@@ -4,7 +4,7 @@ python scripts/build_edge_cancel_gecko.py
 python tests/test_edge_cancel_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported). The native functions the code calls are stubbed,
 the fighters and the stage's collision are laid out in memory where the game keeps them, and the GX FIFO writes are
-recorded, so this checks what the code asks the GPU to draw, not the picture. The lines are src/edge_cancel_overlay.h's:
+recorded, so this checks what the code asks the GPU to draw, not the picture. The dots are src/edge_cancel_overlay.h's:
 MatchTests runs the production event (test_edgecancel.py's, which checks them against the game's own landings) on the same
 fighter and stage, and the code has to draw the same ones. That and the disc's hook need melee.iso at the repo root.
 """
@@ -32,8 +32,9 @@ COMMON_PTR, COMMON = R13 - 0x514C, 0x80B00000
 COLLDATA_PTR, COLLLINE_PTR, COLLVERT_PTR = R13 - 0x51EC, R13 - 0x51E4, R13 - 0x51E8
 COLLDATA, DESCS, LINES, VERTS = 0x80B20000, 0x80B21000, 0x80B22000, 0x80B23000
 OVERLAY_GOBJ, CAMERA, FIGHTER_GOBJ, FIGHTER = 0x80E00000, 0x80D00000, 0x80C00000, 0x81000000
-GX_LINES, BAR, THIN = 0xA8, 24, 10
-DRIFT, ARROW = (60, 90, 110, 160), (255, 240, 0, 255)
+GX_QUADS, DOT = 0x80, 20  # A dot's vertices.
+DIM = (70, 100, 120, 170)  # The dots for your top drift speed.
+CYAN, GREEN, YELLOW = (0, 255, 255, 255), (141, 255, 110, 255), (255, 240, 0, 255)
 FRICTION_MULT = .5  # PlCo 0x6C's place; MatchTests takes the event's.
 # FighterData: state, air, position, velocity, facing and the attributes the reach goes by.
 STATE, AIR, POS, VEL, FACING, WALK, FRICTION, DRIFT_MAX, AERIAL_LAGS = 0x10, 0xE0, 0xB0, 0x80, 0x2C, 0x118, 0x128, 0x17C, 0x1F8
@@ -46,7 +47,7 @@ NATIVES = {
     0x803901F0: 'GObj_Create', 0x8039069C: 'GObj_AddGXLink', 0x80034110: 'Player_GetEntity',
     0x8003241C: 'PlayerBlock_LoadSlotType', 0x80054ED8: 'GrColl_CheckIfLineEnabled', 0x80225194: 'Stage_GetExternalID',
     0x8000D5BC: 'sqrtf', 0x8036C244: 'HSD_ClearVtxDesc', 0x80341510: 'GXSetCurrentMtx', 0x8036A288: 'COBJ_GetCurrent',
-    0x803695F0: 'COBJ_GetViewingMtx', 0x80341494: 'GXLoadPosMtxImm', 0x80361A74: 'HSD_StateSetLineWidth',
+    0x803695F0: 'COBJ_GetViewingMtx', 0x80341494: 'GXLoadPosMtxImm', 
     0x8036199C: 'HSD_SetupRenderMode', 0x80361BB8: 'HSD_StateSetZMode', 0x8033C414: 'GXSetVtxAttrFmt',
     0x8033BF00: 'GXSetVtxDesc', 0x80361AD8: 'HSD_StateSetCullMode', 0x8033D0DC: 'GXBegin',
 }
@@ -204,16 +205,19 @@ class Machine:
         assert self.cpu.reg_read(gpr(1)) == sp, 'stack restored'
         for n in saved:
             assert (self.cpu.reg_read(gpr(n)), self.cpu.reg_read(fpr(n))) == (saved[n], saved_fpr[n]), f'r{n} and f{n} preserved'
-        begins, widths = self.named('GXBegin'), self.named('HSD_StateSetLineWidth')
-        assert all(args[:3] == (GX_LINES, 0, 2) for args in begins) and len(widths) == len(begins)
+        begins = self.named('GXBegin')
+        assert all(args[:2] == (GX_QUADS, 0) and args[2] % (2 * DOT) == 0 for args in begins)
         assert [args[:3] for args in self.named('HSD_StateSetZMode')] == [(0, 7, 0)] * len(begins), 'depth testing off'
-        assert [size for size, _ in self.fifo] == [4, 4, 4, 1, 1, 1, 1] * (2 * len(begins))
-        words, out = [value for _, value in self.fifo], []
-        for i, (width, five, *_) in enumerate(widths):
-            ends = [words[14 * i + 7 * j:][:7] for j in (0, 1)]
-            (a, b), colors = [struct.unpack('>3f', struct.pack('>3I', *end[:3])) for end in ends], [tuple(end[3:]) for end in ends]
-            assert five == 5 and a[2] == b[2] == 0 and colors[0] == colors[1]
-            out.append((a[:2], b[:2], colors[0], width))
+        assert [size for size, _ in self.fifo] == [4, 4, 4, 1, 1, 1, 1] * sum(args[2] for args in begins)
+        words, out, at = [value for _, value in self.fifo], [], 0
+        for _, _, count, *_ in begins:
+            batch = []
+            for _ in range(count):
+                x, y, z = struct.unpack('>3f', struct.pack('>3I', *words[at:at + 3]))
+                assert z == 0
+                batch.append((x, y, tuple(words[at + 3:at + 7])))
+                at += 7
+            out.append(read_dots(batch))
         return out
 
 
@@ -223,9 +227,43 @@ def started(allocation=0x81700000, **kwargs):
     return m
 
 
-def edges(lines, width=None, color=None):
-    """The edges (x) with one of these lines, which end at it."""
-    return {round(b[0], 1) for a, b, c, w in lines if w == width or c == color}
+def read_dots(batch):
+    """The dots of one edge's batch, nearest it first: [(x, y, radius, color)]. Their black outlines are drawn first."""
+    out, half = [], len(batch) // 2
+    for at in range(0, half, DOT):
+        (x, y, radius, color), (*under, outline, black) = (circle(batch[start:start + DOT]) for start in (half + at, at))
+        assert black == (0, 0, 0, 255) and abs(outline - radius - .25) < 3e-3 and max(abs(under[0] - x), abs(under[1] - y)) < 1e-3
+        out.append((x, y, radius, color))
+    return out
+
+
+def circle(vertices):
+    """A dot's middle, radius and color, from its five quads: twelve corners, all as far out."""
+    corners = {(round(x, 4), round(y, 4)) for x, y, _ in vertices}
+    assert len(corners) == 12 and len({color for *_, color in vertices}) == 1, vertices
+    x, y = (sum(corner[i] for corner in corners) / 12 for i in (0, 1))
+    radii = [math.hypot(a - x, b - y) for a, b in corners]
+    assert max(radii) - min(radii) < 1e-3
+    area = sum(abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(quad, quad[1:] + quad[:1]))) / 2
+               for quad in (vertices[i:i + 4] for i in range(0, DOT, 4)))
+    assert abs(area - 3 * radii[0] ** 2) < .01 * area, 'filled in, with nothing drawn twice'
+    return x, y, round(radii[0], 3), vertices[0][2]
+
+
+def covers(dots, edge):
+    """How far in from the edge these reach, when each is in the middle of its own part of it, with no gaps."""
+    end = 0
+    for x, _, radius, _ in dots:
+        wide = 2 * (abs(edge - x) - end)
+        assert wide > 0 and radius <= max(.4, wide * .451), (dots, end)
+        end += wide
+    return end
+
+
+def edges(drawn, near=None, floors=BATTLEFIELD):
+    """The edges (x) with dots: with near, only the ones to land on now."""
+    ends = [x for floor in floors for x in (floor[0], floor[2])]
+    return {min((abs(dots[0][0] - x), x) for x in ends)[1] for dots in drawn if not near or dots[0][3] != DIM}
 
 
 class HookTests(unittest.TestCase):
@@ -282,41 +320,43 @@ class DrawTests(unittest.TestCase):
         m = started()
         m.add_player(0)
         # Standing: just how far your top drift speed slides, at every edge, for a neutral air's 7 frames.
-        lines = m.draw()
-        drift = sum(.9 - .06 * i for i in range(1, 6)) - .1
-        self.assertEqual((len(lines), {line[2:] for line in lines}, edges(lines, THIN)), (8, {(DRIFT, THIN)}, EDGES))
-        for a, b, *_ in lines:
-            self.assertAlmostEqual(abs(a[0] - b[0]), drift, 3)
-        # Going right: a step for each frame of sliding at the edges that way, green nearest to yellow.
-        m.be(0, NAIR, 0, 35, .5, facing=-1)
-        lines = m.draw()
-        self.assertEqual({round(line[1][0], 1) for line in lines if line[3] == BAR} & EDGES, {68.4, -20, 57.6, 18.8})
-        platform = [line for line in lines if line[3] == BAR and line[1][0] > 50 and round(line[1][1], 1) == 27.2]
-        self.assertEqual([line[2] for line in platform], [(80 + 175 * i // 4, 255, 40, 255) for i in range(5)])
-        self.assertAlmostEqual(platform[0][1][0], 57.6, 3)
-        self.assertAlmostEqual(57.6 - platform[-1][0][0], sum(.5 - .06 * i for i in range(1, 6)) - .1, 3)
-        # Past each edge you face, an arrow, since you have to hold toward it to slide off.
-        for facing, faced in ((-1, {-68.4, -57.6, 20, -18.8}), (1, {68.4, -20, 57.6, 18.8})):
-            m.be(0, JUMP, 0, 35, .5, facing=facing)
-            arrows = [line for line in m.draw() if line[2] == ARROW]
-            self.assertEqual((len(arrows), {round(line[1][0] - 8 * facing, 1) for line in arrows}), (4 * 3, faced))
+        drawn, drift = m.draw(), sum(.9 - .06 * i for i in range(1, 6)) - .1
+        self.assertEqual((len(drawn), {dot[2:] for dots in drawn for dot in dots}, edges(drawn)), (8, {(.4, DIM)}, EDGES))
+        for dots in drawn:
+            self.assertAlmostEqual(covers(dots, min(EDGES, key=lambda x: abs(x - dots[0][0]))), drift, 2)
+        # Going right, dots to land on at the edges that way: the nearest saves the most frames.
+        m.be(0, NAIR, 0, 35, 1.55, facing=-1)
+        drawn = m.draw()
+        self.assertEqual(edges(drawn, near=True), {68.4, -20, 57.6, 18.8})
+        platform = [dot for dots in drawn for dot in dots if dot[0] > 45 and round(dot[1], 1) == 27.2 and dot[3] != DIM]
+        self.assertEqual([color for *_, color in platform], [CYAN, GREEN, YELLOW, YELLOW, YELLOW])
+        self.assertAlmostEqual(covers(platform, 57.6), sum(1.55 - .06 * i for i in range(1, 6)) - .1, 2)
 
-    def test_the_lines_are_for_each_ports_last_aerial_or_air_dodge(self):
+    def same(self, got, want):
+        self.assertEqual(len(got), len(want))
+        for a, b in zip(got, want):
+            self.assertAlmostEqual(a, b, 2)
+
+    def test_the_dots_are_for_each_ports_last_aerial_or_air_dodge(self):
         m = started()
-        steps = lambda: len([line for line in m.draw() if line[3] == BAR]) // 4  # noqa: E731
+        far = lambda: [covers(near, 57.6) for dots in m.draw()  # noqa: E731
+                       if 45 < dots[0][0] < 57.6 and (near := [dot for dot in dots if dot[3] != DIM])]
+        slide = lambda lag: sum(1.55 - .06 * i for i in range(1, lag - 1)) - .1  # noqa: E731
         m.add_player(0)
-        m.be(0, FALL, 0, 35, 1.)
-        self.assertEqual(steps(), 7 - 2)  # A neutral air until you do one.
+        m.be(0, FALL, 0, 35, 1.55)
+        self.same(far(), [slide(7)])  # A neutral air until you do one.
         for state, lag in ((DAIR, 11), (AIRDODGE, 10), (NAIR + 1, 8)):
-            m.be(0, state, 0, 35, 1.)
-            self.assertEqual(steps(), lag - 2)
-            m.be(0, FALL, 0, 35, 1.)
-            self.assertEqual(steps(), lag - 2)
+            m.be(0, state, 0, 35, 1.55)
+            self.same(far(), [slide(lag)])
+            m.be(0, FALL, 0, 35, 1.55)
+            self.same(far(), [slide(lag)])
+        m.be(0, DAIR, 0, 35, 1.55)
         m.add_player(1)
-        m.be(1, FALL, 0, 35, 1.)
-        self.assertEqual(steps(), 8 - 2 + 7 - 2)  # The other port has its own.
+        m.be(1, FALL, 0, 35, 1.55)
+        self.same(far(), [slide(11), slide(7)])  # The other port has its own.
+        m.be(0, FALL, 0, 35, 1.55)
         m.start()  # Another match starts over.
-        self.assertEqual(steps(), 2 * (7 - 2))
+        self.same(far(), 2 * [slide(7)])
 
     def test_only_on_pass_0_of_the_legal_stages(self):
         m = started()
@@ -339,11 +379,12 @@ class DrawTests(unittest.TestCase):
     def test_the_stages_floors_as_they_are(self):
         m = started()
         m.add_player(0)
-        m.stage([(-60, 0, 60, 0, 0), (-50, 20, -20, 20, 1), (20, 4, 50, 4, 1), (-6, 40, 6, 40, 1)])
-        self.assertEqual(edges(m.draw(), THIN), {-60, 60, -50, -20})  # Not one sunk into the stage, nor one as narrow as Randall.
+        floors = (-60, 0, 60, 0, 0), (-50, 20, -20, 20, 1), (20, 4, 50, 4, 1), (-6, 40, 6, 40, 1)
+        m.stage([*floors])
+        self.assertEqual(edges(m.draw(), floors=floors), {-60, 60, -50, -20})  # Not one sunk into the stage, nor one as narrow as Randall.
         m.stage(BATTLEFIELD)
         m.disabled = {3}
-        self.assertEqual(edges(m.draw(), THIN), EDGES - {-18.8, 18.8})  # Pokemon Stadium's other layouts.
+        self.assertEqual(edges(m.draw()), EDGES - {-18.8, 18.8})  # Pokemon Stadium's other layouts.
         m.w(COLLDATA_PTR, 0)
         self.assertEqual(m.draw(), [])
 
@@ -358,7 +399,7 @@ class DrawTests(unittest.TestCase):
         m.be(3, NAIR, 0, 35, 1., facing=-1)
         both = m.draw()
         m.online(local=1)  # Online, only the local player's, whoever else is human.
-        self.assertEqual({line[3] for line in m.draw()}, {THIN})
+        self.assertEqual({dot[3] for dots in m.draw() for dot in dots}, {DIM})
         self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
         m.online(local=3)
         self.assertEqual(m.draw(), both[8:])
@@ -368,7 +409,7 @@ class DrawTests(unittest.TestCase):
 
 @unittest.skipUnless(ISO.exists(), 'melee.iso is not at the repo root')
 class MatchTests(unittest.TestCase):
-    def test_it_draws_the_lines_edge_cancel_trainings_free_play_does(self):
+    def test_it_draws_the_dots_edge_cancel_trainings_free_play_does(self):
         import test_edgecancel as training
         training.build()
         checked = 0
@@ -383,14 +424,14 @@ class MatchTests(unittest.TestCase):
                     with self.subTest(stage=name, state=state, vx=vx, facing=facing):
                         event.be(state, 5, 35, vx, air=state != WAIT, facing=facing)
                         m.be(0, state, 5, 35, vx, facing)
-                        want, got = event.bars(), m.draw()
-                        self.assertEqual([line[2:] for line in got], [line[2:] for line in want])
-                        for line, other in zip(got, want):
-                            for point, wanted in zip(line[:2], other[:2]):
-                                self.assertAlmostEqual(point[0], wanted[0], 2)
-                                self.assertAlmostEqual(point[1], wanted[1], 2)
+                        want, got = event.dots(), m.draw()
+                        self.assertEqual([len(dots) for dots in got], [len(dots) for dots in want])
+                        for dot, other in zip(sum(got, []), sum(want, [])):
+                            self.assertEqual(dot[3], other[3])
+                            for value, wanted in zip(dot[:3], other[:3]):
+                                self.assertAlmostEqual(value, wanted, 2)
                         checked += len(got)
-        self.assertGreater(checked, 1000)
+        self.assertGreater(checked, 400)
 
 
 @unittest.skipUnless(ISO.exists(), 'melee.iso is not at the repo root')

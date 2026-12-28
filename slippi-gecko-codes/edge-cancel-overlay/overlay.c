@@ -18,8 +18,8 @@
 #define sqrtf ((float (*)(float))0x8000D5BC)
 #define GrColl_CheckIfLineEnabled ((int (*)(int))0x80054ED8)
 #define Stage_GetExternalID ((int (*)(void))0x80225194)
-static void begin(int count, int width);
-#define GUIDE_START(count, ...) do { GFX_Params p_ = __VA_ARGS__; begin(count, p_.size); } while (0)
+static void begin(int count, int shape);
+#define GUIDE_START(count, ...) do { GFX_Params p_ = __VA_ARGS__; begin(count, p_.shape); } while (0)
 #include "../../src/edge_cancel_overlay.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
@@ -31,7 +31,6 @@ static void begin(int count, int width);
 #define CObjCurrent ((void *(*)(void))0x8036A288)
 #define CObjViewingMtx ((void (*)(void *, Mtx))0x803695F0)
 #define LoadPosMtxImm ((void (*)(Mtx, int))0x80341494)
-#define SetLineWidth ((void (*)(int, int))0x80361A74)
 #define SetupRenderMode ((void (*)(int))0x8036199C)
 #define SetZMode ((void (*)(int, int, int))0x80361BB8)
 #define SetVtxAttrFmt ((void (*)(int, int, int, int, int))0x8033C414)
@@ -54,15 +53,14 @@ static int yours(int port) {
     return SlotType(port) == 0;
 }
 
-/* Tyro's GFX_Start for lines, with depth testing off so the stage never hides
+/* Tyro's GFX_Start, with depth testing off so the stage never hides
  * them. */
-static __attribute__((noinline)) void begin(int count, int width) {
+static __attribute__((noinline)) void begin(int count, int shape) {
     Mtx mtx;
     ClearVtxDesc();
     SetCurrentMtx(0);
     CObjViewingMtx(CObjCurrent(), mtx);
     LoadPosMtxImm(mtx, 0);
-    SetLineWidth(width, 5);
     SetupRenderMode(0x68000002);
     SetZMode(GX_DISABLE, GX_ALWAYS, GX_DISABLE);
     SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
@@ -70,7 +68,7 @@ static __attribute__((noinline)) void begin(int count, int width) {
     SetVtxDesc(GX_VA_POS, GX_DIRECT);
     SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
     SetCullMode(0);
-    Begin(GX_LINES, GX_VTXFMT0, count);
+    Begin(shape, GX_VTXFMT0, count);
 }
 
 /* On GX link 4's pass 0 only, so the fighters draw over it. */

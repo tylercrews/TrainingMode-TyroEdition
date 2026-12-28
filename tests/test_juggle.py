@@ -98,7 +98,12 @@ class Event(crouch.Probe):
             self.call('TestThink')
 
     def lines(self):
-        return [self.text(self.call('TestText', 0, i)) for i in range(2)]
+        """The two OSDs, each its value and then its note after a comma. An empty one is ''."""
+        shown = [[self.text(self.call('TestText', 1 + i, line)) for line in (1, 2)] for i in range(2)]
+        return ['' if value == '-' else f'{value}, {note}' if note else value for value, note in shown]
+
+    def color(self):
+        return self.call('TestColor', 1, 1) & 0xFFFFFFFF
 
     def panel(self):
         if not self.call('TestDrawPanel'):
@@ -240,7 +245,7 @@ class Match:
             pass
 
 
-AERIAL_NAMES = 'Neutral air', 'Forward air', 'Down air', 'Back air', 'Up air'
+AERIAL_NAMES = 'Neutral Air', 'Forward Air', 'Down Air', 'Back Air', 'Up Air'
 AERIAL_STATES = {state: i for i, state in enumerate(STATES)}
 GAW_STATES = {347: 0, 348: 3, 349: 4}  # His own neutral, back and up airs.
 
@@ -322,13 +327,13 @@ class JuggleTests(unittest.TestCase):
             self.assertGreaterEqual(len(seen), 4, name)
             for setting in (None, DO_NOTHING):
                 for line, states in out[setting]:
-                    self.assertEqual((line, set(states) & {*aerials, AIR_DODGING, 27, 28, *special}), ('It did nothing', set()), name)
+                    self.assertEqual((line, set(states) & {*aerials, AIR_DODGING, 27, 28, *special}), ('Nothing', set()), name)
             for line, states in out[AIR_DODGE]:
-                self.assertEqual((line, AIR_DODGING in states), ('Air dodge', True), name)
+                self.assertEqual((line, AIR_DODGING in states), ('Air Dodge', True), name)
             jumped = Counter(line for line, _ in out[DOUBLE_JUMP])
-            self.assertEqual(set(jumped), {'Double jump', 'It did nothing'}, name)
+            self.assertEqual(set(jumped), {'Double Jump', 'Nothing'}, name)
             for line, states in out[DOUBLE_JUMP]:
-                self.assertEqual(line == 'Double jump', bool(set(states) & {27, 28, *special}), (name, states))
+                self.assertEqual(line == 'Double Jump', bool(set(states) & {27, 28, *special}), (name, states))
 
     def test_the_fast_fall_setting(self):
         for fall in MIX, ALWAYS, NEVER:
@@ -337,7 +342,7 @@ class JuggleTests(unittest.TestCase):
             for _ in range(16):
                 match.play()
                 took.append(len(match.log))
-                self.assertIn(match.event.lines()[1], ('Just a fast fall', 'It did nothing'))
+                self.assertIn(match.event.lines()[1], ('Fast Fall', 'Nothing'))
                 match.next()
             lengths = set(took)
             if fall == MIX:
@@ -449,8 +454,8 @@ class JuggleTests(unittest.TestCase):
 
     def test_how_it_can_end(self):
         for state, x, y, dead, end, line in (
-                (0, 0, 0, 0, KO, 'KO! 0 hits'), (FALLING, 0, 200, 1, KO, 'KO! 0 hits'), (LEDGE, 87, -8, 0, ON_LEDGE, 'It got the ledge after 0 hits'),
-                (FALLING, 95, -6, 0, BELOW, 'Below the stage after 0 hits'), (FALLING, -95, -6, 0, BELOW, 'Below the stage after 0 hits'),
+                (0, 0, 0, 0, KO, '0 Hits, KO'), (FALLING, 0, 200, 1, KO, '0 Hits, KO'), (LEDGE, 87, -8, 0, ON_LEDGE, '0 Hits, Got the Ledge'),
+                (FALLING, 95, -6, 0, BELOW, '0 Hits, Below Stage'), (FALLING, -95, -6, 0, BELOW, '0 Hits, Below Stage'),
                 (FALLING, 95, -4, 0, 0, ''), (FALLING, 60, -6, 0, 0, ''),  # Its feet dip under the floor as it lands.
                 (88, 95, -4, 0, 0, '')):
             e = Event().begin({**ONLY, DO_NOTHING: 1, FALL: NEVER})
@@ -479,16 +484,16 @@ class JuggleTests(unittest.TestCase):
         hits(3)
         self.assertEqual(e.panel(), {'Hits': '3', 'Damage': '30%', 'Hits/Attempt': '-', 'Best': '3', 'KOs': '0/0'})
         over(dead=1)
-        self.assertEqual((e.lines(), e.call('TestColor', 0, 0) & 0xFFFFFFFF), (['KO! 3 hits', ''], 0x50FF5AFF))
+        self.assertEqual((e.lines(), e.color()), (['3 Hits, KO', ''], 0x8DFF6EFF))
         self.assertEqual(e.panel(), {'Hits': '3', 'Damage': '30%', 'Hits/Attempt': '3.0', 'Best': '3', 'KOs': '1/1'})
         e.think(59)
         self.assertEqual(e.info(PHASE), DONE)
         e.think()
-        self.assertEqual((e.info(PHASE), e.get(e.cpu, PERCENT), e.lines()[0]), (JUGGLE, 50, 'KO! 3 hits'))  # It stays up,
+        self.assertEqual((e.info(PHASE), e.get(e.cpu, PERCENT), e.lines()[0]), (JUGGLE, 50, '3 Hits, KO'))  # It stays up,
         hits(1)
         self.assertEqual(e.lines(), ['', ''])  # until you hit the next one.
         over()
-        self.assertEqual((e.lines()[0], e.call('TestColor', 0, 0) & 0xFFFFFFFF), ('It got down after 1 hit', 0xFFF000FF))
+        self.assertEqual((e.lines()[0], e.color()), ('1 Hit, Landed', 0xFFF000FF))
         self.assertEqual(e.panel()['Hits/Attempt'], '2.0')
         e.think(60), over()
         self.assertEqual(e.panel(), {'Hits': '0', 'Damage': '0%', 'Hits/Attempt': '1.3', 'Best': '3', 'KOs': '1/3'})

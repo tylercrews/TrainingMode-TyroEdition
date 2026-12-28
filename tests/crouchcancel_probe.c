@@ -100,7 +100,7 @@ static const TMSettingsAPI api = {Read, Write, 0};
 
 // Text and models --------------------------------------------------------------
 
-#define TEXTS 16
+#define TEXTS 18
 #define LINES 12
 static Text texts[TEXTS];
 static char drawn[TEXTS][LINES][80];
@@ -319,6 +319,11 @@ void TestYou(int state, int air, int hitstun) {
     ft[0].phys.air_state = air;
     ft[0].flags.hitstun = hitstun;
 }
+// You start this, with the attack the game would call it.
+void TestAct(int state) {
+    State(&ft[0], state);
+    ft[0].atk_kind = state == 60 ? ATKKIND_FSMASH : state == 44 ? ATKKIND_JAB1 : 0;
+}
 void TestStick(int x, int y, int cx, int cy) {
     ft[0].input.lstick = (Vec2){x / 1000.f, y / 1000.f};
     ft[0].input.cstick = (Vec2){cx / 1000.f, cy / 1000.f};
@@ -341,7 +346,7 @@ int TestOffset(int which) {
     return (u8 *)at[which] - (u8 *)f;
 }
 void TestOption(int value) { Options_Main[OPT_PERCENT].val = value; ChangePercent(&menu_gobj, value); }
-void TestOpen(void) { texts_used = 8; destroyed_texts = destroyed_gobjs = 0; OpenMoves(&menu_gobj); }
+void TestOpen(void) { texts_used = 10; destroyed_texts = destroyed_gobjs = 0; OpenMoves(&menu_gobj); }
 int TestMenu(int down) {
     if (!menu_data.custom_gobj_think) return -1;
     HSD_Pad *pad = PadGetMaster(0);

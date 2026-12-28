@@ -20,8 +20,8 @@ def build():
     build_code(SOURCE, BUILD, HOOK, [
         "$Edge Cancel Overlay (Slippi NTSC 1.02) [Tyro]",
         "*Where to land by each edge to slide off it and skip the",
-        "*landing lag: land on the thick line, moving toward the edge.",
-        "*Green saves the most. Legal stages, every character."],
+        "*landing lag: land on the dots, moving toward the edge. Cyan",
+        "*saves the most, then green. Legal stages, every character."],
         "edge-cancel-overlay", None)
 
 

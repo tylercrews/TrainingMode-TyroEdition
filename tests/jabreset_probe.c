@@ -1,6 +1,10 @@
 /* Production Jab Reset Training with fixtures at the engine boundary: two
  * fighters test_jabreset.py fills in every frame from the game's own code, a
  * flat stage and the text as drawn. */
+#include "../MexTK/mex.h"
+#include "../src/events.h"
+void Corner(float x, float y, float z, GXColor color);
+#define GFX_AddVtx Corner // The jab timer's, instead of into the pipe.
 #include "../src/jabreset.c"
 #include <stdarg.h>
 
@@ -115,13 +119,25 @@ void Text_SetText(Text *text, int line, const char *fmt, ...) {
 }
 void Text_SetColor(Text *text, int line, GXColor *color) { colors[text - texts][line] = *(u32 *)color; }
 static void (*panel)(GOBJ *, int);
-void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (gobj == &event) panel = cb; }
+static void (*timer)(GOBJ *, int);
+static GOBJ timer_gobj;
+GOBJ *GObj_Create(int a, int b, int c) { return &timer_gobj; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (gobj == &event) panel = cb; else timer = cb; }
+static struct { float x, y; GXColor color; } corners[32];
+static int corner_count, corners_promised;
+static void GFXStart(u16 count, GFX_Params params) { corners_promised = count; }
+void Corner(float x, float y, float z, GXColor color) {
+    if (corner_count < 32) { corners[corner_count].x = x; corners[corner_count].y = y; corners[corner_count].color = color; }
+    ++corner_count;
+}
 static char panel_rows[5][2][16];
 static int panel_draws;
 static void InfoPanel(const char **label, const char **info, int count) {
     ++panel_draws;
     for (int i = 0; i < count; ++i) { Put(panel_rows[i][0], label[i])[0] = 0; Put(panel_rows[i][1], info[i])[0] = 0; }
 }
+
+#include "practice_speed_stubs.h"
 
 // Test ------------------------------------------------------------------------
 
@@ -137,6 +153,9 @@ void TestStart(int hmn, int hmn_ckind, int cpu, int cpu_ckind, int start) {
     vars.settings = &api;
     vars.HUD_DrawInfoPanel = InfoPanel;
     vars.restart_on_fighters = Restart;
+    vars.carry_store = CarryStore;
+    vars.carry_take = CarryTake;
+    vars.GFX_Start = GFXStart;
     for (int i = 0; i < 2; ++i) {
         fighters[i].userdata = &ft[i]; fighters[i].hsd_object = &joints[i];
         nanas[i].userdata = &nana_ft[i]; nanas[i].hsd_object = &joints[i];
@@ -175,9 +194,18 @@ int TestText(int text, int line) { return (int)drawn[text][line]; }
 int TestColor(int text, int line) { return colors[text][line]; }
 int TestPanel(int row, int column) { return (int)panel_rows[row][column]; }
 int TestDrawPanel(void) { int before = panel_draws; panel(&event, 0); panel(&event, 2); return panel_draws - before; }
-int TestDescription(int option, int line) { return (int)Options_Main[option].desc[line]; }
+int TestDescription(int option, int line) {
+    EventOption *options = option < OPT_COUNT ? Options_Main : (option -= OPT_COUNT, Options_Help);
+    return option < countof(Options_Help) || options == Options_Main ? (int)options[option].desc[line] : 0;
+}
+void TestTimer(int value) { Options_Main[OPT_TIMER].val = value; Options_Main[OPT_TIMER].OnChange(0, value); }
+int TestTimerSaved(void) { return values[TM_JR_TIMER]; }
+/* The countdown's corners, x1000: -1 if it promised another count. */
+int TestDrawTimer(void) { corner_count = corners_promised = 0; timer(&timer_gobj, 0); timer(&timer_gobj, 2); return corner_count == corners_promised ? corner_count : -1; }
+int TestCorner(int i, int y) { return (y ? corners[i].y : corners[i].x) * 1000; }
 int TestOffered(int i) { return i < FighterSwap_SlotSize(1) ? FighterSwap_SlotKind(1, i) : -1; }
-int TestSpot(int cpu, int you, int way, int percent) { return percent ? jr_spots[cpu][you][way].percent : jr_spots[cpu][you][way].apart; }
+int TestSpot(int cpu, int you, int way, int percent) { return ((u8 *)&jr_spots[cpu][you][way])[percent]; }
+int TestWindow(int cpu) { return jr_window[cpu]; }
 int TestFrame(int cpu) { return jr_frame[cpu]; }
 int TestConstant(int key) {
     static const int all[] = {COMBO_APART, COMBO_JAB, COMBO_RANDOM, WAIT_LEAST, WAIT_RANDOM, COMBO_BACK, SHINE_LOOP, SHINE_DAMAGE};
@@ -196,14 +224,14 @@ int TestInfo(int key) {
         case 8: return result.window;
         case 9: return result.sdis;
         case 10: return result.rose * 1000;
-        case 11: return result.needs;
+        case 11: return attempt.holding;
         case 12: return attempt.combo;
         case 13: return attempt.hits_at - attempt.now;
         case 14: return attempt.now;
         case 15: return values[TM_JR_START];
         case 16: return writes;
         case 17: return ended * 10 + stc_match->state;
-        case 18: return hud[0]->hidden;
+        case 18: return event_osds.header->hidden && event_osds.osd[0]->hidden && event_osds.osd[1]->hidden;
         case 19: return Options_Main[OPT_START].disable * 10 + Options_Main[OPT_START].val;
         case 20: return nana_ft[0].state_id == ASID_SLEEP && nana_ft[0].phys.pos.Y < -900;
         case 21: return nana_ft[1].state_id == ASID_SLEEP && nana_ft[1].phys.pos.Y < -900;

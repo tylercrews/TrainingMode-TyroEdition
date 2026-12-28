@@ -1,10 +1,10 @@
 # Jab Reset Training
 
-Select **General Tech → Jab Reset Training**, or find it in All Events. You're lying down, the CPU jabs you, and you DI up to get out of the reset instead of being forced to stand up. It says how early or late you pushed. Source: [src/jabreset.c](../src/jabreset.c). The game's rules, and every matchup, are in [the jab reset notes](../notes/JAB-RESETS.md).
+Select **General Tech → Jab Reset Training**, or find it in All Events. You're lying down, the CPU jabs you, and you DI up to get out of the reset instead of being forced to stand up. It says which frame you pushed on. Source: [src/jabreset.c](../src/jabreset.c). The game's rules, and every matchup, are in [the jab reset notes](../notes/JAB-RESETS.md).
 
 ## What to do
 
-1. Let go of the stick. The CPU waits until you do, so what you held into the last attempt can't get you up.
+1. Let go of the stick, or [hold up](#holding-up-early). The CPU waits while you hold anything else, so what you held into the last attempt can't get you up.
 2. The CPU jabs after a random wait, about 1 to 2 seconds.
 3. **Push up right after it hits you**, while you're both frozen, and hold it.
 
@@ -26,35 +26,51 @@ Against Fox's jab the push has to come on frame 1, 2 or 3 after the hit. Any soo
 
 For most characters a push gets you out at any percent, so you start at 0%. Fox, Falco and Captain Falcon can be too low for it, since they fall so fast. Then you start 5% over what it takes: 35% for Fox against Fox's jab. In the Thunders Combo the shine's 5% counts too. One push never gets Fox out of Pikachu's or Pichu's jab, so the event says that and starts you at 0%.
 
+## Learning the timing
+
+- **Jab Timer** (saved, Off by default) is a countdown over the CPU's head, for the last 45 frames before the jab hits. A white mark moves right, a frame at a time, into the green, which is every frame a push works on. So you can learn the push by itself, without having to react to the jab too.
+- **Game Speed** is 1, 5/6, 2/3, 1/2 or 1/4. It's kept when you change characters, but it isn't saved.
+
+## Holding up early
+
+You can't buffer the whole push, but you can buffer part of it:
+
+- **While you bounce off the floor** (26 frames), the game ignores the stick. If the jab hits you then, up can already be held.
+- **Once you're lying still**, up at all is a regular getup, so there's no holding it there.
+- **It's worth less.** SDI needs the stick to be new during the freeze, so holding it only gets you the ASDI: 3 up instead of 9. Fox needs 67% to get out of Fox's jab like that, and only 30% with a push.
+
+So if you hold up from the bounce, the event keeps you in the bounce and the CPU jabs anyway. The top says **Up Buffered** while you're holding it, and so does the result. In a real match the jab has to come during the bounce, like Thunders combo's does. If you let go before the jab, it's a normal attempt again.
+
 ## What it shows
 
-| Line | Means |
-| --- | --- |
-| DI'd up on time, frame 2 of 3 | You pushed up 2 frames after the hit, and 3 is the last one that works |
-| DI'd up 1 frame late | You pushed 1 frame after it could work |
-| DI'd up 5 frames early | You'd have had to push 5 frames later |
-| Rolled 5 frames too early, or Getup attack | The same, but that's what you got |
-| Didn't DI up | You never pushed up |
+Your percent is at the top, with what the stick has to do if you're holding it. Under that are two OSDs:
 
-Under that is how it ended:
-
-| Line | Means |
+| Up DI | Means |
 | --- | --- |
-| Got out! | You were still in the air when the reset ended |
-| Regular getup, before the jab hit | Up got you up, since you weren't hit yet |
-| Jab reset | You were forced to stand up |
-| Jab reset: a push only works from 30% | You were on time, but your percent is too low |
-| Jab reset, but you picked your getup | A harder hit leaves you lying there for a few more frames, and you attacked or rolled in them |
+| 1f, 2f or 3f | The frame after the hit that you pushed up on: cyan, then green, then yellow. All of them work |
+| Buffered, No SDI | You were already holding up when it hit you |
+| 1f Late | You pushed 1 frame after it could work. Red |
+| 5f Early | You'd have had to push 5 frames later. Red |
+| Rolled or Attacked, 5f Early | The same, but that's what you got |
+| None | You never pushed up |
+
+| Result | Means |
+| --- | --- |
+| Got Out | You were still in the air when the reset ended |
+| Got Up, Before the Jab | Up got you up, since you weren't hit yet |
+| Reset | You were forced to stand up |
+| Reset, Works From 30% | You were on time, but your percent is too low |
+| Reset, Picked Getup | A harder hit leaves you lying there for a few more frames, and you attacked or rolled in them |
 
 On the right:
 
 | Row | Is |
 | --- | --- |
-| Up DI | On time, or how many frames early or late |
 | Window | How many frames the push works on |
 | SDIs | How many times the stick moved you during the freeze |
 | Rose | How high that lifted you. One push held is 9 |
-| Works From | The percent that one push works from |
+| Push Works | The percent that one push works from |
+| Hold Works | The percent that holding up from before works from |
 
 ## Which CPUs you can pick
 
@@ -71,6 +87,7 @@ To check in Dolphin:
 - [ ] **The CPU's jab hits you** in Lying Down, from both sides, with a few different CPUs. Where they stand comes from hitboxes and hurtboxes worked out outside the game.
 - [ ] **The Thunders Combo** connects on Fox and Falco, including when you DI or SDI the shine.
 - [ ] **You start in the bounce** cleanly, without sliding or popping up.
-- [ ] **Holding the stick into the next attempt** keeps you down until you let go.
+- [ ] **Holding the stick into the next attempt** keeps you down until you let go, and holding up stays in the bounce until the jab hits.
+- [ ] **The Jab Timer** is over the CPU's head, and its mark gets to the green as the jab hits.
 - [ ] **Yoshi's Story and Fountain of Dreams**: you both start on level floor.
 - [ ] **The text** fits, and isn't in the way.

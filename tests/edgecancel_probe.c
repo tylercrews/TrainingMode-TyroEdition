@@ -108,14 +108,14 @@ static void InfoPanel(const char **label, const char **info, int count) {
     ++panel_draws;
     for (int i = 0; i < count; ++i) { Put(panel_rows[i][0], label[i])[0] = 0; Put(panel_rows[i][1], info[i])[0] = 0; }
 }
-/* The bars as they're drawn: each line's width, since test_edgecancel.py reads
- * its two vertices out of the pipe. */
-static int widths[128], draws;
-static void Start(u16 count, GFX_Params params) { if (draws < 128) widths[draws++] = params.size | count << 8 | params.no_depth << 16; }
+/* Each batch as it's drawn: how many vertices, their shape and whether it's over
+ * the stage. test_edgecancel.py reads the vertices out of the pipe. */
+static int batches[64], draws;
+static void Start(u16 count, GFX_Params params) { if (draws < 64) batches[draws++] = count | params.shape << 16 | params.no_depth << 24; }
 
 // Test ------------------------------------------------------------------------
 
-void TestStart(int mode) {
+void TestStart(int mode, int target) {
     memset(&vars, 0, sizeof(vars));
     memset(&ft, 0, sizeof(ft));
     memset(PadGetEngine(0), 0, sizeof(HSD_Pad));
@@ -127,6 +127,7 @@ void TestStart(int mode) {
     fighter.userdata = &ft; fighter.hsd_object = &joint;
     ft.camera_subject = &subject;
     values[TM_EC_MODE] = mode;
+    values[TM_EC_TARGET] = target;
     *stc_colldata = &stage; *stc_collline = lines; *stc_collvert = verts;
     stage.line_num = stage.vert_num = 0;
     texts_used = panel_draws = paused = writes = ended = saved_card = placed = random_next = 0;
@@ -154,10 +155,11 @@ void TestThink(int down) {
 }
 int TestFighter(void) { return (int)&ft; }
 int TestBars(int pass) { draws = 0; bar(&bars, pass); return draws; }
-int TestWidth(int i) { return widths[i]; }
+int TestBatch(int i) { return batches[i]; }
 void TestRandom(int value) { random_next = value; }
 void TestPause(int value) { paused = value; }
 void TestMode(int value) { Options_Main[OPT_MODE].val = value; Options_Main[OPT_MODE].OnChange(0, value); }
+void TestTarget(int value) { Options_Main[OPT_TARGET].val = value; Options_Main[OPT_TARGET].OnChange(0, value); }
 int TestText(int text, int line) { return (int)drawn[text][line]; }
 int TestColor(int text, int line) { return colors[text][line]; }
 int TestPanel(int row, int column) { return (int)panel_rows[row][column]; }
@@ -190,13 +192,14 @@ int TestInfo(int key) {
         case 17: return values[TM_EC_MODE];
         case 18: return writes;
         case 19: return ended * 10 + stc_match->state;
-        case 20: return hud[0]->hidden;
+        case 20: return texts[0].hidden;
         case 21: return bar_link;
         case 22: return MatchSwap_Menu.option_num * 10 + (MatchSwap_Rows[1].option == &MatchSwap_StageOption);
         case 23: return stood_line;
         case 24: return attempt.done;
         case 25: return ft.input.held;
         case 26: return saved_card;
+        case 27: return values[TM_EC_TARGET] * 10 + Options_Main[OPT_TARGET].disable;
     }
     return 0;
 }

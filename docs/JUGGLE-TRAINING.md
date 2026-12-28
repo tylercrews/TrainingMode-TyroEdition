@@ -12,9 +12,9 @@ Select **General Tech → Juggle Training** (the last event), or find it in All 
 | End | When |
 | --- | --- |
 | KO | It dies off the side or the top |
-| It got down | It lands, **platforms too**, and can act again. You can still hit it in its landing lag |
-| It got the ledge | It grabs the ledge |
-| Below the stage | It's off the side and under the stage's level |
+| Landed | It lands, **platforms too**, and can act again. You can still hit it in its landing lag |
+| Got the Ledge | It grabs the ledge |
+| Below Stage | It's off the side and under the stage's level |
 
 A second later the next one falls. You stay where you are. If you die, you both start over and that one doesn't count.
 
@@ -53,7 +53,12 @@ All of them are saved.
 | Best | Your most hits in one juggle |
 | KOs | How many you KO'd, out of how many fell |
 
-When one ends, it says how, like "It got down after 3 hits", and what the CPU did after your last hit, like "Double jump, down air, fast fall". Both stay up until you hit the next one.
+When one ends, two OSDs say how it went, and stay up until you hit the next one:
+
+| OSD | Says |
+| --- | --- |
+| Juggle | How many hits you got, like **3 Hits**, and how it ended. A KO is green |
+| Got Down With | What the CPU did after your last hit, like **Down Air**, with a note if it double jumped or fast fell too |
 
 Your moves never go stale here, and your percent goes back to 0% with each new CPU.
 

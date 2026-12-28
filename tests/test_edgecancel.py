@@ -1,4 +1,4 @@
-"""Edge Cancel Training: what it says about a landing, where it puts you, and the lines it draws.
+"""Edge Cancel Training: what it says about a landing, where it puts you, and the dots and marks it draws.
 
 python tests/test_edgecancel.py -v
 Builds tests/edgecancel_probe.c, which includes the production src/edgecancel.c, and runs it as PowerPC code. The landings
@@ -21,21 +21,26 @@ import edge_cancel_moves as moves  # noqa: E402
 import move_sim as sim  # noqa: E402
 import recovery_sim as game  # noqa: E402
 import test_crouchcancel as crouch  # noqa: E402
+from test_edge_cancel_gecko import covers, DIM, DOT, read_dots  # noqa: E402
 from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 
 ELF = ROOT / 'build/edgecancel-probe.elf'
 RESET, FREE = 0, 1
 NOTHING, SLID_OFF, TEETERED, SHORT, NOT_MOVING, WENT_PAST, WRONG_EDGE = range(7)
 (KIND, SAVED, MOST, EARLY, CANCELED, DISTANCE, REACH, PAST, LEDGE, FLOOR, SIDE, MOVE, MADE, TRIES, PLACED, LAG, FLOORS,
- STORED, WRITES, ENDED, HIDDEN, BAR_LINK, SWAP_ROWS, STOOD_LINE, OVER, HELD, CARD) = range(27)
+ STORED, WRITES, ENDED, HIDDEN, BAR_LINK, SWAP_ROWS, STOOD_LINE, OVER, HELD, CARD, TARGET) = range(28)
 MAIN, LEFT_PLATFORM, RIGHT_PLATFORM, TOP = range(4)
-DLEFT, DRIGHT = 1, 2
+DLEFT, DRIGHT, DDOWN, DUP = 1, 2, 4, 8
+MAIN_RIGHT, RANDOM = 7, 8  # Target Edge.
+# TMEdgeCancelTarget, left to right, on Battlefield.
+TARGETS = (MAIN, -1), (LEFT_PLATFORM, -1), (LEFT_PLATFORM, 1), (TOP, -1), (TOP, 1), (RIGHT_PLATFORM, -1), (RIGHT_PLATFORM, 1), (MAIN, 1)
 WAIT, FALL, JUMP, LANDING, AIRDODGE, WAVELAND, CLIFF, TEETER = 14, 29, 25, 42, 236, 43, 252, 245
 NAIR, LANDS_NAIR = 65, 70
 POS, VEL, GROUND_VEL, AIR, FACING, TIMER, RATE = 0xB0, 0x80, 0xEC, 0xE0, 0x2C, 0x67F, 0x89C
 FIFO, FIGHTER_SIZE = 0xCC008000, 0x23EC
-GREEN, YELLOW, RED, WHITE = 0x50FF5AFF, 0xFFF000FF, 0xFF4646FF, 0xFFFFFFFF
-BAR, THIN = 24, 10
+CYAN, GREEN, YELLOW, RED, WHITE = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF, 0xFFFFFFFF
+GOLD, BLACK, ARROW = (255, 225, 65, 255), (0, 0, 0, 255), (255, 240, 0, 255)
+RESULT, SAVED_OSD, FAR = range(3)  # The OSDs.
 BATTLEFIELD = ((-68.4, 0, 68.4, 0, 0), (-57.6, 27.2, -20, 27.2, 1), (20, 27.2, 57.6, 27.2, 1), (-18.8, 54.4, 18.8, 54.4, 1))
 YOSHIS = ((-56, -3.5, -39.2, 0, 0), (-39.2, 0, 39.2, 0, 0), (39.2, 0, 56, -3.5, 0))
 FIGHTERS = {prefix: name for name, prefix in game.CPUS.items()}
@@ -50,7 +55,7 @@ def build():
 class Event(crouch.Probe):
     elf = ELF
 
-    def __init__(self, mode=FREE, floors=BATTLEFIELD):
+    def __init__(self, mode=FREE, floors=BATTLEFIELD, target=MAIN_RIGHT):
         super().__init__()
         self.fifo = []
         try:
@@ -58,7 +63,7 @@ class Event(crouch.Probe):
         except Exception:  # It's there already.
             pass
         self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, access, at, size, value, _: self.fifo.append((size, value)), begin=FIFO, end=FIFO + 3)
-        self.call('TestStart', mode)
+        self.call('TestStart', mode, target)
         for x0, y0, x1, y1, platform in floors:
             self.call('TestFloor', *(round(v * 1000) for v in (x0, y0, x1, y1)), platform)
         self.you = self.call('TestFighter') & 0xFFFFFFFF
@@ -101,39 +106,67 @@ class Event(crouch.Probe):
             self.think(count=60 if self.info(LAG) > 60 else self.info(LAG))
 
     def lines(self):
-        return [self.text(self.call('TestText', t, i)) for t in (0, 1) for i in (0, 1)]
+        """The two at the top."""
+        return [self.text(self.call('TestText', 0, i)) for i in (0, 1)]
 
-    def color(self, line=0):
-        return self.call('TestColor', 1, line) & 0xFFFFFFFF
+    def osd(self, i):
+        """An OSD's value, and its note after a comma. An empty one is ''."""
+        value, note = (self.text(self.call('TestText', 1 + i, line)) for line in (1, 2))
+        return '' if value == '-' else f'{value}, {note}' if note else value
+
+    def osds(self):
+        return [self.osd(i) for i in range(3)]
+
+    def color(self, i=0):
+        return self.call('TestColor', 1 + i, 1) & 0xFFFFFFFF
 
     def panel(self):
         if not self.call('TestDrawPanel'):
             return None
-        return {self.text(self.call('TestPanel', row, 0)): self.text(self.call('TestPanel', row, 1)) for row in range(5)}
+        return {self.text(self.call('TestPanel', row, 0)): self.text(self.call('TestPanel', row, 1)) for row in range(3)}
 
-    def bars(self, pass_=0):
-        """[((x, y), (x, y), color, width)] as drawn."""
+    def batches(self, pass_=0):
+        """[[(x, y, color)]] as drawn, the vertices of each GX_QUADS batch."""
         self.fifo.clear()
-        count, data = self.call('TestBars', pass_), self.fifo
-        size = 7  # Three floats and four bytes.
-        assert len(data) == 2 * count * size, (len(data), count)
-        real = lambda word: struct.unpack('>f', struct.pack('>I', word & 0xFFFFFFFF))[0]  # noqa: E731
-        out = []
+        count, data, at, out = self.call('TestBars', pass_), self.fifo, 0, []
         for i in range(count):
-            width = self.call('TestWidth', i)
-            assert width >> 8 == 0x102, hex(width)  # Two vertices, over the stage.
-            points = [data[(2 * i + j) * size:][:size] for j in (0, 1)]
-            (a, b), color = [(real(p[0][1]), real(p[1][1])) for p in points], tuple(v & 0xFF for _, v in points[0][3:])
-            out.append((a, b, color, width & 0xFF))
+            size, kind = self.call('TestBatch', i) & 0xFFFF, self.call('TestBatch', i) >> 16
+            assert kind == 0x180, hex(kind)  # Quads, over the stage.
+            batch = []
+            for _ in range(size):
+                x, y, z = (struct.unpack('>f', struct.pack('>I', word & 0xFFFFFFFF))[0] for _, word in data[at:at + 3])
+                assert z == 0
+                batch.append((x, y, tuple(v & 0xFF for _, v in data[at + 3:at + 7])))
+                at += 7
+            out.append(batch)
+        assert at == len(data), (at, len(data))
+        return out
+
+    def dots(self):
+        """[[(x, y, radius, color)]] for each edge that has any, nearest it first."""
+        return [read_dots(batch) for batch in self.batches() if len(batch) % (2 * DOT) == 0]
+
+    def marks(self):
+        """The ! and the arrow, as {color: [(x, y)]} without their outlines."""
+        out = {}
+        for batch in self.batches():
+            if len(batch) % (2 * DOT):
+                for x, y, color in batch:
+                    out.setdefault(color, []).append((x, y))
         return out
 
     def pick(self, floor, side):
         """In Reset mode, start on this edge."""
-        count, want = 2 * self.info(FLOORS), 2 * floor + (side > 0)
-        last = 2 * self.info(FLOOR) + (self.info(SIDE) > 0)
-        if want != last:
-            self.call('TestRandom', (want - last - 1) % count)
-            self.think(DRIGHT)
+        if self.info(TARGET) // 10 == RANDOM:
+            count, want = 2 * self.info(FLOORS), 2 * floor + (side > 0)
+            last = 2 * self.info(FLOOR) + (self.info(SIDE) > 0)
+            if want != last:
+                self.call('TestRandom', (want - last - 1) % count)
+                self.think(DRIGHT)
+        else:
+            for _ in range(8):
+                if (self.info(FLOOR), self.info(SIDE)) != (floor, side):
+                    self.think(DRIGHT)
         assert (self.info(FLOOR), self.info(SIDE)) == (floor, side)
 
 
@@ -284,7 +317,7 @@ class EdgeCancelTests(unittest.TestCase):
         self.assertIn('9 to 15 frames', said)
 
     def help(self, event, word):
-        for option in range(4, 12):
+        for option in range(5, 13):
             address = event.call('TestDescription', option, 0)
             if address == -1:
                 break
@@ -298,7 +331,7 @@ class EdgeCancelTests(unittest.TestCase):
     def test_reset_mode_puts_you_on_each_edges_floor_facing_it(self):
         event = Event(RESET)
         self.assertEqual((event.info(FLOORS), event.info(PLACED)), (4, 1))
-        names = {MAIN: 'Main stage', LEFT_PLATFORM: 'Left platform', RIGHT_PLATFORM: 'Right platform', TOP: 'Top platform'}
+        names = {MAIN: 'Main Stage', LEFT_PLATFORM: 'Left Platform', RIGHT_PLATFORM: 'Right Platform', TOP: 'Top Platform'}
         for floor, (left, y, right, _, platform) in enumerate(BATTLEFIELD):
             for side in (-1, 1):
                 event.pick(floor, side)
@@ -307,7 +340,7 @@ class EdgeCancelTests(unittest.TestCase):
                 self.assertAlmostEqual(event.get(POS + 4), y, 3)
                 self.assertEqual((event.get(0x10, 'I'), event.get(FACING), event.get(AIR, 'I'), event.get(VEL)), (WAIT, side, 0, 0))
                 self.assertEqual(event.info(STOOD_LINE), floor)
-                self.assertEqual(event.lines()[0], f'{names[floor]}, {"left" if side < 0 else "right"} edge')
+                self.assertEqual(event.lines()[0], f'{names[floor]}, {"Left" if side < 0 else "Right"} Edge')
 
     def test_every_legal_stage_gives_its_platforms_and_ledges(self):
         """Reset mode on the ISO's own floors: which edges there are, and standing on each, inside its ends."""
@@ -340,8 +373,8 @@ class EdgeCancelTests(unittest.TestCase):
                         names.add(event.lines()[0])
                 self.assertEqual(len(names), 2 * count, names)  # No two edges share a name.
 
-    def test_every_other_edge_can_come_next_and_never_the_same_one(self):
-        event = Event(RESET)
+    def test_random_can_give_every_other_edge_next_and_never_the_same_one(self):
+        event = Event(RESET, target=RANDOM)
         event.pick(TOP, 1)
         seen = set()
         for i in range(7):
@@ -350,37 +383,59 @@ class EdgeCancelTests(unittest.TestCase):
             event.think(DRIGHT)
             seen.add((event.info(FLOOR), event.info(SIDE)))
         self.assertEqual(seen, {(f, s) for f in range(4) for s in (-1, 1)} - {(TOP, 1)})
-        for floors, count in ((BATTLEFIELD[:1], 2),):  # Final Destination has its two ledges.
-            event = Event(RESET, floors)
-            first = event.info(SIDE)
-            event.think(DRIGHT)
-            self.assertEqual((2 * event.info(FLOORS), event.info(SIDE)), (count, -first))
+        event = Event(RESET, BATTLEFIELD[:1], target=RANDOM)  # Final Destination has its two ledges.
+        first = event.info(SIDE)
+        event.think(DRIGHT)
+        self.assertEqual((event.info(FLOORS), event.info(SIDE)), (1, -first))
 
-    def test_a_made_edge_moves_on_and_a_miss_gives_it_again(self):
-        event = Event(RESET)
-        event.pick(RIGHT_PLATFORM, 1)
-        event.land(57.5, 27.2, .9, end=TEETER, after=2)
-        self.assertEqual((event.info(KIND), event.info(OVER), event.info(MADE), event.info(TRIES)), (TEETERED, 1, 1, 1))
-        placed = event.info(PLACED)
-        event.think(count=49)
-        self.assertEqual(event.info(PLACED), placed)
-        event.think()
-        self.assertEqual(event.info(PLACED), placed + 1)
-        self.assertNotEqual((event.info(FLOOR), event.info(SIDE)), (RIGHT_PLATFORM, 1))
-        self.assertEqual(event.info(KIND), TEETERED)  # It stays up.
-        event.pick(LEFT_PLATFORM, -1)
-        event.land(-40., 27.2, -.9)
-        self.assertEqual((event.info(KIND), event.info(MADE), event.info(TRIES)), (SHORT, 1, 2))
-        event.think(count=50)
-        self.assertEqual((event.info(OVER), event.info(FLOOR), event.info(SIDE)), (0, LEFT_PLATFORM, -1))
+    def test_the_target_edge_comes_again_and_random_moves_on_once_you_make_it(self):
+        for target in (6, RANDOM):
+            event = Event(RESET, target=target)
+            event.pick(RIGHT_PLATFORM, 1)
+            event.land(57.5, 27.2, .9, end=TEETER, after=2)
+            self.assertEqual((event.info(KIND), event.info(OVER), event.info(MADE), event.info(TRIES)), (TEETERED, 1, 1, 1))
+            placed = event.info(PLACED)
+            event.think(count=49)
+            self.assertEqual(event.info(PLACED), placed)
+            event.think()
+            self.assertEqual(event.info(PLACED), placed + 1)
+            self.assertEqual((event.info(FLOOR), event.info(SIDE)) == (RIGHT_PLATFORM, 1), target != RANDOM)
+            self.assertEqual(event.info(KIND), TEETERED)  # It stays up.
+            event.pick(LEFT_PLATFORM, -1)
+            event.land(-40., 27.2, -.9)
+            self.assertEqual((event.info(KIND), event.info(MADE), event.info(TRIES)), (SHORT, 1, 2))
+            event.think(count=50)
+            self.assertEqual((event.info(OVER), event.info(FLOOR), event.info(SIDE)), (0, LEFT_PLATFORM, -1))
+
+    def test_the_target_edge_setting(self):
+        for target, edge in enumerate(TARGETS):  # Saved,
+            event = Event(RESET, target=target)
+            self.assertEqual((event.info(FLOOR), event.info(SIDE), event.info(WRITES)), (*edge, 0))
+        for target, edge in enumerate(TARGETS):  # and changed in the menu.
+            event.call('TestTarget', target), event.think()
+            self.assertEqual((event.info(FLOOR), event.info(SIDE), event.info(TARGET)), (*edge, target * 10))
+        for down, step in (DRIGHT, 1), (DLEFT, -1):  # The D-pad goes through them in order, and saves it.
+            for i in range(1, 9):
+                event.think(down)
+                self.assertEqual((event.info(FLOOR), event.info(SIDE), event.info(TARGET)),
+                                 (*TARGETS[(7 + step * i) % 8], (7 + step * i) % 8 * 10))
+        event = Event(RESET, BATTLEFIELD[:3], target=1)  # Without a top platform,
+        for edge in ((LEFT_PLATFORM, 1), (RIGHT_PLATFORM, -1)):  # it's skipped,
+            event.think(DRIGHT)
+            self.assertEqual((event.info(FLOOR), event.info(SIDE)), edge)
+        event.call('TestTarget', 3), event.think()  # and picking it is the main stage.
+        self.assertEqual((event.info(FLOOR), event.info(SIDE)), (MAIN, -1))
+        event.call('TestMode', FREE)
+        self.assertEqual(event.info(TARGET), 31)  # It's only for Reset.
 
     def test_the_d_pad_starts_you_again(self):
         event = Event(RESET)
         event.pick(RIGHT_PLATFORM, -1)
-        event.be(FALL, 0, 60, count=3)
-        event.think(DLEFT)
-        self.assertEqual((event.info(FLOOR), event.info(SIDE), event.get(0x10, 'I'), event.info(TRIES)), (RIGHT_PLATFORM, -1, WAIT, 0))
-        self.assertTrue(event.info(HELD) & DLEFT)  # Or it'd taunt.
+        for down in DDOWN, DUP:
+            event.be(FALL, 0, 60, count=3)
+            event.think(down)
+            self.assertEqual((event.info(FLOOR), event.info(SIDE), event.get(0x10, 'I'), event.info(TRIES)), (RIGHT_PLATFORM, -1, WAIT, 0))
+            self.assertTrue(event.info(HELD) & down)  # Or it'd taunt.
         event = Event(FREE)
         event.think(DRIGHT)
         self.assertEqual(event.info(PLACED), 0)
@@ -393,8 +448,8 @@ class EdgeCancelTests(unittest.TestCase):
         self.assertEqual(event.info(KIND), NOTHING)
         event.be(NAIR, 60, 26, 1.)
         self.assertEqual((event.info(KIND), event.info(PAST), event.info(OVER)), (WENT_PAST, 2400, 1))
-        self.assertEqual((event.lines()[2], event.color()), ('2.4 past the edge', RED))
-        self.assertEqual(event.panel(), {'Landed': '-', 'Reach': '-', 'L-Cancel': '-', 'Ledge': '-', 'Made': '0/1'})
+        self.assertEqual((event.osds(), event.color()), (['Past Edge', '', '2.4, Past'], RED))
+        self.assertEqual(event.panel(), {'L-Cancel': '-', 'Ledge': '-', 'Made': '0/1'})
 
     def test_getting_under_the_platform_isnt_a_miss(self):
         event = Event(RESET)
@@ -413,7 +468,7 @@ class EdgeCancelTests(unittest.TestCase):
         event = Event(RESET)
         event.pick(RIGHT_PLATFORM, 1)
         event.land(-57.5, 27.2, -.9, end=FALL, after=1)
-        self.assertEqual((event.info(KIND), event.info(MADE), event.info(TRIES), event.lines()[2]), (WRONG_EDGE, 0, 1, 'Wrong edge'))
+        self.assertEqual((event.info(KIND), event.info(MADE), event.info(TRIES), event.osd(RESULT)), (WRONG_EDGE, 0, 1, 'Wrong Edge'))
         event.think(count=60)
         event.pick(RIGHT_PLATFORM, 1)
         event.land(0, 0, .9)  # Landing somewhere else on the way there is fine,
@@ -433,43 +488,46 @@ class EdgeCancelTests(unittest.TestCase):
         event = Event(RESET)
         event.pick(LEFT_PLATFORM, 1)
         event.call('TestSink', 1, 15000)
-        event.think(DLEFT)
+        event.think(DDOWN)
         self.assertAlmostEqual(event.get(POS + 4), 15, 3)
         event.pick(TOP, 1)
         event.call('TestSink', 1, 3000)
-        event.think(DLEFT)
-        self.assertEqual(event.info(FLOORS), 3)
-        self.assertLess(event.info(FLOOR), 3)
+        event.think(DDOWN)
+        self.assertEqual((event.info(FLOORS), event.info(FLOOR), event.lines()[0]), (3, 2, 'Top Platform, Right Edge'))
+        event.call('TestTarget', 2), event.think()  # The one that sank.
+        self.assertEqual((event.info(FLOOR), event.lines()[0]), (MAIN, 'Main Stage, Right Edge'))
+        event.call('TestSink', 1, 27200)
+        event.think(DDOWN)
+        self.assertEqual(event.lines()[0], 'Left Platform, Right Edge')
 
     # What it says --------------------------------------------------------------
 
     def test_the_words(self):
         event = Event()
-        self.assertEqual(event.lines(), ['Free Play', 'Lines: neutral air', '', ''])
+        self.assertEqual((event.lines(), event.osds()), (['Free Play', 'Dots: Neutral Air'], ['', '', '']))
         self.assertIsNone(event.panel())
-        event.land(57.5, 27.2, .9, end=FALL, after=1)
-        self.assertEqual(event.lines()[2:], ['Edge canceled: saved 5 of 5 frames', 'Landed 0.1 from the edge'])
-        self.assertEqual(event.color(), GREEN)
-        event.land(56, 27.2, .9, end=FALL, after=3)
-        self.assertEqual((event.lines()[2], event.color()), ('Edge canceled: saved 3 of 5 frames', YELLOW))
+        for x, after, color in (57.5, 1, CYAN), (56.8, 2, GREEN), (56, 3, YELLOW):
+            event.land(x, 27.2, .9, end=FALL, after=after)
+            self.assertEqual(event.osds()[:2], ['Slid Off', f'{6 - after}f, of 5f'])
+            self.assertEqual((event.color(RESULT), event.color(SAVED_OSD)), (color, color))
+        self.assertEqual(event.osd(FAR), '1.6, Max 3.5')
         event.land(57, 27.2, .9, end=TEETER, after=1)
-        self.assertEqual(event.lines()[2:], ['Teetered: saved 5 of 5 frames', 'Hold toward the edge to slide off'])
+        self.assertEqual((event.osds()[:2], event.color()), (['Teetered, Hold Toward It', '5f, of 5f'], CYAN))
         event.land(50, 27.2, .9)
         reach = event.info(REACH) / 1000
         self.assertAlmostEqual(reach, sum(.9 - .06 * i for i in range(1, 6)) - .1, 2)
-        self.assertEqual((event.info(EARLY), event.color()), (5, RED))
-        self.assertEqual(event.lines()[2:], ['4.1 too far from the edge, 5 frames early', 'Landed 7.6 from the edge'])
-        self.assertEqual(event.panel(), {'Landed': '7.6', 'Reach': '3.5', 'L-Cancel': 'Yes', 'Ledge': '-', 'Made': '3/4'})
+        self.assertEqual((event.info(EARLY), event.color(RESULT), event.color(SAVED_OSD)), (5, RED, RED))
+        self.assertEqual(event.osds(), ['Too Far, 5f Early', '0f, of 5f', '7.6, Max 3.5'])
+        self.assertEqual(event.panel(), {'L-Cancel': 'Yes', 'Ledge': '-', 'Made': '4/5'})
         event.land(40, 27.2, .9, l_cancel=False)
-        self.assertEqual(event.lines()[3], 'Missed the L-cancel')
-        self.assertEqual(event.panel()['L-Cancel'], 'No')
+        self.assertEqual((event.osd(RESULT), event.panel()['L-Cancel']), ('Too Far, No L-Cancel', 'No'))
         event.land(55, 27.2, 0)
-        self.assertEqual(event.lines()[2], "You weren't moving toward the edge")
+        self.assertEqual((event.osd(RESULT), event.color()), ('Not Moving', RED))
 
     def test_free_play_leaves_out_landings_in_the_middle(self):
         event = Event()
         event.land(10, 0, .9)
-        self.assertEqual((event.info(TRIES), event.lines()[2]), (0, ''))
+        self.assertEqual((event.info(TRIES), event.osd(RESULT)), (0, ''))
         event.land(55, 0, .9)
         self.assertEqual((event.info(TRIES), event.info(KIND)), (1, SHORT))
 
@@ -485,7 +543,7 @@ class EdgeCancelTests(unittest.TestCase):
             event.be(WAVELAND, 68.4, 0, 2.2, air=False)  # The wavedash back isn't another try.
             event.be(FALL, 71, -2, .9, count=5)
             event.be(CLIFF, 72, -8, air=True)
-            self.assertEqual((event.info(TRIES), event.info(LEDGE), event.lines()[3]), (1, 13, 'Grabbed ledge 13 frames after landing'))
+            self.assertEqual((event.info(TRIES), event.info(LEDGE)), (1, 13))
             self.assertEqual(event.panel()['Ledge'], '13f')
             if mode == RESET:
                 placed = event.info(PLACED)
@@ -496,57 +554,104 @@ class EdgeCancelTests(unittest.TestCase):
         event.be(CLIFF, 72, -8, air=True, count=3)
         self.assertEqual(event.info(LEDGE), 0)
 
-    # The bar -------------------------------------------------------------------
+    # The dots ------------------------------------------------------------------
 
-    def test_the_bar_is_the_reach_at_your_speed(self):
+    @staticmethod
+    def shade(late):
+        return ((0, 255, 255, 255), (141, 255, 110, 255), (255, 240, 0, 255))[min(late, 2)]
+
+    def test_the_dots_cover_the_reach_at_your_speed(self):
         event = Event(RESET)
         event.pick(RIGHT_PLATFORM, 1)
         self.assertEqual(event.info(BAR_LINK), 4)
-        self.assertEqual((event.bars(1), event.bars(2)), ([], []))  # Behind the fighters only.
-        thin = [line for line in event.bars() if line[3] == THIN]
-        self.assertEqual(len(thin), len(event.bars()))  # On the ground, how far your top drift speed gets,
-        drift = event.call('TestReach', 900, 7) / 1000
-        self.assertAlmostEqual(57.6 - thin[0][0][0], drift, 2)
-        self.assertEqual(thin[1][:2], ((thin[1][0][0], thin[1][0][1]), (thin[1][0][0], thin[1][0][1] + 4)))  # and a post at the edge.
-        for speed in (.4, .9, 1.4):
+        self.assertEqual((event.batches(1), event.batches(2)), ([], []))  # Behind the fighters only.
+        reach = lambda speed, frames=5: event.call('TestReach', round(speed * 1000), frames + 2) / 1000  # noqa: E731
+        (dots,) = event.dots()  # On the ground, how far your top drift speed gets.
+        self.assertEqual(({dot[3] for dot in dots}, {round(dot[1], 3) for dot in dots}), ({DIM}, {27.2}))
+        self.assertAlmostEqual(covers(dots, 57.6), reach(.9), 2)
+        for speed in (.15, .3, .5, .7, .9, 1.2, 1.4, 2.2):
             event.be(NAIR, 50, 35, speed, facing=-1)
-            bars = [line for line in event.bars() if line[3] == BAR]
-            self.assertEqual(len(bars), 5)
-            self.assertAlmostEqual(bars[0][1][0], 57.6, 2)
-            self.assertAlmostEqual(57.6 - bars[-1][0][0], event.call('TestReach', round(speed * 1000), 7) / 1000, 2)
-            for a, b in zip(bars, bars[1:]):
-                self.assertAlmostEqual(a[0][0], b[1][0], 3)
-            self.assertTrue(all(abs(y - 27.2) < 1e-3 for (_, y), *_ in bars))
-            self.assertEqual((bars[0][2], bars[-1][2]), ((80, 255, 40, 255), (255, 255, 40, 255)))
+            (dots,) = event.dots()
+            near = [dot for dot in dots if dot[3] != DIM]
+            if reach(speed) <= 0:
+                self.assertEqual(near, [])
+                continue
+            self.assertAlmostEqual(covers(near, 57.6), reach(speed), 2)
+            for x, _, _, color in near:
+                self.assertEqual(color, self.shade(next(n for n in range(5) if reach(speed, n + 1) >= 57.6 - x)))
+            if speed > .65:  # What saves the most always has its own.
+                self.assertEqual(near[0][3], self.shade(0))
+            if speed >= .9:
+                self.assertEqual(near[1][3], self.shade(1))
+            self.assertTrue(all(57.6 - x > reach(speed) for x, _, _, color in dots if color == DIM))
         event.be(NAIR, 50, 35, -.9)  # Going away from it.
-        self.assertEqual([line for line in event.bars() if line[3] == BAR], [])
+        self.assertEqual({dot[3] for dot in event.dots()[0]}, {DIM})
 
-    def test_the_arrow_is_up_while_you_face_the_edge(self):
+    def test_landing_on_a_dot_saves_what_its_color_says(self):
+        """With the game's own landing and slide, from each dot's middle."""
+        seen = set()
+        for name, state, move, speeds in ('Marth', NAIR, 'nair', (.5, .9)), ('Fox', 69, 'dair', (.4, .8)):
+            you, event = You(name, native.PLATFORM[0]), Event()
+            for speed in speeds:
+                you.try_it(event, move, native.PLATFORM[1], .3, speed, -1, 0)
+                event.be(state, 50, 35, speed, air=True)
+                dots = next(dots for dots in event.dots() if abs(dots[0][0] - 57.6) < 6 and abs(dots[0][1] - 27.2) < .1)
+                near = [dot for dot in dots if dot[3] != DIM]
+                self.assertTrue(near)
+                for x, _, _, color in near:
+                    got, said, _ = you.try_it(event, move, native.PLATFORM[1], 57.6 - x, speed, -1, 0)
+                    self.assertEqual((said[0], color), (SLID_OFF, self.shade(event.info(MOST) - said[1])), (name, speed, x, got))
+                    seen.add(color)
+        self.assertEqual(len(seen), 3)
+
+    def test_the_mark_and_the_arrow(self):
         event = Event(RESET)
-        event.pick(RIGHT_PLATFORM, 1)
-        for facing, count in ((1, 3), (-1, 0)):
-            event.be(JUMP, 50, 35, .9, facing=facing)
-            self.assertEqual(len([line for line in event.bars() if line[2] == (255, 240, 0, 255)]), count)
+        for floor, side in TARGETS:
+            event.pick(floor, side)
+            left, y, right = (BATTLEFIELD[floor][i] for i in (0, 1, 2))
+            edge = left if side < 0 else right
+            marks = event.marks()  # On the ground there's only the !, over the edge,
+            self.assertEqual(set(marks), {GOLD, BLACK})
+            xs, ys = zip(*marks[GOLD])
+            self.assertAlmostEqual((min(xs) + max(xs)) / 2, edge, 3)
+            self.assertAlmostEqual(min(ys), y + 20, 3)
+            for facing in (side, -side):  # and in the air an arrow too, while you face it.
+                event.be(JUMP, edge - 8 * side, y + 8, facing=facing)
+                marks = event.marks()
+                self.assertEqual(ARROW in marks, facing == side)
+            event.be(JUMP, edge - 8 * side, y + 8, facing=side)
+            marks = event.marks()
+            xs = [side * (x - edge) for x, _ in marks[ARROW]]
+            self.assertTrue(2.9 < min(xs) and 12 < max(xs) < 13, xs)
+            outline = [side * (x - edge) for x, _ in marks[BLACK] if side * (x - edge) > 2]
+            self.assertTrue(min(outline) < min(xs) and max(outline) > max(xs))
+        event = Event(FREE)  # No !, and an arrow for the edges of the floors you're over.
+        event.be(JUMP, 0, 60, facing=1)
+        self.assertEqual({round(max(x for x, _ in marks) - 12.5, 1) for marks in
+                          [[(x, y) for x, y, c in batch if c == ARROW] for batch in event.batches() if len(batch) == 16]}, {68.4, 18.8})
+        event.be(JUMP, 0, 20, facing=1)
+        self.assertEqual(len(event.marks()[ARROW]), 8)
+        event.be(WAIT, 0, 0, facing=1)
+        self.assertEqual(event.marks(), {})
 
     def test_free_play_has_every_edge(self):
         event = Event()
-        lines = event.bars()
-        self.assertEqual(len(lines), 8)
-        self.assertEqual({round(line[1][0], 1) for line in lines}, {-68.4, 68.4, -57.6, -20, 20, 57.6, -18.8, 18.8})
+        edge = lambda dots: min((abs(dots[0][0] - x), x) for floor in BATTLEFIELD for x in (floor[0], floor[2]))[1]  # noqa: E731
+        self.assertEqual(sorted(edge(dots) for dots in event.dots()), [-68.4, -57.6, -20, -18.8, 18.8, 20, 57.6, 68.4])
         event.be(NAIR, 0, 35, .9)
-        edges = {round(max(line[0][0], line[1][0]), 1) for line in event.bars() if line[3] == BAR}
-        self.assertLessEqual({68.4, -20, 57.6, 18.8}, edges)
-        self.assertEqual(len([line for line in event.bars() if line[3] == BAR]), 4 * 5)
+        self.assertEqual({edge(dots) for dots in event.dots() if dots[0][3] != DIM}, {68.4, -20, 57.6, 18.8})
 
-    def test_the_bar_follows_your_move(self):
+    def test_the_dots_follow_your_move(self):
         event = Event()
-        for state, move, name in ((66, 1, 'forward air'), (69, 4, 'down air'), (AIRDODGE, 5, 'waveland'), (68, 3, 'up air')):
+        for state, move, name in ((66, 1, 'Forward Air'), (69, 4, 'Down Air'), (AIRDODGE, 5, 'Waveland'), (68, 3, 'Up Air')):
             event.be(state, 0, 35, 1., air=True)
             event.be(JUMP, 0, 35, 1.)  # It stays until the next one.
-            self.assertEqual((event.info(MOVE), event.lines()[1]), (move, f'Lines: {name}'))
+            self.assertEqual((event.info(MOVE), event.lines()[1]), (move, f'Dots: {name}'))
         event.be(JUMP, 0, 35, 0.)
         event.be(69, 0, 35, 1., air=True)
-        self.assertEqual(len([line for line in event.bars() if line[3] == BAR]), 4 * (11 - 2))  # Its 22 frames, L-canceled.
+        near = [[dot for dot in dots if dot[3] != DIM] for dots in event.dots()]
+        reach = event.call('TestReach', 1000, 11) / 1000  # Its 22 frames, L-canceled.
+        self.assertAlmostEqual(covers(next(dots for dots in near if dots and dots[0][0] > 60), 68.4), reach, 2)
 
     # The rest ------------------------------------------------------------------
 
@@ -560,13 +665,13 @@ class EdgeCancelTests(unittest.TestCase):
             event.think()
             self.assertEqual((event.info(PLACED) - placed, event.info(TRIES)), (mode == RESET, 0))
         self.assertEqual(event.info(WRITES), 2)
-        for option in range(4 + 5):
+        for option in range(5 + 6):
             lines = [event.call('TestDescription', option, i) for i in range(4)]
             self.assertTrue(lines[0] and lines[0] != -1, option)
             for line in lines:
                 if line:
                     self.assertLessEqual(len(event.text(line)), 56, event.text(line))
-        self.assertEqual(event.call('TestDescription', 4 + 5, 0), -1)
+        self.assertEqual(event.call('TestDescription', 5 + 6, 0), -1)
         event.call('TestExit')
         self.assertEqual((event.info(ENDED), event.info(CARD)), (13, 1))
         placed = event.info(PLACED)

@@ -8,6 +8,7 @@
 #include "match_swap.h"
 #include "crouch_cancel.h"
 #include "crouch_cancel_hits.h"
+#include "event_osds.h"
 
 #define FOLLOWER_GAP 6.f    // Your Nana starts this far behind Popo.
 #define WAIT_LEAST 45       // Frames before the CPU attacks,
@@ -58,7 +59,7 @@ static struct {
     float dealt;     // for this much so far,
     int judged;      // and what the last one did is known.
     int out;         // The first think you were out of the hitlag, or 0.
-    int acted;       // You could act again.
+    int acted;       // The first think you could act again, or 0.
     int began;       // The frame it pressed jump or B for an aerial or a special,
     int swung;       // whether it has pressed the attack itself yet,
     int going;       // and how many frames a special or a rapid jab has been going, outside its hitlag.
@@ -76,6 +77,8 @@ static struct {
     int took, crouched, hits, dealt; // How many hits, and the first one's damage.
     int punish, frames;
     int has_stick, has_lead, lead;
+    const char *act; // The first thing you did once you could act,
+    int act_frame;   // and on which frame, 1 at best.
     Vec2 stick, cstick;
 } result;
 
@@ -594,6 +597,7 @@ static void WatchHit(FighterData *you) {
         attempt.dealt = dealt;
         ++result.hits;
         attempt.out = attempt.acted = attempt.judged = result.has_lead = 0;
+        result.act = 0;
     }
     if (!attempt.hit) {
         if (state == ASID_GUARDSETOFF) result.took = TOOK_SHIELDED;
@@ -623,9 +627,44 @@ static void WatchLead(FighterData *you) {
     // You can already grab or attack in Squat, which the cue counts to the end of.
     if (attempt.acted || you->flags.hitlag || you->flags.hitstun ||
         (!Damaged(state) && state != ASID_SQUAT && event_vars->cue_remaining(you->fighter) != 0)) return;
-    attempt.acted = 1;
+    attempt.acted = attempt.now;
     result.has_lead = 1;
     result.lead = attempt.free_at - attempt.now;
+}
+/* What you're doing, or 0 while it's nothing yet: standing, crouching, walking
+ * and falling don't count. */
+static const char *ActName(const FighterData *you) {
+    static const char *const attacks[] = {
+        [ATKKIND_JAB1] = "Jab", [ATKKIND_JAB2] = "Jab", [ATKKIND_JAB3] = "Jab", [ATKKIND_JAB4] = "Jab",
+        [ATKKIND_DASH] = "Dash Attack", [ATKKIND_FTILT] = "Ftilt", [ATKKIND_UTILT] = "Utilt", [ATKKIND_DTILT] = "Dtilt",
+        [ATKKIND_FSMASH] = "Fsmash", [ATKKIND_USMASH] = "Usmash", [ATKKIND_DSMASH] = "Dsmash",
+        [ATKKIND_NAIR] = "Nair", [ATKKIND_FAIR] = "Fair", [ATKKIND_BAIR] = "Bair", [ATKKIND_UAIR] = "Uair", [ATKKIND_DAIR] = "Dair",
+        [ATKKIND_SPECIALN] = "Neutral-B", [ATKKIND_SPECIALS] = "Side-B", [ATKKIND_SPECIALHI] = "Up-B", [ATKKIND_SPECIALLW] = "Down-B",
+    };
+    switch (you->state_id) {
+        case ASID_KNEEBEND: case ASID_JUMPF: case ASID_JUMPB: return "Jump";
+        case ASID_JUMPAERIALF: case ASID_JUMPAERIALB: return "Double Jump";
+        case ASID_DASH: case ASID_RUN: return "Dash";
+        case ASID_CATCH: case ASID_CATCHPULL: case ASID_CATCHDASH: case ASID_CATCHDASHPULL: return "Grab";
+        case ASID_GUARDON: case ASID_GUARDREFLECT: return "Shield";
+        case ASID_ESCAPEF: case ASID_ESCAPEB: return "Roll";
+        case ASID_ESCAPE: return "Spotdodge";
+        case ASID_ESCAPEAIR: return "Air Dodge";
+        case ASID_PASS: return "Drop";
+        case ASID_DOWNSTANDU: case ASID_DOWNSTANDD: return "Getup";
+        case ASID_DOWNFOWARDU: case ASID_DOWNFOWARDD: case ASID_DOWNBACKU: case ASID_DOWNBACKD: return "Getup Roll";
+        case ASID_DOWNATTACKU: case ASID_DOWNATTACKD: return "Getup Attack";
+        case ASID_APPEALR: case ASID_APPEALL: return "Taunt";
+    }
+    if (you->state_id < ASID_ATTACK11 || (you->state_id > ASID_ATTACKAIRLW && you->state_id < FIRST_SPECIAL)) return 0;
+    return (unsigned)you->atk_kind < countof(attacks) ? attacks[you->atk_kind] : 0;
+}
+/* A state shows up a frame after the input for it, and `acted` is the think
+ * right before the first frame your input counts. */
+static void WatchAct(const FighterData *you) {
+    if (!attempt.acted || result.act || attempt.now <= attempt.acted) return;
+    result.act = ActName(you);
+    result.act_frame = attempt.now - attempt.acted;
 }
 /* Peach's last spin reaches no farther than the ones before it, so those don't
  * count when it's the one you're after. */
@@ -655,6 +694,7 @@ static void Watch(FighterData *you, FighterData *cpu) {
         if (state == ASID_GUARDON) attempt.free_at = attempt.now - 1;
     }
     WatchLead(you);
+    WatchAct(you);
     if (Struck(state) && attempt.began && !attempt.swung) { // On its way up.
         Finish(PUNISH_EARLY, 0);
         return;
@@ -760,18 +800,6 @@ static void SetCPUInputs(FighterData *cpu) {
 
 // HUD ------------------------------------------------------------------------
 
-#define HUD_TOP 34      // The hit and your percent, at the top.
-#define HUD_RESULT 84   // How the last attempt went, under them.
-enum { HUD_HEADER, HUD_OUTCOME, HUD_TEXTS };
-static Text *hud[HUD_TEXTS];
-static const GXColor White = {255, 255, 255, 255}, Yellow = {255, 240, 0, 255}, Green = {80, 255, 90, 255},
-                     Red = {255, 70, 70, 255};
-
-static void SetLine(int text, int line, const char *string, const GXColor *color) {
-    if (!hud[text]) return;
-    Text_SetText(hud[text], line, "%s", string);
-    Text_SetColor(hud[text], line, (GXColor *)color);
-}
 // The percent you're at, and how far that is from the limit it started on.
 static void PercentLine(char *out) {
     const CCLimits *limit = &limits[setup.pick];
@@ -782,54 +810,69 @@ static void PercentLine(char *out) {
     if (off) sprintf(out, "%d%% (%s %s%d)", Percent(), name, off > 0 ? "+" : "", off);
     else sprintf(out, "%d%% (%s)", Percent(), name);
 }
-static const GXColor *TookLine(char *out) {
-    char hits[16];
+/* What it did to you. The note's why, or how many hits it took. */
+static void TookOSD(void) {
     static const char *const names[] = {
-        [TOOK_NOTHING] = "It didn't hit you", [TOOK_STANDING] = "Stayed standing",
-        [TOOK_TECHED] = "Knocked down, teched", [TOOK_DOWN] = "Knocked down, no tech",
-        [TOOK_POPPED] = "Popped up", [TOOK_SHIELDED] = "You shielded it",
+        [TOOK_NOTHING] = "Missed You", [TOOK_STANDING] = "Stood", [TOOK_TECHED] = "Teched", [TOOK_DOWN] = "Missed Tech",
+        [TOOK_POPPED] = "Popped Up", [TOOK_SHIELDED] = "Shielded", [TOOK_OTHER] = "Wrong Hit",
     };
-    if (result.punish == PUNISH_EARLY) sprintf(out, "You hit it before it attacked");
-    else if (result.took == TOOK_NOTHING && !result.punish) *out = 0;
-    else if (result.took == TOOK_OTHER) sprintf(out, "Another part of the move hit you: %d%%", result.dealt);
-    else if (!result.hits && result.took == TOOK_NOTHING && attempt.caught) sprintf(out, "It landed on a platform instead");
-    else if (!result.hits) sprintf(out, "%s", names[result.took]);
-    else {
-        // How many, for a move that has several or a hit that wasn't the last.
-        *hits = 0;
-        if (Several(setup.pick) || result.hits > 1) sprintf(hits, ", %d %s", result.hits, result.hits == 1 ? "hit" : "hits");
-        sprintf(out, "%s%s%s", result.took == TOOK_NOTHING ? "It hit you" : names[result.took], hits, result.crouched ? "" : ", not crouching");
+    const char *name = "Crouch Cancel";
+    char note[24];
+    *note = 0;
+    if (result.punish == PUNISH_EARLY || (result.took == TOOK_NOTHING && !result.punish && !result.hits)) {
+        EventOSD_Clear(0, name);
+        return;
     }
-    if (result.took == TOOK_STANDING) return &Green;
-    if (result.took == TOOK_TECHED) return Options_Main[OPT_PERCENT].val == TM_CC_LAST_KNOCKDOWN ? &Green : &Yellow;
-    return result.took == TOOK_DOWN || result.took == TOOK_POPPED ? &Red : &White;
+    const GXColor *color = result.took == TOOK_STANDING ? &OSD_Green :
+        result.took == TOOK_TECHED ? (Options_Main[OPT_PERCENT].val == TM_CC_LAST_KNOCKDOWN ? &OSD_Green : &OSD_Yellow) :
+        result.took == TOOK_DOWN || result.took == TOOK_POPPED ? &OSD_Red : &OSD_White;
+    if (result.took == TOOK_OTHER) sprintf(note, "%d%%", result.dealt);
+    else if (!result.hits && result.took == TOOK_NOTHING && attempt.caught) sprintf(note, "On a Platform");
+    else if (result.hits && !result.crouched) sprintf(note, "Not Crouching");
+    else if (result.hits && (Several(setup.pick) || result.hits > 1)) sprintf(note, "%d %s", result.hits, result.hits == 1 ? "Hit" : "Hits");
+    // A hit that isn't judged yet, or the hitlag of the next one.
+    EventOSD_Set(0, name, color, result.hits && result.took == TOOK_NOTHING ? "Hit" : names[result.took], note);
 }
-static const GXColor *PunishLine(char *out) {
-    const char *frames = result.frames == 1 ? "frame" : "frames";
-    *out = 0;
-    switch (result.punish) {
-        case PUNISH_HIT:
-            if (result.frames) sprintf(out, "Punished: %d %s to spare", result.frames, frames);
-            else sprintf(out, "Punished on the last frame");
-            return &Green;
-        case PUNISH_LATE: sprintf(out, "Late by %d %s", result.frames, frames); return &Red;
-        case PUNISH_IMPOSSIBLE: sprintf(out, "No punish possible"); return &Red;
-        case PUNISH_MISSED: sprintf(out, "No punish"); return &White;
+/* What you did first, and how many frames after you could. */
+static void ActOSD(void) {
+    const char *name = "First Act";
+    char value[16];
+    if (!result.act) {
+        EventOSD_Clear(1, name);
+        return;
     }
-    return &White;
+    sprintf(value, "%df", result.act_frame);
+    EventOSD_Set(1, name, OSD_MadeColor(result.act_frame - 1), value, result.act);
+}
+/* Whether that got there before the CPU's shield. */
+static void PunishOSD(void) {
+    const char *name = "Punish";
+    char value[16];
+    switch (result.punish) {
+        case PUNISH_EARLY: EventOSD_Set(2, name, &OSD_White, "Too Early", "Before It Hit"); return;
+        case PUNISH_HIT:
+            sprintf(value, "%df Left", result.frames);
+            EventOSD_Set(2, name, &OSD_Green, value, "");
+            return;
+        case PUNISH_LATE:
+            sprintf(value, "%df Late", result.frames);
+            EventOSD_Set(2, name, &OSD_Red, value, "");
+            return;
+        case PUNISH_IMPOSSIBLE: EventOSD_Set(2, name, &OSD_Red, "Can't", "CPU Acts First"); return;
+        case PUNISH_MISSED: EventOSD_Set(2, name, &OSD_Red, "None", ""); return;
+    }
+    EventOSD_Clear(2, name);
 }
 static void UpdateHUD(int hidden) {
     char line[64];
-    for (int i = 0; i < HUD_TEXTS; ++i)
-        if (hud[i]) hud[i]->hidden = hidden || setup.cpu_kind < 0;
-    if (hidden || setup.cpu_kind < 0) return;
-    SetLine(HUD_HEADER, 0, Hit(setup.pick)->name, &White);
+    hidden |= setup.cpu_kind < 0;
+    EventOSDs_Hide(hidden);
+    if (hidden) return;
     PercentLine(line);
-    SetLine(HUD_HEADER, 1, line, &White);
-    const GXColor *color = TookLine(line);
-    SetLine(HUD_OUTCOME, 0, line, color);
-    color = PunishLine(line);
-    SetLine(HUD_OUTCOME, 1, line, color);
+    EventOSDs_Header(Hit(setup.pick)->name, line);
+    TookOSD();
+    ActOSD();
+    PunishOSD();
 }
 
 // Where a stick was, in degrees off straight down.
@@ -857,18 +900,7 @@ static void DrawPanel(GOBJ *gobj, int pass) {
     event_vars->HUD_DrawInfoPanelWithStick(labels, shown, countof(labels), 1, &result.stick);
 }
 static void CreateHUD(GOBJ *gobj) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    for (int i = 0; i < HUD_TEXTS; ++i) {
-        Text *text = hud[i] = Text_CreateText(2, canvas);
-        if (!text) continue;
-        text->kerning = text->align = 1;
-        text->trans = (Vec3){320, i == HUD_HEADER ? HUD_TOP : HUD_RESULT, 0};
-        text->viewport_scale.X = text->viewport_scale.Y = 1;
-        text->scale.X = text->scale.Y = i == HUD_HEADER ? .45f : .6f;
-        text->hidden = 1;
-        Text_AddSubtext(text, 0, 0, "");
-        Text_AddSubtext(text, 0, i == HUD_HEADER ? 20 : 26, "");
-    }
+    EventOSDs_Create(3);
     GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
 }
 
@@ -917,7 +949,7 @@ static void UpdateTable(void) {
     for (int row = 0; row < MENU_MAXOPTION; ++row) {
         int shown = table.scroll + row < count, index = shown ? listed[table.scroll + row] : 0;
         char value[COLUMNS][12] = {"", "", ""};
-        const GXColor *color = shown && Ready(index) ? index == setup.pick ? &Green : &White : &gray;
+        const GXColor *color = shown && Ready(index) ? index == setup.pick ? &OSD_Green : &OSD_White : &gray;
         if (shown) {
             PercentText(value[COLUMN_GOOD], CC_LastStanding(&limits[index], 0));
             PercentText(value[COLUMN_BAD], CC_LastStanding(&limits[index], 1));
@@ -1053,7 +1085,7 @@ static void OpenMoves(GOBJ *menu_gobj) {
             Text_AddSubtext(table.values[i], column_x[i], MENU_OPTIONVALYPOS + row * MENU_TEXTYOFFSET, "");
         Text_AddSubtext(table.values[i], column_x[i], TABLE_HEADER_Y, (char *)column_names[i]);
         Text_SetScale(table.values[i], MENU_MAXOPTION, .8f, .8f);
-        Text_SetColor(table.values[i], MENU_MAXOPTION, (GXColor *)&Yellow);
+        Text_SetColor(table.values[i], MENU_MAXOPTION, (GXColor *)&OSD_Yellow);
     }
     table.desc = TableText(menu, MENU_DESCTXTASPECT, 0);
     table.desc->trans.X = MENU_DESCXPOS;
@@ -1128,6 +1160,7 @@ static void Step(void) {
         case PHASE_DONE:
             WatchHit(you);
             WatchLead(you);
+            WatchAct(you);
             if (--attempt.timer <= 0) {
                 Place();
                 return;

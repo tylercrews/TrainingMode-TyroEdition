@@ -218,7 +218,7 @@ int TestInfo(int key) {
         case 19: return plan.started;
         case 20: return writes;
         case 21: return ended * 10 + stc_match->state;
-        case 22: return hud->hidden;
+        case 22: return texts[0].hidden;
         case 23: return nana_ft[1].state_id == ASID_SLEEP && nana_ft[1].phys.pos.Y < -900;
         case 24: return nana_ft[0].state_id == ASID_SLEEP;
         case 25: return stale[0][3] | stale[1][3];

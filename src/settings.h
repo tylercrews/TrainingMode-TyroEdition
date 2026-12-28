@@ -543,10 +543,24 @@ enum TMMeteorCancelPreference { TM_MC_MOVE, TM_MC_PREF_COUNT };
 #define TM_MC_MOVE_COUNT 4 /* 2 bits. */
 /* Edge Cancel Training (T14). */
 enum TMEdgeCancelMode { TM_EC_RESET, TM_EC_FREE_PLAY, TM_EC_MODE_COUNT };
-enum TMEdgeCancelPreference { TM_EC_MODE, TM_EC_PREF_COUNT };
-/* Jab Reset Training (T14): how you're knocked down. */
+enum TMEdgeCancelPreference {
+    TM_EC_MODE,
+    TM_EC_TARGET, /* Reset mode's edge: the sixth global word's byte 0 bits 4-7, version 35, no bump. */
+    TM_EC_PREF_COUNT
+};
+/* The edges from left to right, as D-pad left and right go through them. A stage without that
+ * platform uses the main stage. Main Stage Right, the default, is saved as 0 (event_bits). */
+enum TMEdgeCancelTarget {
+    TM_EC_MAIN_LEFT, TM_EC_LEFT_LEFT, TM_EC_LEFT_RIGHT, TM_EC_TOP_LEFT, TM_EC_TOP_RIGHT, TM_EC_RIGHT_LEFT,
+    TM_EC_RIGHT_RIGHT, TM_EC_MAIN_RIGHT, TM_EC_RANDOM, TM_EC_TARGET_COUNT
+};
+/* Jab Reset Training (T14): how you're knocked down, and whether there's a countdown to the jab. */
 enum TMJabResetStart { TM_JR_LYING, TM_JR_THUNDERS, TM_JR_START_COUNT };
-enum TMJabResetPreference { TM_JR_START, TM_JR_PREF_COUNT };
+enum TMJabResetPreference {
+    TM_JR_START,
+    TM_JR_TIMER, /* The fifth global word's byte 0 bit 5, no version bump. Off as 0. */
+    TM_JR_PREF_COUNT
+};
 /* Juggle Training (T14). The first four toggles are what the CPU can do on its way down. */
 enum TMJugglePreference {
     TM_JUGGLE_PERCENT_MIN, TM_JUGGLE_PERCENT_MAX, TM_JUGGLE_DISTANCE, TM_JUGGLE_AERIAL, TM_JUGGLE_NOTHING,

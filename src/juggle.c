@@ -5,6 +5,7 @@
 #include "stage_points.h"
 #include "match_swap.h"
 #include "aerial_frames.h"
+#include "event_osds.h"
 
 #define START_HEIGHT .6f   // Of the top blast zone, over the stage.
 #define NEAR_MOST 15.f     // Start Distance: how far to your side it starts.
@@ -211,7 +212,7 @@ static int restarting;
 /* Its aerials, in LedgeAerials' order, and the C-stick for each: forward is the
  * way it faces. A neutral air is A. */
 static const struct { const char *name; s8 ahead, up; } aerials[] = {
-    {"neutral air", 0, 0}, {"forward air", 1, 0}, {"down air", 0, -1}, {"back air", -1, 0}, {"up air", 0, 1},
+    {"Neutral Air", 0, 0}, {"Forward Air", 1, 0}, {"Down Air", 0, -1}, {"Back Air", -1, 0}, {"Up Air", 0, 1},
 };
 
 static void MatchSwap_BeforeRestart(void) { restarting = 1; }
@@ -679,42 +680,40 @@ static void SetCPUInputs(FighterData *ft, FighterData *you) {
 
 // HUD ------------------------------------------------------------------------
 
-#define HUD_Y 84 // Under the timer.
-static Text *hud;
-static const GXColor White = {255, 255, 255, 255}, Green = {80, 255, 90, 255}, Yellow = {255, 240, 0, 255};
-
-static const char *Hits(int count) { return count == 1 ? "hit" : "hits"; }
-static const GXColor *EndLine(char *out) {
-    *out = 0;
-    switch (result.end) {
-        case END_KO: sprintf(out, "KO! %d %s", result.hits, Hits(result.hits)); return &Green;
-        case END_DOWN: sprintf(out, "It got down after %d %s", result.hits, Hits(result.hits)); return &Yellow;
-        case END_LEDGE: sprintf(out, "It got the ledge after %d %s", result.hits, Hits(result.hits)); return &Yellow;
-        case END_BELOW: sprintf(out, "Below the stage after %d %s", result.hits, Hits(result.hits)); return &Yellow;
+/* How many hits, and what ended it. */
+static void JuggleOSD(void) {
+    static const char *const ends[] = {
+        [END_KO] = "KO", [END_DOWN] = "Landed", [END_LEDGE] = "Got the Ledge", [END_BELOW] = "Below Stage",
+    };
+    const char *name = "Juggle";
+    char value[16];
+    if (result.end == END_NONE) {
+        EventOSD_Clear(0, name);
+        return;
     }
-    return &White;
+    sprintf(value, "%d %s", result.hits, result.hits == 1 ? "Hit" : "Hits");
+    EventOSD_Set(0, name, result.end == END_KO ? &OSD_Green : &OSD_Yellow, value, ends[result.end]);
 }
-/* How it got down. */
-static void DidLine(char *out) {
+/* What it got down with. */
+static void DidOSD(void) {
+    const char *name = "Got Down With";
     const Did *did = &result.did;
-    const char *act = did->option == ACT_AERIAL ? aerials[did->aerial].name : did->option == ACT_DODGE ? "air dodge" : 0;
-    *out = 0;
-    if (result.end == END_NONE || result.end == END_KO) return;
-    if (!act && !did->jumped) sprintf(out, did->fast ? "Just a fast fall" : "It did nothing");
-    else sprintf(out, "%s%s%s%s", did->jumped ? "Double jump" : "", did->jumped && act ? ", " : "", act ? act : "",
-                 did->fast ? ", fast fall" : "");
-    if (*out >= 'a') *out -= 'a' - 'A';
+    const char *act = did->option == ACT_AERIAL ? aerials[did->aerial].name : did->option == ACT_DODGE ? "Air Dodge" : 0;
+    if (result.end == END_NONE || result.end == END_KO) {
+        EventOSD_Clear(1, name);
+        return;
+    }
+    if (act) EventOSD_Set(1, name, &OSD_White, act, did->jumped && did->fast ? "Jump + Fast Fall" :
+                          did->jumped ? "Double Jump" : did->fast ? "Fast Fall" : "");
+    else if (did->jumped) EventOSD_Set(1, name, &OSD_White, "Double Jump", did->fast ? "Fast Fall" : "");
+    else EventOSD_Set(1, name, &OSD_White, did->fast ? "Fast Fall" : "Nothing", "");
 }
 static void UpdateHUD(int hidden) {
-    char line[64];
-    if (!hud) return;
-    hud->hidden = hidden;
+    EventOSDs_Hide(hidden);
     if (hidden) return;
-    const GXColor *color = EndLine(line);
-    Text_SetText(hud, 0, "%s", line);
-    Text_SetColor(hud, 0, (GXColor *)color);
-    DidLine(line);
-    Text_SetText(hud, 1, "%s", line);
+    EventOSDs_Header("", ""); // The timer's there.
+    JuggleOSD();
+    DidOSD();
 }
 /* This juggle, then the session. The average is of the ones that are over. */
 static void DrawPanel(GOBJ *gobj, int pass) {
@@ -733,17 +732,7 @@ static void DrawPanel(GOBJ *gobj, int pass) {
     event_vars->HUD_DrawInfoPanel(labels, shown, countof(labels));
 }
 static void CreateHUD(GOBJ *gobj) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    hud = Text_CreateText(2, canvas);
-    if (hud) {
-        hud->kerning = hud->align = 1;
-        hud->trans = (Vec3){320, HUD_Y, 0};
-        hud->viewport_scale.X = hud->viewport_scale.Y = 1;
-        hud->scale.X = hud->scale.Y = .6f;
-        hud->hidden = 1;
-        Text_AddSubtext(hud, 0, 0, "");
-        Text_AddSubtext(hud, 0, 26, "");
-    }
+    EventOSDs_Create(2);
     GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
 }
 

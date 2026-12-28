@@ -20,10 +20,15 @@ Every attempt's move is fresh, so staling never changes a percent, and your shie
 
 ## What it shows
 
-At the top is the hit, then your percent and how far that is from the limit, like "64% (Last Standing +2)". Under them:
+At the top is the hit, then your percent and how far that is from the limit, like "64% (Last Standing +2)". Under them are three OSDs, a short value with a note under it:
 
-- **What the hit did:** Stayed standing, Knocked down (teched or not) or Popped up. It says so if you weren't crouching, if you shielded it, or if another part of the move is what hit you. For a move that hits several times it's how the last one left you, with how many landed, like "Stayed standing, 3 hits".
-- **The punish:** "Punished: 4 frames to spare" in green is a hit or grab that landed with 4 frames left before the CPU could have a shield up. "Late by 3 frames" in red is one after that, since a late grab still beats a shield. "No punish possible" means the CPU could act before you could. Hitting it in its hop, before the aerial's out, is "You hit it before it attacked".
+| OSD | Says |
+| --- | --- |
+| Crouch Cancel | What the hit did: **Stood**, **Teched**, **Missed Tech** or **Popped Up**, or **Shielded**, **Missed You** or **Wrong Hit** (another part of the move, with its damage). The note's there if you weren't crouching, and has how many hits landed for a move with several |
+| First Act | The first thing you did once you could act, and on which frame: **1f** is frame perfect in cyan, 2f is green, and anything later is yellow. Standing, crouching, walking and falling don't count |
+| Punish | **4f Left** in green: your hit or grab landed 4 frames before the CPU could have a shield up (0f is the last one that works). **3f Late** in red: it could have shielded, since a late grab still beats a shield. **Can't**: the CPU could act before you could. **None**: you didn't. **Too Early**: you hit it before its attack was out |
+
+First Act and Punish aren't the same thing. One's how fast you reacted to getting out of the hit, and the other's whether what you picked got there in time: a frame 1 forward smash can still be late, and a jab 5 frames slow can still be on time.
 
 On the right, as the hitlag ended, which is when DI and the pull to the floor count:
 

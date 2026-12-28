@@ -62,7 +62,8 @@ LEFT, RIGHT, DDOWN, DUP, A, B = 1, 2, 4, 8, 0x100, 0x200
  HIDDEN, FIRST, CAMERA, COUNT, SOUND, CPU_FRAME, LEAD, FIRSTS, CPU_HELD, ENDED, CROWDED, CHARGE, ROLL, HITS, LISTED,
  CURSOR, PROVOKED, SHOT, SHADOW_BALL, TURNIP, EASED, ITEMS, READY_HERE, SAUSAGE) = range(47)
 WAITING, ATTACKING, DONE = range(3)
-GREEN, RED, WHITE, YELLOW = 0x50FF5AFF, 0xFF4646FF, 0xFFFFFFFF, 0xFFF000FF
+CYAN, GREEN, RED, WHITE, YELLOW = 0x00FFFFFF, 0x8DFF6EFF, 0xFFA2BAFF, 0xFFFFFFFF, 0xFFF000FF
+TOOK, ACT, PUNISH = range(3)  # The OSDs.
 
 
 def build():
@@ -354,7 +355,15 @@ class Event(Probe):
 
     def lines(self):
         """The hit, your percent, how it went and the punish, as shown."""
-        return [self.text(self.call('TestText', t, i)) for t in (0, 1) for i in (0, 1)]
+        return [*(self.text(self.call('TestText', 0, i)) for i in (0, 1)), self.osd(TOOK), self.osd(PUNISH)]
+
+    def osd(self, i):
+        """An OSD's value, and its note after a comma. An empty one is ''."""
+        value, note = (self.text(self.call('TestText', 1 + i, line)) for line in (1, 2))
+        return '' if value == '-' else f'{value}, {note}' if note else value
+
+    def shade(self, i):
+        return self.color(1 + i, 1)
 
     def color(self, text, line):
         return self.call('TestColor', text, line) & 0xFFFFFFFF
@@ -529,16 +538,16 @@ class ReadoutTests(unittest.TestCase):
         return e
 
     def test_a_punish_shows_the_frames_to_spare(self):
-        for spare, line in ((4, 'Punished: 4 frames to spare'), (1, 'Punished: 1 frame to spare'), (0, 'Punished on the last frame')):
+        for spare, line in ((4, '4f Left'), (1, '1f Left'), (0, '0f Left')):
             e = self.struck(spare)
-            self.assertEqual(e.lines()[2:], ['Stayed standing', line], spare)
-            self.assertEqual((e.color(1, 0), e.color(1, 1)), (GREEN, GREEN))
+            self.assertEqual(e.lines()[2:], ['Stood', line], spare)
+            self.assertEqual((e.shade(TOOK), e.shade(PUNISH)), (GREEN, GREEN))
             self.assertEqual(e.info(PHASE), DONE)
 
     def test_a_late_grab_shows_how_late(self):
-        for late, line in ((1, 'Late by 1 frame'), (3, 'Late by 3 frames')):
+        for late, line in ((1, '1f Late'), (3, '3f Late')):
             e = self.struck(-late)
-            self.assertEqual((e.lines()[3], e.color(1, 1)), (line, RED))
+            self.assertEqual((e.lines()[3], e.shade(PUNISH)), (line, RED))
 
     def test_a_hit_on_its_shield_is_late(self):
         e = Event(hit=SMASH)
@@ -552,16 +561,16 @@ class ReadoutTests(unittest.TestCase):
             e.frame()
         e.call('TestHitCPU', GUARDSETOFF)  # On the first frame it's up.
         e.frame()
-        self.assertEqual(e.lines()[3], 'Late by 1 frame')
+        self.assertEqual(e.lines()[3], '1f Late')
 
     def test_what_the_hit_did_to_you(self):
         for how, after, line, color in (
-                ({}, (DAMAGE, 0, 1), 'Stayed standing', GREEN),
-                ({'start': WAIT}, (DAMAGE, 0, 1), 'Stayed standing, not crouching', GREEN),
-                ({'state': FLY, 'air': 1}, (FLY, 1, 1), 'Popped up', RED),
-                ({'state': FLY}, (DOWNBOUND, 0, 1), 'Knocked down, no tech', RED),
-                ({'state': FLY}, (PASSIVE, 0, 0), 'Knocked down, teched', YELLOW),
-                ({'damage': 14}, (DAMAGE, 0, 1), 'Another part of the move hit you: 14%', WHITE)):
+                ({}, (DAMAGE, 0, 1), 'Stood', GREEN),
+                ({'start': WAIT}, (DAMAGE, 0, 1), 'Stood, Not Crouching', GREEN),
+                ({'state': FLY, 'air': 1}, (FLY, 1, 1), 'Popped Up', RED),
+                ({'state': FLY}, (DOWNBOUND, 0, 1), 'Missed Tech', RED),
+                ({'state': FLY}, (PASSIVE, 0, 0), 'Teched', YELLOW),
+                ({'damage': 14}, (DAMAGE, 0, 1), 'Wrong Hit, 14%', WHITE)):
             e = Event(hit=SMASH)
             e.attack()
             e.frame(count=9)
@@ -571,7 +580,7 @@ class ReadoutTests(unittest.TestCase):
             e.frame(count=lag)
             e.call('TestYou', *after)
             e.frame(count=2)
-            self.assertEqual((e.lines()[2], e.color(1, 0)), (line, color), how)
+            self.assertEqual((e.lines()[2], e.shade(TOOK)), (line, color), how)
 
     def test_a_tech_is_what_last_knockdown_is_after(self):
         e = Event(hit=SMASH, percent=1)
@@ -581,7 +590,7 @@ class ReadoutTests(unittest.TestCase):
         e.frame(count=4)
         e.call('TestYou', PASSIVE, 0, 0)
         e.frame(count=2)
-        self.assertEqual((e.lines()[2], e.color(1, 0)), ('Knocked down, teched', GREEN))
+        self.assertEqual((e.lines()[2], e.shade(TOOK)), ('Teched', GREEN))
 
     def test_the_panel_has_what_you_held_as_the_hitlag_ended(self):
         for stick, c, start, want in (((0, -1000), (0, -1000), SQUATWAIT, ['Yes', 'Down', 'Down']),
@@ -619,25 +628,49 @@ class ReadoutTests(unittest.TestCase):
             e.frame()
         e.call('TestYou', WAIT, 0, 0)
         e.frame(count=2)
-        self.assertEqual((e.lines()[3], e.info(PHASE)), ('No punish possible', DONE))
+        self.assertEqual((e.lines()[3], e.info(PHASE)), ("Can't, CPU Acts First", DONE))
+
+    def test_the_first_thing_you_did_and_how_soon(self):
+        """`acted` is the frame your input first counts on, and its state is there on the next."""
+        for state, air, late, act, color in ((60, 0, 0, 'Fsmash', CYAN), (212, 0, 1, 'Grab', GREEN), (KNEEBEND, 0, 2, 'Jump', YELLOW),
+                                             (20, 0, 0, 'Dash', CYAN), (GUARDON, 0, 9, 'Shield', YELLOW)):
+            e = Event(hit=SMASH)
+            e.call('TestTiming', 90, 100)
+            e.attack()
+            e.frame(count=9)
+            e.take()
+            e.call('TestYou', DAMAGE, 0, 1)
+            e.frame(count=3)
+            self.assertEqual(e.osd(ACT), '')
+            e.call('TestYou', WAIT, 0, 0)
+            e.frame()
+            self.assertEqual(e.osd(ACT), '')
+            e.call('TestYou', SQUATWAIT, 0, 0)  # Neither standing nor crouching is anything.
+            e.frame(count=late)
+            e.call('TestAct', state)
+            e.frame()
+            self.assertEqual((e.osd(ACT), e.shade(ACT)), (f'{late + 1}f, {act}', color))
+            e.call('TestAct', 44)  # Only the first.
+            e.frame(count=3)
+            self.assertEqual(e.osd(ACT), f'{late + 1}f, {act}')
 
     def test_missing_shielding_and_hitting_it_first(self):
         e = Event(hit=SMASH)
         e.call('TestTiming', 48, 60)
         e.attack()
         e.frame(count=48 + 62)
-        self.assertEqual(e.lines()[2:], ["It didn't hit you", 'No punish'])
+        self.assertEqual(e.lines()[2:], ['Missed You', 'None'])
         e = Event(hit=SMASH)
         e.call('TestTiming', 48, 60)
         e.attack()
         e.frame(count=9)
         e.call('TestYou', GUARDSETOFF, 0, 0)
         e.frame(count=48 + 62)
-        self.assertEqual(e.lines()[2:], ['You shielded it', 'No punish'])
+        self.assertEqual(e.lines()[2:], ['Shielded', 'None'])
         e = Event(hit=SMASH)
         e.call('TestHitCPU', DAMAGE)
         e.frame(count=2)
-        self.assertEqual(e.lines()[2:], ['You hit it before it attacked', ''])
+        self.assertEqual(e.lines()[2:], ['', 'Too Early, Before It Hit'])
 
     def test_it_sets_up_again_and_the_result_stays_until_the_next_attack(self):
         e = self.struck(2)
@@ -671,27 +704,27 @@ class SeveralHitsTests(unittest.TestCase):
         e.attack()
         e.frame(count=11)
         e.take()
-        self.assertEqual((e.lines()[2], e.info(HITS)), ('Stayed standing, 1 hit', 1))
+        self.assertEqual((e.lines()[2], e.info(HITS)), ('Stood, 1 Hit', 1))
         e.call('TestYou', WAIT, 0, 0)  # You could act before the next one,
         e.frame()
         self.assertNotEqual(e.panel()[3], '-')
         e.call('TestHitYou', 8, 4, 4, WAIT, DAMAGE, 0)  # which does another damage, and isn't crouch canceled.
         e.frame()
-        self.assertEqual((e.lines()[2], e.panel()[3]), ('Stayed standing, 2 hits', '-'))
+        self.assertEqual((e.lines()[2], e.panel()[3]), ('Stood, 2 Hits', '-'))
         e.frame(count=4)
-        self.assertEqual((e.lines()[2], e.color(1, 0), e.info(PHASE)), ('Stayed standing, 2 hits', GREEN, ATTACKING))
+        self.assertEqual((e.lines()[2], e.shade(TOOK), e.info(PHASE)), ('Stood, 2 Hits', GREEN, ATTACKING))
         e.call('TestHitCPU', DAMAGE)
         e.frame()
-        self.assertTrue(e.lines()[3].startswith('Punished: '), e.lines())
+        self.assertTrue(e.lines()[3].endswith('f Left'), e.lines())
 
     def test_a_later_hit_can_pop_you_up_or_find_you_down(self):
-        for state, air, line in ((FLY, 1, 'Popped up, 2 hits'), (DOWNBOUND, 0, 'Knocked down, no tech, 2 hits')):
+        for state, air, line in ((FLY, 1, 'Popped Up, 2 Hits'), (DOWNBOUND, 0, 'Missed Tech, 2 Hits')):
             e = named(SHEIK, 'Forward smash, all hits')
             e.attack()
             e.frame(count=11)
             e.take()
             e.take(state=state, air=air)
-            self.assertEqual((e.lines()[2], e.color(1, 0)), (line, RED))
+            self.assertEqual((e.lines()[2], e.shade(TOOK)), (line, RED))
 
     def test_getting_hit_again_by_the_rest_of_the_move_shows(self):
         for kind, name in ((PEACH, 'Down smash, first hit 14%'), (SHEIK, 'Down smash, first hit 13%')):
@@ -699,9 +732,9 @@ class SeveralHitsTests(unittest.TestCase):
             e.attack()
             e.frame(count=4)
             e.take()
-            self.assertEqual(e.lines()[2], 'Stayed standing')
+            self.assertEqual(e.lines()[2], 'Stood')
             e.take(state=FLY, air=1)
-            self.assertEqual(e.lines()[2], 'Popped up, 2 hits')
+            self.assertEqual(e.lines()[2], 'Popped Up, 2 Hits')
 
     def test_only_the_last_spin_counts_for_peach_s_last_hit(self):
         for name, off in (('Down smash, first hit 14%', ()), ('Down smash, last hit 14%', (5, 9, 13, 17, 18, 20))):
@@ -945,7 +978,7 @@ class WholeMoveTests(unittest.TestCase):
 
 class MoveSelectionTests(unittest.TestCase):
     ROWS, LAST = range(9), 9
-    TITLE, NAMES, GOOD, BAD, KNOCKDOWN, DESC = range(8, 14)
+    TITLE, NAMES, GOOD, BAD, KNOCKDOWN, DESC = range(10, 16)
 
     def table(self, e):
         return [[e.text(e.call('TestText', t, row)) for t in (self.NAMES, self.GOOD, self.BAD, self.KNOCKDOWN)] for row in self.ROWS]
@@ -1524,7 +1557,7 @@ class SpecialTests(unittest.TestCase):
         p = Probe()
         index, at = next((i, inputs[1][1]) for i, h in enumerate(p.hits(KIRBY)) if h[9] == KINDS['CC_SPECIAL'] and p.ready(h, FOX)
                          for inputs in p.special(h[1])[:1] if inputs[0][0] == 0 and inputs[1][1] > 5)
-        for n, line in ((at, 'You hit it before it attacked'), (at + 1, "It didn't hit you")):
+        for n, line in ((at, ('', 'Too Early, Before It Hit')), (at + 1, ('Missed You', '4f Left'))):
             e = Event(cpu=KIRBY, saved_for=KIRBY, hit=index)
             e.attack()
             self.assertEqual(e.buttons()[0], X)
@@ -1532,7 +1565,7 @@ class SpecialTests(unittest.TestCase):
                 e.fly(JUMP, 1, i, 5, 0, 0, 0, 0)
             e.call('TestHitCPU', DAMAGE)
             e.fly(DAMAGE, 1, 1, 5, 0, 0, 0, 0)
-            self.assertEqual(e.lines()[2], line)
+            self.assertEqual((e.lines()[2], e.lines()[3][-4:]), (line[0], line[1][-4:]))
 
     def test_landing_early_is_a_shield_that_early(self):
         p = Probe()
@@ -1545,7 +1578,7 @@ class SpecialTests(unittest.TestCase):
         e.fly(GUARDON, 0, 0, 0, 0, 0, 0, 0)
         self.assertEqual((e.info(SHIELD_IN), e.info(PHASE)), (-1, ATTACKING))  # It went up a frame ago.
         e.fly(GUARDSETOFF, 0, 1, 0, 0, 0, 0, 0)
-        self.assertEqual(e.lines()[3], 'Late by 2 frames')
+        self.assertEqual(e.lines()[3], '2f Late')
 
 
 class ThrowerTests(unittest.TestCase):
@@ -1642,7 +1675,7 @@ class ProjectileTests(unittest.TestCase):
         e = Event(cpu=kind, saved_for=kind, hit=index)
         ended = self.fly_past(e, hit[3], latest + 200)
         self.assertGreater(ended, latest)
-        self.assertEqual(e.lines()[2], "It didn't hit you")
+        self.assertEqual(e.lines()[2], 'Missed You')
 
     def test_one_that_hits_after_its_shield_is_up_leaves_no_punish(self):
         kind, index, hit, latest = self.late()
@@ -1654,11 +1687,11 @@ class ProjectileTests(unittest.TestCase):
         e.call('TestYou', WAIT, 0, 0)
         for n in range(20, 30):
             e.fly(GUARDON, 0, n, 0, 0, 0, 0, 0)
-        self.assertEqual((e.info(PHASE), e.lines()[3]), (DONE, 'No punish possible'))
+        self.assertEqual((e.info(PHASE), e.lines()[3]), (DONE, "Can't, CPU Acts First"))
 
     def test_landing_on_a_platform_says_so(self):
         index, _ = self.find(PUFF, 'Rollout (neutral-B), air, full')
-        for height, line in ((27.2, 'It landed on a platform instead'), (0, "It didn't hit you")):
+        for height, line in ((27.2, 'Missed You, On a Platform'), (0, 'Missed You')):
             e = Event(cpu=PUFF, saved_for=PUFF, hit=index)
             e.attack()
             for n in range(1, 700):
@@ -1808,21 +1841,21 @@ class HopTests(unittest.TestCase):
             self.setUp()
             self.until(air)
             self.strike()
-            self.assertEqual((self.e.lines()[2:], self.e.info(PHASE)), (['You hit it before it attacked', ''], DONE), air)
+            self.assertEqual((self.e.lines()[2:], self.e.info(PHASE)), (['', 'Too Early, Before It Hit'], DONE), air)
 
     def test_hitting_it_out_of_the_aerial_is_a_punish(self):
         self.until(self.timing[1] + 1)
         spare = self.e.info(SHIELD_IN) - 1
         self.assertGreater(spare, self.e.pick()[3])
         self.strike()
-        self.assertEqual(self.e.lines()[2:], ["It didn't hit you", f'Punished: {spare} frames to spare'])
+        self.assertEqual(self.e.lines()[2:], ['Missed You', f'{spare}f Left'])
 
     def test_its_landing_lag_is_what_you_punish(self):
         self.until(self.timing[3], self.e.pick()[3] - 4, take=self.timing[3] - 2)
         self.assertEqual(self.e.info(SHIELD_IN), 4)
         self.e.call('TestYou', WAIT, 0, 0)
         self.strike()
-        self.assertEqual(self.e.lines()[2:], ['Stayed standing', 'Punished: 3 frames to spare'])
+        self.assertEqual(self.e.lines()[2:], ['Stood', '3f Left'])
 
     def test_walking_under_a_platform_starts_over_if_it_would_land_on_it(self):
         self.assertLess(max(self.heights), 16)

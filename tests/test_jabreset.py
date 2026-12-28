@@ -27,16 +27,16 @@ ELF = ROOT / 'build/jabreset-probe.elf'
 MARIO, FOX, FALCON, DK, SHEIK, POPO, PIKACHU, PUFF, MARTH, ZELDA, FALCO, GANON = 0, 1, 2, 3, 7, 10, 12, 15, 18, 19, 22, 25
 CKIND = {MARIO: 8, FOX: 2, FALCON: 0, DK: 1, SHEIK: 19, POPO: 14, PIKACHU: 13, PUFF: 15, MARTH: 9, ZELDA: 18, FALCO: 20, GANON: 25}
 LYING, THUNDERS = 0, 1
-(PHASE, PLACED, WAY, PERCENT, SIDE, END, PUSH, FRAME, WINDOW, SDIS, ROSE, NEEDS, COMBO, HITS_IN, NOW, SAVED, WRITES, ENDED,
+(PHASE, PLACED, WAY, PERCENT, SIDE, END, PUSH, FRAME, WINDOW, SDIS, ROSE, HOLDING, COMBO, HITS_IN, NOW, SAVED, WRITES, ENDED,
  HIDDEN, START_ROW, YOUR_NANA_OUT, CPU_NANA_OUT, YOUR_HELD, STALE, CARD, READY) = range(26)
 WAITING, COMBOING, JABBING, RESETTING, DONE, CANT = range(6)
-NONE, ON_TIME, EARLY, LATE = range(4)
+NONE, ON_TIME, EARLY, LATE, HELD = range(5)
 NOTHING, OUT, RESET, DOWN, GOT_UP, ATTACKED, ROLLED, TECHED, IN_AIR, MISSED = range(10)
 APART, JAB_AT, JAB_RANDOM, WAIT_LEAST, WAIT_RANDOM, BACK, LOOP, SHINE_DAMAGE = range(8)
 DLEFT, DRIGHT, DDOWN, DUP = 1, 2, 4, 8
 KIND, STATE, FACING, POS, AIR, STICK, CSTICK, FREEZE, PERCENT_AT = 0x4, 0x10, 0x2C, 0xB0, 0xE0, 0x620, 0x638, 0x2219, 0x1830
 WAIT, JAB, STANDS, FREEZE_BIT = 14, 44, (j.STAND_U, j.STAND_D), 0x04
-GREEN, YELLOW, RED, WHITE = 0x50FF5AFF, 0xFFF000FF, 0xFF4646FF, 0xFFFFFFFF
+CYAN, GREEN, YELLOW, RED, WHITE = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFFA2BAFF, 0xFFFFFFFF
 UP, REST = (0, 127), (0, 0)
 
 
@@ -72,10 +72,23 @@ class Event(crouch.Probe):
             self.call('TestThink', 0 if i else down, 0 if i else repeat)
 
     def lines(self):
-        return [self.text(self.call('TestText', t, i)) for t in (0, 1) for i in (0, 1)]
+        """Your percent, and what the stick has to do, at the top."""
+        return [self.text(self.call('TestText', 0, i)) for i in (0, 1)]
 
-    def color(self, line=0):
-        return self.call('TestColor', 1, line) & 0xFFFFFFFF
+    def osd(self, i=0):
+        """An OSD's value, note and color: your push, then what came of it."""
+        assert self.text(self.call('TestText', 1 + i, 0)) == ('Up DI', 'Result')[i]
+        return (*(self.text(self.call('TestText', 1 + i, line)) for line in (1, 2)), self.call('TestColor', 1 + i, 1) & 0xFFFFFFFF)
+
+    def timer(self):
+        """The mark's middle and the green's ends, from where the jab hits, in frames, or None while it's not up."""
+        count = self.call('TestDrawTimer')
+        if not count:
+            return None
+        assert count == 16
+        x = [self.call('TestCorner', i, 0) / 400 for i in range(16)]
+        hit = x[8]
+        return round((x[12] + x[13]) / 2 - hit + .5, 1), round(x[9] - hit, 1), round(x[4] - hit, 1)
 
     def panel(self):
         if not self.call('TestDrawPanel'):
@@ -242,7 +255,7 @@ def every_push(job):
     match.put_back()
     for first in range(-6, 10):
         said, state = match.push(first)
-        out.append((first, said, state, match.event.info(ROSE) / 1000, match.event.info(WINDOW), match.event.info(SDIS), match.event.lines()))
+        out.append((first, said, state, match.event.info(ROSE) / 1000, match.event.info(WINDOW), match.event.info(SDIS), match.event.osd()))
         match.until(WAITING)
     return out
 
@@ -256,7 +269,7 @@ def combos(job):
     match.put_back()
     for first in (-3, 0, 1, 3, 4, 6):
         said, state = match.push(first)
-        out.append((first, said, state, match.hit_on - match.shine_on, match.event.lines()))
+        out.append((first, said, state, match.hit_on - match.shine_on, match.event.osd()))
         match.until(WAITING)
     return out
 
@@ -295,7 +308,7 @@ class JabResetTests(unittest.TestCase):
                 for up_on, said, state, after, lines in pushes:
                     where = (name, later, up_on, said, state, lines)
                     self.assertEqual(after, first + later + 1, where)  # The jab hits on its second frame.
-                    self.assertEqual(said[1:], (EARLY, 1 - up_on) if up_on < 1 else (ON_TIME, up_on) if up_on < 4 else (LATE, up_on - 3), where)
+                    self.assertEqual(said[1:], (HELD, 1 - up_on) if up_on < 1 else (ON_TIME, up_on) if up_on < 4 else (LATE, up_on - 3), where)
                     self.assertEqual(said[0], RESET if state in STANDS else OUT, where)
                     if 1 <= up_on < 4:
                         self.assertEqual(said[0], OUT, where)
@@ -315,16 +328,16 @@ class JabResetTests(unittest.TestCase):
     def test_what_you_were_still_holding_doesnt_get_you_up(self):
         match = Match()
         e = match.event
-        for held in (127, 0), (-127, 0), UP:  # The whole time: the CPU waits, and you stay down.
+        for held in (127, 0), (-127, 0), (0, -127):  # The whole time: the CPU waits, and you stay down.
             match.until(DONE), match.until(WAITING, stick=held)
             for _ in range(200):
                 match.step(held)
             self.assertEqual((e.info(PHASE), e.info(READY)), (WAITING, 0), held)
             self.assertIn(match.you.state, (j.WAIT_U, j.WAIT_D, j.BOUND_U, j.BOUND_D), held)
+            self.assertEqual(e.lines()[1], 'Let Go of the Stick')
             left = e.info(HITS_IN)
-            if held != UP:
-                match.step(REST), match.step(REST)
-                self.assertEqual(e.info(READY), 1)
+            match.step(REST), match.step(REST)
+            self.assertEqual((e.info(READY), e.lines()[1]), (1, ''))
         match.step(REST), match.step(REST)
         self.assertEqual(e.info(READY), 1)
         self.assertGreaterEqual(left, e.constant(WAIT_LEAST))
@@ -333,12 +346,14 @@ class JabResetTests(unittest.TestCase):
 
     def test_rolling_and_a_getup_attack_are_too_early_too(self):
         match = Match()
-        for how, end, word in ((dict(stick=(127, 0)), ROLLED, 'Rolled'), (dict(stick=(-127, 0)), ROLLED, 'Rolled')):
+        for how, end in (dict(stick=(127, 0)), ROLLED), (dict(stick=(-127, 0)), ROLLED):
             match.until(JABBING)
             match.step(**how)
             match.until(DONE)
             self.assertEqual(match.event.info(END), end)
-            self.assertRegex(match.event.lines()[2], word + r' \d frames? too early')
+            value, note, color = match.event.osd()
+            self.assertEqual((value, color), ('Rolled', RED))
+            self.assertRegex(note, r'^\df Early$')
             match.until(WAITING)
 
     def test_no_push_and_a_quick_one_and_two(self):
@@ -346,8 +361,8 @@ class JabResetTests(unittest.TestCase):
         e = match.event
         e.think(repeat=DUP), match.put_back()
         self.assertEqual(match.push(50), ((RESET, NONE, 0), j.STAND_D))
-        self.assertEqual((e.lines()[2:], e.color(), e.color(1)), (["Didn't DI up", 'Jab reset'], RED, RED))
-        self.assertEqual(e.panel(), {'Up DI': '-', 'Window': '3f', 'SDIs': '0', 'Rose': '0.0', 'Works From': '30%'})
+        self.assertEqual((e.osd(), e.osd(1)), (('None', '', RED), ('Reset', '', RED)))
+        self.assertEqual(e.panel(), {'Window': '3f', 'SDIs': '0', 'Rose': '0.0', 'Push Works': '30%', 'Hold Works': '67%'})
         match.until(WAITING)
         said, _ = match.push(1, 1)  # Let go too soon for the ASDI: 6 up.
         self.assertEqual((said[1:], round(e.info(ROSE) / 1000, 1)), ((ON_TIME, 1), 6))
@@ -369,37 +384,103 @@ class JabResetTests(unittest.TestCase):
         self.assertGreater(match.now - match.hit_on, 20)  # It ends on 16 with no hitstun left.
         match.until(WAITING)
         said, state = match.push(17, 17, (127, 0))
-        self.assertEqual((said, e.lines()[3]), ((DOWN, NONE, 0), 'Jab reset, but you picked your getup'))
+        self.assertEqual((said, e.osd(1)), ((DOWN, NONE, 0), ('Reset', 'Picked Getup', WHITE)))
         self.assertNotIn(state, STANDS)
 
     def test_what_it_says(self):
         match = Match()
         e = match.event
         self.assertEqual(e.info(PERCENT), 35)  # Five over what it takes.
-        self.assertEqual(e.lines(), ['Jab Reset', 'You start at 35%', '', ''])
-        self.assertIsNone(e.panel())
-        match.push(2)
-        self.assertEqual((e.lines()[2:], e.color(), e.color(1)), (["DI'd up on time, frame 2 of 3", 'Got out!'], GREEN, GREEN))
-        self.assertEqual(e.panel(), {'Up DI': 'On time', 'Window': '3f', 'SDIs': '1', 'Rose': '9.0', 'Works From': '30%'})
-        match.until(WAITING)
-        self.assertEqual(e.lines()[2], "DI'd up on time, frame 2 of 3")  # It stays up until the next jab.
-        match.until(JABBING)
-        self.assertEqual(e.lines()[2:], ['', ''])
+        self.assertEqual((e.lines(), e.osd(), e.osd(1), e.panel()), (['You: 35%', ''], ('-', '', WHITE), ('-', '', WHITE), None))
+        for frame, color in (1, CYAN), (2, GREEN), (3, YELLOW):
+            match.push(frame)
+            shown = (f'{frame}f', '', color), ('Got Out', '', GREEN)
+            self.assertEqual((e.osd(), e.osd(1)), shown)
+            self.assertEqual(e.panel(), {'Window': '3f', 'SDIs': '1', 'Rose': '9.0', 'Push Works': '30%', 'Hold Works': '67%'})
+            match.until(WAITING)
+            self.assertEqual((e.osd(), e.osd(1)), shown)  # It stays up until the next jab.
+            match.until(JABBING)
+            self.assertEqual((e.osd()[0], e.osd(1)[0]), ('-', '-'))
         match.push(4)
-        self.assertEqual((e.lines()[2:], e.color()), (["DI'd up 1 frame late", 'Jab reset'], YELLOW))
-        self.assertEqual(e.panel()['Up DI'], '1f late')
+        self.assertEqual((e.osd(), e.osd(1)), (('1f Late', '', RED), ('Reset', '', RED)))
         match.until(WAITING)
         match.push(-4)
-        self.assertEqual((e.lines()[2:], e.color()), (["DI'd up 5 frames early", 'Regular getup, before the jab hit'], RED))
-        self.assertEqual(e.panel(), {'Up DI': '5f early', 'Window': '-', 'SDIs': '-', 'Rose': '-', 'Works From': '-'})
+        self.assertEqual((e.osd(), e.osd(1)), (('5f Early', '', RED), ('Got Up', 'Before the Jab', RED)))
+        self.assertEqual(set(e.panel().values()), {'-'})
         for _ in range(16):
             e.think(repeat=DDOWN)
         match.put_back()
         match.push(1)
-        self.assertEqual(e.lines()[1:], ['You start at 19%', "DI'd up on time, frame 1 of 3", 'Jab reset: a push only works from 30%'])
-        shine = Event(FALCO, FOX, THUNDERS)
-        self.assertEqual(shine.lines()[:2], ['Thunders Combo', 'You start at 1%, and the shine does 5%'])
+        self.assertEqual((e.lines()[0], e.osd(), e.osd(1)), ('You: 19%', ('1f', '', CYAN), ('Reset', 'Works From 30%', RED)))
+        self.assertEqual(Event(FALCO, FOX, THUNDERS).lines()[0], 'You: 1%, Shine: 5%')
         self.assertEqual(Event(FOX, FOX, THUNDERS).info(PERCENT), 30)
+
+    def test_holding_up_from_the_bounce_is_buffered_and_the_jab_still_comes(self):
+        for percent, out in (66, False), (67, True):  # What the table says holding it takes.
+            match = Match()
+            e = match.event
+            for _ in range(percent - e.info(PERCENT)):
+                e.think(repeat=DUP)
+            match.put_back()
+            for again in range(2):  # From the bounce's start, then without ever letting go.
+                left = e.info(HITS_IN)
+                while e.info(PHASE) != DONE:
+                    match.step(UP)
+                    if e.info(PHASE) == WAITING and e.info(HOLDING):
+                        self.assertEqual(e.lines()[1], 'Up Buffered')
+                        self.assertIn(match.you.state, (j.BOUND_U, j.BOUND_D))
+                self.assertLess(match.hit_on, left + 3 if not again else 999)
+                self.assertEqual((e.info(PUSH), e.osd()), (HELD, ('Buffered', 'No SDI', GREEN)))
+                self.assertEqual((round(e.info(ROSE) / 1000, 1), e.info(SDIS)), (3, 0))
+                self.assertEqual(e.info(END), OUT if out else RESET, (percent, again))
+                self.assertEqual(e.osd(1), ('Got Out', '', GREEN) if out else ('Reset', 'Works From 67%', RED))
+                match.until(WAITING, stick=UP)
+
+    def test_letting_go_of_a_buffered_up_goes_back_to_a_normal_attempt(self):
+        match = Match()
+        e = match.event
+        for _ in range(35):  # Past the end of the bounce.
+            match.step(UP)
+        self.assertEqual(e.info(HOLDING), 1)
+        for _ in range(4):
+            match.step(REST)
+        self.assertEqual((e.info(HOLDING), e.info(READY), e.lines()[1]), (0, 1, ''))
+        self.assertIn(match.you.state, (j.WAIT_U, j.WAIT_D))
+        self.assertEqual(match.push(1)[0], (OUT, ON_TIME, 1))
+
+    def test_the_jab_timer_reaches_the_green_on_the_first_frame_that_works(self):
+        for start in LYING, THUNDERS:
+            match = Match(start=start)
+            e, seen = match.event, []
+            self.assertIsNone(e.timer())  # Off by default.
+            e.call('TestTimer', 1)
+            self.assertEqual(e.call('TestTimerSaved'), 1)
+            match.until(COMBOING if start else JABBING)
+            while e.info(PHASE) != DONE:
+                match.step(REST)
+                seen.append((match.now - 1 - match.hit_on if match.hit_on is not None else None, e.timer()))
+            after = {frame: at for frame, at in seen if frame is not None}
+            self.assertEqual(after[0], (0, 3, -45), start)
+            for frame in 1, 2, 3:  # In the middle of the frame's own part of the green.
+                self.assertEqual(after[frame], (frame, 3, -45), start)
+            self.assertIsNone(after[4])
+            before = [at[0] for frame, at in seen if frame is None and at]
+            self.assertEqual(before, [before[-1] - n for n in range(len(before))][::-1], start)
+        e = Event()
+        e.call('TestTimer', 1), e.think(count=5)
+        self.assertEqual(e.timer(), None if e.info(HITS_IN) > 45 else e.timer())
+        while e.info(HITS_IN) > 45:
+            self.assertIsNone(e.timer())
+            e.think()
+        self.assertEqual(e.timer()[0], -45)
+        e.call('TestPause', 1)
+        self.assertIsNotNone(e.timer())
+
+    def test_game_speed(self):
+        e = Event()
+        self.assertEqual([e.call('TestSpeed', i) for i in range(5)], [1000, 833, 667, 500, 250])
+        self.assertEqual((e.call('TestSpeed', 4), e.call('TestSpeedCarried')), (250, 4))
+        self.assertEqual(Event().call('TestSpeed', 0), 1000)
 
     def test_it_sets_up_where_the_jab_reaches_on_both_sides(self):
         spots = lambda e, cpu, you: [e.call('TestSpot', cpu, you, way, 0) for way in range(4)]  # noqa: E731
@@ -454,7 +535,7 @@ class JabResetTests(unittest.TestCase):
         e = Event(FOX, FALCON)  # Picked on the character select, where it can't tell.
         self.assertIn(CKIND[FALCON], offered(e))
         self.assertEqual(kinds[offered(e)[0]], FOX)
-        self.assertEqual((e.info(PHASE), e.lines()[2:]), (CANT, ["This CPU's jab goes over you lying down", 'Pick another one in the menu']))
+        self.assertEqual((e.info(PHASE), e.lines()[1]), (CANT, 'This jab goes over you. Pick another CPU.'))
         e.think(count=300)
         self.assertEqual((e.info(PHASE), e.buttons()[0]), (CANT, 0))
 
@@ -502,13 +583,13 @@ class JabResetTests(unittest.TestCase):
         to(COMBOING)
         self.assertEqual(e.buttons(), (sim.B, 0, -127))
         e.put(e.you, STATE, 199, 'I'), e.think()
-        self.assertEqual((e.info(END), e.lines()[2]), (TECHED, 'You teched the shine'))
+        self.assertEqual((e.info(END), e.osd()[0]), (TECHED, 'Teched'))
         to(WAITING), to(COMBOING), to(JABBING)
         e.put(e.you, STATE, 88, 'I'), e.put(e.you, PERCENT_AT, 39.), e.think()
-        self.assertEqual((e.info(END), e.lines()[2]), (IN_AIR, "It hit you in the air, so it's not a reset"))
+        self.assertEqual((e.info(END), e.osd()[:2]), (IN_AIR, ('Hit in Air', 'Not a Reset')))
         to(WAITING), to(COMBOING), to(JABBING)
         e.put(e.you, STATE, j.WAIT_U, 'I'), e.think(count=30)
-        self.assertEqual((e.info(END), e.lines()[2]), (MISSED, 'The jab missed you'))
+        self.assertEqual((e.info(END), e.osd()[0]), (MISSED, 'Jab Missed'))
 
     def test_the_rest_of_the_event(self):
         e = Event(POPO, POPO)
@@ -526,11 +607,11 @@ class JabResetTests(unittest.TestCase):
 
     def test_the_menu_text_fits(self):
         e = Event()
-        for option in range(4):
+        for option in range(10):
             for line in range(4):
                 at = e.call('TestDescription', option, line)
                 if at:
-                    self.assertLessEqual(len(e.text(at)), 50, e.text(at))
+                    self.assertLessEqual(len(e.text(at)), 54, e.text(at))
 
 
 if __name__ == '__main__':

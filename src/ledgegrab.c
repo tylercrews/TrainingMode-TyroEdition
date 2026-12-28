@@ -2,6 +2,7 @@
 #include "stage_points.h"
 #include "stage_swap.h"
 #include "practice_clock.h"
+#include "goal_marker.h"
 
 /* Ledgegrab Speedrun: count the frames from your first move to the goal ledge.
  * Results are session-only. Character and stage change the times too much for
@@ -229,14 +230,6 @@ static GXColor *ResultColor(int frames, int best) {
 // a stroke's thickness.
 #define X_ARM 3.75f
 #define X_STROKE 1
-// The goal ledge's !, raised to clear a fighter standing at the ledge. The dot
-// is square; the bar narrows toward it.
-#define BANG_RAISE 20
-#define BANG_DOT 1.125f
-#define BANG_GAP .75f
-#define BANG_LENGTH 6.5f
-#define BANG_NARROW .625f
-#define BANG_WIDE 1.375f
 // Two strokes, or a dot and a bar, for each marker.
 #define MARKER_QUADS 4
 
@@ -298,13 +291,6 @@ static void AddStroke(Vec2 at, float flip, float arm, float half, GXColor color)
     GFX_AddVtx(at.X + flip * (-arm - half), at.Y - arm + half, 0, color);
 }
 
-static void AddBar(float x, float bottom, float top, float half_bottom, float half_top, GXColor color) {
-    GFX_AddVtx(x - half_bottom, bottom, 0, color);
-    GFX_AddVtx(x + half_bottom, bottom, 0, color);
-    GFX_AddVtx(x + half_top, top, 0, color);
-    GFX_AddVtx(x - half_top, top, 0, color);
-}
-
 // Both markers, grown by edge on every side.
 static void AddMarkers(float edge, GXColor x_color, GXColor bang_color) {
     int goal = options[OPT_GOAL].val;
@@ -312,9 +298,7 @@ static void AddMarkers(float edge, GXColor x_color, GXColor bang_color) {
     AddStroke(wrong, 1, X_ARM + edge, X_STROKE + edge, x_color);
     AddStroke(wrong, -1, X_ARM + edge, X_STROKE + edge, x_color);
 
-    float dot = target.Y + BANG_RAISE, bar = dot + BANG_DOT * 2 + BANG_GAP;
-    AddBar(target.X, dot - edge, dot + BANG_DOT * 2 + edge, BANG_DOT + edge, BANG_DOT + edge, bang_color);
-    AddBar(target.X, bar - edge, bar + BANG_LENGTH + edge, BANG_NARROW + edge, BANG_WIDE + edge, bang_color);
+    GoalMarker_Add(target, edge, bang_color);
 }
 
 /* With no depth test the stage can't hide them, and they stack in draw order:
