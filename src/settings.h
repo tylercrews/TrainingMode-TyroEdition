@@ -455,7 +455,7 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
  * from its default, so zeros read as the defaults, and a stored 15 reads as
  * the default too. The air dodge's (T14) is Recovery Sweetspots' dashed line
  * off each ledge, the sixth global word's byte 0 low nibble (version 35),
- * stored the same way. Append-only. */
+ * with 0 Auto, 15 Green and the rest their distance from Green (T14). Append-only. */
 enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
               TM_LINE_WAVEDASH_DRIFT, TM_LINE_AIR_DODGE, TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
@@ -463,7 +463,10 @@ enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_
 #define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_LAVENDER - TM_COLOR_WHITE)
 #define TM_LINE_DROP_DEFAULT (TM_COLOR_BLUE - TM_COLOR_WHITE)
 #define TM_LINE_WAVEDASH_DRIFT_DEFAULT (TM_COLOR_YELLOW - TM_COLOR_WHITE)
-#define TM_LINE_AIR_DODGE_DEFAULT (TM_COLOR_GREEN - TM_COLOR_WHITE)
+/* The air dodge's has one more choice, its default: Auto, the shade that goes with the player's other marks
+ * (Recovery_Shades). */
+#define TM_LINE_AUTO (TM_COLOR_COUNT - TM_COLOR_WHITE)
+#define TM_LINE_AIR_DODGE_DEFAULT TM_LINE_AUTO
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -895,6 +898,7 @@ static inline unsigned TM_LineDefault(unsigned line) {
         line == TM_LINE_WAVEDASH_DRIFT ? TM_LINE_WAVEDASH_DRIFT_DEFAULT :
         line == TM_LINE_AIR_DODGE ? TM_LINE_AIR_DODGE_DEFAULT : TM_LINE_DROP_DEFAULT;
 }
+static inline unsigned TM_LineCount(unsigned line) { return TM_TARGETS_COLOR_COUNT + (line == TM_LINE_AIR_DODGE); }
 /* Lowest Laser Lines: 0 Off, else line color value - 1 (White 1..Lavender 15). */
 #define TM_TARGETS_LOW_LINE_COUNT (TM_TARGETS_COLOR_COUNT + 1)
 /* FH Multi Lasers as saved: Off, every combo at random, or one combo every

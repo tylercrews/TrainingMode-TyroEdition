@@ -29,9 +29,11 @@ ELF = ROOT / 'build/recovery-spots-test.elf'
 FIFO = 0xCC008000
 MOVES = spots.MOVES + ['RING']
 UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING = range(7)
-COLORS = {UP_B: 0x30C8FFFF, SIDE_B: 0xFFE000FF, DOUBLE_JUMP: 0xFF8C8CFF, AIR_DODGE: 0x8DFF6EFF,
-          GRAPPLE: 0xC8A0FFFF, DOWN_B: 0xFF8C00FF}
-WHITE, PORT, PORT_DIM, GUIDE_DIM = 0xFFFFFFFF, 0x508CFFFF, 0x2D4E8FFF, 0x1C6C94FF
+SHADES = RED, BLUE, YELLOW, GREEN, GRAY, ORANGE = range(6)  # Recovery_Shades: the port colors, then two more.
+COLORS = {UP_B: 0x4682FFFF, SIDE_B: 0x46BEFFFF, DOUBLE_JUMP: 0x9BB4FFFF, AIR_DODGE: 0x50FFFFFF,
+          GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF}  # The blues.
+WHITE = 0xFFFFFFFF
+dimmed = lambda color: int.from_bytes(bytes(c * 9 // 16 for c in color.to_bytes(4, 'big')[:3]) + b'\xff', 'big')  # noqa: E731
 FOX, FALCON, DK, SAMUS, YOSHI, NESS, MARIO, NANA = 1, 2, 3, 13, 14, 8, 0, 11
 MARKS = {}
 CENTER = lambda n: (0, 0)  # noqa: E731
@@ -288,11 +290,11 @@ class Machine(NativeMachine):
     def fn(self, name, *args):
         return self.call(self.symbols[name], *args, count=4000000)
 
-    def draw(self, kind, outward=1, one=False, skip=0):
+    def draw(self, kind, outward=1, plain=False, skip=0, shades=BLUE):
         """One character's marks at a ledge at (100, 0) (or (-100, 0)), as (vertices, shape, width, no_depth) a batch,
         each vertex (x out from the ledge, y, color)."""
         self.writes.clear()
-        count = self.fn('TestDraw', kind, outward & 0xFFFFFFFF, one, skip)
+        count = self.fn('TestDraw', kind, outward & 0xFFFFFFFF, shades, plain, skip)
         batches, at = [], 0
         for i in range(count):
             size, shape, width, on_top = (self.fn('TestStart', i, what) for what in range(4))
@@ -327,10 +329,7 @@ class DrawTest(unittest.TestCase):
             for move, dim, x0, y0, x1, y1 in self.rows(kind):
                 if move == RING:
                     continue
-                color = COLORS[move]
-                if dim:
-                    color = GUIDE_DIM if move == UP_B else int.from_bytes(
-                        bytes(c * 9 // 16 for c in color.to_bytes(4, 'big')[:3]) + b'\xff', 'big')
+                color = dimmed(COLORS[move]) if dim else COLORS[move]
                 with self.subTest(kind=kind, move=MOVES[move], dim=dim):
                     found = False
                     for vertices, shape, *_ in batches:
@@ -355,16 +354,43 @@ class DrawTest(unittest.TestCase):
                     self.assertAlmostEqual(a[0], b[0], delta=.11)
                 self.assertEqual(len(key(right)), len(key(left)))
 
-    def test_one_color_leaves_out_the_dim_marks_and_the_x(self):
+    def test_plain_leaves_out_the_dim_marks_and_the_x(self):
         for kind in self.marks:
             with self.subTest(kind=kind):
-                batches = self.m.draw(kind, one=True)
+                batches = self.m.draw(kind, plain=True)
                 self.assertTrue(batches)
-                dim = {PORT_DIM} if any(m == GRAPPLE and d for m, d, *_ in self.rows(kind)) else set()
-                self.assertEqual({c for b in batches for *_, c in b[0]}, {PORT} | dim)
-                full = self.m.draw(kind)
-                self.assertLessEqual(len(batches), len(full))
-                self.assertTrue(any(c != PORT for b in full for *_, c in b[0]))
+                rows = self.rows(kind)
+                want = {COLORS[UP_B if m == RING else m] for m, d, *_ in rows if not d}
+                want |= {dimmed(COLORS[GRAPPLE])} if any(m == GRAPPLE and d for m, d, *_ in rows) else set()
+                colors = {c for b in batches for *_, c in b[0]}
+                self.assertLessEqual(want, colors)
+                self.assertLessEqual(colors, want | {COLORS[UP_B]})  # upb_guides.h's ups aren't all in the table.
+                self.assertLessEqual(len(batches), len(self.m.draw(kind)))
+
+    def test_every_player_has_shades_of_their_own_color(self):
+        """All six moves apart from each other, every one nearer its own hue than any other player's, and none of them dark."""
+        import colorsys
+        hue = {}
+        for shades in SHADES:
+            colors = [self.m.fn('TestShade', shades, move) & 0xFFFFFFFF for move in range(6)]
+            rgb = [[c >> at & 0xFF for at in (24, 16, 8)] for c in colors]
+            self.assertTrue(all(c & 0xFF == 0xFF and max(part) >= 0x82 for c, part in zip(colors, rgb)), shades)
+            for i, a in enumerate(rgb):
+                for b in rgb[:i]:
+                    self.assertGreater(sum(abs(x - y) for x, y in zip(a, b)), 25, (shades, a, b))
+            hue[shades] = [colorsys.rgb_to_hsv(*(v / 255 for v in part))[0] * 360 for part in rgb]
+        self.assertEqual([self.m.fn('TestShade', BLUE, move) & 0xFFFFFFFF for move in range(6)], [COLORS[move] for move in range(6)])
+        away = lambda a, b: abs((a - b + 180) % 360 - 180)  # noqa: E731
+        middle = {RED: 0, BLUE: 205, YELLOW: 50, GREEN: 125}
+        for shades, at in middle.items():
+            for value in hue[shades]:
+                self.assertEqual(min(middle, key=lambda other: away(middle[other], value)), shades, (shades, value, at))
+        for kind in (1, 13):  # And drawn in them.
+            for shades in SHADES:
+                want = [self.m.fn('TestShade', shades, move) & 0xFFFFFFFF for move in range(6)]
+                blue = self.m.draw(kind)
+                swap = {**dict(zip(COLORS.values(), want)), **{dimmed(c): dimmed(w) for c, w in zip(COLORS.values(), want)}}
+                self.assertEqual(self.m.draw(kind, shades=shades), [([(x, y, swap.get(c, c)) for x, y, c in b[0]], *b[1:]) for b in blue])
 
     def test_the_x_shows_once_for_every_up_b_with_a_mark(self):
         for kind in self.marks:
@@ -377,11 +403,11 @@ class DrawTest(unittest.TestCase):
         for kind, name, y in ((12, 'Pikachu', -11), (23, 'Pichu', -6)):
             row = re.search(r'\{ // ' + name + r'\n([^}]*)\}', table).group(1)
             far = [int(v) / 10 for v in re.findall(r'\d+', row)]
-            for one in (False, True):
-                with self.subTest(name=name, one=one):
-                    found = [b for b in self.m.draw(kind, one=one) if len(b[0]) == len(far) == 46]
+            for plain in (False, True):
+                with self.subTest(name=name, plain=plain):
+                    found = [b for b in self.m.draw(kind, plain=plain) if len(b[0]) == len(far) == 46]
                     self.assertEqual(len(found), 1)
-                    self.assertEqual({c for *_, c in found[0][0]}, {PORT if one else COLORS[UP_B]})
+                    self.assertEqual({c for *_, c in found[0][0]}, {COLORS[UP_B]})
                     for i, (at, up, _) in enumerate(found[0][0]):
                         a = math.radians(90 - 4 * i)
                         self.assertAlmostEqual(at, 5.5 + far[i] * math.cos(a), delta=.01)
@@ -389,17 +415,6 @@ class DrawTest(unittest.TestCase):
         for kind in self.marks:  # Nobody else's up-B goes twice.
             if kind not in (12, 23):
                 self.assertFalse([b for b in self.m.draw(kind) if b[1] == 0xB0 and len(b[0]) == 46], kind)
-
-    def test_the_air_dodges_line_is_the_color_its_given(self):
-        for kind in self.marks:
-            with self.subTest(kind=kind):
-                green, one = self.m.draw(kind), self.m.draw(kind, one=True)
-                self.m.fn('TestAirDodge', 0x123456)
-                recolored = [([(x, y, 0x123456FF if c == COLORS[AIR_DODGE] else c) for x, y, c in b[0]], *b[1:]) for b in green]
-                self.assertEqual(self.m.draw(kind), recolored)
-                self.assertNotEqual(recolored, green)
-                self.assertEqual(self.m.draw(kind, one=True), one)
-                self.m.fn('TestAirDodge', 0x8DFF6E)
 
     def test_skipping_a_move(self):
         for move in (DOUBLE_JUMP, AIR_DODGE):

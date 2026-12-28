@@ -226,8 +226,9 @@ static uint32_t row_color(unsigned color) {
 static void refresh_line(void *data, unsigned row) {
     Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
     int subtext = (row < 15 ? row : row - 15) + 1;
-    unsigned color = TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, row_line(row));
-    Text_SetText(text, subtext, "%s: %s", row_name(row), color_names[color < TM_COLOR_COUNT ? color : TM_COLOR_WHITE]);
+    unsigned value = Settings_Get(TM_SETTING_LINE_COLOR, row_line(row)); /* The air dodge's can be Auto. */
+    unsigned color = value < TM_TARGETS_COLOR_COUNT ? TM_COLOR_WHITE + value : TM_COLOR_WHITE;
+    Text_SetText(text, subtext, "%s: %s", row_name(row), value == TM_LINE_AUTO ? "Auto" : color_names[color]);
     Text_SetScale(text, subtext, 0.78f, 1.0f);
     uint32_t rgba = row_color(color);
     GXColor c = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
@@ -384,7 +385,7 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
         /* A line color steps through the colors, with no Off, and never
          * toggles the hidden On/Off box. */
         unsigned color = Settings_Get(TM_SETTING_LINE_COLOR, line);
-        color = (color + ((buttons & MENU_A) ? 1 : TM_TARGETS_COLOR_COUNT - 1)) % TM_TARGETS_COLOR_COUNT;
+        color = (color + ((buttons & MENU_A) ? 1 : TM_LineCount(line) - 1)) % TM_LineCount(line);
         Settings_Set(TM_SETTING_LINE_COLOR, line, color);
         refresh_row(data, row);
         RSS_SELECTED = ((uint8_t *)data)[row + 2];

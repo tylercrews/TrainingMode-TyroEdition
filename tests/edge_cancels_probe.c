@@ -35,10 +35,9 @@ void TestLineKind(int i, int floor, int platform, int disabled, int off) {
     test_line_off[i] = off;
     test_lines[i].desc = line;
 }
-int TestDrawEdgeCancels(int kind, int one) {
-    static const GXColor port = { 0x50, 0x8c, 0xff, 0xff };
+int TestDrawEdgeCancels(int kind, int thin) {
     test_starts = 0;
     test_ft.kind = kind;
-    EdgeCancels_Draw(&test_ft, one ? &port : 0, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
+    EdgeCancels_Draw(&test_ft, Recovery_Shades[SHADES_BLUE].of[SPOT_SIDE_B], Recovery_Shades[SHADES_BLUE].of[SPOT_UP_B], thin);
     return test_starts;
 }

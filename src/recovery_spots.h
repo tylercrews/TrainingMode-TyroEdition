@@ -149,18 +149,47 @@ static const u8 Recovery_First[FTKIND_ROY + 2] = {
 };
 // End of the table.
 
-/* Each move's color when only one character's are drawn: the up-B guides' blue,
- * yellow, the double jumps' light red, green, lavender and orange. Training
- * Mode draws the air dodge's in the Air Dodge Lines color instead, green unless
- * another's picked (TM_LINE_AIR_DODGE). */
-static const GXColor Recovery_Colors[SPOT_MOVES] = {
-    [SPOT_UP_B] = { 0x30, 0xc8, 0xff, 0xff },
-    [SPOT_SIDE_B] = { 0xff, 0xe0, 0x00, 0xff },
-    [SPOT_DOUBLE_JUMP] = { 0xff, 0x8c, 0x8c, 0xff },
-    [SPOT_AIR_DODGE] = { 0x8d, 0xff, 0x6e, 0xff },
-    [SPOT_GRAPPLE] = { 0xc8, 0xa0, 0xff, 0xff },
-    [SPOT_DOWN_B] = { 0xff, 0x8c, 0x00, 0xff },
+/* Whose marks they are is the color, and the move is its shade (T14): one
+ * player's are all shades of one color, so two characters' at once read apart.
+ * The first four are the game's port colors in order, and gray is for a port
+ * past them. */
+typedef struct RecoveryColors { GXColor of[SPOT_MOVES]; } RecoveryColors;
+enum { SHADES_RED, SHADES_BLUE, SHADES_YELLOW, SHADES_GREEN, SHADES_GRAY, SHADES_ORANGE, SHADES_COUNT };
+static const RecoveryColors Recovery_Shades[SHADES_COUNT] = {
+    [SHADES_RED] = { {
+        [SPOT_UP_B] = { 0xff, 0x46, 0x46, 0xff }, [SPOT_SIDE_B] = { 0xff, 0x82, 0x64, 0xff },
+        [SPOT_AIR_DODGE] = { 0xff, 0xb9, 0xaf, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xff, 0x82, 0xa5, 0xff },
+        [SPOT_GRAPPLE] = { 0xff, 0xd2, 0xdc, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x28, 0x5a, 0xff },
+    } },
+    [SHADES_BLUE] = { {
+        [SPOT_UP_B] = { 0x46, 0x82, 0xff, 0xff }, [SPOT_SIDE_B] = { 0x46, 0xbe, 0xff, 0xff },
+        [SPOT_AIR_DODGE] = { 0x50, 0xff, 0xff, 0xff }, [SPOT_DOUBLE_JUMP] = { 0x9b, 0xb4, 0xff, 0xff },
+        [SPOT_GRAPPLE] = { 0xbe, 0xe1, 0xff, 0xff }, [SPOT_DOWN_B] = { 0x00, 0x96, 0xc8, 0xff },
+    } },
+    [SHADES_YELLOW] = { {
+        [SPOT_UP_B] = { 0xff, 0xc8, 0x00, 0xff }, [SPOT_SIDE_B] = { 0xff, 0xeb, 0x32, 0xff },
+        [SPOT_AIR_DODGE] = { 0xff, 0xff, 0x9b, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xe6, 0xbe, 0x64, 0xff },
+        [SPOT_GRAPPLE] = { 0xff, 0xf0, 0xcd, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x9b, 0x00, 0xff },
+    } },
+    [SHADES_GREEN] = { {
+        [SPOT_UP_B] = { 0x32, 0xc8, 0x46, 0xff }, [SPOT_SIDE_B] = { 0x82, 0xeb, 0x46, 0xff },
+        [SPOT_AIR_DODGE] = { 0xb4, 0xff, 0xaa, 0xff }, [SPOT_DOUBLE_JUMP] = { 0x64, 0xdc, 0xa0, 0xff },
+        [SPOT_GRAPPLE] = { 0xd7, 0xff, 0xd2, 0xff }, [SPOT_DOWN_B] = { 0x1e, 0x96, 0x3c, 0xff },
+    } },
+    [SHADES_GRAY] = { {
+        [SPOT_UP_B] = { 0xa0, 0xa0, 0xa0, 0xff }, [SPOT_SIDE_B] = { 0xbe, 0xbe, 0xbe, 0xff },
+        [SPOT_AIR_DODGE] = { 0xe6, 0xe6, 0xe6, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xaa, 0xaa, 0xbe, 0xff },
+        [SPOT_GRAPPLE] = { 0xd2, 0xd2, 0xdc, 0xff }, [SPOT_DOWN_B] = { 0x82, 0x82, 0x82, 0xff },
+    } },
+    [SHADES_ORANGE] = { {
+        [SPOT_UP_B] = { 0xff, 0x82, 0x1e, 0xff }, [SPOT_SIDE_B] = { 0xff, 0xaa, 0x32, 0xff },
+        [SPOT_AIR_DODGE] = { 0xff, 0xd7, 0x8c, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xff, 0xaa, 0x78, 0xff },
+        [SPOT_GRAPPLE] = { 0xff, 0xe1, 0xc3, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x64, 0x14, 0xff },
+    } },
 };
+static inline const RecoveryColors *Recovery_PortShades(int port) {
+    return &Recovery_Shades[port >= 0 && port < SHADES_GRAY ? port : SHADES_GRAY];
+}
 
 /* Widths, in sixths of a pixel, and how far apart a down-B's two lines are. */
 #define SPOT_BAR_WIDTH 24
@@ -204,29 +233,27 @@ static inline GXColor Spot_Dim(GXColor c) {
 }
 
 /* Every mark of ft's at one ledge, outward being 1 off the right one and -1 off
- * the left. With no `one` color, each move's in its own (Recovery_Colors), with
- * the dim ones, the X and what goes with it. With one, whose they are matters
- * more: all in it, without those but a grapple's dim part, which is dim in it
- * too. skip is a bit for each move to leave out, and air_dodge the air dodge's
- * color with no `one`.
+ * the left, each move's in its own shade of `colors`. Plain leaves out the dim
+ * marks (but a grapple's), the X and what goes with it, for when there are
+ * several players' at once. skip is a bit for each move to leave out.
  * Draw with the match camera current. */
-static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip,
-                                      GXColor air_dodge) {
+static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const RecoveryColors *colors,
+                                      bool plain, int skip) {
     if (ft->kind < 0 || ft->kind > FTKIND_ROY)
         return;
-    UpBColors colors = UpB_Colors;
-    if (one)
-        colors = (UpBColors) { .full = *one };
-    UpB_DrawOverlay(ft, ledge, outward, &colors);
+    UpBColors guide = { .full = colors->of[SPOT_UP_B] };
+    if (!plain)
+        guide = (UpBColors) { guide.full, Spot_Dim(guide.full), UpB_Colors.mark, UpB_Colors.gap };
+    UpB_DrawOverlay(ft, ledge, outward, &guide);
     UpBTargets t = UpB_GetTargets(ft, ledge, outward, UpB_StandingECBFront(ft));
     bool cross = false, dot = true;
     for (int i = Recovery_First[ft->kind]; i < Recovery_First[ft->kind + 1]; ++i) {
         const RecoverySpot *s = &Recovery_Spots[i];
         bool ring = s->move == SPOT_RING;
         int move = ring ? SPOT_UP_B : s->move;
-        if (skip >> move & 1 || (one && s->dim && move != SPOT_GRAPPLE))
+        if (skip >> move & 1 || (plain && s->dim && move != SPOT_GRAPPLE))
             continue;
-        GXColor color = one ? *one : move == SPOT_AIR_DODGE ? air_dodge : Recovery_Colors[move];
+        GXColor color = colors->of[move];
         if (s->dim)
             color = Spot_Dim(color);
         Vec2 a = { ledge.X + outward * s->x0 * SPOT_TENTH, ledge.Y + s->y0 * SPOT_TENTH };
@@ -265,8 +292,8 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
                 break;
         }
     }
-    if (cross && !one)
-        DrawCross(t.target, TARGET_SIZE, colors.mark);
+    if (cross && !plain)
+        DrawCross(t.target, TARGET_SIZE, guide.mark);
 }
 
 #endif

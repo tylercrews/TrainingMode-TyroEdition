@@ -28,8 +28,8 @@ MEASURE, HOPS, UPB, DJ, BATCH, BUBBLE, EDGES = range(7)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
- LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE) = range(20)
-PORTS = (0xFF4646, 0x508CFF, 0xFFD228, 0x46D25A, 0xB4B4B4, 0xB4B4B4)  # Everyone's colors.
+ LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE, PLAIN) = range(21)
+BLUE = 1  # Recovery_Shades: the port colors in order, then gray.
 
 
 def build():
@@ -161,8 +161,10 @@ class PlayerOverlaysTest(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
                 left, right = lines[stage]  # Up-B Sweetspot's ledges, at x = -100 - ID and 100 + ID.
-                ledges = [(-100 - left, -1, 0), (100 + right, 1, 0)]  # x, outward, each move's own color.
-                self.assertEqual(self.m.draw(), [(UPB, ply, *ledge) for ply in (0, 4) for ledge in ledges])
+                ledges = [(-100 - left, -1), (100 + right, 1)]  # x, outward.
+                # Two humans, so each is in their port's shades.
+                self.assertEqual(self.m.draw(), [(UPB, ply, *ledge, ply) for ply in (0, 4) for ledge in ledges])
+                self.assertEqual(self.m.info(PLAIN), 0)
         for stage in set(range(len(lines))) - set(stages):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
@@ -176,7 +178,8 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.assertEqual(self.m.draw(), [])
         self.m.on(FLAG_UPB, FLAG_ALL)
         drawn = lambda: [(ply, out, color) for _, ply, _, out, color in self.m.draw()]
-        self.assertEqual(drawn(), [(ply, out, PORTS[ply]) for ply in (0, 1, 3) for out in (-1, 1)])
+        self.assertEqual(drawn(), [(ply, out, ply) for ply in (0, 1, 3) for out in (-1, 1)])
+        self.assertEqual(self.m.info(PLAIN), 1)
         self.m.fn("TestPort", 3, CPU, self.m.info(SHEIK))  # She transforms.
         self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1, 3, 3])
         self.m.fn("TestPort", 3, ABSENT, self.m.info(SHEIK))
@@ -184,16 +187,30 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.fn("TestPort", 1, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
         self.assertEqual([ply for ply, *_ in drawn()], [0, 0])
 
-    def test_recovery_sweetspots_air_dodge_is_in_its_line_color(self):
+    def test_recovery_sweetspots_are_blue_for_one_human_and_your_ports_with_more(self):
+        shades = lambda: {(call[1], call[4]) for call in self.m.draw()}
+        self.m.on(FLAG_UPB)
+        for ply in range(6):
+            for other in range(6):
+                self.m.fn("TestPort", other, HUMAN if other == ply else CPU, FOX if other == ply else MARIO)
+            self.assertEqual(shades(), {(ply, BLUE)})
+        self.m.fn("TestPort", 0, HUMAN, MARIO)
+        self.assertEqual(shades(), {(0, 0), (5, 4)})
+
+    def test_recovery_sweetspots_air_dodge_is_in_its_line_color_once_one_is_picked(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.on(FLAG_UPB)
-        for value, rgba in ((2, 0x8DFF6EFF), (0, 0xFFFFFFFF), (5, 0x00FFFFFF), (14, 0xC8A0FFFF)):  # Green to Lavender.
+        auto = (10 * BLUE + 3) << 24
+        for value, rgba in ((15, auto), (2, 0x8DFF6EFF), (0, 0xFFFFFFFF), (5, 0x00FFFFFF), (14, 0xC8A0FFFF)):  # Auto, Green to Lavender.
             self.m.fn("TestAirDodgeColor", value)
             self.m.draw()
             self.assertEqual(self.m.info(AIR_DODGE) & 0xFFFFFFFF, rgba)
+        self.m.on(FLAG_UPB, FLAG_ALL)  # Everyone's stays in their port's.
+        self.m.draw()
+        self.assertEqual(self.m.info(AIR_DODGE), 3 << 24)
 
     def test_edge_cancels_go_with_recovery_sweetspots(self):
-        """Once per fighter it draws for, in the side-B's and up-B's own colors or the port's."""
+        """Once per fighter it draws for, in their side-B's and up-B's shades, thin with the Edge Cancel Overlay's dots there."""
         edges = lambda: [self.m.fn("TestEdges", ply) for ply in range(4)]
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.fn("TestPort", 1, CPU, MARIO)
@@ -203,11 +220,14 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.on(FLAG_UPB)
         self.m.draw()
         self.assertEqual(edges(), [1, 0, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 21)
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Port 1's, with two humans.
+        self.m.on(FLAG_UPB, FLAG_EDGES)
+        self.m.draw()
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000 + 1)
         self.m.on(FLAG_UPB, FLAG_ALL)
         self.m.draw()
         self.assertEqual(edges(), [1, 1, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), PORTS[1])
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 11 * 1000 + 10 * 10)
         self.m.fn("TestStage", 0)
         self.m.draw()
         self.assertEqual(edges(), [0, 0, 0, 0])
@@ -219,12 +239,13 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.on(FLAG_UPB)
         self.assertEqual([call[1] for call in self.m.draw()], [1, 1, 2, 2])
         self.m.on(FLAG_UPB, FLAG_ALL)
-        self.assertEqual([(call[1], call[4]) for call in self.m.draw()], [(0, PORTS[0])] * 2 + [(2, PORTS[2])] * 2)
+        self.assertEqual([(call[1], call[4]) for call in self.m.draw()], [(0, 0)] * 2 + [(2, 2)] * 2)
 
     def test_recovery_sweetspots_leave_the_double_jump_to_dj_sweetspot(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)
         self.m.on(FLAG_UPB, FLAG_DJ)
-        self.assertEqual([call[4] for call in self.m.draw() if call[0] == UPB], [1 << 2] * 2)  # SPOT_DOUBLE_JUMP.
+        self.m.draw()
+        self.assertEqual(self.m.info(SKIPPED), 1 << 2)  # SPOT_DOUBLE_JUMP.
         self.m.on(FLAG_UPB, FLAG_DJ, FLAG_ALL)
         self.m.draw()
         self.assertEqual(self.m.info(SKIPPED), 1 << 2)

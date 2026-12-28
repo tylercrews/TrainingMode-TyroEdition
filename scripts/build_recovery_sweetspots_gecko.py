@@ -23,6 +23,7 @@ FOLDER = ROOT / 'slippi-gecko-codes/recovery-sweetspots'
 GCT = ROOT / 'build/recovery-sweetspots.gct'
 BUILD = ROOT / 'build/recovery-sweetspots-gecko'
 ALL_HOOK = 0x80036DD8  # loadFile_PdPm.dat, first instruction (mflr r0); only StartMelee calls it.
+PORT_ROWS = 5  # up-b-overlay.inc's SHADE_ROWS: ports 1 to 4, then gray.
 SHAPES = {0xA8: 'GX_LINES', 0xB0: 'GX_LINESTRIP', 0xB8: 'GX_POINTS', 0x80: 'GX_QUADS'}
 
 # Text file, name, internal kind, hook, the instruction it replaces. Every hook runs once per match, isn't a branch
@@ -58,10 +59,10 @@ CODES = [Code(*row) for row in [
     ('yoshi', 'Yoshi', 14, 0x800306A8, 'stw r29, 12(r1)'),
     ('jigglypuff', 'Jigglypuff', 15, 0x80030718, 'lwz r31, 20(r1)'),
 ]]
-# The colors: Recovery_Colors in src/recovery_spots.h, and the Landing Line's.
-MARKS = [('30C8FFFF', 'Blue', 'up-B'), ('FFE000FF', 'Yellow', 'side-B'), ('FF8C8CFF', 'Light red dots', 'double jump'),
-         ('8DFF6EFF', 'Green', 'air dodge'), ('C8A0FFFF', 'Lavender', 'grapple'), ('FF8C00FF', 'Orange', 'down-B, mashed'),
-         ('FF60E0FF', 'Pink', 'the lowest up-B that lands on the stage')]
+# What the marks look like: Recovery_Shades' reds in src/recovery_spots.h, port 1's.
+MARKS = [('FF8264FF', 'Thick bar', 'side-B'), ('FF82A5FF', 'Dotted', 'double jump'), ('FFB9AFFF', 'Dashed', 'air dodge'),
+         ('FFD2DCFF', 'Upright line', 'grapple'), ('D2285AFF', 'Two thin lines', 'down-B, mashed')]
+UP_B = 'FF4646FF'
 LANDING = {'fox': 'PlFx.dat', 'falco': 'PlFc.dat'}
 
 
@@ -79,21 +80,27 @@ def landing(slug):
 
 
 def recorded():
-    """{slug: [(shape, width, color, points)]}: what src/recovery_spots.h draws at the right ledge."""
+    """{slug: [(shape, width, color, points)]}: what src/recovery_spots.h draws at the right ledge. A color is one RGBA
+    word, or a tuple of the ones in ports 1 to 4's shades and then gray."""
     sys.path.insert(0, str(ROOT / 'tests'))
     import test_recovery_spots as probe
     probe.build()
     machine, found = probe.Machine(), {}
     for code in CODES:
         shapes = landing(code.slug) if code.slug in LANDING else []
-        for vertices, shape, width, _ in machine.draw(code.kind):
-            color, = {c for *_, c in vertices}
-            shapes.append((SHAPES[shape], width, color, [(x, y) for x, y, _ in vertices]))
+        for batches in zip(*(machine.draw(code.kind, shades=port) for port in range(PORT_ROWS)), strict=True):
+            vertices, shape, width, _ = batches[0]
+            points = [(x, y) for x, y, _ in vertices]
+            assert all([(x, y) for x, y, _ in b[0]] == points for b in batches)
+            colors = tuple(color for b in batches for color in {c for *_, c in b[0]})
+            assert len(colors) == PORT_ROWS, 'each batch is one color'
+            shapes.append((SHAPES[shape], width, colors[0] if len(set(colors)) == 1 else colors, points))
         found[code.slug] = shapes
     return found
 
 
 def asm(code, shapes):
+    shades = list(dict.fromkeys(color for _, _, color, _ in shapes if isinstance(color, tuple)))
     lines = [
         f'    # To be inserted at {code.hook:08x}',
         f'    # {code.name} Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to',
@@ -103,6 +110,12 @@ def asm(code, shapes):
         '',
         f'    .set FIGHTER_KIND, {code.kind}',
         '    .set BEHIND, 1',
+        f'    .set SHADES, {len(shades)}',
+        '',
+        '    # The shades each player\'s are drawn in: ports 1 to 4, then any other.',
+        '    .macro port_shades',
+        *('    .long ' + ', '.join(f'0x{shade[port]:08X}' for shade in shades) for port in range(PORT_ROWS)),
+        '    .endm',
         '',
         '    # Points are (out from the right ledge, up from it); the left ledge',
         '    # mirrors them.',
@@ -110,7 +123,10 @@ def asm(code, shapes):
     ]
     for shape, width, color, points in shapes:
         assert 0 < len(points) < 256 and 0 < width < 256 or shape == 'GX_QUADS'
-        lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}')
+        if isinstance(color, tuple):
+            lines.append(f'    shaded {shape}, {width}, {len(points)}, {shades.index(color)}')
+        else:
+            lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}')
         lines += [f'    point {x + 0:.4f}, {y + 0:.4f}'.replace('-0.0000', '0.0000') for x, y in points]
     lines += [
         '    .long 0                          # end',
@@ -126,15 +142,22 @@ def asm(code, shapes):
 
 
 def description(code):
-    colors = set(re.findall(r'^    shape GX_\w+, \d+, \d+, 0x(\w+)', asm_path(code).read_text(encoding='utf-8'), re.M))
-    marks = [f'{color}: {move}' for value, color, move in MARKS if value in colors]
+    text = asm_path(code).read_text(encoding='utf-8')
+    colors = re.search(r'port_shades\n    \.long (.*)', text).group(1).replace('0x', '').split(', ')
+    marks = []
+    if UP_B in colors:
+        ring = re.search(rf'shaded GX_LINESTRIP, \d+, \d+, {colors.index(UP_B)}\n', text)
+        marks.append(('Ring' if ring else 'Dot and line') + ': up-B')
+    marks += [f'{look}: {move}' for value, look, move in MARKS if value in colors]
+    if code.slug in LANDING:
+        marks.append('Pink: the lowest up-B that lands on the stage')
     lines, line = [], ''
     for mark in marks:
         if len(line) + len(mark) > 74:
             lines.append(line)
             line = ''
         line += (' ' if line else '*') + mark + '.'
-    return [f"*Where to start {code.name}'s recoveries from to grab the ledge.", *lines, line,
+    return [f"*Where to start {code.name}'s recoveries from to grab the ledge, in", "*shades of their port's color.", *lines, line,
             '*Legal stages, while this character is in the match. Visual only.']
 
 
@@ -158,9 +181,9 @@ def build_all():
     build_code(FOLDER, BUILD, ALL_HOOK, [
         '$Recovery Sweetspots On Screen (Slippi NTSC 1.02) [Tyro]',
         '*Where to start every recovery from to grab the ledge, for everyone in',
-        "*the match in their port's color. Ring, or dot and line: up-B. Thick bar:",
-        '*side-B. Dotted: double jump. Dashed: air dodge. Upright line: grapple.',
-        '*Two thin lines: down-B, mashed. Legal stages. Visual only.'],
+        "*the match, in shades of their port's color. Ring, or dot and line: up-B.",
+        '*Thick bar: side-B. Dotted: double jump. Dashed: air dodge. Upright line:',
+        '*grapple. Two thin lines: down-B, mashed. Legal stages. Visual only.'],
         'on-screen-recovery-sweetspots', None)
 
 

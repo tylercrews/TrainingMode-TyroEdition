@@ -4227,11 +4227,11 @@ class OSDEditorTests(unittest.TestCase):
         open_editor(m, 2)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         for row in range(ROWS, 15): self.assertEqual(m.call("TestEditorHidden", row), 1)  # The rest of the column.
-        # Each line's name in its color: red, gray, sky blue, teal, lavender, yellow, blue and green by default.
+        # Each line's name in its color: red, gray, sky blue, teal, lavender, yellow and blue by default, and the air dodge's Auto.
         for row, (id, name, color) in enumerate(((43, "Double Jump Lines", "Red"), (44, "Full Hop Lines", "Gray"),
                                                  (45, "Short Hop Lines", "Sky Blue"), (46, "Dash Lines", "Teal"),
                                                  (47, "Wavedash Lines", "Lavender"), (63, "Wavedash Drift Lines", "Yellow"),
-                                                 (48, "Drop-Through Lines", "Blue"), (68, "Air Dodge Lines", "Green"))):
+                                                 (48, "Drop-Through Lines", "Blue"), (68, "Air Dodge Lines", "Auto"))):
             with self.subTest(row=row):
                 self.assertEqual(editor_row(id), (2, row))
                 self.assertEqual(m.call("TestEditorHidden", row), 0)
@@ -4240,7 +4240,7 @@ class OSDEditorTests(unittest.TestCase):
                 self.assertEqual(self.choice(m, row), color)
                 palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
                            "Black", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
-                self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", palette.index(color)))
+                self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", 1 if color == "Auto" else palette.index(color)))
                 # The left column's usual size (0.9 times it in the narrower right column before T13).
                 self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
         # A steps forward through the colors and B back, with no Off, wrapping around.
@@ -4265,9 +4265,13 @@ class OSDEditorTests(unittest.TestCase):
         word = 0x8045A6C0 + 0x1AE0 - 68
         self.assertEqual(bytes(m.cpu.mem_read(word, 4)), bytes(4))
         m.call("TestEditorInput", MENU_B, AIR_DODGE_ROW)
-        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_AIR_DODGE), self.choice(m, AIR_DODGE_ROW)), (1, "Red"))
-        self.assertEqual(m.call("TestEditorColor", AIR_DODGE_ROW), m.call("OSD_PaletteColor", 2))
-        self.assertEqual(bytes(m.cpu.mem_read(word, 4)), b"\x0E\0\0\0")  # Its distance from Green, wrapping.
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_AIR_DODGE), self.choice(m, AIR_DODGE_ROW)), (14, "Lavender"))
+        self.assertEqual(m.call("TestEditorColor", AIR_DODGE_ROW), m.call("OSD_PaletteColor", 15))
+        self.assertEqual(bytes(m.cpu.mem_read(word, 4)), b"\x0C\0\0\0")  # Its distance from Green.
+        for value, name, stored in ((15, "Auto", 0), (0, "White", 13), (1, "Red", 14), (2, "Green", 15), (3, "Blue", 1)):  # A goes on around.
+            m.call("TestEditorInput", MENU_A, AIR_DODGE_ROW)
+            self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_AIR_DODGE), self.choice(m, AIR_DODGE_ROW)), (value, name))
+            self.assertEqual(bytes(m.cpu.mem_read(word, 4)), bytes((stored, 0, 0, 0)))
         self.assertEqual(EDITOR[2][15 + AIR_DODGE_ROW], 255)  # It has no Threat Range Line.
         self.assertEqual(m.record(), core)  # The extension's, not the core record's.
         # It never toggles the hidden On/Off box, and the native exit save leaves it alone.
@@ -4276,7 +4280,7 @@ class OSDEditorTests(unittest.TestCase):
         for row, native in enumerate(PHYSICAL):
             m.call("TestSettingsEditorWrite", native, 1 if row < ROWS else m.call("TestEditorCache", row))
         self.assertEqual(([m.call("Settings_Get", LINE_COLOR, line) for line in (0, LINE_DROP, LINE_DRIFT, LINE_AIR_DODGE)], m.record()),
-                         ([0, 4, 5, 1], core))
+                         ([0, 4, 5, 3], core))
         # The hops' rows are Target Practice's colors, shared with Grabs-ercise's Jump Lines.
         m.call("TestEditorInput", MENU_A, 2)
         m.call("TestEditorInput", MENU_B, 1)

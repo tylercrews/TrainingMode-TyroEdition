@@ -111,8 +111,8 @@ static inline int EdgeCancel_Platforms(EdgeCancelPlatform *out, int max) {
 /* One edge of a platform, side being 1 for its right one and -1 for its left:
  * he slides off it moving that way. */
 static inline void EdgeCancel_DrawEdge(const EdgeCancelRow *rows, int count, float lands, Vec2 edge, float side,
-                                       GXColor color) {
-    DrawLine((Vec2) { edge.X - side * lands, edge.Y }, edge, color, EDGE_CANCEL_BAR_WIDTH, true);
+                                       GXColor color, int bar) {
+    DrawLine((Vec2) { edge.X - side * lands, edge.Y }, edge, color, bar, true);
     if (!count)
         return;
     GUIDE_START(count * 2 + 1, (GFX_Params) { .shape = GX_LINESTRIP, .size = EDGE_CANCEL_LINE_WIDTH, .no_depth = true });
@@ -123,9 +123,10 @@ static inline void EdgeCancel_DrawEdge(const EdgeCancelRow *rows, int count, flo
     }
 }
 
-/* ft's at every platform edge, in `one` color or the move's. Draw with the match
- * camera current. */
-static inline void EdgeCancels_Draw(FighterData *ft, const GXColor *one, GXColor side_b, GXColor up_b) {
+/* ft's at every platform edge, in the move's color. The bars are thin while the
+ * Edge Cancel Overlay's dots are on the same floors, so those stand out. Draw
+ * with the match camera current. */
+static inline void EdgeCancels_Draw(FighterData *ft, GXColor side_b, GXColor up_b, bool thin) {
     const EdgeCancelRow *rows = 0;
     int count = 0;
     float lands;
@@ -136,13 +137,14 @@ static inline void EdgeCancels_Draw(FighterData *ft, const GXColor *one, GXColor
         case FTKIND_PICHU: lands = EDGE_CANCEL_PICHU_LANDS; break;
         default: return;
     }
-    GXColor color = one ? *one : rows ? side_b : up_b;
+    GXColor color = rows ? side_b : up_b;
+    int bar = thin ? EDGE_CANCEL_LINE_WIDTH : EDGE_CANCEL_BAR_WIDTH;
     EdgeCancelPlatform platforms[EDGE_CANCEL_PLATFORMS];
     int found = EdgeCancel_Platforms(platforms, EDGE_CANCEL_PLATFORMS);
     for (int i = 0; i < found; ++i) {
         EdgeCancelPlatform *p = &platforms[i];
-        EdgeCancel_DrawEdge(rows, count, lands, (Vec2) { p->left, p->y }, -1, color);
-        EdgeCancel_DrawEdge(rows, count, lands, (Vec2) { p->right, p->y }, 1, color);
+        EdgeCancel_DrawEdge(rows, count, lands, (Vec2) { p->left, p->y }, -1, color, bar);
+        EdgeCancel_DrawEdge(rows, count, lands, (Vec2) { p->right, p->y }, 1, color, bar);
     }
 }
 

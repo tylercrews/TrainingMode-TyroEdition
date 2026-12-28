@@ -15,12 +15,17 @@
 
 typedef struct JumpLines { int kind, measures; } JumpLines;
 enum { SPOT_UP_B, SPOT_SIDE_B, SPOT_DOUBLE_JUMP };
-static const GXColor Recovery_Colors[] = { { 1 }, { 2 }, { 3 } };
+typedef struct RecoveryColors { GXColor of[4]; } RecoveryColors;
+#define SPOT_AIR_DODGE 3
+enum { SHADES_BLUE = 1 }; /* Each color is ten times its shades', plus the move. */
+static const RecoveryColors Recovery_Shades[] = {
+    { { { 0 }, { 1 }, { 2 }, { 3 } } }, { { { 10 }, { 11 }, { 12 }, { 13 } } }, { { { 20 }, { 21 }, { 22 }, { 23 } } },
+    { { { 30 }, { 31 }, { 32 }, { 33 } } }, { { { 40 }, { 41 }, { 42 }, { 43 } } },
+};
+static const RecoveryColors *Recovery_PortShades(int port) { return &Recovery_Shades[port < 4 ? port : 4]; }
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
- * the lines), and three values. Recovery Sweetspots' third is its one color
- * (0 for each move's own), or a bit for each move it leaves out when it has
- * none. */
+ * the lines), and three values. Recovery Sweetspots' third is whose shades it's in. */
 enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE, CALL_EDGES };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
@@ -44,18 +49,19 @@ static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     TestRecord(CALL_HOPS, lines - test_lines_base, short_color, full_color, dj_color);
 }
-static int test_skip, test_air_dodge; /* Its last skip and air dodge color. */
-static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const GXColor *one, int skip,
-                                      GXColor air_dodge) {
+static int test_skip, test_air_dodge, test_plain; /* Its last skip, air dodge color and whether it was plain. */
+static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const RecoveryColors *colors, bool plain, int skip) {
+    GXColor dodge = colors->of[SPOT_AIR_DODGE];
     test_skip = skip;
-    test_air_dodge = air_dodge.r << 24 | air_dodge.g << 16 | air_dodge.b << 8 | air_dodge.a;
-    TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, one ? one->r << 16 | one->g << 8 | one->b : skip);
+    test_plain = plain;
+    test_air_dodge = dodge.r << 24 | dodge.g << 16 | dodge.b << 8 | dodge.a;
+    TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, colors->of[SPOT_UP_B].r / 10);
 }
 /* Edge cancels are counted apart, by port, so the calls stay one a ledge. */
 static int test_edges[6], test_edge_color;
-static inline void EdgeCancels_Draw(FighterData *ft, const GXColor *one, GXColor side_b, GXColor up_b) {
+static inline void EdgeCancels_Draw(FighterData *ft, GXColor side_b, GXColor up_b, bool thin) {
     ++test_edges[ft - test_data];
-    test_edge_color = one ? one->r << 16 | one->g << 8 | one->b : side_b.r * 10 + up_b.r;
+    test_edge_color = side_b.r * 1000 + up_b.r * 10 + thin;
 }
 /* DJ Sweetspot's: the stage has test_ledge_count ledges (the first's x its
  * search count), and a fighter's next jump is its jumps used. */
@@ -106,7 +112,7 @@ static void TestGFXStart(u16 count, GFX_Params params) {
 
 static unsigned long long test_flags; /* TM_SETTING_FLAG bits that read On. */
 static unsigned test_bubble; /* TM_SETTING_POWERSHIELD_BUBBLE. */
-static unsigned test_air_dodge_color; /* TM_LINE_AIR_DODGE's line color. */
+static unsigned test_air_dodge_color = TM_LINE_AUTO; /* TM_LINE_AIR_DODGE's line color. */
 void TestAirDodgeColor(int value) { test_air_dodge_color = value; }
 static int test_slot_type[6], test_stage, test_major, test_links, test_link, test_creates;
 static EventVars test_event_vars;
@@ -215,6 +221,7 @@ int TestInfo(int what) {
         case 17: return test_skip;
         case 18: return TM_FLAG_EDGE_CANCEL;
         case 19: return test_air_dodge;
+        case 20: return test_plain;
     }
     return -1;
 }

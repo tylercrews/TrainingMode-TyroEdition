@@ -2,22 +2,22 @@
 
 **Recovery Sweetspots** (Off / You / Everyone, saved) is on the Global Overlays & Gameplay page, in the right column under Hop Peak Lines (You), and in Training Lab's Global Settings. It marks where to start every recovery from to grab the ledge, for all 26 characters, at both ledges of the six legal stages. Put your feet on a mark, do the move toward the stage, and you grab. It was Up-B Overlay (You) until T14, which only had 17 characters' up-Bs, and a save with that On reads as You.
 
-- **You** draws every human player's marks, with a color for each move.
-- **Everyone** draws every fighter's, CPUs too, in their port's color (red, blue, yellow, green). It leaves out the X and the dim marks (but a grapple's), so 4 characters at once stay readable. Two on the same character share one set.
+- **You** draws every human player's marks, all in shades of one color: blue, with a shade for each move. With two or more humans, each player's are in shades of their port's color instead (red, blue, yellow, green), so you can tell whose is whose.
+- **Everyone** draws every fighter's, CPUs too, in shades of their port's color. It leaves out the X and the dim marks (but a grapple's), so 4 characters at once stay readable. Two on the same character share one set.
 
 ## The marks
 
-| Move | Looks like | Color (You) |
+| Move | Looks like | Shade, in blue |
 | --- | --- | --- |
 | Up-B you aim (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu, Ness) | a ring: up-B from it, straight at the X | blue |
 | Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
-| Side-B | a thick bar | yellow |
-| Double jump | a dotted line, where the jump's rings show | light red |
-| Air dodge | a dashed line | green, or the color you [pick](#the-air-dodge-lines-color) |
-| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | lavender |
-| Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
-| [Platform edge cancels](#platform-edge-cancels) (Fox, Falco, Pikachu, Pichu) | a thick bar on the platform by each edge, and an outline in the air for the side-Bs | yellow, or blue for zips |
+| Side-B | a thick bar | sky blue |
+| Double jump | a dotted line, where the jump's rings show | pale blue |
+| Air dodge | a dashed line | cyan, or the color you [pick](#the-air-dodge-lines-color) |
+| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
+| Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
+| [Platform edge cancels](#platform-edge-cancels) (Fox, Falco, Pikachu, Pichu) | a thick bar on the platform by each edge, and an outline in the air for the side-Bs | the side-B's or up-B's |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
@@ -29,11 +29,11 @@
 - Kirby's and Jigglypuff's double jump line is for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
-In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours with a color for each move, the CPU's all in orange without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
+In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours in shades of blue, the CPU's in shades of orange without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
 
 ## The air dodge line's color
 
-**Air Dodge Lines**, the last row in the left column of the **Line Colors & Threat Lines** page, sets the air dodge line's color. It's Green to start, and A and B step through the same 15 colors as the other [line colors](THREAT-RANGE-LINES.md#line-colors). It's saved. It colors your line on **You** and in Edgeguard Training's Player row. On **Everyone** the line stays in its port's color, the CPU row's stays orange, and the Gecko codes can't read your settings, so theirs doesn't change.
+**Air Dodge Lines**, the last row in the left column of the **Line Colors & Threat Lines** page, sets the air dodge line's color. It's Auto to start, the shade that goes with your other marks, and A and B step through Auto and the same 15 colors as the other [line colors](THREAT-RANGE-LINES.md#line-colors). It's saved. It colors your line on **You** and in Edgeguard Training's Player row. On **Everyone** the line stays in its port's shade, the CPU row's stays orange, and the Gecko codes can't read your settings, so theirs doesn't change.
 
 ## Both zips
 
@@ -57,7 +57,7 @@ Some of Pikachu's farthest spots, and how he makes it from them (degrees up from
 
 ## Platform edge cancels
 
-Fox's and Falco's side-B and Pikachu's and Pichu's zips can land on a platform and slide off its edge, which skips the landing lag. Each edge of each platform has:
+Fox's and Falco's side-B and Pikachu's and Pichu's zips can land on a platform and slide off its edge, which skips the landing lag. With the [Edge Cancel Overlay](EDGE-CANCEL-TRAINING.md) on too, the bars are thin, so its dots stand out. Each edge of each platform has:
 
 - **A bar on the platform.** Land in it going toward that edge, **hold that way**, and you slide off. If you let go, you teeter on the edge instead, which skips the lag too but stops you there.
 - **An outline in the air, for Fox and Falco.** Start a full side-B toward that edge with your feet in the outline, from a standstill, and you land in the bar. It's widest from a little under the platform's height, and it comes to a point about 13 over it.
@@ -68,7 +68,7 @@ They're only in Training Mode for now, not in the Gecko codes. How they're worke
 
 ## In any match
 
-The [Recovery Sweetspots Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) draw the same marks on Slippi, netplay and replays included: one code for whoever's on screen, in port colors, and one for each of the 26 characters, with a color for each move. They replace the Up-B Overlay codes, except for the B0XX ones, and Fox's and Falco's have their Landing Line too.
+The [Recovery Sweetspots Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) draw the same marks on Slippi, netplay and replays included: one code for whoever's on screen, and one for each of the 26 characters, all in shades of each player's port color. They replace the Up-B Overlay codes, except for the B0XX ones, and Fox's and Falco's have their Landing Line too.
 
 ## Numbers
 

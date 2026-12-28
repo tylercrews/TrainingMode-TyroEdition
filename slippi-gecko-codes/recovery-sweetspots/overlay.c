@@ -1,7 +1,7 @@
 /* Standalone Slippi NTSC 1.02 Recovery Sweetspots, for whoever's on screen:
  * Training Mode's global Recovery Sweetspots on Everyone. Where to start every
  * recovery from to grab the ledge, at both ledges of the six legal stages, for
- * each character in the match in their port's color. src/recovery_spots.h,
+ * each character in the match in shades of their port's color. src/recovery_spots.h,
  * which Training Mode draws it with, has every mark. The per-character codes
  * beside this one are the same marks, recorded
  * (scripts/build_recovery_sweetspots_gecko.py).
@@ -84,10 +84,6 @@ static int stage_ledges(Vec2 ledges[2]) {
  * and items (laser_lines.h's LINES_GX_LINK and LINES_GX_PASS). Two on one
  * character share a set, in the first's color. */
 static void draw(GOBJ *gobj, int pass) {
-    static const GXColor ports[PORTS] = {
-        { 0xff, 0x46, 0x46, 0xff }, { 0x50, 0x8c, 0xff, 0xff }, { 0xff, 0xd2, 0x28, 0xff },
-        { 0x46, 0xd2, 0x5a, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff },
-    };
     Vec2 ledges[2];
     unsigned drawn = 0;
     if (pass != 0 || !stage_ledges(ledges)) return;
@@ -97,7 +93,7 @@ static void draw(GOBJ *gobj, int pass) {
         if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn >> ft->kind & 1) continue;
         drawn |= 1u << ft->kind;
         for (int side = 0; side < 2; ++side)
-            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &ports[port], 0, ports[port]);
+            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, Recovery_PortShades(port), true, 0);
     }
 }
 

@@ -6,11 +6,21 @@
 
     .set FIGHTER_KIND, 19
     .set BEHIND, 1
+    .set SHADES, 4
+
+    # The shades each player's are drawn in: ports 1 to 4, then any other.
+    .macro port_shades
+    .long 0x8F2727FF, 0xFF4646FF, 0xFFB9AFFF, 0xFF82A5FF
+    .long 0x27498FFF, 0x4682FFFF, 0x50FFFFFF, 0x9BB4FFFF
+    .long 0x8F7000FF, 0xFFC800FF, 0xFFFF9BFF, 0xE6BE64FF
+    .long 0x1C7027FF, 0x32C846FF, 0xB4FFAAFF, 0x64DCA0FF
+    .long 0x5A5A5AFF, 0xA0A0A0FF, 0xE6E6E6FF, 0xAAAABEFF
+    .endm
 
     # Points are (out from the right ledge, up from it); the left ledge
     # mirrors them.
     .macro character_data
-    shape GX_LINESTRIP, 10, 31, 0x1C6C94FF
+    shaded GX_LINESTRIP, 10, 31, 0
     point 30.7363, 75.5853
     point 31.9844, 70.7258
     point 33.2187, 66.6125
@@ -42,7 +52,7 @@
     point 77.6125, 22.2188
     point 81.7258, 20.9844
     point 86.5853, 19.7363
-    shape GX_LINESTRIP, 10, 31, 0x1C6C94FF
+    shaded GX_LINESTRIP, 10, 31, 0
     point 86.5853, -34.2363
     point 81.7258, -35.4844
     point 77.6124, -36.7188
@@ -74,19 +84,19 @@
     point 33.2187, -81.1125
     point 31.9844, -85.2258
     point 30.7363, -90.0854
-    shape GX_LINESTRIP, 10, 3, 0x1C6C94FF
+    shaded GX_LINESTRIP, 10, 3, 0
     point 4.3362, 57.4624
     point 6.5000, 57.5002
     point 8.6637, 57.4624
-    shape GX_LINESTRIP, 10, 3, 0x1C6C94FF
+    shaded GX_LINESTRIP, 10, 3, 0
     point 68.4624, -7.8362
     point 68.5002, -10.0000
     point 68.4624, -12.1638
-    shape GX_LINESTRIP, 10, 3, 0x1C6C94FF
+    shaded GX_LINESTRIP, 10, 3, 0
     point 8.6637, -71.9624
     point 6.5000, -72.0002
     point 4.3362, -71.9624
-    shape GX_LINESTRIP, 10, 16, 0x30C8FFFF
+    shaded GX_LINESTRIP, 10, 16, 1
     point 30.8312, 75.8990
     point 36.0443, 74.1329
     point 41.1306, 72.0292
@@ -103,7 +113,7 @@
     point 83.0292, 30.1306
     point 85.1329, 25.0444
     point 86.8990, 19.8313
-    shape GX_LINESTRIP, 10, 16, 0x30C8FFFF
+    shaded GX_LINESTRIP, 10, 16, 1
     point 86.8990, -34.3313
     point 85.1329, -39.5444
     point 83.0292, -44.6306
@@ -120,15 +130,15 @@
     point 41.1306, -86.5292
     point 36.0443, -88.6329
     point 30.8312, -90.3990
-    shape GX_LINESTRIP, 10, 3, 0x30C8FFFF
+    shaded GX_LINESTRIP, 10, 3, 1
     point 3.5684, 79.4491
     point 6.4999, 79.5003
     point 9.4315, 79.4491
-    shape GX_LINESTRIP, 10, 3, 0x30C8FFFF
+    shaded GX_LINESTRIP, 10, 3, 1
     point 90.4491, -7.0684
     point 90.5003, -10.0000
     point 90.4491, -12.9316
-    shape GX_LINESTRIP, 10, 3, 0x30C8FFFF
+    shaded GX_LINESTRIP, 10, 3, 1
     point 9.4315, -93.9491
     point 6.4999, -94.0003
     point 3.5684, -93.9491
@@ -147,7 +157,7 @@
     point 9.0000, -7.5000
     point 4.0000, -7.5000
     point 9.0000, -12.5000
-    shape GX_LINES, 12, 26, 0x8DFF6EFF
+    shaded GX_LINES, 12, 26, 2
     point 0.0000, 13.8000
     point 3.0000, 13.8000
     point 4.9083, 13.8000
@@ -174,7 +184,7 @@
     point 56.9916, 13.8000
     point 58.9000, 13.8000
     point 61.9000, 13.8000
-    shape GX_LINES, 12, 44, 0xFF8C8CFF
+    shaded GX_LINES, 12, 44, 3
     point 0.0000, -32.0000
     point 0.5000, -32.0000
     point 1.4952, -32.0000

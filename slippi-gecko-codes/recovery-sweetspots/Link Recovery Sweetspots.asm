@@ -6,11 +6,21 @@
 
     .set FIGHTER_KIND, 6
     .set BEHIND, 1
+    .set SHADES, 5
+
+    # The shades each player's are drawn in: ports 1 to 4, then any other.
+    .macro port_shades
+    .long 0xFFB9AFFF, 0xFF82A5FF, 0xFFD2DCFF, 0x8F767BFF, 0xFF4646FF
+    .long 0x50FFFFFF, 0x9BB4FFFF, 0xBEE1FFFF, 0x6A7E8FFF, 0x4682FFFF
+    .long 0xFFFF9BFF, 0xE6BE64FF, 0xFFF0CDFF, 0x8F8773FF, 0xFFC800FF
+    .long 0xB4FFAAFF, 0x64DCA0FF, 0xD7FFD2FF, 0x788F76FF, 0x32C846FF
+    .long 0xE6E6E6FF, 0xAAAABEFF, 0xD2D2DCFF, 0x76767BFF, 0xA0A0A0FF
+    .endm
 
     # Points are (out from the right ledge, up from it); the left ledge
     # mirrors them.
     .macro character_data
-    shape GX_LINES, 12, 22, 0x8DFF6EFF
+    shaded GX_LINES, 12, 22, 0
     point 0.0000, 2.0000
     point 3.0000, 2.0000
     point 4.9900, 2.0000
@@ -33,7 +43,7 @@
     point 47.9100, 2.0000
     point 49.9000, 2.0000
     point 52.9000, 2.0000
-    shape GX_LINES, 12, 42, 0xFF8C8CFF
+    shaded GX_LINES, 12, 42, 1
     point 0.0000, -39.8000
     point 0.5000, -39.8000
     point 1.5250, -39.8000
@@ -76,24 +86,24 @@
     point 29.4750, -39.8000
     point 30.5000, -39.8000
     point 31.0000, -39.8000
-    shape GX_LINES, 8, 2, 0xC8A0FFFF
+    shaded GX_LINES, 8, 2, 2
     point 61.8000, -9.3000
     point 59.1000, -13.6000
-    shape GX_LINES, 8, 2, 0x705A8FFF
+    shaded GX_LINES, 8, 2, 3
     point 59.1000, -13.6000
     point 48.0000, -23.1000
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 4
     point 26.9000, -62.9000
     point 32.9000, -60.4000
-    shape GX_POINTS, 42, 1, 0x30C8FFFF
+    shaded GX_POINTS, 42, 1, 4
     point 26.9000, -62.9000
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 4
     point 32.9000, -60.4000
     point 38.3000, -53.4000
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 4
     point 38.3000, -53.4000
     point 43.7000, -41.9000
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 4
     point 43.7000, -41.9000
     point 49.7000, -23.9000
     shape GX_LINES, 12, 4, 0xFFFFFFFF

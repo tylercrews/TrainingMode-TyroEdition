@@ -4,8 +4,8 @@ Training Mode's [Recovery Sweetspots](../../docs/RECOVERY-SWEETSPOTS.md) for van
 
 There are two versions:
 
-- **On screen**, [on-screen-recovery-sweetspots.txt](on-screen-recovery-sweetspots.txt) (**Recovery Sweetspots On Screen**): one code for whoever's in the match, your opponents included, each in their port's color. That's Training Mode's **Everyone**.
-- **Per character**, [one code each](#the-codes) for all 26: just that character's, whoever plays them, with a color for each move. That's Training Mode's **You**. Enable the ones for the characters you play. They can all be on at once, and each stays hidden until its character is in the match.
+- **On screen**, [on-screen-recovery-sweetspots.txt](on-screen-recovery-sweetspots.txt) (**Recovery Sweetspots On Screen**): one code for whoever's in the match, your opponents included, each in shades of their port's color. That's Training Mode's **Everyone**.
+- **Per character**, [one code each](#the-codes) for all 26: just that character's, whoever plays them, in shades of that player's port color too, with the X and the dim marks. That's Training Mode's **You**. Enable the ones for the characters you play. They can all be on at once, and each stays hidden until its character is in the match.
 
 Use one version or the other. With both on, a character's marks draw twice, one over the other.
 
@@ -15,19 +15,20 @@ They only draw: they read the stage's ledges and who's playing, and never change
 
 ## Reading the marks
 
-| Move | Looks like | Per character |
+| Move | Looks like | Shade, in blue |
 | --- | --- | --- |
 | Up-B you aim (Fox, Falco, Sheik, Zelda, Mewtwo, Pikachu, Pichu, Ness) | a ring: up-B from it, straight at the X | blue |
 | Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
-| Side-B | a thick bar | yellow |
-| Double jump | a dotted line, where the jump's rings show | light red |
-| Air dodge | a dashed line | green |
-| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | lavender |
-| Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | orange |
+| Side-B | a thick bar | sky blue |
+| Double jump | a dotted line, where the jump's rings show | pale blue |
+| Air dodge | a dashed line | cyan |
+| Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
+| Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
 | Fox's and Falco's Landing Line | a thin line under the ring | pink |
 
-- **On screen**, the shape is the move and the color is whose it is: red, blue, yellow and green for ports 1 to 4. It leaves out the X, the dim marks (but a grapple's) and the Landing Line, so 4 characters at once stay readable. Two on the same character share one set, in the first one's color. Zelda's and Sheik's swap as they transform.
+- **The shape is the move and the color is whose it is:** shades of red, blue, yellow and green for ports 1 to 4, so two characters' marks don't get mixed up. The table has port 2's.
+- **On screen** leaves out the X, the dim marks (but a grapple's) and the Landing Line, so 4 characters at once stay readable. Two on the same character share one set, in the first one's color. Zelda's and Sheik's swap as they transform.
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
 - **Dim marks** are a shorter version of the move, or an up-B held toward the stage: Fox's and Falco's three shortened side-Bs, an unsmashed Green Missile or Skull Bash, and Mario's up-B turned in.
@@ -88,8 +89,8 @@ On other stages they do nothing. Every code has its own hook, so they run alongs
 ## How it works
 
 - **The marks** are [src/recovery_spots.h](../../src/recovery_spots.h)'s, which Training Mode draws, so they're always the same. `scripts/recovery_spots.py` measures them by flying each move with the game's own code.
-- **On screen** is that header compiled as it is ([overlay.c](overlay.c)), 9.3 KB with all 26 characters' numbers. It hooks `80036DD8`, the first instruction (`mflr r0`) of loadFile_PdPm.dat, which only StartMelee calls (`8016E7E0`), once per match. It runs the whole original, then makes one GObj with a draw. The draw reads each fighter's ledge-grab box and up-B attributes live.
-- **Per character** codes hold their shapes as points, 1.5 to 3.2 KB each, and draw them with [up-b-overlay.inc](../up-b-overlay/up-b-overlay.inc), as the Up-B Overlay codes did. The build script records the points by running the same header. 26 copies of the C would have been 5 to 9 KB each.
+- **On screen** is that header compiled as it is ([overlay.c](overlay.c)), 9.7 KB with all 26 characters' numbers. It hooks `80036DD8`, the first instruction (`mflr r0`) of loadFile_PdPm.dat, which only StartMelee calls (`8016E7E0`), once per match. It runs the whole original, then makes one GObj with a draw. The draw reads each fighter's ledge-grab box and up-B attributes live.
+- **Per character** codes hold their shapes as points, 1.6 to 3.4 KB each, and draw them with [up-b-overlay.inc](../up-b-overlay/up-b-overlay.inc), as the Up-B Overlay codes did, each with a table of its shades for every port. The build script records the points by running the same header. 26 copies of the C would have been 5 to 9 KB each.
 - **Their hooks** each run once per match and aren't branches, with no float register or compare live across them that the code doesn't put back. The first 17 are in StartMelee, and are the ones those characters' Up-B Overlay codes had, so an old one left on can't run alongside its new one. The other 9 are in InitalizeCamera (`80030688`), which only StartMelee calls (`8016E7B8`).
 - **Drawing** is on GX link 4's first pass, which the match camera draws before the fighters (link 5) and items (6). Depth testing is off, so the stage never hides them, except for the faint red in Fox's and Falco's gaps.
 - **Rollback:** they keep nothing between frames, so Slippi's rollback, which replays frames without drawing them, needs nothing done.
@@ -108,7 +109,7 @@ python scripts/build_recovery_sweetspots_gecko.py --write
 
 [tests/test_recovery_sweetspots_gecko.py](../../tests/test_recovery_sweetspots_gecko.py) runs all 27 text codes in a PowerPC emulator, with the game functions stubbed and the GX writes recorded, so it checks what the codes ask to draw, not the picture:
 
-- Each per-character code draws exactly what Training Mode does for that character at both ledges, plus the Landing Line for Fox and Falco, and its `.asm` is what the header draws now.
+- Each per-character code draws exactly what Training Mode does for that character at both ledges, in its port's shades, plus the Landing Line for Fox and Falco, and its `.asm` is what the header draws now.
 - The on-screen code draws what Training Mode's Everyone does, for all 26, in each port's color: once per character, and swapping as Zelda and Sheik transform.
 - Nothing draws on other stages, on other render passes, or with the character not in the match.
 - Every hook leaves the registers as the instruction it replaced would have, compares included, and isn't used by any other code in this folder's parent or by Slippi's own. Each replaces the instruction the vanilla DOL has there, and StartMelee is the only caller of the two functions outside it.

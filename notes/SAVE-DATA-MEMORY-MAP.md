@@ -278,7 +278,7 @@ Score slot 11, Attack on Shield's until T11, which never wrote it. A `TYEX` reco
 
 | Byte | Bit | Setting |
 | --- | --- | --- |
-| 0 | 0-3 | Global: Air Dodge Lines color (`TM_SETTING_LINE_COLOR`, `TM_LINE_AIR_DODGE`, `AIR_DODGE_BYTE`), stored as its distance from the default Green (2) mod 15, so 0 reads as Green, and so does a stored 15 ([docs/RECOVERY-SWEETSPOTS.md](../docs/RECOVERY-SWEETSPOTS.md#the-air-dodge-lines-color)) |
+| 0 | 0-3 | Global: Air Dodge Lines color (`TM_SETTING_LINE_COLOR`, `TM_LINE_AIR_DODGE`, `AIR_DODGE_BYTE`), 0 Auto (its default, value 15), 15 Green (2), and 1-14 the other colors' distance from Green mod 15 (`line_stored`) ([docs/RECOVERY-SWEETSPOTS.md](../docs/RECOVERY-SWEETSPOTS.md#the-air-dodge-lines-color)) |
 | 0 | 4-7 | Edge Cancel Training: Target Edge (`TM_EC_TARGET`, `TM_SETTING_EDGE_CANCEL`, field 67's index 1, T14, `TMEdgeCancelTarget`): the edges from left to right, 0 Main Stage Left to 7 Main Stage Right, then 8 Random. Saved XOR 7, so 0 bits are Main Stage Right, the default, and a value past 8 reads as it too |
 | 1-3 | 0-7 | **Free** |
 

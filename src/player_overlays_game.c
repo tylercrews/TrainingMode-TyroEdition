@@ -27,7 +27,7 @@
  * beside the stage overlays' (PlayerOverlays_MatchStart).
  *
  * Recovery Sweetspots can be for everyone in the match instead: then each
- * port's are in its color, CPUs' included.
+ * port's are in shades of its color, CPUs' included.
  *
  * An event that draws one of them itself (EventDesc's own_hop_lines,
  * own_upb_overlay, own_ps_bubble and own_edge_cancel) is left alone: Target Practice and Grabs-ercise draw their
@@ -103,30 +103,32 @@ static void DrawHopLines(void) {
 }
 
 /* Recovery Sweetspots at both ledges (RecoverySpots_Draw): each human player's,
- * a color for each move (the air dodge's the Air Dodge Lines color), or
- * everyone's in their port's color, the game's own four and gray past them. Once per character: two on one share a set, in the
- * first's color. The double jump's stays out for a fighter whose DJ Sweetspot
- * (You) is drawn, since it's the same line. Fox, Falco, Pikachu and Pichu also
- * get their edge cancels on the stage's platforms (edge_cancels.h). */
+ * or everyone's. One human's are blue, a shade for each move, and with several,
+ * or for everyone, they're shades of their port's color. Yours have the air
+ * dodge's in the Air Dodge Lines color once one's picked. Once per character:
+ * two on one share a set, in the first's color. The double jump's stays out for
+ * a fighter whose DJ Sweetspot (You) is drawn, since it's the same line. Fox,
+ * Falco, Pikachu and Pichu also get their edge cancels on the stage's platforms
+ * (edge_cancels.h). */
 static void DrawRecoverySpots(bool everyone) {
-    static const GXColor ports[PORTS] = {
-        { 0xff, 0x46, 0x46, 0xff }, { 0x50, 0x8c, 0xff, 0xff }, { 0xff, 0xd2, 0x28, 0xff },
-        { 0x46, 0xd2, 0x5a, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff }, { 0xb4, 0xb4, 0xb4, 0xff },
-    };
     Vec2 ledges[2];
     if (!LegalLedges(ledges)) return;
     bool dj = Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
-    GXColor air_dodge = SolidLineColor(Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE));
+    bool dots = Settings_Get(TM_SETTING_FLAG, TM_FLAG_EDGE_CANCEL) && !EventDraws(OWN_EDGE_CANCEL);
+    unsigned air_dodge = Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE);
+    int humans = 0;
+    for (int ply = 0; ply < PORTS; ++ply) humans += Yours(ply) != 0;
     u32 drawn = 0;
     for (int ply = 0; ply < PORTS; ++ply) {
         GOBJ *fighter = Fighter_GetGObj(ply);
         FighterData *yours = Yours(ply), *ft = everyone && fighter ? fighter->userdata : yours;
         if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn & (1u << ft->kind)) continue;
         drawn |= 1u << ft->kind;
+        RecoveryColors colors = everyone || humans > 1 ? *Recovery_PortShades(ply) : Recovery_Shades[SHADES_BLUE];
+        if (!everyone && air_dodge != TM_LINE_AUTO) colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);
         for (int side = 0; side < 2; ++side)
-            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, everyone ? &ports[ply] : 0,
-                               dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0, air_dodge);
-        EdgeCancels_Draw(ft, everyone ? &ports[ply] : 0, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
+            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &colors, everyone, dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0);
+        EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B], colors.of[SPOT_UP_B], dots && yours);
     }
 }
 

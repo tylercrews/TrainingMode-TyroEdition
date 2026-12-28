@@ -727,8 +727,8 @@ static int global_ps_shots(unsigned field,unsigned index) { return field==TM_SET
  * Training's Jab Timer (event_bits). Byte 0's bits 6..7 are free. */
 static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5_OFFSET); }
 /* The sixth global word, in score slot 11 (TM_GLOBALS6_OFFSET), which only a version 35
- * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), stored as
- * the other lines' (global_line), so 0 reads as Green, and bits 4..7 Edge Cancel Training's Target Edge
+ * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), 0 for
+ * Auto (line_stored), and bits 4..7 Edge Cancel Training's Target Edge
  * (event_bits). The other 24 bits are free. */
 static uint8_t *globals6(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS6_OFFSET); }
 #define AIR_DODGE_BYTE 0
@@ -1002,6 +1002,17 @@ static uint8_t *line_byte(uint8_t *r,unsigned line) {
 static int owns_line(const uint8_t *r,unsigned line) {
     return line==TM_LINE_AIR_DODGE?supported(r):line==TM_LINE_WAVEDASH_DRIFT?owns_ps_shots(r):owns_globals(r);
 }
+/* What a color is saved as: its distance from the default. The air dodge's 0 is Auto, and Green, which was
+ * its default first, is 15, so a color picked before Auto stays the same. */
+#define AIR_DODGE_GREEN (TM_COLOR_GREEN-TM_COLOR_WHITE)
+static unsigned line_stored(unsigned line,unsigned value) {
+    if(line!=TM_LINE_AIR_DODGE) return (value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(line))%TM_TARGETS_COLOR_COUNT;
+    return value==TM_LINE_AUTO?0:value==AIR_DODGE_GREEN?15:(value+TM_TARGETS_COLOR_COUNT-AIR_DODGE_GREEN)%TM_TARGETS_COLOR_COUNT;
+}
+static unsigned line_value(unsigned line,unsigned stored) {
+    if(line!=TM_LINE_AIR_DODGE) return stored<TM_TARGETS_COLOR_COUNT?(stored+TM_LineDefault(line))%TM_TARGETS_COLOR_COUNT:TM_LineDefault(line);
+    return !stored?TM_LINE_AUTO:(stored%TM_TARGETS_COLOR_COUNT+AIR_DODGE_GREEN)%TM_TARGETS_COLOR_COUNT;
+}
 static unsigned line_shift(unsigned line) { return line==TM_LINE_DASH || line==TM_LINE_DROP?4:0; }
 /* The hops' line colors are Target Practice's Hop Peak Lines colors. */
 static int hop_line(unsigned field,unsigned index) {
@@ -1011,7 +1022,7 @@ static unsigned hop_line_index(unsigned index) { return index==TM_LINE_FULL_HOP?
 typedef char TMExtension_LineColors[(TM_TARGETS_COLOR_COUNT==15 && TM_LINE_DOUBLE_JUMP_DEFAULT<TM_TARGETS_COLOR_COUNT &&
     TM_LINE_DASH_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DEFAULT<TM_TARGETS_COLOR_COUNT &&
     TM_LINE_DROP_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DRIFT_DEFAULT<TM_TARGETS_COLOR_COUNT &&
-    TM_LINE_AIR_DODGE_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_COUNT==8) ? 1 : -1];
+    TM_LINE_AUTO==15 && TM_LINE_COUNT==8) ? 1 : -1];
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
@@ -1536,9 +1547,7 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return stored<TM_TARGETS_SIZE_COUNT?(stored+initial)%TM_TARGETS_SIZE_COUNT:initial;
     }
     if(global_line(field,index)) {
-        unsigned initial=TM_LineDefault(index);
-        unsigned stored=owns_line(r,index)?(*line_byte((uint8_t *)r,index)>>line_shift(index))&15:0;
-        return stored<TM_TARGETS_COLOR_COUNT?(stored+initial)%TM_TARGETS_COLOR_COUNT:initial;
+        return line_value(index,owns_line(r,index)?(*line_byte((uint8_t *)r,index)>>line_shift(index))&15:0);
     }
     if(field==TM_SETTING_LINE_COLOR) return 0;
     if(field==TM_SETTING_OSD_COLOR_EXTRA) {
@@ -1739,7 +1748,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int favorite=field==TM_SETTING_EVENT_FAVORITE_SLOT && index<=TM_EVENT_FAVORITES_SHOWN;
     const ExtensionPreference *p=preference(field,index);
     if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !threat2 && !precision && !size && !ps_row && !tc_distances && !tc_face && !pikachu && !more && !ledge_laser && !rows && !shots && !followup && !bits && !drift && !crouch && !meteor && !boost && !edge && !line && !extra && !grid && !costume && !name && !favorite && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:bits?bits->count:followup?ps_followup_mask(index)+1:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat||threat2||drift||boost||edge?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:tc_distances?TM_COLOR_COUNT:pikachu?256:more?TM_EG_RECOVERY_MORE_COUNT:ledge_laser?TM_LEDGECHASE_LASER_COUNT:rows?ledge_rows_count(index):shots?TM_PS_SHOTS_COUNT:bits?bits->count:followup?ps_followup_mask(index)+1:crouch?crouch_count(index):meteor?TM_MC_MOVE_COUNT:tc_face?TM_TECHCHASE_FACE_COUNT:line?TM_LineCount(index):extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:favorite?2:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r) && !version29(r) && !version30(r) && !version31(r) && !version32(r) && !version33(r) && !version34(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1824,7 +1833,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(boost) { uint8_t *byte=&ps_shots(r)[DRIFT_BYTE]; *byte=(*byte&~BOOST_GRAB_BIT)|(value?BOOST_GRAB_BIT:0); }
     else if(ledge_laser) { uint8_t *byte=&globals4(r)[LEDGE_LASER_BYTE]; *byte=(*byte&~LEDGE_LASER_MASK)|value; }
     else if(line) {
-        unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
+        unsigned shift=line_shift(index), stored=line_stored(index,value);
         uint8_t *byte=line_byte(r,index);
         *byte=(*byte&~(15u<<shift))|(stored<<shift);
     }

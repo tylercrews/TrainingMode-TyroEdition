@@ -12,7 +12,7 @@ static const u8 LineColors[TM_TARGETS_COLOR_COUNT][3] = {
     {160, 160, 160}, {120, 200, 255}, {200, 160, 255},
 };
 
-/* Line color `value` as it is, opaque: Recovery Sweetspots' air dodge line. */
+/* Line color `value` as it is, opaque: Recovery Sweetspots' air dodge line, unless it's Auto. */
 static inline GXColor SolidLineColor(int value) {
     return (GXColor){LineColors[value][0], LineColors[value][1], LineColors[value][2], 255};
 }

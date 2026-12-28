@@ -493,11 +493,9 @@ void TestOverlayPlatform(int left, int right, int y) {
 }
 int TestDJSweetspotFlag(void) { return TM_FLAG_DJ_SWEETSPOT; }
 void TestOverlayDraw(int pass) { Draw_RecoverySpots(0, pass); }
-/* What recovery_spots.h and edge_cancels.h draw for fighter `ply`: in the CPU's
- * color or each move's, without the double jump's line or with it. */
-void TestSpotsOf(int ply, int orange, int skip_dj) {
-    DrawRecoverySpots(&gobjs[ply], orange ? &CPU_SpotColor : 0, skip_dj ? 1 << SPOT_DOUBLE_JUMP : 0);
-}
+/* What recovery_spots.h and edge_cancels.h draw for fighter `ply`: as the CPU's
+ * or yours, without the double jump's line or with it. */
+void TestSpotsOf(int ply, int cpu, int skip_dj) { DrawRecoverySpots(&gobjs[ply], cpu, skip_dj ? 1 << SPOT_DOUBLE_JUMP : 0); }
 /* Recovery Punish Timing's row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */
 int TestRecoveryPunishRow(int key) {
     EventOption *option = &Options_Main[OPT_MAIN_RECOVERY_PUNISH];

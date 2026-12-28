@@ -79,14 +79,19 @@ def replaced(words):
     return words[at]
 
 
-def shapes(path):
-    """(GX shape, width, count, color, points) from the code's .asm."""
-    found = []
+def shapes(path, port=0):
+    """(GX shape, width, count, color, points) from the code's .asm, its shades being one port's (from 0)."""
+    found, rows = [], []
     for line in path.read_text().splitlines():
         line = line.split('#')[0].strip()
         if line.startswith('shape '):
             kind, width, count, color = (part.strip() for part in line[6:].split(','))
             found.append((GX[kind], int(width), int(count), int(color, 16), []))
+        elif line.startswith('shaded '):
+            kind, width, count, shade = (part.strip() for part in line[7:].split(','))
+            found.append((GX[kind], int(width), int(count), rows[port][int(shade)], []))
+        elif line.startswith('.long ') and ',' in line:
+            rows.append([int(color, 16) for color in line[6:].split(',')])
         elif line.startswith('point '):
             found[-1][4].append(tuple(f32(float(part)) for part in line[6:].split(',')))
     return found

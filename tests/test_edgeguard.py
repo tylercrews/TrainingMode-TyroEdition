@@ -1837,9 +1837,10 @@ class RecoverySpotsTests(unittest.TestCase):
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100),
              PIKACHU: (90, 110, 100)}
-    BLUE, YELLOW, LIGHT_RED, GREEN = ((0x30, 0xc8, 0xff, 0xff), (0xff, 0xe0, 0x00, 0xff), (0xff, 0x8c, 0x8c, 0xff),
-                                      (0x8d, 0xff, 0x6e, 0xff))
-    ORANGE = (0xff, 0x96, 0x32, 0xff)
+    # Your blues, and the CPU's oranges: up-B, side-B, double jump and air dodge.
+    BLUES = UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE = ((0x46, 0x82, 0xff, 0xff), (0x46, 0xbe, 0xff, 0xff), (0x9b, 0xb4, 0xff, 0xff),
+                                                    (0x50, 0xff, 0xff, 0xff))
+    ORANGES = (0xff, 0x82, 0x1e, 0xff), (0xff, 0xaa, 0x32, 0xff), (0xff, 0xaa, 0x78, 0xff), (0xff, 0xd7, 0x8c, 0xff)
 
     @classmethod
     def setUpClass(cls): build()
@@ -1905,7 +1906,7 @@ class RecoverySpotsTests(unittest.TestCase):
         self.m.call('TestOverlayRows', 1, 0)
         drawn = self.drawn()
         self.assertEqual(drawn, self.spots(self.PLAYER))
-        for color in self.BLUE, self.YELLOW, self.LIGHT_RED, self.GREEN:
+        for color in self.BLUES:
             out = [abs(x) for x, _, c in drawn if c == color]
             for side in (-1, 1):
                 self.assertTrue([1 for x, _, c in drawn if c == color and x * side > 0], (color, side))
@@ -1915,16 +1916,17 @@ class RecoverySpotsTests(unittest.TestCase):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FOX)
         self.m.call('TestOverlayRows', 1, 1)
-        green, cyan = self.drawn(), (0x00, 0xff, 0xff, 0xff)
-        self.m.call('TestAirDodgeColor', 5)  # Cyan, by its place in the palette from White.
-        self.assertNotIn(cyan, {c for _, _, c in green})
-        self.assertEqual(self.drawn(), [(x, y, cyan if c == self.GREEN else c) for x, y, c in green])
+        auto, green = self.drawn(), (0x8d, 0xff, 0x6e, 0xff)
+        self.assertIn(self.AIR_DODGE, {c for _, _, c in auto})
+        self.m.call('TestAirDodgeColor', 2)  # Green, by its place in the palette from White.
+        self.assertEqual(self.drawn(), [(x, y, green if c == self.AIR_DODGE else c) for x, y, c in auto])
 
     def test_the_cpus_is_all_orange_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.SHEIK)
         cpu, yours = self.spots(self.CPU, True), self.spots(self.PLAYER)
-        self.assertEqual({c for _, _, c in cpu}, {self.ORANGE})
+        self.assertLessEqual({c for _, _, c in cpu}, {*self.ORANGES})
+        self.assertIn(self.ORANGES[0], {c for _, _, c in cpu})
         self.m.call('TestOverlayRows', 1, 1)
         self.assertEqual(self.drawn(), cpu + yours)
         self.m.call('TestOverlayRows', 0, 1)
@@ -1938,7 +1940,7 @@ class RecoverySpotsTests(unittest.TestCase):
         self.m.call('TestOverlayPlatform', -58, -20, 27)
         added = self.drawn()[len(without):]
         self.assertEqual(self.drawn()[:len(without)], without)
-        self.assertEqual({c for _, _, c in added}, {self.YELLOW})
+        self.assertEqual({c for _, _, c in added}, {self.SIDE_B})
         self.assertEqual({round(x) for x, y, _ in added if round(y) == 27 and -58 <= x <= -20} & {-58, -20}, {-58, -20})
         self.m.call('TestOverlayRows', 0, 1)  # Falcon has none.
         self.assertEqual(self.drawn(), self.spots(self.CPU, True))
@@ -1965,7 +1967,7 @@ class RecoverySpotsTests(unittest.TestCase):
         self.m.call('TestFlag', self.m.call('TestDJSweetspotFlag'), 1)
         drawn = self.drawn()
         self.assertEqual(drawn, self.spots(self.CPU, True) + self.spots(self.PLAYER, False, True))
-        self.assertNotIn(self.LIGHT_RED, {c for _, _, c in drawn})
+        self.assertNotIn(self.DOUBLE_JUMP, {c for _, _, c in drawn})
 
     def test_knockback_never_moves_the_marks(self):
         self.fighter(self.PLAYER, self.FOX)

@@ -214,7 +214,7 @@ The **Line Colors & Threat Lines** page (the third, T13) has the line colors dow
 | Drop-Through | Blue | Threat Range Lines' platform drop | | |
 | Air Dodge | Green | | | |
 
-The air dodge's (T14) is [Recovery Sweetspots](RECOVERY-SWEETSPOTS.md#the-air-dodge-lines-color)' dashed line off each ledge, which isn't a hop's peak: it's how low you can air dodge from and still grab. It's the [sixth global word](../notes/SAVE-DATA-MEMORY-MAP.md#sixth-global-word-0x1a9c0x1a9f)'s byte 0 bits 0-3, stored as its distance from Green, and logical row 68.
+The air dodge's (T14) is [Recovery Sweetspots](RECOVERY-SWEETSPOTS.md#the-air-dodge-lines-color)' dashed line off each ledge, which isn't a hop's peak: it's how low you can air dodge from and still grab. It's the [sixth global word](../notes/SAVE-DATA-MEMORY-MAP.md#sixth-global-word-0x1a9c0x1a9f)'s byte 0 bits 0-3, 0 for Auto (its default, the shade that goes with your other marks) or a color, and logical row 68.
 
 These defaults are from T11, picked so the lines don't grab too much attention: the full hop's gray stands back, the short hop's sky blue goes well with it, the drop's blue goes with the short hop's, and the dash's teal and the wavedash's lavender are easy to see without pulling the eye. Before, the dash was cyan, the short hop orange, the full hop teal, the wavedash magenta and the drop green.
 

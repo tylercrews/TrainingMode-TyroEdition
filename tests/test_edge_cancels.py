@@ -21,7 +21,7 @@ import test_recovery_spots as training  # noqa: E402
 training.ELF = ROOT / 'build/edge-cancels-test.elf'  # Its own, since the suites run side by side.
 FRICTION, STAGE_FRICTION = 0x80084F3C, 0x80084A40  # Physics_Friction, and the floor's multiplier.
 FOX, MARIO, PIKACHU, FALCO, PICHU = 1, 0, 12, 22, 23
-YELLOW, BLUE, PORT = 0xFFE000FF, 0x30C8FFFF, 0x508CFFFF
+SIDE_B, UP_B = 0x46BEFFFF, 0x4682FFFF
 BATTLEFIELD = [(-576, 272, -200, 272), (-188, 544, 188, 544), (200, 272, 576, 272)]
 MEASURED = []
 
@@ -116,10 +116,10 @@ class Machine(training.Machine):
             self.fn('TestLineKind', i, *kinds.get(f'line{i}', (1, 1, 0, 0)))
         self.fn('TestLines', len(lines))
 
-    def edges(self, kind, one=False):
+    def edges(self, kind, thin=False):
         self.writes.clear()
         batches, at = [], 0
-        for i in range(self.fn('TestDrawEdgeCancels', kind, one)):
+        for i in range(self.fn('TestDrawEdgeCancels', kind, thin)):
             size, shape, width, on_top = (self.fn('TestStart', i, what) for what in range(4))
             vertices = []
             for _ in range(size):
@@ -166,15 +166,21 @@ class DrawTest(unittest.TestCase):
                 for (x, y, color), (ahead, up) in zip(outline, around):
                     self.assertAlmostEqual(x, edge - side * ahead, delta=.06)
                     self.assertAlmostEqual(y, 27.2 + up, delta=.06)
-                    self.assertEqual(color, YELLOW)
+                    self.assertEqual(color, SIDE_B)
         for kind in PIKACHU, PICHU:
             self.assertFalse([b for b in self.m.edges(kind) if len(b[0]) > 2])
-            self.assertEqual({at[2] for b in self.m.edges(kind) for at in b[0]}, {BLUE})
+            self.assertEqual({at[2] for b in self.m.edges(kind) for at in b[0]}, {UP_B})
 
-    def test_a_port_color_and_nobody_else(self):
+    def test_the_bars_are_thin_under_the_edge_cancel_dots(self):
         self.m.stage(BATTLEFIELD)
         for kind in FOX, PIKACHU:
-            self.assertEqual({at[2] for b in self.m.edges(kind, one=True) for at in b[0]}, {PORT})
+            thick, thin = self.m.edges(kind), self.m.edges(kind, thin=True)
+            self.assertEqual({b[2] for b in thick if len(b[0]) == 2}, {24})
+            self.assertEqual({b[2] for b in thin}, {10})
+            self.assertEqual([b[0] for b in thin], [b[0] for b in thick])
+
+    def test_nobody_else_has_them(self):
+        self.m.stage(BATTLEFIELD)
         for kind in set(range(27)) - {FOX, FALCO, PIKACHU, PICHU}:
             self.assertEqual(self.m.edges(kind), [], kind)
 

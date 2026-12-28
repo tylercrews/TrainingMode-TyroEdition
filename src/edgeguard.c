@@ -788,23 +788,23 @@ static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
 
 // Recovery Sweetspots ----------------------------------
 
-/* The CPU's marks are all orange (the Change Characters Orange), so they read
- * apart from yours where the two overlap. */
-static const GXColor CPU_SpotColor = { 0xff, 0x96, 0x32, 0xff };
-
 /* Where a fighter starts every recovery from to grab the ledge, at both ledges,
  * and its edge cancels on the stage's platforms, as the global Recovery
- * Sweetspots draws them (player_overlays_game.c): a color for each move, the air
- * dodge's the global Air Dodge Lines color, or all in one, without the dim marks
- * and the X. */
-static void DrawRecoverySpots(GOBJ *fighter, const GXColor *one, int skip) {
+ * Sweetspots draws them (player_overlays_game.c): yours in shades of blue, the
+ * air dodge's in the global Air Dodge Lines color once one's picked, and the
+ * CPU's in shades of orange, without the dim marks and the X, so the two read
+ * apart where they overlap. */
+static void DrawRecoverySpots(GOBJ *fighter, bool cpu, int skip) {
     if (!fighter)
         return;
     FighterData *ft = fighter->userdata;
-    GXColor air_dodge = SolidLineColor(TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE));
+    RecoveryColors colors = Recovery_Shades[cpu ? SHADES_ORANGE : SHADES_BLUE];
+    unsigned air_dodge = TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE);
+    if (!cpu && air_dodge != TM_LINE_AUTO)
+        colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);
     for (int side = 0; side < 2; ++side)
-        RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, one, skip, air_dodge);
-    EdgeCancels_Draw(ft, one, Recovery_Colors[SPOT_SIDE_B], Recovery_Colors[SPOT_UP_B]);
+        RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, &colors, cpu, skip);
+    EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B], colors.of[SPOT_UP_B], !cpu && TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_EDGE_CANCEL));
 }
 
 /* The Player and CPU Recovery Sweetspots rows, in world space with the match
@@ -822,9 +822,9 @@ static void Draw_RecoverySpots(GOBJ *gobj, int pass) {
     COBJ *cur_cam = COBJ_GetCurrent();
     CObj_SetCurrent(*stc_matchcam_cobj);
     if (cpu)
-        DrawRecoverySpots(Fighter_GetGObj(1), &CPU_SpotColor, 0);
+        DrawRecoverySpots(Fighter_GetGObj(1), true, 0);
     if (player)
-        DrawRecoverySpots(Fighter_GetGObj(0), 0, TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT) ? 1 << SPOT_DOUBLE_JUMP : 0);
+        DrawRecoverySpots(Fighter_GetGObj(0), false, TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT) ? 1 << SPOT_DOUBLE_JUMP : 0);
     CObj_SetCurrent(cur_cam);
 }
 

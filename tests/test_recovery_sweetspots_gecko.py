@@ -30,7 +30,7 @@ LEDGES = ((-100.0, 0.0), (100.0, 0.0))  # Where test_recovery_spots.py's probe h
 ON_SCREEN = 'on-screen'
 COMMON = 0x80E80000  # The common fighter data, for the stick's deadzones.
 FTCOMMON_POINTER = 0x804D6554
-PORTS = (0xFF4646FF, 0x508CFFFF, 0xFFD228FF, 0x46D25AFF, 0xB4B4B4FF, 0xB4B4B4FF)
+PORTS = (0, 1, 2, 3, 4, 4)  # Recovery_Shades: the port colors in order, and gray.
 MATH = {0x80022C30: lambda y, x: math.atan2(y, x), 0x80326240: lambda x, _: math.cos(x),
         0x803263D4: lambda x, _: math.sin(x), 0x8000D5BC: lambda x, _: math.sqrt(x)}
 PINK = 0xFF60E0FF
@@ -97,16 +97,13 @@ class OnScreen(gecko.Machine):
         return batches
 
 
-def wanted(machine, kind, color=None):
-    """What Training Mode draws for one character at both ledges, in draw order, in gecko.Machine.drawn's shape. The
-    probe's one color is port 2's, and a grapple's dim part is 9 sixteenths of it."""
-    dim = lambda c: sum(((c >> at & 0xFF) * 9 // 16) << at for at in (24, 16, 8)) | c & 0xFF  # noqa: E731
-    port = {} if color is None else {PORTS[1]: color, dim(PORTS[1]): dim(color)}
+def wanted(machine, kind, shades, plain=False):
+    """What Training Mode draws for one character at both ledges in a port's shades, in draw order, in
+    gecko.Machine.drawn's shape: a player's own, or Everyone's (plain)."""
     batches = []
     for out in (-1, 1):
-        for vertices, shape, width, _ in machine.draw(kind, out, one=color is not None):
-            batches.append((shape, width, len(vertices),
-                            [(out * (100 + x), y, 0.0, port.get(c, c)) for x, y, c in vertices]))
+        for vertices, shape, width, _ in machine.draw(kind, out, plain=plain, shades=shades):
+            batches.append((shape, width, len(vertices), [(out * (100 + x), y, 0.0, c) for x, y, c in vertices]))
     return batches
 
 
@@ -186,22 +183,24 @@ class CharacterTests(Drawn):
                 self.assertEqual(m.named('GObj_AddGXLink'), [])
                 self.assertEqual(m.registers()[30], want[30])
 
-    def test_each_draws_what_training_mode_does(self):
-        for slug, character in CODES.items():
-            with self.subTest(slug=slug):
-                self.m.players = {}
-                self.m.add_player(2, character.kind)
-                self.m.draw(slug, 0)
-                got, want = self.m.drawn(), wanted(self.training, character.kind)
-                if slug in builds.LANDING:  # Their Landing Line goes first at each ledge, which Training Mode doesn't draw.
-                    pink = [batch for batch in got if {v[3] for v in batch[3]} == {PINK}]
-                    self.assertEqual(len(pink), 6)
-                    self.assertEqual(got[:3] + got[len(got) // 2:][:3], pink)
-                    got = [batch for batch in got if batch not in pink]
-                self.assertDrawn(from_the_ledge(got), from_the_ledge(want))
-                # Only the gap fill is depth tested, so the stage never hides the rest.
-                self.assertEqual([args[:3] for args in self.m.named('HSD_StateSetZMode')],
-                                 [(1, 3, 0) if args[0] == 0x80 else (0, 7, 0) for args in self.m.named('GXBegin')])
+    def test_each_draws_what_training_mode_does_in_its_ports_shades(self):
+        for n, (slug, character) in enumerate(CODES.items()):
+            # Every port for a few, including one with a Landing Line and one with dim marks, and a port each for the rest.
+            for port in range(6) if slug in ('fox', 'marth', 'samus') else (n % 4,):
+                with self.subTest(slug=slug, port=port):
+                    self.m.players = {}
+                    self.m.add_player(port, character.kind)
+                    self.m.draw(slug, 0)
+                    got, want = self.m.drawn(), wanted(self.training, character.kind, PORTS[port])
+                    if slug in builds.LANDING:  # Their Landing Line goes first at each ledge, which Training Mode doesn't draw.
+                        pink = [batch for batch in got if {v[3] for v in batch[3]} == {PINK}]
+                        self.assertEqual(len(pink), 6)
+                        self.assertEqual(got[:3] + got[len(got) // 2:][:3], pink)
+                        got = [batch for batch in got if batch not in pink]
+                    self.assertDrawn(from_the_ledge(got), from_the_ledge(want))
+                    # Only the gap fill is depth tested, so the stage never hides the rest.
+                    self.assertEqual([args[:3] for args in self.m.named('HSD_StateSetZMode')],
+                                     [(1, 3, 0) if args[0] == 0x80 else (0, 7, 0) for args in self.m.named('GXBegin')])
 
     def test_every_legal_stage(self):
         m = self.m
@@ -212,7 +211,7 @@ class CharacterTests(Drawn):
                 m.draw('ness', 0)
                 self.assertEqual([args[0] for args in m.named('Stage_GetLeftOfLineCoordinates')], [left_line])
                 self.assertEqual([args[0] for args in m.named('Stage_GetRightOfLineCoordinates')], [right_line])
-                self.assertDrawn(m.drawn(), gecko.place(gecko.shapes(ASM('ness')), *m.ledges), 3)
+                self.assertDrawn(m.drawn(), gecko.place(gecko.shapes(ASM('ness'), 1), *m.ledges), 3)
 
     def test_only_its_character_on_a_legal_stage_and_its_pass(self):
         m = self.m
@@ -265,26 +264,26 @@ class OnScreenTests(Drawn):
         m.start(created=False)
         self.assertEqual(m.named('GObj_AddGXLink'), [])
 
-    def test_every_character_in_their_port_color(self):
+    def test_every_character_in_their_ports_shades(self):
         for kind in training.fixtures():
             port = kind % 4
             with self.subTest(kind=kind):
                 self.m.players = {}
                 self.m.add_fighter(port, kind)
-                self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[port]))
+                self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[port], True))
                 self.assertEqual({args[:3] for args in self.m.named('HSD_StateSetZMode')}, {(0, 7, 0)})
 
     def test_everyone_in_the_match_once_per_character(self):
         for port, kind in enumerate((FOX, MARTH, FOX, FALCON)):
             self.m.add_fighter(port, kind)
         want = [batch for port, kind in ((0, FOX), (1, MARTH), (3, FALCON))
-                for batch in wanted(self.training, kind, PORTS[port])]
+                for batch in wanted(self.training, kind, PORTS[port], True)]
         self.assertDrawn(self.drawn(), want)
 
     def test_zelda_and_sheik_swap_as_they_transform(self):
         for kind in (ZELDA, SHEIK, ZELDA):
             self.m.add_fighter(1, kind)
-            self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[1]))
+            self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[1], True))
 
     def test_nothing_without_a_character_a_legal_stage_or_its_pass(self):
         self.assertEqual(self.drawn(), [])

@@ -6,21 +6,31 @@
 
     .set FIGHTER_KIND, 25
     .set BEHIND, 1
+    .set SHADES, 4
+
+    # The shades each player's are drawn in: ports 1 to 4, then any other.
+    .macro port_shades
+    .long 0xFF4646FF, 0xFFB9AFFF, 0xFF82A5FF, 0xFF8264FF
+    .long 0x4682FFFF, 0x50FFFFFF, 0x9BB4FFFF, 0x46BEFFFF
+    .long 0xFFC800FF, 0xFFFF9BFF, 0xE6BE64FF, 0xFFEB32FF
+    .long 0x32C846FF, 0xB4FFAAFF, 0x64DCA0FF, 0x82EB46FF
+    .long 0xA0A0A0FF, 0xE6E6E6FF, 0xAAAABEFF, 0xBEBEBEFF
+    .endm
 
     # Points are (out from the right ledge, up from it); the left ledge
     # mirrors them.
     .macro character_data
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 0
     point 20.5350, -58.9000
     point 29.4350, -33.0000
-    shape GX_POINTS, 42, 1, 0x30C8FFFF
+    shaded GX_POINTS, 42, 1, 0
     point 20.5350, -58.9000
     shape GX_LINES, 12, 4, 0xFFFFFFFF
     point 4.8350, -19.5000
     point 9.8350, -14.5000
     point 4.8350, -14.5000
     point 9.8350, -19.5000
-    shape GX_LINES, 12, 20, 0x8DFF6EFF
+    shaded GX_LINES, 12, 20, 1
     point 0.0000, 3.1000
     point 3.0000, 3.1000
     point 5.1000, 3.1000
@@ -41,7 +51,7 @@
     point 43.8000, 3.1000
     point 45.9000, 3.1000
     point 48.9000, 3.1000
-    shape GX_LINES, 12, 32, 0xFF8C8CFF
+    shaded GX_LINES, 12, 32, 2
     point 0.0000, -38.1000
     point 0.5000, -38.1000
     point 1.4867, -38.1000
@@ -74,7 +84,7 @@
     point 21.3133, -38.1000
     point 22.3000, -38.1000
     point 22.8000, -38.1000
-    shape GX_LINES, 24, 2, 0xFFE000FF
+    shaded GX_LINES, 24, 2, 3
     point 48.6000, 41.2000
     point 63.3000, 41.2000
     .long 0                          # end

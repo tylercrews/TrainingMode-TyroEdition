@@ -145,7 +145,7 @@ MAX_DASH_DANCE, PIVOT_FSMASH = 41, 42
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP, LINE_DRIFT, LINE_AIR_DODGE = range(8)
 LINES = 8
 # Red, Gray, Sky Blue, Teal, Lavender, Blue, Yellow: TM_COLOR_* - TM_COLOR_WHITE.
-LINE_DEFAULTS = (1, 12, 13, 10, 14, 3, 4, 2)
+LINE_DEFAULTS = (1, 12, 13, 10, 14, 3, 4, 15)
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -5414,7 +5414,7 @@ class EventColorTests(unittest.TestCase):
                   53, 54, 56, LINE_COLOR, CROUCH_CANCEL, METEOR_CANCEL, GLOBAL_BUBBLE, JUGGLE)
         values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(48)}
         self.assertEqual({key: values[key] for key in own}, own)
-        self.assertEqual(values[LINE_COLOR, LINE_AIR_DODGE], 2)
+        self.assertEqual(values[LINE_COLOR, LINE_AIR_DODGE], 15)
         current, colors, below, rows, slot12, slot14 = (bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors(), self.below(),
                                                         self.ledge_rows(), self.globals5()[4:8], self.ps_shots()[4:])
         self.assertNotEqual(slot12, bytes(4))
@@ -5438,27 +5438,27 @@ class EventColorTests(unittest.TestCase):
     def test_the_air_dodges_color_takes_score_slot_11s_first_bits(self):
         m = self.m
         get = lambda: m.call('Settings_Get', LINE_COLOR, LINE_AIR_DODGE)
-        self.assertEqual(get(), 2)  # Green without a record,
+        self.assertEqual(get(), 15)  # Auto without a record,
         m.call('Settings_Set', 31, 0, 1)
-        self.assertEqual((get(), self.globals6()[4:8]), (2, bytes(4)))  # and in one that never set it.
+        self.assertEqual((get(), self.globals6()[4:8]), (15, bytes(4)))  # and in one that never set it.
         m.cpu.mem_write(EXT - GLOBALS6_AT - 4, b'\xA5' * 4)
         m.cpu.mem_write(EXT - GLOBALS6_AT + 4, b'\xA5' * 4)
         m.cpu.mem_write(EXT - GLOBALS6_AT, b'\xF0\x12\x34\x56')  # The word's other bits, for later settings.
         whole, core, below = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()
         others = lambda: [m.call('Settings_Get', LINE_COLOR, line) for line in range(LINE_AIR_DODGE)]
-        for value in list(range(15)) + [2]:
+        for value in [*range(16), 2]:
             m.call('TestClearDirty')
             changed = value != get()
             m.call('Settings_Set', LINE_COLOR, LINE_AIR_DODGE, value)
             self.assertEqual((m.call('TestDirty'), get()), (int(changed), value))
-            self.assertEqual(self.globals6(), b'\xA5' * 4 + bytes((0xF0 | (value - 2) % 15,)) + b'\x12\x34\x56' + b'\xA5' * 4)
+            self.assertEqual(self.globals6(), b'\xA5' * 4 + bytes((0xF0 | (0 if value == 15 else (value - 2) % 15 or 15),)) + b'\x12\x34\x56' + b'\xA5' * 4)
             self.assertEqual(others(), list(LINE_DEFAULTS[:LINE_AIR_DODGE]))
         m.call('TestClearDirty')
-        m.call('Settings_Set', LINE_COLOR, LINE_AIR_DODGE, 2), m.call('Settings_Set', LINE_COLOR, LINE_AIR_DODGE, 15)  # No change, not a color.
+        m.call('Settings_Set', LINE_COLOR, LINE_AIR_DODGE, 2), m.call('Settings_Set', LINE_COLOR, LINE_AIR_DODGE, 16)  # No change, not a choice.
         self.assertEqual((m.call('TestDirty'), get()), (0, 2))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below()), (whole, core, below))
-        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\xFF')  # A stored 15 reads as Green too.
-        self.assertEqual(get(), 2)
+        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\xF3')  # A color picked before Auto is still itself.
+        self.assertEqual(get(), 5)
 
     def test_powershields_attack_and_followup_take_score_slot_12s_first_bits(self):
         m = self.m

@@ -4,16 +4,16 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 
 **Static (decided):** every mark depends only on the character and the ledge. Knockback, position and DI never move them. Up-B Sweetspot's live aiming lines stay, since they show the angle you're holding.
 
-**Colors and shapes (decided):** the shape says which move it is, and the color says which move (your own) or whose it is (everyone's).
+**Colors and shapes (decided):** the shape says which move it is, and the color says whose it is, with a shade for each move.
 
-| Move | Shape | Your color |
+| Move | Shape | Your shade |
 | --- | --- | --- |
 | Up-B | a ring, or a dot with a line on from it | blue |
-| Side-B | a solid thick bar | yellow |
-| Double jump | a dotted line, where the rings show | light red |
-| Air dodge | a dashed line | green |
-| Grapple | a thin slanted line, dim where Battlefield's side is a ceiling | lavender |
-| Down-B | two thin lines | orange |
+| Side-B | a solid thick bar | sky blue |
+| Double jump | a dotted line, where the rings show | pale blue |
+| Air dodge | a dashed line | cyan |
+| Grapple | a thin slanted line, dim where Battlefield's side is a ceiling | ice blue |
+| Down-B | two thin lines | dark blue |
 
 ## Working through it
 
@@ -33,7 +33,7 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 
 None of these have been watched yet. Start from a standstill (Up-B Sweetspot's platform, or a ledge drop), with your feet on the mark.
 
-- [ ] **Fox's and Falco's side-B**, from the yellow bar's ends: both grab. From just under it: neither does. The same for the dim bars, with the shortened ones.
+- [ ] **Fox's and Falco's side-B**, from the bright bar's ends: both grab. From just under it: neither does. The same for the dim bars, with the shortened ones.
 - [ ] **Mario's and Peach's up-B dots**, which moved the most (up to 10 units): the top of the rise puts the X at the middle of your grab, not over your head.
 - [ ] **Donkey Kong, Bowser, Link and Young Link**, held toward the stage all the way from the dot.
 - [ ] **Ness's ring**: PK Thunder 2 from it, straight at the X, ends at the ledge.
@@ -42,7 +42,7 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
 - [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
-- [ ] **Everyone**: each port's color, CPUs too, and Zelda's switches to Sheik's as she transforms.
+- [ ] **Everyone**: shades of each port's color, CPUs too, and Zelda's switches to Sheik's as she transforms.
 - [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them.
 - [ ] Do the platform edge cancel markers make it too busy? If so, they could get their own On/Off.
 - [ ] Is it too much at once with 4 characters? Air dodges go first if so.

@@ -53,12 +53,21 @@
     .long \color
     .endm
 
+    # The same in a port color: `shade` is which of port_shades' colors. A code
+    # that uses it sets SHADES, how many colors each of port_shades' rows has: a
+    # row for each of ports 1 to 4, then one for any other.
+    .macro shaded kind, width, count, shade
+    .byte \kind, \width, \count, 1
+    .long 4 * \shade
+    .endm
+
     .macro point x, y
     .float \x, \y
     .endm
 
     .set PLAYER_COUNT, 6
     .set STAGE_COUNT, 6
+    .set SHADE_ROWS, 5
 
     # Data table offsets
     .set D_ZERO, 0x00
@@ -66,12 +75,18 @@
     .set D_RIGHT, 0x08               # and from the right one
     .set D_KIND, 0x0C
     .set D_STAGES, 0x10              # STAGE_COUNT x (external ID, left line, right line, pad)
+    .ifdef SHADES
+    .set D_SHADES, 0x28              # port_shades
+    .set D_SHAPES, D_SHADES + (SHADE_ROWS * 4 * SHADES)  # character_data
+    .else
     .set D_SHAPES, 0x28              # character_data
+    .endif
 
     # Draw's frame: each ledge's (x, y, z), then which way is out from it.
     .set LEDGES, 0x10
     .set LEDGE_SIZE, 0x10
     .set LEDGE_OUT, 0xC
+    .set SHADE_ROW, 0x30             # the player's row of port_shades
 
 #############################
 ## Match start: create GObj
@@ -128,6 +143,16 @@ NextPlayer:
     blt FindFighter
     b DrawExit
 FoundFighter:
+    .ifdef SHADES
+    cmpwi r30, SHADE_ROWS - 1
+    blt HaveRow
+    li r30, SHADE_ROWS - 1
+HaveRow:
+    mulli r3, r30, 4 * SHADES
+    addi r3, r3, D_SHADES
+    add r3, r3, r31
+    stw r3, SHADE_ROW(r1)
+    .endif
 
     # r30 = this stage's entry, or nothing to draw.
     branchl r12, Stage_GetExternalID
@@ -168,6 +193,14 @@ Shape:
     lbz r5, 0x1(r28)
     bl Begin
     lwz r4, 0x4(r28)                 # color
+    .ifdef SHADES
+    lbz r3, 0x3(r28)
+    cmpwi r3, 0
+    beq HaveColor
+    lwz r3, SHADE_ROW(r1)            # or the offset of its shade
+    lwzx r4, r3, r4
+HaveColor:
+    .endif
     addi r28, r28, 8
     lfs f0, D_ZERO(r31)
     lfs f3, 0x0(r29)
@@ -282,6 +315,9 @@ DataTable:
     .byte 28, 0x03, 0x05, 0          # Dream Land
     .byte 31, 0x00, 0x05, 0          # Battlefield
     .byte 32, 0x00, 0x02, 0          # Final Destination
+    .ifdef SHADES
+    port_shades
+    .endif
     character_data
 
 GetDraw:

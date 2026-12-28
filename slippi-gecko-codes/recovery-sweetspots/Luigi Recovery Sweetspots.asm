@@ -6,21 +6,31 @@
 
     .set FIGHTER_KIND, 17
     .set BEHIND, 1
+    .set SHADES, 6
+
+    # The shades each player's are drawn in: ports 1 to 4, then any other.
+    .macro port_shades
+    .long 0xFF4646FF, 0xFFB9AFFF, 0xFF82A5FF, 0xD2285AFF, 0x8F4938FF, 0xFF8264FF
+    .long 0x4682FFFF, 0x50FFFFFF, 0x9BB4FFFF, 0x0096C8FF, 0x276A8FFF, 0x46BEFFFF
+    .long 0xFFC800FF, 0xFFFF9BFF, 0xE6BE64FF, 0xD29B00FF, 0x8F841CFF, 0xFFEB32FF
+    .long 0x32C846FF, 0xB4FFAAFF, 0x64DCA0FF, 0x1E963CFF, 0x498427FF, 0x82EB46FF
+    .long 0xA0A0A0FF, 0xE6E6E6FF, 0xAAAABEFF, 0x828282FF, 0x6A6A6AFF, 0xBEBEBEFF
+    .endm
 
     # Points are (out from the right ledge, up from it); the left ledge
     # mirrors them.
     .macro character_data
-    shape GX_LINES, 12, 2, 0x30C8FFFF
+    shaded GX_LINES, 12, 2, 0
     point 7.1800, -56.8000
     point 7.1800, -50.5000
-    shape GX_POINTS, 42, 1, 0x30C8FFFF
+    shaded GX_POINTS, 42, 1, 0
     point 7.1800, -56.8000
     shape GX_LINES, 12, 4, 0xFFFFFFFF
     point 4.6800, -17.5000
     point 9.6800, -12.5000
     point 4.6800, -12.5000
     point 9.6800, -17.5000
-    shape GX_LINES, 12, 20, 0x8DFF6EFF
+    shaded GX_LINES, 12, 20, 1
     point 0.0000, -6.9000
     point 3.0000, -6.9000
     point 5.1000, -6.9000
@@ -41,7 +51,7 @@
     point 43.8000, -6.9000
     point 45.9000, -6.9000
     point 48.9000, -6.9000
-    shape GX_LINES, 12, 48, 0xFF8C8CFF
+    shaded GX_LINES, 12, 48, 2
     point 0.0000, -50.6000
     point 0.5000, -50.6000
     point 1.5087, -50.6000
@@ -90,16 +100,16 @@
     point 33.6913, -50.6000
     point 34.7000, -50.6000
     point 35.2000, -50.6000
-    shape GX_LINES, 8, 2, 0xFF8C00FF
+    shaded GX_LINES, 8, 2, 3
     point 30.9000, -31.6000
     point 45.3000, -31.6000
-    shape GX_LINES, 8, 2, 0xFF8C00FF
+    shaded GX_LINES, 8, 2, 3
     point 30.9000, -30.6000
     point 45.3000, -30.6000
-    shape GX_LINES, 24, 2, 0x8F7E00FF
+    shaded GX_LINES, 24, 2, 4
     point 46.1000, 37.1000
     point 60.4000, 37.1000
-    shape GX_LINES, 24, 2, 0xFFE000FF
+    shaded GX_LINES, 24, 2, 5
     point 61.0000, 34.1000
     point 75.3000, 34.1000
     .long 0                          # end
