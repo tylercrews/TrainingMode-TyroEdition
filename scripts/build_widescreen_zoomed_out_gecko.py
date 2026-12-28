@@ -79,10 +79,10 @@ def assemble(name, percent):
 
 
 def build_recovery():
-    lines = ['$Widescreen 16:9 Recovery Zoom (35%) (Slippi NTSC 1.02)'
+    lines = ['$Widescreen 16:9 Recovery Zoom (20%) (Slippi NTSC 1.02)'
              ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
-             "*Slippi's Widescreen 16:9, zoomed out to show 35% more in every direction,",
-             "*and further while anyone's offstage, to show the blast zones by them.",
+             "*Slippi's Widescreen 16:9, zoomed out to show 20% more in every direction,",
+             "*and further while anyone's offstage or up high, to show the blast zones by them.",
              '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
              '*Visual only: only the camera the game draws with changes.']
     onett = c2(HOOKS[1][1], assemble(HOOKS[1][0], 35))

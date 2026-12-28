@@ -25,7 +25,7 @@ NORMAL_CAMERA, SUBJECT, FIRST_SUBJECT, GLOBALS = 0x8002B3D4, 0x81610000, 0x804D6
 PLAYER, STAGE_ID, LINE_LEFT, LINE_RIGHT = 0x80034110, 0x80225194, 0x80053ECC, 0x80053DA4
 FIGHTERS, WAIT, SLEEP = 0x81620000, 14, 11
 WIDE = 16 / 9
-BASE, MOST = 1.35, 2.2
+BASE, MOST, MOST_UP = 1.2, 2.2, 2.8
 # Its file, external ID, and right ledge (tests/recovery_sim.py's, and the left mirrors it).
 STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('GrNLa.dat', 32, (85.57, 0.0)),
           "Yoshi's Story": ('GrSt.dat', 8, (56.0, -3.5)), 'Pokemon Stadium': ('GrPs.usd', 3, (87.75, 0.0)),
@@ -99,6 +99,26 @@ class Machine(wide.Machine):
             self.cpu.mem_write(gobj + 0x110, struct.pack('>I', state))
             self.floats(gobj + 0x1B0, x, y, 0)
 
+    def fly(self, speed, gravity, again=0.0, hit=0.0, x=20):
+        """Port 2 jumps, or is hit straight up with that much knockback, while the game's camera and the zoom follow, a frame at a time, until they're back down
+        or KO'd: (height, zoom, where their head is on the screen, where the top blast zone is) for each."""
+        self.put((-20, 0), (x, 0))
+        self.frame_them(100)
+        self.zoom(40)
+        seen, y = [], 0
+        while True:
+            y += speed + hit
+            speed, hit = max(speed - gravity, -2.8), max(hit - .051, 0)
+            if speed + hit < 0 and again:
+                speed, again = again, 0
+            if not 0 <= y <= self.blast[2]:
+                return seen
+            self.put((-20, 0), (x, y))
+            self.floats(FIGHTERS + 0x118C, 0, hit, 0)
+            self.floats(SUBJECT + 0x110, x, y + 10, 0)
+            self.call(NORMAL_CAMERA, 0)
+            seen.append((y, self.zoom(), self.where(x, y + 16)[1], self.where(x, self.blast[2])[1]))
+
     def frame_them(self, frames=150):
         """The game's own camera, settled on the players."""
         for slot, (x, y) in self.players.items():
@@ -139,10 +159,10 @@ class RecoveryZoomTests(unittest.TestCase):
         self.assertEqual([round(v, 1) for v in stage('GrNBa.dat')[1]], [-224.0, 224.0, 200.0, -108.8])
         self.assertEqual([round(v, 1) for v in stage('GrNLa.dat')[1]], [-246.0, 246.0, 188.0, -140.0])
 
-    def test_35_percent_while_everyone_is_on_the_stage(self):
+    def test_20_percent_while_everyone_is_on_the_stage(self):
         for name in STAGES:
             m = Machine(name)
-            for places in ((20, 0), (-20, 0)), ((-50, 0), (50, 30)), ((0, 100), (40, 0)):
+            for places in ((20, 0), (-20, 0)), ((-50, 0), (50, 30)), ((0, 55), (40, 0)):
                 with self.subTest(name, places=places):
                     m.put(*places)
                     m.frame_them(20)
@@ -195,7 +215,7 @@ class RecoveryZoomTests(unittest.TestCase):
             for _ in range(200):
                 seen.append(m.zoom())
             steps = [b - a for a, b in zip(seen, seen[1:])]
-            self.assertLess(max(map(abs, steps)), .06)
+            self.assertLess(max(map(abs, steps)), .16)
             self.assertTrue(all((step >= -1e-4) if up else (step <= 1e-4) for step in steps))
 
     def test_only_the_bottom_blast_zone_waits_until_you_are_low(self):
@@ -207,6 +227,39 @@ class RecoveryZoomTests(unittest.TestCase):
         m.put((-20, 0), (-150, -40))
         self.assertGreater(m.zoom(200), high)  # The same view, so only the height differs.
 
+    def up_high(self, name):
+        """Whoever's by the top blast zone shows, and so does it, over the stage or off its side."""
+        m = Machine(name)
+        top = m.blast[2]
+        for x, under in ((0, 40), (100, 25), (0, 5)):
+            with self.subTest(x=x, y=top - under):
+                m.put((-20, 0), (x, top - under))
+                m.frame_them(80)
+                self.assertLessEqual(m.zoom(60), MOST_UP + .001)
+                self.assertLess(m.where(x, top - under + 16)[1], 1.05)
+                if under < 30:
+                    self.assertLess(m.where(x, top)[1], 1)
+        m = Machine(name)  # Hit straight up just hard enough to KO on any of them, they're in view all the way there.
+        seen = m.fly(0, .23, hit=8)
+        self.assertGreater(seen[-1][0], top - 10)
+        self.assertLess(max(head for _, _, head, _ in seen), 1.12)
+        self.assertLess(seen[-1][3], 1.02)
+        self.assertLess(max(b[1] - a[1] for a, b in zip(seen, seen[1:])), .11)
+
+    def jumps(self, name):
+        """Fox's and Marth's full hop and double jump from the ground don't move it."""
+        m = Machine(name)
+        for jump in (3.68, .23, 4.4), (2.4, .085, 2.1):
+            with self.subTest(jump=jump):
+                self.assertLess(max(zoom for _, zoom, _, _ in m.fly(*jump)), BASE + .1)
+
+    def test_star_kos_and_respawns_dont_count(self):
+        m = Machine('Battlefield')
+        for state in range(3, 14):  # DeadUp to RebirthWait.
+            m.put((-20, 0), (0, 195), state=state)
+            m.frame_them(1)
+            self.assertAlmostEqual(m.zoom(), BASE, places=4)
+
     def test_whoevers_out_of_stocks_or_missing_doesnt_count(self):
         m = Machine('Battlefield')
         m.put((-20, 0), (-224, -90), state=SLEEP)
@@ -215,7 +268,7 @@ class RecoveryZoomTests(unittest.TestCase):
         m.players = {}
         self.assertAlmostEqual(m.zoom(100), BASE, places=2)
 
-    def test_other_stages_and_other_cameras_get_the_35_percent(self):
+    def test_other_stages_and_other_cameras_get_the_20_percent(self):
         m = Machine('Battlefield')
         m.put((-20, 0), (-150, -60))
         m.frame_them()
@@ -250,6 +303,10 @@ class RecoveryZoomTests(unittest.TestCase):
 for _name in STAGES:  # A test each, so they can run at the same time.
     setattr(RecoveryZoomTests, 'test_a_deep_recovery_shows_both_blast_zones_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.deep_recovery(name))
+    setattr(RecoveryZoomTests, 'test_up_high_shows_the_top_blast_zone_on_' + re.sub(r'\W+', '_', _name).lower(),
+            lambda self, name=_name: self.up_high(name))
+    setattr(RecoveryZoomTests, 'test_jumps_dont_move_it_on_' + re.sub(r'\W+', '_', _name).lower(),
+            lambda self, name=_name: self.jumps(name))
 
 
 class CodeTests(unittest.TestCase):

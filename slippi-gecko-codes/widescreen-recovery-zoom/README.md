@@ -1,17 +1,20 @@
 # Widescreen 16:9 Recovery Zoom (Slippi Gecko code)
 
-Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out 35%, and further while anyone's offstage, so you can see the blast zones and the whole recovery without everything being tiny the rest of the time.
+Slippi's own **Optional: Widescreen 16:9** code with the camera zoomed out 20%, and further while anyone's offstage or up high, so you can see them, the blast zones and the whole recovery without everything being tiny the rest of the time.
 
-[widescreen-recovery-zoom.txt](widescreen-recovery-zoom.txt): **Widescreen 16:9 Recovery Zoom (35%)**
+[widescreen-recovery-zoom.txt](widescreen-recovery-zoom.txt): **Widescreen 16:9 Recovery Zoom (20%)**
 
-The [Zoomed Out codes](../widescreen-zoomed-out/README.md) show the same amount more all the time. With Fox at the bottom of Battlefield, 35% cuts him off, and even 65% doesn't show the blast zone under him. This one does.
+It works on all six tournament legal stages, each with its own blast zones: Battlefield, Final Destination, Dream Land, Yoshi's Story, Fountain of Dreams and Pokemon Stadium. Anywhere else it stays at 20%.
 
-- **On the stage** it's the same as Zoomed Out (35%).
+The [Zoomed Out codes](../widescreen-zoomed-out/README.md) show the same amount more all the time. With Fox at the bottom of Battlefield, for example, 35% cuts him off, and even 65% doesn't show the blast zone under him. This one does.
+
+- **On the stage** it shows 20% more than Slippi's widescreen. Jumps from the ground don't change that.
 - **Offstage**, it opens up until the blast zone on that side and the one at the bottom are both in view. It starts at the ledge and gets all the way there by 40 units out, or 40 under the stage.
 - **The bottom one** only counts once you're within 40 units of the ledge's height, so a high recovery doesn't zoom out for nothing.
-- **At most** you see 120% more (2.2 times as much). On Fountain of Dreams the bottom blast zone is so far down that it can stay just out of view.
-- **It eases** out and back in over about a second, so it never jumps, even after a KO.
-- It follows whoever's furthest out, you or your opponent. Only the six legal stages have it. Anywhere else it stays at 35%.
+- **Up high**, it opens up to keep whoever's there in view, from 60 units over the ledge and all the way by 100, or right away for anyone hit upward. The top blast zone comes into view over the last 90 units under it. Star KOs and respawn platforms don't count.
+- **At most** you see 120% more (2.2 times as much), or 180% more for someone by the top. On Fountain of Dreams the bottom blast zone is so far down that it can stay just out of view.
+- **It eases** out in about a quarter of a second, fast enough to follow someone hit straight up, and back in over about a second. It never jumps, even after a KO.
+- It follows whoever's furthest out, you or your opponent.
 
 It's visual only and your opponent doesn't need it.
 
@@ -34,7 +37,7 @@ It shows you a bit more than your opponent sees, as widescreen does, so ask befo
 ## How it works
 
 - **Widescreen** is Slippi's code by Dan Salvato, mirrorbender, Achilles1515 and UnclePunch, unchanged, and [onett-range.S](../widescreen-zoomed-out/onett-range.S) is the Zoomed Out codes'.
-- **The zoom** ([overlay.c](overlay.c)) hooks `8002A74C`, where theirs does. For each fighter offstage it works out the FOV that would put the two blast zones just inside the picture from where the game's camera is, and goes that far by how far out they are. Whoever needs the most decides it.
+- **The zoom** ([overlay.c](overlay.c)) hooks `8002A74C`, where theirs does. For each fighter offstage or up high it works out the FOV that would put the blast zones by them just inside the picture from where the game's camera is, and goes that far by how far out they are. Whoever needs the most decides it.
 
 ## Rebuild the text code
 
@@ -50,7 +53,8 @@ python -I scripts/build_widescreen_zoomed_out_gecko.py
 
 [tests/test_widescreen_recovery_zoom_gecko.py](../../tests/test_widescreen_recovery_zoom_gecko.py) runs it over the game's own match camera in a PowerPC emulator, with each legal stage's camera numbers and blast zones from the disc, and checks that:
 
-- It's 35% while everyone's on the stage, and a deep recovery on either side of any legal stage shows both blast zones and whoever's down there.
+- It's 20% while everyone's on the stage or jumping from it, and a deep recovery on either side of any legal stage shows both blast zones and whoever's down there.
+- Whoever's by the top blast zone of any legal stage is in view, and so is it, even when they're hit straight up fast enough to KO. Star KOs and respawns don't zoom out.
 - It opens more the further out you are, a little each frame, and never past its most.
 - Drawing writes only to the drawing cameras and its own zoom, and Onett's cars get the original range.
 
@@ -60,6 +64,7 @@ python tests/test_widescreen_recovery_zoom_gecko.py -v
 
 ## Known limits
 
+- **Huge hits straight up**, a lot harder than a KO needs, can put someone's head past the top of the screen for a moment, mostly on Fountain of Dreams, whose top blast zone is the farthest from the camera.
 - **Untested in Dolphin and on Slippi.** It passes the emulator tests, but hasn't been run in the real game yet.
 - **Backgrounds.** A stage's background could end before the edge of the screen when it's all the way out.
 - Nana recovering on her own doesn't count, only Popo.
