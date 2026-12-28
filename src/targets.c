@@ -5,7 +5,8 @@
 #include "stage_swap.h"
 
 /* Target Practice (Minigames): Fox and Falco shoot targets with their blaster,
- * on the six legal stages. A target is a small bullseye somewhere over the
+ * and Samus (T14) with her missiles and Charge Shot, on the six legal stages. A
+ * target is a small bullseye somewhere over the
  * main stage, centered on its spot, with four ticks pointing to it unless
  * Target Pointers is off. Shoot it and the next one appears. Target Size
  * (Single) makes single targets Tiny (the default), Small or Actual Size, Break
@@ -113,6 +114,30 @@
  * before, the jump's own peak laser, until the fighter lands, grabs the ledge
  * or dies. Up-B spends the jump too (ftFx_SpecialHi), and the line just goes.
  *
+ * Samus (T14). Her shots fly flat too, so her targets are hers the same way:
+ * Target Heights (Samus) picks which shots they're for, her super missile, her
+ * full Charge Shot, or both, where each target is for either at random
+ * (SamusShots, both from her skeleton: scripts/samus_missile.py). Each shot has
+ * its own range, from the lowest one she can shoot over a floor to one from the
+ * peak of a full hop and double jump:
+ *
+ * - The super missile leaves on frame 15 of the move, after that frame's
+ *   physics and landing check, 9.92 over TopN. Her ECB's bottom is 3.20 over it
+ *   by then, so the lowest is 6.72 up. (Standing, it's 11.58.)
+ * - A full Charge Shot leaves 14 frames after B, 8.81 over where TopN was the
+ *   frame before: SpecialAirNStart's 14 frames end, and SpecialAirN's first
+ *   animation callback, before the physics, puts it at part ThrowN. Her ECB's
+ *   bottom is 3.75 over TopN then, so the lowest is 5.06 up. (Standing, 8.34.)
+ *
+ * Both moves only fall (gravity, no fastfall), so a jump peaks where it would
+ * have. While Charge Shot heights are on, her charge is kept full (KeepCharged),
+ * the way Full Charge B Moves does it. Any missile or Charge Shot of hers breaks
+ * any target, whichever it was for: only the heights are picky. Their hitboxes
+ * are 2.34 (a super missile) and 4.69 (a full Charge Shot) across each way, and
+ * both items are at scale 1. The pairs and combos are for lasers, so she only gets
+ * singles, and Target Size (Single) is her targets' size. Her lines are her
+ * missile's (jump_lines.h), or her Charge Shot's when it's the only one on.
+ *
  * The lines' heights, the double jump's tracking and the drawing are in
  * jump_lines.h, which Grabs-ercise shares for any character, and Grabs-ercise's
  * Jump Lines rows are these rows, saved once for both. */
@@ -146,7 +171,7 @@ static float Spread(float radius) { return radius + TICK_OUT + SIDE_GAP / 2; }
  * jump lines in jump_lines.h, which Grabs-ercise shares. */
 
 enum options_main {
-    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SIZE, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP,
+    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SIZE, OPT_SAMUS, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP,
     OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP, OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS,
     OPT_EXIT, OPT_COUNT
 };
@@ -155,6 +180,7 @@ static void Retry(GOBJ *menu);
 static void Exit(GOBJ *menu);
 static void ChangeFreePractice(GOBJ *menu, int value);
 static void ChangeSize(GOBJ *menu, int value);
+static void ChangeSamus(GOBJ *menu, int value);
 static void ChangeDoubleLasers(GOBJ *menu, int value);
 static void ChangeFullHop(GOBJ *menu, int value);
 static void ChangeComboSize(GOBJ *menu, int value);
@@ -171,6 +197,7 @@ static const char *CounterPositionText[TM_EGGS_COUNTER_COUNT] = {
     "Top Left", "Top Right", "Bottom Left", "Bottom Right", "Under Timer"
 };
 static const char *SizeText[TM_TARGETS_SIZE_COUNT] = {"Tiny", "Small", "Actual Size"};
+static const char *SamusText[TM_TARGETS_SAMUS_COUNT] = {"Both", "Super Missiles", "Charge Shots"};
 static char DoubleLasersName[] = "SH Double Lasers";
 static char DoubleLasersUnavailable[] = "SH Double Lasers (N/A)";
 /* FH Multi Lasers' values as the menu lists them, the combos from the highest
@@ -197,9 +224,9 @@ static char FullHopName[] = "FH Multi Lasers";
  * (LineColorText + 1). */
 static char FullHopUnavailable[] = "FH Multi Lasers (N/A)";
 
-/* Fox or Falco, the only characters the event's CSS offers. There's no CPU,
- * so the submenu lists only the player's row. */
-static const u8 Character_Kinds[] = {CKIND_FOX, CKIND_FALCO};
+/* Fox, Falco or Samus, the only characters the event's CSS offers. There's no
+ * CPU, so the submenu lists only the player's row. */
+static const u8 Character_Kinds[] = {CKIND_FOX, CKIND_FALCO, CKIND_SAMUS};
 static EventMenu Menu_Character = {
     .name = "Change Character",
     .option_num = 1,
@@ -225,9 +252,9 @@ static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_MENU,
         .name = "Change Character",
-        .desc = {"Play as Fox or Falco in any costume, then restart.",
-                 "A timed run starts over; Free Practice stays on",
-                 "with its saved settings."},
+        .desc = {"Play as Fox, Falco or Samus in any costume.",
+                 "Changing restarts: a timed run starts over, and",
+                 "Free Practice stays on with its saved settings."},
         .menu = &Menu_Character,
     },
     {
@@ -242,11 +269,23 @@ static EventOption Options_Main[OPT_COUNT] = {
         .kind = OPTKIND_STRING,
         .value_num = TM_TARGETS_SIZE_COUNT,
         .name = "Target Size (Single)",
-        .desc = {"How big single targets are. Tiny takes a laser",
+        .desc = {"How big single targets are. Tiny takes a shot",
                  "right on it, Small is three times as wide, and",
                  "Actual Size is Break the Targets' size. Saved."},
         .values = SizeText,
         .OnChange = ChangeSize,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_SAMUS_COUNT,
+        .name = "Target Heights (Samus)",
+        .desc = {"Which of Samus's shots her targets are the height",
+                 "for: Super Missiles, full Charge Shots, or either",
+                 "one. Her Charge Shot is always full unless it's",
+                 "Super Missiles. Saved."},
+        .values = SamusText,
+        .disable = 1,
+        .OnChange = ChangeSamus,
     },
     {
         .kind = OPTKIND_STRING,
@@ -285,8 +324,8 @@ static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = "Hop Peak Lines",
-        .desc = {"Lines where a laser shot at the peak of a short",
-                 "hop or a full hop flies, off the floor, the top",
+        .desc = {"Lines where a shot from the peak of a short hop",
+                 "or a full hop flies, off the floor, the top",
                  "platform and each side platform (on that side of",
                  "the middle). Saved, shared with Grabs-ercise."},
         .OnChange = ChangePeakLines,
@@ -317,7 +356,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .kind = OPTKIND_STRING,
         .value_num = TM_TARGETS_LOW_LINE_COUNT,
         .name = "Lowest Laser Lines",
-        .desc = {"Lines where the lowest laser you can shoot flies,",
+        .desc = {"Lines where the lowest shot you can make flies,",
                  "off the floor and each platform, in this color:",
                  "darker over the main floor and lighter over the",
                  "top platform. Saved."},
@@ -327,7 +366,7 @@ static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = "Double Jump Height",
-        .desc = {"A red line where a laser shot at the peak of your",
+        .desc = {"A red line where a shot from the peak of your",
                  "double jump would fly. It follows you, and holds",
                  "once you jump, until you land. Saved, and shared",
                  "with Grabs-ercise's Jump Lines."},
@@ -383,7 +422,8 @@ static Vec2 last_spot;
 static bool placed;          // Targets have appeared this match.
 static bool checked;         // The fighter's been looked at (CheckFighter).
 static int pair_presses;     // Press frames that fit a short hop double laser.
-static float low_laser;      // The lowest laser above the floor (LowestLaser).
+static bool samus;           // The fighter is Samus.
+static float low_laser;      // The lowest laser above the floor (LowestLaser), or Samus's lowest shot.
 /* Hop Peak Lines' heights (a short hop's and a full hop's peak laser) and
  * Double Jump Height's line (jump_lines.h). */
 static JumpLines jump_lines;
@@ -404,6 +444,15 @@ static GXColor text_white = {255, 255, 255, 255};
 static float FullHopDoubleJump(FighterData *ft) {
     return FullHopApex(ft) + DoubleJumpRise(ft);
 }
+
+/* Samus's super missile and full Charge Shot (see Samus): how far over TopN each
+ * flies from the air, and the lowest it can over a floor. scripts/samus_missile.py
+ * prints them, and tests/test_targets.py checks them against the ISO. */
+enum { SHOT_MISSILE, SHOT_CHARGE, SHOT_COUNT };
+static const struct samus_shot { float air, lowest; } SamusShots[SHOT_COUNT] = {
+    [SHOT_MISSILE] = {SAMUS_MISSILE_RISE, 6.7150f},
+    [SHOT_CHARGE] = {8.8063f, 5.0559f},
+};
 
 /* Jump, Shots, JumpShots, Walks and PeakPress walk a hop (laser_jumps.h,
  * which Powershield Training shares). */
@@ -452,6 +501,11 @@ static bool PairsOn(void) { return FreePractice() && Options_Main[OPT_SHDL].val 
  * Size (Single)'s for a single, Target Size (Combo)'s for a pair or combo. */
 static float RadiusOf(int size) { return TargetRadii[size > 0 && size < TM_TARGETS_SIZE_COUNT ? size : 0]; }
 static float Radius(void) { return RadiusOf(Options_Main[group > 1 ? OPT_COMBO_SIZE : OPT_SIZE].val); }
+// Whether Target Heights (Samus) has one of her shots on.
+static bool ShotOn(int shot) {
+    int value = Options_Main[OPT_SAMUS].val;
+    return value != (shot == SHOT_CHARGE ? TM_TARGETS_SAMUS_MISSILES : TM_TARGETS_SAMUS_CHARGE);
+}
 /* The combo a full hop spawn uses: the row's, or for All Combos any that fits
  * the fighter. -1 if there's none. Only All Combos draws a number. */
 static int FullHopCombo(bool pick) {
@@ -464,13 +518,15 @@ static int FullHopCombo(bool pick) {
 }
 
 /* Free Practice only, and only for a fighter whose short hop fits two lasers
- * (or full hop, a combo), which isn't known until its first frame. */
+ * (or full hop, a combo), which isn't known until its first frame. Target Heights
+ * (Samus) is only for her, and she has no pairs or combos to size. */
 static void GateLaserRows(void) {
     Options_Main[OPT_SHDL].disable = !FreePractice() || !pair_presses;
     Options_Main[OPT_SHDL].name = checked && !pair_presses ? DoubleLasersUnavailable : DoubleLasersName;
     Options_Main[OPT_FULL_HOP].disable = !FreePractice() || !FullHopFits();
     Options_Main[OPT_FULL_HOP].name = checked && !FullHopFits() ? FullHopUnavailable : FullHopName;
-    Options_Main[OPT_COMBO_SIZE].disable = !FreePractice();
+    Options_Main[OPT_COMBO_SIZE].disable = !FreePractice() || samus;
+    Options_Main[OPT_SAMUS].disable = !samus;
 }
 static void LoadSettings(void) {
     Options_Main[OPT_FREEPRACTICE].val = Options_Main[OPT_FREEPRACTICE].val_prev =
@@ -494,6 +550,8 @@ static void LoadSettings(void) {
     Options_Main[OPT_SIZE].val = Options_Main[OPT_SIZE].val_prev = TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_SIZE);
     Options_Main[OPT_COMBO_SIZE].val = Options_Main[OPT_COMBO_SIZE].val_prev =
         TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE);
+    Options_Main[OPT_SAMUS].val = Options_Main[OPT_SAMUS].val_prev =
+        TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_SAMUS);
     Options_Main[OPT_COUNTER].val = Options_Main[OPT_COUNTER].val_prev = TM_GetSetting(TM_SETTING_EGGS_COUNTER, 0);
     best = TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_BEST);
 }
@@ -534,6 +592,14 @@ static void ChangeSize(GOBJ *menu, int value) {
 static void ChangeComboSize(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE, value);
     LayOut();
+}
+/* The next target to appear follows it, and her lines and her charge change at
+ * once. */
+static void MeasureShots(FighterData *ft);
+static void ChangeSamus(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SAMUS, value);
+    GOBJ *you = Fighter_GetGObj(0);
+    if (checked && you) MeasureShots(you->userdata);
 }
 
 /* Where the count goes for each Counter Position: Eggs-ercise's spots, with
@@ -597,6 +663,7 @@ static void ResetSettings(GOBJ *menu) {
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_POINTERS, 1);
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SIZE, TM_TARGETS_SIZE_DEFAULT);
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE, TM_TARGETS_COMBO_SIZE_DEFAULT);
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SAMUS, TM_TARGETS_SAMUS_BOTH);
     LoadSettings();
     Retry(menu);
 }
@@ -628,18 +695,27 @@ static float HighestFloor(void) {
     }
     return top;
 }
-/* A spot over the main stage, between a low laser from the ground under it and
- * a laser at the peak of a full hop and a double jump off the highest floor. */
-static void PickSingle(FighterData *ft, Vec2 you, Vec2 *spot) {
+/* The shot a single is for: how far over TopN it flies from the air, and the
+ * lowest it can over a floor. Samus's is one of those that are on, either as
+ * likely as the other. */
+static struct samus_shot SingleShot(FighterData *ft) {
     const Blaster *blaster = BlasterOf(ft);
-    float left, right, top = HighestFloor() + FullHopDoubleJump(ft) + blaster->air;
+    if (!samus) return (struct samus_shot){blaster->air, LowestLaser(blaster)};
+    return SamusShots[!ShotOn(SHOT_CHARGE) ? SHOT_MISSILE : !ShotOn(SHOT_MISSILE) ? SHOT_CHARGE : HSD_Randi(SHOT_COUNT)];
+}
+/* A spot over the main stage, between a shot as low as it goes from the ground
+ * under it and one at the peak of a full hop and a double jump off the highest
+ * floor. */
+static void PickSingle(FighterData *ft, Vec2 you, Vec2 *spot) {
+    struct samus_shot shot = SingleShot(ft);
+    float left, right, top = HighestFloor() + FullHopDoubleJump(ft) + shot.air;
     GroundEdges(&left, &right);
     for (int tries = 0; tries < SPAWN_TRIES; ++tries) {
         Vec3 ground;
         int line;
         float x = RandomRange(left + SPAWN_INSET, right - SPAWN_INSET);
         if (!FindSolidGround(x, &ground, &line)) continue;
-        float low = ground.Y + LowestLaser(blaster);
+        float low = ground.Y + shot.lowest;
         Vec2 at = {x, RandomRange(low, top > low ? top : low)};
         if (!Clear(at, you, tries)) continue;
         *spot = at;
@@ -648,7 +724,7 @@ static void PickSingle(FighterData *ft, Vec2 you, Vec2 *spot) {
     Vec3 ground;
     int line;
     GroundPoint(0, &ground, &line);
-    *spot = (Vec2){0, ground.Y + LowestLaser(blaster)};
+    *spot = (Vec2){0, ground.Y + shot.lowest};
 }
 /* A spot on a floor, at least SPAWN_INSET from its ends: the main floor for
  * line -1, else that platform's line. */
@@ -794,9 +870,14 @@ static void Spawn(FighterData *ft) {
     AimCamera();
 }
 
-// Lasers ----------------------------------------------------------------------
+// Shots -----------------------------------------------------------------------
 
-static bool IsLaser(ItemData *item) { return item->kind == ITEM_FOXLASER || item->kind == ITEM_FALCOLASER; }
+/* Lasers, and any of Samus's missiles and Charge Shots. A charge still in her
+ * cannon is one too, but it and a missile's explosion have no hitboxes. */
+static bool IsShot(ItemData *item) {
+    return item->kind == ITEM_FOXLASER || item->kind == ITEM_FALCOLASER || item->kind == ITEM_SAMUSMISSILE ||
+        item->kind == ITEM_SAMUSCHARGESHOT;
+}
 
 // The squared distance from p to the segment from a to b, in the stage's plane.
 static float SegmentDistanceSquared(Vec3 a, Vec3 b, Vec2 p) {
@@ -818,14 +899,16 @@ static void Break(int i) {
     SFX_PlayRaw(303, 255, 128, 0, 3); // Laser Land Training's success sound.
 }
 
-/* Your lasers whose hitboxes swept through a target this frame break it and
- * stop there. A laser breaks one target at most: of two it swept through,
- * the one nearest where it came from, the one it reached first. */
+/* Your shots whose hitboxes swept through a target this frame break it and
+ * stop there. A shot breaks one target at most: of two it swept through,
+ * the one nearest where it came from, the one it reached first. A laser or
+ * Charge Shot out of life is gone next frame. A missile explodes, which it does
+ * once its life is 0 (itSamusmissile's animation callback). */
 static void ShootTargets(GOBJ *you) {
     float radius = Radius();
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
         ItemData *laser = item->userdata;
-        if (!laser || !IsLaser(laser) || laser->fighter_gobj != you) continue;
+        if (!laser || !IsShot(laser) || laser->fighter_gobj != you) continue;
         int hit = -1;
         for (int h = 0; h < 4 && hit < 0; ++h) {
             itHit *box = &laser->hitbox[h];
@@ -845,7 +928,7 @@ static void ShootTargets(GOBJ *you) {
         if (hit < 0) continue;
         Break(hit);
         Item_RemoveAllHitboxes(item);
-        Item_SetLifeTimer(item, 1);
+        Item_SetLifeTimer(item, laser->kind == ITEM_SAMUSMISSILE ? 0 : 1);
     }
 }
 
@@ -933,15 +1016,42 @@ static void Targets_GX(GOBJ *gobj, int pass) {
 
 // Event -----------------------------------------------------------------------
 
-/* Pairs, the peak and lowest laser lines and the double jump's line depend on
- * the fighter, which isn't known until its first frame. */
+/* The peak and lowest lines and the double jump's, for the fighter's shots.
+ * jump_lines.h measures Samus's for her missile, which flies higher than her
+ * Charge Shot from the same place in a jump: with only Charge Shots on, hers come
+ * down to it. Her lowest line is the lowest shot that's on. */
+static void MeasureShots(FighterData *ft) {
+    jump_lines.kind = -1;
+    JumpLines_Measure(&jump_lines, ft);
+    low_laser = LowestLaser(BlasterOf(ft));
+    if (!samus) return;
+    low_laser = SamusShots[ShotOn(SHOT_CHARGE) ? SHOT_CHARGE : SHOT_MISSILE].lowest;
+    if (ShotOn(SHOT_MISSILE)) return;
+    float lower = SamusShots[SHOT_MISSILE].air - SamusShots[SHOT_CHARGE].air;
+    jump_lines.hops[0] -= lower;
+    jump_lines.hops[1] -= lower;
+    jump_lines.highest[0] -= lower;
+    jump_lines.dj_rise -= lower; // Which JumpLines_DoubleJump adds the missile's height to.
+}
+/* Samus's stored charge, and what a full one is in her own attributes: the count
+ * Full Charge B Moves fills (`stored` in full_charge_game.c). Full, a B press goes
+ * straight to the shot, which empties it, so this fills it again every frame. */
+#define SAMUS_CHARGE_COUNT 0x4 // From fighter_var (u.ss.x2230).
+#define SAMUS_CHARGE_FULL 0x18 // ftSs_DatAttrs' x18, 7.
+static void KeepCharged(FighterData *ft) {
+    if (samus && ShotOn(SHOT_CHARGE) && ft->special_attributes)
+        *(int *)((u8 *)&ft->fighter_var + SAMUS_CHARGE_COUNT) =
+            *(float *)((u8 *)ft->special_attributes + SAMUS_CHARGE_FULL);
+}
+/* Pairs, the lines and Samus's row depend on the fighter, which isn't known until
+ * its first frame. */
 static void CheckFighter(FighterData *ft) {
     const Blaster *blaster = BlasterOf(ft);
     checked = true;
+    samus = ft->kind == FTKIND_SAMUS;
     pair_presses = ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO ? ShortHopPresses(ft, blaster) : 0;
     if (ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO) TargetCombos(ft, blaster);
-    JumpLines_Measure(&jump_lines, ft);
-    low_laser = LowestLaser(blaster);
+    MeasureShots(ft);
     GateLaserRows();
 }
 static void FinishTimedRun(void) {
@@ -988,7 +1098,7 @@ void Event_Init(GOBJ *gobj) {
         targets[i].live = false;
         pops[i].age = 0;
     }
-    placed = checked = reset_clock = restarting = false;
+    placed = checked = samus = reset_clock = restarting = false;
     group = 1;
     group_x = 0;
     JumpLines_Reset(&jump_lines);
@@ -997,6 +1107,7 @@ void Event_Init(GOBJ *gobj) {
     LoadSettings();
     // A retry may reuse the module: rebuild the gating from the saved mode.
     Options_Main[OPT_SHDL].disable = Options_Main[OPT_FULL_HOP].disable = Options_Main[OPT_COMBO_SIZE].disable = 1;
+    Options_Main[OPT_SAMUS].disable = 1;
     Options_Main[OPT_SHDL].name = DoubleLasersName;
     Options_Main[OPT_FULL_HOP].name = FullHopName;
     if (Options_Main[OPT_FREEPRACTICE].val) EnterFreePractice();
@@ -1004,7 +1115,7 @@ void Event_Init(GOBJ *gobj) {
     // No CPU: slot 1 is empty, so FighterSwap_Init greys out its row.
     FighterSwap_Restrict(0, Character_Kinds, countof(Character_Kinds));
     FighterSwap_Init();
-    FighterSwap_Options[0].desc[2] = "Left/Right: Fox or Falco. X/Y: costume color. A: restart the match.";
+    FighterSwap_Options[0].desc[2] = "Left/Right: Fox, Falco or Samus. X/Y: costume color. A: restart the match.";
     cam = CameraSubject_Alloc();
     cam->boundleft_proj = cam->boundbottom_proj = -CAMERA_MARGIN;
     cam->boundright_proj = cam->boundtop_proj = CAMERA_MARGIN;
@@ -1034,6 +1145,7 @@ void Event_Think(GOBJ *event) {
     if (you && Pause_CheckStatus(1) != 2) {
         FighterData *ft = you->userdata;
         if (!checked) CheckFighter(ft);
+        KeepCharged(ft);
         JumpLines_Track(&jump_lines, ft);
         for (int i = 0; i < MAX_TARGETS; ++i)
             if (pops[i].age > 0 && ++pops[i].age > POP_FRAMES) pops[i].age = 0;

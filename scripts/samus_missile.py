@@ -1,4 +1,4 @@
-"""Print where Samus's super missile comes out, from the ISO, and her missile lines.
+"""Print where Samus's super missile and full Charge Shot come out, from the ISO, and her missile lines.
 
 Samus's Hop Peak Lines and Double Jump Height are her super missile's (T11), the way
 Fox's and Falco's are their lasers': where one shot at the jump's peak flies.
@@ -32,6 +32,16 @@ ftCo_800D0EC8), under which AS_DecideLandingOrNoImpactLand (ft_80082B1C) lands t
 aerial missile into Wait instead of Landing. src/powershield.c's samus_ecb_* tables are
 this output: change them only by rerunning it.
 
+And her full Charge Shot in the air (T14, charge_shot), which Target Practice puts
+targets at the height of, next to the super missile. With a full charge
+SpecialAirNStart's animation ends in SpecialAirN, whose first animation callback
+(ftSs_SpecialAirN_Anim, before the frame's physics) puts the shot at part 51's world
+position, ThrowN, read straight like the cannon. So it's posed on SpecialAirN's frame 1,
+with TopN where the frame before left it, and it flies flat. None of her specials'
+animations blend (ftData + 0x10 has 0 frames for each). Its lowest is with TopN as far
+under the floor as her ECB's bottom lets her go on that last frame, SpecialAirN's frame 0:
+a landing by then fires the grounded one instead. src/targets.c's SamusShots are these.
+
 Usage: python -I scripts/samus_missile.py [path/to/melee.iso]   (from the repository root)
 """
 from pathlib import Path
@@ -48,6 +58,13 @@ SAMUS = 13  # FTKIND_SAMUS
 CANNON = 56  # The part ftSs_SpecialS_8012A074 spawns the missile at.
 SUPER_MISSILE_AIR = 'SpecialAir'  # Action 306, SpecialAirSSmash's.
 HOMING_MISSILE_AIR = 'SpecialAirS'  # Action 305, SpecialAirS's.
+CHARGE_SHOT_AIR = 'SpecialAirN'  # Action 302, the aerial shot itself.
+THROW = 51  # FtPart_ThrowN, which ftSs_SpecialN_801293BC spawns the Charge Shot at.
+# Her items, by their place in ftData + 0x48, and the state each is in: a Charge Shot's is
+# its charge plus 1 (8 is full), and a missile's 1 for a super missile.
+ARTICLES = 0x48
+CHARGE_SHOT, SUPER_MISSILE = (1, 8), (2, 1)
+CREATE_HITBOX = 0x2C
 PROJECTILE_FLAG = 0x60
 NO_IMPACT_LAND = 0x310  # PlCo's ftLoadCommonData: ftCo_800D0EC8's speed.
 # The event's ECB tables, by action: its jump (a hop from standing still is JumpF) and
@@ -137,6 +154,29 @@ def missile(iso):
             'attr': a}
 
 
+def hitbox(ft, item):
+    """The radius of the hitbox an item's state starts with: its script's first command, in
+    256ths, times the item's scale (itCommonAttr x60)."""
+    slot, state = item
+    body, article = ft.body, f.u32(ft.body, f.u32(ft.body, ft.ftdata + ARTICLES) + 4 * slot)
+    script = f.u32(body, f.u32(body, article + 0xC) + 0x10 * state + 0xC)
+    while f.u32(body, script) >> 24 & 0xFC != CREATE_HITBOX:
+        script += 4
+        assert f.u32(body, script) >> 24 & 0xFC in (0, CREATE_HITBOX), 'not a hitbox'
+    return (f.u32(body, script + 4) >> 16) / 256 * f.f32(body, f.u32(body, article) + 0x60)
+
+
+def charge_shot(iso):
+    """Samus's full Charge Shot in the air: its height over TopN, her ECB's bottom the frame
+    before it leaves, its lowest over a floor, and its hitbox and a super missile's."""
+    co = f.archive(f.read_file(iso, 'PlCo.dat'))
+    ft = jump_tops.Fighter(iso, jump_tops.CAST[SAMUS], SAMUS, co)
+    rise = ft.part(THROW, CHARGE_SHOT_AIR, 1)[1][3]
+    ecb = ecb_bottoms(ft, CHARGE_SHOT_AIR)[0]
+    return {'rise': rise, 'ecb_before': ecb, 'lowest': max(rise - ecb, 0.),
+            'hitbox': hitbox(ft, CHARGE_SHOT), 'missile_hitbox': hitbox(ft, SUPER_MISSILE)}
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / 'melee.iso')
     with open(path, 'rb') as iso:
@@ -148,6 +188,12 @@ def main():
     print(f'  double jump rise {n["dj_rise"]:.4f}: line {n["double"]:.4f} over where she jumps')
     print(f'  highest double jump, from the full hop\'s apex: {n["highest"]:.4f}')
     print(f'  lowest, her ECB\'s bottom {n["ecb_before"]:.4f} over TopN the frame before: line {n["lowest"]:.4f}')
+    with open(path, 'rb') as iso:
+        shot = charge_shot(iso)
+    print(f'Her aerial full Charge Shot leaves {shot["rise"]:.4f} over where TopN was the frame before (SamusShots)')
+    print(f'  highest, from the peak of a full hop and double jump: {n["full_apex"] + n["dj_rise"] + shot["rise"]:.4f}')
+    print(f'  lowest, her ECB\'s bottom {shot["ecb_before"]:.4f} over TopN then: {shot["lowest"]:.4f}')
+    print(f'  hitboxes: {shot["hitbox"]:.4f}, and the super missile\'s {shot["missile_hitbox"]:.4f}')
     with open(path, 'rb') as iso:
         c = platform_cancel(iso)
     print(f'The aerial homing missile spawns on animation frame {c["homing_frame"]}; the aerial missile '

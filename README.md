@@ -82,7 +82,6 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - slalom crouch on the target spot mode?
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
-- make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
 - A new shield setting that isn't Infinite, but not normal either - it should be called something like "Instant Refresh." The shield should still degrade as they normally would both from being attacked and from time held up. (include in the help section for attack on shield whether the shields deteriorate due to time while in hitlag.) And the setting should be a global setting but should let you select a few frame settings for a number of frames Without Being Hit (after being hit by the player, the number of frames after hitlag ends) before the shield recharges back to full. Settings should be like Off, 0f, 15f, 30f, 60f, 90f, 120f, 150f, 180f
 - more for [Crouch Cancel Training](docs/CROUCH-CANCEL-TRAINING.md): different locations (platforms, near the ledge, slopes), getup and ledge attacks, Ness's yo-yo smashes, and a setting for what the cpu does after its attack instead of shielding, like a grab or a shine. Maybe an overlay that shows you the hit trajectory better too, so you can see how it gets reduced and why it stops working.
@@ -279,6 +278,9 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Approach + Attack** is a new Movement for Falco, for when he's close enough that his laser is real pressure. Once one hits you or your shield, he mixes in a dair, and shines if it connects. A powershield keeps him out.
         - **Powershield Followups** (Off, 4f, 8f or 16f) lets you punish the CPU after you powershield its shot back into it, since CPU Vulnerability only let you see the stun. It's how many frames past the stun your hits and grabs still work, and each hit starts it over so you can combo. It needs CPU Vulnerability on.
         - The CPU starts as close as its shot needs, and walks up or turns around to follow you, since most of them don't reach across the stage like a laser.
+
+    - **Target Practice**
+        - **[Samus](docs/TARGET-PRACTICE.md#samus)** is playable, with targets at her own shots' heights instead of the lasers'. **Target Heights (Samus)** (saved) picks Super Missiles, full Charge Shots or Both, and unless it's just missiles her Charge Shot is always charged, so you can practice the heights over and over without having to charge.
 
     - **Up-B Sweetspot**
         - **Wallriding for Fox and Falco**: ticks beside the stage's wall have the angle to hold from each height to ride it up to the ledge. Fox needs it on Yoshi's Story, since his spot straight below the ledge is under the blast zone. While you charge, the lines and Held / Need go up the wall too. They follow B0XX Angles, and only show where the stage's underside won't stop you.

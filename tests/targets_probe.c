@@ -5,6 +5,7 @@
 static EventVars vars;
 static GOBJ event, you, other, drawer, *lookup[64];
 static FighterData ft;
+static u32 specials[0x20]; // Samus's own attributes, where a full charge is.
 static CmSubject subject;
 static Text texts[2];
 static int text_count, score_shown = -1;
@@ -140,8 +141,10 @@ static int RestartOnFighters(int hmn_kind, int hmn_costume, int cpu_kind, int cp
 }
 
 GOBJ *Fighter_GetGObj(int ply) { return ply ? 0 : &you; }
-// The CSS slot: Fox or Falco in slot 0, and slot 1 empty (0x21), as CSS_InitPlayerData leaves it.
-int Fighter_GetExternalID(int ply) { return ply ? 0x21 : ft.kind == FTKIND_FALCO ? CKIND_FALCO : CKIND_FOX; }
+// The CSS slot: Fox, Falco or Samus in slot 0, and slot 1 empty (0x21), as CSS_InitPlayerData leaves it.
+int Fighter_GetExternalID(int ply) {
+    return ply ? 0x21 : ft.kind == FTKIND_SAMUS ? CKIND_SAMUS : ft.kind == FTKIND_FALCO ? CKIND_FALCO : CKIND_FOX;
+}
 int Fighter_GetCostumeID(int ply) { return 0; }
 int SFX_PlayCommon(int sfx) { menu_sfx = sfx; return 0; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &drawer; }
@@ -189,7 +192,7 @@ void Text_SetText(Text *text, int row, const char *fmt, ...) {
 }
 
 void TestTargetsLoaded(void) { }
-/* A fighter of `kind` (1 Fox, 22 Falco) with its ISO attributes, in ten-thousandths. */
+/* A fighter of `kind` (1 Fox, 22 Falco, 13 Samus) with its ISO attributes, in ten-thousandths. */
 void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int terminal, int fastfall) {
     ft.kind = kind;
     ft.attr.fastfall_velocity = fastfall / 10000.f;
@@ -199,6 +202,15 @@ void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int 
     ft.attr.gravity = gravity / 10000.f;
     ft.attr.terminal_velocity = terminal / 10000.f;
 }
+/* Samus's stored charge (u.ss.x2230) and what a full one is, a float in her own attributes. */
+void TestTargetsCharge(int stored, int full) {
+    ft.special_attributes = full ? specials : 0;
+    *(float *)((u8 *)specials + 0x18) = full;
+    ((int *)&ft.fighter_var)[1] = stored;
+}
+int TestTargetsCharged(int word) { return ((int *)&ft.fighter_var)[word]; }
+// Samus's shots: each one's height over TopN and its lowest over a floor, in ten-thousandths.
+int TestTargetsSamusShot(int shot, int key) { return (key ? SamusShots[shot].lowest : SamusShots[shot].air) * 10000; }
 /* The attributes a hop's drift uses (HopReach), in ten-thousandths: the jump's
  * horizontal speed and its cap, and the aerial drift's. */
 void TestTargetsDrift(int h_initial, int h_max, int stick_mult, int base, int max, int friction, int air_max) {
@@ -212,8 +224,9 @@ void TestTargetsDrift(int h_initial, int h_max, int stick_mult, int base, int ma
 }
 /* `colors` is the saved short hop color plus 1, and the full hop's plus 1
  * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, bits 17-20
- * Lowest Laser Lines' value, bits 21-22 Target Size (Single)'s and bits 23-24
- * Target Size (Combo)'s (only eight arguments travel in registers). */
+ * Lowest Laser Lines' value, bits 21-22 Target Size (Single)'s, bits 23-24
+ * Target Size (Combo)'s and bits 25-26 Target Heights (Samus)'s (only eight
+ * arguments travel in registers). */
 void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_saved, int peak_lines, int full_hop,
                      int double_jump_saved, int colors) {
     *event_vars_ptr_loc = &vars;
@@ -226,6 +239,7 @@ void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_sa
     prefs[TM_TARGETS_LOW_LINE] = colors >> 17 & 0xF;
     prefs[TM_TARGETS_SIZE] = colors >> 21 & 3;
     prefs[TM_TARGETS_COMBO_SIZE] = colors >> 23 & 3;
+    prefs[TM_TARGETS_SAMUS] = colors >> 25 & 3;
     for (int line = 0; line < TM_LINE_COUNT; ++line) line_colors[line] = TM_LineDefault(line);
     *stc_gobj_lookup = lookup;
     *stc_colldata = &stage;
@@ -289,7 +303,8 @@ void TestTargetsLaser(int slot, int what, int ax, int ay, int bx, int by, int si
     laser->hitbox[0].size = size / 1000.f;
     laser->hitbox[0].pos_prev = (Vec3){ax / 1000.f, ay / 1000.f, 0};
     laser->hitbox[0].pos = (Vec3){bx / 1000.f, by / 1000.f, 0};
-    laser_cleared[slot] = laser_life[slot] = 0;
+    laser_cleared[slot] = 0;
+    laser_life[slot] = -1; // Until it's set: a missile's is set to 0.
     // The item list: every slot set up so far, in order.
     GOBJ **link = &lookup[MATCHPLINK_ITEM];
     while (*link && *link != gobj) link = &(*link)->next;
@@ -437,6 +452,12 @@ int TestTargetsInfo(int key) {
     case 79: return Options_Main[OPT_SIZE].value_num == TM_TARGETS_SIZE_COUNT &&
                     Options_Main[OPT_COMBO_SIZE].value_num == TM_TARGETS_SIZE_COUNT;
     case 80: return pops[0].radius * 10000;
+    case 81: return Options_Main[OPT_SAMUS].val;
+    case 82: return prefs[TM_TARGETS_SAMUS];
+    case 83: return Options_Main[OPT_SAMUS].val_prev;
+    case 84: return Options_Main[OPT_SAMUS].disable;
+    case 85: return Options_Main[OPT_SAMUS].value_num == TM_TARGETS_SAMUS_COUNT;
+    case 86: return jump_lines.line * 10000;
     }
     return -1;
 }
@@ -460,6 +481,7 @@ int TestTargetsSwap(int key) {
     case 12: return restart_fighters[2];
     case 13: return menu_sfx;
     case 14: return FighterSwap_Pick[0].costume;
+    case 15: return FighterSwap_SlotKind(0, 2);
     }
     return -1;
 }

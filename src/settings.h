@@ -872,11 +872,15 @@ enum TMGrabsASDI {
  * Target Size (Combo) (T11), appended after that, found no room in the record:
  * they're the global flags word's byte 3 bits 3..4 and 5..6 (no bump), each
  * stored as its distance from its default (Tiny and Small), so the word's zeros
- * read as those. A stored 3 isn't a size and reads as the default. */
+ * read as those. A stored 3 isn't a size and reads as the default. Target Heights
+ * (Samus) (T14), appended after those, is the fifth global word's byte 0 bits 6..7
+ * (no bump), stored as itself: 0 is Both, the default. */
 enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS_SHDL, TM_TARGETS_LINES,
                            TM_TARGETS_FULL_HOP, TM_TARGETS_DOUBLE_JUMP, TM_TARGETS_SH_COLOR, TM_TARGETS_FH_COLOR,
                            TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_SIZE, TM_TARGETS_COMBO_SIZE,
-                           TM_TARGETS_PREF_COUNT };
+                           TM_TARGETS_SAMUS, TM_TARGETS_PREF_COUNT };
+/* Which of Samus's shots her targets' heights are for (SamusShots in targets.c). */
+enum TMTargetsSamus { TM_TARGETS_SAMUS_BOTH, TM_TARGETS_SAMUS_MISSILES, TM_TARGETS_SAMUS_CHARGE, TM_TARGETS_SAMUS_COUNT };
 /* How big a target is (TargetRadii in targets.c): Target Size (Single)'s for
  * single targets, Tiny by default, and Target Size (Combo)'s for SH pairs and
  * FH combos, Small by default. */

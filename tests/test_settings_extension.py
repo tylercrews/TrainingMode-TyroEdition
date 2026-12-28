@@ -323,7 +323,10 @@ TARGETS_COUNT = len(TARGETS_DEFAULTS)  # The record's rows.
 # global flags word's byte 3 bits 3-4 and 5-6: Tiny (0), Small (1) or Actual Size (2), each stored
 # as its distance from its default (Tiny, Small), so the word's zeros read as those and a 3 as the
 # default.
-TARGETS_SIZE, TARGETS_COMBO_SIZE, TARGETS_PREF_COUNT = 10, 11, 12
+TARGETS_SIZE, TARGETS_COMBO_SIZE, TARGETS_PREF_COUNT = 10, 11, 13
+# Target Heights (Samus) (TM_TARGETS_SAMUS, T14): Both (0, the default), Super Missiles or Charge Shots, in the fifth
+# global word's last two bits.
+TARGETS_SAMUS, TARGETS_SAMUS_COUNT = 12, 3
 TARGETS_SIZES, TARGETS_SIZE_DEFAULTS = 3, (0, 1)
 GLOBAL_TARGET_SIZES = ((TARGETS, TARGETS_SIZE), (TARGETS, TARGETS_COMBO_SIZE))  # In the global flags word.
 # Word 12's six retired bits: Ledgechase's preset (6-8) and action (15-17) in
@@ -1280,10 +1283,10 @@ class ExtensionTests(unittest.TestCase):
                              (TARGETS_DOUBLE_JUMP, 2), (TARGETS_SH_COLOR, TARGETS_COLORS),
                              (TARGETS_FH_COLOR, TARGETS_COLORS), (TARGETS_POINTERS, 2),
                              (TARGETS_LOW_LINE, TARGETS_LOW_LINES), (TARGETS_SIZE, TARGETS_SIZES),
-                             (TARGETS_COMBO_SIZE, TARGETS_SIZES), (TARGETS_PREF_COUNT, 1)):
+                             (TARGETS_COMBO_SIZE, TARGETS_SIZES), (TARGETS_SAMUS, TARGETS_SAMUS_COUNT), (TARGETS_PREF_COUNT, 1)):
             m.call('Settings_Set', TARGETS, index, value)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), before)
-        self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_PREF_COUNT), 0)
+        self.assertEqual([m.call('Settings_Get', TARGETS, i) for i in (TARGETS_SAMUS, TARGETS_PREF_COUNT)], [0, 0])
         self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in (TARGETS_SIZE, TARGETS_COMBO_SIZE)),
                          TARGETS_SIZE_DEFAULTS)
 
@@ -5035,7 +5038,8 @@ class EventColorTests(unittest.TestCase):
         for index in LEDGE_ROWS:
             m.call('Settings_Set', LEDGE, index, 0)  # And its rows, in slots 7 to 9 (32).
         m.call('Settings_Set', 31, PS_SHOTS, 0)  # And Powershield Training's shot rows, in slot 14 (33),
-        m.call('Settings_Set', 31, PS_ATTACK, 0)  # and its two in the fifth word, slot 12 (34).
+        m.call('Settings_Set', 31, PS_ATTACK, 0)  # and its two in the fifth word, slot 12 (34),
+        m.call('Settings_Set', TARGETS, TARGETS_SAMUS, 0)  # where Target Heights (Samus) is too,
         m.call('Settings_Set', 31, PS_FOLLOWUP, 0)
         m.call('Settings_Set', 27, TECH_FACE, TECH_FACE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
@@ -5407,7 +5411,7 @@ class EventColorTests(unittest.TestCase):
         self.saved_everywhere(m)
         for i, index in enumerate(LEDGE_ROWS): m.call('Settings_Set', LEDGE, index, 0x123456 + i)
         # Version 34's own, slot 12's, and slot 14's.
-        own = {(31, PS_ATTACK): 1, (31, PS_FOLLOWUP): 2, (JUGGLE, 0): 20, (JUGGLE, 1): 100, (JUGGLE, 5): 0, (31, PS_SHOTS): 0x5ABC,
+        own = {(31, PS_ATTACK): 1, (31, PS_FOLLOWUP): 2, (JUGGLE, 0): 20, (JUGGLE, 1): 100, (JUGGLE, 5): 0, (TARGETS, TARGETS_SAMUS): 2, (31, PS_SHOTS): 0x5ABC,
                (LINE_COLOR, LINE_DRIFT): 9}
         for key, value in own.items(): m.call('Settings_Set', *key, value)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51,
@@ -5558,6 +5562,37 @@ class EventColorTests(unittest.TestCase):
             m.cpu.mem_write(EXT, bytes(old))
             m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x50')
             self.assertEqual([m.call('TMExtension_Read', EXT, *row[:2]) for row in rows], want, version)
+
+    def test_target_heights_samus_takes_the_fifth_global_words_last_bits_and_nothing_beside_them(self):
+        m = self.m
+        get = lambda: m.call('Settings_Get', TARGETS, TARGETS_SAMUS)
+        self.assertEqual(get(), 0)  # Both without a record,
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 2)
+        self.assertEqual((get(), self.globals5()[4:8]), (0, bytes(4)))  # and in one that never set it.
+        for beside in b'\0\0\0\0', b'\x3F\x12\x34\x56':  # The other settings in the word: none set, and all of byte 0's.
+            m.cpu.mem_write(EXT - GLOBALS5_AT, beside)
+            m.call('Settings_Set', TARGETS, TARGETS_SAMUS, 0)
+            whole, core, below, ledge = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()
+            for value in (1, 2, 0, 2):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', TARGETS, TARGETS_SAMUS, value)
+                self.assertEqual((m.call('TestDirty'), get()), (1, value))
+                self.assertEqual(self.globals5()[4:8], bytes((beside[0] | value << 6,)) + beside[1:])
+            m.call('TestClearDirty')
+            for value in (2, 3, 0xFFFFFFFF):  # No change, and not a choice.
+                m.call('Settings_Set', TARGETS, TARGETS_SAMUS, value)
+            self.assertEqual((m.call('TestDirty'), get()), (0, 2))
+            self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
+        m.cpu.mem_write(EXT - GLOBALS5_AT, b'\xFF')  # A stored 3 isn't a choice: Both.
+        self.assertEqual(get(), 0)
+        for version in range(26, CURRENT):  # Versions 34 on own it, and an older one zeroes it when it migrates.
+            with self.subTest(version=version):
+                m.cpu.mem_write(EXT + 4, bytes((version,)))
+                m.cpu.mem_write(EXT - GLOBALS5_AT, b'\x80\0\0\0')
+                want = 2 if version >= 34 else 0
+                self.assertEqual(m.call('TMExtension_Read', EXT, TARGETS, TARGETS_SAMUS), want)
+                m.call('Settings_Get', 27, 0)
+                self.assertEqual((m.cpu.mem_read(EXT + 4, 1)[0], get()), (CURRENT, want))
 
     def test_the_wavedash_drifts_color_and_on_off_take_slot_14s_byte_1(self):
         m = self.m

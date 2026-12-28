@@ -173,7 +173,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         machine.call(functions[28], 2, 0, 0)  # TM_SETTING_EVENT_PAGE
         self.assertEqual(machine.call(functions[43], 6), 0)  # Its best is in TYEX, not a score slot.
 
-    def test_target_practice_ends_the_minigames_page_for_fox_and_falco_with_a_stage_select_and_no_score_slot(self):
+    def test_target_practice_ends_the_minigames_page_for_fox_falco_and_samus_with_a_stage_select_and_no_score_slot(self):
         functions, machine = self.functions, self.m
         minigames = self.word(self.word(functions[0]) + 8)
         descriptor = self.word(minigames + 7 * 4)
@@ -183,7 +183,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         self.assertEqual(machine.call(functions[11], 0, 7), 1)  # stage select
         self.assertEqual(machine.call(functions[12], 0, 7), 0xFFFFFFFF)  # no CPU
         whitelist = machine.call(functions[25], 7, 0)
-        self.assertEqual(struct.unpack('>iI', machine.cpu.mem_read(whitelist, 8)), (1 << 9 | 1 << 10, 0xFFFFFFFF))  # Falco, Fox
+        self.assertEqual(struct.unpack('>iI', machine.cpu.mem_read(whitelist, 8)), (1 << 9 | 1 << 10 | 1 << 14, 0xFFFFFFFF))  # Falco, Fox, Samus
         machine.call(functions[28], 2, 0, 0)  # TM_SETTING_EVENT_PAGE
         self.assertEqual(machine.call(functions[43], 7), 0)  # Its best is in TYEX, not a score slot.
 

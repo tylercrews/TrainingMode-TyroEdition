@@ -484,8 +484,9 @@ typedef char TMExtension_EdgeguardSpots[(TM_EG_SPOTS_CPU==TM_EG_SPOTS_PLAYER+1 &
     ((index)==TM_TARGETS_SH_COLOR || (index)==TM_TARGETS_FH_COLOR || (index)==TM_TARGETS_POINTERS || \
      (index)==TM_TARGETS_LOW_LINE))
 /* Target Size (Single) and Target Size (Combo) (T11) found no room in the
- * record: they're the global flags word's (global_target_size, below). The
- * record's rows end before them. */
+ * record: they're the global flags word's (global_target_size, below), and Target
+ * Heights (Samus) (T14) is the fifth global word's (event_bits). The record's rows
+ * end before them. */
 #define TARGETS_RECORD_ROWS TM_TARGETS_SIZE
 static const ExtensionPreference targets_preferences[TARGETS_RECORD_ROWS] = {
     {TARGETS_SHIFT,8,TM_TARGETS_BEST_MAX+1,0}, {TARGETS_SHIFT+8,1,2,0}, {TARGETS_SHIFT+9,1,2,0},
@@ -496,7 +497,8 @@ static const ExtensionPreference targets_preferences[TARGETS_RECORD_ROWS] = {
 };
 typedef char TMExtension_TargetsColors[(TM_TARGETS_SH_COLOR==6 && TM_TARGETS_FH_COLOR==7 &&
     TM_TARGETS_POINTERS==8 && TM_TARGETS_LOW_LINE==9 && TARGETS_RECORD_ROWS==10 &&
-    TM_TARGETS_COMBO_SIZE==TM_TARGETS_SIZE+1 && TM_TARGETS_PREF_COUNT==TM_TARGETS_COMBO_SIZE+1 &&
+    TM_TARGETS_COMBO_SIZE==TM_TARGETS_SIZE+1 && TM_TARGETS_SAMUS==TM_TARGETS_COMBO_SIZE+1 &&
+    TM_TARGETS_PREF_COUNT==TM_TARGETS_SAMUS+1 &&
     TARGETS_POINTERS_SHIFT==4+4 && TARGETS_LOW_LINE_SHIFT==TARGETS_POINTERS_SHIFT+1 &&
     TM_TARGETS_LOW_LINE_COUNT==1u<<4 &&
     TM_TARGETS_COLOR_COUNT==15 && TM_TARGETS_SH_COLOR_DEFAULT<TM_TARGETS_COLOR_COUNT &&
@@ -723,8 +725,9 @@ static int global_ps_shots(unsigned field,unsigned index) { return field==TM_SET
 /* The fifth global word, in score slot 12 (TM_GLOBALS5_OFFSET), which only a version 34
  * or later record owns. Byte 0's bit 0 is Powershield Training's Approach + Attack and bits 1..2
  * its Powershield Followups (T14), each stored as itself: 0 is the default and every
- * value is a choice. Bits 3..4 and bytes 1..3 are Juggle Training's, and bit 5 Jab Reset
- * Training's Jab Timer (event_bits). Byte 0's bits 6..7 are free. */
+ * value is a choice. Bits 3..4 and bytes 1..3 are Juggle Training's, bit 5 Jab Reset
+ * Training's Jab Timer, and bits 6..7 Target Practice's Target Heights (Samus) (event_bits),
+ * so the word is full. */
 static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5_OFFSET); }
 /* The sixth global word, in score slot 11 (TM_GLOBALS6_OFFSET), which only a version 35
  * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), 0 for
@@ -748,10 +751,13 @@ static const EventBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
     {5,3,2,3,TM_JUGGLE_DISTANCE_RANDOM,TM_JUGGLE_DISTANCE_COUNT}, {5,3,6,1,1,2}, {5,3,7,1,1,2}, {5,0,3,1,1,2}, {5,0,4,1,1,2},
     {5,3,0,3,TM_JUGGLE_FALL_MIX,TM_JUGGLE_FALL_COUNT}, {5,3,4,3,TM_JUGGLE_DI_RANDOM,TM_JUGGLE_DI_COUNT},
 };
-static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT};
+static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT},
+    samus_heights_bits={5,0,6,3,TM_TARGETS_SAMUS_BOTH,TM_TARGETS_SAMUS_COUNT};
+typedef char TMExtension_SamusHeights[(TM_TARGETS_SAMUS_BOTH==0 && TM_TARGETS_SAMUS_COUNT<=4) ? 1 : -1];
 static const EventBits *event_bits(unsigned field,unsigned index) {
     return field==TM_SETTING_JUGGLE && index<TM_JUGGLE_PREF_COUNT?&juggle_bits[index]:
         field==TM_SETTING_JAB_RESET && index==TM_JR_TIMER?&jab_timer_bits:
+        field==TM_SETTING_TARGETS && index==TM_TARGETS_SAMUS?&samus_heights_bits:
         field==TM_SETTING_EDGE_CANCEL && index==TM_EC_TARGET?&edge_target_bits:0; }
 static uint8_t *event_bits_byte(uint8_t *r,const EventBits *bits) { return (bits->word==5?globals5(r):globals6(r))+bits->byte; }
 /* The global Powershield Bubble (T14, no version bump): byte 2's top bit, the slot's last free one, which

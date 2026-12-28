@@ -17,13 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import laser_heights  # noqa: E402
 import hop_reach as hr  # noqa: E402
+import samus_missile  # noqa: E402
 
-FOX, FALCO = 1, 22  # FTKIND_FOX, FTKIND_FALCO
+FOX, FALCO, SAMUS = 1, 22, 13  # FTKIND_FOX, FTKIND_FALCO, FTKIND_SAMUS
 NAMES = {FOX: 'Fox', FALCO: 'Falco'}
 ITEM_FOXLASER, ITEM_FALCOLASER = 54, 55
-OPT_FREEPRACTICE, OPT_SIZE, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP = 3, 4, 5, 6, 7
-OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP = 8, 9, 10, 11, 12
-OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS = 13, 14, 15
+ITEM_SAMUSBOMB, ITEM_SAMUSCHARGESHOT, ITEM_SAMUSMISSILE = 93, 94, 95
+OPT_FREEPRACTICE, OPT_SIZE, OPT_SAMUS, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP = 3, 4, 5, 6, 7, 8
+OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP = 9, 10, 11, 12, 13
+OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS = 14, 15, 16
 FIFO, GX_LINES, GX_TRIANGLEFAN, GX_LINESTRIP = 0xCC008000, 0xA8, 0xA0, 0xB0
 # A target: its four ticks (Target Pointers) in one batch, then the bullseye's discs, each over the
 # last: its black rim, then its red and white bands, three when Tiny and five at the other sizes
@@ -91,7 +93,7 @@ INSET, FROM_YOU, FROM_LAST = 8, 30, 25
 MATCHGX_4 = 4  # LINES_GX_LINK: drawn before the fighters' link 5, pass by pass.
 MATCHGX_EFFECT = 7
 SIZE_SCALE_AT = 0x804DC790  # The item hitbox command's size scale, about 1/256.
-CKIND_FOX, CKIND_FALCO = 2, 20
+CKIND_FOX, CKIND_FALCO, CKIND_SAMUS = 2, 20, 16
 GRKINDEXT_IZUMI, GRKINDEXT_CASTLE, GRKINDEXT_KONGO, GRKINDEXT_BATTLE = 2, 4, 5, 31
 LEGAL_IDS = (32, 31, 28, 8, GRKINDEXT_IZUMI, 3)
 
@@ -167,6 +169,7 @@ FH_OLD_HIGH_LOWEST = 6
 TINY, SMALL, ACTUAL = range(3)
 RADII = (1.3, 3.9, 6.6)
 SIZE_TEXT = ('Tiny', 'Small', 'Actual Size')
+BOTH, MISSILES, CHARGE = range(3)  # Target Heights (Samus), saved as itself.
 HITBOX = 300 / 256  # A laser's hitbox.
 REACH = RADII[TINY] + HITBOX  # A Tiny target's radius plus a laser's hitbox.
 HHL_SPREAD = 6  # Tiny Hi-Hi-Low's high targets, left and right of the low one.
@@ -323,14 +326,14 @@ class TargetsMachine:
         self.lines, self.all = [], []
 
     def init(self, free_practice=0, shdl=0, best=0, counter=0, lines=0, full_hop=0, double_jump=0, colors=None,
-             pointers=1, full_hop_saved=None, low_line=0, size=TINY, combo_size=SMALL):
+             pointers=1, full_hop_saved=None, low_line=0, size=TINY, combo_size=SMALL, samus=BOTH):
         """`full_hop`: the FH Multi Lasers row saved, as the menu lists it, or `full_hop_saved`
         the value stored. `colors`: the saved (short hop, full hop) line colors, or None for the
         defaults. `pointers` (the saved Target Pointers), `low_line` (Lowest Laser Lines: 0
-        Off, else a line color plus one) and the saved sizes (their defaults unless given) are
-        packed into the same argument."""
+        Off, else a line color plus one), the saved sizes and `samus`, Target Heights (Samus)
+        (their defaults unless given), are packed into the same argument."""
         packed = 0 if colors is None else (colors[0] + 1) | (colors[1] + 1) << 8
-        packed |= (not pointers) << 16 | low_line << 17 | size << 21 | combo_size << 23
+        packed |= (not pointers) << 16 | low_line << 17 | size << 21 | combo_size << 23 | samus << 25
         saved = FH_SAVED[full_hop] if full_hop_saved is None else full_hop_saved
         self.m.call('TestTargetsInit', free_practice, shdl, best, counter, lines, saved, double_jump, packed)
 
@@ -2024,17 +2027,17 @@ class TargetEventTests(unittest.TestCase):
                     # Once, before any target, and nothing else happens while it goes.
                     self.assertEqual((restarts, stage, m.targets(), m.info(9)), (1, GRKINDEXT_BATTLE, [], 1))
 
-    def test_change_character_offers_fox_and_falco_and_restarts_with_the_pick(self):
+    def test_change_character_offers_fox_falco_and_samus_and_restarts_with_the_pick(self):
         for kind in (FOX, FALCO):
             with self.subTest(fighter=NAMES[kind]):
                 m = self.start(kind)
                 swap = lambda key: signed(m.m.call('TestTargetsSwap', key))
                 # Its own submenu with the player's row only: there's no CPU to change.
                 self.assertEqual((swap(0), swap(1), swap(2)), (1, 1, 1))
-                self.assertEqual((swap(3), swap(4), swap(5)), (2, CKIND_FOX, CKIND_FALCO))
+                self.assertEqual((swap(3), swap(4), swap(5), swap(15)), (3, CKIND_FOX, CKIND_FALCO, CKIND_SAMUS))
                 self.assertEqual((swap(6), swap(7), swap(8)), (int(kind == FALCO), 0, 1))
                 text = bytes(m.m.cpu.mem_read(m.m.call('TestTargetsSwapText', 2), 80)).split(b'\0', 1)[0].decode()
-                self.assertIn('Fox or Falco', text)
+                self.assertIn('Fox, Falco or Samus', text)
                 self.assertNotIn('both', text)
                 m.m.call('TestTargetsSwapPress', 0)  # A with nothing picked: no restart.
                 self.assertEqual((swap(9), swap(13)), (0, 4))
@@ -2045,6 +2048,205 @@ class TargetEventTests(unittest.TestCase):
                 m.m.call('TestTargetsSwapPress', 0)
                 self.assertEqual((swap(9), swap(10), swap(11), swap(12), swap(13)),
                                  (1, CKIND_FALCO if other == FALCO else CKIND_FOX, 1, -1, 1))
+                m.m.call('TestTargetsSwapPick', 2)
+                m.m.call('TestTargetsSwapPress', 0)
+                self.assertEqual((swap(9), swap(10)), (2, CKIND_SAMUS))
+
+
+class TargetSamusTests(unittest.TestCase):
+    """Samus: her targets are at her super missile's heights, her full Charge Shot's or either's
+    (Target Heights (Samus)), and her charge stays full while Charge Shots are on."""
+    @classmethod
+    def setUpClass(cls):
+        build()
+        import test_techchase
+        import test_threat_lines
+        cls.floors = {name: test_techchase.native_floors(name) for name, _, _ in LEGAL}
+        cls.floors[FOUNTAIN[0]] = FOUNTAIN_PLATFORMS + [
+            line for line in test_techchase.native_floors(FOUNTAIN[0]) if not line[-1] & 0x100]
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            cls.missile, cls.charge = samus_missile.missile(iso), samus_missile.charge_shot(iso)
+        cls.attr = {**cls.missile['attr'], 'fastfall': test_threat_lines.iso_data()[0][SAMUS]['attrs']['fast_fall']}
+        cls.shots = {MISSILES: (cls.missile['cannon'], cls.missile['lowest']),
+                     CHARGE: (cls.charge['rise'], cls.charge['lowest'])}
+        cls.jump = cls.missile['full_apex'] + cls.missile['dj_rise']
+
+    def start(self, filename=None, stage_id=GRKINDEXT_BATTLE, normal=None, control=1, charge=0, **kw):
+        m = TargetsMachine(SAMUS, self.attr)
+        m.stage(stage_id, self.floors[filename], normal) if filename else m.flat()
+        m.init(**kw)
+        m.capture()
+        m.m.call('TestTargetsCharge', charge, 7)
+        m.you(control=control)
+        m.think()
+        return m
+
+    def shown(self, value, key):
+        """A row value's height: 0 a jump's shot over TopN (the higher of the two for Both, as the
+        lines are), 1 the lowest over a floor (the lower of the two)."""
+        both = [shot[key] for shot in self.shots.values()]
+        return (min(both) if key else max(both)) if value == BOTH else self.shots[value][key]
+
+    def test_her_shots_heights_and_hitboxes_are_the_isos(self):
+        m = self.start()
+        for shot, value in enumerate((MISSILES, CHARGE)):
+            for key in (0, 1):
+                self.assertAlmostEqual(m.m.call('TestTargetsSamusShot', shot, key) / 10000, self.shots[value][key], delta=.0002)
+        self.assertEqual((self.charge['missile_hitbox'], self.charge['hitbox']), (2.34375, 4.6875))
+        # Neither starts under the floor, and she can stand and miss a Tiny target at the bottom of
+        # the missile's range (hers stands 11.58 up), as Fox can.
+        self.assertGreater(11.58 - self.shots[MISSILES][1], RADII[TINY] + self.charge['missile_hitbox'])
+        for air, lowest in self.shots.values():
+            self.assertGreater(lowest, 0)
+            self.assertLess(lowest, air)
+
+    def test_singles_lie_in_the_range_of_a_shot_thats_on(self):
+        for value in (BOTH, MISSILES, CHARGE):
+            on = [self.shots[v] for v in (MISSILES, CHARGE) if value in (BOTH, v)]
+            for filename, stage_id, normal in STAGES:
+                with self.subTest(heights=value, stage=filename):
+                    m = self.start(filename, stage_id, normal, samus=value)
+                    self.assertAlmostEqual(m.info(32) / 10000, self.jump, delta=.002)
+                    top = max(max(l[1], l[3]) for l in m.lines) + self.jump
+                    fractions, count = [], 80
+                    for _ in range(count):
+                        (x, y), = m.targets()  # Always one.
+                        floor, low, high = m.ground_y(x), min(s[1] for s in on), max(s[0] for s in on)
+                        self.assertGreaterEqual(y, floor + low - .003)
+                        self.assertLessEqual(y, top + high + .003)
+                        fractions.append((y - floor - low) / (top + high - floor - low))
+                        m.shoot_all()
+                    self.assertEqual(m.info(0), count)
+                    self.assertLess(min(fractions), .2)
+                    self.assertGreater(max(fractions), .8)
+
+    def test_both_is_either_shots_range_about_evenly(self):
+        # What's under a missile's lowest is only a Charge Shot's, and what's over a Charge Shot's
+        # highest only a missile's, so each comes up: over a floor at 0, with the heights drawn evenly.
+        m = self.start(samus=BOTH)
+        heights = []
+        for _ in range(1200):
+            heights.append(m.targets()[0][1])
+            m.shoot_all()
+        only_charge = sum(y < self.shots[MISSILES][1] - .01 for y in heights)
+        only_missile = sum(y > self.jump + self.shots[CHARGE][0] + .01 for y in heights)
+        span = self.jump + self.shots[CHARGE][0] - self.shots[CHARGE][1]
+        expected = 1200 / 2 * (self.shots[MISSILES][1] - self.shots[CHARGE][1]) / span  # About 15 each.
+        for got in (only_charge, only_missile):
+            self.assertGreater(got, expected / 3)
+            self.assertLess(got, expected * 3)
+        for value, y in ((MISSILES, 0), (CHARGE, 1)):
+            m = self.start(samus=value)
+            for _ in range(300):
+                height = m.targets()[0][1]
+                if y: self.assertLessEqual(height, self.jump + self.shots[CHARGE][0] + .003)
+                else: self.assertGreaterEqual(height, self.shots[MISSILES][1] - .003)
+                m.shoot_all()
+
+    def test_any_missile_or_charge_shot_of_hers_breaks_a_target_and_ends_there(self):
+        for value in (BOTH, MISSILES, CHARGE):
+            for kind, size, life in ((ITEM_SAMUSMISSILE, 2.34375, 0), (ITEM_SAMUSCHARGESHOT, 4.6875, 1)):
+                for dy, hit in ((RADII[TINY] + size + .01, 0), (RADII[TINY] + size - .01, 1)):
+                    with self.subTest(heights=value, kind=kind, hit=hit):
+                        m = self.start(samus=value)
+                        m.place(0, 30)
+                        m.laser(0, (-3, 30 + dy), (3, 30 + dy), kind=kind, size=size)
+                        m.think()
+                        self.assertEqual((m.info(0), m.m.call('TestTargetsLaserInfo', 0, 0)), (hit, hit))
+                        # A missile explodes at 0 life, and a Charge Shot goes after its last frame.
+                        self.assertEqual(signed(m.m.call('TestTargetsLaserInfo', 0, 1)), life if hit else -1)
+
+    def test_nothing_else_of_hers_breaks_one(self):
+        m = self.start()
+        m.place(0, 30)
+        m.laser(0, (-5, 30), (5, 30), kind=ITEM_SAMUSBOMB)
+        m.laser(1, (-5, 30), (5, 30), kind=ITEM_SAMUSCHARGESHOT, state=0)  # The one held in her cannon.
+        m.laser(2, (-5, 30), (5, 30), kind=ITEM_SAMUSMISSILE, state=0)  # One exploding.
+        m.laser(3, (-5, 30), (5, 30), kind=ITEM_SAMUSMISSILE, mine=0)
+        m.think()
+        self.assertEqual((m.info(0), m.targets()), (0, [(0, 30)]))
+
+    def test_her_charge_stays_full_only_while_charge_shots_are_on(self):
+        charge = lambda m: m.m.call('TestTargetsCharged', 1)
+        for value, full in ((BOTH, 7), (MISSILES, 2), (CHARGE, 7)):
+            for free_practice in (0, 1):
+                with self.subTest(heights=value, free_practice=free_practice):
+                    # Full from her first frame, before she has control.
+                    m = self.start(control=0, charge=2, samus=value, free_practice=free_practice)
+                    self.assertEqual(charge(m), full)
+                    self.assertEqual([m.m.call('TestTargetsCharged', word) for word in (0, 2, 3)], [0, 0, 0])
+                    m.m.call('TestTargetsCharge', 0, 7)  # Shot: the game empties it,
+                    m.think()
+                    self.assertEqual(charge(m), full if value != MISSILES else 0)  # and it's full again.
+        # The row turns it on and off at once.
+        m = self.start(samus=MISSILES, charge=3)
+        self.assertEqual(charge(m), 3)
+        m.choose(OPT_SAMUS, CHARGE); m.think()
+        self.assertEqual(charge(m), 7)
+        m.choose(OPT_SAMUS, MISSILES)
+        m.m.call('TestTargetsCharge', 1, 7); m.think()
+        self.assertEqual(charge(m), 1)
+        # Fox's word there isn't a charge.
+        fox = fighters()[FOX]
+        m = TargetsMachine(FOX, fox.attr); m.flat(); m.init()
+        m.m.call('TestTargetsCharge', 3, 7)
+        m.you(); m.think()
+        self.assertEqual(charge(m), 3)
+
+    def test_the_row_is_hers_alone_defaults_to_both_and_saves_without_a_restart(self):
+        m = self.start(control=0)
+        self.assertEqual((m.info(81), m.info(82), m.info(83), m.info(84), m.info(85)), (BOTH, 0, BOTH, 0, 1))
+        texts = [bytes(m.m.cpu.mem_read(m.m.call('TestTargetsColorText', OPT_SAMUS, v), 24)).split(b'\0', 1)[0].decode()
+                 for v in range(3)]
+        self.assertEqual(texts, ['Both', 'Super Missiles', 'Charge Shots'])
+        for value in (CHARGE, MISSILES, BOTH):
+            m.choose(OPT_SAMUS, value)
+            self.assertEqual((m.info(82), m.info(4), m.info(29)), (value, 0, 0))
+            m2 = self.start(samus=value)
+            self.assertEqual((m2.info(81), m2.info(83)), (value, value))
+        m = self.start(samus=CHARGE, free_practice=1, best=9)
+        m.m.call('TestTargetsSelect', OPT_DEFAULTS)
+        self.assertEqual((m.info(82), m.info(81), m.info(1)), (BOTH, BOTH, 9))
+        for kind, fighter in fighters().items():
+            m = TargetsMachine(kind, fighter.attr); m.flat(); m.init(free_practice=1, samus=CHARGE)
+            self.assertEqual(m.info(84), 1)  # Greyed out until the fighter's known,
+            m.you(); m.think()
+            self.assertEqual(m.info(84), 1)  # and then for anyone else.
+
+    def test_she_gets_singles_only_with_target_size_single(self):
+        # Pairs and combos are laser timings: their rows are greyed out, whatever's saved.
+        for full_hop in (FH_ALL, FH_HI_HI_LOW):
+            m = self.start(free_practice=1, shdl=1, full_hop=full_hop, size=ACTUAL, combo_size=TINY)
+            self.assertEqual((m.info(9), m.info(10), m.info(39), m.info(40), m.info(77)), (1, 1, 1, 1, 1))
+            for _ in range(40):
+                self.assertEqual((len(m.targets()), m.info(78)), (1, round(RADII[ACTUAL] * 10000)))
+                m.shoot_all()
+        for size in range(3):
+            m.choose(OPT_SIZE, size)
+            self.assertEqual((m.info(72), m.info(78)), (size, round(RADII[size] * 10000)))
+
+    def test_her_lines_are_for_the_shots_that_are_on(self):
+        # Super Missiles and Both are the missile's lines (jump_lines.h's), Charge Shots the Charge
+        # Shot's, 1.11 lower. The lowest line is the lowest of the shots that are on.
+        hops = (self.missile['short_apex'], self.missile['full_apex'], self.jump)
+        m = self.start(samus=MISSILES, lines=1, double_jump=1, low_line=1, control=0)
+        for value in (MISSILES, CHARGE, CHARGE, BOTH, CHARGE, MISSILES):
+            with self.subTest(heights=value):
+                m.choose(OPT_SAMUS, value)
+                m.air(); m.you(4, 20, control=0); m.think()
+                rise = self.shown(value, 0)
+                for hop, apex in enumerate(hops):
+                    self.assertAlmostEqual(m.m.call('TestTargetsPeak', hop) / 10000, apex + rise, delta=.002)
+                self.assertAlmostEqual(m.info(67) / 10000, self.shown(value, 1), delta=.0002)
+                self.assertAlmostEqual(m.info(86) / 10000, 20 + self.missile['dj_rise'] + rise, delta=.002)
+                _, vertices = m.draw()
+                drawn = {round(v[1], 2) for v in vertices}
+                for height in (*(apex + rise for apex in hops), self.shown(value, 1), 20 + self.missile['dj_rise'] + rise):
+                    self.assertTrue(any(abs(height - y) < .02 for y in drawn), (height, drawn))
+        # By hand: 22.75 and 34.464 up at the hops' peaks, the missile 9.9186 over that and the
+        # Charge Shot 8.8063.
+        self.assertAlmostEqual(self.missile['short_apex'] + self.shown(BOTH, 0), 32.6686, delta=.001)
+        self.assertAlmostEqual(self.missile['full_apex'] + self.shown(CHARGE, 0), 43.2703, delta=.001)
 
 
 if __name__ == '__main__':

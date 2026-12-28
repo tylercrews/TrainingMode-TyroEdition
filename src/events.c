@@ -1110,18 +1110,18 @@ EventDesc Grabercise = {
 };
 
 /* Target Practice (T10): Eggs-ercise's timed minute and Free Practice, with
- * targets for Fox's and Falco's lasers. Its best is in TYEX word 80, not a
+ * targets for Fox's and Falco's lasers, and Samus's shots (T14). Its best is in TYEX word 80, not a
  * score slot, so Events_ScoreIndex gives it none. */
 EventDesc TargetPractice = {
     .tyro_edited = true,
     .own_hop_lines = true,
     .eventName = "Target Practice\n",
-    .eventDescription = "Shoot the targets with your blaster!\nStart = more options.",
+    .eventDescription = "Shoot the targets with lasers or Samus's shots!\nStart = more options.",
     .eventFile = "targets",
     .jumpTableIndex = -1,
     .CSSType = SLCHRKIND_EVENT,
     .allowed_characters = {
-        .hmn = CSSID_FOX | CSSID_FALCO,
+        .hmn = CSSID_FOX | CSSID_FALCO | CSSID_SAMUS,
         .cpu = -1,
     },
     .playerKind = -1,
@@ -1130,7 +1130,7 @@ EventDesc TargetPractice = {
     .disable_hazards = true,
     .force_sopo = false,
     .scoreType = SCORETYPE_KO,
-    .callbackPriority = 15, // After the fighters' and lasers' updates.
+    .callbackPriority = 15, // After the fighters' and their shots' updates.
     .matchData = &Eggs_MatchData,
 };
 
