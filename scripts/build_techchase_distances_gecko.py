@@ -1,10 +1,10 @@
-"""Build the standalone Slippi Techchase Distances Gecko code with devkitPPC.
+"""Build the standalone Slippi Techchase Distances Gecko codes with devkitPPC.
 
 Run: python scripts/build_techchase_distances_gecko.py
 No ISO, external Python packages or Training Mode DAT build is required.
 The table and the tracking come from src/techchase_distances.h (its table from
 scripts/techchase_distances.py), which Training Mode's Techchase Distances
-draws with too.
+draws with too. The Opaque Line code is the same with OPAQUE_LINE defined.
 """
 from pathlib import Path
 import sys
@@ -24,6 +24,12 @@ def build():
         "*or getup rolls end, ticked at each option. A missed tech also",
         "*shows its getup attack, first hit bright: ^ face up, v down."],
         "techchase-distances", None)
+    build_code(SOURCE, BUILD / "opaque", HOOK, [
+        "$Techchase Distances Opaque Line (Slippi NTSC 1.02) [Tyro]",
+        "*Techchase Distances with its line, ticks and ^ or v in solid",
+        "*orange, over the getup attack, which is still see-through.",
+        "*Use it instead of Techchase Distances."],
+        "techchase-distances-opaque", None, ["OPAQUE_LINE"])
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ import test_techchase_distances as tdt
 
 FOLDER = ROOT / "slippi-gecko-codes/techchase-distances"
 GCT, TEXT = FOLDER / "techchase-distances.gct", FOLDER / "techchase-distances.txt"
+OPAQUE_GCT, OPAQUE_TEXT = (FOLDER / f"techchase-distances-opaque.{kind}" for kind in ("gct", "txt"))
 ISO = ROOT / "melee.iso"
 HOOK, CALLER = 0x8026D018, 0x8016E86C  # Items_InitItemSpawnThinkStruct; StartMelee's call to it.
 MARKER = HOOK + 12                     # Inside the stubbed native.
@@ -57,6 +58,7 @@ GX_LINES, ORANGE = 0xA8, 8  # TM_COLOR_ORANGE, for Training Mode's run.
 # Mode's is.
 LINE_ALPHA = 235
 LINE = (255 * LINE_ALPHA // 255, 150 * LINE_ALPHA // 255, 40 * LINE_ALPHA // 255, LINE_ALPHA)
+OPAQUE_LINE = (255, 150, 40, 255)  # The Opaque Line code's.
 # Each frame's tracking (TCDFrame: its frame, set, and 12 TCDAnchors of 36 bytes) 16 times, and
 # the last frame tracked.
 BANK_SIZE = 8 + 16 * (8 + 12 * 36)
@@ -103,8 +105,8 @@ def double_bits(value):
     return struct.unpack(">Q", struct.pack(">d", value))[0]
 
 
-def code_words():
-    code = GCT.read_bytes()
+def code_words(gct):
+    code = gct.read_bytes()
     first, second = struct.unpack_from(">II", code, 8)
     assert first >> 24 == 0xC2 and 0x80000000 | (first & 0x1FFFFFF) == HOOK
     assert code[16 + second * 8:] == bytes.fromhex("F0000000 00000000"), "one C2 code"
@@ -112,6 +114,8 @@ def code_words():
 
 
 class Machine:
+    gct = GCT  # The code it runs: OpaqueLine's tests switch it.
+
     def __init__(self, allocation=0x81700000):
         self.cpu = Uc(UC_ARCH_PPC, UC_MODE_32 | UC_MODE_BIG_ENDIAN)
         self.cpu.mem_map(0x80000000, 0x1800000)
@@ -122,7 +126,7 @@ class Machine:
         self.cpu.reg_write(gpr(13), R13)
         self.cpu.mem_write(HOOK, bytes.fromhex("7C0802A6"))
         self.cpu.mem_write(HOOK + 4, NATIVE_REST)
-        body = code_words()
+        body = code_words(self.gct)
         end = allocation + len(body) - 4
         struct.pack_into(">I", body, len(body) - 4, 0x48000000 | ((HOOK + 4 - end) & 0x3FFFFFC))
         self.cpu.mem_write(allocation, bytes(body))
@@ -410,10 +414,15 @@ class HookTests(unittest.TestCase):
         self.assertNotIn(HOOK, {0x8016E748, 0x8016E74C, 0x8016E904})  # Slippi's in StartMelee.
 
     def test_text_and_gct_hold_the_same_code(self):
-        words = [line for line in TEXT.read_text().splitlines() if re.fullmatch(r'[0-9A-F]{8} [0-9A-F]{8}', line)]
-        code = bytes.fromhex(''.join(words).replace(' ', ''))
-        self.assertEqual(GCT.read_bytes(), bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
-        self.assertRegex(TEXT.read_text().splitlines()[0], r'^\$Techchase Distances v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
+        for text, gct, name in ((TEXT, GCT, 'Techchase Distances'),
+                                (OPAQUE_TEXT, OPAQUE_GCT, 'Techchase Distances Opaque Line')):
+            with self.subTest(name=name):
+                lines = text.read_text().splitlines()
+                words = [line for line in lines if re.fullmatch(r'[0-9A-F]{8} [0-9A-F]{8}', line)]
+                code = bytes.fromhex(''.join(words).replace(' ', ''))
+                self.assertEqual(gct.read_bytes(),
+                                 bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
+                self.assertRegex(lines[0], rf'^\${name} v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
 
     def test_its_constants_are_training_modes(self):
         source = (FOLDER / 'overlay.c').read_text()
@@ -422,6 +431,7 @@ class HookTests(unittest.TestCase):
 
         def define(text, name):
             return int(re.search(rf'#define {name} (0x[0-9A-Fa-f]+|\d+)u?\b', text)[1], 0)
+        source = re.sub(r'#ifdef OPAQUE_LINE.*?#else\n', '', source, count=1, flags=re.S)
         self.assertEqual(define(source, 'LINE_WIDTH'), define(game, 'TCD_LINE_WIDTH'))
         self.assertEqual(define(source, 'LINE_ALPHA'), LINE_ALPHA)
         self.assertEqual(LINE_ALPHA, define(game, 'TCD_LINE_ALPHA'))
@@ -439,8 +449,9 @@ class HookTests(unittest.TestCase):
 
 class SameAsTrainingModeTests(unittest.TestCase):
     """Each frame's fighters, through Training Mode's overlay (drawing each frame, with See-Thru
-    on) and the code (tracking each frame, then drawing): the same draw, but the code's line is
-    LINE, a little more opaque."""
+    on) and the code (tracking each frame, then drawing): the same draw. The line is
+    LINE in both, but for the Opaque Line code's."""
+    line = LINE
 
     def assertSameDraw(self, gecko, training, label=''):
         (batches, spheres), (want_batches, want_spheres) = gecko, training
@@ -451,8 +462,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
             for (x, y, z, color), (wx, wy, wz, wcolor) in zip(vertices, wvertices):
                 self.assertAlmostEqual(x, wx, delta=1e-3, msg=label)
                 self.assertAlmostEqual(y, wy, delta=1e-3, msg=label)
-                self.assertEqual((z, color), (wz, wcolor), label)
-                self.assertEqual(color, LINE, label)
+                self.assertEqual((z, wcolor), (wz, LINE), label)
+                self.assertEqual(color, self.line, label)
         self.assertEqual(len(spheres), len(want_spheres), label)
         for (r, a, b, diffuse, ambient), (wr, wa, wb, wdiffuse, wambient) in zip(spheres, want_spheres):
             self.assertAlmostEqual(r, wr, delta=1e-4, msg=label)
@@ -486,8 +497,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
                                              facing=facing)] for f in range(6)])
                     (batch,), spheres = draws[-1]
                     self.assertEqual(spheres, [])
-                    # Drawn where it landed, in orange at 235, premultiplied.
-                    self.assertEqual({v[3] for v in batch[4]}, {(235, 138, 36, 235)})
+                    # Drawn where it landed, in orange.
+                    self.assertEqual({v[3] for v in batch[4]}, {self.line})
                     self.assertIn(10, {round(v[0], 3) for v in batch[4]})
 
     def test_every_characters_missed_tech_face_up_and_down(self):
@@ -605,6 +616,7 @@ class RollbackTests(unittest.TestCase):
     not put the match heap back. Either way the code draws what a run without the rollback draws
     (Training Mode's, which only ever sees the real frames)."""
     assertSameDraw = SameAsTrainingModeTests.assertSameDraw
+    line = LINE
 
     def training(self, frames):
         tm = Training.get()
@@ -732,6 +744,49 @@ class DrawTests(unittest.TestCase):
         m.think(1)
         self.assertEqual(sorted(a[:2] for a in m.named('Fighter_GetSubcharGObj')),
                          [(ply, ms) for ply in range(6) for ms in range(2)])
+
+
+    def test_the_getup_attack_goes_over_the_line(self):
+        self.assertEqual(self.order(), ['line', 'spheres'] * 2)
+
+    def order(self):
+        """What two missed techs draw, in order."""
+        m = started()
+        for ply in range(2):
+            m.fighter(kind=FOX, x=30 * ply, y=0, state=down(BOUND), ply=ply)
+        m.think(1)
+        m.draw()
+        drawn = [{'GXBegin': 'line', 'Develop_DrawSphere': 'spheres'}.get(name) for name, _ in m.calls]
+        drawn = [name for name in drawn if name]
+        return [name for i, name in enumerate(drawn) if i == 0 or name != drawn[i - 1]]
+
+
+class OpaqueLine:
+    """The same tests on the Opaque Line code: the same draw but for the line's alpha, the getup
+    attack as see-through as ever."""
+    line = OPAQUE_LINE
+
+    def setUp(self):
+        Machine.gct = OPAQUE_GCT
+        self.addCleanup(setattr, Machine, 'gct', GCT)
+
+
+class OpaqueHookTests(OpaqueLine, HookTests):
+    pass
+
+
+class OpaqueSameAsTrainingModeTests(OpaqueLine, SameAsTrainingModeTests):
+    pass
+
+
+class OpaqueRollbackTests(OpaqueLine, RollbackTests):
+    pass
+
+
+class OpaqueDrawTests(OpaqueLine, DrawTests):
+    def test_the_getup_attack_goes_over_the_line(self):
+        """Not on this one: the line goes over it, so nothing tints it."""
+        self.assertEqual(self.order(), ['spheres', 'line'] * 2)
 
 
 @unittest.skipUnless(ISO.exists(), "melee.iso is not at the repo root")

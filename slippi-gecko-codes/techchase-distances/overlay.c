@@ -54,7 +54,11 @@
  * their history's. At the plain trails' alphas (216 and 84) it all felt a lot
  * different from Training Mode's. */
 #define LINE_WIDTH 18
+#ifdef OPAQUE_LINE /* The Opaque Line code: solid, and drawn over the getup attack, which would tint it. */
+#define LINE_ALPHA 255
+#else
 #define LINE_ALPHA 235  /* TCD_LINE_ALPHA */
+#endif
 #define BRIGHT_ALPHA 96 /* TM_TRAIL_TRANSLUCENT_CURRENT_ALPHA */
 #define FAINT_ALPHA 48  /* TCD_SEE_THRU_FAINT_ALPHA */
 /* Training Mode's palette Orange (OSD_PaletteColor's TM_COLOR_ORANGE), and
@@ -184,9 +188,14 @@ static void draw(GOBJ *gobj, int pass) {
             if (!a->live || !fighter || fighter != a->fighter || !fighter->userdata ||
                 ((FighterData *)fighter->userdata)->flags.invisible)
                 continue;
+#ifdef OPAQUE_LINE
+            spheres(a);
+#endif
             begin(TCD_Emit(a, 0, line_color));
             TCD_Emit(a, vertex, line_color);
+#ifndef OPAQUE_LINE
             spheres(a);
+#endif
         }
 }
 

@@ -78,6 +78,7 @@
   "side-b-dj-height-indicators/falco-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "7c7a5ada56c2d209"},
   "side-b-dj-height-indicators/fox-side-b-dj-height-indicator.txt": {"version": 1, "sha256": "5cbf6c62072ce9f0"},
   "smash-attack-timing/smash-attack-timing.txt": {"version": 1, "sha256": "21f3fd09033968cd"},
+  "techchase-distances/techchase-distances-opaque.txt": {"version": 1, "sha256": "66ebf5bc40a1bc6c"},
   "techchase-distances/techchase-distances.txt": {"version": 6, "sha256": "368448f6ace2bfcd"},
   "threat-range-lines/threat-range-lines-all-dash.txt": {"version": 2, "sha256": "530b88fba3b0d971"},
   "threat-range-lines/threat-range-lines-all-drop.txt": {"version": 2, "sha256": "335a5fe11f31408c"},
