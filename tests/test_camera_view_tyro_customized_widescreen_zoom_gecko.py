@@ -152,16 +152,17 @@ class Machine(wide.Machine):
             self.call(NORMAL_CAMERA, 0)
             seen.append((y, self.zoom(), self.where(x, y + 16)[1], self.where(x, self.blast[2])[1]))
 
-    def play(self, path, other):
-        """Port 2 goes along a path, a frame at a time, with the game's camera and the zoom following: (zoom, the most
+    def play(self, path, other, hold=None):
+        """Port 2 goes along a path (holding the ledge where hold is), a frame at a time, with the game's camera and the zoom following: (zoom, the most
         across or up or down the screen either player is) for each."""
         self.put(other, path[0])
         self.frame_them(60)
         self.zoom(5)
         seen, self.moved, self.views = [], [], []  # And how far it's moved from the game's camera, and both views' edges.
-        for (_, before), (x, y) in zip([path[0], *path], path):
-            self.put(other, (x, y))
-            self.floats(FIGHTERS + 0x1180, 0, y - before, 0, 0, 0, 0)
+        for (was, before), (x, y) in zip([path[0], *path], path):
+            self.put(other, (x, y), states=(WAIT, LEDGE if (x, y) == hold else WAIT))
+            hit = x - was if abs(x - was) > 3 else 0  # Nobody goes that fast on their own.
+            self.floats(FIGHTERS + 0x1180, x - was - hit, y - before, 0, hit, 0, 0)
             self.floats(SUBJECT + 0x110, x, y + 10, 0)
             self.call(NORMAL_CAMERA, 0)
             zoom, places = self.zoom(), [self.where(*at) for at in ((x, y), (x, y + 16), other)]
@@ -288,7 +289,7 @@ class ZoomTests:
                 if kind % 5 != (side > 0) and line not in (max(LINES), min(LINES)):
                     continue  # A few on each side are enough, with the ones who go the farthest and the least.
                 with self.subTest(side=side, kind=kind):
-                    m = self.settled(name, ((edge + 3) * side, floor - 20), (0, 0), kind=kind, states=(LEDGE,))
+                    m = self.settled(name, ((edge + 3) * side, floor - 20), (0, 0), frames=230, kind=kind, states=(LEDGE,))
                     self.assertLess(m.where(0, floor)[1], -.27)
                     self.assertGreater(m.where((edge + 3) * side, floor - 6)[1], PERCENTS)
                     self.assertLess(abs(m.where((edge + line + 10) * side, floor)[0]), 1)
@@ -333,13 +334,30 @@ class ZoomTests:
                        (130, edge - 12, 0), (260, edge - 12, 0))
         self.places, play = [], m.zoom
         m.zoom = lambda *a, **k: (play(*a, **k), self.places.append(m.where(0, floor)[1]))[0]
-        m.play(path, (edge - 45, 0))
+        m.play(path, (edge - 45, 0), (edge + 3, floor - 14))
         places = self.places[1:]
         start = min(max(places[20], -.6), -.3)  # The game's own can have it off the bottom of the screen.
         for place in places[30:]:
             self.assertLess(abs(place - start), .3)
         self.assertLess(max(places[56:130]) - min(places[56:130]), .12)
         self.gradual(places[30:], .04, .01)
+
+    def stays_close(self, name):
+        """When two who are fighting close by the ledge end up on it, the view doesn't back away from them all at once: a quick
+        trip there and back stays about as close, and only someone who stays gets the whole view, gradually."""
+        m, (edge, floor) = self.machine(name), STAGES[name][2]
+        there = between((0, edge - 12, 0), (40, edge - 12, 0), (50, edge + 10, 8), (62, edge + 3, floor - 14))
+        tall = lambda: [(drawn[2] + drawn[3]) / 2 for drawn, _ in m.views]  # noqa: E731
+        m.play(there + between((0, edge + 3, floor - 14), (30, edge + 3, floor - 14), (44, edge - 12, 0), (144, edge - 12, 0)),
+               (edge - 28, 0), (edge + 3, floor - 14))
+        quick = tall()
+        self.assertLess(max(quick[40:]), max(1.9 * quick[39], 50 * self.base))
+        m = self.machine(name)
+        m.play(there + [(edge + 3, floor - 14)] * 230, (edge - 28, 0), (edge + 3, floor - 14))
+        stay = tall()
+        self.assertGreater(stay[-1], 74)
+        self.assertGreater(m.views[-1][0][3], TOPS[name])
+        self.gradual(stay, 1.3 * self.base, .3 * self.base)
 
     def back_on_the_stage(self, name):
         """A second and a half after a recovery it's the game's own again."""
@@ -467,7 +485,7 @@ class ZoomTests:
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     _slug = re.sub(r'\W+', '_', _name).lower()
-    for _test in 'on_the_stage', 'far_off', 'stays_level', 'back_on_the_stage', 'up_high':
+    for _test in 'on_the_stage', 'far_off', 'stays_level', 'stays_close', 'back_on_the_stage', 'up_high':
         setattr(ZoomTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
     for _side, _sides in ('left', (-1,)), ('right', (1,)):
         setattr(ZoomTests, f'test_on_the_{_side}_ledge_{_slug}', lambda self, name=_name, sides=_sides: self.on_the_ledge(name, sides))

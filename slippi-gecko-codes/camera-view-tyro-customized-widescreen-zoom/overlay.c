@@ -3,7 +3,8 @@
  *
  * - On the ledge, or just off it: out to a little past where that character can double
  *   jump back to it from, with the stage's floor as high on the screen as it was, so
- *   it's the space over the stage that opens up and what's on it stays level.
+ *   it's the space over the stage that opens up and what's on it stays level. When
+ *   the game's camera was in close it stays about that close at first, and eases out.
  * - Further off the stage, or deep under the ledge: out to the bottom corner of the
  *   blast zone on their side, and no further. Only that moves the floor up.
  * - High up: up to the top blast zone, with the bottom of the view staying at the stage.
@@ -54,6 +55,15 @@ enum { OFFSET_X = 4, OFFSET_Y = 5, BLAST_LEFT = 29, BLAST_RIGHT = 30, BLAST_TOP 
                          * that makes the blast zone's sides lean. */
 #define PAST_LINE 18.f  /* How far past the double jump line it shows to the side of the ledge. */
 #define LEDGE_VIEW 78.f /* How much it shows over and under its middle around the ledge, */
+#define CLOSE_GROW 1.3f /* but at first only this much more than the game's did, so a fight at the ledge isn't */
+#define CLOSE_VIEW 42.f /* pulled away from, and at least this. */
+#define CLOSE_SIDE .4f  /* This much of what's to the side of the ledge shows then. */
+#define OPEN_WAIT 45.f  /* It opens up all the way if someone's still off after this many frames, */
+#define OPEN_TIME 120.f /* over this many, */
+#define OPEN_FROM 28.f  /* or when they're this far off the ledge, */
+#define OPEN_FULL 35.f  /* and this much further off it's all the way. */
+#define OPEN_HIT 1.5f   /* Anyone hit off harder than this counts as further off already: where the knockback */
+#define OPEN_AHEAD 25.f /* over that takes them in this many frames. Weaker ones often only go to the ledge. */
 #define FLOOR_LOW -.42f /* with the stage's floor as high on the screen as it was on the stage, from this */
 #define FLOOR_HIGH -.3f /* to this (-1 is the bottom, 1 the top), so what's on the stage stays level. */
 #define FLOOR_FAR .2f   /* For someone further off it goes up to here, to show what's under it, */
@@ -97,6 +107,8 @@ typedef struct Spring { float at, speed; } Spring;
 static Spring view[3];  /* The middle of its own view where the players are, across and up, and half its height. */
 static Spring amount;   /* How much of the way it is from the game's view to that. */
 static float level;     /* How high on the screen the stage's floor was in the game's view, before it left that. */
+static float close;     /* How much it showed over and under its middle around the ledge at first, */
+static float open;      /* and how long someone's been off, in frames, for it to open up from that. */
 static int wait;        /* How much longer it stays. */
 static int started;     /* Whether any of that's from the frame before. */
 
@@ -195,6 +207,7 @@ static float look(const Vec3 ledges[2], float stage, float height, Box *box, Box
                 + STAGE[i == BOTTOM ? BLAST_BOTTOM : i == TOP ? BLAST_TOP : BLAST_LEFT + i];
         box->at[i] = i & 1 ? -10000 : 10000;
     }
+    float opened = ramp((open - OPEN_WAIT) / OPEN_TIME), off_by = 0;
     float furthest = (stage - zone[BOTTOM]) / FAR_VIEW - 1;
     if (furthest < FLOOR_FAR) furthest = FLOOR_FAR;
     for (int port = 0; port < PORTS; ++port) {
@@ -218,15 +231,18 @@ static float look(const Vec3 ledges[2], float stage, float height, Box *box, Box
             float around = PAST_LINE + (ft->kind <= FTKIND_ROY ? double_jump_line[ft->kind] : 55);
             if (past < 0) past = 0;
             if (under < 0) under = 0;
-            float far = hold ? 0 : ramp((sqrtf(past * past + under * under) - around * FAR_FROM) / FAR_FULL);
+            float distance = hold ? 0 : sqrtf(past * past + under * under), far = ramp((distance - around * FAR_FROM) / FAR_FULL);
+            float out = (ft->phys.kb_vel.X * side - OPEN_HIT) * OPEN_AHEAD;
+            if (out > 0 && !hold) distance += out;
+            if (distance > off_by) off_by = distance;
             float deep = hold ? 0 : ramp((under - DEEP_FROM) / DEEP_FULL);
             if (deep > far) far = deep;
-            show(box, right, mix(ledges[right].X + around * side, zone[right], far));
+            show(box, right, mix(ledges[right].X + around * mix(CLOSE_SIDE, 1, opened) * side, zone[right], far));
             float low = ramp((floor + LOW_FROM - y) / LOW_FULL), at = mix(level, furthest, far * low);
-            float bottom = mix(stage - LEDGE_VIEW * (1 + level), zone[BOTTOM], far * low);
+            float bottom = mix(stage - mix(close, LEDGE_VIEW, opened) * (1 + level), zone[BOTTOM], far * low);
             show(box, BOTTOM, bottom);
             if (bottom < lowest) lowest = bottom;
-            show(box, TOP, height + OVER_TOP);
+            show(box, TOP, mix(stage, height + OVER_TOP, opened));
             if (at > *floor_at) *floor_at = at;
             if (near > *off) *off = near;
             if (near > much) much = near;
@@ -240,6 +256,12 @@ static float look(const Vec3 ledges[2], float stage, float height, Box *box, Box
             if (high > much) much = high;
         }
     }
+    /* Once it's opened up it stays that way until they're back, on the ledge too. */
+    if (*off > 0) {
+        float least = OPEN_WAIT + OPEN_TIME * (off_by - OPEN_FROM) / OPEN_FULL;
+        open = open + 1 > least ? open + 1 : least;
+        if (open > OPEN_WAIT + OPEN_TIME) open = OPEN_WAIT + OPEN_TIME;
+    } else if (open > 0) open -= 2;
     /* As much over the floor as keeps it there, for what shows under it. Not for where someone's falling to,
      * which changes all at once. */
     if (*off > 0) show(box, TOP, stage + (stage - lowest) * (1 - *floor_at) / (1 + *floor_at));
@@ -255,6 +277,9 @@ static void follow(const Vec3 ledges[2], float height, const float own[3], float
     if (!started || amount.at < .001f) {
         level = (stage - own[1]) / own[2];
         level = level < FLOOR_LOW ? FLOOR_LOW : level > FLOOR_HIGH ? FLOOR_HIGH : level;
+        close = own[2] * CLOSE_GROW;
+        close = close < CLOSE_VIEW ? CLOSE_VIEW : close > LEDGE_VIEW ? LEDGE_VIEW : close;
+        open = 0;
     }
     float floor_at = level, much = look(ledges, stage, height, &box, &limit, &rush, &floor_at, &off);
     if (much > 0) {
