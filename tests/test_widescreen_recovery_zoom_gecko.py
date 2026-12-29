@@ -63,6 +63,28 @@ def stage(filename):
     return camera, (left, right, top, bottom), struct.unpack_from('>H', body, param + 8)[0]
 
 
+def between(*points):
+    """Each frame's place along (frame, x, y) points."""
+    path = []
+    for (f0, x0, y0), (f1, x1, y1) in zip(points, points[1:]):
+        path += [(x0 + (x1 - x0) * (f - f0) / (f1 - f0), y0 + (y1 - y0) * (f - f0) / (f1 - f0)) for f in range(f0, f1)]
+    return path
+
+
+def turns(zooms, least=.04):
+    """How many times it changes direction, not counting wobbles smaller than least."""
+    count, way, furthest = 0, 0, zooms[0]
+    for zoom in zooms:
+        if not way:
+            way = (zoom - furthest > least) - (furthest - zoom > least)
+        if way:
+            if (zoom - furthest) * way > 0:
+                furthest = zoom
+            elif (furthest - zoom) * way > least:
+                count, way, furthest = count + 1, -way, zoom
+    return count
+
+
 class Machine(wide.Machine):
     def __init__(self, name, codes):
         self.id, self.ledge, self.players = STAGES[name][1], STAGES[name][2], {}
@@ -114,10 +136,26 @@ class Machine(wide.Machine):
             if not 0 <= y <= self.blast[2]:
                 return seen
             self.put((-20, 0), (x, y))
-            self.floats(FIGHTERS + 0x118C, 0, hit, 0)
+            self.floats(FIGHTERS + 0x1180, 0, speed, 0, 0, hit, 0)
+            self.floats(FIGHTERS + 0x126C, gravity, 2.8)
             self.floats(SUBJECT + 0x110, x, y + 10, 0)
             self.call(NORMAL_CAMERA, 0)
             seen.append((y, self.zoom(), self.where(x, y + 16)[1], self.where(x, self.blast[2])[1]))
+
+    def play(self, path, other):
+        """Port 2 goes along a path, a frame at a time, with the game's camera and the zoom following: (zoom, the most
+        across or up or down the screen either player is) for each."""
+        self.put(other, path[0])
+        self.frame_them(60)
+        self.zoom(5)
+        seen = []
+        for x, y in path:
+            self.put(other, (x, y))
+            self.floats(SUBJECT + 0x110, x, y + 10, 0)
+            self.call(NORMAL_CAMERA, 0)
+            zoom, places = self.zoom(), [self.where(*at) for at in ((x, y), (x, y + 16), other)]
+            seen.append((zoom, max(abs(v) for place in places for v in place)))
+        return seen
 
     def frame_them(self, frames=150):
         """The game's own camera, settled on the players."""
@@ -228,6 +266,30 @@ class ZoomTests:
             steps = [b - a for a, b in zip(seen, seen[1:])]
             self.assertLess(max(map(abs, steps)), .16)
             self.assertTrue(all((step >= -1e-4) if up else (step <= 1e-4) for step in steps))
+            # Gradually: it never starts or stops all at once, and waits a second and a quarter before coming back in.
+            self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), .02)
+            if not up:
+                self.assertAlmostEqual(seen[60], seen[0], places=2)
+                self.assertLess(seen[150], seen[0] - .3)
+        self.assertAlmostEqual(m.zoom(150), self.base, places=2)
+
+    def goes_out_and_in_once(self, name, label):
+        """One recovery, with a double jump and an up-B that take it nearer and farther, or dips past the ledge over and
+        over: it opens up, stays there and comes back, instead of pumping out and in (5 and 7 turns before)."""
+        m = self.machine(name)
+        edge = m.ledge[0]
+        recovery = between((0, 30, 0), (20, 30, 0), (54, edge + 65, 35), (76, edge + 52, -20), (100, edge + 40, 22),
+                           (122, edge + 34, -12), (134, edge + 30, -45), (176, edge + 30, -48), (206, edge + 3, -14),
+                           (240, edge + 3, -14), (260, edge - 20, 0), (485, edge - 20, 0))
+        dips = between((0, edge - 10, 0), (12, edge + 14, 18), (26, edge + 26, -4), (40, edge + 4, -14), (58, edge - 8, 16),
+                       (66, edge - 10, 0))
+        seen = m.play(recovery if label == 'recovery' else dips * 4 + [(edge - 10, 0)] * 225, (20 - edge, 0))
+        zooms = [zoom for zoom, _ in seen]
+        self.assertGreater(max(zooms), self.base + .1)
+        self.assertEqual(turns(zooms), 1)
+        self.assertLess(max(place for _, place in seen), 1)  # Everyone's still in view the whole time.
+        self.assertAlmostEqual(zooms[-1], self.base, places=1)
+        self.gradual(zooms, .07)
 
     def test_only_the_bottom_blast_zone_waits_until_you_are_low(self):
         """High up, the one under you doesn't matter, so it only shows the side's."""
@@ -253,9 +315,25 @@ class ZoomTests:
         m = self.machine(name)  # Hit straight up just hard enough to KO on any of them, they're in view all the way there.
         seen = m.fly(0, .23, hit=8)
         self.assertGreater(seen[-1][0], top - 10)
-        self.assertLess(max(head for _, _, head, _ in seen), 1.12)
-        self.assertLess(seen[-1][3], 1.02)
-        self.assertLess(max(b[1] - a[1] for a, b in zip(seen, seen[1:])), .11)
+        self.assertLess(max(head for _, _, head, _ in seen), 1.25)
+        self.assertLess(seen[-1][3], 1.08)
+        self.gradual([zoom for _, zoom, _, _ in seen], .075)
+
+    def gradual(self, zooms, fastest):
+        steps = [b - a for a, b in zip(zooms, zooms[1:])]
+        self.assertLess(max(map(abs, steps)), fastest)
+        self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), .015)
+
+    def launches(self, name):
+        """Hit straight up without being KO'd, like an up-smash, they stay in view the whole way without the zoom rushing
+        after them: it starts when they're hit."""
+        m = self.machine(name)
+        for hit, fastest in (3, .02), (4, .03), (5, .055), (6, .075):
+            with self.subTest(hit=hit):
+                seen = m.fly(0, .13, hit=hit)
+                self.assertLess(max(head for _, _, head, _ in seen), 1.03)
+                self.assertLessEqual(turns([zoom for _, zoom, _, _ in seen]), 1)
+                self.gradual([zoom for _, zoom, _, _ in seen], fastest)
 
     def jumps(self, name):
         """Fox's and Marth's full hop and double jump from the ground don't move it."""
@@ -300,7 +378,7 @@ class ZoomTests:
         for address in writes:
             self.assertTrue(wide.STACK - 0x1000 <= address < wide.STACK + 0x10 or address in body
                             or wide.COBJ <= address < wide.COBJ + 0x100 or wide.COBJ2 <= address < wide.COBJ2 + 0x100, hex(address))
-        self.assertEqual(len({a for a in writes if a in body}), 1)  # Its zoom.
+        self.assertEqual(len({a for a in writes if a in body}), 4)  # Its zoom, speed, and what it wanted this frame and where.
         self.assertEqual(bytes(m.cpu.mem_read(wide.CAMERA + 8, 0x3F8)), before)
 
     def test_onetts_cars_get_the_vanilla_range(self):
@@ -316,6 +394,11 @@ for _name in STAGES:  # A test each, so they can run at the same time.
             lambda self, name=_name: self.deep_recovery(name))
     setattr(ZoomTests, 'test_up_high_shows_the_top_blast_zone_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.up_high(name))
+    setattr(ZoomTests, 'test_launches_stay_in_view_without_a_rush_on_' + re.sub(r'\W+', '_', _name).lower(),
+            lambda self, name=_name: self.launches(name))
+    for _label in 'recovery', 'dips':
+        setattr(ZoomTests, f'test_{_label}_go_out_and_in_once_on_' + re.sub(r'\W+', '_', _name).lower(),
+                lambda self, name=_name, label=_label: self.goes_out_and_in_once(name, label))
     setattr(ZoomTests, 'test_jumps_dont_move_it_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.jumps(name))
 

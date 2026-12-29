@@ -5,8 +5,13 @@
  * entry.S runs it where the game has just filled in the CObj it draws with, the
  * same place as that folder's zoom.S, so only the picture changes. Everything
  * else here is read: the game's own camera, the fighters and the stage. The
- * zoom eases from one drawn frame to the next in this code's own memory, which
- * nothing in a match reads. No Training Mode exports. */
+ * zoom moves from one drawn frame to the next in this code's own memory, which
+ * nothing in a match reads. No Training Mode exports.
+ *
+ * It moves like a spring that never overshoots, so it speeds up and slows down
+ * gradually, and stays as far out as it's had to go in the last HOLD frames.
+ * What it wants goes up and down with every double jump and dip past the ledge,
+ * and following that made it pump out and in: up to 5 times in one recovery. */
 #include "../../MexTK/mex.h"
 #define atan2 ((float (*)(float, float))0x80022C30)
 #define cos ((float (*)(float))0x80326240)
@@ -36,16 +41,23 @@ enum { OFFSET_X = 4, OFFSET_Y = 5, BLAST_LEFT = 29, BLAST_RIGHT = 30, BLAST_TOP 
 #define BOTTOM_FULL 50.f /* and this much lower it shows all the way. */
 #define TOP_FROM 90.f   /* From this far under the top one on up it starts to show it, */
 #define TOP_FULL 60.f   /* and this much higher it shows all the way. */
-#define HIGH_FROM 60.f  /* From this far over the ledge on up it keeps a fighter in view, so that */
-#define HIGH_FULL 40.f  /* jumps from the ground don't move it, and this much higher all of them. */
-#define HIT_FROM 2.f    /* Knockback up faster than this counts from any height, since the camera's */
-#define HIT_FULL 2.f    /* too slow to follow it, and this much faster all of it. */
+#define HIGH_FROM 70.f  /* From this far over the ledge on up it keeps a fighter in view, so that */
+#define HIGH_FULL 30.f  /* jumps from the ground don't move it, and this much higher all of them. */
+#define HIT_LOWER 45.f  /* That starts this much lower for someone hit upward, whom the camera's too slow */
+#define HIT_FROM 2.f    /* to follow: from this much knockback up, */
+#define HIT_FULL 2.f    /* and this much more for all of it. */
+#define AHEAD 24        /* Someone hit upward counts from as high as they'll be within this many frames, */
+#define SHARE .4f       /* The camera follows them up too, so it only makes room for this much of that. */
+#define KB_DECAY .051f  /* so it can start when they're hit and go slowly. Knockback loses this a frame. */
 #define HEAD 26.f       /* Over a fighter's feet: what always shows of whoever's up high. */
 #define MARGIN 6.f      /* How far past a blast zone it shows. */
-#define EASE_OUT .16f   /* How much of the way it goes each frame. */
-#define EASE_IN .03f
+#define HOLD 75         /* How many frames it stays out for once it wants less. */
+#define PULL_OUT .1f    /* How hard the spring pulls: it's most of the way there in 4 over this many frames. */
+#define PULL_IN .04f
 
 static float zoom; /* 0 before the first frame. */
+static float speed, held[HOLD]; /* How fast it's moving, and how far out it had to be in the last HOLD frames. */
+static int next;
 
 static float ramp(float at) { return at <= 0 ? 0 : at >= 1 ? 1 : at * at * (3 - 2 * at); }
 
@@ -84,6 +96,19 @@ static float to_show(float x, float y, int way, float edge) {
     return (side < 0 ? -side : side) / depth / (edge * 16 / 9);
 }
 
+/* The highest a fighter's knockback carries them in the next AHEAD frames, or
+ * where they are if it isn't taking them up. */
+static float highest(FighterData *ft) {
+    float y = ft->phys.pos.Y, hit = ft->phys.kb_vel.Y, own = ft->phys.self_vel.Y;
+    for (int i = 0; i < AHEAD && hit > 0 && hit + own > 0; ++i) {
+        y += hit + own;
+        hit -= KB_DECAY;
+        own -= ft->attr.gravity;
+        if (own < -ft->attr.terminal_velocity) own = -ft->attr.terminal_velocity;
+    }
+    return y;
+}
+
 static float wanted(float edge) {
     Vec3 ledges[2];
     float want = BASE;
@@ -98,9 +123,11 @@ static float wanted(float edge) {
         int right = x > (ledges[0].X + ledges[1].X) * .5f;
         float off = right ? x - ledges[1].X : ledges[0].X - x, under = ledges[right].Y - UNDER - y;
         float amount = ramp((off > under ? off : under) / OFF_FULL);
-        float top = STAGE[OFFSET_Y] + STAGE[BLAST_TOP], high = ramp((y - top + TOP_FROM) / TOP_FULL);
-        float over = (y - ledges[right].Y - HIGH_FROM) / HIGH_FULL, hit = (ft->phys.kb_vel.Y - HIT_FROM) / HIT_FULL;
-        float up = BASE + (to_show(x, y + HEAD, UP, edge) - BASE) * ramp(over > hit ? over : hit);
+        float top = STAGE[OFFSET_Y] + STAGE[BLAST_TOP], peak = highest(ft);
+        if (peak > top) peak = top;
+        float from = HIGH_FROM - HIT_LOWER * ramp((ft->phys.kb_vel.Y - HIT_FROM) / HIT_FULL);
+        float high = ramp((peak - top + TOP_FROM) / TOP_FULL), over = ramp((peak - ledges[right].Y - from) / HIGH_FULL);
+        float up = BASE + (to_show(x, y + (peak - y) * SHARE + HEAD, UP, edge) - BASE) * over;
         if (high > 0) {
             float line = BASE + (to_show(x, top + MARGIN, UP, edge) - BASE) * high;
             if (line > up) up = line;
@@ -123,8 +150,18 @@ static float wanted(float edge) {
 
 void recovery_zoom(COBJ *cobj) {
     float half = cobj->projection_param.perspective.fov * RADIANS * .5f, edge = sin(half) / cos(half);
-    float want = wanted(edge);
-    if (zoom < BASE) zoom = want;
-    zoom += (want - zoom) * (want > zoom ? EASE_OUT : EASE_IN);
+    float want = wanted(edge), most = want;
+    if (zoom < BASE) {
+        zoom = want;
+        for (int i = 0; i < HOLD; ++i) held[i] = want;
+    }
+    /* No further than it got, since the camera catching up can cut what it wanted short. */
+    held[next] = want < zoom ? want : zoom;
+    next = next + 1 < HOLD ? next + 1 : 0;
+    for (int i = 0; i < HOLD; ++i)
+        if (held[i] > most) most = held[i];
+    float pull = most > zoom ? PULL_OUT : PULL_IN;
+    speed += pull * (pull * (most - zoom) - 2 * speed);
+    zoom += speed;
     cobj->projection_param.perspective.fov = 2 * atan2(edge * zoom, 1) / RADIANS;
 }
