@@ -432,7 +432,7 @@ class CodeTests(unittest.TestCase):
     def test_only_the_zoomed_out_codes_share_its_addresses(self):
         mine = {address for code in CODES.values() for _, address, _ in code}
         for path in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
-            if path.parent not in (wide.build.FOLDER, wide.build.RECOVERY, wide.build.PAN):
+            if path.parent not in (wide.build.FOLDER, wide.build.RECOVERY, wide.build.CUSTOM):
                 for line in path.read_text(encoding='utf-8').splitlines():
                     if re.match(r'(C2|04|06)[0-9A-F]{6} ', line):
                         self.assertNotIn(0x80000000 | (int(line[:8], 16) & 0x1FFFFFF), mine, path.name)

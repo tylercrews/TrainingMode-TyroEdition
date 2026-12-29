@@ -22,7 +22,7 @@ start_entry:
     addi r4,r4,0x3128           /* and 801CCED8 is Fountain of Dreams' reflection, */
     cntlzw r4,r4                /* which draws the frame an extra time. */
     srwi r4,r4,5
-    bl recovery_pan
+    bl custom_zoom
     addi r1,r1,16
     lis r12,0x8002
     ori r12,r12,0xA750
@@ -35,23 +35,22 @@ relocate:
     bl 1f
 1:  mflr r11
     addi r11,r11,-(1b-blob_start)
-    lwz r10,reloc_done-blob_start(r11)
-    cmpwi r10,0
-    bne 3f
+    lwz r10,reloc_done-blob_start(r11) /* Where the pointers are for: 0 as built. Slippi saves */
+    subf. r0,r10,r11                   /* this memory into replays, and playback puts it somewhere else. */
+    beq 3f
+    stw r11,reloc_done-blob_start(r11)
     lwz r10,reloc_offset-blob_start(r11)
     add r10,r10,r11
     lwz r9,reloc_count-blob_start(r11)
     cmpwi r9,0
-    beq 2f
+    beq 3f
     mtctr r9
 0:  lwz r9,0(r10)
     add r9,r9,r11
     lwz r8,0(r9)
-    add r8,r8,r11
+    add r8,r8,r0
     stw r8,0(r9)
     addi r10,r10,4
     bdnz 0b
-2:  li r10,1
-    stw r10,reloc_done-blob_start(r11)
 3:  mtlr r12
     blr

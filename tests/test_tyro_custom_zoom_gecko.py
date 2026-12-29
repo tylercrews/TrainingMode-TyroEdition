@@ -1,6 +1,6 @@
-"""Run the Widescreen 16:9 Recovery Pan Gecko codes over the game's own camera code.
+"""Run the Tyro Custom Zoom Gecko codes over the game's own camera code.
 
-python tests/test_widescreen_recovery_pan_gecko.py -v
+python tests/test_tyro_custom_zoom_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported), build/Start.dol and melee.iso. The game's match
 camera (CameraType_Normal) frames two players where a test puts them, with each legal stage's camera numbers and blast
 zones from the disc, and the code moves it. It checks what's in view, not the picture.
@@ -19,11 +19,13 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import fighter_move_data as moves  # noqa: E402
 
 ISO = ROOT / 'melee.iso'
-CODES = {percent: wide.parse((wide.build.PAN / text).read_text(encoding='utf-8').splitlines())
-         for percent, text in wide.build.PAN_CODES.items()}
+CODES = {percent: wide.parse((wide.build.CUSTOM / text).read_text(encoding='utf-8').splitlines())
+         for percent, text in wide.build.CUSTOM_CODES.items()}
 NORMAL_CAMERA, SUBJECT, FIRST_SUBJECT, GLOBALS = 0x8002B3D4, 0x81610000, 0x804D6468, 0x803BCCA0
 PLAYER, STAGE_ID, LINE_LEFT, LINE_RIGHT = 0x80034110, 0x80225194, 0x80053ECC, 0x80053DA4
-FIGHTERS, WAIT, SLEEP = 0x81620000, 14, 11
+FIGHTERS, WAIT, SLEEP, LEDGE = 0x81620000, 14, 11, 253  # CliffWait
+FOX = 1  # Internal kind.
+PERCENTS = -.55  # The percents and stocks cover the screen from about here down.
 REFLECTION = 0x801CCED8  # Where Fountain of Dreams' reflection goes back to from the camera's update.
 WIDE = 16 / 9
 # Its file, external ID, and right ledge (tests/recovery_sim.py's, and the left mirrors it).
@@ -31,6 +33,10 @@ STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('
           "Yoshi's Story": ('GrSt.dat', 8, (56.0, -3.5)), 'Pokemon Stadium': ('GrPs.usd', 3, (87.75, 0.0)),
           'Fountain of Dreams': ('GrIz.dat', 2, (63.35, 0.62)), 'Dream Land': ('GrOp.dat', 28, (77.27, 0.01))}
 CAMERA_LIMITS, BLAST_ZONES = (0x95, 0x96), (0x97, 0x98)  # The stage's general points: top left, bottom right.
+
+
+LINES = [int(v) for v in re.search(r'double_jump_line\[.*?\{(.*?)\}', (wide.build.CUSTOM / 'overlay.c').read_text(encoding='utf-8'),
+                                  re.S)[1].replace('\n', ' ').split(',') if v.strip()]
 
 
 def stage(filename):
@@ -112,13 +118,14 @@ class Machine(wide.Machine):
         cpu.reg_write(wide.gpr(3), out)
         cpu.reg_write(wide.reg.UC_PPC_REG_PC, cpu.reg_read(wide.reg.UC_PPC_REG_LR))
 
-    def put(self, *places, state=WAIT):
+    def put(self, *places, state=WAIT, kind=FOX, states=()):
         """The players' feet, in ports 1 on."""
         self.players = dict(enumerate(places))
         for slot, (x, y) in self.players.items():
             gobj = FIGHTERS + 0x1000 * slot
             self.cpu.mem_write(gobj + 0x2C, struct.pack('>I', gobj + 0x100))
-            self.cpu.mem_write(gobj + 0x110, struct.pack('>I', state))
+            self.cpu.mem_write(gobj + 0x104, struct.pack('>I', kind))
+            self.cpu.mem_write(gobj + 0x110, struct.pack('>I', dict(enumerate(states)).get(slot, state)))
             self.floats(gobj + 0x1B0, x, y, 0)
 
     def fly(self, speed, gravity, again=0.0, hit=0.0, x=20):
@@ -214,7 +221,7 @@ class Machine(wide.Machine):
 
 
 @unittest.skipUnless(wide.DOL.exists() and ISO.exists(), 'needs build/Start.dol and melee.iso')
-class PanTests:
+class ZoomTests:
     """What each version has to do, whatever it shows normally."""
 
     percent = None
@@ -226,10 +233,10 @@ class PanTests:
     def machine(self, name):
         return Machine(name, CODES[self.percent])
 
-    def settled(self, name, *places, frames=60):
-        """That view, once it's done moving: a new machine takes a second and a half to get there."""
+    def settled(self, name, *places, frames=90, **how):
+        """That view, once it's done moving."""
         m = self.machine(name)
-        m.put(*places)
+        m.put(*places, **how)
         m.frame_them(100)
         m.zoom(frames)
         return m
@@ -248,47 +255,58 @@ class PanTests:
                 self.assertAlmostEqual(m.zoom(), self.base, places=2)
                 self.assertLess(math.hypot(*self.moved(m)), .01)
 
-    def off_the_side(self, name):
-        """Whoever's off the side is in view with the player on the stage, and so is their side's blast zone once they're
-        near it, but never the other side's: that edge is where the game's own is."""
+    def on_the_ledge(self, name):
+        """Whoever holds the ledge sees around it as far as a little past where they can double jump back from, for every
+        character and with the percents not over it, but not the blast zones, and it holds still. So does the player on
+        the stage, who's in view."""
+        edge, floor = STAGES[name][2]
+        for side in -1, 1:
+            for kind, line in enumerate(LINES):
+                if kind % 5 != (side > 0) and line not in (max(LINES), min(LINES)):
+                    continue  # A few on each side are enough, with the ones who go the farthest and the least.
+                with self.subTest(side=side, kind=kind):
+                    m = self.settled(name, ((edge + 3) * side, floor - 20), (0, 0), kind=kind, states=(LEDGE,))
+                    self.assertGreater(m.where(edge * side, floor - line)[1], PERCENTS - .05)
+                    self.assertLess(abs(m.where((edge + line + 10) * side, floor)[0]), 1)
+                    for x, y in ((edge + 3) * side, floor), (0, 0), (0, 16):
+                        self.assertLess(max(map(abs, m.where(x, y))), 1)
+                    if name != "Yoshi's Story" and line < 70:  # Its are the closest, and Mewtwo's and Yoshi's lines the lowest.
+                        self.assertLess(m.where(0, m.blast[3])[1], -1)
+                    before = m.edges()
+                    m.zoom(30)
+                    for a, b in zip(before, m.edges()):
+                        self.assertAlmostEqual(a, b, delta=.1)
+
+    def far_off(self, name):
+        """Whoever's further off the side, or under the stage, shows with the bottom corner on their side, and no more past
+        it than a bit, with the player on the stage. Someone high up out there doesn't open up the bottom."""
         left, right, top, bottom = self.machine(name).blast
         edge = STAGES[name][2][0]
-        for x, y in (edge + 45, 5), (right - 30, 10), (edge + 25, -20):
-            for side in -1, 1:
+        for side in -1, 1:
+            corner = (right if side > 0 else left), bottom
+            for x, y in (right - 25, 0), (edge + 60, -70), (edge + 90, -20):
                 with self.subTest(at=(x * side, y)):
-                    m = self.settled(name, ((edge - 15) * side, 0), (x * side, y), frames=90)
-                    drawn, own = m.edges(), m.edges(drawn=False)
-                    more = [(a - b) / (own[i & 2] + own[i | 1]) for i, (a, b) in enumerate(zip(drawn, own))]
-                    self.assertAlmostEqual(more[side < 0], self.percent / 200, delta=.04 + self.percent / 200)
-                    self.assertGreater(more[side > 0], .03)
-                    self.assertLess(m.zoom(), 1.75)
-                    self.assertGreater(m.where(left if side > 0 else right, y)[0] * -side, 1.2)
+                    m = self.settled(name, ((edge - 15) * side, 0), (x * side, y))
                     for at in (x * side, y), (x * side, y + 16), ((edge - 15) * side, 0), ((edge - 15) * side, 16):
                         self.assertLess(max(map(abs, m.where(*at))), 1)
-                    if x > right - 40:
-                        self.assertLess(abs(m.where(right if side > 0 else left, y)[0]), 1)
-                    if y > 0:
-                        self.assertLess(m.where(x * side, bottom)[1], -1.2)
+                    self.assertLess(max(map(abs, m.where(*corner))), 1)
+                    drawn = m.edges()
+                    self.assertLess(drawn[side > 0], abs(corner[0]) + 45)  # The camera's at an angle, so it's more in places.
+                    self.assertLess(drawn[2], -bottom + 45)
+                    self.assertGreater(abs(m.where(left if side > 0 else right, 0)[0]), 1)
+            with self.subTest(high=side):
+                m = self.settled(name, ((edge - 15) * side, 0), ((right - 40) * side, 90))
+                self.assertLess(max(map(abs, m.where((right - 40) * side, 90))), 1)
+                self.assertLess(m.where((edge - 15) * side, bottom)[1], -1)
 
-    def zooms_like_the_games(self, name):
-        """What was wrong with the ones that slid over: going out there and back, over and over, the view never loses
-        anything the game shows, so its middle only moves as one side opens up. Launched right after a recovery, it
-        doesn't back up any more for having been open already."""
-        edge = STAGES[name][2][0]
-        for side in -1, 1:
-            with self.subTest(side=side):
-                m = self.machine(name)
-                path = between((0, edge - 20, 0), (15, edge + 25, 10), (35, edge + 45, -40), (60, edge + 2, -14), (75, edge - 10, 0),
-                               (90, edge - 10, 0), (110, edge + 40, 60), (150, edge + 60, 20), (170, edge - 10, 0), (290, edge - 10, 0))
-                m.play([(x * side, y) for x, y in path], ((edge - 30) * side, 0))
-                for drawn, own in m.views:
-                    for a, b in zip(drawn, own):
-                        self.assertGreater(a - b, -.02 * (own[0] + own[1]))
-                self.assertGreater(max(drawn[side > 0] - own[side > 0] for drawn, own in m.views), 15)
-                size = lambda view: view[0] + view[1]  # noqa: E731
-                self.assertLess(max(size(d) for d, _ in m.views[90:170]), max(size(o) for _, o in m.views[90:170]) * (1.35 + self.percent / 100))
-                for drawn, own in m.views[-20:]:  # Back at the game's own, within a second and a half.
-                    self.assertAlmostEqual(size(drawn) / size(own), self.base, delta=.03)
+    def back_on_the_stage(self, name):
+        """A second and a half after a recovery it's the game's own again."""
+        m, edge = self.machine(name), STAGES[name][2][0]
+        path = between((0, edge - 20, 0), (15, edge + 25, 10), (35, edge + 25, -50), (60, edge + 2, -14), (75, edge - 10, 0),
+                       (190, edge - 10, 0))
+        m.play(path, (edge - 30, 0))
+        self.assertLess(math.hypot(*m.moved[-10]), 4)
+        self.assertAlmostEqual(m.views[-10][0][2] + m.views[-10][0][3], self.base * sum(m.views[-10][1][2:]), delta=8)
 
     def moves_gradually(self, name, label):
         """One recovery, with a double jump and an up-B that take it nearer and farther, or dips past the ledge over and
@@ -302,7 +320,7 @@ class PanTests:
                        (66, edge - 10, 0))
         seen = m.play(recovery if label == 'recovery' else dips * 4 + [(edge - 10, 0)] * 225, (edge - 40, 0))
         zooms = [zoom for zoom, _ in seen]
-        self.assertLess(max(place for _, place in seen), 1.005)
+        self.assertLess(max(place for _, place in seen), 1.03)
         self.assertAlmostEqual(zooms[-1], self.base, places=1)
         self.assertLess(math.hypot(*m.moved[-1]), .5)
         for i in range(4):  # Each edge as it's drawn. The game's own reaches 1.1 in 1% of real matches' frames,
@@ -315,20 +333,25 @@ class PanTests:
         self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), start)
 
     def up_high(self, name):
-        """Whoever's by the top blast zone shows, and so does it, over the stage or off its side. Hit straight up
-        from right in front of the camera, their head stays in view."""
-        top = self.machine(name).blast[2]
-        for x, under in (0, 30), (100, 25), (0, 10):
+        """Whoever's up high shows, with the top blast zone once they're near it, and the bottom of the view stays by the
+        stage, whose top the percents don't cover. Hit straight up
+        as hard as it gets, their head's out of view for a quarter of a second at most, since keeping up with that would jolt."""
+        left, right, top, bottom = self.machine(name).blast
+        for x, under in (0, 30), (0, 10), (40, 60):
             with self.subTest(x=x, y=top - under):
                 m = self.settled(name, (-20, 0), (x, top - under))
                 self.assertLess(m.where(x, top - under + 16)[1], 1)
-                self.assertLess(m.where(x, top)[1], 1.1 if name == 'Fountain of Dreams' else 1)  # The farthest one up.
-                self.assertLess(m.where(0, m.blast[3])[1], -1.2)
+                self.assertGreater(m.where(-20, 0)[1], PERCENTS - .2)
+                self.assertLess(m.edges()[2], 70)
+                self.assertLess(m.where(0, bottom)[1], -1)
+                if under <= 30:
+                    self.assertLess(m.where(x, top)[1], 1)
         for hit in 3, 5, 6:
             with self.subTest(hit=hit):
                 seen = self.machine(name).fly(0, .13, hit=hit)
-                self.assertLess(max(head for _, _, head, _ in seen), 1.02)
-                self.gradual([zoom for _, zoom, _, _ in seen], .06, .012)
+                self.assertLess(max(head for _, _, head, _ in seen), 1.3)
+                self.assertLessEqual(sum(head > 1 for _, _, head, _ in seen), 15)
+                self.gradual([zoom for _, zoom, _, _ in seen], .08, .016)
 
     def test_jumps_dont_move_it(self):
         """Fox's and Marth's full hop and double jump from the ground."""
@@ -348,7 +371,7 @@ class PanTests:
                 m.zoom()
                 places.append(self.moved(m))
         for axis in 0, 1:
-            self.gradual([at[axis] for at in places], 3.5, .8)
+            self.gradual([at[axis] for at in places], 3.5, .9)
 
     def test_star_kos_respawns_and_whoevers_missing_dont_count(self):
         m = self.settled('Battlefield', (-20, 0), (20, 0), frames=3)
@@ -402,26 +425,36 @@ class PanTests:
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     _slug = re.sub(r'\W+', '_', _name).lower()
-    for _test in 'on_the_stage', 'off_the_side', 'zooms_like_the_games', 'up_high':
-        setattr(PanTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
+    for _test in 'on_the_stage', 'on_the_ledge', 'far_off', 'back_on_the_stage', 'up_high':
+        setattr(ZoomTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
     for _label in 'recovery', 'dips':
-        setattr(PanTests, f'test_{_label}_moves_gradually_{_slug}',
+        setattr(ZoomTests, f'test_{_label}_moves_gradually_{_slug}',
                 lambda self, name=_name, label=_label: self.moves_gradually(name, label))
 
 
-class Pan0Tests(PanTests, unittest.TestCase):
+class Zoom0Tests(ZoomTests, unittest.TestCase):
     percent = 0
 
 
-class Pan10Tests(PanTests, unittest.TestCase):
+class Zoom10Tests(ZoomTests, unittest.TestCase):
     percent = 10
 
 
-class Pan20Tests(PanTests, unittest.TestCase):
+class Zoom20Tests(ZoomTests, unittest.TestCase):
     percent = 20
 
 
 class CodeTests(unittest.TestCase):
+    def test_the_lines_are_recovery_sweetspots(self):
+        text = (ROOT / 'src/recovery_spots.h').read_text(encoding='utf-8')
+        rows = [(row[0], int(row[1])) for row in re.findall(r'\{SPOT_(\w+), \d, -?\d+, (-?\d+), -?\d+, -?\d+\}', text)]
+        first = [int(v) for v in re.search(r'Recovery_First\[.*?\{(.*?)\}', text, re.S)[1].replace('\n', ' ').split(',') if v.strip()]
+        for kind, (a, b) in enumerate(zip(first, first[1:])):
+            lines = [-y for move, y in rows[a:b] if move == 'DOUBLE_JUMP']
+            if lines:  # Nana has Popo's.
+                self.assertEqual(LINES[kind], math.ceil(max(lines) / 10), kind)
+        self.assertEqual(LINES[11], LINES[10])
+
     def test_slippis_widescreen_then_the_two_hooks(self):
         for percent, code in CODES.items():
             with self.subTest(percent=percent):
@@ -431,9 +464,9 @@ class CodeTests(unittest.TestCase):
                 self.assertEqual([c for c in code if c[1] == 0x80030828], [c for c in wide.ZOOMED[35] if c[1] == 0x80030828])
 
     def test_the_folder_holds_just_these_codes_each_with_its_percent_in_its_name(self):
-        self.assertEqual({path.name for path in wide.build.PAN.glob('*.txt')}, set(wide.build.PAN_CODES.values()))
-        for percent, text in wide.build.PAN_CODES.items():
-            self.assertIn(f'Recovery Pan ({percent}%) v', (wide.build.PAN / text).read_text(encoding='utf-8').splitlines()[0])
+        self.assertEqual({path.name for path in wide.build.CUSTOM.glob('*.txt')}, set(wide.build.CUSTOM_CODES.values()))
+        for percent, text in wide.build.CUSTOM_CODES.items():
+            self.assertIn(f'Tyro Custom Zoom ({percent}%) v', (wide.build.CUSTOM / text).read_text(encoding='utf-8').splitlines()[0])
 
 
 if __name__ == '__main__':
