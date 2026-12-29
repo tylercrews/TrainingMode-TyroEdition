@@ -66,7 +66,7 @@ Fox's and Falco's side-B and Pikachu's and Pichu's zips can land on a platform a
 
 Pikachu's bar is short, since he only slides 4.4 units, and it's for coming down on it right after a zip ends. A zip that hits the platform before that keeps going or stops, and it's still the up-B when it goes off the edge.
 
-They're only in Training Mode for now, not in the Gecko codes. How they're worked out is in [the notes](../notes/EDGE-CANCELS.md).
+The [Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md#platform-edge-cancels) have them too, with the bars always thick. How they're worked out is in [the notes](../notes/EDGE-CANCELS.md).
 
 ## In any match
 

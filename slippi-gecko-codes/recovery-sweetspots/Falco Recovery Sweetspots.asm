@@ -7,6 +7,7 @@
     .set FIGHTER_KIND, 22
     .set BEHIND, 1
     .set SHADES, 5
+    .set PLATFORMS, 1
 
     # The shades they're drawn in: yours, then an opponent's.
     .macro whose_shades
@@ -297,6 +298,61 @@
     shaded GX_LINES, 24, 2, 4
     point 60.0000, -17.5000
     point 73.3000, -17.5000
+    .long 0                          # end
+    .endm
+
+    # Platform edge cancels (src/edge_cancels.h): out from a platform's right
+    # edge, up from it.
+    .macro platform_data
+    shaded GX_LINES, 24, 2, 4
+    point -13.2000, 0.0000
+    point 0.0000, 0.0000
+    shaded GX_LINESTRIP, 10, 45, 4
+    point -56.8000, -5.6000
+    point -58.5000, -5.5000
+    point -60.0000, -5.4000
+    point -61.5000, -5.2000
+    point -63.0000, -4.9000
+    point -64.3000, -4.6000
+    point -65.6000, -4.2000
+    point -66.9000, -3.7000
+    point -68.0000, -3.1000
+    point -69.1000, -2.5000
+    point -70.1000, -1.7000
+    point -71.1000, -0.9000
+    point -72.0000, 0.0000
+    point -72.8000, 1.0000
+    point -73.5000, 2.1000
+    point -74.2000, 3.3000
+    point -74.8000, 4.6000
+    point -75.3000, 6.0000
+    point -75.8000, 7.4000
+    point -76.2000, 8.9000
+    point -76.5000, 10.5000
+    point -76.7000, 12.2000
+    point -77.0000, 12.2000
+    point -76.9000, 10.5000
+    point -76.9000, 8.9000
+    point -76.8000, 7.4000
+    point -76.8000, 6.0000
+    point -76.7000, 4.6000
+    point -76.6000, 3.3000
+    point -76.5000, 2.1000
+    point -76.4000, 1.0000
+    point -76.3000, 0.0000
+    point -76.1000, -0.9000
+    point -76.0000, -1.7000
+    point -75.9000, -2.5000
+    point -75.7000, -3.1000
+    point -75.6000, -3.7000
+    point -75.4000, -4.2000
+    point -73.9000, -4.6000
+    point -73.6000, -4.9000
+    point -72.0000, -5.2000
+    point -71.7000, -5.4000
+    point -70.0000, -5.5000
+    point -70.0000, -5.6000
+    point -56.8000, -5.6000
     .long 0                          # end
     .endm
 

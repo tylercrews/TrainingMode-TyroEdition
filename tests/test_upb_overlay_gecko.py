@@ -49,6 +49,7 @@ NATIVES = {
     0x80361A74: 'HSD_StateSetLineWidth', 0x80361C60: 'HSD_StateSetPointSize',
     0x8036199C: 'HSD_SetupRenderMode', 0x80361BB8: 'HSD_StateSetZMode', 0x8033C414: 'GXSetVtxAttrFmt',
     0x8033BF00: 'GXSetVtxDesc', 0x80361AD8: 'HSD_StateSetCullMode', 0x8033D0DC: 'GXBegin',
+    0x80054ED8: 'GrColl_CheckIfLineEnabled',
 }
 SETS_CR0 = {'cmplwi', 'cmpwi', 'rlwinm.'}
 
@@ -142,6 +143,7 @@ class Machine:
         self.stage, self.ledges, self.created = 32, ((-85.57, 0.0), (85.57, 0.0)), None
         self.players = {}  # slot: (gobj, kind)
         self.humans = {0}  # The ports the game says are human; the rest are CPUs.
+        self.lines_off = set()  # The stage's lines that aren't enabled.
         self.calls, self.fifo, self.callbacks = [], [], {}
         self.cpu.hook_add(UC_HOOK_CODE, self.native)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
@@ -163,6 +165,8 @@ class Machine:
         elif name == 'PlayerBlock_LoadSlotType':
             assert args[0] < 6, 'slot in range'
             cpu.reg_write(gpr(3), 0 if args[0] in self.humans else 1)
+        elif name == 'GrColl_CheckIfLineEnabled':
+            cpu.reg_write(gpr(3), args[0] not in self.lines_off)
         elif name == 'Stage_GetExternalID':
             cpu.reg_write(gpr(3), self.stage)
         elif name.startswith('Stage_Get'):
