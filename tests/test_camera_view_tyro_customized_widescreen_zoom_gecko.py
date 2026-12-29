@@ -265,12 +265,12 @@ class ZoomTests:
                 self.assertAlmostEqual(m.zoom(), self.base, places=2)
                 self.assertLess(math.hypot(*self.moved(m)), .01)
 
-    def straight_on(self, m, name, side):
+    def straight_on(self, m, name, side, lowest=-.25):
         """The stage is in view from its floor to its top platform over the ledge, over the percents, and the camera faces it
         from about the floor or higher, no closer or wider than the game's, so the blast zone's side isn't at a slant."""
         edge, floor = STAGES[name][2]
         self.assertLess(m.where(edge * side, TOPS[name])[1], 1)
-        self.assertGreater(m.where(edge * side, floor)[1], -.25)
+        self.assertGreater(m.where(edge * side, floor)[1], lowest)
         self.assertAlmostEqual(m.lens(), self.base, places=3)
         at, eye = m.points[wide.COBJ, wide.SET_INTEREST], m.points[wide.COBJ, wide.SET_EYE]
         self.assertLess(abs(at[0] - eye[0]) / (eye[2] - at[2]), .02)
@@ -279,9 +279,9 @@ class ZoomTests:
         self.assertLess(abs(m.where(x, TOPS[name])[0] - m.where(x, -60)[0]), .13)
 
     def on_the_ledge(self, name, sides=(-1, 1)):
-        """Whoever holds the ledge sees around it as far as a little past where they can double jump back from, for every
-        character and with the percents not over it, but not the blast zones, and it holds still. So does the player on
-        the stage, who's in view."""
+        """Whoever holds the ledge sees to the side as far as a little past where they can double jump back from, for every
+        character, with the floor about as low as on the stage but themselves over the percents, but not the blast zones,
+        and it holds still. So does the player on the stage, who's in view."""
         edge, floor = STAGES[name][2]
         for side in sides:
             for kind, line in enumerate(LINES):
@@ -289,13 +289,14 @@ class ZoomTests:
                     continue  # A few on each side are enough, with the ones who go the farthest and the least.
                 with self.subTest(side=side, kind=kind):
                     m = self.settled(name, ((edge + 3) * side, floor - 20), (0, 0), kind=kind, states=(LEDGE,))
-                    self.assertGreater(m.where(edge * side, floor - line)[1], PERCENTS - .05)
+                    self.assertLess(m.where(0, floor)[1], -.27)
+                    self.assertGreater(m.where((edge + 3) * side, floor - 6)[1], PERCENTS)
                     self.assertLess(abs(m.where((edge + line + 10) * side, floor)[0]), 1)
                     for x, y in ((edge + 3) * side, floor), (0, 0), (0, 16):
                         self.assertLess(max(map(abs, m.where(x, y))), 1)
                     if name != "Yoshi's Story" and line < 70:  # Its are the closest, and Mewtwo's and Yoshi's lines the lowest.
                         self.assertLess(m.where(0, m.blast[3])[1], -1)
-                    self.straight_on(m, name, side)
+                    self.straight_on(m, name, side, -.48)
                     before = m.edges()
                     m.zoom(30)
                     for a, b in zip(before, m.edges()):
@@ -323,6 +324,22 @@ class ZoomTests:
                 m = self.settled(name, ((edge - 15) * side, 0), ((right - 40) * side, 90))
                 self.assertLess(max(map(abs, m.where((right - 40) * side, 90))), 1)
                 self.assertLess(m.where((edge - 15) * side, bottom)[1], -1)
+
+    def stays_level(self, name):
+        """The floor hardly moves up or down the screen while someone falls to the ledge, holds it and gets back up."""
+        m, edge = self.machine(name), STAGES[name][2][0]
+        floor = STAGES[name][2][1]
+        path = between((0, edge - 12, 0), (30, edge - 12, 0), (42, edge + 14, 14), (56, edge + 3, floor - 14), (116, edge + 3, floor - 14),
+                       (130, edge - 12, 0), (260, edge - 12, 0))
+        self.places, play = [], m.zoom
+        m.zoom = lambda *a, **k: (play(*a, **k), self.places.append(m.where(0, floor)[1]))[0]
+        m.play(path, (edge - 45, 0))
+        places = self.places[1:]
+        start = min(max(places[20], -.6), -.3)  # The game's own can have it off the bottom of the screen.
+        for place in places[30:]:
+            self.assertLess(abs(place - start), .3)
+        self.assertLess(max(places[56:130]) - min(places[56:130]), .12)
+        self.gradual(places[30:], .04, .01)
 
     def back_on_the_stage(self, name):
         """A second and a half after a recovery it's the game's own again."""
@@ -450,7 +467,7 @@ class ZoomTests:
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     _slug = re.sub(r'\W+', '_', _name).lower()
-    for _test in 'on_the_stage', 'far_off', 'back_on_the_stage', 'up_high':
+    for _test in 'on_the_stage', 'far_off', 'stays_level', 'back_on_the_stage', 'up_high':
         setattr(ZoomTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
     for _side, _sides in ('left', (-1,)), ('right', (1,)):
         setattr(ZoomTests, f'test_on_the_{_side}_ledge_{_slug}', lambda self, name=_name, sides=_sides: self.on_the_ledge(name, sides))

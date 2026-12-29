@@ -12,15 +12,15 @@ There are three, which only differ in how much more they show all the time:
 
 They work on all six tournament legal stages. Anywhere else the camera is the game's own, at that percent.
 
-- **On the ledge**, or just off it, you see everything around the ledge down to a little past the lowest that character can double jump back to it from, which is where [Recovery Sweetspots](../recovery-sweetspots/README.md) draws the line. That goes far enough down that the percents don't cover it. It holds still while they hold the ledge.
-- **The stage over the ledge** stays in view too, up to the top platform, or as high as Battlefield's on Stadium and Final Destination. So the ledge is in the middle, with room over whoever's guarding it, instead of most of the screen being what's under it.
-- **Further off the stage**, it opens up until the bottom corner of the blast zone on their side is in view, and no further. Someone who's off the side but high up doesn't open up the bottom.
+- **On the ledge**, or just off it, the stage stays level. Its floor is held about as high on the screen as it was before anyone left the stage, and the view zooms out around it, so what opens up is mostly the space over the stage. That way you don't lose track of whoever's on the stage when someone goes to the ledge and gets back up. To the side you see a little past where that character can double jump back to the ledge from, which is where [Recovery Sweetspots](../recovery-sweetspots/README.md) draws the line. It holds still while they hold the ledge.
+- **The stage over the ledge** is always in view too, past the top platform, or as high as Battlefield's on Stadium and Final Destination.
+- **Further off the stage**, or deep under the ledge, it opens up until the bottom corner of the blast zone on their side is in view, and no further. Only that moves the floor up the screen. Someone who's off the side but high up doesn't open up the bottom.
 - **Up high**, it follows them up from 70 units over the ledge, or from lower down for anyone hit hard upward, and opens up to the top blast zone once they're near it. The bottom of the view stays by the bottom of the stage. Star KOs and respawn platforms don't count.
 - **It faces the stage straight on** for all of those, and backs up instead of widening the lens. Offstage, the game's own camera comes in close and turns up to 20° to the side, which twists the picture and puts the blast zone at a slant.
 - **On the stage** it's exactly the game's camera, which zooms out as the players get farther apart. Jumps from the ground don't change that.
 - Everyone stays in view, you or your opponent, and it zooms around where the game's camera already is, so it only moves over when it has to.
 
-Over 12 of my matches, two on each stage, it slides around a bit less than the game's own camera does (6.6 units a second to 7.8), and someone who's offstage is off the screen 1% of the time instead of 26%.
+Over 12 of my matches, two on each stage, it slides around a bit less than the game's own camera does (6.6 units a second to 7.8), and someone who's offstage is off the screen 1% of the time instead of 26%. Over 12 newer ones, the floor is 10% of the screen's height higher while someone's on the ledge than once they're back on the stage. It was 38% in v1.
 
 It's visual only and your opponent doesn't need it.
 
@@ -54,7 +54,7 @@ With devkitPPC installed and `DEVKITPPC` set, from the repository root:
 python -I scripts/build_widescreen_zoomed_out_gecko.py
 ```
 
-`CUSTOM_CODES` in the script lists the percents. How far past the double jump line it shows (`PAST_LINE`, `UNDER_LINE`), how far off the corner starts to show (`FAR_FROM`, `FAR_FULL`), where the bottom stays for someone up high (`UNDER_STAGE`) and how fast it goes (`PULL`, `PULL_OUT`, `PULL_IN`) are at the top of `overlay.c`.
+`CUSTOM_CODES` in the script lists the percents. How much it shows around the ledge (`LEDGE_VIEW`), how high on the screen the floor stays (`FLOOR_LOW`, `FLOOR_HIGH`, and `FLOOR_FAR` for further off), how far off or down the corner starts to show (`FAR_FROM`, `FAR_FULL`, `DEEP_FROM`, `DEEP_FULL`), where the bottom stays for someone up high (`UNDER_STAGE`) and how fast it goes (`PULL`, `PULL_OUT`, `PULL_IN`) are at the top of `overlay.c`.
 
 ## Tests
 
@@ -62,7 +62,8 @@ python -I scripts/build_widescreen_zoomed_out_gecko.py
 
 - With everyone on the stage, it's exactly the game's camera.
 - For anyone on the ledge or offstage, the stage shows from its floor to its top platform, and the camera faces it straight on, with a lens no wider than on the stage.
-- On either ledge, characters from the lowest double jump line to the highest see past theirs, over the percents, and the view holds still.
+- On either ledge, whoever's holding it is over the percents, for characters from the lowest double jump line to the highest, and the view holds still.
+- The floor stays level on the screen from the stage to the ledge and back, and never moves quickly.
 - Further off, the bottom corner on their side is in view and hardly anything past it, and up high the top is, with the stage over the percents.
 - Everyone's in view, and it moves gradually through a recovery, dips past the ledge over and over, launches and KOs.
 - Drawing writes only to the drawing cameras and its own memory, and any other stage gets the game's own camera at once.
@@ -75,7 +76,8 @@ I also played it over replays of my matches in Slippi's playback Dolphin, on all
 
 ## Known limits
 
-- **This version hasn't been played live yet**, only in playback.
+- **v2 hasn't been played live yet**, only in playback. v1 has.
+- **Around the ledge** the percents can cover the double jump line, since the floor stays low on the screen.
 - **Hits straight up**, as hard as they get and from a close camera, can put someone's head past the top of the screen for up to a quarter of a second. Keeping up with that would jolt the camera.
 - **Dream Land's background** ends before the blast zones do, so there's some black past it when someone's up at the top or all the way out to the side.
 - **Yoshi's Story** is small enough that the top and one side can show the other side's blast zone too.

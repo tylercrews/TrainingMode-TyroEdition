@@ -1,10 +1,11 @@
 /* Standalone Slippi NTSC 1.02 Camera View Tyro Customized Widescreen Zoom, with Slippi's Widescreen 16:9: the
  * game's own camera, zoomed out PERCENT (0, 10 or 20, from the build script), except:
  *
- * - On the ledge, or just off it: everything around the ledge down to a little past
- *   the lowest that character can double jump back to it from.
- * - Further off the stage: out to the bottom corner of the blast zone on their side,
- *   and no further.
+ * - On the ledge, or just off it: out to a little past where that character can double
+ *   jump back to it from, with the stage's floor as high on the screen as it was, so
+ *   it's the space over the stage that opens up and what's on it stays level.
+ * - Further off the stage, or deep under the ledge: out to the bottom corner of the
+ *   blast zone on their side, and no further. Only that moves the floor up.
  * - High up: up to the top blast zone, with the bottom of the view staying at the stage.
  *
  * entry.S runs it where the game has just filled in the CObj it draws with, the
@@ -51,12 +52,18 @@ enum { OFFSET_X = 4, OFFSET_Y = 5, BLAST_LEFT = 29, BLAST_RIGHT = 30, BLAST_TOP 
 #define TILT .12f       /* It looks straight ahead, not turned to the side as the game's does, and down by this much
                          * for each unit back: enough not to look at the stage from under it, and no more, since
                          * that makes the blast zone's sides lean. */
-#define PAST_LINE 18.f  /* How far past the double jump line it shows around the ledge, */
-#define UNDER_LINE 40.f /* and under it, so the percents at the bottom don't cover it, */
+#define PAST_LINE 18.f  /* How far past the double jump line it shows to the side of the ledge. */
+#define LEDGE_VIEW 78.f /* How much it shows over and under its middle around the ledge, */
+#define FLOOR_LOW -.42f /* with the stage's floor as high on the screen as it was on the stage, from this */
+#define FLOOR_HIGH -.3f /* to this (-1 is the bottom, 1 the top), so what's on the stage stays level. */
+#define FLOOR_FAR .2f   /* For someone further off it goes up to here, to show what's under it, */
+#define FAR_VIEW 108.f  /* or higher where the blast zone's so low that it'd show more than this over and under its middle. */
 #define OVER_TOP 10.f   /* How far over the top platform it shows, so the stage above the ledge is always in view too, */
 #define ONTO 12.f       /* and how far past the ledge someone has to be for all of that. */
 #define FAR_FROM .7f    /* From this much of that distance off the ledge on it opens up to the corner, */
 #define FAR_FULL 35.f   /* and this much further off it's all the way. */
+#define DEEP_FROM 25.f  /* From this far under the ledge on it does too, or the percents would cover them, */
+#define DEEP_FULL 50.f  /* and this much lower it's all the way. */
 #define MARGIN 8.f      /* How far past the blast zones it shows. */
 #define HIGH_FROM 70.f  /* From this far over the ledge on up it's for a fighter up there, so that */
 #define HIGH_FULL 45.f  /* jumps from the ground don't move it, and this much higher all of it. */
@@ -89,6 +96,7 @@ typedef struct Spring { float at, speed; } Spring;
 
 static Spring view[3];  /* The middle of its own view where the players are, across and up, and half its height. */
 static Spring amount;   /* How much of the way it is from the game's view to that. */
+static float level;     /* How high on the screen the stage's floor was in the game's view, before it left that. */
 static int wait;        /* How much longer it stays. */
 static int started;     /* Whether any of that's from the frame before. */
 
@@ -179,14 +187,16 @@ static void show(Box *box, int edge, float at) {
 }
 
 /* What has to be in view and what's as much as should be, and how much that's what
- * the view goes by. */
-static float look(const Vec3 ledges[2], float height, Box *box, Box *limit, float *rush) {
-    float much = 0, *zone = limit->at, stage = ledges[0].Y < ledges[1].Y ? ledges[0].Y : ledges[1].Y;
+ * the view goes by. floor is how high on the screen the stage's goes, and off how much that counts. */
+static float look(const Vec3 ledges[2], float stage, float height, Box *box, Box *limit, float *rush, float *floor_at, float *off) {
+    float much = 0, *zone = limit->at, lowest = stage;
     for (int i = 0; i < EDGES; ++i) {
         zone[i] = STAGE[i < BOTTOM ? OFFSET_X : OFFSET_Y] + (i & 1 ? MARGIN : -MARGIN)
                 + STAGE[i == BOTTOM ? BLAST_BOTTOM : i == TOP ? BLAST_TOP : BLAST_LEFT + i];
         box->at[i] = i & 1 ? -10000 : 10000;
     }
+    float furthest = (stage - zone[BOTTOM]) / FAR_VIEW - 1;
+    if (furthest < FLOOR_FAR) furthest = FLOOR_FAR;
     for (int port = 0; port < PORTS; ++port) {
         GOBJ *fighter = PlayerGObj(port);
         FighterData *ft = fighter ? fighter->userdata : 0;
@@ -209,10 +219,16 @@ static float look(const Vec3 ledges[2], float height, Box *box, Box *limit, floa
             if (past < 0) past = 0;
             if (under < 0) under = 0;
             float far = hold ? 0 : ramp((sqrtf(past * past + under * under) - around * FAR_FROM) / FAR_FULL);
+            float deep = hold ? 0 : ramp((under - DEEP_FROM) / DEEP_FULL);
+            if (deep > far) far = deep;
             show(box, right, mix(ledges[right].X + around * side, zone[right], far));
-            show(box, BOTTOM, mix(stage - UNDER_STAGE, mix(floor - around + PAST_LINE - UNDER_LINE, zone[BOTTOM], far),
-                                  ramp((floor + LOW_FROM - y) / LOW_FULL)));
+            float low = ramp((floor + LOW_FROM - y) / LOW_FULL), at = mix(level, furthest, far * low);
+            float bottom = mix(stage - LEDGE_VIEW * (1 + level), zone[BOTTOM], far * low);
+            show(box, BOTTOM, bottom);
+            if (bottom < lowest) lowest = bottom;
             show(box, TOP, height + OVER_TOP);
+            if (at > *floor_at) *floor_at = at;
+            if (near > *off) *off = near;
             if (near > much) much = near;
         }
         float hit = ramp((ft->phys.kb_vel.Y - HIT_FROM) / HIT_FULL), peak = highest(ft), from = HIGH_FROM - HIT_LOWER * hit;
@@ -224,7 +240,10 @@ static float look(const Vec3 ledges[2], float height, Box *box, Box *limit, floa
             if (high > much) much = high;
         }
     }
-    limit->at[BOTTOM] = box->at[BOTTOM];
+    /* As much over the floor as keeps it there, for what shows under it. Not for where someone's falling to,
+     * which changes all at once. */
+    if (*off > 0) show(box, TOP, stage + (stage - lowest) * (1 - *floor_at) / (1 + *floor_at));
+    zone[BOTTOM] = mix(box->at[BOTTOM], zone[BOTTOM], *off);
     return much;
 }
 
@@ -232,7 +251,12 @@ static float look(const Vec3 ledges[2], float height, Box *box, Box *limit, floa
  * lens sees up and down at a distance of 1. It never gets wider: up close, that bends the picture. */
 static void follow(const Vec3 ledges[2], float height, const float own[3], float edge) {
     Box box, limit;
-    float rush = 0, much = look(ledges, height, &box, &limit, &rush), to[3] = { own[0], own[1], own[2] };
+    float rush = 0, off = 0, stage = ledges[0].Y < ledges[1].Y ? ledges[0].Y : ledges[1].Y, to[3] = { own[0], own[1], own[2] };
+    if (!started || amount.at < .001f) {
+        level = (stage - own[1]) / own[2];
+        level = level < FLOOR_LOW ? FLOOR_LOW : level > FLOOR_HIGH ? FLOOR_HIGH : level;
+    }
+    float floor_at = level, much = look(ledges, stage, height, &box, &limit, &rush, &floor_at, &off);
     if (much > 0) {
         Vec3 middle = { own[0], own[1], 0 }, eye;
         float at[2], here = dot(&middle, &cam.ahead), back = here - own[2] / edge, low, high;
@@ -242,7 +266,12 @@ static void follow(const Vec3 ledges[2], float height, const float own[3], float
             if (most < back) back = most;
         }
         if (back < here - MOST / edge) back = here - MOST / edge;
-        for (int axis = 0; axis < 2; ++axis) at[axis] = place(&box, &limit, axis, dot(&middle, &cam.axes[axis]), back);
+        /* It's over the floor by as much as puts that where it goes, or as near as it can be to the game's. */
+        float up = stage * cam.axes[1].Y - floor_at * cam.see[1] * (stage * cam.ahead.Y - back);
+        for (int axis = 0; axis < 2; ++axis) {
+            at[axis] = dot(&middle, &cam.axes[axis]);
+            at[axis] = place(&box, &limit, axis, axis ? mix(at[1], up, off) : at[0], back);
+        }
         eye.X = cam.axes[0].X * at[0] + cam.axes[1].X * at[1] + cam.ahead.X * back;
         eye.Y = cam.axes[0].Y * at[0] + cam.axes[1].Y * at[1] + cam.ahead.Y * back;
         eye.Z = cam.axes[0].Z * at[0] + cam.axes[1].Z * at[1] + cam.ahead.Z * back;
