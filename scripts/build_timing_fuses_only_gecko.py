@@ -19,9 +19,10 @@ def build():
     build_code(SOURCE, BUILD, HOOK, [
         "$Timing Fuses Only (Slippi NTSC 1.02) [Tyro]",
         "*Just the timers over a character, without coloring it: its",
-        "*recovery or smash attack (thick magenta hits you, thin green",
-        "*is safe to hit, cyan can't be hit), and a cyan one for its",
-        "*ledge and respawn invincibility.",
+        "*recovery, ledge getup, attack, roll or jump, or smash attack",
+        "*(thick magenta hits you, thin green is safe to hit, cyan",
+        "*can't be hit), and a cyan one for its ledge and respawn",
+        "*invincibility.",
         "*Use it instead of Recovery Punish Timing, Smash Attack Timing",
         "*and Fox Up-B Fuse. Visual only."], "timing-fuses-only", None)
 

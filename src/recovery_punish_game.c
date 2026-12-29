@@ -2,13 +2,15 @@
 #include "laser_lines.h"
 #define FUSE_BEGIN(count) event_vars->GFX_Start(count, (GFX_Params){.shape = GX_QUADS, .no_depth = true})
 #define RECOVERY_SHOW_VANISHED
-#include "smash_timing.h" // and recovery_punish.h
+#include "ledge_timing.h" // and recovery_punish.h
+#include "smash_timing.h"
 
 /* Global Recovery Punish Timing (T13, recovery_punish.h):
  * TM_FLAG_RECOVERY_PUNISH, an On/Off, Global Overlays & Gameplay's first right
  * row and Edgeguard's row. Every fighter, humans' and CPUs', Nana included: the
  * tint is Cue_Draw's (action_cues_game.c), and this draws the recovery fuse
- * (recovery_punish.h's moves) and the ledge and respawn invincibility's, just above.
+ * (recovery_punish.h's moves and, T14, ledge_timing.h's getups, attacks, rolls
+ * and jumps from the ledge) and the ledge and respawn invincibility's, just above.
  *
  * The fuses are off the character, so they draw behind the fighters and items,
  * from a GObj on LINES_GX_LINK's LINES_GX_PASS (laser_lines.h) made at each
@@ -35,10 +37,11 @@ static void RecoveryPunish_GX(GOBJ *gobj, int pass) {
         GOBJ *fighter = Fighter_GetSubcharGObj(slot / 2, slot % 2);
         FighterData *ft = fighter ? fighter->userdata : 0;
         if (!ft) continue;
-        RecoveryMove smash;
+        RecoveryMove storage;
         RecoveryNow now = {0, 0};
         if (recoveries) now = Recovery_Now(ft);
-        if (!now.move && smashes) now = Smash_Now(ft, &smash);
+        if (!now.move && recoveries) now = Ledge_Now(ft, &storage);
+        if (!now.move && smashes) now = Smash_Now(ft, &storage);
         if (now.move) RecoveryFuse_Draw(ft, now);
         if (!recoveries) continue;
         InvFuse inv = InvFuse_Left(ft, now);

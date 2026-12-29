@@ -21,7 +21,8 @@ def build():
         "*Recoveries: green while they can be hit, magenta while they'd",
         "*hit you, cyan while invincible, with a fuse. Every up-B and",
         "*side-B that recovers, the down-Bs that do, air dodges and",
-        "*Yoshi's double jump.",
+        "*Yoshi's double jump. Getups, attacks, rolls and jumps from",
+        "*the ledge too.",
         "*Everyone: a cyan fuse for ledge and respawn invincibility.",
         "*Visual only. Replaces Fox Up-B Fuse: don't use both."], "recovery-punish-timing", None)
 

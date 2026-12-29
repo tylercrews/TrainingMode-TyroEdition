@@ -14,6 +14,7 @@ import recovery_model as model
 import test_fox_up_b_fuse_gecko as fox
 from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, WAIT, expected_fuse, expected_invincibility
 from test_invincibility_gecko import BLUE, gpr, reg
+from test_ledge_timing import CASES, OPTIONS, drawn
 
 FOLDER = CODES / "recovery-punish-timing"
 GCT, TEXT = FOLDER / "recovery-punish-timing.gct", FOLDER / "recovery-punish-timing.txt"
@@ -121,6 +122,24 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
     def test_every_state_in_the_table_4(self): self.every_frame_of(model.STATES[3::6])
     def test_every_state_in_the_table_5(self): self.every_frame_of(model.STATES[4::6])
     def test_every_state_in_the_table_6(self): self.every_frame_of(model.STATES[5::6])
+
+    def ledge_options(self, cases, base):
+        m = Machine(base)
+        for kind, option in cases:
+            frames, _, windows = OPTIONS[kind, option]
+            for state, frame, at in drawn(kind, option):
+                m.fox(state=state, kind=kind, frame=frame)
+                self.assertEqual(m.draw(), model.tint(windows, at), (kind, option, at))
+                batch, = m.batches()
+                self.assertBatch(batch, model.expected_move(*AT, frames, windows, at))
+            m.fox(state=state, kind=kind, frame=frame + 1)
+            self.assertEqual((m.draw(), m.fifo), (0, []))
+
+    # Every getup, attack, roll and jump from the ledge, in parts too, at two allocations.
+    def test_every_ledge_option_1(self): self.ledge_options(CASES[0::4], 0x81700000)
+    def test_every_ledge_option_2(self): self.ledge_options(CASES[1::4], 0x80010000)
+    def test_every_ledge_option_3(self): self.ledge_options(CASES[2::4], 0x81700000)
+    def test_every_ledge_option_4(self): self.ledge_options(CASES[3::4], 0x80010000)
 
     def test_an_air_dodge_shows_anywhere(self):
         m, falcon = Machine(), model.KINDS["FTKIND_FALCON"]

@@ -6645,6 +6645,42 @@ class RecoveryPunishTintTests(unittest.TestCase):
         self.assertEqual(self.charge(5), self.GREEN)
 
 
+class LedgeTimingTintTests(unittest.TestCase):
+    """The ledge options' tint, part of Recovery Punish Timing's: cyan while they can't be hit, magenta
+    while the attack hits, green until they can act. The table and the fuse are
+    tests/test_ledge_timing.py's."""
+    GREEN, MAGENTA, CYAN = 0x8DFF6E96, 0xFF50FF96, 0x00FFFF96
+    PUNISH, SMASH = 37, 40  # TM_FLAG_RECOVERY_PUNISH, _SMASH_TIMING.
+    ATTACK, JUMP = 257, 262  # Fox's quick ones: safe from 22, hits 25-34, ends at 55; off the ledge 15, up 38.
+
+    def setUp(self):
+        m = self.m = Machine()
+        m.init(); m.call("TestCueInit")
+        m.call("TestCuePlayer", 0, 1, 0)
+        m.call("TestCueKind", 0, 1)
+        self.frame = 1
+
+    def color(self, frame, state, length):
+        m = self.m
+        m.call("TestCueState", 0, state, frame, length, 100)
+        self.frame += 1; m.call("TestCueTick", self.frame)
+        m.call("TestCueDraw", 0)
+        return m.call("TestCueDrawColor", 0)
+
+    def test_an_attack_and_a_jump(self):
+        self.m.call("Settings_Set", 11, self.PUNISH, 1)
+        self.assertEqual([self.color(frame, self.ATTACK, 55) for frame in range(1, 55)],
+                         [self.CYAN] * 21 + [self.GREEN] * 3 + [self.MAGENTA] * 10 + [self.GREEN] * 20)
+        self.assertEqual([self.color(frame, self.JUMP, 15) for frame in range(1, 15)], [self.CYAN] * 14)
+        self.assertEqual([self.color(frame, self.JUMP + 1, 38) for frame in range(1, 38)], [self.GREEN] * 37)
+
+    def test_only_with_recovery_punish_timing_on(self):
+        for punish, smash in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            self.m.call("Settings_Set", 11, self.PUNISH, punish)
+            self.m.call("Settings_Set", 11, self.SMASH, smash)
+            self.assertEqual(self.color(30, self.ATTACK, 55), self.MAGENTA * punish)
+
+
 class SmashTimingTintTests(unittest.TestCase):
     """Smash Attack Timing's tint, Cue_Draw's: green, magenta while a smash hits and cyan while
     they're invulnerable. The table and the fuse are tests/test_smash_timing.py's."""

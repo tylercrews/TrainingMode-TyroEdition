@@ -6,7 +6,8 @@
  * respawn invincibility it has left.
  *
  * src/recovery_punish.h, which Training Mode draws them with, has the moves
- * and the fuses. It only reads game state and draws. No Training Mode exports
+ * and the fuses, and src/ledge_timing.h the getups, attacks, rolls and jumps
+ * from the ledge. It only reads game state and draws. No Training Mode exports
  * or heap use. */
 #include "../../MexTK/mex.h"
 
@@ -45,7 +46,7 @@ static void begin(int count) {
     Begin(GX_QUADS, GX_VTXFMT0, count);
 }
 #define FUSE_BEGIN(count) begin(count)
-#include "../../src/recovery_punish.h"
+#include "../../src/ledge_timing.h"
 
 /* The Invincibility Overlay's whole-body invincibility or intangibility. */
 static int protected(GOBJ *obj) {
@@ -62,7 +63,9 @@ extern void native_draw(GOBJ *, int);
 void gecko_draw(GOBJ *obj, int pass) {
     FighterData *ft = obj->userdata;
     if (!ft) { native_draw(obj, pass); return; }
+    RecoveryMove ledge;
     RecoveryNow now = Recovery_Now(ft);
+    if (!now.move) now = Ledge_Now(ft, &ledge);
     InvFuse inv = InvFuse_Left(ft, now);
     if (!now.move && inv.left <= 0) { native_draw(obj, pass); return; }
     /* Before the fighter's own model, so it draws over them. The game draws the
