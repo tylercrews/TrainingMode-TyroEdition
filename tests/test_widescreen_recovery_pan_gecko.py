@@ -24,6 +24,7 @@ CODES = {percent: wide.parse((wide.build.PAN / text).read_text(encoding='utf-8')
 NORMAL_CAMERA, SUBJECT, FIRST_SUBJECT, GLOBALS = 0x8002B3D4, 0x81610000, 0x804D6468, 0x803BCCA0
 PLAYER, STAGE_ID, LINE_LEFT, LINE_RIGHT = 0x80034110, 0x80225194, 0x80053ECC, 0x80053DA4
 FIGHTERS, WAIT, SLEEP = 0x81620000, 14, 11
+REFLECTION = 0x801CCED8  # Where Fountain of Dreams' reflection goes back to from the camera's update.
 WIDE = 16 / 9
 # Its file, external ID, and right ledge (tests/recovery_sim.py's, and the left mirrors it).
 STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('GrNLa.dat', 32, (85.57, 0.0)),
@@ -147,7 +148,7 @@ class Machine(wide.Machine):
         self.put(other, path[0])
         self.frame_them(60)
         self.zoom(5)
-        seen, self.moved = [], []  # And how far it's moved from the game's camera.
+        seen, self.moved, self.views = [], [], []  # And how far it's moved from the game's camera, and both views' edges.
         for (_, before), (x, y) in zip([path[0], *path], path):
             self.put(other, (x, y))
             self.floats(FIGHTERS + 0x1180, 0, y - before, 0, 0, 0, 0)
@@ -156,6 +157,7 @@ class Machine(wide.Machine):
             zoom, places = self.zoom(), [self.where(*at) for at in ((x, y), (x, y + 16), other)]
             seen.append((zoom, max(abs(v) for place in places for v in place)))
             self.moved.append([a - b for a, b in zip(self.points[wide.COBJ, wide.SET_EYE], self.read(wide.CAMERA + 0x2C, 3))])
+            self.views.append((self.edges(), self.edges(drawn=False)))
         return seen
 
     def frame_them(self, frames=150):
@@ -179,6 +181,14 @@ class Machine(wide.Machine):
             fov, _ = self.draw(kind)
         return math.tan(math.radians(fov / 2)) / math.tan(math.radians(self.read(wide.CAMERA + 0x44)[0] / 2))
 
+    def draw_from(self, caller):
+        """The camera's update, called from somewhere else in the game."""
+        self.cpu.mem_write(wide.CAMERA + 4, struct.pack('>I', 0))
+        for n, value in (1, wide.STACK), (2, wide.R2), (13, wide.R13), (3, wide.GOBJ):
+            self.cpu.reg_write(wide.gpr(n), value)
+        self.cpu.reg_write(wide.reg.UC_PPC_REG_LR, caller)
+        self.cpu.emu_start(wide.UPDATE, caller, count=200000)
+
     def where(self, x, y):
         """Where a point is on the screen as drawn: -1 to 1 across and up."""
         interest, eye = (self.points[wide.COBJ, at] for at in (wide.SET_INTEREST, wide.SET_EYE))
@@ -190,6 +200,17 @@ class Machine(wide.Machine):
         across, up, depth = (sum(a * b for a, b in zip(d, axis)) for axis in (r, u, f))
         t = math.tan(math.radians(self.read(wide.COBJ + 0x40)[0] / 2))
         return across / depth / t / WIDE, up / depth / t
+
+    def edges(self, drawn=True):
+        """How far out the view reaches where the players are: left, right, down and up. Its middle's, not the corners'."""
+        if drawn:
+            (at, eye), fov = (self.points[wide.COBJ, point] for point in (wide.SET_INTEREST, wide.SET_EYE)), self.read(wide.COBJ + 0x40)[0]
+        else:
+            at, eye, fov = self.read(wide.CAMERA + 0x14, 3), self.read(wide.CAMERA + 0x2C, 3), self.read(wide.CAMERA + 0x44)[0]
+        away = -eye[2] / (at[2] - eye[2])
+        x, y = (eye[i] + (at[i] - eye[i]) * away for i in (0, 1))
+        up = math.tan(math.radians(fov / 2)) * away * math.dist(at, eye)
+        return up * WIDE - x, x + up * WIDE, up - y, y + up
 
 
 @unittest.skipUnless(wide.DOL.exists() and ISO.exists(), 'needs build/Start.dol and melee.iso')
@@ -228,33 +249,46 @@ class PanTests:
                 self.assertLess(math.hypot(*self.moved(m)), .01)
 
     def off_the_side(self, name):
-        """Whoever's off the side is in view with their side's blast zone once they're near it, and the player on the stage
-        too, but never the other side's, and it doesn't look far under the stage for someone who isn't down there."""
+        """Whoever's off the side is in view with the player on the stage, and so is their side's blast zone once they're
+        near it, but never the other side's: that edge is where the game's own is."""
         left, right, top, bottom = self.machine(name).blast
         edge = STAGES[name][2][0]
         for x, y in (edge + 45, 5), (right - 30, 10), (edge + 25, -20):
             for side in -1, 1:
                 with self.subTest(at=(x * side, y)):
-                    m = self.settled(name, ((edge - 15) * side, 0), (x * side, y))
-                    self.assertLess(m.zoom(), 1.45 + self.percent / 100)
-                    self.assertGreater(m.where(left if side > 0 else right, y)[0] * -side, 1.3)
+                    m = self.settled(name, ((edge - 15) * side, 0), (x * side, y), frames=90)
+                    drawn, own = m.edges(), m.edges(drawn=False)
+                    more = [(a - b) / (own[i & 2] + own[i | 1]) for i, (a, b) in enumerate(zip(drawn, own))]
+                    self.assertAlmostEqual(more[side < 0], self.percent / 200, delta=.04 + self.percent / 200)
+                    self.assertGreater(more[side > 0], .03)
+                    self.assertLess(m.zoom(), 1.75)
+                    self.assertGreater(m.where(left if side > 0 else right, y)[0] * -side, 1.2)
                     for at in (x * side, y), (x * side, y + 16), ((edge - 15) * side, 0), ((edge - 15) * side, 16):
                         self.assertLess(max(map(abs, m.where(*at))), 1)
                     if x > right - 40:
                         self.assertLess(abs(m.where(right if side > 0 else left, y)[0]), 1)
                     if y > 0:
                         self.assertLess(m.where(x * side, bottom)[1], -1.2)
-                        self.assertGreater(self.moved(m)[1], -12)
 
-    def back_on_the_stage(self, name):
-        """What was wrong with the first one: it stayed under the stage once everyone was back on it."""
-        m, edge = self.machine(name), STAGES[name][2][0]
-        path = between((0, edge - 20, 0), (15, edge + 25, 10), (35, edge + 25, -50), (60, edge + 2, -14), (75, edge - 10, 0),
-                       (190, edge - 10, 0))
-        m.play(path, (edge - 30, 0))
-        self.assertLess(min(up for _, up, _ in m.moved[20:60]), -4)  # It does go down for them,
-        self.assertGreater(min(up for _, up, _ in m.moved[95:]), -6)  # and it's back a third of a second after they are,
-        self.assertLess(max(math.hypot(*at) for at in m.moved[135:]), 1)  # all the way within a second.
+    def zooms_like_the_games(self, name):
+        """What was wrong with the ones that slid over: going out there and back, over and over, the view never loses
+        anything the game shows, so its middle only moves as one side opens up. Launched right after a recovery, it
+        doesn't back up any more for having been open already."""
+        edge = STAGES[name][2][0]
+        for side in -1, 1:
+            with self.subTest(side=side):
+                m = self.machine(name)
+                path = between((0, edge - 20, 0), (15, edge + 25, 10), (35, edge + 45, -40), (60, edge + 2, -14), (75, edge - 10, 0),
+                               (90, edge - 10, 0), (110, edge + 40, 60), (150, edge + 60, 20), (170, edge - 10, 0), (290, edge - 10, 0))
+                m.play([(x * side, y) for x, y in path], ((edge - 30) * side, 0))
+                for drawn, own in m.views:
+                    for a, b in zip(drawn, own):
+                        self.assertGreater(a - b, -.02 * (own[0] + own[1]))
+                self.assertGreater(max(drawn[side > 0] - own[side > 0] for drawn, own in m.views), 15)
+                size = lambda view: view[0] + view[1]  # noqa: E731
+                self.assertLess(max(size(d) for d, _ in m.views[90:170]), max(size(o) for _, o in m.views[90:170]) * (1.35 + self.percent / 100))
+                for drawn, own in m.views[-20:]:  # Back at the game's own, within a second and a half.
+                    self.assertAlmostEqual(size(drawn) / size(own), self.base, delta=.03)
 
     def moves_gradually(self, name, label):
         """One recovery, with a double jump and an up-B that take it nearer and farther, or dips past the ledge over and
@@ -268,13 +302,12 @@ class PanTests:
                        (66, edge - 10, 0))
         seen = m.play(recovery if label == 'recovery' else dips * 4 + [(edge - 10, 0)] * 225, (edge - 40, 0))
         zooms = [zoom for zoom, _ in seen]
-        self.assertLessEqual(turns(zooms, .1), 1)
         self.assertLess(max(place for _, place in seen), 1.005)
         self.assertAlmostEqual(zooms[-1], self.base, places=1)
-        self.gradual(zooms, .06, .012)
         self.assertLess(math.hypot(*m.moved[-1]), .5)
-        for axis in 0, 1:
-            self.gradual([at[axis] for at in m.moved], 4, .8)
+        for i in range(4):  # Each edge as it's drawn. The game's own reaches 1.1 in 1% of real matches' frames,
+            # and a wider view's move that much more.
+            self.gradual([drawn[i] for drawn, _ in m.views], 6 * self.base, 1.4 * self.base)
 
     def gradual(self, places, fastest, start):
         steps = [b - a for a, b in zip(places, places[1:])]
@@ -283,7 +316,7 @@ class PanTests:
 
     def up_high(self, name):
         """Whoever's by the top blast zone shows, and so does it, over the stage or off its side. Hit straight up
-        from right in front of the camera, their head's out of view for a sixth of a second at most."""
+        from right in front of the camera, their head stays in view."""
         top = self.machine(name).blast[2]
         for x, under in (0, 30), (100, 25), (0, 10):
             with self.subTest(x=x, y=top - under):
@@ -294,8 +327,7 @@ class PanTests:
         for hit in 3, 5, 6:
             with self.subTest(hit=hit):
                 seen = self.machine(name).fly(0, .13, hit=hit)
-                self.assertLess(max(head for _, _, head, _ in seen), 1.25)
-                self.assertLessEqual(sum(head > 1 for _, _, head, _ in seen), 10)
+                self.assertLess(max(head for _, _, head, _ in seen), 1.02)
                 self.gradual([zoom for _, zoom, _, _ in seen], .06, .012)
 
     def test_jumps_dont_move_it(self):
@@ -344,6 +376,19 @@ class PanTests:
             if id == 20:
                 self.assertEqual(m.visible_range(20), vanilla.visible_range(20))
 
+    def test_fountains_reflection_doesnt_move_it(self):
+        """It draws every frame through the same camera once more, first (801CCED4), which made everything twice as fast."""
+        once, twice = (self.settled('Fountain of Dreams', (-20, 0), (20, 0), frames=3) for _ in range(2))
+        for m in once, twice:
+            m.put((-20, 0), (150, -20))
+            m.frame_them(60)
+        for _ in range(25):
+            once.zoom()
+            twice.draw_from(REFLECTION)
+            twice.zoom()
+            self.assertEqual(once.points, twice.points)
+            self.assertEqual(once.read(wide.COBJ + 0x40), twice.read(wide.COBJ + 0x40))
+
     def test_it_only_writes_the_cobj_and_its_own_memory(self):
         m = self.settled('Battlefield', (-20, 0), (-150, -60), frames=2)
         writes, before = [], bytes(m.cpu.mem_read(wide.CAMERA + 8, 0x3F8))
@@ -357,7 +402,7 @@ class PanTests:
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     _slug = re.sub(r'\W+', '_', _name).lower()
-    for _test in 'on_the_stage', 'off_the_side', 'back_on_the_stage', 'up_high':
+    for _test in 'on_the_stage', 'off_the_side', 'zooms_like_the_games', 'up_high':
         setattr(PanTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
     for _label in 'recovery', 'dips':
         setattr(PanTests, f'test_{_label}_moves_gradually_{_slug}',

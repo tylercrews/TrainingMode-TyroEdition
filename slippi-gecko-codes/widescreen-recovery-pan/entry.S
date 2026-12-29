@@ -17,6 +17,11 @@ start_entry:
     stwu r1,-16(r1)
     bl relocate
     mr r3,r30
+    lwz r4,76(r1)               /* Who called 8002A4AC: 60(r1) before the stwu, */
+    addis r4,r4,0x7FE3
+    addi r4,r4,0x3128           /* and 801CCED8 is Fountain of Dreams' reflection, */
+    cntlzw r4,r4                /* which draws the frame an extra time. */
+    srwi r4,r4,5
     bl recovery_pan
     addi r1,r1,16
     lis r12,0x8002

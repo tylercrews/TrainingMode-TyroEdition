@@ -89,8 +89,8 @@ def build_pan(percent, text):
         ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
         *([f"*Slippi's Widescreen 16:9, zoomed out to show {percent}% more in every direction."] if percent else
           ["*Slippi's Widescreen 16:9."]),
-        "*The camera moves toward whoever's offstage or up high, to show what's ahead",
-        '*of them, and only zooms out if everyone wouldn\'t fit.'])
+        "*While anyone's offstage or up high it opens up on their side only, so you see",
+        '*more of it with half the zoom.'])
 
 
 def build_recovery(percent, text):
