@@ -1,6 +1,6 @@
-"""Run the Tyro Custom Zoom Gecko codes over the game's own camera code.
+"""Run the Camera View Tyro Customized Widescreen Zoom Gecko codes over the game's own camera code.
 
-python tests/test_tyro_custom_zoom_gecko.py -v
+python tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported), build/Start.dol and melee.iso. The game's match
 camera (CameraType_Normal) frames two players where a test puts them, with each legal stage's camera numbers and blast
 zones from the disc, and the code moves it. It checks what's in view, not the picture.
@@ -32,6 +32,9 @@ WIDE = 16 / 9
 STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('GrNLa.dat', 32, (85.57, 0.0)),
           "Yoshi's Story": ('GrSt.dat', 8, (56.0, -3.5)), 'Pokemon Stadium': ('GrPs.usd', 3, (87.75, 0.0)),
           'Fountain of Dreams': ('GrIz.dat', 2, (63.35, 0.62)), 'Dream Land': ('GrOp.dat', 28, (77.27, 0.01))}
+# Its top platform, or where Battlefield's would be (notes/LEGAL-STAGE-PLATFORMS.md).
+TOPS = {'Battlefield': 54.4, 'Final Destination': 54.4, "Yoshi's Story": 42.0, 'Pokemon Stadium': 54.4, 'Fountain of Dreams': 42.75,
+        'Dream Land': 51.43}
 CAMERA_LIMITS, BLAST_ZONES = (0x95, 0x96), (0x97, 0x98)  # The stage's general points: top left, bottom right.
 
 
@@ -183,9 +186,16 @@ class Machine(wide.Machine):
             self.call(NORMAL_CAMERA, 0)
 
     def zoom(self, draws=1, kind=0):
-        """What's in view, in multiples of the game's own, after some drawn frames."""
+        """How much is in view where the players are, in multiples of the game's own, after some drawn frames."""
         for _ in range(draws):
-            fov, _ = self.draw(kind)
+            self.draw(kind)
+        return sum(self.edges()[2:]) / sum(self.edges(drawn=False)[2:])
+
+    def lens(self, draws=0, kind=0):
+        """How wide the lens is, in multiples of the game's own."""
+        for _ in range(draws):
+            self.draw(kind)
+        fov, = self.read(wide.COBJ + 0x40)
         return math.tan(math.radians(fov / 2)) / math.tan(math.radians(self.read(wide.CAMERA + 0x44)[0] / 2))
 
     def draw_from(self, caller):
@@ -255,12 +265,25 @@ class ZoomTests:
                 self.assertAlmostEqual(m.zoom(), self.base, places=2)
                 self.assertLess(math.hypot(*self.moved(m)), .01)
 
-    def on_the_ledge(self, name):
+    def straight_on(self, m, name, side):
+        """The stage is in view from its floor to its top platform over the ledge, over the percents, and the camera faces it
+        from about the floor or higher, no closer or wider than the game's, so the blast zone's side isn't at a slant."""
+        edge, floor = STAGES[name][2]
+        self.assertLess(m.where(edge * side, TOPS[name])[1], 1)
+        self.assertGreater(m.where(edge * side, floor)[1], -.25)
+        self.assertAlmostEqual(m.lens(), self.base, places=3)
+        at, eye = m.points[wide.COBJ, wide.SET_INTEREST], m.points[wide.COBJ, wide.SET_EYE]
+        self.assertLess(abs(at[0] - eye[0]) / (eye[2] - at[2]), .02)
+        self.assertGreater(eye[1], floor - 10)  # Over 300 back, so that's level with it.
+        x = m.blast[side > 0]
+        self.assertLess(abs(m.where(x, TOPS[name])[0] - m.where(x, -60)[0]), .13)
+
+    def on_the_ledge(self, name, sides=(-1, 1)):
         """Whoever holds the ledge sees around it as far as a little past where they can double jump back from, for every
         character and with the percents not over it, but not the blast zones, and it holds still. So does the player on
         the stage, who's in view."""
         edge, floor = STAGES[name][2]
-        for side in -1, 1:
+        for side in sides:
             for kind, line in enumerate(LINES):
                 if kind % 5 != (side > 0) and line not in (max(LINES), min(LINES)):
                     continue  # A few on each side are enough, with the ones who go the farthest and the least.
@@ -272,6 +295,7 @@ class ZoomTests:
                         self.assertLess(max(map(abs, m.where(x, y))), 1)
                     if name != "Yoshi's Story" and line < 70:  # Its are the closest, and Mewtwo's and Yoshi's lines the lowest.
                         self.assertLess(m.where(0, m.blast[3])[1], -1)
+                    self.straight_on(m, name, side)
                     before = m.edges()
                     m.zoom(30)
                     for a, b in zip(before, m.edges()):
@@ -290,6 +314,7 @@ class ZoomTests:
                     for at in (x * side, y), (x * side, y + 16), ((edge - 15) * side, 0), ((edge - 15) * side, 16):
                         self.assertLess(max(map(abs, m.where(*at))), 1)
                     self.assertLess(max(map(abs, m.where(*corner))), 1)
+                    self.straight_on(m, name, side)
                     drawn = m.edges()
                     self.assertLess(drawn[side > 0], abs(corner[0]) + 45)  # The camera's at an angle, so it's more in places.
                     self.assertLess(drawn[2], -bottom + 45)
@@ -392,7 +417,7 @@ class ZoomTests:
             m.id = id
             vanilla = wide.Machine()
             vanilla.cpu.mem_write(wide.CAMERA + 8, bytes(m.cpu.mem_read(wide.CAMERA + 8, 0x3F8)))
-            self.assertAlmostEqual(m.zoom(1, kind), self.base, places=2)
+            self.assertAlmostEqual(m.lens(1, kind), self.base, places=2)
             vanilla.draw(kind)
             for at in wide.SET_EYE, wide.SET_INTEREST:
                 self.assertEqual(m.points[wide.COBJ, at], vanilla.points[wide.COBJ, at])
@@ -425,8 +450,10 @@ class ZoomTests:
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     _slug = re.sub(r'\W+', '_', _name).lower()
-    for _test in 'on_the_stage', 'on_the_ledge', 'far_off', 'back_on_the_stage', 'up_high':
+    for _test in 'on_the_stage', 'far_off', 'back_on_the_stage', 'up_high':
         setattr(ZoomTests, f'test_{_test}_{_slug}', lambda self, name=_name, test=_test: getattr(self, test)(name))
+    for _side, _sides in ('left', (-1,)), ('right', (1,)):
+        setattr(ZoomTests, f'test_on_the_{_side}_ledge_{_slug}', lambda self, name=_name, sides=_sides: self.on_the_ledge(name, sides))
     for _label in 'recovery', 'dips':
         setattr(ZoomTests, f'test_{_label}_moves_gradually_{_slug}',
                 lambda self, name=_name, label=_label: self.moves_gradually(name, label))
@@ -466,7 +493,7 @@ class CodeTests(unittest.TestCase):
     def test_the_folder_holds_just_these_codes_each_with_its_percent_in_its_name(self):
         self.assertEqual({path.name for path in wide.build.CUSTOM.glob('*.txt')}, set(wide.build.CUSTOM_CODES.values()))
         for percent, text in wide.build.CUSTOM_CODES.items():
-            self.assertIn(f'Tyro Custom Zoom ({percent}%) v', (wide.build.CUSTOM / text).read_text(encoding='utf-8').splitlines()[0])
+            self.assertIn(f'Camera View Tyro Customized Widescreen Zoom ({percent}%) v', (wide.build.CUSTOM / text).read_text(encoding='utf-8').splitlines()[0])
 
 
 if __name__ == '__main__':

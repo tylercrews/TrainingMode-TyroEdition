@@ -1,4 +1,4 @@
-# Tyro Custom Zoom (Slippi Gecko codes)
+# Camera View Tyro Customized Widescreen Zoom (Slippi Gecko codes)
 
 Slippi's own **Optional: Widescreen 16:9** code, with a camera that opens up for recoveries: around the ledge while someone's on it, out to the bottom corner when they're further off, and to the top when someone's knocked up high. The rest of the time it's the game's own camera.
 
@@ -6,25 +6,27 @@ There are three, which only differ in how much more they show all the time:
 
 | Code | On the stage |
 | --- | --- |
-| [Tyro Custom Zoom (0%)](tyro-custom-zoom-0.txt) | The same as Slippi's widescreen |
-| [Tyro Custom Zoom (10%)](tyro-custom-zoom-10.txt) | 10% more in every direction |
-| [Tyro Custom Zoom (20%)](tyro-custom-zoom-20.txt) | 20% more |
+| [Camera View Tyro Customized Widescreen Zoom (0%)](camera-view-tyro-customized-widescreen-zoom-0.txt) | The same as Slippi's widescreen |
+| [Camera View Tyro Customized Widescreen Zoom (10%)](camera-view-tyro-customized-widescreen-zoom-10.txt) | 10% more in every direction |
+| [Camera View Tyro Customized Widescreen Zoom (20%)](camera-view-tyro-customized-widescreen-zoom-20.txt) | 20% more |
 
 They work on all six tournament legal stages. Anywhere else the camera is the game's own, at that percent.
 
 - **On the ledge**, or just off it, you see everything around the ledge down to a little past the lowest that character can double jump back to it from, which is where [Recovery Sweetspots](../recovery-sweetspots/README.md) draws the line. That goes far enough down that the percents don't cover it. It holds still while they hold the ledge.
+- **The stage over the ledge** stays in view too, up to the top platform, or as high as Battlefield's on Stadium and Final Destination. So the ledge is in the middle, with room over whoever's guarding it, instead of most of the screen being what's under it.
 - **Further off the stage**, it opens up until the bottom corner of the blast zone on their side is in view, and no further. Someone who's off the side but high up doesn't open up the bottom.
 - **Up high**, it follows them up from 70 units over the ledge, or from lower down for anyone hit hard upward, and opens up to the top blast zone once they're near it. The bottom of the view stays by the bottom of the stage. Star KOs and respawn platforms don't count.
+- **It faces the stage straight on** for all of those, and backs up instead of widening the lens. Offstage, the game's own camera comes in close and turns up to 20° to the side, which twists the picture and puts the blast zone at a slant.
 - **On the stage** it's exactly the game's camera, which zooms out as the players get farther apart. Jumps from the ground don't change that.
 - Everyone stays in view, you or your opponent, and it zooms around where the game's camera already is, so it only moves over when it has to.
 
-Over 12 of my matches, two on each stage, it slides around a bit less than the game's own camera does (6.8 units a second to 7.8), and someone who's offstage is off the screen 1% of the time instead of 26%.
+Over 12 of my matches, two on each stage, it slides around a bit less than the game's own camera does (6.6 units a second to 7.8), and someone who's offstage is off the screen 1% of the time instead of 26%.
 
 It's visual only and your opponent doesn't need it.
 
 ## Install
 
-1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out**, **Recovery Zoom**, **Recovery Pan** or other **Tyro Custom Zoom** code. This replaces them. They hook the same places, so only one would run.
+1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out**, **Recovery Zoom**, **Recovery Pan**, **Tyro Custom Zoom** (this one's old name) or other **Camera View Tyro Customized Widescreen Zoom** code. This replaces them. They hook the same places, so only one would run.
 2. Click Add, paste the whole text file, its `$` title line included, and click Add again.
 3. In Dolphin's Graphics settings, set Aspect Ratio to **Force 16:9**, and leave Dolphin's own Widescreen Hack off.
 4. Restart the game.
@@ -41,7 +43,7 @@ It shows you a bit more than your opponent sees, as widescreen does, so ask befo
 ## How it works
 
 - **Widescreen** is Slippi's code by Dan Salvato, mirrorbender, Achilles1515 and UnclePunch, unchanged, and [onett-range.S](../widescreen-zoomed-out/onett-range.S) is the Zoomed Out codes'.
-- **The camera** ([overlay.c](overlay.c)) hooks `8002A74C`, where theirs does. It makes a box of what has to be in view, for whoever's on the ledge, offstage or up high, with everyone in it, and works out the least zoom that fits it and the least it has to move over. Both go from the game's own camera to that and back like springs that never overshoot.
+- **The camera** ([overlay.c](overlay.c)) hooks `8002A74C`, where theirs does. It makes a box of what has to be in view, for whoever's on the ledge, offstage or up high, with everyone in it, and works out the least it has to back up to fit it, through the game's own lens, and the least it has to move over. It looks straight ahead and slightly down (`TILT`), whichever way the game's camera is turned. Both go from the game's own camera to that and back like springs that never overshoot.
 - **Fountain of Dreams** draws its reflection through the same camera first, so that draw doesn't move anything.
 
 ## Rebuild the text code
@@ -56,24 +58,25 @@ python -I scripts/build_widescreen_zoomed_out_gecko.py
 
 ## Tests
 
-[tests/test_tyro_custom_zoom_gecko.py](../../tests/test_tyro_custom_zoom_gecko.py) runs each one over the game's own match camera in a PowerPC emulator, with each legal stage's camera numbers and blast zones from the disc, and checks that:
+[tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py](../../tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py) runs each one over the game's own match camera in a PowerPC emulator, with each legal stage's camera numbers and blast zones from the disc, and checks that:
 
 - With everyone on the stage, it's exactly the game's camera.
+- For anyone on the ledge or offstage, the stage shows from its floor to its top platform, and the camera faces it straight on, with a lens no wider than on the stage.
 - On either ledge, characters from the lowest double jump line to the highest see past theirs, over the percents, and the view holds still.
 - Further off, the bottom corner on their side is in view and hardly anything past it, and up high the top is, with the stage over the percents.
 - Everyone's in view, and it moves gradually through a recovery, dips past the ledge over and over, launches and KOs.
 - Drawing writes only to the drawing cameras and its own memory, and any other stage gets the game's own camera at once.
 
 ```sh
-python tests/test_tyro_custom_zoom_gecko.py -v
+python tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py -v
 ```
 
 I also played it over replays of my matches in Slippi's playback Dolphin, on all six stages.
 
 ## Known limits
 
-- **Not played live yet**, only in playback.
+- **This version hasn't been played live yet**, only in playback.
 - **Hits straight up**, as hard as they get and from a close camera, can put someone's head past the top of the screen for up to a quarter of a second. Keeping up with that would jolt the camera.
-- **Dream Land's background** ends before the top blast zone does, so there's black around it when someone's up there.
+- **Dream Land's background** ends before the blast zones do, so there's some black past it when someone's up at the top or all the way out to the side.
 - **Yoshi's Story** is small enough that the top and one side can show the other side's blast zone too.
 - Nana recovering on her own doesn't count, only Popo.

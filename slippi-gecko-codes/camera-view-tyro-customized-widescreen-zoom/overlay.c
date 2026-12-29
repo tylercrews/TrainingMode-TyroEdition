@@ -1,4 +1,4 @@
-/* Standalone Slippi NTSC 1.02 Tyro Custom Zoom, with Slippi's Widescreen 16:9: the
+/* Standalone Slippi NTSC 1.02 Camera View Tyro Customized Widescreen Zoom, with Slippi's Widescreen 16:9: the
  * game's own camera, zoomed out PERCENT (0, 10 or 20, from the build script), except:
  *
  * - On the ledge, or just off it: everything around the ledge down to a little past
@@ -16,7 +16,12 @@
  * Each of those is a box that has to be in view, with everyone in it. The view is
  * framed on that box on its own, not on where the game's camera happens to be, so it
  * holds still while someone holds the ledge. How much it's that view, and not the
- * game's own, goes from 0 to 1 and back, and both are smoothed. */
+ * game's own, goes from 0 to 1 and back, and both are smoothed.
+ *
+ * It's drawn from straight in front and further back, through the game's own lens. When
+ * someone's offstage the game's camera comes in close and turns to the side, and zooming
+ * out from there by widening the lens stretched the picture and put the blast zone at a
+ * slant. */
 #include "../../MexTK/mex.h"
 #define atan2 ((float (*)(float, float))0x80022C30)
 #define cos ((float (*)(float))0x80326240)
@@ -42,9 +47,13 @@ enum { OFFSET_X = 4, OFFSET_Y = 5, BLAST_LEFT = 29, BLAST_RIGHT = 30, BLAST_TOP 
 
 /* How much is in view, in multiples of the game's own camera. */
 #define BASE (1 + PERCENT / 100.f)
-#define MOST 4.f        /* The most it ever zooms out. */
+#define MOST 170.f      /* The most it ever shows over and under its middle, in the stage's units. */
+#define TILT .12f       /* It looks straight ahead, not turned to the side as the game's does, and down by this much
+                         * for each unit back: enough not to look at the stage from under it, and no more, since
+                         * that makes the blast zone's sides lean. */
 #define PAST_LINE 18.f  /* How far past the double jump line it shows around the ledge, */
-#define UNDER_LINE 37.f /* and under it, so the percents at the bottom don't cover it, */
+#define UNDER_LINE 40.f /* and under it, so the percents at the bottom don't cover it, */
+#define OVER_TOP 10.f   /* How far over the top platform it shows, so the stage above the ledge is always in view too, */
 #define ONTO 12.f       /* and how far past the ledge someone has to be for all of that. */
 #define FAR_FROM .7f    /* From this much of that distance off the ledge on it opens up to the corner, */
 #define FAR_FULL 35.f   /* and this much further off it's all the way. */
@@ -92,74 +101,54 @@ static const u8 double_jump_line[FTKIND_ROY + 1] = {
 
 static float ramp(float at) { return at <= 0 ? 0 : at >= 1 ? 1 : at * at * (3 - 2 * at); }
 
-/* Both ledges of a legal stage (player_overlays_game.c's LegalLedges). */
+/* Both ledges of a legal stage (player_overlays_game.c's LegalLedges), and how high its
+ * top platform is, or where Battlefield's would be on the two without one. 0 anywhere else. */
 static int stage_ledges(Vec3 ledges[2]) {
-    static const u8 lines[][3] = { /* The stage, and its ledges' line IDs. */
-        { GRKINDEXT_IZUMI, 0x03, 0x07 }, { GRKINDEXT_PSTAD, 0x33, 0x36 }, { GRKINDEXT_STORY, 0x02, 0x06 },
-        { GRKINDEXT_OLDPU, 0x03, 0x05 }, { GRKINDEXT_BATTLE, 0x00, 0x05 }, { GRKINDEXT_FD, 0x00, 0x02 },
+    static const u8 lines[][4] = { /* The stage, its ledges' line IDs, and that height. */
+        { GRKINDEXT_IZUMI, 0x03, 0x07, 43 }, { GRKINDEXT_PSTAD, 0x33, 0x36, 55 }, { GRKINDEXT_STORY, 0x02, 0x06, 42 },
+        { GRKINDEXT_OLDPU, 0x03, 0x05, 52 }, { GRKINDEXT_BATTLE, 0x00, 0x05, 55 }, { GRKINDEXT_FD, 0x00, 0x02, 55 },
     };
     int stage = StageID();
     for (int i = 0; i < countof(lines); ++i) {
         if (lines[i][0] != stage) continue;
         LineLeft(lines[i][1], &ledges[0]);
         LineRight(lines[i][2], &ledges[1]);
-        return 1;
+        return lines[i][3];
     }
     return 0;
 }
 
-/* The game's camera: where it is, its three directions (it never rolls, so its
- * right is level) and how much it sees at a distance of 1, across and up. */
-static struct { Vec3 eye, ahead, right, up; float see[2]; } cam;
+/* Which way its own view faces, and how much it sees at a distance of 1, across and up. */
+static struct { Vec3 axes[2], ahead; float see[2]; } cam;
 
 static float dot(const Vec3 *a, const Vec3 *b) { return a->X * b->X + a->Y * b->Y + a->Z * b->Z; }
 
-/* A box's corners from the camera: how far over (across, or up) and how far away
- * the two at its low edge on that axis are, then the two at its high one. */
-static void corners(const Box *box, int axis, float over[4], float away[4]) {
+/* What a box where the players are takes on an axis (across, or up). A camera that's
+ * back at a distance along ahead has it in view from *high + see * back to *low - see * back. */
+static void sides(const Box *box, int axis, float *low, float *high) {
+    *low = 100000, *high = -100000;
     for (int i = 0; i < 4; ++i) {
-        int high = i >> 1, other = i & 1;
-        Vec3 to = { box->at[axis ? other : high] - cam.eye.X, box->at[BOTTOM + (axis ? high : other)] - cam.eye.Y, -cam.eye.Z };
-        over[i] = dot(&to, axis ? &cam.up : &cam.right);
-        away[i] = dot(&to, &cam.ahead) * cam.see[axis];
-        if (away[i] < 1) away[i] = 1;
+        Vec3 at = { box->at[LEFT + (i & 1)], box->at[BOTTOM + (i >> 1)], 0 };
+        float over = dot(&at, &cam.axes[axis]), away = dot(&at, &cam.ahead) * cam.see[axis];
+        if (axis ? i >> 1 : i & 1) {
+            if (over - away > *high) *high = over - away;
+        } else if (over + away < *low) *low = over + away;
     }
 }
 
-/* How much has to be in view for a box to fit, wherever it's moved to. */
-static float to_fit(const Box *box) {
-    float most = 0, over[4], away[4];
-    for (int axis = 0; axis < 2; ++axis) {
-        corners(box, axis, over, away);
-        for (int low = 0; low < 2; ++low)
-            for (int high = 2; high < 4; ++high) {
-                float need = (over[high] - over[low]) / (away[high] + away[low]);
-                if (need > most) most = need;
-            }
-    }
-    return most;
-}
-
-/* How far to move on an axis for a box's low edge to be right at the view's, and its high one. */
-static void line_up(const Box *box, int axis, float zoom, float *low, float *high) {
-    float over[4], away[4];
-    corners(box, axis, over, away);
-    *low = over[0] + away[0] * zoom, *high = over[2] - away[2] * zoom;
-    if (over[1] + away[1] * zoom < *low) *low = over[1] + away[1] * zoom;
-    if (over[3] - away[3] * zoom > *high) *high = over[3] - away[3] * zoom;
-}
-
-/* How far to move on an axis: no further than it takes to have a box in view,
- * and not to show past the edges of a bigger one, where that's possible. */
-static float to_move(const Box *box, const Box *most, int axis, float zoom) {
-    float low, high, move = 0;
-    line_up(most, axis, zoom, &low, &high);
-    if (low > high) move = (low + high) * .5f; /* It all fits. */
-    else if (move < low) move = low;
-    else if (move > high) move = high;
-    line_up(box, axis, zoom, &low, &high);
+/* Where the camera goes on an axis: no further from where it is than it takes to have
+ * a box in view, and not showing past the edges of a bigger one, where that's possible. */
+static float place(const Box *box, const Box *most, int axis, float at, float back) {
+    float low, high, see = cam.see[axis] * back;
+    sides(most, axis, &low, &high);
+    low -= see, high += see;
+    if (low > high) at = (low + high) * .5f; /* It all fits. */
+    else if (at < low) at = low;
+    else if (at > high) at = high;
+    sides(box, axis, &low, &high);
+    low -= see, high += see;
     if (high > low) return (low + high) * .5f;
-    return move > low ? low : move < high ? high : move;
+    return at > low ? low : at < high ? high : at;
 }
 
 /* The highest a fighter's knockback carries them in the next AHEAD frames, or
@@ -191,7 +180,7 @@ static void show(Box *box, int edge, float at) {
 
 /* What has to be in view and what's as much as should be, and how much that's what
  * the view goes by. */
-static float look(const Vec3 ledges[2], Box *box, Box *limit, float *rush) {
+static float look(const Vec3 ledges[2], float height, Box *box, Box *limit, float *rush) {
     float much = 0, *zone = limit->at, stage = ledges[0].Y < ledges[1].Y ? ledges[0].Y : ledges[1].Y;
     for (int i = 0; i < EDGES; ++i) {
         zone[i] = STAGE[i < BOTTOM ? OFFSET_X : OFFSET_Y] + (i & 1 ? MARGIN : -MARGIN)
@@ -223,7 +212,7 @@ static float look(const Vec3 ledges[2], Box *box, Box *limit, float *rush) {
             show(box, right, mix(ledges[right].X + around * side, zone[right], far));
             show(box, BOTTOM, mix(stage - UNDER_STAGE, mix(floor - around + PAST_LINE - UNDER_LINE, zone[BOTTOM], far),
                                   ramp((floor + LOW_FROM - y) / LOW_FULL)));
-            show(box, TOP, floor + HEAD);
+            show(box, TOP, height + OVER_TOP);
             if (near > much) much = near;
         }
         float hit = ramp((ft->phys.kb_vel.Y - HIT_FROM) / HIT_FULL), peak = highest(ft), from = HIGH_FROM - HIT_LOWER * hit;
@@ -239,22 +228,32 @@ static float look(const Vec3 ledges[2], Box *box, Box *limit, float *rush) {
     return much;
 }
 
-/* Moves the view, a drawn frame's worth. own is the game's, as view is. */
-static void follow(const Vec3 ledges[2], const float own[3]) {
+/* Moves the view, a drawn frame's worth. own is the game's, as view is. edge is how much the
+ * lens sees up and down at a distance of 1. It never gets wider: up close, that bends the picture. */
+static void follow(const Vec3 ledges[2], float height, const float own[3], float edge) {
     Box box, limit;
-    float rush = 0, much = look(ledges, &box, &limit, &rush), to[3] = { own[0], own[1], own[2] * BASE };
+    float rush = 0, much = look(ledges, height, &box, &limit, &rush), to[3] = { own[0], own[1], own[2] };
     if (much > 0) {
-        float zoom = to_fit(&box);
-        if (zoom < BASE) zoom = BASE;
-        if (zoom > MOST) zoom = MOST;
-        for (int axis = 0; axis < 2; ++axis) to[axis] += to_move(&box, &limit, axis, zoom);
-        to[2] = own[2] * zoom;
+        Vec3 middle = { own[0], own[1], 0 }, eye;
+        float at[2], here = dot(&middle, &cam.ahead), back = here - own[2] / edge, low, high;
+        for (int axis = 0; axis < 2; ++axis) {
+            sides(&box, axis, &low, &high);
+            float most = (low - high) * .5f / cam.see[axis];
+            if (most < back) back = most;
+        }
+        if (back < here - MOST / edge) back = here - MOST / edge;
+        for (int axis = 0; axis < 2; ++axis) at[axis] = place(&box, &limit, axis, dot(&middle, &cam.axes[axis]), back);
+        eye.X = cam.axes[0].X * at[0] + cam.axes[1].X * at[1] + cam.ahead.X * back;
+        eye.Y = cam.axes[0].Y * at[0] + cam.axes[1].Y * at[1] + cam.ahead.Y * back;
+        eye.Z = cam.axes[0].Z * at[0] + cam.axes[1].Z * at[1] + cam.ahead.Z * back;
+        float away = -eye.Z / cam.ahead.Z;
+        to[0] = eye.X + cam.ahead.X * away, to[1] = eye.Y + cam.ahead.Y * away, to[2] = away * edge;
     }
     if (!started) amount.at = amount.speed = wait = 0;
     if (much >= amount.at) wait = HOLD;
     else if (wait) --wait, much = amount.at;
     if (amount.at < .001f)
-        for (int i = 0; i < 3; ++i) view[i].at = to[i] = i == 2 ? own[2] * BASE : own[i], view[i].speed = 0;
+        for (int i = 0; i < 3; ++i) view[i].at = to[i] = own[i], view[i].speed = 0;
     for (int i = 0; i < 3; ++i) pull(&view[i], to[i], PULL + RUSH * rush);
     pull(&amount, much, much > amount.at ? PULL_OUT + RUSH * rush : PULL_IN);
     if (amount.at < 0) amount.at = amount.speed = 0;
@@ -265,33 +264,36 @@ static void follow(const Vec3 ledges[2], const float own[3]) {
 /* still: drawing the same frame again, as Fountain of Dreams does for its
  * reflection, so nothing moves. */
 void custom_zoom(COBJ *cobj, int still) {
-    float half = cobj->projection_param.perspective.fov * RADIANS * .5f, edge = sin(half) / cos(half), zoom = BASE;
+    float half = cobj->projection_param.perspective.fov * RADIANS * .5f, edge = sin(half) / cos(half) * BASE;
     Vec3 eye, at, ledges[2];
     GetEye(cobj, &eye);
     GetInterest(cobj, &at);
-    float fx = at.X - eye.X, fy = at.Y - eye.Y, fz = at.Z - eye.Z;
-    float level = sqrtf(fx * fx + fz * fz), length = sqrtf(level * level + fy * fy);
+    float ahead = at.Z - eye.Z;
+    int height = ahead > -1 || eye.Z < 1 || CAMERA->mode != MODE_NORMAL ? 0 : stage_ledges(ledges);
     /* Anywhere else it stays put, at once: Onett's cars go by where this camera
      * is, and a match there can start with the last one's view still in memory. */
-    if (level < 1 || CAMERA->mode != MODE_NORMAL || !stage_ledges(ledges)) {
+    if (!height) {
         started = 0;
     } else {
-        cam.eye = eye;
-        cam.ahead = (Vec3){ fx / length, fy / length, fz / length };
-        cam.right = (Vec3){ -fz / level, 0, fx / level };
-        cam.up = (Vec3){ -fx * fy / level / length, level / length, -fz * fy / level / length };
+        /* How far over and up the game's is for each unit back, from where it looks, where the players are. */
+        float turn = (at.X - eye.X) / ahead, tilt = (at.Y - eye.Y) / ahead;
+        float own[3] = { eye.X - turn * eye.Z, eye.Y - tilt * eye.Z, edge * eye.Z * sqrtf(1 + turn * turn + tilt * tilt) };
+        float length = sqrtf(1 + TILT * TILT);
+        cam.ahead = (Vec3){ 0, -TILT / length, -1 / length };
+        cam.axes[0] = (Vec3){ 1, 0, 0 };
+        cam.axes[1] = (Vec3){ 0, 1 / length, -TILT / length };
         cam.see[0] = edge * cobj->projection_param.perspective.aspect; /* 16:9 with the widescreen code. */
         cam.see[1] = edge;
-        /* Where the players are, along the middle of the view. */
-        float away = -eye.Z / cam.ahead.Z, own[3] = { eye.X + cam.ahead.X * away, eye.Y + cam.ahead.Y * away, edge * away };
-        if (!still || !started) follow(ledges, own);
+        if (!still || !started) follow(ledges, height, own, edge);
         if (amount.at > 0) {
-            float x = (view[0].at - own[0]) * amount.at, y = (view[1].at - own[1]) * amount.at;
-            zoom = mix(BASE, view[2].at / own[2], amount.at);
-            eye.X += x, eye.Y += y, at.X += x, at.Y += y;
+            for (int i = 0; i < 3; ++i) own[i] = mix(own[i], view[i].at, amount.at);
+            turn = mix(turn, 0, amount.at), tilt = mix(tilt, TILT, amount.at);
+            at = (Vec3){ own[0], own[1], 0 };
+            eye.Z = own[2] / edge / sqrtf(1 + turn * turn + tilt * tilt);
+            eye.X = own[0] + turn * eye.Z, eye.Y = own[1] + tilt * eye.Z;
             SetEye(cobj, &eye);
             SetInterest(cobj, &at);
         }
     }
-    cobj->projection_param.perspective.fov = 2 * atan2(edge * zoom, 1) / RADIANS;
+    cobj->projection_param.perspective.fov = 2 * atan2(edge, 1) / RADIANS;
 }

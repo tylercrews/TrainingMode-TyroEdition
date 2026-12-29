@@ -22,13 +22,13 @@ The [Zoomed Out codes](../widescreen-zoomed-out/README.md) show the same amount 
 - **It moves smoothly**, out in a little over half a second and back in over about a second and a half. It speeds up and slows down gradually, stays out through a whole recovery instead of switching back and forth, and starts coming back a second and a quarter after nobody needs it. For someone hit upward it starts right away and goes slowly, instead of rushing after them.
 - It follows whoever's furthest out, you or your opponent.
 
-[Tyro Custom Zoom](../tyro-custom-zoom/README.md) shows less than this: just around the ledge, or the bottom corner on their side.
+[Camera View Tyro Customized Widescreen Zoom](../camera-view-tyro-customized-widescreen-zoom/README.md) shows less than this: just around the ledge, or the bottom corner on their side.
 
 It's visual only and your opponent doesn't need it.
 
 ## Install
 
-1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out** **Tyro Custom Zoom** or other **Recovery Zoom** code. This replaces them. They hook the same places, so only one would run.
+1. In Slippi Launcher → Settings → Netplay → Manage Gecko Codes, switch off **Optional: Widescreen 16:9** and any **Widescreen 16:9 Zoomed Out** **Camera View Tyro Customized Widescreen Zoom** or other **Recovery Zoom** code. This replaces them. They hook the same places, so only one would run.
 2. Click Add, paste the whole text file, its `$` title line included, and click Add again.
 3. In Dolphin's Graphics settings, set Aspect Ratio to **Force 16:9**, and leave Dolphin's own Widescreen Hack off.
 4. Restart the game.

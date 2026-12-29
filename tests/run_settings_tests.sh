@@ -83,7 +83,7 @@ python tests/test_timing_fuses_only_gecko.py -v
 python tests/test_boost_grab_gecko.py -v
 python tests/test_edge_cancel_gecko.py -v
 python tests/test_gecko_playback.py -v
-python tests/test_tyro_custom_zoom_gecko.py -v
+python tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v

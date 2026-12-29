@@ -4,8 +4,8 @@ Run: python -I scripts/build_widescreen_zoomed_out_gecko.py
 Each is Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
 how far they zoom out, or add another, change CODES. Recovery Zoom's zoom is C
 (slippi-gecko-codes/widescreen-recovery-zoom/overlay.c), in place of zoom.S, and
-RECOVERY_CODES are its versions. Tyro Custom Zoom is the same, from
-slippi-gecko-codes/tyro-custom-zoom, with CUSTOM_CODES.
+RECOVERY_CODES are its versions. Camera View Tyro Customized Widescreen Zoom is the same, from
+slippi-gecko-codes/camera-view-tyro-customized-widescreen-zoom, with CUSTOM_CODES.
 """
 from pathlib import Path
 import math
@@ -28,8 +28,8 @@ FOV = 30.0  # Most stages' FOV in degrees, where the percent is exact.
 RECOVERY = ROOT / 'slippi-gecko-codes/widescreen-recovery-zoom'
 # How much more each Recovery Zoom shows while everyone's on the stage.
 RECOVERY_CODES = {0: 'widescreen-recovery-zoom-0.txt', 10: 'widescreen-recovery-zoom-10.txt', 20: 'widescreen-recovery-zoom.txt'}
-CUSTOM = ROOT / 'slippi-gecko-codes/tyro-custom-zoom'
-CUSTOM_CODES = {percent: f'tyro-custom-zoom-{percent}.txt' for percent in (0, 10, 20)}
+CUSTOM = ROOT / 'slippi-gecko-codes/camera-view-tyro-customized-widescreen-zoom'
+CUSTOM_CODES = {percent: f'camera-view-tyro-customized-widescreen-zoom-{percent}.txt' for percent in (0, 10, 20)}
 HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
 # "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.
 SLIPPI_WIDESCREEN = """\
@@ -85,7 +85,7 @@ def assemble(name, percent):
 
 def build_custom(percent, text):
     build_c(CUSTOM, percent, text, [
-        f'$Tyro Custom Zoom ({percent}%) (Slippi NTSC 1.02)'
+        f'$Camera View Tyro Customized Widescreen Zoom ({percent}%) (Slippi NTSC 1.02)'
         ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
         "*Slippi's Widescreen 16:9" + (f', zoomed out {percent}%.' if percent else '.'),
         '*Shows the space around the ledge, the bottom corner when someone\'s further off,',
