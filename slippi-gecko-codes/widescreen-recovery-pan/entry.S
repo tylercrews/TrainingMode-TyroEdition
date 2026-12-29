@@ -1,0 +1,52 @@
+/* One relocatable C2 body at 8002A74C, the shared end of the game's 8002A4AC,
+ * where ../widescreen-zoomed-out/zoom.S hooks too. The match camera's draw
+ * callback runs that function to copy the camera the game worked out into the
+ * CObj it draws with, place and FOV included, so changing those never compounds.
+ * r30 is the CObj. Only the replaced instruction and the function's epilogue
+ * follow, which restore LR and every saved register from the stack, so nothing
+ * here has to be kept. Only GOT/data pointers need relocating. */
+.section .entry,"ax"
+.global blob_start, reloc_done, reloc_offset, reloc_count
+blob_start:
+    b start_entry
+reloc_done: .long 0
+reloc_offset: .long 0
+reloc_count: .long 0
+
+start_entry:
+    stwu r1,-16(r1)
+    bl relocate
+    mr r3,r30
+    bl recovery_pan
+    addi r1,r1,16
+    lis r12,0x8002
+    ori r12,r12,0xA750
+    mtctr r12
+    lwz r0,60(r1)               /* Replaced instruction */
+    bctr
+
+relocate:
+    mflr r12
+    bl 1f
+1:  mflr r11
+    addi r11,r11,-(1b-blob_start)
+    lwz r10,reloc_done-blob_start(r11)
+    cmpwi r10,0
+    bne 3f
+    lwz r10,reloc_offset-blob_start(r11)
+    add r10,r10,r11
+    lwz r9,reloc_count-blob_start(r11)
+    cmpwi r9,0
+    beq 2f
+    mtctr r9
+0:  lwz r9,0(r10)
+    add r9,r9,r11
+    lwz r8,0(r9)
+    add r8,r8,r11
+    stw r8,0(r9)
+    addi r10,r10,4
+    bdnz 0b
+2:  li r10,1
+    stw r10,reloc_done-blob_start(r11)
+3:  mtlr r12
+    blr

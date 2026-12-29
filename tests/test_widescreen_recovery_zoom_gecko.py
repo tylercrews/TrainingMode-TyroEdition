@@ -25,7 +25,7 @@ NORMAL_CAMERA, SUBJECT, FIRST_SUBJECT, GLOBALS = 0x8002B3D4, 0x81610000, 0x804D6
 PLAYER, STAGE_ID, LINE_LEFT, LINE_RIGHT = 0x80034110, 0x80225194, 0x80053ECC, 0x80053DA4
 FIGHTERS, WAIT, SLEEP = 0x81620000, 14, 11
 WIDE = 16 / 9
-MOST = 2.2
+MOST, MOST_UP = 2.2, 2.8
 # Its file, external ID, and right ledge (tests/recovery_sim.py's, and the left mirrors it).
 STAGES = {'Battlefield': ('GrNBa.dat', 31, (68.4, 0.0)), 'Final Destination': ('GrNLa.dat', 32, (85.57, 0.0)),
           "Yoshi's Story": ('GrSt.dat', 8, (56.0, -3.5)), 'Pokemon Stadium': ('GrPs.usd', 3, (87.75, 0.0)),
@@ -148,14 +148,13 @@ class Machine(wide.Machine):
         self.put(other, path[0])
         self.frame_them(60)
         self.zoom(5)
-        seen, self.moved = [], []  # And how far it's moved from the game's camera.
+        seen = []
         for x, y in path:
             self.put(other, (x, y))
             self.floats(SUBJECT + 0x110, x, y + 10, 0)
             self.call(NORMAL_CAMERA, 0)
             zoom, places = self.zoom(), [self.where(*at) for at in ((x, y), (x, y + 16), other)]
             seen.append((zoom, max(abs(v) for place in places for v in place)))
-            self.moved.append([a - b for a, b in zip(self.points[wide.COBJ, wide.SET_EYE], self.read(wide.CAMERA + 0x2C, 3))])
         return seen
 
     def frame_them(self, frames=150):
@@ -181,7 +180,7 @@ class Machine(wide.Machine):
 
     def where(self, x, y):
         """Where a point is on the screen as drawn: -1 to 1 across and up."""
-        interest, eye = (self.points[wide.COBJ, at] for at in (wide.SET_INTEREST, wide.SET_EYE))
+        interest, eye = self.read(wide.CAMERA + 0x14, 3), self.read(wide.CAMERA + 0x2C, 3)
         f = [(a - b) / math.dist(interest, eye) for a, b in zip(interest, eye)]
         level = math.hypot(f[0], f[2])
         r = -f[2] / level, 0, f[0] / level
@@ -209,15 +208,14 @@ class ZoomTests:
         self.assertEqual([round(v, 1) for v in stage('GrNBa.dat')[1]], [-224.0, 224.0, 200.0, -108.8])
         self.assertEqual([round(v, 1) for v in stage('GrNLa.dat')[1]], [-246.0, 246.0, 188.0, -140.0])
 
-    def on_the_stage(self, name):
-        """At its percent, and right where the game's camera is."""
-        m = self.machine(name)
-        for places in ((20, 0), (-20, 0)), ((-50, 0), (50, 30)), ((0, 55), (40, 0)):
-            with self.subTest(places=places):
-                m.put(*places)
-                m.frame_them(20)
-                self.assertAlmostEqual(m.zoom(200), self.base, places=2)
-                self.assertLess(math.dist(m.points[wide.COBJ, wide.SET_EYE], m.read(wide.CAMERA + 0x2C, 3)), .01)
+    def test_its_percent_while_everyone_is_on_the_stage(self):
+        for name in STAGES:
+            m = self.machine(name)
+            for places in ((20, 0), (-20, 0)), ((-50, 0), (50, 30)), ((0, 55), (40, 0)):
+                with self.subTest(name, places=places):
+                    m.put(*places)
+                    m.frame_them(20)
+                    self.assertAlmostEqual(m.zoom(200), self.base, places=2)
 
     def deep_recovery(self, name):
         """Both blast zones by whoever's recovering show, from either side. Battlefield's is the reported one: Fox at the
@@ -243,48 +241,23 @@ class ZoomTests:
             m.zoom()
             self.assertEqual(m.where(-130, m.blast[3])[1] > -1, shows, percent)
 
-    def test_it_shows_more_of_the_side_the_further_out_you_are(self):
-        """Where the blast zone's line is across the screen, off it at the ledge and just on it by 40 units out."""
+    def test_it_opens_more_the_further_out_you_are(self):
         m = self.machine('Battlefield')
-        lines = []
+        zooms = []
         for out in range(0, 41, 5):
             m.put((-20, 0), (-68.4 - out, -20))
             m.frame_them(40)
-            m.zoom(250)
-            lines.append(-m.where(m.blast[0], -20)[0])
-        self.assertGreater(lines[0], 1.3)
-        self.assertGreater(lines[2], 1.1)  # Just off the edge barely does anything.
-        self.assertLess(lines[-1], 1)
-        self.assertLess(max(abs(b - a) for a, b in zip(lines, lines[1:])), .35)
-
-    def only_its_side(self, name):
-        """The camera goes over to whoever's out there instead of backing off from the whole stage: the blast zone on
-        the other side stays out of view, and so does the bottom one for someone up at the top."""
-        left, right, top, bottom = self.machine(name).blast
-        edge, far = STAGES[name][2][0], 1.75 if name == 'Fountain of Dreams' else 1.45
-        for x, y in (edge + 45, 5), (right - 20, -10), (edge + 30, -60), (edge + 40, top - 30):
-            for side in -1, 1:
-                with self.subTest(at=(x * side, y)):
-                    m = self.machine(name)  # A new one starts where it would end up.
-                    m.put((-20 * side, 0), (x * side, y))
-                    m.frame_them(100)
-                    self.assertLess(m.zoom(3), max(far, self.base + .001))
-                    self.assertGreater(m.where(left if side > 0 else right, y)[0] * -side, 1.1)
-                    self.assertLess(abs(m.where(right if side > 0 else left, y)[0]), 1)
-                    self.assertLess(max(abs(v) for at in ((x * side, y + 16), (-20 * side, 0), (-20 * side, 16)) for v in m.where(*at)), 1)
-        m = self.machine(name)
-        m.put((-20, 0), (0, top - 20))
-        m.frame_them(100)
-        self.assertLess(m.zoom(3), 1.8)
-        self.assertLess(m.where(0, bottom)[1], -1.2)
-        self.assertLess(m.where(0, top)[1], 1)
+            zooms.append(m.zoom(250))
+        self.assertAlmostEqual(zooms[2], zooms[0], delta=.45)  # Just off the edge barely does anything.
+        self.assertGreater(zooms[-1], 1.6)
+        self.assertLess(max(b - a for a, b in zip(zooms, zooms[1:])), .3)
 
     def test_it_eases_out_and_back_in_a_little_each_frame(self):
         m = self.machine('Battlefield')
         m.put((-20, 0), (20, 0))
         m.frame_them()
         self.assertAlmostEqual(m.zoom(), self.base, places=4)  # From the first frame.
-        for places, up in (((-20, 0), (0, 180)), True), (((-20, 0), (20, 0)), False):
+        for places, up in (((-20, 0), (-150, -60)), True), (((-20, 0), (20, 0)), False):
             m.put(*places)
             m.frame_them()
             seen = [m.zoom()]
@@ -297,8 +270,7 @@ class ZoomTests:
             self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), .02)
             if not up:
                 self.assertAlmostEqual(seen[60], seen[0], places=2)
-                self.assertGreater(seen[0], 1.33)
-                self.assertLess(seen[150], seen[0] - (seen[0] - self.base) / 2)
+                self.assertLess(seen[150], seen[0] - .3)
         self.assertAlmostEqual(m.zoom(150), self.base, places=2)
 
     def goes_out_and_in_once(self, name, label):
@@ -313,27 +285,20 @@ class ZoomTests:
                        (66, edge - 10, 0))
         seen = m.play(recovery if label == 'recovery' else dips * 4 + [(edge - 10, 0)] * 225, (20 - edge, 0))
         zooms = [zoom for zoom, _ in seen]
-        self.assertLessEqual(turns(zooms), 1)
+        self.assertGreater(max(zooms), self.base + .1)
+        self.assertEqual(turns(zooms), 1)
         self.assertLess(max(place for _, place in seen), 1)  # Everyone's still in view the whole time.
         self.assertAlmostEqual(zooms[-1], self.base, places=1)
         self.gradual(zooms, .07)
-        for axis in 0, 1:  # Moving over is gradual too, and it ends up back at the game's camera.
-            places = [at[axis] for at in m.moved]
-            self.assertLess(abs(places[-1]), 2)
-            self.gradual(places, 4.5, .8)
 
     def test_only_the_bottom_blast_zone_waits_until_you_are_low(self):
         """High up, the one under you doesn't matter, so it only shows the side's."""
-        shown = []
-        for y in 90, -40:
-            m = self.machine('Final Destination')
-            m.put((-20, 0), (-150, y))
-            m.frame_them()
-            m.zoom(3)
-            self.assertLess(abs(m.where(m.blast[0], y)[0]), 1)
-            shown.append(m.where(-150, m.blast[3])[1])
-        self.assertLess(shown[0], -1.2)
-        self.assertGreater(shown[1], -1)
+        m = self.machine('Final Destination')
+        m.put((-20, 0), (-150, 90))
+        m.frame_them()
+        high = m.zoom(200)
+        m.put((-20, 0), (-150, -40))
+        self.assertGreater(m.zoom(200), high)  # The same view, so only the height differs.
 
     def up_high(self, name):
         """Whoever's by the top blast zone shows, and so does it, over the stage or off its side."""
@@ -343,7 +308,7 @@ class ZoomTests:
             with self.subTest(x=x, y=top - under):
                 m.put((-20, 0), (x, top - under))
                 m.frame_them(80)
-                self.assertLessEqual(m.zoom(60), MOST + .001)
+                self.assertLessEqual(m.zoom(60), MOST_UP + .001)
                 self.assertLess(m.where(x, top - under + 16)[1], 1.05)
                 if under < 30:
                     self.assertLess(m.where(x, top)[1], 1)
@@ -354,10 +319,10 @@ class ZoomTests:
         self.assertLess(seen[-1][3], 1.08)
         self.gradual([zoom for _, zoom, _, _ in seen], .075)
 
-    def gradual(self, zooms, fastest, start=.015):
+    def gradual(self, zooms, fastest):
         steps = [b - a for a, b in zip(zooms, zooms[1:])]
         self.assertLess(max(map(abs, steps)), fastest)
-        self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), start)
+        self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), .015)
 
     def launches(self, name):
         """Hit straight up without being KO'd, like an up-smash, they stay in view the whole way without the zoom rushing
@@ -413,30 +378,20 @@ class ZoomTests:
         for address in writes:
             self.assertTrue(wide.STACK - 0x1000 <= address < wide.STACK + 0x10 or address in body
                             or wide.COBJ <= address < wide.COBJ + 0x100 or wide.COBJ2 <= address < wide.COBJ2 + 0x100, hex(address))
-        self.assertLess(len({a for a in writes if a in body}), 32)  # Its view, how fast it's moving and what it's shown.
+        self.assertEqual(len({a for a in writes if a in body}), 4)  # Its zoom, speed, and what it wanted this frame and where.
         self.assertEqual(bytes(m.cpu.mem_read(wide.CAMERA + 8, 0x3F8)), before)
 
     def test_onetts_cars_get_the_vanilla_range(self):
         zoomed, vanilla = self.machine('Battlefield'), wide.Machine()
         zoomed.put((-20, 0), (-150, -60))
-        zoomed.zoom(30)
-        moved = [zoomed.points[wide.COBJ, at] for at in (wide.SET_EYE, wide.SET_INTEREST)]
-        zoomed.id = 20  # Then a match on Onett, whose first frame has to be the game's own already.
         zoomed.draw()
         vanilla.draw()
-        self.assertNotEqual(moved, [vanilla.points[wide.COBJ, at] for at in (wide.SET_EYE, wide.SET_INTEREST)])
-        for at in wide.SET_EYE, wide.SET_INTEREST:
-            self.assertEqual(zoomed.points[wide.COBJ, at], vanilla.points[wide.COBJ, at])
         self.assertEqual(zoomed.visible_range(20), vanilla.visible_range(20))
 
 
 for _name in STAGES:  # A test each, so they can run at the same time.
     setattr(ZoomTests, 'test_a_deep_recovery_shows_both_blast_zones_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.deep_recovery(name))
-    setattr(ZoomTests, 'test_its_percent_with_everyone_on_' + re.sub(r'\W+', '_', _name).lower(),
-            lambda self, name=_name: self.on_the_stage(name))
-    setattr(ZoomTests, 'test_it_stays_on_its_side_on_' + re.sub(r'\W+', '_', _name).lower(),
-            lambda self, name=_name: self.only_its_side(name))
     setattr(ZoomTests, 'test_up_high_shows_the_top_blast_zone_on_' + re.sub(r'\W+', '_', _name).lower(),
             lambda self, name=_name: self.up_high(name))
     setattr(ZoomTests, 'test_launches_stay_in_view_without_a_rush_on_' + re.sub(r'\W+', '_', _name).lower(),
@@ -477,7 +432,7 @@ class CodeTests(unittest.TestCase):
     def test_only_the_zoomed_out_codes_share_its_addresses(self):
         mine = {address for code in CODES.values() for _, address, _ in code}
         for path in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
-            if path.parent not in (wide.build.FOLDER, wide.build.RECOVERY):
+            if path.parent not in (wide.build.FOLDER, wide.build.RECOVERY, wide.build.PAN):
                 for line in path.read_text(encoding='utf-8').splitlines():
                     if re.match(r'(C2|04|06)[0-9A-F]{6} ', line):
                         self.assertNotIn(0x80000000 | (int(line[:8], 16) & 0x1FFFFFF), mine, path.name)

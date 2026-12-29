@@ -4,7 +4,8 @@ Run: python -I scripts/build_widescreen_zoomed_out_gecko.py
 Each is Slippi's own Widescreen 16:9 code, unchanged, plus two hooks. To change
 how far they zoom out, or add another, change CODES. Recovery Zoom's zoom is C
 (slippi-gecko-codes/widescreen-recovery-zoom/overlay.c), in place of zoom.S, and
-RECOVERY_CODES are its versions.
+RECOVERY_CODES are its versions. Recovery Pan is the same, from
+slippi-gecko-codes/widescreen-recovery-pan, with PAN_CODES.
 """
 from pathlib import Path
 import math
@@ -27,6 +28,8 @@ FOV = 30.0  # Most stages' FOV in degrees, where the percent is exact.
 RECOVERY = ROOT / 'slippi-gecko-codes/widescreen-recovery-zoom'
 # How much more each Recovery Zoom shows while everyone's on the stage.
 RECOVERY_CODES = {0: 'widescreen-recovery-zoom-0.txt', 10: 'widescreen-recovery-zoom-10.txt', 20: 'widescreen-recovery-zoom.txt'}
+PAN = ROOT / 'slippi-gecko-codes/widescreen-recovery-pan'
+PAN_CODES = {percent: f'widescreen-recovery-pan-{percent}.txt' for percent in (0, 10, 20)}
 HOOKS = [('zoom', 0x8002A74C), ('onett-range', 0x80030828)]
 # "Optional: Widescreen 16:9" from Slippi Dolphin's Sys/GameSettings/GALE01r2.ini.
 SLIPPI_WIDESCREEN = """\
@@ -80,20 +83,36 @@ def assemble(name, percent):
     return stem.with_suffix('.bin').read_bytes()
 
 
+def build_pan(percent, text):
+    build_c(PAN, percent, text, [
+        f'$Widescreen 16:9 Recovery Pan ({percent}%) (Slippi NTSC 1.02)'
+        ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
+        *([f"*Slippi's Widescreen 16:9, zoomed out to show {percent}% more in every direction."] if percent else
+          ["*Slippi's Widescreen 16:9."]),
+        "*The camera moves toward whoever's offstage or up high, to show what's ahead",
+        '*of them, and only zooms out if everyone wouldn\'t fit.'])
+
+
 def build_recovery(percent, text):
-    lines = [f'$Widescreen 16:9 Recovery Zoom ({percent}%) (Slippi NTSC 1.02)'
+    build_c(RECOVERY, percent, text, [
+             f'$Widescreen 16:9 Recovery Zoom ({percent}%) (Slippi NTSC 1.02)'
              ' [Dan Salvato, mirrorbender, Achilles1515, UnclePunch, Tyro]',
              *([f"*Slippi's Widescreen 16:9, zoomed out to show {percent}% more in every direction,",
                 "*and further while anyone's offstage or up high, to show the blast zones by them."] if percent else
                ["*Slippi's Widescreen 16:9, zoomed out only while anyone's offstage or up high,",
-                '*to show the blast zones by them.']),
+                '*to show the blast zones by them.'])])
+
+
+def build_c(folder, percent, text, lines):
+    """A code whose zoom is C: its folder's overlay.c, with the rest of the Zoomed Out codes'."""
+    lines = [*lines,
              '*Use it instead of Widescreen 16:9. Set Aspect Ratio to "Force 16:9" in Graphics.',
              '*Visual only: only the camera the game draws with changes.']
     onett = c2(HOOKS[1][1], assemble(HOOKS[1][0], 35))
-    build_code(RECOVERY, BUILD / f'recovery-{percent}', HOOKS[0][1],
+    build_code(folder, BUILD / f'{folder.name}-{percent}', HOOKS[0][1],
                lines + SLIPPI_WIDESCREEN + [f'{a:08X} {b:08X}' for a, b in struct.iter_unpack('>II', onett)],
                Path(text).stem, None, [f'PERCENT={percent}'])
-    (RECOVERY / text).with_suffix('.gct').unlink()  # build_code's has only the zoom in it.
+    (folder / text).with_suffix('.gct').unlink()  # build_code's has only the zoom in it.
 
 
 def main():
@@ -105,6 +124,8 @@ def main():
         print(f'wrote {text} v{version} ({len(lines)} lines, FOV x{fov_scale(percent):.6f})')
     for percent, text in RECOVERY_CODES.items():
         build_recovery(percent, text)
+    for percent, text in PAN_CODES.items():
+        build_pan(percent, text)
 
 
 if __name__ == '__main__':
