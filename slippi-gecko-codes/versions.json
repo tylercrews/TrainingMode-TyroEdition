@@ -108,6 +108,7 @@
   "threat-range-lines/threat-range-lines-you-wavedash-drift.txt": {"version": 1, "sha256": "3a6a2be82c939676"},
   "threat-range-lines/threat-range-lines-you-wavedash.txt": {"version": 2, "sha256": "490522fac78adb2b"},
   "threat-range-lines/threat-range-lines-you.txt": {"version": 15, "sha256": "adaa7fa3bad9dd19"},
+  "timing-fuses-only/timing-fuses-only.txt": {"version": 1, "sha256": "ef4a4233bcdda1f6"},
   "up-b-overlay/falco-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "6be9c25e7c465024"},
   "up-b-overlay/fox-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "0fd48d508cc3146c"},
   "up-b-overlay/mewtwo-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "aa5e23854381adec"},

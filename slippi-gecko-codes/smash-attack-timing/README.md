@@ -4,6 +4,8 @@ A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi net
 
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
+If the colors over the character are too much, [Timing Fuses Only](../timing-fuses-only/README.md) has just the timers, for recoveries, smash attacks and invincibility in one code.
+
 ## What it shows
 
 During any character's forward, up or down smash, it's:

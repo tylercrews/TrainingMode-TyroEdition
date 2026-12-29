@@ -219,8 +219,9 @@ class HookTests(unittest.TestCase):
     def test_the_hook_is_no_other_codes(self):
         taken = set()
         for text in CODES.rglob('*.txt'):
-            # Recovery Punish Timing is this code and more, so it replaces it at the same hook.
-            if text.parent in (FOLDER, CODES / "recovery-punish-timing"):
+            # Recovery Punish Timing is this code and more, and Timing Fuses Only is that without the tint, so
+            # each replaces it at the same hook.
+            if text.parent in (FOLDER, CODES / "recovery-punish-timing", CODES / "timing-fuses-only"):
                 continue
             for line in text.read_text().splitlines():
                 if re.fullmatch(r'C[23][0-9A-F]{6} [0-9A-F]{8}', line):
