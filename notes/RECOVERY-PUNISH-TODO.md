@@ -21,6 +21,7 @@ One piece at a time, in order, for a session that keeps going on its own:
 - [ ] Fox dropping from the ledge into an up-B right away: cyan until the ledge invincibility runs out, then green.
 - [ ] The same drop shows both fuses, the invincibility's just above, ending over the frame he turns green. Then the same off the respawn platform, where a spark crosses the full fuse once before it burns away on the second pass.
 - [ ] Any other character grabbing the ledge, and a walljump: the cyan fuse alone, over their head. Is it a good height for tall ones like Ganondorf and short ones like Pichu?
+- [ ] A getup, attack, roll and jump from the ledge, under and over 100%: cyan, then green until they can act (magenta while the attack hits), with the fuse ending right as they can. The jump's fuse goes on smoothly as they leave the ledge.
 - [ ] A throw: no fuse.
 - [ ] Fox's and Falco's up-B: a new magenta fuse starts on the launch and turns green as the flight ends. Their side-Bs: magenta while the illusion is out behind them.
 - [ ] The single-move up-Bs: spot check a few against frame advance. Marth (hits 5-10), Bowser in the air (the fuse ends right as he goes helpless, frame 50), Donkey Kong in the air (a short green gap at 6-10) and Link in the air (green at 38-45).

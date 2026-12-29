@@ -3,7 +3,8 @@
 #include "action_cues.h"
 #include "asmash_osd.h"
 #include "full_charge.h"
-#include "smash_timing.h" // and recovery_punish.h
+#include "ledge_timing.h" // and recovery_punish.h
+#include "smash_timing.h"
 #include "boost_grab.h"
 #include <stddef.h>
 
@@ -463,12 +464,16 @@ static void Cue_Draw(GOBJ *gobj, int pass) {
     if (ending < 1 || ending > TM_CUE_ENDING_FRAMES) ending = 0;
     /* Recovery Punish Timing (recovery_punish.h): a character in one of its
      * moves, green while it can be hit, magenta while it would hit back and
-     * cyan while it's protected, as with the Gecko code. Smash Attack Timing
+     * cyan while it's protected, as with the Gecko code. The ledge options
+     * (ledge_timing.h) go with it. Smash Attack Timing
      * (smash_timing.h) is the same for smash attacks. */
     RecoveryNow recovery = {0, 0};
-    if (live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH)) recovery = Recovery_Now(data);
-    RecoveryMove smash;
-    if (live && !recovery.move && Settings_Get(TM_SETTING_FLAG, TM_FLAG_SMASH_TIMING)) recovery = Smash_Now(data, &smash);
+    RecoveryMove storage;
+    if (live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_RECOVERY_PUNISH)) {
+        recovery = Recovery_Now(data);
+        if (!recovery.move) recovery = Ledge_Now(data, &storage);
+    }
+    if (live && !recovery.move && Settings_Get(TM_SETTING_FLAG, TM_FLAG_SMASH_TIMING)) recovery = Smash_Now(data, &storage);
     /* Boost Grab Overlay (boost_grab.h): a boost grab or a missed one. */
     int boost = live && !data->flags.dead && entry->boost.color && Settings_Get(TM_SETTING_FLAG, TM_FLAG_BOOST_GRAB);
     if (!cue && !protected && !local && !tangible && !timing_local && !ending && !recovery.move && !boost) {

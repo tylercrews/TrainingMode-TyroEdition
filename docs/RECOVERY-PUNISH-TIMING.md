@@ -2,7 +2,7 @@
 
 **Recovery Punish Timing** is a global On/Off on the Global Overlays & Gameplay page, at the top of the right column, over [Smash Attack Timing](SMASH-ATTACK-TIMING.md), which is the same for smash attacks. Edgeguard Training has a row for it too, under CPU Recovery Sweetspots, and so does Ledgechase Training. They all set the same saved setting. It's Off by default. In Edgeguard Training, On also shows what you hit the CPU out of: the move, its frame, and whether it was open, you beat its hit, or you traded. Ledgechase shows that for a recovery move, and for anything else from the ledge, its frame and how long it had been open.
 
-It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves), and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
+It's for learning when you can hit a character out of its recovery without its recovery hitting you back. It covers [the moves below](#the-moves), the [getups, attacks, rolls and jumps from the ledge](#ledge-options), and every character's ledge and respawn invincibility. The [Recovery Punish Timing](../slippi-gecko-codes/recovery-punish-timing/README.md) Slippi Gecko code shows the same thing in any match, from the same code ([src/recovery_punish.h](../src/recovery_punish.h)), and the [Fox Up-B Fuse](../slippi-gecko-codes/fox-up-b-fuse/README.md) has Fox's part alone.
 
 ## The moves
 
@@ -112,6 +112,65 @@ Green is safe to hit, magenta hits you back and cyan can't be hit. Frames count 
 - **Bowser in the air** falls helpless from frame 50, before his animation ends, so his fuse ends there.
 - **Sheik's explosion** stays where she vanished instead of following her.
 
+## Ledge options
+
+How long a getup, a getup attack, a roll or a jump from the ledge lasts, with the same colors and fuse: cyan while they can't be hit, magenta while the attack would hit you, and green while you can hit them. The fuse ends on the first frame they can act. It's part of Recovery Punish Timing, so it has no setting of its own, and it's in the Recovery Punish Timing and [Timing Fuses Only](../slippi-gecko-codes/timing-fuses-only/README.md) Gecko codes.
+
+Each one has a quick version, and a slow one from 100% damage. A cell is the first frame they can be hit / the first frame they can act, with the attack's hits between. So Fox's quick getup, 31 / 35, can only be hit on frames 31-34.
+
+| Under 100% | Getup | Attack | Roll | Jump |
+|---|---|---|---|---|
+| Bowser | 31 / 33 | 35, hits 7-34 / 55 | 34 / 50 | 4 / 38 |
+| Captain Falcon | 23 / 33 | 21, hits 24-29 / 55 | 25 / 49 | 12 / 44 |
+| Donkey Kong | 31 / 35 | 6, hits 9-16 / 55 | 35 / 50 | 12 / 28 |
+| Dr. Mario, Luigi, Mario | 31 / 35 | 21, hits 24-36 / 56 | 28 / 50 | 16 / 39 |
+| Falco | 31 / 35 | 22, hits 25-34 / 55 | 35 / 50 | 15 / 58 |
+| Fox | 31 / 35 | 22, hits 25-34 / 55 | 35 / 50 | 15 / 52 |
+| Ganondorf | 23 / 34 | 21, hits 24-29 / 55 | 25 / 49 | 12 / 44 |
+| Ice Climbers | 31 / 35 | 24, hits 27-30 / 55 | 28 / 50 | 16 / 39 |
+| Jigglypuff | 31 / 34 | 16, hits 19-23 / 56 | 29 / 50 | 15 / 39 |
+| Kirby | 31 / 34 | 16, hits 19-23 / 56 | 29 / 50 | 15 / 38 |
+| Link, Young Link | 31 / 33 | 24, hits 27-29 / 56 | 39 / 49 | 16 / 43 |
+| Marth, Roy | 31 / 33 | 21, hits 24-27 / 55 | 39 / 49 | 12 / 51 |
+| Mewtwo | 31 / 34 | 23, hits 26-30 / 56 | 28 / 50 | 16 / 53 |
+| Mr. Game & Watch | 31 / 35 | 40, hits 42-47 / 56 | 28 / 50 | 13 / 38 |
+| Ness | 31 / 35 | 21, hits 24-36 / 56 | 28 / 50 | 15 / 38 |
+| Peach | 31 / 33 | 7, hits 10-14 / 55 | 40 / 51 | 11 / 39 |
+| Pichu, Pikachu | 31 / 33 | 19, hits 22-24 / 54 | 25 / 50 | 16 / 43 |
+| Samus | 31 / 33 | 21, hits 24-27 / 55 | 37 / 49 | 12 / 44 |
+| Sheik | 31 / 35 | 22, hits 25-34 / 55 | 40 / 50 | 15 / 58 |
+| Yoshi | 31 / 34 | 16, hits 19-23 / 56 | 24 / 50 | 14 / 38 |
+| Zelda | 31 / 33 | 24, hits 27-30 / 54 | 40 / 51 | 11 / 39 |
+
+| From 100% | Getup | Attack | Roll | Jump |
+|---|---|---|---|---|
+| Bowser | 56 / 60 | 41, hits 44-48 / 70 | 60 / 80 | 18 / 48 |
+| Captain Falcon, Ganondorf | 50 / 59 | 34, hits 37-40 / 69 | 55 / 79 | 19 / 54 |
+| Donkey Kong | 56 / 60 | 34, hits 37-49 / 70 | 62 / 80 | 23 / 38 |
+| Dr. Mario, Luigi, Mario | 56 / 60 | 37, hits 40-44 / 70 | 57 / 80 | 20 / 49 |
+| Falco | 56 / 60 | 54, hits 57-59 / 70 | 63 / 80 | 20 / 58 |
+| Fox | 56 / 60 | 54, hits 57-59 / 70 | 63 / 80 | 20 / 52 |
+| Ice Climbers | 56 / 60 | 36, hits 39-42 / 70 | 57 / 80 | 20 / 48 |
+| Jigglypuff, Kirby | 56 / 60 | 40, hits 43-59 / 70 | 54 / 80 | 18 / 48 |
+| Link, Young Link | 56 / 60 | 47, hits 50-55 / 70 | 57 / 80 | 22 / 58 |
+| Marth, Roy | 56 / 59 | 35, hits 38-41 / 69 | 57 / 79 | 19 / 58 |
+| Mewtwo | 56 / 60 | 47, hits 50-52 / 70 | 75 / 80 | 22 / 68 |
+| Mr. Game & Watch | 56 / 60 | 54, hits 55-59 / 70 | 57 / 80 | 18 / 48 |
+| Ness | 56 / 60 | 37, hits 39-41 / 70 | 57 / 80 | 19 / 48 |
+| Peach | 56 / 60 | 41, hits 44-47 / 70 | 65 / 80 | 21 / 49 |
+| Pichu, Pikachu | 56 / 60 | 51, hits 54-59 / 70 | 71 / 80 | 27 / 54 |
+| Samus | 56 / 59 | 35, hits 38-40 / 69 | 68 / 79 | 20 / 55 |
+| Sheik | 56 / 60 | 54, hits 57-59 / 70 | 72 / 80 | 20 / 58 |
+| Yoshi | 56 / 60 | 30, hits 33-37 / 70 | 70 / 80 | 26 / 48 |
+| Zelda | 56 / 60 | 31, hits 34-39 / 70 | 65 / 80 | 21 / 49 |
+
+- **A jump** is one fuse for both halves: getting off the ledge, which is cyan, then the rise until they can attack or double jump, which is green. Landing on something first ends it.
+- **Dropping from the ledge** has no fuse, since they can act right away.
+- **Bowser's quick attack** hits while he still can't be hit, so it's magenta until 34.
+- **The ledge's own invincibility** can still be running when they pick one. Its fuse sits above as usual, so if it runs longer than the option's own cyan, like on a fast jump, go by whichever ends last. The tint already does, but the option's fuse shows green there.
+- **Going over 100%** in the middle of one changes nothing: the game picks the version when it starts.
+- **Edgeguard's and Ledgechase's hit messages** don't use these. Ledgechase already shows which option you hit and how long it had been open.
+
 ## Fox's up-B charge
 
 The charge's fire doesn't hit from its first frame to its last: there are frames at the start, and more at the end before he launches, where he's on fire but has no hitbox. While a Fox charges, on the ground or in the air:
@@ -147,7 +206,7 @@ A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's r
 
 ## Known limits
 
-- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges, Yoshi's double jump, the down-Bs and the grapples (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
+- **The cyan tint, the invincibility fuse, the teleports, Fox's and Falco's flights and side-Bs, the single-move up-Bs, Peach's, Ness's, Pikachu's, Pichu's, Kirby's, the Ice Climbers', Luigi's, Falcon's, Ganondorf's, Pikachu's, Pichu's, Peach's and Yoshi's side-Bs, Rollout, the drifting and spinning side-Bs, air dodges, Yoshi's double jump, the down-Bs, the grapples and the ledge options (T14) haven't been checked in Dolphin yet.** They pass the emulator tests. The least certain part is the first frame of Sheik's explosion, which comes from the move's code and could be a frame off.
 - **The fuse's height** (18 units over his feet) is a guess at clearing the flames; it's `FUSE_LIFT` in [src/recovery_punish.h](../src/recovery_punish.h).
 - **Turning it on from a pause menu** shows the fuse at once, and the tint once the game runs again.
 - **In Ledgedash with infinite ledge invincibility**, the fuse stays full while you hang there, since the event keeps refilling the timer.

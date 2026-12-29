@@ -5,8 +5,8 @@
  * invincibility it has left, lined up when it has both, as Training Mode draws
  * them (recovery_punish_game.c's RecoveryPunish_GX).
  *
- * src/recovery_punish.h and src/smash_timing.h, which Training Mode draws them
- * with, have the moves and the fuses. It only reads game state and draws. No
+ * src/recovery_punish.h, src/ledge_timing.h and src/smash_timing.h, which
+ * Training Mode draws them with, have the moves and the fuses. It only reads game state and draws. No
  * Training Mode exports or heap use. */
 #include "../../MexTK/mex.h"
 
@@ -43,6 +43,7 @@ static void begin(int count) {
     Begin(GX_QUADS, GX_VTXFMT0, count);
 }
 #define FUSE_BEGIN(count) begin(count)
+#include "../../src/ledge_timing.h"
 #include "../../src/smash_timing.h"
 
 extern void native_draw(GOBJ *, int);
@@ -52,9 +53,10 @@ void gecko_draw(GOBJ *obj, int pass) {
      * model only on the calls with the camera's flag at 0, so this is once a
      * frame. */
     if (ft && pass == FUSE_GX_PASS && FUSE_CameraFlag() == 0) {
-        RecoveryMove smash;
+        RecoveryMove storage;
         RecoveryNow now = Recovery_Now(ft);
-        if (!now.move) now = Smash_Now(ft, &smash);
+        if (!now.move) now = Ledge_Now(ft, &storage);
+        if (!now.move) now = Smash_Now(ft, &storage);
         if (now.move) RecoveryFuse_Draw(ft, now);
         InvFuse inv = InvFuse_Left(ft, now);
         if (inv.left > 0) InvFuse_Draw(ft, inv, now);

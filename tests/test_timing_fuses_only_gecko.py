@@ -15,6 +15,7 @@ import recovery_model as model
 import test_fox_up_b_fuse_gecko as fox
 from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, WAIT, expected_fuse, expected_invincibility
 from test_invincibility_gecko import BLUE, gpr, reg
+from test_ledge_timing import CASES, OPTIONS, drawn
 from test_recovery_punish_gecko import Machine as PunishMachine
 from test_smash_timing import DOWN, MARTH, ROWS, UP, row
 
@@ -69,7 +70,19 @@ class FuseTests(unittest.TestCase):
             m.fox(state=state, kind=kind, frame=frames)
             self.assertEqual((m.draw(), m.fifo), (0, []))
 
-    # Both tables, in parts so they can run side by side, at two allocations.
+    def ledge_options(self, cases, base):
+        m = Machine(base)
+        for kind, option in cases:
+            frames, _, windows = OPTIONS[kind, option]
+            for state, frame, at in drawn(kind, option):
+                m.fox(state=state, kind=kind, frame=frame)
+                self.assertEqual(m.draw(), 0, (kind, option, at))
+                batch, = m.batches()
+                self.assertBatch(batch, model.expected_move(*AT, frames, windows, at))
+            m.fox(state=state, kind=kind, frame=frame + 1)
+            self.assertEqual((m.draw(), m.fifo), (0, []))
+
+    # All three tables, in parts so they can run side by side, at two allocations.
     def test_every_recovery_1(self): self.recoveries(model.STATES[0::6], 0x81700000)
     def test_every_recovery_2(self): self.recoveries(model.STATES[1::6], 0x80010000)
     def test_every_recovery_3(self): self.recoveries(model.STATES[2::6], 0x81700000)
@@ -80,6 +93,11 @@ class FuseTests(unittest.TestCase):
     def test_every_smash_2(self): self.smashes(ROWS[1::4], 0x80010000)
     def test_every_smash_3(self): self.smashes(ROWS[2::4], 0x81700000)
     def test_every_smash_4(self): self.smashes(ROWS[3::4], 0x80010000)
+
+    def test_every_ledge_option_1(self): self.ledge_options(CASES[0::4], 0x81700000)
+    def test_every_ledge_option_2(self): self.ledge_options(CASES[1::4], 0x80010000)
+    def test_every_ledge_option_3(self): self.ledge_options(CASES[2::4], 0x81700000)
+    def test_every_ledge_option_4(self): self.ledge_options(CASES[3::4], 0x80010000)
 
     def test_every_frame_of_the_ledges_and_the_respawns(self):
         m = Machine()

@@ -70,6 +70,7 @@ python tests/test_dj_sweetspot.py -v
 python tests/test_techchase_distances.py -v
 python tests/test_kb_trajectory.py -v
 python tests/test_recovery_punish.py -v
+python tests/test_ledge_timing.py -v
 python tests/test_smash_timing.py -v
 python tests/test_recovery_spots.py -v
 python tests/test_edge_cancels.py -v
@@ -79,6 +80,7 @@ python tests/test_crouch_cancel.py -v
 python tests/test_recovery_sweetspots_gecko.py -v
 python tests/test_recovery_punish_gecko.py -v
 python tests/test_smash_timing_gecko.py -v
+python tests/test_timing_fuses_only_gecko.py -v
 python tests/test_boost_grab_gecko.py -v
 python tests/test_edge_cancel_gecko.py -v
 python tests/test_lowlaser.py -v
