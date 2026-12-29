@@ -15,7 +15,7 @@
 | Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
 | Side-B | a thick bar | sky blue |
-| Double jump | a dotted line, where the jump's rings show | pale blue |
+| Double jump | a dotted line, where the jump's rings show, and a short one at the ledge, where your [Double Jump Height](JUMP-LINES.md) line goes | pale blue |
 | Air dodge | a dashed line | cyan, or the color you [pick](#the-air-dodge-lines-color) |
 | Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
@@ -27,8 +27,9 @@
 - **A grapple's line** is the farthest away it reaches the side of the stage from, on whichever stage makes it hardest. It slants because the stage's side goes in as you get lower. Anywhere closer in works too, until you're right by the wall. Press A as soon as it latches: from the top half you grab the ledge, and from lower you hop up the wall. The dim part doesn't work on Battlefield, whose side turns into a ceiling there.
 - **The X** is where the up-B has to put you.
 - The marks draw behind the fighters.
-- While DJ Sweetspot (You) is On, your double jump line is left to it, since it's the same line and follows the jumps you have left.
-- Kirby's and Jigglypuff's double jump line is for the first of their five.
+- While DJ Sweetspot (You) is On, your double jump line and the dots at the ledge are left to it, since they're the same and follow the jumps you have left.
+- **The dots at the ledge** go with the Double Jump Height line, which follows you in the air. Bring it level with them and double jump, and you grab the ledge at the jump's peak. If your line touches them, you're close enough to drift there too. It's the same mark as [DJ Sweetspot (You)](DJ-SWEETSPOT.md#the-mark-at-the-ledge)'s.
+- Kirby's and Jigglypuff's double jump line and dots are for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
 In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours in shades of blue, the CPU's in shades of red without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.

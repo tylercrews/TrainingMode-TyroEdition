@@ -1,9 +1,10 @@
-"""Build the standalone Slippi Powershield Bubble Gecko code with devkitPPC.
+"""Build the standalone Slippi Powershield Bubble Gecko codes with devkitPPC.
 
 Run: python scripts/build_powershield_bubble_gecko.py
 No ISO, external Python packages or Training Mode DAT build is required.
 The circle comes from src/powershield_bubble.h, which Powershield Training and
-Powershield Powershielded Laser share.
+Powershield Powershielded Laser share. The Translucent code is the same with
+TRANSLUCENT defined.
 """
 from pathlib import Path
 import sys
@@ -23,6 +24,11 @@ def build():
         "*would reflect if you pressed now, shrinking as your shield does,",
         "*then around the real reflector on its two frames. Any stage."],
         "powershield-bubble", None)
+    build_code(SOURCE, BUILD / "translucent", HOOK, [
+        "$Powershield Bubble Translucent (Slippi NTSC 1.02) [Tyro]",
+        "*Powershield Bubble with its dotted circle see-through, so it",
+        "*stands out less. Use it instead of Powershield Bubble."],
+        "powershield-bubble-translucent", None, ["TRANSLUCENT"])
 
 
 if __name__ == "__main__":

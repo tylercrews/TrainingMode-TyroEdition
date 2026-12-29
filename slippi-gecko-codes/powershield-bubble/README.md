@@ -2,6 +2,8 @@
 
 A standalone Slippi Gecko code for vanilla NTSC 1.02 Melee, including Slippi netplay and replays, for every character: [powershield-bubble.txt](powershield-bubble.txt) (**Powershield Bubble**). It's Powershield Training's [Powershield Bubble](../../docs/POWERSHIELD-TRAINING.md#powershield-bubble) setting, in gray: a dotted circle around where a powershield would reflect if you pressed now, so you can see what a shot has to touch and know when to press.
 
+**Translucent**, [powershield-bubble-translucent.txt](powershield-bubble-translucent.txt) (**Powershield Bubble Translucent**), is the same circle see-through, at half the opacity, so it stands out less. Use one or the other.
+
 It only reads the game and draws, so it can't cause a desync. Your opponent doesn't need it.
 
 ## What it draws
@@ -19,9 +21,9 @@ The reflector is a bubble on the shield, 3/4 of its size, at its center. The res
 ## Install
 
 1. Open Slippi Launcher → Settings → Netplay → Manage Gecko Codes → Add.
-2. Paste all of [powershield-bubble.txt](powershield-bubble.txt) into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
+2. Paste all of [powershield-bubble.txt](powershield-bubble.txt), or [the translucent one](powershield-bubble-translucent.txt), into the box, its `$` title line included, and click Add. The launcher names the code from the `$` line, and says "Invalid Gecko code" without it. The `*` lines become its description, and it's added switched on.
 3. Keep Slippi's standard required codes enabled and restart the game.
-4. When the code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
+4. When the code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run. The two versions do too.
 
 It hooks `80225298`, outside StartMelee, so it can run alongside every other code in this folder's parent: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Hitbox Trails](../hitbox-trails/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Side-B Double-Jump Height Indicators](../side-b-dj-height-indicators/README.md), the [Double Jump Height](../double-jump-height/README.md) line, the [Hop Peak Lines](../hop-peak-lines/README.md) (each character's and the [whole cast](../whole-cast-hop-peak-lines/README.md)), the [Recovery Sweetspots](../recovery-sweetspots/README.md) and their [B0XX dots](../up-b-overlay/README.md), the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) and the [Threat Range Lines](../threat-range-lines/README.md).
 
@@ -41,11 +43,11 @@ With devkitPPC installed, from the repository root:
 python scripts/build_powershield_bubble_gecko.py
 ```
 
-It writes `powershield-bubble.txt` and `.gct`. Compiler scratch files stay under `build/powershield-bubble-gecko`. The color is `gray` in [overlay.c](overlay.c), a line color in its base shade, premultiplied.
+It writes both codes' `.txt` and `.gct`. Compiler scratch files stay under `build/powershield-bubble-gecko`. The color is `gray` in [overlay.c](overlay.c), a line color in its base shade, premultiplied, with the translucent one's under `TRANSLUCENT`.
 
 ## Tests
 
-[tests/test_powershield_bubble_gecko.py](../../tests/test_powershield_bubble_gecko.py) runs the built code in a PowerPC emulator, with the fighters and their models laid out in memory. It checks:
+[tests/test_powershield_bubble_gecko.py](../../tests/test_powershield_bubble_gecko.py) runs both codes in a PowerPC emulator, with the fighters and their models laid out in memory. It checks:
 
 - Match start runs the original function with its argument first, then creates the GObj and its GX link 4 draw, relocates once, preserves the registers it must, and skips the draw if the GObj can't be made. No other code in the folder uses the hook.
 - The circle before you press, at full, half, low and empty shield health, Yoshi's, and the real reflector's on the reflect frames, vertex by vertex, in gray, 2 pixels wide with no depth test.

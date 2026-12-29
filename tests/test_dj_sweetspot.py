@@ -706,6 +706,24 @@ class MarkTests(Case):
                 mark = self.m.mark(1)
                 self.assertLess(start - reach[kind] - (mark[0] + mark[1]), 2.5)
 
+    def test_the_recovery_sweetspots_have_the_same_mark(self):
+        """Their table's second double jump row, in tenths, for a first jump."""
+        text = (ROOT / "src/recovery_spots.h").read_text(encoding="utf-8")
+        rows = re.findall(r"\{SPOT_(\w+), \d, (-?\d+), (-?\d+), (-?\d+), (-?\d+)\}", text)
+        first = [int(n) for n in re.findall(r"\d+", re.search(r"Recovery_First\[FTKIND_ROY \+ 2\] = \{(.*?)\}", text, re.S).group(1))]
+        self.m.stage(box(-50, -20, 50, 0))
+        self.m.ledges()
+        for kind in CAST:
+            if kind == 11:  # Nana has none of her own.
+                continue
+            with self.subTest(kind=kind):
+                self.m.attrs(kind)
+                self.m.fighter(kind)
+                left, total, y, _ = self.m.mark(1)
+                _, mark = [[int(n) for n in row[1:]] for row in rows[first[kind]:first[kind + 1]] if row[0] == "DOUBLE_JUMP"]
+                for got, want in zip(mark, (left - 50, y, left + total - 50, y)):
+                    self.assertAlmostEqual(got / 10, want, delta=.0501)
+
     def test_no_mark_past_the_cast(self):
         self.m.stage(box(-50, -20, 50, 0))
         self.m.ledges()

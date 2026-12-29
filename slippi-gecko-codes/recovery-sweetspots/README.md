@@ -21,7 +21,7 @@ They only draw: they read the stage's ledges and who's playing, and never change
 | Pikachu's and Pichu's up-B with both zips | a second line outside the ring: the farthest away both zips can sweetspot the ledge from | blue |
 | Every other up-B | a dot, the fastest grab, and a line on from it to the slowest | blue |
 | Side-B | a thick bar | sky blue |
-| Double jump | a dotted line, where the jump's rings show | pale blue |
+| Double jump | a dotted line, where the jump's rings show, and a short one at the ledge, where your [Double Jump Height](../double-jump-height/README.md) line goes | pale blue |
 | Air dodge | a dashed line | cyan |
 | Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
@@ -38,11 +38,12 @@ They only draw: they read the stage's ledges and who's playing, and never change
 - **The X** is where the up-B has to put you, and the bar over it where one coming down grabs. The ring's gaps are angles the stick can't aim, [as before](../up-b-overlay/README.md#the-gaps), with a tick for holding straight.
 - **Both zips:** Pikachu's and Pichu's ring is only how far the first zip goes. The line outside it is the farthest both can sweetspot the ledge from, [with the right two angles](../../docs/RECOVERY-SWEETSPOTS.md#both-zips).
 - **The Landing Line** is the lowest Fox or Falco can up-B from and still land on the stage, for each angle up toward it. From above it, aim just over the ledge.
-- Kirby's and Jigglypuff's double jump line is for the first of their five.
+- **The dots at the ledge** go with the Double Jump Height line, which follows you in the air. Bring it level with them and double jump, and you grab the ledge at the jump's peak. If your line touches them, you're close enough to drift there too. It's the same mark as the [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code's.
+- Kirby's and Jigglypuff's double jump line and dots are for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 - They're behind the fighters and items, so they never cover a character.
 
-The [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code draws the same double jump line and more (it follows the jumps you have left), and the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) the same air dodge line. With those on too, the two just overlap.
+The [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code draws the same double jump line and dots at the ledge, and more (it follows the jumps you have left), and the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) the same air dodge line. With those on too, the two just overlap.
 
 ## Platform edge cancels
 

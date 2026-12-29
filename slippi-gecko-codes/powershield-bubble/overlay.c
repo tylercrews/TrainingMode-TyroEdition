@@ -36,8 +36,13 @@
 #define PORTS 6
 #define LINE_WIDTH 12 /* 2 pixels, in sixths: laser_lines.h's PEAK_LINE_WIDTH */
 /* Gray (line color 12, 160 160 160) in its base shade, as the events'
- * ShadedColor gives it: alpha 230, premultiplied (160 * 230 / 255). */
+ * ShadedColor gives it: alpha 230, premultiplied (160 * 230 / 255). The
+ * Translucent code is the same at half that alpha. */
+#ifdef TRANSLUCENT
+static const GXColor gray = {72, 72, 72, 115};
+#else
 static const GXColor gray = {144, 144, 144, 230};
+#endif
 
 /* Online (Slippi's in-game scene, major 8 minor 2, with its buffer), only the
  * local player's port; otherwise a human's, not a CPU's. */

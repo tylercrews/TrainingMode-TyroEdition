@@ -61,7 +61,7 @@ CODES = [Code(*row) for row in [
     ('jigglypuff', 'Jigglypuff', 15, 0x80030718, 'lwz r31, 20(r1)'),
 ]]
 # What the marks look like: Recovery_Shades' blues in src/recovery_spots.h, yours.
-MARKS = [('46BEFFFF', 'Thick bar', 'side-B'), ('9BB4FFFF', 'Dotted', 'double jump'), ('50FFFFFF', 'Dashed', 'air dodge'),
+MARKS = [('46BEFFFF', 'Thick bar', 'side-B'), ('9BB4FFFF', 'Dotted', 'double jump, and where its height line goes at the ledge'), ('50FFFFFF', 'Dashed', 'air dodge'),
          ('BEE1FFFF', 'Upright line', 'grapple'), ('0096C8FF', 'Two thin lines', 'down-B, mashed')]
 UP_B = '4682FFFF'
 PLATFORMS = ('fox', 'falco', 'pikachu', 'pichu')  # Who src/edge_cancels.h has marks for.
@@ -227,7 +227,8 @@ def build_all():
         '$Recovery Sweetspots On Screen (Slippi NTSC 1.02) [Tyro]',
         '*Where to start every recovery from to grab the ledge, for everyone in',
         "*the match: blue for yours and red for your opponents'.",
-        '*Ring, or dot and line: up-B. Thick bar: side-B. Dotted: double jump.',
+        '*Ring, or dot and line: up-B. Thick bar: side-B. Dotted: double jump,',
+        '*and where its height line goes at the ledge.',
         '*Dashed: air dodge. Upright line: grapple. Two thin lines: down-B, mashed.',
         '*Bars on platforms: land there to edge cancel. Outlines: side-B from there.',
         '*Legal stages. Visual only.'],

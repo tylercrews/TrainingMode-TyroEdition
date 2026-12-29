@@ -29,6 +29,7 @@ from concurrent.futures import ProcessPoolExecutor
 import math
 from pathlib import Path
 import random
+import re
 import struct
 import sys
 
@@ -402,6 +403,19 @@ def character(job):
                                 *up_b(fighter, box)]
 
 
+def height_lines():
+    """How far over the feet each character's Double Jump Height line is, by internal kind, as src/jump_lines.h's
+    JumpLines_DoubleJump: (its height, whether a double jump's rise goes on top)."""
+    lines, lasers = ((ROOT / f'src/{name}.h').read_text(encoding='utf-8') for name in ('jump_lines', 'laser_lines'))
+    tops = re.search(r'JumpTops\[FTKIND_ROY \+ 1\]\[3\] = \{(.*?)\n\};', lines, re.S).group(1)
+    heights = [(float(top), False) for top in re.findall(r'\{\S+f, \S+f, (\S+)f\}', tops)]
+    assert len(heights) == 27
+    air_laser = [float(v) for v in re.findall(r'\n    \{(\S+?)f, \S+f, \S+f, \d+, \d+\},', lasers)]
+    heights[1], heights[22] = ((laser, True) for laser in air_laser)  # Fox and Falco: a laser at the peak.
+    heights[13] = float(re.search(r'SAMUS_MISSILE_RISE (\S+)f', lines).group(1)), True
+    return heights
+
+
 def measure(path=ROOT / 'melee.iso'):
     """{internal kind: [(move, dim, x0, y0, x1, y1), ...]} for Mario to Roy, but Nana."""
     kinds = [(kind, prefix) for kind, (prefix, _) in enumerate(r.CAST) if prefix != 'Nn']
@@ -410,12 +424,15 @@ def measure(path=ROOT / 'melee.iso'):
         dodges = air.characters(path)
         with open(path, 'rb') as iso:
             jumps, _, _, rings, _ = dj.measure(iso)
-        marks = {}
+        marks, heights = {}, height_lines()
         for (kind, _), (top, width, rows) in zip(kinds, specials):
             (rise, drift), (ring, out, _), dodge = jumps[kind], rings[kind], dodges[kind]
             y = -top - rise + ring
+            height, over = heights[kind]
+            mark = -top - rise + height + rise * over  # Where the height line is as they jump (DJSweetspot_Mark).
             marks[kind] = [('AIR_DODGE', 0, 0, dodge['rise'], dodge['reach'], dodge['rise']),
-                           ('DOUBLE_JUMP', 0, 0, y, drift + width - out, y), *rows]
+                           ('DOUBLE_JUMP', 0, 0, y, drift + width - out, y),
+                           ('DOUBLE_JUMP', 0, 0, mark, width, mark), *rows]
     return marks
 
 

@@ -205,7 +205,7 @@ class TableTest(unittest.TestCase):
         self.assertEqual(sorted(self.marks), [k for k in range(27) if k != 11])
         for kind, rows in self.marks.items():
             moves = [m[0] for m in rows]
-            self.assertEqual((moves.count('AIR_DODGE'), moves.count('DOUBLE_JUMP')), (1, 1), kind)
+            self.assertEqual((moves.count('AIR_DODGE'), moves.count('DOUBLE_JUMP')), (1, 2), kind)  # Its line and the mark at the ledge.
 
     def test_marks_are_offstage(self):
         """None starts under the stage, and none is higher than an air dodge could still save."""
@@ -417,10 +417,10 @@ class DrawTest(unittest.TestCase):
                 self.assertFalse([b for b in self.m.draw(kind) if b[1] == 0xB0 and len(b[0]) == 46], kind)
 
     def test_skipping_a_move(self):
-        for move in (DOUBLE_JUMP, AIR_DODGE):
+        for move, lines in ((DOUBLE_JUMP, 2), (AIR_DODGE, 1)):
             batches = self.m.draw(YOSHI, skip=1 << move)
             self.assertNotIn(COLORS[move], {c for b in batches for *_, c in b[0]})
-            self.assertEqual(len(batches), len(self.m.draw(YOSHI)) - 1)
+            self.assertEqual(len(batches), len(self.m.draw(YOSHI)) - lines)
 
     def test_nobody_past_the_cast(self):
         for kind in (27, 0xFFFFFFFF):

@@ -10,7 +10,7 @@ The working list for growing the Up-B Overlay into Recovery Sweetspots: where to
 | --- | --- | --- |
 | Up-B | a ring, or a dot with a line on from it | blue |
 | Side-B | a solid thick bar | sky blue |
-| Double jump | a dotted line, where the rings show | pale blue |
+| Double jump | a dotted line, where the rings show, and a short one at the ledge, where the Double Jump Height line goes | pale blue |
 | Air dodge | a dashed line | cyan |
 | Grapple | a thin slanted line, dim where Battlefield's side is a ceiling | ice blue |
 | Down-B | two thin lines | dark blue |
@@ -36,6 +36,7 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **Fox's and Falco's side-B**, from the bright bar's ends: both grab. From just under it: neither does. The same for the dim bars, with the shortened ones.
 - [ ] **Mario's and Peach's up-B dots**, which moved the most (up to 10 units): the top of the rise puts the X at the middle of your grab, not over your head.
 - [ ] **Donkey Kong, Bowser, Link and Young Link**, held toward the stage all the way from the dot.
+- [ ] **The dots at the ledge**: with Double Jump Height on, bring its line level with them and double jump. It grabs at the peak.
 - [ ] **Ness's ring**: PK Thunder 2 from it, straight at the X, ends at the ledge.
 - [ ] **Pikachu's second line**: from 48 out and 107 under (Final Destination, Dream Land or Fountain of Dreams), 51 degrees up toward the ledge and then straight up grabs. A 45 degree notch instead of 51 loses 4 units of height, so start that much higher.
 - [ ] **The grapples**: does the head reach the wall from the line, all the way down it, and miss from 5 farther out? Pokemon Stadium is the closest stage lower down. With A as soon as it latches, does the reel or the hop up the wall get you back?

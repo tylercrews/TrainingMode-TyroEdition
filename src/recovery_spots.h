@@ -14,8 +14,11 @@
  *
  * The shape says which move it is:
  * - Up-B: a ring, or a dot with a line on from it. The dot is the fastest grab.
- * - Side-B: a solid thick bar. - Double jump: a dotted line, where the rings
- *   show. - Air dodge: a dashed line. - Grapple: a thin slanted line, dim where
+ * - Side-B: a solid thick bar.
+ * - Double jump: a dotted line, where the rings show, and a short one at the
+ *   ledge, where the Double Jump Height line is when you're at the right height
+ *   (dj_sweetspot.h's DJSweetspot_Mark).
+ * - Air dodge: a dashed line. - Grapple: a thin slanted line, dim where
  *   Battlefield's side is a ceiling, which it can't hold onto.
  * - Down-B, mashed: two thin lines.
  * A line's lowest spot is what counts: from over it you still grab, on the way
@@ -41,33 +44,40 @@ typedef struct RecoverySpot {
 static const RecoverySpot Recovery_Spots[] = {
     {SPOT_AIR_DODGE, 0, 0, -21, 505, -21}, // Mario
     {SPOT_DOUBLE_JUMP, 0, 0, -445, 326, -445},
+    {SPOT_DOUBLE_JUMP, 0, 0, -78, 120, -78},
     {SPOT_DOWN_B, 0, 172, -273, 313, -273},
     {SPOT_SIDE_B, 0, 0, -239, 142, -239},
     {SPOT_AIR_DODGE, 0, 0, 228, 524, 228}, // Fox
     {SPOT_DOUBLE_JUMP, 0, 0, -535, 268, -535},
+    {SPOT_DOUBLE_JUMP, 0, 0, -80, 110, -80},
     {SPOT_SIDE_B, 1, 105, -173, 235, -173},
     {SPOT_SIDE_B, 1, 293, -173, 423, -173},
     {SPOT_SIDE_B, 1, 480, -173, 610, -173},
     {SPOT_SIDE_B, 0, 667, -173, 797, -173},
     {SPOT_AIR_DODGE, 0, 0, 48, 517, 48}, // Captain Falcon
     {SPOT_DOUBLE_JUMP, 0, 0, -435, 303, -435},
+    {SPOT_DOUBLE_JUMP, 0, 0, -87, 90, -87},
     {SPOT_SIDE_B, 0, 582, 412, 713, 412},
     {SPOT_AIR_DODGE, 0, 0, 10, 539, 10}, // Donkey Kong
     {SPOT_DOUBLE_JUMP, 0, 0, -466, 390, -466},
+    {SPOT_DOUBLE_JUMP, 0, 0, -2, 150, -2},
     {SPOT_UP_B, 0, 638, -402, 750, -368},
     {SPOT_UP_B, 0, 750, -368, 862, -270},
     {SPOT_UP_B, 0, 862, -270, 960, -132},
     {SPOT_UP_B, 0, 960, -132, 1072, 60},
     {SPOT_AIR_DODGE, 0, 0, 43, 499, 43}, // Kirby
     {SPOT_DOUBLE_JUMP, 0, 0, -365, 260, -365},
+    {SPOT_DOUBLE_JUMP, 0, 0, 0, 100, 0},
     {SPOT_AIR_DODGE, 0, 0, 70, 524, 70}, // Bowser
     {SPOT_DOUBLE_JUMP, 0, 0, -441, 302, -441},
+    {SPOT_DOUBLE_JUMP, 0, 0, 28, 130, 28},
     {SPOT_UP_B, 0, 201, -428, 231, -424},
     {SPOT_UP_B, 0, 231, -424, 256, -416},
     {SPOT_UP_B, 0, 256, -416, 282, -404},
     {SPOT_UP_B, 0, 282, -404, 320, -380},
     {SPOT_AIR_DODGE, 0, 0, 20, 529, 20}, // Link
     {SPOT_DOUBLE_JUMP, 0, 0, -398, 310, -398},
+    {SPOT_DOUBLE_JUMP, 0, 0, -42, 110, -42},
     {SPOT_GRAPPLE, 0, 618, -93, 591, -136},
     {SPOT_GRAPPLE, 1, 591, -136, 480, -231},
     {SPOT_UP_B, 0, 269, -629, 329, -604},
@@ -76,44 +86,57 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_UP_B, 0, 437, -419, 497, -239},
     {SPOT_AIR_DODGE, 0, 0, 42, 511, 42}, // Sheik
     {SPOT_DOUBLE_JUMP, 0, 0, -555, 312, -555},
+    {SPOT_DOUBLE_JUMP, 0, 0, -77, 110, -77},
     {SPOT_AIR_DODGE, 0, 0, 1, 525, 1}, // Ness
     {SPOT_DOUBLE_JUMP, 0, 0, -649, 578, -649},
+    {SPOT_DOUBLE_JUMP, 0, 0, -66, 120, -66},
     {SPOT_RING, 0, 882, 146, 0, 0},
     {SPOT_AIR_DODGE, 0, 0, 112, 652, 112}, // Peach
     {SPOT_DOUBLE_JUMP, 0, 0, -552, 639, -552},
+    {SPOT_DOUBLE_JUMP, 0, 0, -87, 100, -87},
     {SPOT_SIDE_B, 1, 238, 328, 358, 328},
     {SPOT_SIDE_B, 0, 303, 328, 423, 328},
     {SPOT_AIR_DODGE, 0, 0, 4, 496, 4}, // Popo
     {SPOT_DOUBLE_JUMP, 0, 0, -480, 309, -480},
+    {SPOT_DOUBLE_JUMP, 0, 0, -74, 120, -74},
     {SPOT_SIDE_B, 0, 967, -94, 1107, -94},
     {SPOT_UP_B, 0, 70, -278, 70, 157},
     {SPOT_AIR_DODGE, 0, 0, 65, 488, 65}, // Pikachu
     {SPOT_DOUBLE_JUMP, 0, 0, -430, 286, -430},
+    {SPOT_DOUBLE_JUMP, 0, 0, -41, 90, -41},
     {SPOT_SIDE_B, 1, 450, 420, 560, 420},
     {SPOT_SIDE_B, 0, 592, 392, 702, 392},
     {SPOT_AIR_DODGE, 0, 0, -6, 472, -6}, // Samus
     {SPOT_DOUBLE_JUMP, 0, 0, -388, 349, -388},
+    {SPOT_DOUBLE_JUMP, 0, 0, -46, 100, -46},
     {SPOT_GRAPPLE, 0, 583, -95, 556, -138},
     {SPOT_GRAPPLE, 1, 556, -138, 445, -233},
     {SPOT_AIR_DODGE, 0, 0, 40, 537, 40}, // Yoshi
     {SPOT_DOUBLE_JUMP, 0, 0, -694, 742, -694},
+    {SPOT_DOUBLE_JUMP, 0, 0, 53, 130, 53},
     {SPOT_AIR_DODGE, 0, 0, -11, 619, -11}, // Jigglypuff
     {SPOT_DOUBLE_JUMP, 0, 0, -349, 350, -349},
+    {SPOT_DOUBLE_JUMP, 0, 0, 3, 90, 3},
     {SPOT_SIDE_B, 0, 291, -172, 401, -172},
     {SPOT_AIR_DODGE, 0, 0, -155, 425, -155}, // Mewtwo
     {SPOT_DOUBLE_JUMP, 0, 0, -790, 621, -790},
+    {SPOT_DOUBLE_JUMP, 0, 0, -40, 110, -40},
     {SPOT_AIR_DODGE, 0, 0, -69, 489, -69}, // Luigi
     {SPOT_DOUBLE_JUMP, 0, 0, -506, 352, -506},
+    {SPOT_DOUBLE_JUMP, 0, 0, -55, 120, -55},
     {SPOT_DOWN_B, 0, 309, -311, 453, -311},
     {SPOT_SIDE_B, 1, 461, 371, 604, 371},
     {SPOT_SIDE_B, 0, 610, 341, 753, 341},
     {SPOT_AIR_DODGE, 0, 0, -47, 522, -47}, // Marth
     {SPOT_DOUBLE_JUMP, 0, 0, -457, 345, -457},
+    {SPOT_DOUBLE_JUMP, 0, 0, -60, 120, -60},
     {SPOT_SIDE_B, 0, 0, -254, 140, -254},
     {SPOT_AIR_DODGE, 0, 0, 138, 619, 138}, // Zelda
     {SPOT_DOUBLE_JUMP, 0, 0, -320, 319, -320},
+    {SPOT_DOUBLE_JUMP, 0, 0, -29, 110, -29},
     {SPOT_AIR_DODGE, 0, 0, 30, 529, 30}, // Young Link
     {SPOT_DOUBLE_JUMP, 0, 0, -408, 310, -408},
+    {SPOT_DOUBLE_JUMP, 0, 0, -66, 110, -66},
     {SPOT_GRAPPLE, 0, 441, -67, 414, -110},
     {SPOT_GRAPPLE, 1, 414, -110, 303, -205},
     {SPOT_UP_B, 0, 325, -624, 397, -599},
@@ -122,30 +145,36 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_UP_B, 0, 549, -400, 621, -237},
     {SPOT_AIR_DODGE, 0, 0, -21, 505, -21}, // Dr. Mario
     {SPOT_DOUBLE_JUMP, 0, 0, -445, 336, -445},
+    {SPOT_DOUBLE_JUMP, 0, 0, -78, 120, -78},
     {SPOT_DOWN_B, 0, 172, -273, 313, -273},
     {SPOT_AIR_DODGE, 0, 0, 178, 520, 178}, // Falco
     {SPOT_DOUBLE_JUMP, 0, 0, -556, 294, -556},
+    {SPOT_DOUBLE_JUMP, 0, 0, -82, 110, -82},
     {SPOT_SIDE_B, 1, 105, -175, 238, -175},
     {SPOT_SIDE_B, 1, 270, -175, 403, -175},
     {SPOT_SIDE_B, 1, 435, -175, 568, -175},
     {SPOT_SIDE_B, 0, 600, -175, 733, -175},
     {SPOT_AIR_DODGE, 0, 0, 135, 488, 135}, // Pichu
     {SPOT_DOUBLE_JUMP, 0, 0, -360, 286, -360},
+    {SPOT_DOUBLE_JUMP, 0, 0, 48, 90, 48},
     {SPOT_SIDE_B, 1, 450, 492, 560, 492},
     {SPOT_SIDE_B, 0, 592, 484, 702, 484},
     {SPOT_AIR_DODGE, 0, 0, -4, 527, -4}, // Mr. Game & Watch
     {SPOT_DOUBLE_JUMP, 0, 0, -445, 360, -445},
+    {SPOT_DOUBLE_JUMP, 0, 0, -97, 120, -97},
     {SPOT_AIR_DODGE, 0, 0, 31, 489, 31}, // Ganondorf
     {SPOT_DOUBLE_JUMP, 0, 0, -381, 228, -381},
+    {SPOT_DOUBLE_JUMP, 0, 0, -73, 90, -73},
     {SPOT_SIDE_B, 0, 486, 412, 633, 412},
     {SPOT_AIR_DODGE, 0, 0, 14, 522, 14}, // Roy
     {SPOT_DOUBLE_JUMP, 0, 0, -421, 309, -421},
+    {SPOT_DOUBLE_JUMP, 0, 0, -96, 120, -96},
     {SPOT_SIDE_B, 0, 0, -225, 142, -225},
 };
 /* Where each character's start in it, by internal kind, and the end. */
 static const u8 Recovery_First[FTKIND_ROY + 2] = {
-    0, 4, 10, 13, 19, 21, 27, 35, 37, 40, 44, 48, 48, 52,
-    56, 58, 61, 63, 68, 71, 73, 81, 84, 90, 94, 96, 99, 102,
+    0, 5, 12, 16, 23, 26, 33, 42, 45, 49, 54, 59, 59, 64,
+    69, 72, 76, 79, 85, 89, 92, 101, 105, 112, 117, 120, 124, 128,
 };
 // End of the table.
 

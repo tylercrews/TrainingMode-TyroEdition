@@ -26,6 +26,7 @@ from unicorn import ppc_const as reg
 
 FOLDER = ROOT / "slippi-gecko-codes/powershield-bubble"
 GCT, TEXT = FOLDER / "powershield-bubble.gct", FOLDER / "powershield-bubble.txt"
+CLEAR_GCT, CLEAR_TEXT = (FOLDER / f"powershield-bubble-translucent.{kind}" for kind in ("gct", "txt"))
 ISO = ROOT / "melee.iso"
 HOOK, CALLER = 0x80225298, 0x8016E884  # Stage_RunOnLoadFunction_Prefunction; StartMelee's call to it.
 MARKER = HOOK + 12                     # Inside the stubbed native.
@@ -36,6 +37,7 @@ BUBBLE_GOBJ, CAMERA = 0x80E00000, 0x80D00000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x81000000
 GX_LINES, LINE_WIDTH = 0xA8, 12
 GRAY = (144, 144, 144, 230)  # Line color Gray (160) in its base shade, alpha 230, premultiplied.
+CLEAR = (72, 72, 72, 115)  # The Translucent code's: the same at half the alpha.
 # PlCo's shield constants (ftCommonData 0x260, 0x264, 0x2A8, 0x2D8): full health, the
 # smallest shield's scale, the reflector's share of the shield and a hard press's.
 SHIELD_CONSTANTS = {0x260: 60.0, 0x264: 0.15, 0x2A8: 0.75, 0x2D8: 0.5}
@@ -87,8 +89,8 @@ def double_bits(value):
     return struct.unpack(">Q", struct.pack(">d", value))[0]
 
 
-def install(cpu, allocation):
-    code = GCT.read_bytes()
+def install(cpu, allocation, gct):
+    code = gct.read_bytes()
     first, second = struct.unpack_from(">II", code, 8)
     assert first >> 24 == 0xC2 and 0x80000000 | (first & 0x1FFFFFF) == HOOK
     body = bytearray(code[16:16 + second * 8])
@@ -117,6 +119,8 @@ def hard_shield(health):
 
 
 class Machine:
+    gct = GCT
+
     def __init__(self, allocation=0x81700000):
         self.cpu = Uc(UC_ARCH_PPC, UC_MODE_32 | UC_MODE_BIG_ENDIAN)
         self.cpu.mem_map(0x80000000, 0x1800000)
@@ -130,7 +134,7 @@ class Machine:
         self.w(COMMON_PTR, COMMON)
         for offset, value in SHIELD_CONSTANTS.items():
             self.w(COMMON + offset, value, "f")
-        self.allocation, self.size = allocation, install(self.cpu, allocation)
+        self.allocation, self.size = allocation, install(self.cpu, allocation, self.gct)
         self.created, self.players, self.slot_types = BUBBLE_GOBJ, {}, {}
         self.calls, self.fifo, self.native_ran, self.gx = [], [], None, None
         self.offline()
@@ -355,13 +359,16 @@ class HookTests(unittest.TestCase):
         self.assertNotIn(HOOK, {0x8016E748, 0x8016E74C, 0x8016E904})  # Slippi's in StartMelee.
 
     def test_text_and_gct_hold_the_same_code(self):
-        words = [line for line in TEXT.read_text().splitlines() if re.fullmatch(r'[0-9A-F]{8} [0-9A-F]{8}', line)]
-        code = bytes.fromhex(''.join(words).replace(' ', ''))
-        self.assertEqual(GCT.read_bytes(), bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
-        self.assertRegex(TEXT.read_text().splitlines()[0], r'^\$Powershield Bubble v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
+        for text, gct, name in ((TEXT, GCT, 'Powershield Bubble'), (CLEAR_TEXT, CLEAR_GCT, 'Powershield Bubble Translucent')):
+            words = [line for line in text.read_text().splitlines() if re.fullmatch(r'[0-9A-F]{8} [0-9A-F]{8}', line)]
+            code = bytes.fromhex(''.join(words).replace(' ', ''))
+            self.assertEqual(gct.read_bytes(), bytes.fromhex("00D0C0DE 00D0C0DE") + code + bytes.fromhex("F0000000 00000000"))
+            self.assertRegex(text.read_text().splitlines()[0], rf'^\${name} v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
 
 
 class DrawTests(unittest.TestCase):
+    color = GRAY
+
     def assertCircle(self, vertices, center, radius):
         want = expected(center, radius)
         self.assertEqual(len(vertices), len(want))
@@ -369,7 +376,7 @@ class DrawTests(unittest.TestCase):
             self.assertAlmostEqual(x, wx, delta=.002)
             self.assertAlmostEqual(y, wy, delta=.002)
             self.assertAlmostEqual(z, wz, delta=.002)
-            self.assertEqual(color, GRAY)
+            self.assertEqual(color, self.color)
 
     def test_the_prediction_circles_your_body_at_a_hard_shields_size(self):
         m = started()
@@ -449,6 +456,23 @@ class DrawTests(unittest.TestCase):
         m = started()
         self.assertEqual(m.draw(), [])
         self.assertEqual(len(m.named('Player_GetEntity')), 6)
+
+
+class TranslucentHookTests(HookTests):
+    """The Translucent code, through the same tests."""
+    @classmethod
+    def setUpClass(cls):
+        Machine.gct = CLEAR_GCT
+
+    @classmethod
+    def tearDownClass(cls):
+        Machine.gct = GCT
+
+
+class TranslucentDrawTests(DrawTests):
+    """The same circle in every case, see-through."""
+    color = CLEAR
+    setUpClass, tearDownClass = TranslucentHookTests.setUpClass, TranslucentHookTests.tearDownClass
 
 
 @unittest.skipUnless(ISO.exists(), "melee.iso is not at the repo root")
