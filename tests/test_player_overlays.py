@@ -241,29 +241,6 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.draw()
         self.assertEqual(self.m.info(AIR_DODGE), (10 * RED + 3) << 24)
 
-    def test_edge_cancels_go_with_recovery_sweetspots(self):
-        """Once per fighter it draws for, in their side-B's and up-B's shades, thin with the Edge Cancel Overlay's dots there."""
-        edges = lambda: [self.m.fn("TestEdges", ply) for ply in range(4)]
-        self.m.fn("TestPort", 0, HUMAN, FOX)
-        self.m.fn("TestPort", 1, CPU, MARIO)
-        self.m.fn("TestPort", 2, HUMAN, FOX)
-        self.m.draw()
-        self.assertEqual(edges(), [0, 0, 0, 0])
-        self.m.on(FLAG_UPB)
-        self.m.draw()
-        self.assertEqual(edges(), [1, 0, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Yours.
-        self.m.on(FLAG_UPB, FLAG_EDGES)
-        self.m.draw()
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000 + 1)
-        self.m.on(FLAG_UPB, FLAG_ALL)
-        self.m.draw()
-        self.assertEqual(edges(), [1, 1, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Yours last, over the CPU's.
-        self.m.fn("TestStage", 0)
-        self.m.draw()
-        self.assertEqual(edges(), [0, 0, 0, 0])
-
     def test_recovery_sweetspots_once_per_character(self):
         """Two on one character share a set, yours if either is: their marks are the same."""
         for ply, slot, kind in ((0, CPU, FOX), (1, HUMAN, FOX), (2, HUMAN, MARIO), (3, HUMAN, FOX)):

@@ -2,7 +2,6 @@
 #include "jump_lines.h"
 #include "dj_sweetspot.h"
 #include "recovery_spots.h"
-#include "edge_cancels.h"
 #include "powershield_bubble.h"
 #include "edge_cancel_overlay.h"
 
@@ -109,14 +108,11 @@ static void DrawHopLines(void) {
  * the Air Dodge Lines color once one's picked. Yours go over your opponents',
  * and once per character: two on one share a set, yours if either is. The
  * double jump's stays out for
- * a fighter whose DJ Sweetspot (You) is drawn, since it's the same line. Fox,
- * Falco, Pikachu and Pichu also get their edge cancels on the stage's platforms
- * (edge_cancels.h). */
+ * a fighter whose DJ Sweetspot (You) is drawn, since it's the same line. */
 static void DrawRecoverySpots(bool everyone) {
     Vec2 ledges[2];
     if (!LegalLedges(ledges)) return;
     bool dj = Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
-    bool dots = Settings_Get(TM_SETTING_FLAG, TM_FLAG_EDGE_CANCEL) && !EventDraws(OWN_EDGE_CANCEL);
     unsigned air_dodge = Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE);
     int you = 0;
     while (you < PORTS && Fighter_GetSlotType(you) != 0) ++you;
@@ -144,7 +140,6 @@ static void DrawRecoverySpots(bool everyone) {
             bool human = Fighter_GetSlotType(ply) == 0;
             for (int side = 0; side < 2; ++side)
                 RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &colors, everyone, dj && human ? 1 << SPOT_DOUBLE_JUMP : 0);
-            EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B], colors.of[SPOT_UP_B], dots && human);
         }
     }
 }

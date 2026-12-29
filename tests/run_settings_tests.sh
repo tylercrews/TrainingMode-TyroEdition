@@ -73,7 +73,6 @@ python tests/test_recovery_punish.py -v
 python tests/test_ledge_timing.py -v
 python tests/test_smash_timing.py -v
 python tests/test_recovery_spots.py -v
-python tests/test_edge_cancels.py -v
 python tests/test_edge_cancel_moves.py -v
 python tests/test_jab_resets.py -v
 python tests/test_crouch_cancel.py -v
