@@ -792,13 +792,13 @@ static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
  * and its edge cancels on the stage's platforms, as the global Recovery
  * Sweetspots draws them (player_overlays_game.c): yours in shades of blue, the
  * air dodge's in the global Air Dodge Lines color once one's picked, and the
- * CPU's in shades of orange, without the dim marks and the X, so the two read
+ * CPU's in shades of red, without the dim marks and the X, so the two read
  * apart where they overlap. */
 static void DrawRecoverySpots(GOBJ *fighter, bool cpu, int skip) {
     if (!fighter)
         return;
     FighterData *ft = fighter->userdata;
-    RecoveryColors colors = Recovery_Shades[cpu ? SHADES_ORANGE : SHADES_BLUE];
+    RecoveryColors colors = Recovery_Shades[cpu ? SHADES_RED : SHADES_BLUE];
     unsigned air_dodge = TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE);
     if (!cpu && air_dodge != TM_LINE_AUTO)
         colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);

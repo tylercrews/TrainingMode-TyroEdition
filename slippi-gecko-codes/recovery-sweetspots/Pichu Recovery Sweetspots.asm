@@ -8,13 +8,10 @@
     .set BEHIND, 1
     .set SHADES, 6
 
-    # The shades each player's are drawn in: ports 1 to 4, then any other.
-    .macro port_shades
-    .long 0xFF4646FF, 0x8F2727FF, 0xFFB9AFFF, 0xFF82A5FF, 0x8F4938FF, 0xFF8264FF
+    # The shades they're drawn in: yours, then an opponent's.
+    .macro whose_shades
     .long 0x4682FFFF, 0x27498FFF, 0x50FFFFFF, 0x9BB4FFFF, 0x276A8FFF, 0x46BEFFFF
-    .long 0xFFC800FF, 0x8F7000FF, 0xFFFF9BFF, 0xE6BE64FF, 0x8F841CFF, 0xFFEB32FF
-    .long 0x32C846FF, 0x1C7027FF, 0xB4FFAAFF, 0x64DCA0FF, 0x498427FF, 0x82EB46FF
-    .long 0xA0A0A0FF, 0x5A5A5AFF, 0xE6E6E6FF, 0xAAAABEFF, 0x6A6A6AFF, 0xBEBEBEFF
+    .long 0xFF4646FF, 0x8F2727FF, 0xFFB9AFFF, 0xFF82A5FF, 0x8F4938FF, 0xFF8264FF
     .endm
 
     # Points are (out from the right ledge, up from it); the left ledge

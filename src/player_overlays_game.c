@@ -26,8 +26,8 @@
  * LINES_GX_LINK's LINES_GX_PASS (laser_lines.h), made at each match start
  * beside the stage overlays' (PlayerOverlays_MatchStart).
  *
- * Recovery Sweetspots can be for everyone in the match instead: then each
- * port's are in shades of its color, CPUs' included.
+ * Recovery Sweetspots can be for everyone in the match instead, CPUs included.
+ * Either way yours are blue and your opponents' red.
  *
  * An event that draws one of them itself (EventDesc's own_hop_lines,
  * own_upb_overlay, own_ps_bubble and own_edge_cancel) is left alone: Target Practice and Grabs-ercise draw their
@@ -103,10 +103,12 @@ static void DrawHopLines(void) {
 }
 
 /* Recovery Sweetspots at both ledges (RecoverySpots_Draw): each human player's,
- * or everyone's. One human's are blue, a shade for each move, and with several,
- * or for everyone, they're shades of their port's color. Yours have the air
- * dodge's in the Air Dodge Lines color once one's picked. Once per character:
- * two on one share a set, in the first's color. The double jump's stays out for
+ * or everyone's. Yours are blue, a shade for each move, and so are your
+ * teammates', and your opponents' red (Recovery_Yours), you being the human on
+ * the lowest port, as for the Threat Range Lines. Yours have the air dodge's in
+ * the Air Dodge Lines color once one's picked. Yours go over your opponents',
+ * and once per character: two on one share a set, yours if either is. The
+ * double jump's stays out for
  * a fighter whose DJ Sweetspot (You) is drawn, since it's the same line. Fox,
  * Falco, Pikachu and Pichu also get their edge cancels on the stage's platforms
  * (edge_cancels.h). */
@@ -116,19 +118,34 @@ static void DrawRecoverySpots(bool everyone) {
     bool dj = Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT);
     bool dots = Settings_Get(TM_SETTING_FLAG, TM_FLAG_EDGE_CANCEL) && !EventDraws(OWN_EDGE_CANCEL);
     unsigned air_dodge = Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_AIR_DODGE);
-    int humans = 0;
-    for (int ply = 0; ply < PORTS; ++ply) humans += Yours(ply) != 0;
-    u32 drawn = 0;
+    int you = 0;
+    while (you < PORTS && Fighter_GetSlotType(you) != 0) ++you;
+    if (you == PORTS) you = -1;
+    bool teams = you >= 0 && Match_CheckIfTeams();
+    int your_team = teams ? Fighter_GetTeam(you) : 0;
+    FighterData *fighters[2][PORTS]; /* Your opponents', then yours. */
+    u32 kinds[2] = {0, 0};
     for (int ply = 0; ply < PORTS; ++ply) {
-        GOBJ *fighter = Fighter_GetGObj(ply);
-        FighterData *yours = Yours(ply), *ft = everyone && fighter ? fighter->userdata : yours;
-        if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn & (1u << ft->kind)) continue;
-        drawn |= 1u << ft->kind;
-        RecoveryColors colors = everyone || humans > 1 ? *Recovery_PortShades(ply) : Recovery_Shades[SHADES_BLUE];
-        if (!everyone && air_dodge != TM_LINE_AUTO) colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);
-        for (int side = 0; side < 2; ++side)
-            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &colors, everyone, dj && yours ? 1 << SPOT_DOUBLE_JUMP : 0);
-        EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B], colors.of[SPOT_UP_B], dots && yours);
+        GOBJ *fighter = everyone || Fighter_GetSlotType(ply) == 0 ? Fighter_GetGObj(ply) : 0;
+        FighterData *ft = fighter ? fighter->userdata : 0;
+        fighters[0][ply] = fighters[1][ply] = 0;
+        if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY) continue;
+        bool yours = Recovery_Yours(ply, you, teams, teams ? Fighter_GetTeam(ply) : 0, your_team);
+        if (kinds[yours] & (1u << ft->kind)) continue;
+        kinds[yours] |= 1u << ft->kind;
+        fighters[yours][ply] = ft;
+    }
+    for (int yours = 0; yours < 2; ++yours) {
+        RecoveryColors colors = Recovery_Shades[yours ? SHADES_BLUE : SHADES_RED];
+        if (yours && air_dodge != TM_LINE_AUTO) colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);
+        for (int ply = 0; ply < PORTS; ++ply) {
+            FighterData *ft = fighters[yours][ply];
+            if (!ft || (!yours && kinds[1] & (1u << ft->kind))) continue;
+            bool human = Fighter_GetSlotType(ply) == 0;
+            for (int side = 0; side < 2; ++side)
+                RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &colors, everyone, dj && human ? 1 << SPOT_DOUBLE_JUMP : 0);
+            EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B], colors.of[SPOT_UP_B], dots && human);
+        }
     }
 }
 

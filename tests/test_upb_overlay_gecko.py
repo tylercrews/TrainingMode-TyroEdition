@@ -42,7 +42,7 @@ STAGES = {
 }
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x8039069C: 'GObj_AddGXLink', 0x80034110: 'Player_GetEntity',
-    0x80225194: 'Stage_GetExternalID',
+    0x80225194: 'Stage_GetExternalID', 0x8003241C: 'PlayerBlock_LoadSlotType',
     0x80053ECC: 'Stage_GetLeftOfLineCoordinates', 0x80053DA4: 'Stage_GetRightOfLineCoordinates',
     0x8036C244: 'HSD_ClearVtxDesc', 0x80341510: 'GXSetCurrentMtx', 0x8036A288: 'COBJ_GetCurrent',
     0x803695F0: 'COBJ_GetViewingMtx', 0x80341494: 'GXLoadPosMtxImm',
@@ -80,7 +80,7 @@ def replaced(words):
 
 
 def shapes(path, port=0):
-    """(GX shape, width, count, color, points) from the code's .asm, its shades being one port's (from 0)."""
+    """(GX shape, width, count, color, points) from the code's .asm, its shades being whose_shades' row `port` (0 yours, 1 an opponent's)."""
     found, rows = [], []
     for line in path.read_text().splitlines():
         line = line.split('#')[0].strip()
@@ -141,6 +141,7 @@ class Machine:
             self.allocations[slug], self.gobjs[slug] = allocation, 0x80E00000 + i * 0x100
         self.stage, self.ledges, self.created = 32, ((-85.57, 0.0), (85.57, 0.0)), None
         self.players = {}  # slot: (gobj, kind)
+        self.humans = {0}  # The ports the game says are human; the rest are CPUs.
         self.calls, self.fifo, self.callbacks = [], [], {}
         self.cpu.hook_add(UC_HOOK_CODE, self.native)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
@@ -159,6 +160,9 @@ class Machine:
         elif name == 'Player_GetEntity':
             assert args[0] < 6, 'slot in range'
             cpu.reg_write(gpr(3), self.players.get(args[0], (0, 0))[0])
+        elif name == 'PlayerBlock_LoadSlotType':
+            assert args[0] < 6, 'slot in range'
+            cpu.reg_write(gpr(3), 0 if args[0] in self.humans else 1)
         elif name == 'Stage_GetExternalID':
             cpu.reg_write(gpr(3), self.stage)
         elif name.startswith('Stage_Get'):

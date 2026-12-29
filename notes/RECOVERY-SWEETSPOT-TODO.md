@@ -42,8 +42,9 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **Luigi's, Pikachu's and Pichu's side-B**, uncharged, from the bars well over the ledge.
 - [ ] **The mashed down-Bs and Popo's side-B**, at about 10 presses a second.
 - [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
-- [ ] **Everyone**: shades of each port's color, CPUs too, and Zelda's switches to Sheik's as she transforms.
-- [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them.
+- [ ] **Whose**: yours blue on any port and your opponents' red, a ditto's blue, and a teammate's blue.
+- [ ] **Everyone**: CPUs too, and Zelda's switches to Sheik's as she transforms.
+- [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, yours blue when you're player 2 online, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them.
 - [ ] Do the platform edge cancel markers make it too busy? If so, they could get their own On/Off.
 - [ ] Is it too much at once with 4 characters? Air dodges go first if so.
 

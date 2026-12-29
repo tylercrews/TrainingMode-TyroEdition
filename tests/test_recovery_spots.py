@@ -29,7 +29,7 @@ ELF = ROOT / 'build/recovery-spots-test.elf'
 FIFO = 0xCC008000
 MOVES = spots.MOVES + ['RING']
 UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING = range(7)
-SHADES = RED, BLUE, YELLOW, GREEN, GRAY, ORANGE = range(6)  # Recovery_Shades: the port colors, then two more.
+SHADES = BLUE, RED = range(2)  # Recovery_Shades: yours, and your opponents'.
 COLORS = {UP_B: 0x4682FFFF, SIDE_B: 0x46BEFFFF, DOUBLE_JUMP: 0x9BB4FFFF, AIR_DODGE: 0x50FFFFFF,
           GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF}  # The blues.
 WHITE = 0xFFFFFFFF
@@ -367,8 +367,8 @@ class DrawTest(unittest.TestCase):
                 self.assertLessEqual(colors, want | {COLORS[UP_B]})  # upb_guides.h's ups aren't all in the table.
                 self.assertLessEqual(len(batches), len(self.m.draw(kind)))
 
-    def test_every_player_has_shades_of_their_own_color(self):
-        """All six moves apart from each other, every one nearer its own hue than any other player's, and none of them dark."""
+    def test_yours_and_your_opponents_have_shades_of_their_own_color(self):
+        """All six moves apart from each other, every one nearer its own hue than the other's, and none of them dark."""
         import colorsys
         hue = {}
         for shades in SHADES:
@@ -381,7 +381,7 @@ class DrawTest(unittest.TestCase):
             hue[shades] = [colorsys.rgb_to_hsv(*(v / 255 for v in part))[0] * 360 for part in rgb]
         self.assertEqual([self.m.fn('TestShade', BLUE, move) & 0xFFFFFFFF for move in range(6)], [COLORS[move] for move in range(6)])
         away = lambda a, b: abs((a - b + 180) % 360 - 180)  # noqa: E731
-        middle = {RED: 0, BLUE: 205, YELLOW: 50, GREEN: 125}
+        middle = {RED: 0, BLUE: 205}
         for shades, at in middle.items():
             for value in hue[shades]:
                 self.assertEqual(min(middle, key=lambda other: away(middle[other], value)), shades, (shades, value, at))

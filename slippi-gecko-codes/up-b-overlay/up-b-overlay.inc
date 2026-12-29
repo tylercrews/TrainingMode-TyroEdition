@@ -53,9 +53,9 @@
     .long \color
     .endm
 
-    # The same in a port color: `shade` is which of port_shades' colors. A code
-    # that uses it sets SHADES, how many colors each of port_shades' rows has: a
-    # row for each of ports 1 to 4, then one for any other.
+    # The same in a color for whose it is: `shade` is which of whose_shades'
+    # colors. A code that uses it sets SHADES, how many colors each of
+    # whose_shades' rows has: a row for yours, then one for an opponent's.
     .macro shaded kind, width, count, shade
     .byte \kind, \width, \count, 1
     .long 4 * \shade
@@ -67,7 +67,17 @@
 
     .set PLAYER_COUNT, 6
     .set STAGE_COUNT, 6
-    .set SHADE_ROWS, 5
+    .set SHADE_ROWS, 2
+
+    # For whose it is.
+    .set PlayerBlock_LoadSlotType, 0x8003241C  # 0 human, 1 CPU
+    .set PLAYER_BLOCKS, 0x80453080
+    .set PLAYER_BLOCK_SIZE, 0xE90
+    .set PLAYER_TEAM, 0x47
+    .set TEAMS_MATCH, 0x8046DB70     # the match's teams flag
+    .set SCENE, 0x80479D30           # major, pending, previous, minor
+    .set SCENE_ONLINE_IN_GAME, 0x0208  # Slippi's online match: major 8, minor 2
+    .set OFST_R13_ODB_ADDR, -0x49E4  # Slippi's online data buffer, its first byte the local port
 
     # Data table offsets
     .set D_ZERO, 0x00
@@ -76,7 +86,7 @@
     .set D_KIND, 0x0C
     .set D_STAGES, 0x10              # STAGE_COUNT x (external ID, left line, right line, pad)
     .ifdef SHADES
-    .set D_SHADES, 0x28              # port_shades
+    .set D_SHADES, 0x28              # whose_shades
     .set D_SHAPES, D_SHADES + (SHADE_ROWS * 4 * SHADES)  # character_data
     .else
     .set D_SHAPES, 0x28              # character_data
@@ -86,7 +96,7 @@
     .set LEDGES, 0x10
     .set LEDGE_SIZE, 0x10
     .set LEDGE_OUT, 0xC
-    .set SHADE_ROW, 0x30             # the player's row of port_shades
+    .set SHADE_ROW, 0x30             # whose row of whose_shades
 
 #############################
 ## Match start: create GObj
@@ -123,6 +133,33 @@ Draw:
     bl DataTable
     mflr r31
 
+    .ifdef SHADES
+    # r29 = you: online the local player's port, or else the human player's on
+    # the lowest port (PLAYER_COUNT with none).
+    lis r3, SCENE @ha
+    lwz r3, SCENE @l(r3)
+    rlwinm r3, r3, 8, 16, 31         # minor << 8 | major
+    cmpwi r3, SCENE_ONLINE_IN_GAME
+    bne Offline
+    lwz r3, OFST_R13_ODB_ADDR(r13)
+    cmpwi r3, 0
+    beq Offline
+    lbz r29, 0x0(r3)
+    b HaveYou
+Offline:
+    li r29, 0
+FindYou:
+    mr r3, r29
+    branchl r12, PlayerBlock_LoadSlotType
+    cmpwi r3, 0
+    beq HaveYou
+    addi r29, r29, 1
+    cmpwi r29, PLAYER_COUNT
+    blt FindYou
+HaveYou:
+    li r28, -1                       # r28 = whose row, once someone's found
+    .endif
+
     # Only while this character is in the match.
     li r30, 0
 FindFighter:
@@ -136,19 +173,46 @@ FindFighter:
     lwz r3, 0x4(r3)                  # kind
     lwz r4, D_KIND(r31)
     cmpw r3, r4
+    .ifdef SHADES
+    bne NextPlayer
+    # Yours, or your teammate's: that's whose it is. An opponent's may still
+    # turn out to be yours too, on a later port.
+    cmpw r30, r29
+    beq Yours
+    li r28, 1
+    cmpwi r29, PLAYER_COUNT
+    bge NextPlayer
+    lis r3, TEAMS_MATCH @ha
+    lbz r3, TEAMS_MATCH @l(r3)
+    cmpwi r3, 0
+    beq NextPlayer
+    lis r5, (PLAYER_BLOCKS + PLAYER_TEAM) @h
+    ori r5, r5, (PLAYER_BLOCKS + PLAYER_TEAM) @l
+    mulli r3, r30, PLAYER_BLOCK_SIZE
+    lbzx r3, r3, r5
+    mulli r4, r29, PLAYER_BLOCK_SIZE
+    lbzx r4, r4, r5
+    cmpw r3, r4
+    bne NextPlayer
+Yours:
+    li r28, 0
+    b FoundFighter
+    .else
     beq FoundFighter
+    .endif
 NextPlayer:
     addi r30, r30, 1
     cmpwi r30, PLAYER_COUNT
     blt FindFighter
+    .ifdef SHADES
+    cmpwi r28, 0
+    blt DrawExit
+    .else
     b DrawExit
+    .endif
 FoundFighter:
     .ifdef SHADES
-    cmpwi r30, SHADE_ROWS - 1
-    blt HaveRow
-    li r30, SHADE_ROWS - 1
-HaveRow:
-    mulli r3, r30, 4 * SHADES
+    mulli r3, r28, 4 * SHADES
     addi r3, r3, D_SHADES
     add r3, r3, r31
     stw r3, SHADE_ROW(r1)
@@ -316,7 +380,7 @@ DataTable:
     .byte 31, 0x00, 0x05, 0          # Battlefield
     .byte 32, 0x00, 0x02, 0          # Final Destination
     .ifdef SHADES
-    port_shades
+    whose_shades
     .endif
     character_data
 

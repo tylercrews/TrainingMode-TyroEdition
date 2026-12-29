@@ -1256,7 +1256,7 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_RECOVERY_SPOTS_NAME,
         .desc = {"Where to start each recovery to grab the ledge, and where",
                  "spacies' side-B and Pikachu's zips edge cancel. Yours, or",
-                 "everyone's in their port's color. Legal stages only."},
+                 "everyone's: yours in blue, opponents' in red. Legal stages."},
         .values = LabOptions_RecoverySpots,
         .OnChange = Lab_ChangeRecoverySpots,
     },

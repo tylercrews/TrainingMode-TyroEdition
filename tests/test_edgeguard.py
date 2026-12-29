@@ -1837,10 +1837,10 @@ class RecoverySpotsTests(unittest.TestCase):
     # Ledge-grab boxes in tenths (snap x, y, height), from the ISO.
     BOXES = {FOX: (110, 130, 90), SHEIK: (110, 150, 110), FALCON: (90, 170, 110), MARIO: (120, 150, 100),
              PIKACHU: (90, 110, 100)}
-    # Your blues, and the CPU's oranges: up-B, side-B, double jump and air dodge.
+    # Your blues, and the CPU's reds: up-B, side-B, double jump and air dodge.
     BLUES = UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE = ((0x46, 0x82, 0xff, 0xff), (0x46, 0xbe, 0xff, 0xff), (0x9b, 0xb4, 0xff, 0xff),
                                                     (0x50, 0xff, 0xff, 0xff))
-    ORANGES = (0xff, 0x82, 0x1e, 0xff), (0xff, 0xaa, 0x32, 0xff), (0xff, 0xaa, 0x78, 0xff), (0xff, 0xd7, 0x8c, 0xff)
+    REDS = (0xff, 0x46, 0x46, 0xff), (0xff, 0x82, 0x64, 0xff), (0xff, 0x82, 0xa5, 0xff), (0xff, 0xb9, 0xaf, 0xff)
 
     @classmethod
     def setUpClass(cls): build()
@@ -1921,12 +1921,12 @@ class RecoverySpotsTests(unittest.TestCase):
         self.m.call('TestAirDodgeColor', 2)  # Green, by its place in the palette from White.
         self.assertEqual(self.drawn(), [(x, y, green if c == self.AIR_DODGE else c) for x, y, c in auto])
 
-    def test_the_cpus_is_all_orange_and_draws_before_yours(self):
+    def test_the_cpus_is_all_red_and_draws_before_yours(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.SHEIK)
         cpu, yours = self.spots(self.CPU, True), self.spots(self.PLAYER)
-        self.assertLessEqual({c for _, _, c in cpu}, {*self.ORANGES})
-        self.assertIn(self.ORANGES[0], {c for _, _, c in cpu})
+        self.assertLessEqual({c for _, _, c in cpu}, {*self.REDS})
+        self.assertIn(self.REDS[0], {c for _, _, c in cpu})
         self.m.call('TestOverlayRows', 1, 1)
         self.assertEqual(self.drawn(), cpu + yours)
         self.m.call('TestOverlayRows', 0, 1)

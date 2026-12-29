@@ -149,46 +149,28 @@ static const u8 Recovery_First[FTKIND_ROY + 2] = {
 };
 // End of the table.
 
-/* Whose marks they are is the color, and the move is its shade (T14): one
- * player's are all shades of one color, so two characters' at once read apart.
- * The first four are the game's port colors in order, and gray is for a port
- * past them. */
+/* Whose marks they are is the color, and the move is its shade (T14): yours are
+ * blues and your opponents' reds, so two characters' at once read apart. (They
+ * were each port's color at first, but your own in port 1's red was glaring.) */
 typedef struct RecoveryColors { GXColor of[SPOT_MOVES]; } RecoveryColors;
-enum { SHADES_RED, SHADES_BLUE, SHADES_YELLOW, SHADES_GREEN, SHADES_GRAY, SHADES_ORANGE, SHADES_COUNT };
+enum { SHADES_BLUE, SHADES_RED, SHADES_COUNT };
 static const RecoveryColors Recovery_Shades[SHADES_COUNT] = {
-    [SHADES_RED] = { {
-        [SPOT_UP_B] = { 0xff, 0x46, 0x46, 0xff }, [SPOT_SIDE_B] = { 0xff, 0x82, 0x64, 0xff },
-        [SPOT_AIR_DODGE] = { 0xff, 0xb9, 0xaf, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xff, 0x82, 0xa5, 0xff },
-        [SPOT_GRAPPLE] = { 0xff, 0xd2, 0xdc, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x28, 0x5a, 0xff },
-    } },
     [SHADES_BLUE] = { {
         [SPOT_UP_B] = { 0x46, 0x82, 0xff, 0xff }, [SPOT_SIDE_B] = { 0x46, 0xbe, 0xff, 0xff },
         [SPOT_AIR_DODGE] = { 0x50, 0xff, 0xff, 0xff }, [SPOT_DOUBLE_JUMP] = { 0x9b, 0xb4, 0xff, 0xff },
         [SPOT_GRAPPLE] = { 0xbe, 0xe1, 0xff, 0xff }, [SPOT_DOWN_B] = { 0x00, 0x96, 0xc8, 0xff },
     } },
-    [SHADES_YELLOW] = { {
-        [SPOT_UP_B] = { 0xff, 0xc8, 0x00, 0xff }, [SPOT_SIDE_B] = { 0xff, 0xeb, 0x32, 0xff },
-        [SPOT_AIR_DODGE] = { 0xff, 0xff, 0x9b, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xe6, 0xbe, 0x64, 0xff },
-        [SPOT_GRAPPLE] = { 0xff, 0xf0, 0xcd, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x9b, 0x00, 0xff },
-    } },
-    [SHADES_GREEN] = { {
-        [SPOT_UP_B] = { 0x32, 0xc8, 0x46, 0xff }, [SPOT_SIDE_B] = { 0x82, 0xeb, 0x46, 0xff },
-        [SPOT_AIR_DODGE] = { 0xb4, 0xff, 0xaa, 0xff }, [SPOT_DOUBLE_JUMP] = { 0x64, 0xdc, 0xa0, 0xff },
-        [SPOT_GRAPPLE] = { 0xd7, 0xff, 0xd2, 0xff }, [SPOT_DOWN_B] = { 0x1e, 0x96, 0x3c, 0xff },
-    } },
-    [SHADES_GRAY] = { {
-        [SPOT_UP_B] = { 0xa0, 0xa0, 0xa0, 0xff }, [SPOT_SIDE_B] = { 0xbe, 0xbe, 0xbe, 0xff },
-        [SPOT_AIR_DODGE] = { 0xe6, 0xe6, 0xe6, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xaa, 0xaa, 0xbe, 0xff },
-        [SPOT_GRAPPLE] = { 0xd2, 0xd2, 0xdc, 0xff }, [SPOT_DOWN_B] = { 0x82, 0x82, 0x82, 0xff },
-    } },
-    [SHADES_ORANGE] = { {
-        [SPOT_UP_B] = { 0xff, 0x82, 0x1e, 0xff }, [SPOT_SIDE_B] = { 0xff, 0xaa, 0x32, 0xff },
-        [SPOT_AIR_DODGE] = { 0xff, 0xd7, 0x8c, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xff, 0xaa, 0x78, 0xff },
-        [SPOT_GRAPPLE] = { 0xff, 0xe1, 0xc3, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x64, 0x14, 0xff },
+    [SHADES_RED] = { {
+        [SPOT_UP_B] = { 0xff, 0x46, 0x46, 0xff }, [SPOT_SIDE_B] = { 0xff, 0x82, 0x64, 0xff },
+        [SPOT_AIR_DODGE] = { 0xff, 0xb9, 0xaf, 0xff }, [SPOT_DOUBLE_JUMP] = { 0xff, 0x82, 0xa5, 0xff },
+        [SPOT_GRAPPLE] = { 0xff, 0xd2, 0xdc, 0xff }, [SPOT_DOWN_B] = { 0xd2, 0x28, 0x5a, 0xff },
     } },
 };
-static inline const RecoveryColors *Recovery_PortShades(int port) {
-    return &Recovery_Shades[port >= 0 && port < SHADES_GRAY ? port : SHADES_GRAY];
+/* Whether a port's are yours: the port you, or on your team in a teams match.
+ * You (-1 with no one) is the caller's: online the local player, offline the
+ * human player on the lowest port, as for the Threat Range Lines. */
+static inline bool Recovery_Yours(int port, int you, bool teams, int team, int your_team) {
+    return port == you || (you >= 0 && teams && team == your_team);
 }
 
 /* Widths, in sixths of a pixel, and how far apart a down-B's two lines are. */

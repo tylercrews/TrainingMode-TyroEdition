@@ -17,12 +17,13 @@ typedef struct JumpLines { int kind, measures; } JumpLines;
 enum { SPOT_UP_B, SPOT_SIDE_B, SPOT_DOUBLE_JUMP };
 typedef struct RecoveryColors { GXColor of[4]; } RecoveryColors;
 #define SPOT_AIR_DODGE 3
-enum { SHADES_BLUE = 1 }; /* Each color is ten times its shades', plus the move. */
+enum { SHADES_BLUE, SHADES_RED }; /* Each color is ten times its shades', plus the move. */
 static const RecoveryColors Recovery_Shades[] = {
-    { { { 0 }, { 1 }, { 2 }, { 3 } } }, { { { 10 }, { 11 }, { 12 }, { 13 } } }, { { { 20 }, { 21 }, { 22 }, { 23 } } },
-    { { { 30 }, { 31 }, { 32 }, { 33 } } }, { { { 40 }, { 41 }, { 42 }, { 43 } } },
+    { { { 0 }, { 1 }, { 2 }, { 3 } } }, { { { 10 }, { 11 }, { 12 }, { 13 } } },
 };
-static const RecoveryColors *Recovery_PortShades(int port) { return &Recovery_Shades[port < 4 ? port : 4]; }
+static inline bool Recovery_Yours(int port, int you, bool teams, int team, int your_team) { /* recovery_spots.h's. */
+    return port == you || (you >= 0 && teams && team == your_team);
+}
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
  * the lines), and three values. Recovery Sweetspots' third is whose shades it's in. */
@@ -114,6 +115,7 @@ static unsigned long long test_flags; /* TM_SETTING_FLAG bits that read On. */
 static unsigned test_bubble; /* TM_SETTING_POWERSHIELD_BUBBLE. */
 static unsigned test_air_dodge_color = TM_LINE_AUTO; /* TM_LINE_AIR_DODGE's line color. */
 void TestAirDodgeColor(int value) { test_air_dodge_color = value; }
+static int test_teams, test_team[6]; /* Whether it's a teams match, and each port's team. */
 static int test_slot_type[6], test_stage, test_major, test_links, test_link, test_creates;
 static EventVars test_event_vars;
 static EventDesc test_desc;
@@ -126,6 +128,8 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
 }
 int Fighter_GetSlotType(int ply) { return ply >= 0 && ply < 6 ? test_slot_type[ply] : 3; }
 GOBJ *Fighter_GetGObj(int ply) { return ply >= 0 && ply < 6 && test_slot_type[ply] != 3 ? &test_fighters[ply] : 0; }
+int Match_CheckIfTeams() { return test_teams; }
+int Fighter_GetTeam(int ply) { return test_team[ply]; }
 int Stage_GetExternalID() { return test_stage; }
 u8 Scene_GetCurrentMajor() { return test_major; }
 /* Each line's ledge, at x = minus or plus 100 more than its ID. */
@@ -156,6 +160,7 @@ int TestInit(void) {
         hop_lines[ply].measures = 0;
     }
     test_flags = test_calls = test_links = test_creates = test_major = 0;
+    test_teams = 0;
     test_ledge_count = 2;
     test_ledge_searches = test_floor_searches = 0;
     test_stage = GRKINDEXT_BATTLE;
@@ -167,6 +172,10 @@ int TestInit(void) {
 void TestPort(int ply, int slot_type, int kind) {
     test_slot_type[ply] = slot_type;
     test_data[ply].kind = kind;
+}
+void TestTeams(int teams, int a, int b, int c, int d) {
+    test_teams = teams;
+    test_team[0] = a, test_team[1] = b, test_team[2] = c, test_team[3] = d;
 }
 void TestFlags(unsigned low, unsigned high) { test_flags = (unsigned long long)high << 32 | low; }
 /* Port ply's jumps used, and how many ledges the stage has. */

@@ -2,8 +2,10 @@
 
 **Recovery Sweetspots** (Off / You / Everyone, saved) is on the Global Overlays & Gameplay page, in the right column under Hop Peak Lines (You), and in Training Lab's Global Settings. It marks where to start every recovery from to grab the ledge, for all 26 characters, at both ledges of the six legal stages. Put your feet on a mark, do the move toward the stage, and you grab. It was Up-B Overlay (You) until T14, which only had 17 characters' up-Bs, and a save with that On reads as You.
 
-- **You** draws every human player's marks, all in shades of one color: blue, with a shade for each move. With two or more humans, each player's are in shades of their port's color instead (red, blue, yellow, green), so you can tell whose is whose.
-- **Everyone** draws every fighter's, CPUs too, in shades of their port's color. It leaves out the X and the dim marks (but a grapple's), so 4 characters at once stay readable. Two on the same character share one set.
+- **You** draws every human player's marks.
+- **Everyone** draws every fighter's, CPUs too. It leaves out the X and the dim marks (but a grapple's), so 4 characters at once stay readable.
+
+**Yours are always blue and your opponents' are red**, with a shade for each move, whatever port you're on. You're the human on the lowest port, as for the [Threat Range Lines](THREAT-RANGE-LINES.md), and in a teams match your teammates' are blue too. Yours draw over your opponents'. Two on the same character share one set, which is yours if either of you is.
 
 ## The marks
 
@@ -29,11 +31,11 @@
 - Kirby's and Jigglypuff's double jump line is for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.
 
-In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours in shades of blue, the CPU's in shades of orange without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
+In Edgeguard Training, the **Player** and **CPU Recovery Sweetspots** rows draw the same marks for just that character: yours in shades of blue, the CPU's in shades of red without the dim marks and the X, so you can tell them apart. They stop for a fighter the global setting is drawing for, so nothing's drawn twice. Up-B Sweetspot keeps its own guides.
 
 ## The air dodge line's color
 
-**Air Dodge Lines**, the last row in the left column of the **Line Colors & Threat Lines** page, sets the air dodge line's color. It's Auto to start, the shade that goes with your other marks, and A and B step through Auto and the same 15 colors as the other [line colors](THREAT-RANGE-LINES.md#line-colors). It's saved. It colors your line on **You** and in Edgeguard Training's Player row. On **Everyone** the line stays in its port's shade, the CPU row's stays orange, and the Gecko codes can't read your settings, so theirs doesn't change.
+**Air Dodge Lines**, the last row in the left column of the **Line Colors & Threat Lines** page, sets the air dodge line's color. It's Auto to start, the shade that goes with your other marks, and A and B step through Auto and the same 15 colors as the other [line colors](THREAT-RANGE-LINES.md#line-colors). It's saved. It colors your line, here and in Edgeguard Training's Player row. Your opponents' stays red, and the Gecko codes can't read your settings, so theirs doesn't change.
 
 ## Both zips
 
@@ -68,7 +70,7 @@ They're only in Training Mode for now, not in the Gecko codes. How they're worke
 
 ## In any match
 
-The [Recovery Sweetspots Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) draw the same marks on Slippi, netplay and replays included: one code for whoever's on screen, and one for each of the 26 characters, all in shades of each player's port color. They replace the Up-B Overlay codes, except for the B0XX ones, and Fox's and Falco's have their Landing Line too.
+The [Recovery Sweetspots Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) draw the same marks on Slippi, netplay and replays included: one code for whoever's on screen, and one for each of the 26 characters, with yours in blue and your opponents' in red. They replace the Up-B Overlay codes, except for the B0XX ones, and Fox's and Falco's have their Landing Line too.
 
 ## Numbers
 

@@ -225,7 +225,7 @@ static EventOption Options_Main[] = {
         .kind = OPTKIND_TOGGLE,
         .name = "CPU Recovery Sweetspots",
         .desc = {"Marks where the CPU can start each recovery from",
-                 "to grab the ledge, all in orange, so you can see",
+                 "to grab the ledge, all in red, so you can see",
                  "where it has to get to. This setting is saved."},
         .OnChange = ChangeCPUSpots,
     },

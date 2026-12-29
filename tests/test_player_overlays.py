@@ -29,7 +29,7 @@ HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
  LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE, PLAIN) = range(21)
-BLUE = 1  # Recovery_Shades: the port colors in order, then gray.
+BLUE, RED = 0, 1  # Recovery_Shades.
 
 
 def build():
@@ -162,40 +162,69 @@ class PlayerOverlaysTest(unittest.TestCase):
                 self.m.fn("TestStage", stage)
                 left, right = lines[stage]  # Up-B Sweetspot's ledges, at x = -100 - ID and 100 + ID.
                 ledges = [(-100 - left, -1), (100 + right, 1)]  # x, outward.
-                # Two humans, so each is in their port's shades.
-                self.assertEqual(self.m.draw(), [(UPB, ply, *ledge, ply) for ply in (0, 4) for ledge in ledges])
+                # Yours in blue, over the other human's in red.
+                self.assertEqual(self.m.draw(), [(UPB, ply, *ledge, color) for ply, color in ((4, RED), (0, BLUE))
+                                                 for ledge in ledges])
                 self.assertEqual(self.m.info(PLAIN), 0)
         for stage in set(range(len(lines))) - set(stages):
             with self.subTest(stage=stage):
                 self.m.fn("TestStage", stage)
                 self.assertEqual(self.m.draw(), [])
 
-    def test_recovery_sweetspots_for_everyone_in_their_port_colors(self):
-        self.m.fn("TestPort", 0, HUMAN, FOX)
-        self.m.fn("TestPort", 1, CPU, MARIO)
+    def spots(self):
+        """[(port, its shades)] in draw order, each at both ledges."""
+        drawn = [(ply, out, color) for what, ply, _, out, color in self.m.draw() if what == UPB]
+        self.assertEqual([out for _, out, _ in drawn], [-1, 1] * (len(drawn) // 2))
+        self.assertEqual(drawn[::2], [(ply, -1, color) for ply, _, color in drawn[1::2]])
+        return [(ply, color) for ply, _, color in drawn[::2]]
+
+    def test_recovery_sweetspots_for_everyone_yours_blue_and_the_rest_red(self):
+        self.m.fn("TestPort", 0, CPU, FOX)
+        self.m.fn("TestPort", 1, HUMAN, MARIO)
         self.m.fn("TestPort", 3, CPU, self.m.info(ZELDA))
         self.m.on(FLAG_ALL)  # Only counts with the setting On.
         self.assertEqual(self.m.draw(), [])
         self.m.on(FLAG_UPB, FLAG_ALL)
-        drawn = lambda: [(ply, out, color) for _, ply, _, out, color in self.m.draw()]
-        self.assertEqual(drawn(), [(ply, out, ply) for ply in (0, 1, 3) for out in (-1, 1)])
+        self.assertEqual(self.spots(), [(0, RED), (3, RED), (1, BLUE)])  # Yours last, over the rest.
         self.assertEqual(self.m.info(PLAIN), 1)
         self.m.fn("TestPort", 3, CPU, self.m.info(SHEIK))  # She transforms.
-        self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1, 3, 3])
+        self.assertEqual(self.spots(), [(0, RED), (3, RED), (1, BLUE)])
         self.m.fn("TestPort", 3, ABSENT, self.m.info(SHEIK))
-        self.assertEqual([ply for ply, *_ in drawn()], [0, 0, 1, 1])
-        self.m.fn("TestPort", 1, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
-        self.assertEqual([ply for ply, *_ in drawn()], [0, 0])
+        self.assertEqual(self.spots(), [(0, RED), (1, BLUE)])
+        self.m.fn("TestPort", 0, CPU, self.m.info(ROY) + 1)  # Master Hand and the rest.
+        self.assertEqual(self.spots(), [(1, BLUE)])
+        self.m.fn("TestPort", 0, CPU, FOX)
+        self.m.fn("TestPort", 1, CPU, MARIO)  # Nobody's yours.
+        self.assertEqual(self.spots(), [(0, RED), (1, RED)])
 
-    def test_recovery_sweetspots_are_blue_for_one_human_and_your_ports_with_more(self):
-        shades = lambda: {(call[1], call[4]) for call in self.m.draw()}
+    def test_recovery_sweetspots_are_blue_on_any_port_and_the_other_humans_red(self):
         self.m.on(FLAG_UPB)
         for ply in range(6):
             for other in range(6):
                 self.m.fn("TestPort", other, HUMAN if other == ply else CPU, FOX if other == ply else MARIO)
-            self.assertEqual(shades(), {(ply, BLUE)})
-        self.m.fn("TestPort", 0, HUMAN, MARIO)
-        self.assertEqual(shades(), {(0, 0), (5, 4)})
+            self.assertEqual(self.spots(), [(ply, BLUE)])
+        self.m.fn("TestPort", 0, HUMAN, MARIO)  # You're the lowest human.
+        self.assertEqual(self.spots(), [(5, RED), (0, BLUE)])
+
+    def test_recovery_sweetspots_of_a_ditto_are_yours(self):
+        """One set for both, blue even when the opponent's port is lower."""
+        self.m.fn("TestPort", 0, CPU, FOX)
+        self.m.fn("TestPort", 1, HUMAN, FOX)
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        self.assertEqual(self.spots(), [(1, BLUE)])
+        self.m.fn("TestPort", 2, CPU, MARIO)
+        self.m.fn("TestPort", 3, CPU, MARIO)
+        self.assertEqual(self.spots(), [(2, RED), (1, BLUE)])
+
+    def test_recovery_sweetspots_of_teammates_are_blue(self):
+        kinds = (FOX, MARIO, self.m.info(ZELDA), self.m.info(KIRBY))
+        for ply, kind in enumerate(kinds):
+            self.m.fn("TestPort", ply, HUMAN if ply == 1 else CPU, kind)
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        self.m.fn("TestTeams", 1, 0, 2, 0, 2)
+        self.assertEqual(self.spots(), [(0, RED), (2, RED), (1, BLUE), (3, BLUE)])
+        self.m.fn("TestTeams", 0, 0, 2, 0, 2)  # Teams left over outside a teams match don't count.
+        self.assertEqual(self.spots(), [(0, RED), (2, RED), (3, RED), (1, BLUE)])
 
     def test_recovery_sweetspots_air_dodge_is_in_its_line_color_once_one_is_picked(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)
@@ -205,9 +234,12 @@ class PlayerOverlaysTest(unittest.TestCase):
             self.m.fn("TestAirDodgeColor", value)
             self.m.draw()
             self.assertEqual(self.m.info(AIR_DODGE) & 0xFFFFFFFF, rgba)
-        self.m.on(FLAG_UPB, FLAG_ALL)  # Everyone's stays in their port's.
+        self.m.on(FLAG_UPB, FLAG_ALL)  # On Everyone too, for yours only.
         self.m.draw()
-        self.assertEqual(self.m.info(AIR_DODGE), 3 << 24)
+        self.assertEqual(self.m.info(AIR_DODGE) & 0xFFFFFFFF, 0xC8A0FFFF)
+        self.m.fn("TestPort", 0, CPU, FOX)
+        self.m.draw()
+        self.assertEqual(self.m.info(AIR_DODGE), (10 * RED + 3) << 24)
 
     def test_edge_cancels_go_with_recovery_sweetspots(self):
         """Once per fighter it draws for, in their side-B's and up-B's shades, thin with the Edge Cancel Overlay's dots there."""
@@ -220,26 +252,26 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.on(FLAG_UPB)
         self.m.draw()
         self.assertEqual(edges(), [1, 0, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Port 1's, with two humans.
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Yours.
         self.m.on(FLAG_UPB, FLAG_EDGES)
         self.m.draw()
         self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000 + 1)
         self.m.on(FLAG_UPB, FLAG_ALL)
         self.m.draw()
         self.assertEqual(edges(), [1, 1, 0, 0])
-        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 11 * 1000 + 10 * 10)
+        self.assertEqual(self.m.fn("TestEdges", 0xFFFFFFFF), 1 * 1000)  # Yours last, over the CPU's.
         self.m.fn("TestStage", 0)
         self.m.draw()
         self.assertEqual(edges(), [0, 0, 0, 0])
 
     def test_recovery_sweetspots_once_per_character(self):
-        """Two on one character share a set, in the first's color: their marks are the same."""
+        """Two on one character share a set, yours if either is: their marks are the same."""
         for ply, slot, kind in ((0, CPU, FOX), (1, HUMAN, FOX), (2, HUMAN, MARIO), (3, HUMAN, FOX)):
             self.m.fn("TestPort", ply, slot, kind)
         self.m.on(FLAG_UPB)
-        self.assertEqual([call[1] for call in self.m.draw()], [1, 1, 2, 2])
+        self.assertEqual(self.spots(), [(2, RED), (1, BLUE)])
         self.m.on(FLAG_UPB, FLAG_ALL)
-        self.assertEqual([(call[1], call[4]) for call in self.m.draw()], [(0, 0)] * 2 + [(2, 2)] * 2)
+        self.assertEqual(self.spots(), [(2, RED), (1, BLUE)])
 
     def test_recovery_sweetspots_leave_the_double_jump_to_dj_sweetspot(self):
         self.m.fn("TestPort", 0, HUMAN, FOX)
@@ -249,7 +281,7 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.on(FLAG_UPB, FLAG_DJ, FLAG_ALL)
         self.m.draw()
         self.assertEqual(self.m.info(SKIPPED), 1 << 2)
-        self.m.fn("TestPort", 1, CPU, MARIO)  # A CPU has no DJ Sweetspot (You), so its jump stays.
+        self.m.fn("TestPort", 0, CPU, FOX)  # A CPU has no DJ Sweetspot (You), so its jump stays.
         self.m.draw()
         self.assertEqual(self.m.info(SKIPPED), 0)
 

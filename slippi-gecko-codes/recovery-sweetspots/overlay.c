@@ -1,7 +1,7 @@
 /* Standalone Slippi NTSC 1.02 Recovery Sweetspots, for whoever's on screen:
  * Training Mode's global Recovery Sweetspots on Everyone. Where to start every
  * recovery from to grab the ledge, at both ledges of the six legal stages, for
- * each character in the match in shades of their port's color. src/recovery_spots.h,
+ * each character in the match, yours in blues and your opponents' in reds. src/recovery_spots.h,
  * which Training Mode draws it with, has every mark. The per-character codes
  * beside this one are the same marks, recorded
  * (scripts/build_recovery_sweetspots_gecko.py).
@@ -23,6 +23,7 @@ static void begin(int count, int shape, int size);
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
 #define PlayerGObj ((GOBJ *(*)(int))0x80034110) /* Player_GetEntity: the port's active fighter */
+#define SlotType ((int (*)(int))0x8003241C) /* PlayerBlock_LoadSlotType: 0 human, 1 CPU */
 #define StageID ((int (*)(void))0x80225194)
 #define LineLeft ((void (*)(int, Vec3 *))0x80053ECC)
 #define LineRight ((void (*)(int, Vec3 *))0x80053DA4)
@@ -40,6 +41,11 @@ static void begin(int count, int shape, int size);
 #define SetCullMode ((void (*)(int))0x80361AD8)
 #define Begin ((void (*)(int, int, int))0x8033D0DC)
 #define PORTS 6
+#define SCENE (*(volatile unsigned *)0x80479D30) /* major, pending, previous, minor */
+#define ONLINE_DATA (*(unsigned char **)((char *)R13 - 0x49E4)) /* Slippi's online data buffer; its first byte is the local port. */
+/* Native player blocks (each one's team at 0x47) and the match's teams flag. */
+#define TEAM(port) (*(volatile u8 *)(0x80453080 + (port) * 0xE90 + 0x47))
+#define TEAMS_MATCH (*(volatile u8 *)0x8046DB70)
 
 /* Training Mode's GFX_Start, with depth testing off so the stage never hides
  * any of it. */
@@ -80,21 +86,45 @@ static int stage_ledges(Vec2 ledges[2]) {
     return 0;
 }
 
+/* You: online (Slippi's in-game scene, major 8 minor 2, with its buffer) the
+ * local player's port; otherwise the lowest human player's, or -1. */
+static int find_you(void) {
+    unsigned scene = SCENE;
+    unsigned char *online = ONLINE_DATA;
+    if (scene >> 24 == 8 && (scene & 0xFF) == 2 && online) return online[0];
+    for (int port = 0; port < PORTS; ++port)
+        if (SlotType(port) == 0) return port;
+    return -1;
+}
+
 /* player_overlays_game.c's DrawRecoverySpots for everyone, behind the fighters
- * and items (laser_lines.h's LINES_GX_LINK and LINES_GX_PASS). Two on one
- * character share a set, in the first's color. */
+ * and items (laser_lines.h's LINES_GX_LINK and LINES_GX_PASS). Yours go over
+ * your opponents', and two on one character share a set, yours if either is. */
 static void draw(GOBJ *gobj, int pass) {
     Vec2 ledges[2];
-    unsigned drawn = 0;
     if (pass != 0 || !stage_ledges(ledges)) return;
+    int you = find_you();
+    bool teams = you >= 0 && TEAMS_MATCH;
+    int your_team = teams ? TEAM(you) : 0;
+    FighterData *fighters[2][PORTS]; /* Your opponents', then yours. */
+    unsigned kinds[2] = { 0, 0 };
     for (int port = 0; port < PORTS; ++port) {
         GOBJ *fighter = PlayerGObj(port);
         FighterData *ft = fighter ? fighter->userdata : 0;
-        if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY || drawn >> ft->kind & 1) continue;
-        drawn |= 1u << ft->kind;
-        for (int side = 0; side < 2; ++side)
-            RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, Recovery_PortShades(port), true, 0);
+        fighters[0][port] = fighters[1][port] = 0;
+        if (!ft || ft->kind < 0 || ft->kind > FTKIND_ROY) continue;
+        bool yours = Recovery_Yours(port, you, teams, teams ? TEAM(port) : 0, your_team);
+        if (kinds[yours] >> ft->kind & 1) continue;
+        kinds[yours] |= 1u << ft->kind;
+        fighters[yours][port] = ft;
     }
+    for (int yours = 0; yours < 2; ++yours)
+        for (int port = 0; port < PORTS; ++port) {
+            FighterData *ft = fighters[yours][port];
+            if (!ft || (!yours && kinds[1] >> ft->kind & 1)) continue;
+            for (int side = 0; side < 2; ++side)
+                RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &Recovery_Shades[yours ? SHADES_BLUE : SHADES_RED], true, 0);
+        }
 }
 
 void gecko_match_start(void) {

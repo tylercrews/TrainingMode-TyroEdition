@@ -30,7 +30,30 @@ LEDGES = ((-100.0, 0.0), (100.0, 0.0))  # Where test_recovery_spots.py's probe h
 ON_SCREEN = 'on-screen'
 COMMON = 0x80E80000  # The common fighter data, for the stick's deadzones.
 FTCOMMON_POINTER = 0x804D6554
-PORTS = (0, 1, 2, 3, 4, 4)  # Recovery_Shades: the port colors in order, and gray.
+YOURS, THEIRS = training.BLUE, training.RED
+SCENE, ONLINE_POINTER, ONLINE_DATA = 0x80479D30, gecko.R13 - 0x49E4, 0x80E90000  # Slippi's: its first byte is your port.
+IN_GAME = 0x08000002  # Slippi's online match: major 8, minor 2.
+TEAMS_MATCH, TEAM = 0x8046DB70, lambda port: 0x80453080 + port * 0xE90 + 0x47
+
+
+def reset(m):
+    """Nobody in the match on Final Destination, offline, free for all, with port 1 the only human."""
+    m.players, m.stage, m.ledges, m.humans = {}, 32, LEDGES, {0}
+    m.w(SCENE, 0)
+    m.w(ONLINE_POINTER, 0)
+    m.w(TEAMS_MATCH, 0, 'B')
+
+
+def online(m, port):
+    m.w(SCENE, IN_GAME)
+    m.w(ONLINE_POINTER, ONLINE_DATA)
+    m.w(ONLINE_DATA, port, 'B')
+
+
+def teams(m, *each):
+    m.w(TEAMS_MATCH, 1, 'B')
+    for port, team in enumerate(each):
+        m.w(TEAM(port), team, 'B')
 MATH = {0x80022C30: lambda y, x: math.atan2(y, x), 0x80326240: lambda x, _: math.cos(x),
         0x803263D4: lambda x, _: math.sin(x), 0x8000D5BC: lambda x, _: math.sqrt(x)}
 PINK = 0xFF60E0FF
@@ -98,7 +121,7 @@ class OnScreen(gecko.Machine):
 
 
 def wanted(machine, kind, shades, plain=False):
-    """What Training Mode draws for one character at both ledges in a port's shades, in draw order, in
+    """What Training Mode draws for one character at both ledges in yours or an opponent's shades, in draw order, in
     gecko.Machine.drawn's shape: a player's own, or Everyone's (plain)."""
     batches = []
     for out in (-1, 1):
@@ -142,7 +165,7 @@ class CharacterTests(Drawn):
             cls.m.start_match(slug)
 
     def setUp(self):
-        self.m.players, self.m.stage, self.m.ledges = {}, 32, LEDGES
+        reset(self.m)
 
     def test_one_for_every_character(self):
         self.assertEqual(sorted(c.kind for c in builds.CODES), [k for k in range(27) if k != NANA])
@@ -183,15 +206,17 @@ class CharacterTests(Drawn):
                 self.assertEqual(m.named('GObj_AddGXLink'), [])
                 self.assertEqual(m.registers()[30], want[30])
 
-    def test_each_draws_what_training_mode_does_in_its_ports_shades(self):
+    def test_each_draws_what_training_mode_does_for_yours_and_an_opponents(self):
         for n, (slug, character) in enumerate(CODES.items()):
-            # Every port for a few, including one with a Landing Line and one with dim marks, and a port each for the rest.
-            for port in range(6) if slug in ('fox', 'marth', 'samus') else (n % 4,):
-                with self.subTest(slug=slug, port=port):
-                    self.m.players = {}
+            # Every port as yours and not for a few, including one with a Landing Line and one with dim marks, and one
+            # each for the rest.
+            for port, whose in ([(port, whose) for port in range(6) for whose in (YOURS, THEIRS)]
+                                if slug in ('fox', 'marth', 'samus') else ((n % 4, YOURS), (n % 4, THEIRS))):
+                with self.subTest(slug=slug, port=port, whose=whose):
+                    self.m.players, self.m.humans = {}, {port if whose == YOURS else (port + 1) % 6}
                     self.m.add_player(port, character.kind)
                     self.m.draw(slug, 0)
-                    got, want = self.m.drawn(), wanted(self.training, character.kind, PORTS[port])
+                    got, want = self.m.drawn(), wanted(self.training, character.kind, whose)
                     if slug in builds.LANDING:  # Their Landing Line goes first at each ledge, which Training Mode doesn't draw.
                         pink = [batch for batch in got if {v[3] for v in batch[3]} == {PINK}]
                         self.assertEqual(len(pink), 6)
@@ -202,6 +227,45 @@ class CharacterTests(Drawn):
                     self.assertEqual([args[:3] for args in self.m.named('HSD_StateSetZMode')],
                                      [(1, 3, 0) if args[0] == 0x80 else (0, 7, 0) for args in self.m.named('GXBegin')])
 
+    def whose(self, slug):
+        """Whose shades a code draws in: its up-B's."""
+        self.m.draw(slug, 0)
+        colors = {v[3] for batch in self.m.drawn() for v in batch[3]}
+        found = [whose for whose in (YOURS, THEIRS)
+                 if self.training.fn('TestShade', whose, training.UP_B) & 0xFFFFFFFF in colors]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def test_whose_it_is(self):
+        """You're the local player online, and the lowest human offline; a ditto's yours; and teammates count as yours."""
+        m = self.m
+        m.add_player(0, FOX)
+        m.add_player(1, MARTH)
+        m.add_player(2, FALCON)
+        m.add_player(3, FOX)
+        m.humans = {1, 2}
+        both = lambda: [self.whose(slug) for slug in ('fox', 'marth', 'falcon')]  # noqa: E731
+        self.assertEqual(both(), [THEIRS, YOURS, THEIRS])
+        m.humans = {3}  # A Fox on a lower port too.
+        self.assertEqual(both(), [YOURS, THEIRS, THEIRS])
+        m.humans = set()
+        self.assertEqual(both(), [THEIRS] * 3)
+        m.humans = {0, 1, 2, 3}
+        online(m, 2)
+        self.assertEqual(both(), [THEIRS, THEIRS, YOURS])
+        self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
+        teams(m, 1, 0, 0, 1)
+        self.assertEqual(both(), [THEIRS, YOURS, YOURS])
+        teams(m, 1, 0, 0, 0)  # Your teammate's the second Fox.
+        self.assertEqual(both(), [YOURS, YOURS, YOURS])
+        m.w(TEAMS_MATCH, 0, 'B')  # Teams left over outside a teams match don't count.
+        self.assertEqual(both(), [THEIRS, THEIRS, YOURS])
+        m.w(ONLINE_POINTER, 0)  # Slippi's buffer isn't there: as offline.
+        self.assertEqual(both(), [YOURS, THEIRS, THEIRS])
+        teams(m, 0, 0, 0, 0)
+        m.humans = set()  # Nobody's you, whatever the teams.
+        self.assertEqual(both(), [THEIRS] * 3)
+
     def test_every_legal_stage(self):
         m = self.m
         m.add_player(1, CODES['ness'].kind)
@@ -211,7 +275,7 @@ class CharacterTests(Drawn):
                 m.draw('ness', 0)
                 self.assertEqual([args[0] for args in m.named('Stage_GetLeftOfLineCoordinates')], [left_line])
                 self.assertEqual([args[0] for args in m.named('Stage_GetRightOfLineCoordinates')], [right_line])
-                self.assertDrawn(m.drawn(), gecko.place(gecko.shapes(ASM('ness'), 1), *m.ledges), 3)
+                self.assertDrawn(m.drawn(), gecko.place(gecko.shapes(ASM('ness'), THEIRS), *m.ledges), 3)
 
     def test_only_its_character_on_a_legal_stage_and_its_pass(self):
         m = self.m
@@ -247,7 +311,7 @@ class OnScreenTests(Drawn):
         cls.m.start()
 
     def setUp(self):
-        self.m.players, self.m.stage, self.m.ledges = {}, 32, LEDGES
+        reset(self.m)
 
     def drawn(self, pass_=0):
         self.m.draw(ON_SCREEN, pass_)
@@ -264,26 +328,45 @@ class OnScreenTests(Drawn):
         m.start(created=False)
         self.assertEqual(m.named('GObj_AddGXLink'), [])
 
-    def test_every_character_in_their_ports_shades(self):
+    def test_every_character_as_yours_and_an_opponents(self):
         for kind in training.fixtures():
-            port = kind % 4
-            with self.subTest(kind=kind):
-                self.m.players = {}
-                self.m.add_fighter(port, kind)
-                self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[port], True))
-                self.assertEqual({args[:3] for args in self.m.named('HSD_StateSetZMode')}, {(0, 7, 0)})
+            port = kind % 6
+            for whose in (YOURS, THEIRS):
+                with self.subTest(kind=kind, whose=whose):
+                    self.m.players, self.m.humans = {}, {port if whose == YOURS else (port + 1) % 6}
+                    self.m.add_fighter(port, kind)
+                    self.assertDrawn(self.drawn(), wanted(self.training, kind, whose, True))
+                    self.assertEqual({args[:3] for args in self.m.named('HSD_StateSetZMode')}, {(0, 7, 0)})
 
     def test_everyone_in_the_match_once_per_character(self):
+        """Your opponents' first, so yours go over them, and a ditto's in yours."""
+        m = self.m
         for port, kind in enumerate((FOX, MARTH, FOX, FALCON)):
-            self.m.add_fighter(port, kind)
-        want = [batch for port, kind in ((0, FOX), (1, MARTH), (3, FALCON))
-                for batch in wanted(self.training, kind, PORTS[port], True)]
-        self.assertDrawn(self.drawn(), want)
+            m.add_fighter(port, kind)
+
+        def check(*want):
+            self.assertDrawn(self.drawn(), [batch for kind, whose in want
+                                            for batch in wanted(self.training, kind, whose, True)])
+        check((MARTH, THEIRS), (FALCON, THEIRS), (FOX, YOURS))
+        m.humans = {2, 3}  # The second Fox.
+        check((MARTH, THEIRS), (FALCON, THEIRS), (FOX, YOURS))
+        m.humans = {1, 3}
+        check((FOX, THEIRS), (FALCON, THEIRS), (MARTH, YOURS))
+        online(m, 3)
+        check((FOX, THEIRS), (MARTH, THEIRS), (FALCON, YOURS))
+        teams(m, 0, 1, 0, 1)
+        check((FOX, THEIRS), (MARTH, YOURS), (FALCON, YOURS))
+        teams(m, 0, 0, 1, 1)
+        check((MARTH, THEIRS), (FOX, YOURS), (FALCON, YOURS))
+        reset(m)
+        m.humans = set()
+        m.add_fighter(1, MARTH)
+        check((MARTH, THEIRS))
 
     def test_zelda_and_sheik_swap_as_they_transform(self):
         for kind in (ZELDA, SHEIK, ZELDA):
             self.m.add_fighter(1, kind)
-            self.assertDrawn(self.drawn(), wanted(self.training, kind, PORTS[1], True))
+            self.assertDrawn(self.drawn(), wanted(self.training, kind, THEIRS, True))
 
     def test_nothing_without_a_character_a_legal_stage_or_its_pass(self):
         self.assertEqual(self.drawn(), [])
