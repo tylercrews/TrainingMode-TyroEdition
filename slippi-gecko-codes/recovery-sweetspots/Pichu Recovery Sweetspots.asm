@@ -7,7 +7,6 @@
     .set FIGHTER_KIND, 23
     .set BEHIND, 1
     .set SHADES, 6
-    .set PLATFORMS, 1
 
     # The shades they're drawn in: yours, then an opponent's.
     .macro whose_shades
@@ -285,15 +284,6 @@
     shaded GX_LINES, 24, 2, 5
     point 59.2000, 48.4000
     point 70.2000, 48.4000
-    .long 0                          # end
-    .endm
-
-    # Platform edge cancels (src/edge_cancels.h): out from a platform's right
-    # edge, up from it.
-    .macro platform_data
-    shaded GX_LINES, 24, 2, 0
-    point -16.1000, 0.0000
-    point 0.0000, 0.0000
     .long 0                          # end
     .endm
 

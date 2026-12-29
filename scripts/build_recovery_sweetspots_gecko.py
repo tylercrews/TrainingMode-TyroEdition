@@ -7,8 +7,7 @@ ones hold their shapes as points, for up-b-overlay.inc to draw, which makes each
 --write records those first: it draws every character with src/recovery_spots.h as PowerPC, with their grab box and
 special attributes from melee.iso (tests/test_recovery_spots.py's Machine, which needs unicorn in build/test-deps),
 and writes what comes out to slippi-gecko-codes/recovery-sweetspots/*.asm. So they're always what Training Mode
-draws. Fox's and Falco's also get their Landing Line (scripts/upb_overlay_numbers.py), and theirs, Pikachu's and
-Pichu's the platform edge cancels (src/edge_cancels.h). Run it with --write after scripts/edge_cancels.py --write,
+draws. Fox's and Falco's also get their Landing Line (scripts/upb_overlay_numbers.py). Run it with --write after
 scripts/recovery_spots.py --write or a change to how anything's drawn. Without it, only devkitPPC is needed.
 """
 from collections import namedtuple
@@ -64,7 +63,6 @@ CODES = [Code(*row) for row in [
 MARKS = [('46BEFFFF', 'Thick bar', 'side-B'), ('9BB4FFFF', 'Dotted', 'double jump, and where its height line goes at the ledge'), ('50FFFFFF', 'Dashed', 'air dodge'),
          ('BEE1FFFF', 'Upright line', 'grapple'), ('0096C8FF', 'Two thin lines', 'down-B, mashed')]
 UP_B = '4682FFFF'
-PLATFORMS = ('fox', 'falco', 'pikachu', 'pichu')  # Who src/edge_cancels.h has marks for.
 LANDING = {'fox': 'PlFx.dat', 'falco': 'PlFc.dat'}
 
 
@@ -81,43 +79,13 @@ def landing(slug):
     return [(shape, width, color, points) for shape, width, color, points, _ in numbers.landing_shapes(n)]
 
 
-def edge_machine():
-    """tests/test_edge_cancels.py's Machine, which draws with src/edge_cancels.h."""
-    sys.path.insert(0, str(ROOT / 'tests'))
-    import test_recovery_spots as probe
-    elf = probe.ELF
-    import test_edge_cancels as edges  # It points probe.ELF at its own.
-    BUILD.mkdir(parents=True, exist_ok=True)
-    probe.ELF = BUILD / 'edge-cancels.elf'
-    try:
-        probe.build('tests/edge_cancels_probe.c')
-        return edges.Machine()
-    finally:
-        probe.ELF = elf
-
-
-def platforms(machine, kind, shades):
-    """What src/edge_cancels.h draws at a platform's right edge, as recorded()'s shapes. shades turns one of your
-    colors into its tuple."""
-    machine.stage([(-400, 0, 0, 0)])  # Its right edge is at 0, 0, and is drawn after its left one.
-    batches = machine.edges(kind)
-    shapes = []
-    for vertices, shape, width, _ in batches[len(batches) // 2:]:
-        color, = {c for *_, c in vertices}
-        shapes.append((SHAPES[shape], width, shades[color], [(x, y) for x, y, _ in vertices]))
-    return shapes
-
-
 def recorded():
-    """{slug: ([(shape, width, color, points)], the same at a platform's right edge)}: what src/recovery_spots.h draws
-    at the right ledge, and src/edge_cancels.h on the platforms. A color is one RGBA word, or a tuple of the ones in
-    your shades and then an opponent's."""
+    """{slug: [(shape, width, color, points)]}: what src/recovery_spots.h draws at the right ledge. A color is one RGBA
+    word, or a tuple of the ones in your shades and then an opponent's."""
     sys.path.insert(0, str(ROOT / 'tests'))
     import test_recovery_spots as probe
     probe.build()
-    machine, edges, found = probe.Machine(), edge_machine(), {}
-    shade = lambda row, move: machine.fn('TestShade', row, move) & 0xFFFFFFFF  # noqa: E731
-    of = {shade(0, move): tuple(shade(row, move) for row in range(SHADE_ROWS)) for move in range(probe.RING)}
+    machine, found = probe.Machine(), {}
     for code in CODES:
         shapes = landing(code.slug) if code.slug in LANDING else []
         for batches in zip(*(machine.draw(code.kind, shades=row) for row in range(SHADE_ROWS)), strict=True):
@@ -127,26 +95,12 @@ def recorded():
             colors = tuple(color for b in batches for color in {c for *_, c in b[0]})
             assert len(colors) == SHADE_ROWS, 'each batch is one color'
             shapes.append((SHAPES[shape], width, colors[0] if len(set(colors)) == 1 else colors, points))
-        found[code.slug] = shapes, platforms(edges, code.kind, of) if code.slug in PLATFORMS else []
+        found[code.slug] = shapes
     return found
 
 
-def points(shapes, shades):
-    """Shape records for up-b-overlay.inc, with their closing zero word."""
-    lines = []
-    for shape, width, color, points in shapes:
-        assert 0 < len(points) < 256 and 0 < width < 256 or shape == 'GX_QUADS'
-        if isinstance(color, tuple):
-            lines.append(f'    shaded {shape}, {width}, {len(points)}, {shades.index(color)}')
-        else:
-            lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}')
-        lines += [f'    point {x + 0:.4f}, {y + 0:.4f}'.replace('-0.0000', '0.0000') for x, y in points]
-    return lines + ['    .long 0                          # end']
-
-
-def asm(code, recording):
-    shapes, platform = recording
-    shades = list(dict.fromkeys(color for _, _, color, _ in shapes + platform if isinstance(color, tuple)))
+def asm(code, shapes):
+    shades = list(dict.fromkeys(color for _, _, color, _ in shapes if isinstance(color, tuple)))
     lines = [
         f'    # To be inserted at {code.hook:08x}',
         f'    # {code.name} Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to',
@@ -157,7 +111,6 @@ def asm(code, recording):
         f'    .set FIGHTER_KIND, {code.kind}',
         '    .set BEHIND, 1',
         f'    .set SHADES, {len(shades)}',
-        *(['    .set PLATFORMS, 1'] if platform else []),
         '',
         '    # The shades they\'re drawn in: yours, then an opponent\'s.',
         '    .macro whose_shades',
@@ -168,11 +121,16 @@ def asm(code, recording):
         '    # mirrors them.',
         '    .macro character_data',
     ]
-    lines += [*points(shapes, shades), '    .endm']
-    if platform:
-        lines += ['', '    # Platform edge cancels (src/edge_cancels.h): out from a platform\'s right', '    # edge, up from it.',
-                  '    .macro platform_data', *points(platform, shades), '    .endm']
+    for shape, width, color, points in shapes:
+        assert 0 < len(points) < 256 and 0 < width < 256 or shape == 'GX_QUADS'
+        if isinstance(color, tuple):
+            lines.append(f'    shaded {shape}, {width}, {len(points)}, {shades.index(color)}')
+        else:
+            lines.append(f'    shape {shape}, {width}, {len(points)}, 0x{color:08X}')
+        lines += [f'    point {x + 0:.4f}, {y + 0:.4f}'.replace('-0.0000', '0.0000') for x, y in points]
     lines += [
+        '    .long 0                          # end',
+        '    .endm',
         '',
         '    .macro original_instruction',
         f'    {code.original}',
@@ -193,9 +151,6 @@ def description(code):
     marks += [f'{look}: {move}' for value, look, move in MARKS if value in colors]
     if code.slug in LANDING:
         marks.append('Pink: the lowest up-B that lands on the stage')
-        marks += ['Outline by a platform: side-B from in it to slide off the edge', 'Bar on a platform: where it has to land']
-    elif code.slug in PLATFORMS:
-        marks.append('Bar on a platform: land an up-B in it to slide off the edge')
     lines, line = [], ''
     for mark in marks:
         if len(line) + len(mark) > 74:
@@ -230,7 +185,6 @@ def build_all():
         '*Ring, or dot and line: up-B. Thick bar: side-B. Dotted: double jump,',
         '*and where its height line goes at the ledge.',
         '*Dashed: air dodge. Upright line: grapple. Two thin lines: down-B, mashed.',
-        '*Bars on platforms: land there to edge cancel. Outlines: side-B from there.',
         '*Legal stages. Visual only.'],
         'on-screen-recovery-sweetspots', None)
 

@@ -3,8 +3,7 @@
 python tests/test_recovery_sweetspots_gecko.py -v
 The 26 per-character codes and the on-screen one, from their distributed text, on test_upb_overlay_gecko.py's Machine
 (natives stubbed, GX FIFO writes recorded). Both are checked against what src/recovery_spots.h draws in Training Mode
-(test_recovery_spots.py's Machine), and src/edge_cancels.h on the platforms (test_edge_cancels.py's), so a change there
-without rebuilding the codes fails here. Needs melee.iso,
+(test_recovery_spots.py's Machine), so a change there without rebuilding the codes fails here. Needs melee.iso,
 build/Start.dol, devkitPPC and unicorn in build/test-deps.
 """
 import math
@@ -37,42 +36,9 @@ IN_GAME = 0x08000002  # Slippi's online match: major 8, minor 2.
 TEAMS_MATCH, TEAM = 0x8046DB70, lambda port: 0x80453080 + port * 0xE90 + 0x47
 
 
-COLLISION = 0x80EA0000  # The stage's CollDataStage, CollLines, CollLineDescs and CollVerts.
-COLL_STAGE, COLL_LINES, COLL_VERTS = gecko.R13 - 0x51EC, gecko.R13 - 0x51E4, gecko.R13 - 0x51E8
-BATTLEFIELD = [(-576, 272, -200, 272), (-188, 544, 188, 544), (200, 272, 576, 272)]
-# Every way a floor line isn't one: off, not enabled, the main floor, Randall's width, a slope and a ceiling. Its ends
-# can be either way around, and Fountain of Dreams' are a little off level.
-AWKWARD = [*BATTLEFIELD, (-684, 0, 684, 0), (0, 300, 119, 300), (0, 100, 300, 200), (300, 400, 0, 400), (-495, 161, -210, 162),
-           (-300, 600, 0, 600)]
-KINDS = {'line0': (1, 1, 1, 0), 'line1': (1, 1, 0, 1), 'line3': (1, 0, 0, 0), 'line8': (0, 1, 0, 0)}
-
-
-def lay(m, lines, **kinds):
-    """The stage's floor lines, as test_edge_cancels.py's Machine.stage lays them."""
-    line_at, desc_at, vert_at = COLLISION + 0x100, COLLISION + 0x400, COLLISION + 0x800
-    m.w(COLL_STAGE, COLLISION)
-    m.w(COLL_LINES, line_at)
-    m.w(COLL_VERTS, vert_at)
-    m.w(COLLISION + 4, 2 * len(lines))
-    m.w(COLLISION + 0xC, len(lines))
-    m.lines_off = set()
-    for i, (x0, y0, x1, y1) in enumerate(lines):
-        floor, platform, disabled, off = kinds.get(f'line{i}', (1, 1, 0, 0))
-        m.w(line_at + 8 * i, desc_at + 0x10 * i)
-        m.cpu.mem_write(desc_at + 0x10 * i, struct.pack('>8h', 2 * i, 2 * i + 1, 0, 0, 0, 0, 0, 0))
-        m.w(desc_at + 0x10 * i + 0xD, disabled << 4 | floor, 'B')
-        m.w(desc_at + 0x10 * i + 0xE, platform, 'B')
-        for n, (x, y) in enumerate(((x0, y0), (x1, y1))):
-            m.cpu.mem_write(vert_at + 0x18 * (2 * i + n), struct.pack('>6f', 999, 999, x / 10, y / 10, 999, 999))
-        if off:
-            m.lines_off.add(i)
-
-
 def reset(m):
     """Nobody in the match on Final Destination, offline, free for all, with port 1 the only human."""
-    m.players, m.stage, m.ledges, m.humans, m.lines_off = {}, 32, LEDGES, {0}, set()
-    for pointer in COLL_STAGE, COLL_LINES, COLL_VERTS:  # No platforms.
-        m.w(pointer, 0)
+    m.players, m.stage, m.ledges, m.humans = {}, 32, LEDGES, {0}
     m.w(SCENE, 0)
     m.w(ONLINE_POINTER, 0)
     m.w(TEAMS_MATCH, 0, 'B')
@@ -176,21 +142,6 @@ def from_the_ledge(batches):
             vertices = [v for pair in sorted(pairs, key=lambda pair: [near(v) for v in pair]) for v in pair]
         found.append((shape, width, count, vertices))
     return found
-
-
-def on_platforms(edges, kind, whose, lines, **kinds):
-    """What Training Mode draws on those platforms in yours or an opponent's shades, in gecko.Machine.drawn's shape."""
-    edges.stage(lines, **kinds)
-    theirs = {edges.fn('TestShade', YOURS, move) & 0xFFFFFFFF: edges.fn('TestShade', whose, move) & 0xFFFFFFFF
-              for move in range(training.RING)}
-    return [(shape, width, len(vertices), [(x, y, 0.0, theirs[c]) for x, y, c in vertices])
-            for vertices, shape, width, _ in edges.edges(kind)]
-
-
-def left_to_right(batches):
-    """from_the_ledge() for the platforms' bars, which the per-character codes draw from the edge on both sides."""
-    return [(shape, width, count, sorted(vertices)) if count == 2 else (shape, width, count, vertices)
-            for shape, width, count, vertices in batches]
 
 
 class Drawn(unittest.TestCase):
@@ -343,29 +294,6 @@ class CharacterTests(Drawn):
                     m.draw(slug, 0)
                     self.assertEqual(m.fifo, [])
 
-    def test_the_platform_edge_cancels_are_training_modes(self):
-        edges, m = builds.edge_machine(), self.m
-        for slug, character in CODES.items():
-            for whose in (YOURS, THEIRS):
-                m.players, m.humans = {}, {2 if whose == YOURS else 3}
-                m.add_player(2, character.kind)
-                for pointer in COLL_STAGE, COLL_LINES, COLL_VERTS:
-                    m.w(pointer, 0)
-                m.draw(slug, 0)
-                ledges = m.drawn()
-                for lines, kinds in ((BATTLEFIELD, {}), (AWKWARD, KINDS), ([(-495, 123, -210, 123)], {}), ([], {})):
-                    with self.subTest(slug=slug, whose=whose, lines=len(lines)):
-                        lay(m, lines, **kinds)
-                        m.draw(slug, 0)
-                        got, want = m.drawn(), on_platforms(edges, character.kind, whose, lines, **kinds)
-                        self.assertEqual(got[:len(ledges)], ledges)
-                        self.assertDrawn(left_to_right(got[len(ledges):]), left_to_right(want))
-                        count = {len(BATTLEFIELD): 3, len(AWKWARD): 3, 1: 1, 0: 0}[len(lines)]
-                        each = {'fox': 4, 'falco': 4, 'pikachu': 2, 'pichu': 2}.get(slug, 0)
-                        self.assertEqual(len(want), count * each)
-                        self.assertEqual({args[:3] for args in m.named('HSD_StateSetZMode')[len(ledges):]},
-                                         {(0, 7, 0)} if want else set())
-
     def test_the_asm_is_what_the_header_draws_now(self):
         for slug, shapes in builds.recorded().items():
             with self.subTest(slug=slug):
@@ -434,19 +362,6 @@ class OnScreenTests(Drawn):
         m.humans = set()
         m.add_fighter(1, MARTH)
         check((MARTH, THEIRS))
-
-    def test_the_platform_edge_cancels_are_training_modes(self):
-        """After each character's ledges, so an opponent's are under yours."""
-        edges, m = builds.edge_machine(), self.m
-        for lines, kinds in (BATTLEFIELD, {}), (AWKWARD, KINDS):
-            reset(m)
-            lay(m, lines, **kinds)
-            for port, kind in enumerate((FOX, 22, 12, 23, MARTH)):
-                m.add_fighter(port, kind)
-            want = []
-            for kind, whose in (22, THEIRS), (12, THEIRS), (23, THEIRS), (MARTH, THEIRS), (FOX, YOURS):
-                want += wanted(self.training, kind, whose, True) + on_platforms(edges, kind, whose, lines, **kinds)
-            self.assertDrawn(self.drawn(), want)
 
     def test_zelda_and_sheik_swap_as_they_transform(self):
         for kind in (ZELDA, SHEIK, ZELDA):
