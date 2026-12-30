@@ -82,6 +82,8 @@ python tests/test_recovery_punish_gecko.py -v
 python tests/test_smash_timing_gecko.py -v
 python tests/test_timing_fuses_only_gecko.py -v
 python tests/test_boost_grab_gecko.py -v
+python tests/test_run_turnaround_gecko.py -v
+python tests/test_translucent_ready_go_gecko.py -v
 python tests/test_edge_cancel_gecko.py -v
 python tests/test_gecko_playback.py -v
 python tests/test_camera_view_tyro_customized_widescreen_zoom_gecko.py -v
