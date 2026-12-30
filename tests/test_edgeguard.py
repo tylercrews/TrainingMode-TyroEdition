@@ -1937,9 +1937,9 @@ class RecoverySpotsTests(unittest.TestCase):
         self.fighter(self.CPU, self.FALCON)
         self.m.call('TestOverlayRows', 1, 0)
         without = self.drawn()
-        kills = without[-4 * int(448 / 12):]  # Xs all along the bottom, last.
+        kills = without[-4 * (int(448 / 24) + int(448 / 3.2)):]  # Xs all along the bottom, last.
         self.assertEqual({c for _, _, c in kills}, {self.UP_B})
-        self.assertAlmostEqual(max(y for _, y, _ in kills) - min(y for _, y, _ in kills), 5.67, places=2)
+        self.assertAlmostEqual(max(y for _, y, _ in kills) - min(y for _, y, _ in kills), 11.27, places=2)
         self.m.call('TestOverlayPlatform', -58, -20, 27)
         drawn = self.drawn()
         added = drawn[len(without) - len(kills):-len(kills)]

@@ -27,7 +27,7 @@ They only draw: they read the stage's ledges and who's playing, and never change
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
 | Fox's and Falco's Landing Line | a thin line under the ring | pink |
 | [Farthest up-B](../../docs/RECOVERY-SWEETSPOTS.md#the-farthest-up-b) (Fox, Falco) | a dot with an arrow: up-B from the dot, aimed the way the arrow points | blue |
-| [Up-B kills you](../../docs/RECOVERY-SWEETSPOTS.md#where-up-b-kills-you) (Fox, Falco) | Xs all along the bottom blast zone | blue |
+| [Up-B kills you](../../docs/RECOVERY-SWEETSPOTS.md#where-up-b-kills-you) (Fox, Falco) | a line of tiny Xs all along the bottom, with big ones under it | blue |
 | [Platform edge cancels](#platform-edge-cancels) (Fox, Falco) | a triangle in the air by each platform edge | sky blue |
 
 - **The shape is the move and the color is whose it is:** yours are always shades of blue, and your opponents' are shades of red. Online you're the local player, whatever port that is, and offline (or in a replay) the human on the lowest port. In teams, your teammates' are blue too.
@@ -41,7 +41,7 @@ They only draw: they read the stage's ledges and who's playing, and never change
 - **Both zips:** Pikachu's and Pichu's ring is only how far the first zip goes. The line outside it is the farthest both can sweetspot the ledge from, [with the right two angles](../../docs/RECOVERY-SWEETSPOTS.md#both-zips).
 - **The Landing Line** is the lowest Fox or Falco can up-B from and still land on the stage, for each angle up toward it. From above it, aim just over the ledge.
 - **The arrow** is the farthest out Fox or Falco can be, level with the stage, and still [make the ledge with up-B](../../docs/RECOVERY-SWEETSPOTS.md#the-farthest-up-b), and the angle that does it: about 18 degrees up, close to the shallowest the stick can aim that isn't flat.
-- **The Xs** along the bottom blast zone are where [up-B kills you](../../docs/RECOVERY-SWEETSPOTS.md#where-up-b-kills-you): Fox and Falco sink as they charge, and with your feet anywhere in the Xs that drops you into it.
+- **The line of tiny Xs** along the bottom is your last call to [up-B](../../docs/RECOVERY-SWEETSPOTS.md#where-up-b-kills-you), and the big Xs fill in under it. Fox and Falco sink as they charge, which drops them into the blast zone. The line is two frames of falling over where that kills you, so there's time to press, and so it's on screen before you reach it.
 - **The dots at the ledge** go with the Double Jump Height line, which follows you in the air. Bring it level with them and double jump, and you grab the ledge at the jump's peak. If your line touches them, you're close enough to drift there too. It's the same mark as the [Double Jump Ledge Sweetspot](../double-jump-ledge-sweetspot/README.md) code's.
 - Kirby's and Jigglypuff's double jump line and dots are for the first of their five.
 - **Left out:** Yoshi's and Jigglypuff's up-B, which don't recover, and moves that don't get you to the ledge. The [checklist](../../notes/RECOVERY-SWEETSPOT-TODO.md) has every move and why.

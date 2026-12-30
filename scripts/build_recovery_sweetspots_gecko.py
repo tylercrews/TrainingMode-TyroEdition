@@ -132,9 +132,11 @@ def recorded():
 
 
 def kill_line(code):
-    """The kill line's numbers in src/recovery_spots.h: how far up-B drops him, and from one X to the next."""
+    """The kill line's two rows of Xs from src/recovery_spots.h: (size, step, how far over the blast zone, width) each."""
     text = (ROOT / 'src/recovery_spots.h').read_text(encoding='utf-8')
-    return [re.search(rf'#define {name} (\S+)f', text).group(1) for name in (f'SINK_{code.slug.upper()}', 'KILL_STEP')]
+    number = lambda name: float(re.search(rf'#define {name} ([\d.]+)', text).group(1))
+    row = lambda name, up: (number(name), number(f'{name}_STEP'), up, int(number(f'{name}_WIDTH')))
+    return row('KILL_BIG', 0), row('KILL_TINY', number(f'SINK_{code.slug.upper()}') + number('KILL_MARGIN') - number('KILL_TINY'))
 
 
 def points(shapes, shades):
@@ -176,12 +178,13 @@ def asm(code, recording):
     ]
     lines += [*points(shapes, shades), '    .endm']
     if code.slug in SPACIES:
-        sink, step = kill_line(code)
         up_b = next(n for n, shade in enumerate(shades) if f'{shade[0]:08X}' == UP_B)
-        lines += ['', '    # Xs where his up-B drops him into the bottom blast zone, in this one of the',
-                  '    # shades: how tall and wide each is, from one to the next, and half of what\'s', '    # between them.',
-                  f'    .set KILL_LINE, {up_b}', '    .macro kill_line_data',
-                  f'    .float {sink}, {step}, {(float(step) - float(sink)) / 2:.4f}', '    .endm']
+        lines += ['', "    # Xs where it's too late to up-B, over the bottom blast zone, in this one of the",
+                  '    # shades: big ones, then a row of tiny ones along the line over them.',
+                  f'    .set KILL_LINE, {up_b}', '    .macro kill_line_data']
+        for size, step, up, width in kill_line(code):
+            lines += [f'    .float {size}, {step}, {(step - size) / 2:.4f}, {up:.4f}', f'    .long {width}']
+        lines += ['    .endm']
     if platform:
         lines += ['', '    # Platform edge cancels (src/edge_cancels.h): out from a platform\'s right', '    # edge, up from it.',
                   '    .macro platform_data', *points(platform, shades), '    .endm']

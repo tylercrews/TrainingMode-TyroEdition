@@ -329,12 +329,14 @@
     .long 0                          # end
     .endm
 
-    # Xs where his up-B drops him into the bottom blast zone, in this one of the
-    # shades: how tall and wide each is, from one to the next, and half of what's
-    # between them.
+    # Xs where it's too late to up-B, over the bottom blast zone, in this one of the
+    # shades: big ones, then a row of tiny ones along the line over them.
     .set KILL_LINE, 0
     .macro kill_line_data
-    .float 6.04, 12., 2.9800
+    .float 8.0, 24.0, 8.0000, 0.0000
+    .long 24
+    .float 1.6, 3.2, 0.8000, 10.0400
+    .long 8
     .endm
 
     # Platform edge cancels (src/edge_cancels.h): out from a platform's right

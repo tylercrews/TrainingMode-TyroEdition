@@ -20,7 +20,7 @@
 | Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
 | [Farthest up-B](#the-farthest-up-b) (Fox, Falco) | a dot with an arrow: up-B from the dot, aimed the way the arrow points | blue |
-| [Up-B kills you](#where-up-b-kills-you) (Fox, Falco) | Xs all along the bottom blast zone | blue |
+| [Up-B kills you](#where-up-b-kills-you) (Fox, Falco) | a line of tiny Xs all along the bottom, with big ones under it | blue |
 | [Platform edge cancels](#platform-edge-cancels) (Fox, Falco) | a triangle in the air by each platform edge | sky blue |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
@@ -76,9 +76,11 @@ The ring is for going straight at the ledge. Fox and Falco get there from farthe
 
 ## Where up-B kills you
 
-The up-B stops your fall and then sinks you while it charges, 5.7 units for Fox and 6 for Falco, however you were moving. If that takes your feet under the bottom blast zone, you die before it goes anywhere. The Xs are as tall as that drop, so **with your feet anywhere in them, up-B kills you**. Just over them it doesn't.
+The up-B stops your fall and then sinks you while it charges, 5.7 units for Fox and 6 for Falco, however you were moving. If that takes your feet under the bottom blast zone, you die before it goes anywhere. **The line of tiny Xs is your last call: up-B before your feet reach it.** The big Xs under it fill the space down to the blast zone.
 
-They go across the whole bottom of the stage, just over the blast zone. The one way through is still being on your way up from a hit, since that carries you up as you charge.
+The line is about twice as high as the drop, so you'd still make it from just under it, but only for the two frames it takes to fall the rest of the way. By the time you see that and press, it's usually too late. Being higher also gets the line on screen before you're at it, since the camera only goes down about as far as your feet.
+
+They go across the whole bottom of the stage. The one way out from lower down is still being on your way up from a hit, since that carries you up as you charge.
 
 ## Platform edge cancels
 

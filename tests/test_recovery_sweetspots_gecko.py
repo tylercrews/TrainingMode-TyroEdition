@@ -268,8 +268,8 @@ class CharacterTests(Drawn):
                     got, want = self.m.drawn(), wanted(self.training, character.kind, whose)
                     kills = kill_line(self.training, character.kind, whose, self.m.blast)
                     if kills:  # After both ledges.
-                        self.assertDrawn(got[-1:], kills)
-                        got = got[:-1]
+                        self.assertDrawn(got[-len(kills):], kills)
+                        got = got[:-len(kills)]
                     if slug in builds.LANDING:  # Their Landing Line goes first at each ledge, which Training Mode doesn't draw.
                         pink = [batch for batch in got if {v[3] for v in batch[3]} == {PINK}]
                         self.assertEqual(len(pink), 6)
@@ -357,7 +357,7 @@ class CharacterTests(Drawn):
                     m.w(pointer, 0)
                 m.draw(slug, 0)
                 kills = kill_line(self.training, character.kind, whose, m.blast)
-                ledges = m.drawn()[:-1] if kills else m.drawn()
+                ledges = m.drawn()[:-len(kills)] if kills else m.drawn()
                 for lines, kinds in ((BATTLEFIELD, {}), (AWKWARD, KINDS), ([(-495, 123, -210, 123)], {}), ([], {})):
                     with self.subTest(slug=slug, whose=whose, lines=len(lines)):
                         lay(m, lines, **kinds)
@@ -376,15 +376,13 @@ class CharacterTests(Drawn):
         for slug in ('fox', 'falco'):
             m.players = {}
             m.add_player(0, CODES[slug].kind)
-            for blast in ((-224, 224, -108.8), (-175.7, 173.6, -91), (-255, 255, -123), (-5, 5, -100)):  # The last has no room.
+            for blast in ((-224, 224, -108.8), (-175.7, 173.6, -91), (-255, 255, -123), (-5, 5, -100)):  # The last only has room for tiny ones.
                 with self.subTest(slug=slug, blast=blast):
                     m.blast = dict(zip(('Left', 'Right', 'Bottom'), blast))
                     m.draw(slug, 0)
                     want = kill_line(self.training, CODES[slug].kind, YOURS, m.blast)
-                    self.assertEqual(len(want), blast[0] != -5)
-                    got = m.drawn()
-                    lines = [batch for batch in got if len(batch[3]) == 4 * int((blast[1] - blast[0]) / 12) and batch == got[-1]]
-                    self.assertDrawn(lines if want else [], want)
+                    self.assertEqual(len(want), 1 if blast[0] == -5 else 2)
+                    self.assertDrawn(m.drawn()[-len(want):], want)
         m.blast = {'Left': -246.0, 'Right': 246.0, 'Bottom': -140.0}
 
     def test_the_asm_is_what_the_header_draws_now(self):

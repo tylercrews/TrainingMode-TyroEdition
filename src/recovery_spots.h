@@ -15,7 +15,8 @@
  * The shape says which move it is:
  * - Up-B: a ring, or a dot with a line on from it. The dot is the fastest grab.
  *   Fox's and Falco's farthest is a dot with an arrow the way to aim, and Xs over
- *   the bottom blast zone are where they'd fall into it as they charge.
+ *   the bottom blast zone, with a line of tiny ones on top, are where it's too late
+ *   to: they fall into it as they charge.
  * - Side-B: a solid thick bar.
  * - Double jump: a dotted line, where the rings show, and a short one at the
  *   ledge, where the Double Jump Height line is when you're at the right height
@@ -217,8 +218,13 @@ static inline bool Recovery_Yours(int port, int you, bool teams, int team, int y
 #define SPOT_PAIR 1.f
 #define SPOT_TENTH .1f
 #define SPOT_ARROW 6.f     // How long the farthest up-B's arrowhead is, and half as wide.
-#define KILL_STEP 12.f     // From one X of the kill line to the next.
-#define KILL_WIDTH 24      // They're a warning, so they're twice as thick.
+#define KILL_MARGIN 5.6f   // How far over the drop the kill line is: two frames of Fox falling.
+#define KILL_TINY 1.6f     // Its Xs' size, and from one to the next.
+#define KILL_TINY_STEP 3.2f
+#define KILL_TINY_WIDTH 8
+#define KILL_BIG 8.f       // The same for the ones that fill in under it.
+#define KILL_BIG_STEP 24.f
+#define KILL_BIG_WIDTH 24
 
 static inline void Spot_Vertex(float x, float y, unsigned rgba) {
     GFX_AddVtx(x, y, 0, (GXColor) { rgba >> 24, rgba >> 16, rgba >> 8, rgba });
@@ -328,27 +334,38 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
         DrawCross(t.target, TARGET_SIZE, guide.mark);
 }
 
-/* Where an up-B kills Fox and Falco: Xs all along the bottom blast zone, as tall
- * as they sink while they charge. The charge stops their fall and then lets them
- * down by the same amount every time, and nothing they can do stops it, so with
- * your feet anywhere the Xs are, you're gone before it leaves. Once per fighter
- * rather than per ledge. Draw with the match camera current. */
+/* A row of Xs from one side blast zone to the other, y up to y + size. */
+static inline void KillRow(float y, float size, float step, int width, GXColor color) {
+    float left = Stage_GetBlastzoneLeft();
+    int count = (Stage_GetBlastzoneRight() - left) / step;
+    if (count <= 0)
+        return;
+    GUIDE_START(count * 4, (GFX_Params) { .shape = GX_LINES, .size = width, .no_depth = true });
+    for (int i = 0; i < count; ++i) {
+        float x = left + (step - size) * .5f + step * i;
+        GFX_AddVtx(x, y, 0, color);
+        GFX_AddVtx(x + size, y + size, 0, color);
+        GFX_AddVtx(x, y + size, 0, color);
+        GFX_AddVtx(x + size, y, 0, color);
+    }
+}
+
+/* Where it's too late for Fox and Falco to up-B: a row of tiny Xs whose top is
+ * the line, and big ones spread out under it down to the bottom blast zone. The
+ * charge stops their fall and then lets them down by the same amount every time,
+ * and nothing they can do stops it, so with your feet that low you're gone before
+ * it leaves. The line is KILL_MARGIN over that, since you fall most of it between
+ * seeing it and up-Bing, and since the bottom of the screen follows a falling
+ * fighter's feet: Xs only as tall as the drop came on screen after it was too
+ * late. Once per fighter rather than per ledge. Draw with the match camera
+ * current. */
 static inline void RecoverySpots_DrawKillLine(FighterData *ft, GXColor color) {
     if (!IsSpacie(ft))
         return;
-    float sink = ft->kind == FTKIND_FOX ? SINK_FOX : SINK_FALCO;
-    float left = Stage_GetBlastzoneLeft(), bottom = Stage_GetBlastzoneBottom();
-    int count = (Stage_GetBlastzoneRight() - left) / KILL_STEP;
-    if (count <= 0)
-        return;
-    GUIDE_START(count * 4, (GFX_Params) { .shape = GX_LINES, .size = KILL_WIDTH, .no_depth = true });
-    for (int i = 0; i < count; ++i) {
-        float x = left + (KILL_STEP - sink) * .5f + KILL_STEP * i;
-        GFX_AddVtx(x, bottom, 0, color);
-        GFX_AddVtx(x + sink, bottom + sink, 0, color);
-        GFX_AddVtx(x, bottom + sink, 0, color);
-        GFX_AddVtx(x + sink, bottom, 0, color);
-    }
+    float line = (ft->kind == FTKIND_FOX ? SINK_FOX : SINK_FALCO) + KILL_MARGIN;
+    float bottom = Stage_GetBlastzoneBottom();
+    KillRow(bottom, KILL_BIG, KILL_BIG_STEP, KILL_BIG_WIDTH, color);
+    KillRow(bottom + (line - KILL_TINY), KILL_TINY, KILL_TINY_STEP, KILL_TINY_WIDTH, color);
 }
 
 #endif

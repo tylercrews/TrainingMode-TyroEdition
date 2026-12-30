@@ -256,7 +256,7 @@ class TableTest(unittest.TestCase):
                 self.assertFalse(grabs(x0 - 2, 0, 0))  # Straight forward falls short of it.
 
     def test_sink(self):
-        """How far the charge drops them, which is what the kill line's Xs are as tall as, whatever they were doing."""
+        """How far the charge drops them, which the kill line is a margin over, whatever they were doing."""
         for prefix, name in (('Fx', 'FOX'), ('Fc', 'FALCO')):
             ft = fighter(prefix)
             tall = float(re.search(rf'#define SINK_{name} (\S+)f', spots.HEADER.read_text(encoding='utf-8')).group(1))
@@ -468,22 +468,26 @@ class DrawTest(unittest.TestCase):
                 self.assertAlmostEqual(math.dist(middle, (x0, y0)) + 6, math.dist((x0, y0), (x1, y1)), delta=.05)  # On the line.
 
     def test_the_kill_line(self):
-        """Xs from one side blast zone to the other, from the bottom one up to where he'd just make it, for Fox and Falco."""
+        """Fox's and Falco's rows of Xs from one side blast zone to the other: big ones up from the bottom one, then tiny
+        ones up to the line, 5.6 over where he'd just make it."""
         for left, right, bottom in ((-224, 224, -108.8), (-175.7, 173.6, -91), (-198.75, 198.75, -146.25)):
-            for kind, tall in ((1, 5.67), (22, 6.04)):
+            for kind, line in ((1, 5.67 + 5.6), (22, 6.04 + 5.6)):
                 for shades in SHADES:
-                    drawn = self.m.kill_line(kind, left, right, bottom, shades)
-                    (vertices, shape, width, on_top), = drawn
-                    self.assertEqual((shape, width, on_top), (0xA8, 24, 1))
-                    self.assertEqual({c for *_, c in vertices}, {self.m.fn('TestShade', shades, UP_B) & 0xFFFFFFFF})
-                    self.assertEqual(len(vertices), int((right - left) / 12) * 4)
-                    for i in range(0, len(vertices), 4):
-                        (ax, ay, _), (bx, by, _), (cx, cy, _), (dx, dy, _) = vertices[i:i + 4]
-                        self.assertAlmostEqual(ax, left + 12 * (i // 4) + (12 - tall) / 2, delta=.02)
-                        for got, want in zip((ay, bx, by, cx, cy, dx, dy),
-                                             (bottom, ax + tall, bottom + tall, ax, bottom + tall, ax + tall, bottom)):
-                            self.assertAlmostEqual(got, want, delta=.02)
-                    self.assertTrue(left < vertices[0][0] and right - 12 < vertices[-1][0] < right)
+                    rows = self.m.kill_line(kind, left, right, bottom, shades)
+                    self.assertEqual(len(rows), 2)
+                    for drawn, size, step, low, thick in zip(rows, (8, 1.6), (24, 3.2), (bottom, bottom + line - 1.6), (24, 8)):
+                        vertices, shape, width, on_top = drawn
+                        self.assertEqual((shape, width, on_top), (0xA8, thick, 1))
+                        self.assertEqual({c for *_, c in vertices}, {self.m.fn('TestShade', shades, UP_B) & 0xFFFFFFFF})
+                        self.assertEqual(len(vertices), int((right - left) / step) * 4)
+                        for i in range(0, len(vertices), 4):
+                            (ax, ay, _), (bx, by, _), (cx, cy, _), (dx, dy, _) = vertices[i:i + 4]
+                            self.assertAlmostEqual(ax, left + step * (i // 4) + (step - size) / 2, delta=.02)
+                            for got, want in zip((ay, bx, by, cx, cy, dx, dy),
+                                                 (low, ax + size, low + size, ax, low + size, ax + size, low)):
+                                self.assertAlmostEqual(got, want, delta=.02)
+                        self.assertTrue(left < vertices[0][0] and right - 2 * step < vertices[-1][0] < right)
+                    self.assertLess(bottom + 8, bottom + line - 1.6)  # The rows don't touch.
         for kind in set(range(27)) - {1, 22}:
             self.assertEqual(self.m.kill_line(kind, -224, 224, -108.8), [])
 

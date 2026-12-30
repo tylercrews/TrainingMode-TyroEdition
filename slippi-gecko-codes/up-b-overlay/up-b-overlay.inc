@@ -80,6 +80,16 @@
     .set Stage_GetBlastzoneLeft, 0x80224B50
     .set Stage_GetBlastzoneBottom, 0x80224B80
 
+    # kill_line_data: KILL_ROWS rows of Xs, each how big they are, from one to the
+    # next, half of what's between them, how far over the blast zone and line width.
+    .set KILL_ROWS, 2
+    .set KILL_SIZE, 0x0
+    .set KILL_STEP, 0x4
+    .set KILL_SPACE, 0x8
+    .set KILL_UP, 0xC
+    .set KILL_WIDTH, 0x10
+    .set KILL_ROW_SIZE, 0x14
+
     .macro kill_point x, y
     stfs \x, 0(r26)
     stfs \y, 0(r26)
@@ -397,8 +407,12 @@ EndPlatforms:
     .endif
 
     .ifdef KILL_LINE
-    # Then Xs all along the bottom blast zone, as tall as the character sinks
-    # while the up-B charges (src/recovery_spots.h's RecoverySpots_DrawKillLine).
+    # Then Xs all along the bottom blast zone, where it's too late to up-B: big
+    # ones, and a row of tiny ones for the line over them
+    # (src/recovery_spots.h's RecoverySpots_DrawKillLine).
+    addi r28, r31, KillLine - DataTable - 4  # r28 = this row
+    li r30, KILL_ROWS
+KillRow:
     branchl r12, Stage_GetBlastzoneLeft
     stfs f1, LEDGES(r1)
     branchl r12, Stage_GetBlastzoneBottom
@@ -406,26 +420,28 @@ EndPlatforms:
     branchl r12, Stage_GetBlastzoneRight
     lfs f0, LEDGES(r1)
     fsubs f1, f1, f0
-    lfs f0, (KillLine - DataTable)(r31)
+    lfs f0, KILL_STEP(r28)
     fdivs f1, f1, f0
     fctiwz f1, f1
     stfd f1, LEDGES + 8(r1)
     lwz r27, LEDGES + 0xC(r1)        # how many
     cmpwi r27, 0
-    ble DrawExit
+    ble NextKillRow
     li r3, GX_LINES
     slwi r4, r27, 2
-    li r5, 24                        # KILL_WIDTH
+    lwz r5, KILL_WIDTH(r28)
     bl Begin
     lwz r4, SHADE_ROW(r1)
     lwz r4, 4 * KILL_LINE(r4)        # color
     lfs f0, D_ZERO(r31)
     lfs f1, LEDGES(r1)
     lfs f2, LEDGES + 4(r1)
-    lfs f3, (KillLine - DataTable - 4)(r31)
-    lfs f5, (KillLine - DataTable)(r31)
-    lfs f6, (KillLine - DataTable + 4)(r31)
+    lfs f3, KILL_SIZE(r28)
+    lfs f5, KILL_STEP(r28)
+    lfs f6, KILL_SPACE(r28)
+    lfs f7, KILL_UP(r28)
     fadds f1, f1, f6                 # its left,
+    fadds f2, f2, f7                 # its bottom
     fadds f4, f2, f3                 # and its top
 Kill:
     fadds f6, f1, f3
@@ -436,6 +452,10 @@ Kill:
     fadds f1, f1, f5
     subic. r27, r27, 1
     bgt Kill
+NextKillRow:
+    addi r28, r28, KILL_ROW_SIZE
+    subic. r30, r30, 1
+    bgt KillRow
     .endif
 
 DrawExit:
