@@ -1829,8 +1829,8 @@ class RecoveryRowSaveTests(unittest.TestCase):
 
 
 class RecoverySpotsTests(unittest.TestCase):
-    """The Player and CPU Recovery Sweetspots: every mark recovery_spots.h draws, at both
-    ledges (test_recovery_spots.py checks the marks themselves)."""
+    """The Player and CPU Recovery Sweetspots: every mark recovery_spots.h and edge_cancels.h draw, at both
+    ledges (test_recovery_spots.py and test_edge_cancels.py check the marks themselves)."""
     GX_PIPE = 0xCC008000
     PLAYER, CPU = 0, 1
     MARIO, FOX, FALCON, SHEIK, POPO, PIKACHU, YOSHI, GAW = 0, 1, 2, 7, 10, 12, 14, 24
@@ -1931,6 +1931,24 @@ class RecoverySpotsTests(unittest.TestCase):
         self.assertEqual(self.drawn(), cpu + yours)
         self.m.call('TestOverlayRows', 0, 1)
         self.assertEqual(self.drawn(), cpu)
+
+    def test_platform_edge_cancels_and_the_kill_line_go_with_them(self):
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FALCON)
+        self.m.call('TestOverlayRows', 1, 0)
+        without = self.drawn()
+        kills = without[-4 * int(448 / 12):]  # Xs all along the bottom, last.
+        self.assertEqual({c for _, _, c in kills}, {self.UP_B})
+        self.assertAlmostEqual(max(y for _, y, _ in kills) - min(y for _, y, _ in kills), 5.67, places=2)
+        self.m.call('TestOverlayPlatform', -58, -20, 27)
+        drawn = self.drawn()
+        added = drawn[len(without) - len(kills):-len(kills)]
+        self.assertEqual(drawn, without[:-len(kills)] + added + kills)
+        self.assertEqual({c for _, _, c in added}, {self.SIDE_B})
+        self.assertFalse([x for x, y, _ in added if -57 < x < -21])  # Nothing on the platform.
+        self.assertEqual({x > 0 for x, *_ in added}, {True, False})  # One off each side of it.
+        self.m.call('TestOverlayRows', 0, 1)  # Falcon has neither.
+        self.assertEqual(self.drawn(), self.spots(self.CPU, True))
 
     def test_the_rows_leave_a_fighter_to_the_global_setting(self):
         """The global Recovery Sweetspots draws the same marks itself, so yours stop while it's On, and

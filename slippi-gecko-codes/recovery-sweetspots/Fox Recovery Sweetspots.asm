@@ -7,6 +7,7 @@
     .set FIGHTER_KIND, 1
     .set BEHIND, 1
     .set SHADES, 5
+    .set PLATFORMS, 1
 
     # The shades they're drawn in: yours, then an opponent's.
     .macro whose_shades
@@ -312,6 +313,77 @@
     shaded GX_LINES, 24, 2, 4
     point 66.7000, -17.3000
     point 79.7000, -17.3000
+    shaded GX_POINTS, 42, 1, 0
+    point 112.1000, 0.0000
+    shaded GX_LINES, 12, 2, 0
+    point 112.1000, 0.0000
+    point 83.5000, 9.0000
+    shaded GX_LINES, 12, 2, 0
+    point 83.5000, 9.0000
+    point 90.1238, 10.0606
+    shaded GX_LINES, 12, 2, 0
+    point 83.5000, 9.0000
+    point 88.3228, 4.3373
+    .long 0                          # end
+    .endm
+
+    # Xs where his up-B drops him into the bottom blast zone, in this one of the
+    # shades: how tall and wide each is, from one to the next, and half of what's
+    # between them.
+    .set KILL_LINE, 0
+    .macro kill_line_data
+    .float 5.67, 12., 3.1650
+    .endm
+
+    # Platform edge cancels (src/edge_cancels.h): out from a platform's right
+    # edge, up from it.
+    .macro platform_data
+    shaded GX_LINESTRIP, 10, 45, 4
+    point -63.5000, -4.7000
+    point -65.1000, -4.6000
+    point -66.7000, -4.5000
+    point -68.2000, -4.3000
+    point -69.6000, -4.1000
+    point -71.0000, -3.8000
+    point -72.3000, -3.4000
+    point -73.5000, -2.9000
+    point -74.7000, -2.3000
+    point -75.8000, -1.7000
+    point -76.8000, -1.0000
+    point -77.8000, -0.2000
+    point -78.6000, 0.7000
+    point -79.4000, 1.7000
+    point -80.2000, 2.8000
+    point -80.9000, 4.0000
+    point -81.5000, 5.2000
+    point -82.0000, 6.6000
+    point -82.4000, 8.0000
+    point -82.8000, 9.5000
+    point -83.2000, 11.1000
+    point -83.4000, 12.7000
+    point -83.6000, 12.7000
+    point -83.6000, 11.1000
+    point -83.5000, 9.5000
+    point -83.5000, 8.0000
+    point -83.4000, 6.6000
+    point -83.3000, 5.2000
+    point -83.2000, 4.0000
+    point -83.1000, 2.8000
+    point -83.0000, 1.7000
+    point -82.9000, 0.7000
+    point -82.8000, -0.2000
+    point -82.7000, -1.0000
+    point -82.5000, -1.7000
+    point -82.4000, -2.3000
+    point -82.2000, -2.9000
+    point -82.1000, -3.4000
+    point -81.9000, -3.8000
+    point -81.7000, -4.1000
+    point -81.5000, -4.3000
+    point -79.7000, -4.5000
+    point -79.5000, -4.6000
+    point -79.5000, -4.7000
+    point -63.5000, -4.7000
     .long 0                          # end
     .endm
 

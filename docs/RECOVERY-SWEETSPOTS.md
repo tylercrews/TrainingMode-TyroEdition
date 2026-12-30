@@ -19,6 +19,9 @@
 | Air dodge | a dashed line | cyan, or the color you [pick](#the-air-dodge-lines-color) |
 | Grapple (Samus, Link, Young Link) | a thin slanted line, dim lower down | ice blue |
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
+| [Farthest up-B](#the-farthest-up-b) (Fox, Falco) | a dot with an arrow: up-B from the dot, aimed the way the arrow points | blue |
+| [Up-B kills you](#where-up-b-kills-you) (Fox, Falco) | Xs all along the bottom blast zone | blue |
+| [Platform edge cancels](#platform-edge-cancels) (Fox, Falco) | a triangle in the air by each platform edge | sky blue |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
 - **Lines are the lowest you can be.** From a little over a side-B, double jump, air dodge or down-B line you still grab, on the way down after. From under it you don't.
@@ -56,6 +59,34 @@ Some of Pikachu's farthest spots, and how he makes it from them (degrees up from
 - **What counts:** the second zip grabs on its way down, or as soon as he stops rising. Zipping close and then falling to the ledge reaches farther out, but it isn't a sweetspot, so the line leaves it out.
 - **The second zip** has to be more than 38 degrees off the first (Pichu's 5), or it doesn't come out. That's what keeps the line short of twice the ring.
 - **Blast zones:** on Yoshi's Story, Battlefield and Pokemon Stadium the bottom of the line is under the blast zone, so over that stretch he can make it from as low as he can be alive.
+
+## The farthest up-B
+
+The ring is for going straight at the ledge. Fox and Falco get there from farther out if they aim up a little, since they coast up over it and fall helpless down to it. The dot is the farthest out that works with your feet level with the stage, and the arrow is the angle:
+
+| | The dot | Straight forward | Straight at the ledge (the ring) |
+| --- | --- | --- | --- |
+| Fox | 112 out | 106 | 88 |
+| Falco | 88 out | 84 | 67 |
+
+- **The angle** is about 18 degrees up, close to the shallowest the stick can aim that isn't flat. Hold toward the stage the whole way, the fall included.
+- **Anywhere closer** at that height makes it too, though not always at that same angle.
+- **Higher up you can be farther out**, by about 0.4 for each unit, with the same angle. Lower down you have to be nearer and aim steeper.
+- **It's for a standstill,** like every other mark. Drifting in as you start adds about 8.
+
+## Where up-B kills you
+
+The up-B stops your fall and then sinks you while it charges, 5.7 units for Fox and 6 for Falco, however you were moving. If that takes your feet under the bottom blast zone, you die before it goes anywhere. The Xs are as tall as that drop, so **with your feet anywhere in them, up-B kills you**. Just over them it doesn't.
+
+They go across the whole bottom of the stage, just over the blast zone. The one way through is still being on your way up from a hit, since that carries you up as you charge.
+
+## Platform edge cancels
+
+Fox's and Falco's side-B can land on a platform and slide off its edge, which skips the landing lag. Each edge of each platform has a triangle in the air for it. Start a full side-B toward that edge with your feet in it, from a standstill, and **hold that way** as you land. If you let go, you teeter on the edge instead, which skips the lag too but stops you there.
+
+It's widest from a little under the platform's height, and it comes to a point about 13 over it. It's for the platform's far edge, so it's usually off the other side.
+
+The [Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) have all three too. How they're worked out is in the notes: [the farthest and the Xs](../notes/UPB-SWEETSPOT-RESEARCH.md#the-farthest-and-the-drop-t14), and [the edge cancels](../notes/EDGE-CANCELS.md#side-bs-and-zips-onto-platforms).
 
 ## In any match
 

@@ -1,12 +1,13 @@
 /* Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You), Powershield
  * Bubble and Edge Cancel Overlay from the production src/player_overlays_game.c: whose overlays it draws, where and
- * when. jump_lines.h, recovery_spots.h, dj_sweetspot.h, powershield_bubble.h and edge_cancel_overlay.h,
+ * when. jump_lines.h, recovery_spots.h, edge_cancels.h, dj_sweetspot.h, powershield_bubble.h and edge_cancel_overlay.h,
  * which draw them, have their own tests (test_targets.py, test_grabercise.py,
- * test_recovery_spots.py, test_dj_sweetspot.py, test_powershield.py, test_edgecancel.py), so here they're stand-ins that record each call;
+ * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py, test_powershield.py, test_edgecancel.py), so here they're stand-ins that record each call;
  * laser_lines.h is the real one, for LINES_GX_LINK and LegalStage.
  * tests/test_player_overlays.py drives it. */
 #define TM_JUMP_LINES_H
 #define TM_RECOVERY_SPOTS_H
+#define TM_EDGE_CANCELS_H
 #define TM_DJ_SWEETSPOT_H
 #define TM_POWERSHIELD_BUBBLE_H
 #define TM_EDGE_CANCEL_OVERLAY_H
@@ -56,6 +57,18 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
     test_plain = plain;
     test_air_dodge = dodge.r << 24 | dodge.g << 16 | dodge.b << 8 | dodge.a;
     TestRecord(CALL_UPB, ft - test_data, ledge.X, outward, colors->of[SPOT_UP_B].r / 10);
+}
+/* Edge cancels are counted apart, by port, so the calls stay one a ledge. */
+static int test_edges[6], test_edge_color;
+static inline void EdgeCancels_Draw(FighterData *ft, GXColor side_b) {
+    ++test_edges[ft - test_data];
+    test_edge_color = side_b.r;
+}
+/* And the kill lines. */
+static int test_kills[6], test_kill_color;
+static inline void RecoverySpots_DrawKillLine(FighterData *ft, GXColor up_b) {
+    ++test_kills[ft - test_data];
+    test_kill_color = up_b.r;
 }
 /* DJ Sweetspot's: the stage has test_ledge_count ledges (the first's x its
  * search count), and a fighter's next jump is its jumps used. */
@@ -191,8 +204,12 @@ void TestEvent(int major, int own_hops, int own_upb, int own_bubble, int own_edg
     test_desc.own_edge_cancel = own_edges;
     test_event_vars.event_desc = &test_desc;
 }
+int TestEdges(int ply) { return ply < 0 ? test_edge_color : test_edges[ply]; }
+int TestKills(int ply) { return ply < 0 ? test_kill_color : test_kills[ply]; }
 int TestDraw(int pass) {
     test_calls = 0;
+    TestClear(test_edges, sizeof(test_edges));
+    TestClear(test_kills, sizeof(test_kills));
     PlayerOverlays_GX(0, pass);
     return test_calls;
 }

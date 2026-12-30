@@ -45,7 +45,9 @@ None of these have been watched yet. Start from a standstill (Up-B Sweetspot's p
 - [ ] **The setting**: Off, You and Everyone on the Global Overlays page (A steps on, B back) and in Training Lab, still there after a restart. An Up-B Overlay (You) you had On is You.
 - [ ] **Whose**: yours blue on any port and your opponents' red, a ditto's blue, and a teammate's blue.
 - [ ] **Everyone**: CPUs too, and Zelda's switches to Sheik's as she transforms.
-- [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, yours blue when you're player 2 online, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them.
+- [ ] **The Gecko codes on Slippi**: the on-screen one with 2 and 4 players, yours blue when you're player 2 online, Zelda's swap to Sheik's, and one per-character code of each kind of hook (Fox's in StartMelee, Donkey Kong's in InitalizeCamera). Nothing on Pokémon Stadium's transformations hides them. Fox's triangles by Battlefield's platforms: a side-B from inside one slides off.
+- [ ] **Fox's and Falco's farthest up-B**: from the dot, aimed along the arrow and held in, grabs. From 3 farther out it doesn't.
+- [ ] **The Xs**: an up-B with your feet in them dies on every stage, and one from just over them doesn't.
 - [ ] Is it too much at once with 4 characters? Air dodges go first if so.
 
 ## Where the numbers come from

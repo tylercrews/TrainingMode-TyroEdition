@@ -1,9 +1,10 @@
 /* Standalone Slippi NTSC 1.02 Recovery Sweetspots, for whoever's on screen:
  * Training Mode's global Recovery Sweetspots on Everyone. Where to start every
  * recovery from to grab the ledge, at both ledges of the six legal stages, for
- * each character in the match, yours in blues and your opponents' in reds. src/recovery_spots.h,
- * which Training Mode draws it with, has every mark. The per-character codes
- * beside this one are the same marks, recorded
+ * each character in the match, yours in blues and your opponents' in reds.
+ * src/recovery_spots.h, which Training Mode draws it with, has every mark, and
+ * src/edge_cancels.h the platform edge cancels. The per-character codes beside
+ * this one are the same marks, recorded
  * (scripts/build_recovery_sweetspots_gecko.py).
  *
  * It keeps nothing between frames: each draw reads the stage and the fighters
@@ -16,9 +17,14 @@
 #define cos ((float (*)(float))0x80326240)
 #define sin ((float (*)(float))0x803263D4)
 #define sqrtf ((float (*)(float))0x8000D5BC)
+#define Stage_GetBlastzoneRight ((float (*)(void))0x80224B38)
+#define Stage_GetBlastzoneLeft ((float (*)(void))0x80224B50)
+#define Stage_GetBlastzoneBottom ((float (*)(void))0x80224B80)
 static void begin(int count, int shape, int size);
 #define GUIDE_START(count, ...) do { GFX_Params p_ = __VA_ARGS__; begin(count, p_.shape, p_.size); } while (0)
 #include "../../src/recovery_spots.h"
+#define GrColl_CheckIfLineEnabled ((int (*)(int))0x80054ED8)
+#include "../../src/edge_cancels.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
@@ -122,8 +128,11 @@ static void draw(GOBJ *gobj, int pass) {
         for (int port = 0; port < PORTS; ++port) {
             FighterData *ft = fighters[yours][port];
             if (!ft || (!yours && kinds[1] >> ft->kind & 1)) continue;
+            const RecoveryColors *colors = &Recovery_Shades[yours ? SHADES_BLUE : SHADES_RED];
             for (int side = 0; side < 2; ++side)
-                RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, &Recovery_Shades[yours ? SHADES_BLUE : SHADES_RED], true, 0);
+                RecoverySpots_Draw(ft, ledges[side], side * 2 - 1, colors, true, 0);
+            EdgeCancels_Draw(ft, colors->of[SPOT_SIDE_B]);
+            RecoverySpots_DrawKillLine(ft, colors->of[SPOT_UP_B]);
         }
 }
 

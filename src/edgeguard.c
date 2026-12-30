@@ -789,10 +789,12 @@ static void ChangeRecoveryPunish(GOBJ *menu_gobj, int value) {
 // Recovery Sweetspots ----------------------------------
 
 /* Where a fighter starts every recovery from to grab the ledge, at both ledges,
- * as the global Recovery Sweetspots draws them (player_overlays_game.c): yours
- * in shades of blue, the air dodge's in the global Air Dodge Lines color once
- * one's picked, and the CPU's in shades of red, without the dim marks and the
- * X, so the two read apart where they overlap. */
+ * where Fox and Falco side-B from to edge cancel on its platforms, and where their
+ * up-B drops them into the bottom blast zone, as the global Recovery Sweetspots
+ * draws them (player_overlays_game.c): yours in shades of blue, the
+ * air dodge's in the global Air Dodge Lines color once one's picked, and the
+ * CPU's in shades of red, without the dim marks and the X, so the two read
+ * apart where they overlap. */
 static void DrawRecoverySpots(GOBJ *fighter, bool cpu, int skip) {
     if (!fighter)
         return;
@@ -803,6 +805,8 @@ static void DrawRecoverySpots(GOBJ *fighter, bool cpu, int skip) {
         colors.of[SPOT_AIR_DODGE] = SolidLineColor(air_dodge);
     for (int side = 0; side < 2; ++side)
         RecoverySpots_Draw(ft, ledge_positions[side], side * 2 - 1, &colors, cpu, skip);
+    EdgeCancels_Draw(ft, colors.of[SPOT_SIDE_B]);
+    RecoverySpots_DrawKillLine(ft, colors.of[SPOT_UP_B]);
 }
 
 /* The Player and CPU Recovery Sweetspots rows, in world space with the match

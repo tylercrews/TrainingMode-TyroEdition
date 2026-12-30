@@ -235,6 +235,8 @@ static CollVert sim_verts[128];
 
 int GrColl_CheckIfLineEnabled(int line) { return 1; }
 float Stage_GetBlastzoneBottom(void) { return sim_blast_bottom; }
+float Stage_GetBlastzoneLeft(void) { return -224; }
+float Stage_GetBlastzoneRight(void) { return 224; }
 float Vec2_Normalize(Vec2 *v) {
     float length = sqrtf(v->X * v->X + v->Y * v->Y);
     if (length > 0.f) { v->X /= length; v->Y /= length; }
@@ -478,9 +480,22 @@ void TestOverlayRows(int player, int cpu) {
 }
 void TestFlag(int index, int value) { flags[index] = value; }
 int TestRecoverySpotsFlag(int everyone) { return everyone ? TM_FLAG_RECOVERY_SPOTS_ALL : TM_FLAG_RECOVERY_SPOTS; }
+/* A stage with one platform. */
+void TestOverlayPlatform(int left, int right, int y) {
+    static CollDataStage stage = { .line_num = 1, .vert_num = 2 };
+    static CollLineDesc desc = { .vert_prev = 0, .vert_next = 1, .is_floor = 1 };
+    static CollLine line = { .desc = &desc };
+    static CollVert verts[2];
+    ((u8 *)&desc)[0xE] = 1;
+    verts[0].pos_curr = (Vec2) { left, y };
+    verts[1].pos_curr = (Vec2) { right, y };
+    *stc_colldata = &stage;
+    *stc_collline = &line;
+    *stc_collvert = verts;
+}
 int TestDJSweetspotFlag(void) { return TM_FLAG_DJ_SWEETSPOT; }
 void TestOverlayDraw(int pass) { Draw_RecoverySpots(0, pass); }
-/* What recovery_spots.h draws for fighter `ply`: as the CPU's
+/* What recovery_spots.h and edge_cancels.h draw for fighter `ply`: as the CPU's
  * or yours, without the double jump's line or with it. */
 void TestSpotsOf(int ply, int cpu, int skip_dj) { DrawRecoverySpots(&gobjs[ply], cpu, skip_dj ? 1 << SPOT_DOUBLE_JUMP : 0); }
 /* Recovery Punish Timing's row: key 0 its value, 1 its previous value, 2 whether it's greyed out. */

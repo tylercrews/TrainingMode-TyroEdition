@@ -18,6 +18,8 @@ and air dodges from airdodge_ledge_lines.py.
   for the ledge themselves. The rest grab from the fall right after, like an air dodge.
 - The stick's held toward the stage, but for an up-B's own mark, which is with it up.
   Their dim marks are the ones with it toward the stage, for the up-Bs that turn.
+- Fox's and Falco's up-B has a spot for the farthest out it still makes it from (farthest), and how far it
+  drops them as it charges (sink), which kills them that far over the bottom blast zone.
 - Pikachu's and Pichu's up-B has a second line (two_zips), for how far both zips go: the farthest
   they can start, each way from the X, and still sweetspot the ledge with the second one.
 
@@ -58,6 +60,9 @@ RINGS = ('Fx', 'Fc', 'Sk', 'Zd', 'Mt', 'Pk', 'Pc', 'Ns')  # Their up-Bs are ring
 # it's the attribute at 0xE8.
 ZIP, ZIP_END, ZIP_COAST = 357, 358, 8
 ZIP_FRONT = {'Pk': 2.5, 'Pc': 2.0}
+CHARGE, FOX_FALL = 42, 358  # The frames Fox's and Falco's up-B charges for, and the state after its travel.
+STICK_UNITS = 80  # What the stick reads in, as far as it goes.
+ARROW = 30  # How long the line from the farthest up-B is.
 STICK_GAP = 17  # The least whole degrees off straight the stick can aim (16.8: upb_guides.h's GetStick).
 ZIP_STEP = 4    # Degrees between the line's points, upb_guides.h's ARC_STEP.
 UP = lambda n: (0, 1)  # noqa: E731
@@ -136,6 +141,10 @@ def up_b_paths(fighter):
 
 def up_b(fighter, box):
     p = fighter.prefix
+    if p in ('Fx', 'Fc'):
+        out, (across, up) = farthest(fighter, box)
+        out, size = math.floor(out * 10) / 10, ARROW / math.hypot(across, up)
+        return [('FARTHEST', 0, out, 0, out - across * size, up * size)]
     if p in RINGS or p in ('Ys', 'Pr'):  # Rings, or no recovery up-B.
         return []
     if p in PATHS[:4]:  # Barely rising, going sideways: held toward the stage all the way.
@@ -149,6 +158,35 @@ def up_b(fighter, box):
     if p in ('Mr', 'Dr', 'Ms', 'Fe', 'Pe', 'Gw'):  # Holding toward the stage turns these.
         marks = path_marks(box, fighter.fly('Hi', len(first), TOWARD), dim=1) + marks
     return marks
+
+
+def farthest(fighter, box):
+    """The farthest out from the ledge, with your feet level with it, that Fox's or Falco's up-B still makes it, as
+    (how far, the stick to aim it with in 80ths). Aimed straight at the ledge it only goes as far as the ring. Aimed
+    level or a little up it goes over the ledge's height and falls into the box, still going forward, and he drifts
+    in as he falls, helpless or not. The travel only looks for the ledge aimed down, and what's after it anywhere."""
+    c, best = air.attributes(fighter.ft.archive), (0, None)
+    for up in (0, *range(23, 40)):  # An axis under 23 reads as 0 (upb_guides.h's GetStick).
+        across = int(math.sqrt(STICK_UNITS ** 2 - up ** 2))
+        path = fighter.fly('Hi', 150, lambda n: (across / STICK_UNITS, up / STICK_UNITS) if n <= CHARGE else (1, 0))
+        travel = [state for *_, state in path].index(FOX_FALL)
+        (x0, y0, _), (x, y, _) = path[-2:]
+        vx, vy = x - x0, y - y0
+        for _ in range(60):  # Helpless: ftCo_FallSpecial_Phys, which drifts and falls as any fall does.
+            vy = air.fall(vy, c['gravity'], c['terminal'])
+            vx = air.drift(vx, c['drift_mult'] + c['drift_base'], c['drift_max'], c['friction'], c['limit'])
+            x, y = x + vx, y + vy
+            path.append((x, y, 0))
+        for n in range(travel, len(path)):
+            before, now = path[n - 1][1], path[n][1]
+            if now < before and now + box.top - box.height <= 0 <= before + box.top:
+                best = max(best, (path[n][0] + box.reach, (across, up)))
+    return best
+
+
+def sink(fighter):
+    """How far Fox or Falco drops while his up-B charges: always the same, since it stops his fall as it starts."""
+    return -min(y for _, y, _ in fighter.fly('Hi', CHARGE))
 
 
 def side_b(fighter, box):
@@ -455,7 +493,12 @@ def table(marks):
              '/* Where each character\'s start in it, by internal kind, and the end. */',
              'static const u8 Recovery_First[FTKIND_ROY + 2] = {']
     lines += ['    ' + ' '.join(f'{n},' for n in first[i:i + 14]) for i in range(0, len(first), 14)]
-    return '\n'.join(lines + ['};'])
+    lines += ['};', '/* How far Fox and Falco drop as their up-B charges. */']
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        # Down to a hundredth, so the Xs never say it kills them where it doesn't.
+        lines += [f'#define SINK_{name} {math.floor(sink(sim.Sim(iso, prefix)) * 100 + 1e-3) / 100:.2f}f'
+                  for prefix, name in (('Fx', 'FOX'), ('Fc', 'FALCO'))]
+    return '\n'.join(lines)
 
 
 def replace(header, begin, end, rows):

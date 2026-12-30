@@ -74,6 +74,18 @@ int TestDraw(int kind, int outward, int shades, int plain, int skip) {
     RecoverySpots_Draw(&test_ft, (Vec2) { 100.f * outward, 0 }, outward, &Recovery_Shades[shades], plain, skip);
     return test_starts;
 }
+/* The kill line, on a stage with these blast zones. */
+static float test_blast[3];
+float Stage_GetBlastzoneLeft() { return test_blast[0]; }
+float Stage_GetBlastzoneRight() { return test_blast[1]; }
+float Stage_GetBlastzoneBottom() { return test_blast[2]; }
+int TestDrawKillLine(int kind, int shades, int left, int right, int bottom) {
+    test_starts = 0;
+    test_ft.kind = kind;
+    test_blast[0] = left / 100.f, test_blast[1] = right / 100.f, test_blast[2] = bottom / 100.f;
+    RecoverySpots_DrawKillLine(&test_ft, Recovery_Shades[shades].of[SPOT_UP_B]);
+    return test_starts;
+}
 unsigned TestShade(int shades, int move) {
     GXColor c = Recovery_Shades[shades].of[move];
     return c.r << 24 | c.g << 16 | c.b << 8 | c.a;

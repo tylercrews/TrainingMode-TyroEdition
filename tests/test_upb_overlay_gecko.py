@@ -49,6 +49,8 @@ NATIVES = {
     0x80361A74: 'HSD_StateSetLineWidth', 0x80361C60: 'HSD_StateSetPointSize',
     0x8036199C: 'HSD_SetupRenderMode', 0x80361BB8: 'HSD_StateSetZMode', 0x8033C414: 'GXSetVtxAttrFmt',
     0x8033BF00: 'GXSetVtxDesc', 0x80361AD8: 'HSD_StateSetCullMode', 0x8033D0DC: 'GXBegin',
+    0x80054ED8: 'GrColl_CheckIfLineEnabled', 0x80224B38: 'Stage_GetBlastzoneRight',
+    0x80224B50: 'Stage_GetBlastzoneLeft', 0x80224B80: 'Stage_GetBlastzoneBottom',
 }
 SETS_CR0 = {'cmplwi', 'cmpwi', 'rlwinm.'}
 
@@ -140,8 +142,10 @@ class Machine:
             self.w(hook, 0x48000000 | ((allocation - hook) & 0x3FFFFFC))
             self.allocations[slug], self.gobjs[slug] = allocation, 0x80E00000 + i * 0x100
         self.stage, self.ledges, self.created = 32, ((-85.57, 0.0), (85.57, 0.0)), None
+        self.blast = {'Left': -246.0, 'Right': 246.0, 'Bottom': -140.0}
         self.players = {}  # slot: (gobj, kind)
         self.humans = {0}  # The ports the game says are human; the rest are CPUs.
+        self.lines_off = set()  # The stage's lines that aren't enabled.
         self.calls, self.fifo, self.callbacks = [], [], {}
         self.cpu.hook_add(UC_HOOK_CODE, self.native)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
@@ -153,7 +157,7 @@ class Machine:
         name = NATIVES.get(address)
         if not name:
             return
-        args = tuple(cpu.reg_read(gpr(n)) for n in range(3, 8))
+        args, blast = tuple(cpu.reg_read(gpr(n)) for n in range(3, 8)), None
         self.calls.append((name, args))
         if name == 'GObj_Create':
             cpu.reg_write(gpr(3), self.created)
@@ -163,6 +167,10 @@ class Machine:
         elif name == 'PlayerBlock_LoadSlotType':
             assert args[0] < 6, 'slot in range'
             cpu.reg_write(gpr(3), 0 if args[0] in self.humans else 1)
+        elif name == 'GrColl_CheckIfLineEnabled':
+            cpu.reg_write(gpr(3), args[0] not in self.lines_off)
+        elif name.startswith('Stage_GetBlastzone'):
+            blast = struct.pack('>d', f32(self.blast[name[18:]]))
         elif name == 'Stage_GetExternalID':
             cpu.reg_write(gpr(3), self.stage)
         elif name.startswith('Stage_Get'):
@@ -175,6 +183,8 @@ class Machine:
             cpu.reg_write(gpr(n), 0xDEAD0000 | n)
         for n in range(14):
             cpu.reg_write(getattr(reg, f"UC_PPC_REG_FPR{n}"), 0x7FF8DEAD00000000 | n)
+        if blast:
+            cpu.reg_write(reg.UC_PPC_REG_FPR1, struct.unpack('>Q', blast)[0])
         cpu.reg_write(reg.UC_PPC_REG_CR0, 0)
         cpu.reg_write(reg.UC_PPC_REG_PC, cpu.reg_read(reg.UC_PPC_REG_LR))
 

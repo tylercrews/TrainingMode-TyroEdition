@@ -27,11 +27,11 @@ from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 ISO = ROOT / 'melee.iso'
 ELF = ROOT / 'build/recovery-spots-test.elf'
 FIFO = 0xCC008000
-MOVES = spots.MOVES + ['RING']
-UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING = range(7)
+MOVES = spots.MOVES + ['RING', 'FARTHEST']
+UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING, FARTHEST = range(8)
 SHADES = BLUE, RED = range(2)  # Recovery_Shades: yours, and your opponents'.
 COLORS = {UP_B: 0x4682FFFF, SIDE_B: 0x46BEFFFF, DOUBLE_JUMP: 0x9BB4FFFF, AIR_DODGE: 0x50FFFFFF,
-          GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF}  # The blues.
+          GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF, FARTHEST: 0x4682FFFF}  # The blues.
 WHITE = 0xFFFFFFFF
 dimmed = lambda color: int.from_bytes(bytes(c * 9 // 16 for c in color.to_bytes(4, 'big')[:3]) + b'\xff', 'big')  # noqa: E731
 FOX, FALCON, DK, SAMUS, YOSHI, NESS, MARIO, NANA = 1, 2, 3, 13, 14, 8, 0, 11
@@ -216,6 +216,56 @@ class TableTest(unittest.TestCase):
                     self.assertLess(max(y0, y1), 60)
                     self.assertGreater(min(y0, y1), -100)
 
+    def test_farthest_up_b(self):
+        """From the spot, it grabs aimed the way the arrow points, and from any farther out no angle does. From nearer the
+        stage a flatter one wouldn't have: the shallowest the stick can aim up is what gets there. It's farther than
+        the ring says, and than aiming at the ledge."""
+        for kind, prefix, ring in ((1, 'Fx', 81.5), (22, 'Fc', 60.1)):
+            mark, = (m for m in self.marks[kind] if m[0] == 'FARTHEST')
+            _, dim, x0, y0, x1, y1 = mark
+            angle = math.degrees(math.atan2(y1 - y0, x0 - x1))
+            ft = fighter(prefix)
+            box = spots.Box(ft)
+            with self.subTest(prefix):
+                self.assertEqual((dim, y0), (0, 0))
+                self.assertGreater(x0, ring + box.reach / 2 + 15)
+                self.assertTrue(16.8 <= angle < 20, angle)
+                self.assertAlmostEqual(math.hypot(x1 - x0, y1 - y0), spots.ARROW, places=3)
+                c = spots.air.attributes(ft.ft.archive)
+
+                def grabs(out, up, aim):
+                    """Flown there a frame at a time: whether the box, checked as he goes down, gets the ledge at (0, 0)."""
+                    way = math.cos(math.radians(aim)), math.sin(math.radians(aim))
+                    path = ft.fly('Hi', 150, lambda n: way if n <= spots.CHARGE else (1, 0))
+                    (ax, ay, _), (bx, by, _) = path[-2:]
+                    vx, vy = bx - ax, by - ay
+                    for _ in range(40):  # Falling helpless, with the stick held in.
+                        vy = max(vy - c['gravity'], -c['terminal'])
+                        vx = min(vx + c['drift_mult'] + c['drift_base'], c['drift_max']) if vx < c['drift_max'] else max(vx - c['friction'], c['drift_max'])
+                        bx, by = bx + vx, by + vy
+                        path.append((bx, by, 0))
+                    for (_, y, _), (x, now, state) in zip(path, path[1:]):
+                        if now < y and state not in (354, 356) or (state == 356 and aim < 0):
+                            if 0 <= out - x <= box.reach and up + now + box.top - box.height <= 0 <= up + y + box.top:
+                                return True
+                    return False
+                self.assertTrue(grabs(x0, 0, angle))
+                self.assertTrue(grabs(x0 - 1, 0, angle))
+                for aim in (0, 17, 18, 19, 20, 23, 27, 35, 45, -17, -20):
+                    self.assertFalse(grabs(x0 + 1, 0, aim), aim)
+                self.assertFalse(grabs(x0 - 2, 0, 0))  # Straight forward falls short of it.
+
+    def test_sink(self):
+        """How far the charge drops them, which is what the kill line's Xs are as tall as, whatever they were doing."""
+        for prefix, name in (('Fx', 'FOX'), ('Fc', 'FALCO')):
+            ft = fighter(prefix)
+            tall = float(re.search(rf'#define SINK_{name} (\S+)f', spots.HEADER.read_text(encoding='utf-8')).group(1))
+            for velocity in ((0, 0), (.8, 0), (-.8, -2.8), (0, -3.4), (0, 2.5)):
+                charge = ft.fly('Hi', spots.CHARGE, spots.UP, velocity=velocity)
+                self.assertEqual({state for *_, state in charge}, {354})
+                self.assertAlmostEqual(-min(y for _, y, _ in charge), tall, delta=.011)
+            self.assertGreater(ft.fly('Hi', spots.CHARGE + 1, spots.UP)[-1][1], charge[-1][1])  # Then it goes up.
+
     def test_side_b_shortens_evenly(self):
         for kind in (1, 22):  # Fox and Falco.
             bars = [m for m in self.marks[kind] if m[0] == 'SIDE_B']
@@ -294,7 +344,14 @@ class Machine(NativeMachine):
         """One character's marks at a ledge at (100, 0) (or (-100, 0)), as (vertices, shape, width, no_depth) a batch,
         each vertex (x out from the ledge, y, color)."""
         self.writes.clear()
-        count = self.fn('TestDraw', kind, outward & 0xFFFFFFFF, shades, plain, skip)
+        return self.batches(self.fn('TestDraw', kind, outward & 0xFFFFFFFF, shades, plain, skip), outward, 100)
+
+    def kill_line(self, kind, left, right, bottom, shades=BLUE):
+        """The kill line on a stage with those blast zones, as draw()'s batches but in the stage's own coordinates."""
+        self.writes.clear()
+        return self.batches(self.fn('TestDrawKillLine', kind, shades, *(round(v * 100) & 0xFFFFFFFF for v in (left, right, bottom))))
+
+    def batches(self, count, outward=1, ledge=0):
         batches, at = [], 0
         for i in range(count):
             size, shape, width, on_top = (self.fn('TestStart', i, what) for what in range(4))
@@ -302,7 +359,7 @@ class Machine(NativeMachine):
             for _ in range(size):
                 x, y, z, *color = self.writes[at:at + 7]
                 x, y = (struct.unpack('>f', struct.pack('>I', v))[0] for v in (x, y))
-                vertices.append(((x - 100 * outward) * outward, y, int.from_bytes(bytes(color), 'big')))
+                vertices.append(((x - ledge * outward) * outward, y, int.from_bytes(bytes(color), 'big')))
                 at += 7
             batches.append((vertices, shape, width, on_top))
         assert at == len(self.writes), 'a batch had more or fewer vertices than it said'
@@ -326,6 +383,10 @@ class DrawTest(unittest.TestCase):
     def test_every_mark_of_the_table_is_drawn_where_it_says(self):
         for kind in self.marks:
             batches = self.m.draw(kind)
+            if kind in (1, 22):
+                farthest = next(at for at in self.rows(kind) if at[0] == FARTHEST)
+                self.assertTrue([1 for vertices, shape, *_ in batches if shape == 0xB8 and len(vertices) == 1
+                                 and all(abs(a - b) < .02 for a, b in zip(vertices[0], farthest[2:4]))])  # Its dot.
             for move, dim, x0, y0, x1, y1 in self.rows(kind):
                 if move == RING:
                     continue
@@ -360,7 +421,7 @@ class DrawTest(unittest.TestCase):
                 batches = self.m.draw(kind, plain=True)
                 self.assertTrue(batches)
                 rows = self.rows(kind)
-                want = {COLORS[UP_B if m == RING else m] for m, d, *_ in rows if not d}
+                want = {COLORS[UP_B if m in (RING, FARTHEST) else m] for m, d, *_ in rows if not d}
                 want |= {dimmed(COLORS[GRAPPLE])} if any(m == GRAPPLE and d for m, d, *_ in rows) else set()
                 colors = {c for b in batches for *_, c in b[0]}
                 self.assertLessEqual(want, colors)
@@ -391,6 +452,40 @@ class DrawTest(unittest.TestCase):
                 blue = self.m.draw(kind)
                 swap = {**dict(zip(COLORS.values(), want)), **{dimmed(c): dimmed(w) for c, w in zip(COLORS.values(), want)}}
                 self.assertEqual(self.m.draw(kind, shades=shades), [([(x, y, swap.get(c, c)) for x, y, c in b[0]], *b[1:]) for b in blue])
+
+    def test_the_farthest_up_bs_arrowhead(self):
+        """Two short lines back from its end, either side of the way it points, at both ledges."""
+        for kind in (1, 22):
+            _, _, x0, y0, x1, y1 = next(at for at in self.rows(kind) if at[0] == FARTHEST)
+            for outward in (1, -1):
+                heads = [b[0] for b in self.m.draw(kind, outward, plain=True)
+                         if len(b[0]) == 2 and math.dist(b[0][0][:2], (x1, y1)) < .02 and math.dist(b[0][1][:2], (x1, y1)) < 10]
+                self.assertEqual(len(heads), 2)
+                (ax, ay, _), (bx, by, _) = (h[1] for h in heads)
+                middle = (ax + bx) / 2, (ay + by) / 2
+                self.assertAlmostEqual(math.dist((ax, ay), (bx, by)), 6, delta=.05)
+                self.assertAlmostEqual(math.dist(middle, (x1, y1)), 6, delta=.05)
+                self.assertAlmostEqual(math.dist(middle, (x0, y0)) + 6, math.dist((x0, y0), (x1, y1)), delta=.05)  # On the line.
+
+    def test_the_kill_line(self):
+        """Xs from one side blast zone to the other, from the bottom one up to where he'd just make it, for Fox and Falco."""
+        for left, right, bottom in ((-224, 224, -108.8), (-175.7, 173.6, -91), (-198.75, 198.75, -146.25)):
+            for kind, tall in ((1, 5.67), (22, 6.04)):
+                for shades in SHADES:
+                    drawn = self.m.kill_line(kind, left, right, bottom, shades)
+                    (vertices, shape, width, on_top), = drawn
+                    self.assertEqual((shape, width, on_top), (0xA8, 24, 1))
+                    self.assertEqual({c for *_, c in vertices}, {self.m.fn('TestShade', shades, UP_B) & 0xFFFFFFFF})
+                    self.assertEqual(len(vertices), int((right - left) / 12) * 4)
+                    for i in range(0, len(vertices), 4):
+                        (ax, ay, _), (bx, by, _), (cx, cy, _), (dx, dy, _) = vertices[i:i + 4]
+                        self.assertAlmostEqual(ax, left + 12 * (i // 4) + (12 - tall) / 2, delta=.02)
+                        for got, want in zip((ay, bx, by, cx, cy, dx, dy),
+                                             (bottom, ax + tall, bottom + tall, ax, bottom + tall, ax + tall, bottom)):
+                            self.assertAlmostEqual(got, want, delta=.02)
+                    self.assertTrue(left < vertices[0][0] and right - 12 < vertices[-1][0] < right)
+        for kind in set(range(27)) - {1, 22}:
+            self.assertEqual(self.m.kill_line(kind, -224, 224, -108.8), [])
 
     def test_the_x_shows_once_for_every_up_b_with_a_mark(self):
         for kind in self.marks:

@@ -241,6 +241,28 @@ class PlayerOverlaysTest(unittest.TestCase):
         self.m.draw()
         self.assertEqual(self.m.info(AIR_DODGE), (10 * RED + 3) << 24)
 
+    def test_edge_cancels_and_the_kill_line_go_with_recovery_sweetspots(self):
+        """Once per fighter it draws for, in their side-B's and up-B's shades."""
+        last = 0xFFFFFFFF  # The last one's color.
+        both = lambda: [[self.m.fn(name, ply) for ply in range(4)] for name in ("TestEdges", "TestKills")]
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.fn("TestPort", 1, CPU, MARIO)
+        self.m.fn("TestPort", 2, HUMAN, FOX)
+        self.m.draw()
+        self.assertEqual(both(), [[0, 0, 0, 0]] * 2)
+        self.m.on(FLAG_UPB)
+        self.m.draw()
+        self.assertEqual(both(), [[1, 0, 0, 0]] * 2)
+        yours = self.m.fn("TestEdges", last), self.m.fn("TestKills", last)
+        self.assertEqual(yours, (10 * BLUE + 1, 10 * BLUE))
+        self.m.on(FLAG_UPB, FLAG_ALL)
+        self.m.draw()
+        self.assertEqual(both(), [[1, 1, 0, 0]] * 2)
+        self.assertEqual((self.m.fn("TestEdges", last), self.m.fn("TestKills", last)), yours)  # Yours last, over the CPU's.
+        self.m.fn("TestStage", 0)
+        self.m.draw()
+        self.assertEqual(both(), [[0, 0, 0, 0]] * 2)
+
     def test_recovery_sweetspots_once_per_character(self):
         """Two on one character share a set, yours if either is: their marks are the same."""
         for ply, slot, kind in ((0, CPU, FOX), (1, HUMAN, FOX), (2, HUMAN, MARIO), (3, HUMAN, FOX)):

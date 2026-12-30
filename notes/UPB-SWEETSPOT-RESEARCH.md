@@ -506,6 +506,16 @@ The ring is the first zip's 49.5 around the X (Pichu's 35.2). The line outside i
 - **Only drawn with the ring.** B0XX Angles leaves it out, since those are dots for each angle the controller has.
 - **Checks:** `tests/test_recovery_spots.py` measures it again, and `tests/test_edgeguard.py` flies its pairs on all six stages with their real walls: they grab from half a unit inside the line, and nothing near them does from 2 outside.
 
+## The farthest and the drop (T14)
+
+Fox's and Falco's farthest up-B and the Xs where it kills them, in Recovery Sweetspots ([what you see](../docs/RECOVERY-SWEETSPOTS.md#the-farthest-up-b)). `python scripts/recovery_spots.py` measures both with the game's own code (`farthest`, `sink`).
+
+- **The farthest** flies every angle the stick can aim up toward the stage, full tilt, then the helpless fall with the stick held in, and takes the farthest out that any of them grabs the ledge from with his feet level with it. That's 112.1 for Fox and 87.9 for Falco, at 17.5 and 18.4 degrees. The shallowest the stick can aim that isn't flat is 16.7. Straight forward gets Fox 106.4 and Falco 83.8.
+- **At other heights** the same angle is best from about 8 under the ledge on up, and each unit higher adds about 0.4. Lower than that the best one gets steeper.
+- **The drop**: the 42 frames of the charge (state 354) zero his fall and then sink him 5.67 (Falco 6.05), whatever his speed was. Death is his feet going under the bottom blast zone. Knockback he still has moves him on top of that, so one still going up from a hit can make it from inside the Xs.
+
+**Checked against 3,781 air up-Bs in 600 real replays.** Every charge without knockback sank by that much. Nobody who started within the drop of the blast zone lived through the charge, but for the ones with upward knockback left, and one from 5.7 over it did. The farthest real grabs were 105 to 114 out, aimed 18 to 25 degrees up, and the ones past 112 were already drifting in, which adds about 8. The real reach for the ledge was the box's 13, or up to 14.4 in the helpless fall, so the dot is if anything a little near.
+
 ## Air up-Bs and the animation numbers
 
 `UpB_Info`'s rise and forward were the animation's whole root motion until T14, and the air versions don't all follow it. Mario, Dr. Mario, Luigi, Marth, Roy and Peach only apply root motion once `cmd_var0` sets. Before that they fall (Mario, Dr. Mario and Peach at 0.5 a frame) and the root motion is lost, and after it the speed is scaled (0.95, or 1.1 for Marth and Roy). Falcon, Ganondorf and Game & Watch apply it from frame 1, unscaled, so their numbers are right.

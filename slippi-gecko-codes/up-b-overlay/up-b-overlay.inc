@@ -12,6 +12,10 @@
     # the callback finds the two ledges with the line IDs Tyro's events use and
     # draws the character's shapes at each one. Every point is stored for the
     # right ledge as (out from the ledge, up from it) and mirrored for the left.
+    # A code that sets PLATFORMS defines platform_data too: shapes drawn the same
+    # way at both edges of every platform (src/edge_cancels.h's), their points
+    # out from the right edge. One that sets KILL_LINE, to which of whose_shades'
+    # colors it's in, defines kill_line_data and gets Xs over the bottom blast zone too.
     # Depth testing is off (HSD_StateSetZMode keeps HSD's state cache in sync).
     # Visual only: it never writes game state, so it cannot desync.
 
@@ -65,6 +69,24 @@
     .float \x, \y
     .endm
 
+    # For the platforms (src/edge_cancels.h's EdgeCancel_Platforms).
+    .set GrColl_CheckIfLineEnabled, 0x80054ED8
+    .set OFST_R13_COLL_STAGE, -0x51EC   # CollDataStage
+    .set OFST_R13_COLL_LINES, -0x51E4   # CollLine array, 8 bytes each: its CollLineDesc
+    .set OFST_R13_COLL_VERTS, -0x51E8   # CollVert array, 0x18 bytes each: where it is now at 0x8
+
+    # For the kill line.
+    .set Stage_GetBlastzoneRight, 0x80224B38  # in f1
+    .set Stage_GetBlastzoneLeft, 0x80224B50
+    .set Stage_GetBlastzoneBottom, 0x80224B80
+
+    .macro kill_point x, y
+    stfs \x, 0(r26)
+    stfs \y, 0(r26)
+    stfs f0, 0(r26)
+    stw r4, 0(r26)
+    .endm
+
     .set PLAYER_COUNT, 6
     .set STAGE_COUNT, 6
     .set SHADE_ROWS, 2
@@ -97,6 +119,7 @@
     .set LEDGE_SIZE, 0x10
     .set LEDGE_OUT, 0xC
     .set SHADE_ROW, 0x30             # whose row of whose_shades
+    .set EDGE_SHAPES, 0x34           # with PLATFORMS, the shapes for these two edges
 
 #############################
 ## Match start: create GObj
@@ -245,9 +268,19 @@ FoundStage:
 
     lis r26, 0xCC00
     ori r26, r26, 0x8000             # GX FIFO
+    .ifdef PLATFORMS
+    li r30, 0                        # r30 = the next floor line to look at
+    addi r3, r31, D_SHAPES
+BothEdges:
+    stw r3, EDGE_SHAPES(r1)
+    .endif
     addi r29, r1, LEDGES             # r29 = this ledge
 Ledge:
+    .ifdef PLATFORMS
+    lwz r28, EDGE_SHAPES(r1)
+    .else
     addi r28, r31, D_SHAPES          # r28 = this shape
+    .endif
 Shape:
     lbz r3, 0x0(r28)
     cmpwi r3, 0
@@ -288,6 +321,122 @@ NextLedge:
     addi r3, r1, LEDGES + 2 * LEDGE_SIZE
     cmpw r29, r3
     blt Ledge
+
+    .ifdef PLATFORMS
+    # Then the same at the next platform's edges: every level one-way platform
+    # that's there now, where it is now (Fountain of Dreams' move), but Randall,
+    # who's narrower.
+NextPlatform:
+    lwz r3, OFST_R13_COLL_STAGE(r13)
+    cmpwi r3, 0
+    beq EndPlatforms
+    lwz r3, 0xC(r3)                  # how many lines
+    cmpw r30, r3
+    bge EndPlatforms
+    mr r28, r30
+    addi r30, r30, 1
+    lwz r3, OFST_R13_COLL_LINES(r13)
+    cmpwi r3, 0
+    beq EndPlatforms
+    slwi r4, r28, 3
+    lwzx r27, r3, r4                 # r27 = its CollLineDesc
+    cmpwi r27, 0
+    beq NextPlatform
+    lbz r3, 0xD(r27)
+    andi. r3, r3, 0x11               # disabled, floor
+    cmpwi r3, 0x01
+    bne NextPlatform
+    lbz r3, 0xE(r27)
+    andi. r3, r3, 0x01               # one-way
+    beq NextPlatform
+    mr r3, r28
+    branchl r12, GrColl_CheckIfLineEnabled
+    cmpwi r3, 0
+    beq NextPlatform
+    lwz r5, OFST_R13_COLL_STAGE(r13)
+    lwz r5, 0x4(r5)                  # how many vertices
+    lwz r6, OFST_R13_COLL_VERTS(r13)
+    cmpwi r6, 0
+    beq EndPlatforms
+    lha r3, 0x0(r27)
+    lha r4, 0x2(r27)
+    cmplw r3, r5
+    bge NextPlatform
+    cmplw r4, r5
+    bge NextPlatform
+    mulli r3, r3, 0x18
+    mulli r4, r4, 0x18
+    add r3, r3, r6
+    add r4, r4, r6
+    lfs f1, 0x8(r3)                  # its left end,
+    lfs f2, 0xC(r3)
+    lfs f3, 0x8(r4)                  # and its right one
+    lfs f4, 0xC(r4)
+    fcmpo cr0, f1, f3
+    ble InOrder
+    fmr f0, f1
+    fmr f1, f3
+    fmr f3, f0
+InOrder:
+    fsubs f5, f3, f1
+    lfs f6, (PlatformLimits - DataTable - 4)(r31)
+    fcmpo cr0, f5, f6
+    blt NextPlatform
+    fsubs f5, f2, f4
+    fabs f5, f5
+    lfs f6, (PlatformLimits - DataTable)(r31)
+    fcmpo cr0, f5, f6
+    bgt NextPlatform
+    stfs f1, LEDGES(r1)
+    stfs f2, LEDGES + 4(r1)
+    stfs f3, LEDGES + LEDGE_SIZE(r1)
+    stfs f2, LEDGES + LEDGE_SIZE + 4(r1)
+    addi r3, r31, PlatformLimits - DataTable + 4
+    b BothEdges
+EndPlatforms:
+    .endif
+
+    .ifdef KILL_LINE
+    # Then Xs all along the bottom blast zone, as tall as the character sinks
+    # while the up-B charges (src/recovery_spots.h's RecoverySpots_DrawKillLine).
+    branchl r12, Stage_GetBlastzoneLeft
+    stfs f1, LEDGES(r1)
+    branchl r12, Stage_GetBlastzoneBottom
+    stfs f1, LEDGES + 4(r1)
+    branchl r12, Stage_GetBlastzoneRight
+    lfs f0, LEDGES(r1)
+    fsubs f1, f1, f0
+    lfs f0, (KillLine - DataTable)(r31)
+    fdivs f1, f1, f0
+    fctiwz f1, f1
+    stfd f1, LEDGES + 8(r1)
+    lwz r27, LEDGES + 0xC(r1)        # how many
+    cmpwi r27, 0
+    ble DrawExit
+    li r3, GX_LINES
+    slwi r4, r27, 2
+    li r5, 24                        # KILL_WIDTH
+    bl Begin
+    lwz r4, SHADE_ROW(r1)
+    lwz r4, 4 * KILL_LINE(r4)        # color
+    lfs f0, D_ZERO(r31)
+    lfs f1, LEDGES(r1)
+    lfs f2, LEDGES + 4(r1)
+    lfs f3, (KillLine - DataTable - 4)(r31)
+    lfs f5, (KillLine - DataTable)(r31)
+    lfs f6, (KillLine - DataTable + 4)(r31)
+    fadds f1, f1, f6                 # its left,
+    fadds f4, f2, f3                 # and its top
+Kill:
+    fadds f6, f1, f3
+    kill_point f1, f2
+    kill_point f6, f4
+    kill_point f1, f4
+    kill_point f6, f2
+    fadds f1, f1, f5
+    subic. r27, r27, 1
+    bgt Kill
+    .endif
 
 DrawExit:
     lmw r26, 0x38(r1)
@@ -383,6 +532,16 @@ DataTable:
     whose_shades
     .endif
     character_data
+    .ifdef PLATFORMS
+PlatformLimits:
+    .float 20.0                      # EDGE_CANCEL_WIDTH: at least this wide,
+    .float 0.5                       # and this level
+    platform_data
+    .endif
+    .ifdef KILL_LINE
+KillLine:
+    kill_line_data
+    .endif
 
 GetDraw:
     mflr r4                          # Draw

@@ -122,7 +122,7 @@ The CPUs don't go for these yet. Each one is a new row, except where it says oth
 
 **His up-B overlay is done too**: a second line for how far away both zips can sweetspot the ledge from ([how it's worked out](UPB-SWEETSPOT-RESEARCH.md#quick-attacks-second-line-t14)). The ring is only the first zip.
 
-**The platform edge cancel markers were taken out** (T14): lines all over the platforms weren't helpful. [EDGE-CANCELS.md](EDGE-CANCELS.md) has how his zips and Fox's and Falco's side-B do it.
+**His zips' platform edge cancels aren't marked** (T14): it took lines all over the platforms, which weren't helpful. Fox's and Falco's side-Bs are, with triangles in the air. [EDGE-CANCELS.md](EDGE-CANCELS.md) has how all of them work.
 
 The new CPU that matters most: lots of ways to snap to the ledge from different angles, above all going up over it and using the second zip to snap back down. The game allows it from most of where he'd be. Flown with the game's own code, from a standstill, trying every pair of angles 5 degrees apart:
 

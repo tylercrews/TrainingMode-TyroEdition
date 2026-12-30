@@ -91,14 +91,14 @@ Not checked: anything in Dolphin, moving platforms (which add their own speed), 
 
 ## Side-Bs and zips onto platforms
 
-Where Fox's and Falco's side-B and Pikachu's and Pichu's zips land on a platform and slide off its edge. Recovery Sweetspots marked them for part of T14, and they were taken out because lines all over the platforms weren't helpful. The code that measured and drew them (`scripts/edge_cancels.py`, `src/edge_cancels.h` and its test) is in git at `cc6b4d7f`.
+Where Fox's and Falco's side-B and Pikachu's and Pichu's zips land on a platform and slide off its edge. Recovery Sweetspots marks where to start Fox's and Falco's ([what you see](../docs/RECOVERY-SWEETSPOTS.md#platform-edge-cancels), T14).
 
 - **Landing.** The side-B's ending and the coast after a zip land in LandingFallSpecial, with the speed they had (`ftCommon_8007D6A4`). The lag is 20 frames for the side-Bs, 24 for Pikachu and 12 for Pichu.
 - **Holding.** Both moves leave you facing the way you're going, so you have to hold that way to slide off. If you don't, you teeter.
 
 ### Fox and Falco
 
-The dash is level and its ending falls after 5 frames, slowing by 0.07 a frame from 2. How far over the platform the side-B starts says which frame it lands on, so how far ahead that is and how far it slides. From a standstill:
+The dash is level and its ending falls after 5 frames, slowing by 0.07 a frame from 2. How far over the platform the side-B starts says which frame it lands on, so how far ahead that is and how far it slides. `python scripts/edge_cancels.py` prints it. From a standstill:
 
 | Feet, over the platform | Fox: the edge is this far ahead | Falco |
 | --- | --- | --- |
@@ -109,10 +109,22 @@ The dash is level and its ending falls after 5 frames, slowing by 0.07 a frame f
 
 - **Lower is easier.** Up to 4.7 under it for Fox and 5.6 for Falco still lands, since the ECB's bottom comes up as the dash ends. Any lower and he goes under the platform.
 - **The ECB** is posed from the disc (`scripts/fighter_ecb_pose.py`), and its bottom goes from 4.9 down to 2.7 over Fox's feet while he can land (Falco's 5.6 to 3.1).
-- **Shortened side-Bs** are the same places, 18.7 nearer for Fox and 16.5 for Falco.
+- **Shortened side-Bs** aren't drawn. Each is the same outline, 18.7 nearer for Fox and 16.5 for Falco.
 - **From the ground it doesn't work.** A grounded side-B's ending stops at the edge (`ftFx_SpecialSEnd_Coll`). Only the dash itself goes over, and it's still the side-B in the air.
 
 ### Pikachu and Pichu
 
 - **Only the coast lands like this**, the 8 frames after a zip and the fall from there. Pikachu slides 4.4 at most, from a zip as flat as the stick can aim down, and about 1 once the coast is over. Pichu keeps far more of the zip's speed, so he slides 16.
 - **A zip that gets to the platform sooner doesn't.** Within 45 degrees of flat (Pichu's 50) it carries on along the platform and off the end, and steeper stops in the move's own ending. Sliding off either is still the up-B. A zip passes through platforms for its first 2 frames (Pichu's 4).
+- **They aren't marked.** Two zips can come from nearly anywhere, so there's no spot to start from, only a stretch of the platform to land on. It had a bar for a while, and so did the side-Bs', but lines all over the platforms weren't helpful.
+
+### Checks
+
+`tests/test_edge_cancels.py` flies the side-B, lands it and slides it with the game's own friction. It works from inside the outline at every height, and doesn't from 2 units nearer, 2.5 farther or under it. The stick rule is run in `tests/test_edge_cancel_moves.py`, for aerials.
+
+To check in Dolphin, with Recovery Sweetspots on You:
+
+- [ ] **Fox and Falco**: a side-B from inside an outline lands on the platform and slides off the edge while you hold forward. From just outside it, he stops on the platform or goes past it.
+- [ ] **Let go of the stick** as he lands: he teeters on the edge, and can act right away too.
+- [ ] **Fountain of Dreams**: the marks move with the side platforms.
+- [ ] Are they too much on screen with the rest of Recovery Sweetspots?
