@@ -157,7 +157,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(len(names["Combat & Defense OSDs"]), 8)
         # Every global setting's row is in exactly one menu, the ones after the OSDs' too.
         rows = {i: origins[i] for i in origins if 500 <= i < 600}
-        self.assertEqual(sorted(rows), list(range(500, 542)))
+        self.assertEqual(sorted(rows), list(range(500, 543)))
         self.assertTrue(all(len(menus) == 1 for menus in rows.values()))
         self.assertGreater(len(pages), 40)
 
@@ -288,7 +288,8 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(ordered['Global Settings'][:3],
                          ['A-Smash Release', 'OVERRIDE ALL OSDS OFF', 'OVERRIDE CPU OSDS OFF'])
         self.assertEqual(ordered['Global Guide Lines'], ['Threat Lines (You)', 'Threat Lines (Team)', 'Threat Lines (Opps)',
-                                                         'Hop Peak Lines (You)', 'Recovery Sweetspots', 'Edge Cancel Overlay'])
+                                                         'Hop Peak Lines (You)', 'Double Jump Height (You)', 'Recovery Sweetspots',
+                                                         'Edge Cancel Overlay'])
         # Event_Init gave the Session tab the character selectors' row hooks.
         hooks = word(word(tabs + 4) + 52)
         self.assertTrue(all(base <= word(hooks + i * 4) < base + payload_size for i in range(2)))

@@ -1,6 +1,6 @@
 # Jump Lines
 
-Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies, and for Samus (T14) where her super missile does, or her full Charge Shot when [her targets](TARGET-PRACTICE.md#samus) are only that. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, Samus lines where her super missile flies, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include, the global [Hop Peak Lines (You)](#hop-peak-lines-you-in-any-match) draws them in any match, and Powershield Training's [CPU Hop Peak Lines](POWERSHIELD-TRAINING.md#cpu-hop-peak-lines) draws its CPU's two hop lines.
+Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies, and for Samus (T14) where her super missile does, or her full Charge Shot when [her targets](TARGET-PRACTICE.md#samus) are only that. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, Samus lines where her super missile flies, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include, the global [Hop Peak Lines (You)](#hop-peak-lines-you-in-any-match) and [Double Jump Height (You)](#double-jump-height-you-in-any-match) draw them in any match, [Fox Upthrow Followup Practice](FOX-UPTHROW-FOLLOWUPS.md) has a Double Jump Height row, and Powershield Training's [CPU Hop Peak Lines](POWERSHIELD-TRAINING.md#cpu-hop-peak-lines) draws its CPU's two hop lines.
 
 ## Grabs-ercise's Jump Lines submenu
 
@@ -14,7 +14,16 @@ They're Target Practice's saved rows, so changing one in either event changes it
 
 ## Hop Peak Lines (You), in any match
 
-**Hop Peak Lines (You)** (Off / On, saved), on the Global Overlays & Gameplay page under the Threat Lines rows and in Training Lab's Global Settings, draws the Hop Peak Lines and their dotted top line for every human player's character in any match on the six legal stages, VS mode and the Lab included, in the line colors legend's Short Hop, Full Hop and Double Jump Lines colors (the same settings as the events' color rows). With two humans each gets theirs, the way each gets their own OSDs, and two on the same character share one set. Zelda's and Sheik's swap as they transform. They're drawn the events' way, behind the fighters and items ([Drawing](#drawing)), by `src/player_overlays_game.c`. It leaves Target Practice and Grabs-ercise alone, which draw their own while their row or this one is On. It doesn't draw Double Jump Height. See DEVELOPMENT.md's "Hop Peak Lines (You) and Up-B Overlay (You)" for the code. [DJ Sweetspot (You)](DJ-SWEETSPOT.md) (T13), drawn beside it, puts a line in the same dots under every ledge instead: where a double jump grabs the ledge at its peak.
+**Hop Peak Lines (You)** (Off / On, saved), on the Global Overlays & Gameplay page under the Threat Lines rows and in Training Lab's Global Settings, draws the Hop Peak Lines and their dotted top line for every human player's character in any match on the six legal stages, VS mode and the Lab included, in the line colors legend's Short Hop, Full Hop and Double Jump Lines colors (the same settings as the events' color rows). With two humans each gets theirs, the way each gets their own OSDs, and two on the same character share one set. Zelda's and Sheik's swap as they transform. They're drawn the events' way, behind the fighters and items ([Drawing](#drawing)), by `src/player_overlays_game.c`. It leaves Target Practice and Grabs-ercise alone, which draw their own while their row or this one is On. Double Jump Height has [its own setting](#double-jump-height-you-in-any-match). See DEVELOPMENT.md's "Hop Peak Lines (You) and Up-B Overlay (You)" for the code. [DJ Sweetspot (You)](DJ-SWEETSPOT.md) (T13), drawn beside it, puts a line in the same dots under every ledge instead: where a double jump grabs the ledge at its peak.
+
+## Double Jump Height (You), in any match
+
+**Double Jump Height (You)** (T14, Off / On, saved, Off by default) draws the [double jump line](#when-the-double-jump-line-shows) for every human player's character in any match, on any stage, as the [Gecko code](../slippi-gecko-codes/double-jump-height/README.md) does. It's on the Line Colors & Threat Lines page beside the Double Jump Lines color, which it's in, and in Training Lab's Global Settings under Global Guide Lines. Two players on one character each get their own, since each is around where they are. It draws behind the fighters.
+
+- **Target Practice and Grabs-ercise** draw their own while their row or this one is On.
+- **Fox Upthrow Followup Practice** goes by its own row alone, On by default, so turning that off hides the line there even with this On.
+
+Don't use it with the Gecko code, which would draw a second one over it.
 
 ## Powershield Training's CPU hop lines
 
@@ -161,6 +170,7 @@ These codes draw the lines in any match on vanilla Melee or Slippi, netplay incl
 - Kirby's and Jigglypuff's five dotted top lines: that each jump from the last one's peak tops out at the next line, and that the grouped dots (pairs, threes, fours, fives) read apart at the usual camera zoom.
 - That a double jump at the peak of a full hop off the highest floor (Battlefield's top platform, Stadium's side platforms, Final Destination's floor) tops out at the dotted top line, with Double Jump Height's line rising to meet it as you full hop.
 - That up-B takes the line away (and Yoshi's and Jigglypuff's don't), the seven helpless side-Bs do, and other side-Bs, neutral-Bs and down-Bs leave it.
+- Double Jump Height (You): in VS mode with two humans, the line follows each of them and holds where each jumped, and turning it on in the air shows it right away.
 - Hop Peak Lines (You): in VS mode with two humans on different characters, each one's lines, behind the fighters; in the Lab; nothing on a non-legal stage; Zelda turning into Sheik; and in Target Practice and Grabs-ercise with their row Off, the event's lines in its colors.
 - Zelda turning into Sheik mid-match, and the Ice Climbers.
 - That changing a row in Grabs-ercise shows in Target Practice and back.

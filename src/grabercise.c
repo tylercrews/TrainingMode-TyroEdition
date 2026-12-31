@@ -1754,15 +1754,16 @@ static void TrackLines(GOBJ *gobj) {
 /* Behind the fighters and items (LINES_GX_LINK, in laser_lines.h), so they
  * never cover a character, once your heights are known, behind the paused menu
  * too: the hop lines over each floor, then the double jump's line. The hop
- * lines also show while the global Hop Peak Lines (You) is On, which leaves
- * this event to draw them (EventDesc's own_hop_lines). */
+ * lines also show while the global Hop Peak Lines (You) is On, and the double
+ * jump's while Double Jump Height (You) is, which leave this event to draw
+ * them (EventDesc's own_hop_lines and own_double_jump). */
 static void DrawLines(GOBJ *gobj, int pass) {
     GOBJ *you = Fighter_GetGObj(0);
     if (pass != LINES_GX_PASS || !you || jump_lines.kind < 0) return;
     if (Options_Lines[OPT_HOP_LINES].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU))
         JumpLines_DrawHops(&jump_lines, Options_Lines[OPT_SH_COLOR].val, Options_Lines[OPT_FH_COLOR].val,
                            TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
-    if (Options_Lines[OPT_DOUBLE_JUMP].val)
+    if (Options_Lines[OPT_DOUBLE_JUMP].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DOUBLE_JUMP))
         JumpLines_DrawDoubleJump(&jump_lines, you->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
 }
 

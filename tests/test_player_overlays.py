@@ -24,11 +24,11 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from test_score_storage import NativeMachine
 
 ELF = ROOT / "build/player-overlays-test.elf"
-MEASURE, HOPS, UPB, DJ, BATCH, BUBBLE, EDGES = range(7)
+MEASURE, HOPS, UPB, DJ, BATCH, BUBBLE, EDGES, TRACK, DOUBLE = range(9)
 HUMAN, CPU, ABSENT = 0, 1, 3
 MARIO, FOX = 0, 1
 (LINKS, LINK, CREATES, LINES_GX_LINK, LINES_GX_PASS, FLAG_HOPS, FLAG_UPB, EVENT,
- LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE, PLAIN) = range(21)
+ LINE_SH, LINE_FH, LINE_DJ, ZELDA, SHEIK, ROY, FLAG_DJ, KIRBY, FLAG_ALL, SKIPPED, FLAG_EDGES, AIR_DODGE, PLAIN, FLAG_DOUBLE, PRIORITY) = range(23)
 BLUE, RED = 0, 1  # Recovery_Shades.
 
 
@@ -454,6 +454,57 @@ class PlayerOverlaysTest(unittest.TestCase):
         owners = [name for name, body in re.findall(r"^EventDesc (\w+) = \{\n(.*?)^\};", text, re.M | re.S)
                   if ".own_edge_cancel = true," in body]
         self.assertEqual(owners, ["EdgeCancel"])
+
+    def track(self):
+        """The calls a frame's process makes."""
+        count = self.m.fn("TestTrack")
+        return [tuple(self.m.fn("TestCall", i, key) for key in range(3)) for i in range(count)]
+
+    def test_double_jump_height_for_each_human_on_any_stage(self):
+        """Every human's, two on one character or not, followed each frame after the fighters move."""
+        for ply, slot in enumerate((HUMAN, CPU, HUMAN, ABSENT)):
+            self.m.fn("TestPort", ply, slot, FOX)
+        self.assertEqual((self.m.draw(), self.track()), ([], []))  # Off by default.
+        self.assertEqual((self.m.info(FLAG_DOUBLE), self.m.info(PRIORITY)), (46, 15))
+        self.m.on(FLAG_DOUBLE)
+        self.assertEqual(self.track(), [(MEASURE, 0, FOX), (TRACK, 0, 0), (MEASURE, 2, FOX), (TRACK, 2, 0)])
+        color = 10 + self.m.info(LINE_DJ)
+        for stage in range(len(ledge_lines())):
+            self.m.fn("TestStage", stage)
+            self.assertEqual(self.m.draw(), [(DOUBLE, 0, 0, color, 0), (DOUBLE, 2, 2, color, 0)])  # Each its own lines.
+        for pass_ in range(3):
+            if pass_ != self.m.info(LINES_GX_PASS):
+                self.assertEqual(self.m.draw(pass_), [])
+        self.m.fn("TestPause", 1)
+        self.assertEqual(self.track(), [])  # It holds still, and still shows.
+        self.assertEqual(len(self.m.draw()), 2)
+
+    def test_double_jump_height_starts_over_when_its_turned_on(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_DOUBLE)
+        self.track()
+        self.assertEqual(self.track(), [(TRACK, 0, 1)])  # It knows a jump could come last frame.
+        self.m.on()
+        self.assertEqual(self.track(), [])
+        self.m.on(FLAG_DOUBLE)
+        self.assertEqual(self.track(), [(TRACK, 0, 0)])
+        self.m.fn("TestPort", 0, HUMAN, self.m.info(ROY) + 1)  # Past the cast.
+        self.assertEqual((self.track(), self.m.draw()), ([], []))
+
+    def test_double_jump_height_leaves_the_events_that_draw_it(self):
+        self.m.fn("TestPort", 0, HUMAN, FOX)
+        self.m.on(FLAG_DOUBLE)
+        self.track()
+        event = self.m.info(EVENT)
+        for major, own, drawn in ((event, 1, 0), (event, 0, 1), (event + 1, 1, 1)):
+            with self.subTest(major=major, own=own):
+                self.m.fn("TestEvent", major, 1, 1, 1, 1)
+                self.m.fn("TestOwnDoubleJump", own)
+                self.assertEqual((len(self.track()), len(self.m.draw())), (drawn, drawn))
+        text = (ROOT / "src/events.c").read_text(encoding="utf-8")
+        owners = [name for name, body in re.findall(r"^EventDesc (\w+) = \{\n(.*?)^\};", text, re.M | re.S)
+                  if ".own_double_jump = true," in body]
+        self.assertEqual(sorted(owners), ["FoxUpthrow", "Grabercise", "TargetPractice"])
 
 
 if __name__ == "__main__":

@@ -9,7 +9,8 @@ static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
  * TM_GLOBAL_AIR_DODGE_COLOR_ROW (row_line). */
 typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP + 1 == TM_GLOBAL_FULL_CHARGE_ROW &&
     TM_LINE_WAVEDASH_DRIFT == TM_LINE_DROP + 1 && TM_LINE_AIR_DODGE == TM_LINE_WAVEDASH_DRIFT + 1 &&
-    TM_LINE_COUNT == TM_LINE_AIR_DODGE + 1 && TM_GLOBAL_AIR_DODGE_COLOR_ROW == TM_GLOBAL_EDGE_CANCEL_ROW + 1) ? 1 : -1];
+    TM_LINE_COUNT == TM_LINE_AIR_DODGE + 1 && TM_GLOBAL_AIR_DODGE_COLOR_ROW == TM_GLOBAL_EDGE_CANCEL_ROW + 1 &&
+    TM_GLOBAL_DOUBLE_JUMP_ROW == TM_GLOBAL_AIR_DODGE_COLOR_ROW + 1) ? 1 : -1];
 typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
     TM_GLOBAL_RECOVERY_SPOTS_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1 &&
     TM_GLOBAL_TECHCHASE_DISTANCES_ROW == TM_GLOBAL_RECOVERY_SPOTS_ROW + 1 &&
@@ -33,7 +34,7 @@ typedef char editor_recovery_punish_row[(TM_GLOBAL_RECOVERY_PUNISH_ROW == TM_GLO
     TM_GLOBAL_BOOST_GRAB_ROW == TM_GLOBAL_THREAT_DRIFT_ROW + 1 &&
     TM_GLOBAL_PS_BUBBLE_ROW == TM_GLOBAL_BOOST_GRAB_ROW + 1 &&
     TM_GLOBAL_EDGE_CANCEL_ROW == TM_GLOBAL_PS_BUBBLE_ROW + 1) ? 1 : -1];
-static const char *row_names[TM_GLOBAL_EDGE_CANCEL_ROW + 1] = {
+static const char *row_names[TM_GLOBAL_DOUBLE_JUMP_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoShield", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -74,6 +75,7 @@ static const char *row_names[TM_GLOBAL_EDGE_CANCEL_ROW + 1] = {
     [TM_GLOBAL_BOOST_GRAB_ROW] = TM_GLOBAL_BOOST_GRAB_NAME,
     [TM_GLOBAL_PS_BUBBLE_ROW] = TM_GLOBAL_PS_BUBBLE_NAME,
     [TM_GLOBAL_EDGE_CANCEL_ROW] = TM_GLOBAL_EDGE_CANCEL_NAME,
+    [TM_GLOBAL_DOUBLE_JUMP_ROW] = TM_GLOBAL_DOUBLE_JUMP_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };

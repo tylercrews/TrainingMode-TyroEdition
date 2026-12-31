@@ -38,6 +38,7 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, or Down B | Yes |
 | DI Display | **On** or Off | Yes |
 | Event OSDs | **On** or Off | Yes |
+| Double Jump Height | **On** or Off. The [line where your double jump would peak](JUMP-LINES.md). Fox's is where a laser shot there would fly, a bit under the top of his head. This row decides it here, whatever the global Double Jump Height (You) is | Yes |
 | Suppress Global OSDs | On or **Off**. Hides the global OSDs during this event | Yes |
 
 What isn't saved lasts until you leave the event, **Change Characters/Stage** included. That one changes the CPU and the stage with one restart. **Reset Stats** starts the score and the timer over.

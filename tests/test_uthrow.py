@@ -29,12 +29,13 @@ ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
  TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED) = range(27)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
-(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, SUPPRESS, RESET, HELP, EXIT) = range(16)
-SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS = range(6)
-DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0}
+(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, DOUBLE_JUMP, SUPPRESS, RESET, HELP,
+ EXIT) = range(17)
+SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS, SAVED_DOUBLE_JUMP = range(7)
+DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0, SAVED_DOUBLE_JUMP: 1}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
-KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68
+KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27
 LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
@@ -952,6 +953,25 @@ class Menu(unittest.TestCase):
         p = Event(PUFF, saved={SAVED_DISPLAY: 0, SAVED_OSDS: 0, SAVED_CAP: 0, SAVED_POSITION: 7, SAVED_CPU: 4})
         self.assertEqual([p.value(row) for row in (DISPLAY, OSDS, CAP, POSITION, BEHAVIOR)], [0, 0, 0, 7, 4])
         self.assertEqual((p.value(END), p.info(WRITES)), (NO_END, 0))
+
+    def test_double_jump_height(self):
+        """jump_lines.h's own line, which test_grabercise.py checks, while its row's on, and never in front."""
+        p = Event()
+        self.assertEqual(p.value(DOUBLE_JUMP), 1)
+        shown = lambda: [p.call('TestDrawLines', pass_) for pass_ in range(3)]
+        on = [int(pass_ == p.call('TestLinesPass')) for pass_ in range(3)]
+        p.call('TestState', 0, FALL), p.call('TestLineFighter', 1, 1)
+        self.assertEqual(shown(), [0, 0, 0])  # Your heights aren't known until your first frame.
+        p.call('TestTrackLines')
+        self.assertEqual(shown(), on)
+        p.row(DOUBLE_JUMP, 0)
+        self.assertEqual((shown(), p.call('TestSaved', SAVED_DOUBLE_JUMP)), ([0, 0, 0], 0))
+        p.row(DOUBLE_JUMP, 1)
+        p.call('TestState', 0, DOUBLE_JUMPING), p.call('TestLineFighter', 1, 2), p.call('TestTrackLines')
+        self.assertEqual((shown(), p.call('TestSaved', SAVED_DOUBLE_JUMP)), (on, 1))  # It holds where you jumped,
+        p.call('TestLineFighter', 0, 0), p.call('TestState', 0, WAIT), p.call('TestTrackLines')
+        self.assertEqual(shown(), [0, 0, 0])  # until you land.
+        self.assertEqual(Event(saved={SAVED_DOUBLE_JUMP: 0}).value(DOUBLE_JUMP), 0)
 
     def test_the_global_osds_can_go(self):
         p = Event()

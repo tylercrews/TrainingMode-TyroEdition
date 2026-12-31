@@ -35,7 +35,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * (T14) Lines) down the left column, the Global Overlays page's legend until then, and beside each
  * its Threat Range Line's On/Off in the right column, so each line's color and
  * whether it's drawn read across one row. The double jump and the air dodge
- * have no Threat Range Line, so their rows on the right are blank.
+ * have no Threat Range Line: Double Jump Height (You) (T14) is beside the
+ * double jump's color, and the air dodge's row on the right is blank.
  * Page 3, Fixed Grid OSD Positions: page 0's OSD rows in the same places; JC
  * Shine and Reset All take the overrides' corner. Its rows edit positions, so
  * their native Booleans mirror each OSD's On/Off and saving them is a no-op. */
@@ -54,7 +55,7 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DASH,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_WAVEDASH,TM_GLOBAL_DRIFT_COLOR_ROW,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DROP,
       TM_GLOBAL_AIR_DODGE_COLOR_ROW,255,255,255,255,255,255,255,
-      255,TM_GLOBAL_THREAT_FULL_HOP_ROW,TM_GLOBAL_THREAT_SHORT_HOP_ROW,TM_GLOBAL_THREAT_DASH_ROW,
+      TM_GLOBAL_DOUBLE_JUMP_ROW,TM_GLOBAL_THREAT_FULL_HOP_ROW,TM_GLOBAL_THREAT_SHORT_HOP_ROW,TM_GLOBAL_THREAT_DASH_ROW,
       TM_GLOBAL_THREAT_WAVEDASH_ROW,TM_GLOBAL_THREAT_DRIFT_ROW,TM_GLOBAL_THREAT_DROP_ROW,255,255,255,255,255,255,255, },
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,TM_GRID_JC_SHINE_ROW,TM_GRID_RESET_ROW, },
@@ -107,6 +108,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_THREAT_DRIFT_ROW: return TM_FLAG_THREAT_DRIFT;
     case TM_GLOBAL_BOOST_GRAB_ROW: return TM_FLAG_BOOST_GRAB;
     case TM_GLOBAL_EDGE_CANCEL_ROW: return TM_FLAG_EDGE_CANCEL;
+    case TM_GLOBAL_DOUBLE_JUMP_ROW: return TM_FLAG_DOUBLE_JUMP;
     default: return -1;
     }
 }

@@ -164,14 +164,17 @@ void Text_SetText(Text *text, int line, const char *fmt, ...) {
 }
 void Text_SetScale(Text *text, int line, float x, float y) {}
 void Text_SetColor(Text *text, int line, GXColor *color) { colors[text - texts][line] = *(u32 *)color; }
-static void (*display)(GOBJ *, int);
-void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (gobj == &event) display = cb; }
+static void (*display)(GOBJ *, int), (*draw_lines)(GOBJ *, int);
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) {
+    if (gobj == &event) display = cb;
+    else if (link == LINES_GX_LINK) draw_lines = cb;
+}
 
 // The controller's model: 20 joints with 5 parts each, all of them its own children.
 static struct { JOBJ joint[20]; DOBJ part[20][5]; MOBJ look[20][5]; HSD_Material color[20][5]; } model;
 static JOBJ model_root;
 static GOBJ inputs;
-static void (*think_inputs)(GOBJ *);
+static void (*think_inputs)(GOBJ *), (*track_lines)(GOBJ *);
 static Arch_LabData lab;
 static u8 heap[0x400];
 static int heap_used;
@@ -183,7 +186,11 @@ void JOBJ_AddChild(JOBJ *parent, JOBJ *child) {}
 void JOBJ_GetChild(JOBJ *joint, JOBJ **child, int index, ...) { *child = &model.joint[index]; }
 GOBJ *GObj_Create(int a, int b, int c) { return &inputs; }
 void GObj_AddUserData(GOBJ *gobj, int kind, void *destroy, void *data) { gobj->userdata = data; }
-GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) { think_inputs = cb; return 0; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) {
+    if (priority == 15) track_lines = cb;
+    else think_inputs = cb;
+    return 0;
+}
 void GObj_AddObject(GOBJ *gobj, u8 kind, void *object) {}
 void GXLink_Common(GOBJ *gobj, int pass) {}
 void OSReport(char *text, ...) {}
@@ -325,6 +332,17 @@ void TestRestart(void) { MatchSwap_BeforeRestart(); }
 void TestResetStats(void) { ResetStats(0); }
 void TestExit(void) { Exit(0); }
 int TestDisplay(int pass) { int before = starts; display(&event, pass); return starts - before; }
+/* You, as someone whose lines don't need a blaster, in the air or not with your jumps used, then a frame of the
+ * line's own process, and the batches it draws on a pass. */
+void TestLineFighter(int air, int used) {
+    ft[0].kind = FTKIND_MARTH;
+    ft[0].phys.air_state = air;
+    ft[0].jump.jumps_used = used;
+    ft[0].attr.max_jumps = 2;
+}
+void TestTrackLines(void) { track_lines(&inputs); }
+int TestDrawLines(int pass) { int before = starts; draw_lines(&inputs, pass); return starts - before; }
+int TestLinesPass(void) { return LINES_GX_PASS; }
 int TestStarted(int i, int what) { return started[i][what]; }
 /* The window at a percent with a DI angle, you standing at x and y (hundredths) and facing a way. Past the floor's bit it's
  * whether the floor ends it. */

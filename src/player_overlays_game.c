@@ -6,8 +6,8 @@
 #include "powershield_bubble.h"
 #include "edge_cancel_overlay.h"
 
-/* Global Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You), Powershield Bubble and Edge
- * Cancel Overlay:
+/* Global Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You), Powershield Bubble, Edge
+ * Cancel Overlay and Double Jump Height (You):
  * Target Practice's and Grabs-ercise's Hop Peak Lines (jump_lines.h) and where
  * to start every recovery from (recovery_spots.h, T14, which was only the up-Bs
  * as Up-B Overlay (You)), for every human player's fighter, in any match on the
@@ -15,7 +15,9 @@
  * jump grabs each ledge at its peak (dj_sweetspot.h), under every ledge of any
  * stage, and since T14 the powershield events' dotted circle where a powershield would
  * reflect (powershield_bubble.h), on any stage, and Edge Cancel Training's lines for where to land
- * to slide off each edge (edge_cancel_overlay.h), on the legal stages. "You" is each port the game says is human
+ * to slide off each edge (edge_cancel_overlay.h), on the legal stages, and Target Practice's and
+ * Grabs-ercise's Double Jump Height (jump_lines.h), the Gecko code's line where your next jump in
+ * the air peaks, on any stage. "You" is each port the game says is human
  * (Fighter_GetSlotType 0), so in a VS match with two humans both get theirs,
  * as each human gets their own OSDs (Threat Lines (You)'s rule until T13, when
  * it became only the lowest human, so teammates' and opponents' lines split). Each port's active fighter
@@ -30,8 +32,9 @@
  * Either way yours are blue and your opponents' red.
  *
  * An event that draws one of them itself (EventDesc's own_hop_lines,
- * own_upb_overlay, own_ps_bubble and own_edge_cancel) is left alone: Target Practice and Grabs-ercise draw their
- * Hop Peak Lines while their row or Hop Peak Lines (You) is On, and Up-B
+ * own_upb_overlay, own_ps_bubble, own_edge_cancel and own_double_jump) is left alone: Target Practice
+ * and Grabs-ercise draw their Hop Peak Lines while their row or Hop Peak Lines (You) is On, and their
+ * Double Jump Height the same way, Fox Upthrow Followup Practice's row alone decides its own, and Up-B
  * Sweetspot keeps only its own guides. The two powershield events draw your
  * Powershield Bubble in their own row's color, which is this setting's while it's on, and
  * Edge Cancel Training always draws its own lines.
@@ -40,19 +43,20 @@
  * Ledgedash Training's and Under Fire's rows turn on this setting. */
 
 #define PORTS 6
-static JumpLines hop_lines[PORTS]; /* By port: the heights for its fighter's kind. */
+static JumpLines hop_lines[PORTS]; /* By port: the heights for its fighter's kind, and its double jump. */
 static u8 edge_moves[PORTS]; /* By port: its last aerial or air dodge, for Edge Cancel Overlay. */
 static GOBJ *drawer;
 
 /* Whether the event being played draws this overlay itself. event_desc stays
  * the last event's after leaving it, so only an event's match counts. */
-enum { OWN_HOP_LINES, OWN_UPB_OVERLAY, OWN_PS_BUBBLE, OWN_EDGE_CANCEL };
+enum { OWN_HOP_LINES, OWN_UPB_OVERLAY, OWN_PS_BUBBLE, OWN_EDGE_CANCEL, OWN_DOUBLE_JUMP };
 static bool EventDraws(int overlay) {
     EventDesc *desc = event_vars->event_desc;
     if (Scene_GetCurrentMajor() != MJRKIND_EVENT || !desc) return false;
     return overlay == OWN_HOP_LINES ? desc->own_hop_lines :
         overlay == OWN_UPB_OVERLAY ? desc->own_upb_overlay :
-        overlay == OWN_PS_BUBBLE ? desc->own_ps_bubble : desc->own_edge_cancel;
+        overlay == OWN_PS_BUBBLE ? desc->own_ps_bubble :
+        overlay == OWN_EDGE_CANCEL ? desc->own_edge_cancel : desc->own_double_jump;
 }
 
 /* Port ply's fighter, if a human player's and set up. */
@@ -201,6 +205,37 @@ static void DrawEdgeCancels(void) {
     }
 }
 
+/* Double Jump Height (You): each human player's next jump in the air
+ * (JumpLines_DrawDoubleJump), as the events draw it. Every human's own, on one
+ * character or not, since each is around where they are. A jump they use holds
+ * its line, so each is followed every frame after the fighters move, but not
+ * while paused, and starts over once the setting's turned on. */
+static bool DrawsDoubleJumps(void) {
+    return Settings_Get(TM_SETTING_FLAG, TM_FLAG_DOUBLE_JUMP) && !EventDraws(OWN_DOUBLE_JUMP);
+}
+static void PlayerOverlays_Track(GOBJ *gobj) {
+    if (Pause_CheckStatus(1) == 2) return;
+    bool on = DrawsDoubleJumps();
+    for (int ply = 0; ply < PORTS; ++ply) {
+        FighterData *ft = on ? Yours(ply) : 0;
+        if (!ft || !JumpLines_Cast(ft)) {
+            hop_lines[ply].ready = hop_lines[ply].frozen = false;
+            continue;
+        }
+        JumpLines_Measure(&hop_lines[ply], ft);
+        JumpLines_Track(&hop_lines[ply], ft);
+    }
+}
+static void DrawDoubleJumps(void) {
+    int color = Settings_Get(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP);
+    for (int ply = 0; ply < PORTS; ++ply) {
+        FighterData *ft = Yours(ply);
+        if (!ft || !JumpLines_Cast(ft)) continue;
+        JumpLines_Measure(&hop_lines[ply], ft);
+        JumpLines_DrawDoubleJump(&hop_lines[ply], ft, color);
+    }
+}
+
 static void PlayerOverlays_GX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS) return;
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU) && LegalStage() && !EventDraws(OWN_HOP_LINES))
@@ -210,6 +245,7 @@ static void PlayerOverlays_GX(GOBJ *gobj, int pass) {
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_EDGE_CANCEL) && LegalStage() && !EventDraws(OWN_EDGE_CANCEL))
         DrawEdgeCancels();
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_DJ_SWEETSPOT)) DrawDJSweetspots();
+    if (DrawsDoubleJumps()) DrawDoubleJumps();
     unsigned bubble = Settings_Get(TM_SETTING_POWERSHIELD_BUBBLE, 0);
     if (bubble && bubble < TM_COLOR_COUNT && !EventDraws(OWN_PS_BUBBLE)) DrawPowershieldBubbles(bubble);
 }
@@ -223,5 +259,7 @@ void PlayerOverlays_MatchStart(void) {
         edge_moves[ply] = 0;
     }
     drawer = GObj_Create(0, 7, 0);
-    if (drawer) GObj_AddGXLink(drawer, PlayerOverlays_GX, LINES_GX_LINK, 0);
+    if (!drawer) return;
+    GObj_AddProc(drawer, PlayerOverlays_Track, 15); /* As Grabs-ercise's. */
+    GObj_AddGXLink(drawer, PlayerOverlays_GX, LINES_GX_LINK, 0);
 }

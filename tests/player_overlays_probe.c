@@ -1,5 +1,5 @@
 /* Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You), Powershield
- * Bubble and Edge Cancel Overlay from the production src/player_overlays_game.c: whose overlays it draws, where and
+ * Bubble, Edge Cancel Overlay and Double Jump Height (You) from the production src/player_overlays_game.c: whose overlays it draws, where and
  * when. jump_lines.h, recovery_spots.h, edge_cancels.h, dj_sweetspot.h, powershield_bubble.h and edge_cancel_overlay.h,
  * which draw them, have their own tests (test_targets.py, test_grabercise.py,
  * test_recovery_spots.py, test_edge_cancels.py, test_dj_sweetspot.py, test_powershield.py, test_edgecancel.py), so here they're stand-ins that record each call;
@@ -13,7 +13,7 @@
 #define TM_EDGE_CANCEL_OVERLAY_H
 #include "../src/laser_lines.h"
 
-typedef struct JumpLines { int kind, measures; } JumpLines;
+typedef struct JumpLines { int kind, measures; bool ready, frozen; } JumpLines;
 enum { SPOT_UP_B, SPOT_SIDE_B, SPOT_DOUBLE_JUMP };
 typedef struct RecoveryColors { GXColor of[4]; } RecoveryColors;
 #define SPOT_AIR_DODGE 3
@@ -27,7 +27,7 @@ static inline bool Recovery_Yours(int port, int you, bool teams, int team, int y
 
 /* Every call to the stand-ins, in order: what, the port (from the fighter or
  * the lines), and three values. Recovery Sweetspots' third is whose shades it's in. */
-enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE, CALL_EDGES };
+enum { CALL_MEASURE, CALL_HOPS, CALL_UPB, CALL_DJ, CALL_BATCH, CALL_BUBBLE, CALL_EDGES, CALL_TRACK, CALL_DOUBLE };
 #define TEST_CALLS 32
 static int test_calls, test_call[TEST_CALLS][5];
 static FighterData test_data[6];
@@ -49,6 +49,14 @@ static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
 }
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     TestRecord(CALL_HOPS, lines - test_lines_base, short_color, full_color, dj_color);
+}
+/* Double Jump Height's: whether it was ready last frame, and whose lines were drawn at whose fighter. */
+static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
+    TestRecord(CALL_TRACK, ft - test_data, lines->ready, 0, 0);
+    lines->ready = true;
+}
+static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
+    TestRecord(CALL_DOUBLE, ft - test_data, lines - test_lines_base, color, 0);
 }
 static int test_skip, test_air_dodge, test_plain; /* Its last skip, air dodge color and whether it was plain. */
 static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward, const RecoveryColors *colors, bool plain, int skip) {
@@ -142,6 +150,12 @@ u8 Scene_GetCurrentMajor() { return test_major; }
 void Stage_GetLeftOfLineCoordinates(int line, Vec3 *pos) { *pos = (Vec3){-100 - line, 5, 0}; }
 void Stage_GetRightOfLineCoordinates(int line, Vec3 *pos) { *pos = (Vec3){100 + line, 5, 0}; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { ++test_creates; return &test_fighters[0]; }
+static void (*test_proc)(GOBJ *);
+static int test_priority, test_paused;
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) { test_proc = cb; test_priority = priority; return 0; }
+int Pause_CheckStatus(int kind) { return test_paused ? 2 : 0; }
+void TestPause(int on) { test_paused = on; }
+int TestTrack(void) { test_calls = 0; test_proc(0); return test_calls; }
 void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link, int gx_pri) {
     test_links += cb == (void *)PlayerOverlays_GX;
     test_link = gx_link;
@@ -166,7 +180,7 @@ int TestInit(void) {
         hop_lines[ply].measures = 0;
     }
     test_flags = test_calls = test_links = test_creates = test_major = 0;
-    test_teams = 0;
+    test_teams = test_paused = 0;
     test_ledge_count = 2;
     test_ledge_searches = test_floor_searches = 0;
     test_stage = GRKINDEXT_BATTLE;
@@ -204,6 +218,7 @@ void TestEvent(int major, int own_hops, int own_upb, int own_bubble, int own_edg
     test_desc.own_edge_cancel = own_edges;
     test_event_vars.event_desc = &test_desc;
 }
+void TestOwnDoubleJump(int own) { test_desc.own_double_jump = own; }
 int TestEdges(int ply) { return ply < 0 ? test_edge_color : test_edges[ply]; }
 int TestKills(int ply) { return ply < 0 ? test_kill_color : test_kills[ply]; }
 int TestDraw(int pass) {
@@ -239,6 +254,8 @@ int TestInfo(int what) {
         case 18: return TM_FLAG_EDGE_CANCEL;
         case 19: return test_air_dodge;
         case 20: return test_plain;
+        case 21: return TM_FLAG_DOUBLE_JUMP;
+        case 22: return test_priority;
     }
     return -1;
 }

@@ -409,6 +409,7 @@ static EventMatchData FoxUpthrow_MatchData = {
 };
 EventDesc FoxUpthrow = {
     .tyro_edited = true,
+    .own_double_jump = true, // Its row is On until you turn it off.
     .eventName = "Fox Upthrow Followup Practice\n",
     .eventDescription = "Up throw the CPU, then hit it or regrab\nit in time. Its percent goes up as you go.",
     .eventFile = "uthrow",
@@ -1126,7 +1127,8 @@ EventDesc Eggs = {
  * TYEX word 76, not a score slot, so Events_ScoreIndex gives it none. */
 EventDesc Grabercise = {
     .tyro_edited = true,
-    .own_hop_lines = true, // Jump Lines' Hop Peak Lines.
+    .own_hop_lines = true, // Jump Lines' Hop Peak Lines,
+    .own_double_jump = true, // and Double Jump Height.
     .eventName = "Grabs-ercise\n",
     .eventDescription = "Grab the CPU as it walks, runs, dashes\nand rolls around! Start = more options.",
     .eventFile = "grabercise",
@@ -1148,6 +1150,7 @@ EventDesc Grabercise = {
 EventDesc TargetPractice = {
     .tyro_edited = true,
     .own_hop_lines = true,
+    .own_double_jump = true,
     .eventName = "Target Practice\n",
     .eventDescription = "Shoot the targets with lasers or Samus's shots!\nStart = more options.",
     .eventFile = "targets",

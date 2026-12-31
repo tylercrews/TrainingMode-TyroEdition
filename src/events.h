@@ -136,6 +136,8 @@ typedef struct EventDesc
     /* The event draws the Edge Cancel Overlay itself, so the global one leaves
      * it alone (player_overlays_game.c). Byte 0x14's bits are all taken. */
     u8 own_edge_cancel : 1;
+    /* And Double Jump Height, for the global Double Jump Height (You). */
+    u8 own_double_jump : 1;
 } EventDesc;
 typedef struct EventPage
 {
@@ -511,9 +513,9 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
 /* Global Hop Peak Lines (You), Recovery Sweetspots, DJ Sweetspot (You),
- * Powershield Bubble and Edge Cancel Overlay, TM_FLAG_HOP_LINES_YOU,
- * TM_FLAG_RECOVERY_SPOTS, TM_FLAG_DJ_SWEETSPOT, TM_SETTING_POWERSHIELD_BUBBLE
- * and TM_FLAG_EDGE_CANCEL (player_overlays_game.c): a GX callback made at each match start, behind
+ * Powershield Bubble, Edge Cancel Overlay and Double Jump Height (You),
+ * TM_FLAG_HOP_LINES_YOU, TM_FLAG_RECOVERY_SPOTS, TM_FLAG_DJ_SWEETSPOT,
+ * TM_SETTING_POWERSHIELD_BUBBLE, TM_FLAG_EDGE_CANCEL and TM_FLAG_DOUBLE_JUMP (player_overlays_game.c): a GX callback made at each match start, behind
  * the fighters. */
 void PlayerOverlays_MatchStart(void);
 void PlayerOverlays_SceneChange(void);

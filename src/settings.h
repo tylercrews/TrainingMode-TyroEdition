@@ -150,6 +150,11 @@
 /* Editor-only logical row 68 (T14): the air dodge's line color
  * (TM_LINE_AIR_DODGE), last on the Line Colors & Threat Lines page. */
 #define TM_GLOBAL_AIR_DODGE_COLOR_ROW 68
+/* Editor-only logical row 69 (T14): Double Jump Height (You), beside the
+ * Double Jump Lines color on the Line Colors & Threat Lines page, since the
+ * page of your own overlays is full. */
+#define TM_GLOBAL_DOUBLE_JUMP_ROW 69
+#define TM_GLOBAL_DOUBLE_JUMP_NAME "Double Jump Height (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -311,6 +316,10 @@ enum TMSettingsFlag {
      * byte 1 bit 5, T14, no version bump): Edge Cancel Overlay, where to land to
      * slide off each edge (src/edge_cancel_overlay.h). Off as 0. */
     TM_FLAG_EDGE_CANCEL,
+    /* The sixth global word's byte 2 bit 4 (T14, no version bump): Double Jump
+     * Height (You), where your next jump in the air peaks (src/jump_lines.h).
+     * Off as 0. */
+    TM_FLAG_DOUBLE_JUMP,
 };
 /* The first Threat Range Lines' On/Off rows, one per line: stored as Off, so
  * they read On (1) by default. The drift's (TM_FLAG_THREAT_DRIFT) is stored
@@ -326,7 +335,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
     (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
     (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT || (index) == TM_FLAG_BOOST_GRAB || \
-    (index) == TM_FLAG_EDGE_CANCEL)
+    (index) == TM_FLAG_EDGE_CANCEL || (index) == TM_FLAG_DOUBLE_JUMP)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -576,7 +585,7 @@ enum TMJuggleDistance { TM_JUGGLE_DISTANCE_RANDOM, TM_JUGGLE_DISTANCE_NEAR, TM_J
 enum TMJuggleFall { TM_JUGGLE_FALL_MIX, TM_JUGGLE_FALL_ALWAYS, TM_JUGGLE_FALL_NEVER, TM_JUGGLE_FALL_COUNT };
 enum TMJuggleDI { TM_JUGGLE_DI_RANDOM, TM_JUGGLE_DI_NONE, TM_JUGGLE_DI_TOWARD, TM_JUGGLE_DI_AWAY, TM_JUGGLE_DI_COUNT };
 /* Fox Upthrow Followup Practice (T14). Its percents, Repeat and DI last until you leave. */
-enum TMUpthrowPreference { TM_UT_DI_DISPLAY, TM_UT_OSDS, TM_UT_CAP, TM_UT_POSITION, TM_UT_CPU, TM_UT_SUPPRESS, TM_UT_PREF_COUNT };
+enum TMUpthrowPreference { TM_UT_DI_DISPLAY, TM_UT_OSDS, TM_UT_CAP, TM_UT_POSITION, TM_UT_CPU, TM_UT_SUPPRESS, TM_UT_DOUBLE_JUMP, TM_UT_PREF_COUNT };
 #define TM_UT_POSITION_COUNT 10 /* 4 bits. */
 enum TMUpthrowCPU { TM_UT_CPU_NONE, TM_UT_CPU_JUMP, TM_UT_CPU_DODGE, TM_UT_CPU_NAIR, TM_UT_CPU_FAIR, TM_UT_CPU_BAIR, TM_UT_CPU_UAIR,
     TM_UT_CPU_DAIR, TM_UT_CPU_DOWN_B, TM_UT_CPU_COUNT }; /* 4 bits. */

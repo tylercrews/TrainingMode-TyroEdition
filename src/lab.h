@@ -994,6 +994,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_THREAT_LINES_TEAM (TM_SETTINGS_OSDS + 20)
 #define LABOSD_BOOST_GRAB (TM_SETTINGS_OSDS + 21)
 #define LABOSD_EDGE_CANCEL (TM_SETTINGS_OSDS + 22)
+#define LABOSD_DOUBLE_JUMP (TM_SETTINGS_OSDS + 23)
 static const char *LabOptions_RecoverySpots[] = { TM_RECOVERY_SPOTS_CHOICES };
 void Lab_ChangeRecoverySpots(GOBJ *menu_gobj, int value);
 static EventOption LabOptions_OSDs[] = {
@@ -1283,6 +1284,14 @@ static EventOption LabOptions_OSDs[] = {
         .desc = {"A line by each edge: land on it moving that way to slide off",
                  "and skip the lag. Green saves the most. The arrow means hold",
                  "toward the edge. Goes by your last aerial. Legal stages only."},
+        .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_DOUBLE_JUMP_NAME,
+        .desc = {"In the air, a line where your double jump would peak if you",
+                 "jumped now. Once you do, it stays there until you land.",
+                 "It's in the global Double Jump Lines color."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };

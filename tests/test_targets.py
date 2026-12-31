@@ -1384,6 +1384,14 @@ class TargetDoubleJumpTests(unittest.TestCase):
         """Where a laser shot at the peak of a double jump from `feet` flies."""
         return feet + self.rise(kind) + self.fighters[kind].constants()['air']
 
+    def test_the_global_one_draws_the_same_line(self):
+        """Double Jump Height (You) leaves Target Practice to draw it (own_double_jump), and the row stays Off."""
+        m = self.start(double_jump=0)
+        self.assertEqual(m.draw(), ([], []))
+        m.m.call('TestTargetsDoubleJumpYou', 1)
+        self.assertEqual(m.draw(), self.start().draw())
+        self.assertEqual(len(m.draw()[0]), 1)
+
     def assertLine(self, m, y, x=4, kind=FOX, color=DJ_RED):
         """One dotted red line at y around x, as far each way as the double jump drifts by its
         peak (dj_dots: src/peak_dashes.h's PeakDots, fitted to its ends)."""

@@ -3014,6 +3014,20 @@ class GrabJumpLineTests(unittest.TestCase):
         p.m.call('TestGrabsHopLinesYou', 0)
         self.assertEqual(p.draw(), ([], []))
 
+    def test_the_global_double_jump_height_draws_the_same_line(self):
+        """Double Jump Height (You) leaves Grabs-ercise to draw it (own_double_jump), and the row stays Off."""
+        both = []
+        for row, on in (1, 0), (0, 1):
+            p = self.start(double_jump=row)
+            p.m.call('TestGrabsDoubleJumpYou', on)
+            p.air(); p.track()
+            both.append(p.draw())
+            self.assertEqual(p.lines_row(3), row)
+        self.assertEqual(both[0], both[1])
+        self.assertEqual(len(both[0][0]), 1)
+        p.m.call('TestGrabsDoubleJumpYou', 0)
+        self.assertEqual(p.draw(), ([], []))
+
     def test_nothing_before_your_first_frame(self):
         p = LinesProbe(lines=1, double_jump=1)
         p.air()

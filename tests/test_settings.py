@@ -35,8 +35,8 @@ EDITOR = [
     # Line Colors & Threat Lines: the line colors (43..48, 63 and 68: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash, Wavedash Drift (63), Drop-Through (48) and Air Dodge (68) Lines) down the left column, and
     # beside each its Threat Range Line's On/Off on the right (56 Full Hop, 55 Short Hop, 54 Dash,
-    # 57 Wavedash, 64 Wavedash Drift, 58 Drop), the double jump's and air dodge's gaps.
-    [43,44,45,46,47,63,48,68,255,255,255,255,255,255,255, 255,56,55,54,57,64,58,255,255,255,255,255,255,255],
+    # 57 Wavedash, 64 Wavedash Drift, 58 Drop), Double Jump Height (You) (69) beside the double jump's, and the air dodge's a gap.
+    [43,44,45,46,47,63,48,68,255,255,255,255,255,255,255, 69,56,55,54,57,64,58,255,255,255,255,255,255,255],
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -3713,7 +3713,7 @@ class OSDEditorTests(unittest.TestCase):
         rows = [id for page in EDITOR[:3] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-                                                     60, 61, 62, 63, 64, 65, 66, 67, 68]))
+                                                     60, 61, 62, 63, 64, 65, 66, 67, 68, 69]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[3][:27], EDITOR[0][:27])
@@ -4299,7 +4299,7 @@ class OSDEditorTests(unittest.TestCase):
                 (58, 31, lines_byte, 0x10, "Threat Drop-Through", 48))
         flags = [flag for _, flag, *_ in rows]
         self.assertEqual(editor_row(43), (2, 0))
-        self.assertEqual(EDITOR[2][15], 255)  # The double jump has no Threat Range Line.
+        self.assertEqual(EDITOR[2][15], 69)  # The double jump has no Threat Range Line, so Double Jump Height (You) is there.
         for id, flag, at, bit, label, color in rows:
             with self.subTest(label=label):
                 self.assertEqual(editor_row(id), (2, editor_row(color)[1] + 15))  # Across from its color.
@@ -4465,6 +4465,32 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorInput", MENU_B, row)
         self.assertEqual((m.call("Settings_Get", 11, BOOST), self.choice(m, row)), (0, "Off"))
         self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), before)
+
+    def test_double_jump_height_you_sits_beside_its_color_and_saves_in_the_sixth_global_word(self):
+        DOUBLE_JUMP = 46  # TM_FLAG_DOUBLE_JUMP: bit 4 of score slot 11's byte 2.
+        extension, slot = 0x8045A6C0 + 0x1AE0, 0x8045A6C0 + 0x1A70 + 11 * 4
+        m = self.m
+        self.assertEqual(m.call("Settings_Get", 11, DOUBLE_JUMP), 0)  # Off by default.
+        self.assertEqual((editor_row(43), editor_row(69)), ((2, 0), (2, 15)))
+        open_editor(m, 2)
+        row, label = 15, "Double Jump Height (You)"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core = m.record()
+        record = bytes(m.cpu.mem_read(extension, 92))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), bytes(4))
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, DOUBLE_JUMP), self.choice(m, row)), (1, "On"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), b"\0\0\x10\0")
+        self.assertEqual((bytes(m.cpu.mem_read(extension, 92)), m.record()), (record, core))
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, DOUBLE_JUMP), 1)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, DOUBLE_JUMP), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(bytes(m.cpu.mem_read(slot, 4)), bytes(4))
 
     def test_edge_cancel_row_sits_under_powershield_bubble_and_saves_ledgechases_third_spare_bit(self):
         EDGE = 45  # TM_FLAG_EDGE_CANCEL: bit 5 of score slot 9's byte 1, under Edge Cancel Training's and Jab Reset's.

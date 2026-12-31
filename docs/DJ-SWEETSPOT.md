@@ -35,7 +35,7 @@ The short dotted line going out from each ledge is where your [Double Jump Heigh
 - **Where:** it's a little under the ledge for most: 7.95 for Fox, 8.18 for Falco, 6.02 for Marth, 7.68 for Sheik and 8.65 for Captain Falcon. It's about level with it for Donkey Kong, Kirby and Jigglypuff, and over it for Bowser (2.79), Pichu (4.82) and Yoshi (5.26).
 - It's in the same dots and color as the line under the ledge, and moves with Kirby's and Jigglypuff's next jump too.
 
-Double Jump Height is in Target Practice and Grabs-ercise, and in any match as a [Slippi Gecko code](../slippi-gecko-codes/double-jump-height/README.md).
+Double Jump Height is a global setting too, [Double Jump Height (You)](JUMP-LINES.md#double-jump-height-you-in-any-match) (T14), and a [Slippi Gecko code](../slippi-gecko-codes/double-jump-height/README.md).
 
 ## Each character's
 

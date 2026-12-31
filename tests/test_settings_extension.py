@@ -84,6 +84,7 @@ PS_ATTACK, PS_FOLLOWUP, GLOBALS5_AT = 17, 18, 64
 GLOBALS6_AT = 68
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
 EDGE_OVERLAY, EDGE_OVERLAY_ROW = 45, 67  # TM_FLAG_EDGE_CANCEL (T14): the bit under JAB_RESET's.
+DOUBLE_JUMP, DOUBLE_JUMP_ROW = 46, 69  # TM_FLAG_DOUBLE_JUMP (T14): the sixth global word's byte 2 bit 4.
 BOOST_GRAB, BOOST_GRAB_ROW = 44, 65  # TM_FLAG_BOOST_GRAB: the byte's bit 7.
 BELOW = COLORS + GLOBALS + GLOBALS2
 # The third global word (T14, version 30): the 4 bytes below the second, score slot 17.
@@ -5567,15 +5568,15 @@ class EventColorTests(unittest.TestCase):
     def test_fox_upthrow_followups_menu_takes_the_sixth_global_words_bytes_1_and_2(self):
         m = self.m
         # Byte 1 is over byte 2.
-        rows = (8, 1, 1, 2), (9, 1, 1, 2), (10, 1, 1, 2), (11, 4, 0, 10), (0, 4, 0, 9)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
+        rows = (8, 1, 1, 2), (9, 1, 1, 2), (10, 1, 1, 2), (11, 4, 0, 10), (0, 4, 0, 9), (15, 1, 0, 2), (5, 1, 1, 2)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
         get = lambda: [m.call('Settings_Get', UTHROW, i) for i in range(len(rows))]
         defaults = [row[2] for row in rows]
         self.assertEqual((get(), m.call('Settings_Get', UTHROW, len(rows))), (defaults, 0))  # Without a record,
         m.call('Settings_Set', 31, 0, 1)
         self.assertEqual((get(), self.globals6()[4:8]), (defaults, bytes(4)))  # and in one that never set them.
-        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x5A\x80\x30\x56')  # Everyone else's bits.
+        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x5A\x00\xD0\x56')  # Everyone else's bits, the global Double Jump Height (You)'s with them.
         whole, core, below, ledge, around = (bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows(), self.globals6())
-        now, want = list(defaults), 0x8030
+        now, want = list(defaults), 0x00D0
         for pick in (max, min, lambda choices: choices[len(choices) // 2]):
             for index, (shift, bits, default, count) in enumerate(rows):
                 value = pick(range(count))
@@ -5592,10 +5593,33 @@ class EventColorTests(unittest.TestCase):
         self.assertEqual((m.call('TestDirty'), get()), (0, now))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
         m.cpu.mem_write(EXT - GLOBALS6_AT + 1, b'\x7F\x0F')  # Past the last position and behavior: the defaults.
-        self.assertEqual(get(), [0, 0, 0, 0, 0])
+        self.assertEqual(get(), [0, 0, 0, 0, 0, 0, 1])
         old = bytearray(whole); old[4] = 34  # A version 34 record doesn't own them.
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual([m.call('TMExtension_Read', EXT, UTHROW, i) for i in range(len(rows))], defaults)
+
+    def test_double_jump_height_you_is_the_sixth_global_words_byte_2_bit_4(self):
+        m = self.m
+        get = lambda: m.call('Settings_Get', 11, DOUBLE_JUMP)
+        self.assertEqual(get(), 0)  # Without a record,
+        m.call('Settings_Set', 31, 0, 1)
+        self.assertEqual((get(), self.globals6()[4:8]), (0, bytes(4)))  # and in one that never set it.
+        for beside in b'\0\0\0\0', b'\xFF\xFF\xEF\xFF':  # The word's other bits, none set and all of them.
+            m.cpu.mem_write(EXT - GLOBALS6_AT, beside)
+            whole, core, below, ledge = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()
+            for value in (1, 0, 1):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', *((11, DOUBLE_JUMP) if value else (16, DOUBLE_JUMP_ROW)), value)  # Its editor row is the flag.
+                self.assertEqual((m.call('TestDirty'), get(), m.call('Settings_Get', 16, DOUBLE_JUMP_ROW)), (1, value, value))
+                self.assertEqual(self.globals6()[4:8], beside[:2] + bytes((beside[2] | value << 4,)) + beside[3:])
+            m.call('TestClearDirty')
+            for value in (1, 2, 0xFFFFFFFF):  # No change, or not a choice.
+                m.call('Settings_Set', 11, DOUBLE_JUMP, value)
+            self.assertEqual((m.call('TestDirty'), get()), (0, 1))
+            self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
+        old = bytearray(whole); old[4] = 34  # A version 34 record doesn't own it.
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, DOUBLE_JUMP), 0)
 
     def test_target_heights_samus_takes_the_fifth_global_words_last_bits_and_nothing_beside_them(self):
         m = self.m

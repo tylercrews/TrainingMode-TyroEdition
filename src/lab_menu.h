@@ -173,10 +173,12 @@ static EventMenuRow LabUI_GlobalVisuals_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 8, 4), LR(LabOptions_OSDs, LABOSD_FULL_CHARGE, 4),
 };
 LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues, full shield refill and full charges.");
-/* The lines on the stage, in the Global Overlays & Gameplay page's order. */
+/* The lines on the stage, in the Global Overlays & Gameplay page's order, but Double
+ * Jump Height (You), which is on the line colors' page. */
 static EventMenuRow LabUI_GlobalLines_rows[] = {
     LR(LabOptions_OSDs, LABOSD_THREAT_LINES_YOU, 1), LR(LabOptions_OSDs, LABOSD_THREAT_LINES_TEAM, 1),
     LR(LabOptions_OSDs, LABOSD_THREAT_LINES, 1), LR(LabOptions_OSDs, LABOSD_HOP_LINES_YOU, 3),
+    LR(LabOptions_OSDs, LABOSD_DOUBLE_JUMP, 3),
     LR(LabOptions_OSDs, LABOSD_RECOVERY_SPOTS, 3), LR(LabOptions_OSDs, LABOSD_EDGE_CANCEL, 3),
 };
 LMENU(LabUI_GlobalLines, "Global Guide Lines", "Shared lines on the stage in every match: ranges, jump heights and where to start or land.");

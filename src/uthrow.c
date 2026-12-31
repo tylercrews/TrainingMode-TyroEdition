@@ -8,6 +8,7 @@
 #include "event_osds.h"
 #include "practice_clock.h"
 #include "input_display.h"
+#include "jump_lines.h"
 #include "uthrow_data.h"
 #include "uthrow_best.h"
 
@@ -70,7 +71,7 @@ static const char *di_names[] = {"Set Angle", "Random"};
 static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
 enum {
     OPT_SWAP, OPT_SHOW, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
-    OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
+    OPT_DOUBLE_JUMP, OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
 };
 static EventOption Options_Help[] = {
     {
@@ -244,6 +245,15 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
+        .name = "Double Jump Height",
+        .val = 1,
+        .OnChange = ChangeDisplay,
+        .desc = {"In the air, a line where your double jump would peak.",
+                 "Once you jump, it stays there until you land. It goes",
+                 "by this row here, not the global one. It's saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
         .name = "Suppress Global OSDs",
         .OnChange = ChangeDisplay,
         .desc = {"Hide global OSDs during this event only.",
@@ -389,6 +399,7 @@ static void ChangeDisplay(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY, On(OPT_DISPLAY));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_OSDS, On(OPT_OSDS));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS, On(OPT_SUPPRESS));
+    TM_SetSetting(TM_SETTING_UTHROW, TM_UT_DOUBLE_JUMP, On(OPT_DOUBLE_JUMP));
 }
 static void ChangeCPU(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_UTHROW, TM_UT_CPU, value); }
 static void ChangeShow(GOBJ *menu, int value) { place_again = 1; }
@@ -415,6 +426,7 @@ static void LoadSettings(void) {
     SetRow(OPT_DISPLAY, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY));
     SetRow(OPT_OSDS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_OSDS));
     SetRow(OPT_SUPPRESS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS));
+    SetRow(OPT_DOUBLE_JUMP, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_DOUBLE_JUMP));
     SetRow(OPT_SHOW, carry && carry->show);
     event_vars->set_osd_suppression(&Options_Main[OPT_SUPPRESS].val);
     if (On(OPT_CAP)) ApplyCap();
@@ -1086,6 +1098,27 @@ static void CreateInputs(void) {
     GObj_AddGXLink(gobj, GXLink_Common, INPUT_GXLINK, INPUT_GXPRI);
 }
 
+/* Double Jump Height: where your jump in the air peaks, as Grabs-ercise has it. It's
+ * followed once the fighters have moved, which this event's think runs before. */
+static JumpLines jump_lines;
+static void TrackLines(GOBJ *gobj) {
+    GOBJ *hmn = Fighter_GetGObj(0);
+    if (!hmn || Pause_CheckStatus(1) == 2) return;
+    JumpLines_Measure(&jump_lines, hmn->userdata);
+    JumpLines_Track(&jump_lines, hmn->userdata);
+}
+static void DrawLines(GOBJ *gobj, int pass) {
+    GOBJ *hmn = Fighter_GetGObj(0);
+    if (pass != LINES_GX_PASS || !hmn || jump_lines.kind < 0 || !On(OPT_DOUBLE_JUMP)) return;
+    JumpLines_DrawDoubleJump(&jump_lines, hmn->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
+}
+static void CreateLines(void) {
+    JumpLines_Reset(&jump_lines);
+    GOBJ *lines = GObj_Create(0, 7, 0);
+    GObj_AddProc(lines, TrackLines, 15);
+    GObj_AddGXLink(lines, DrawLines, LINES_GX_LINK, 255);
+}
+
 // The event ------------------------------------------------------------------
 
 void Event_Init(GOBJ *gobj) {
@@ -1104,6 +1137,7 @@ void Event_Init(GOBJ *gobj) {
     StartOver();
     CreateHUD(gobj);
     CreateInputs();
+    CreateLines();
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
 static void Step(void) {
