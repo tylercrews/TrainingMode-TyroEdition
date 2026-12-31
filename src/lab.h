@@ -1,4 +1,5 @@
 #include "lab_common.h"
+#include "input_display.h"
 #include "osds.h"
 #include "fountain.h"
 

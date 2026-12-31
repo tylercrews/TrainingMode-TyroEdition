@@ -137,7 +137,7 @@ queue_mex_build "evFunction" "build/meteorcancel.dat" "src/meteorcancel.c"
 queue_mex_build "evFunction" "build/edgecancel.dat" "src/edgecancel.c"
 queue_mex_build "evFunction" "build/jabreset.dat" "src/jabreset.c"
 queue_mex_build "evFunction" "build/juggle.dat" "src/juggle.c"
-queue_mex_build "evFunction" "build/uthrow.dat" "src/uthrow.c"
+queue_mex_build "evFunction" "build/uthrow.dat" "src/uthrow.c" "dats/lab.dat" # For its Input Display.
 queue_mex_build "evFunction" "build/slalom.dat" "src/slalom.c" "dats/wavedash.dat"
 queue_mex_build "evFunction" "build/grabpunish.dat" "src/grabpunish.c"
 queue_mex_build "evFunction" "build/passing.dat" "src/passing.c"

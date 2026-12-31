@@ -77,6 +77,7 @@ void Fighter_ZeroCPUInputs(FighterData *f) {
 void EnvironmentCollision_WaitLanding(GOBJ *object) {}
 void JOBJ_SetMtxDirtySub(JOBJ *object) {}
 void Fighter_SetSlotType(int ply, int kind) { if (!ply) slot_type = kind; }
+int Fighter_GetSlotType(int ply) { return slot_type; }
 static void Suppress(const s16 *on) { suppressed = on; }
 int GrColl_CheckIfLineEnabled(int line) { return 1; }
 int GrColl_RaycastGround(Vec3 *pos, int *index, int *kind, Vec3 *slope, int a, int b, int c, void *cb,
@@ -164,6 +165,53 @@ void Text_SetColor(Text *text, int line, GXColor *color) { colors[text - texts][
 static void (*display)(GOBJ *, int);
 void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (gobj == &event) display = cb; }
 
+// The controller's model: 20 joints with 5 parts each, all of them its own children.
+static struct { JOBJ joint[20]; DOBJ part[20][5]; MOBJ look[20][5]; HSD_Material color[20][5]; } model;
+static JOBJ model_root;
+static GOBJ inputs;
+static void (*think_inputs)(GOBJ *);
+static Arch_LabData lab;
+static u8 heap[0x400];
+static int heap_used;
+void *calloc(int size) { void *got = heap + heap_used; heap_used += (size + 31) & ~31; return got; }
+void HSD_Free(void *data) {}
+void *Archive_GetPublicAddress(HSD_Archive *archive, char *symbol) { return &lab; }
+JOBJ *JOBJ_LoadJoint(JOBJDesc *desc) { return desc == lab.controller ? &model.joint[0] : &model_root; }
+void JOBJ_AddChild(JOBJ *parent, JOBJ *child) {}
+void JOBJ_GetChild(JOBJ *joint, JOBJ **child, int index, ...) { *child = &model.joint[index]; }
+GOBJ *GObj_Create(int a, int b, int c) { return &inputs; }
+void GObj_AddUserData(GOBJ *gobj, int kind, void *destroy, void *data) { gobj->userdata = data; }
+GOBJProc *GObj_AddProc(GOBJ *gobj, void *cb, int priority) { think_inputs = cb; return 0; }
+void GObj_AddObject(GOBJ *gobj, u8 kind, void *object) {}
+void GXLink_Common(GOBJ *gobj, int pass) {}
+void OSReport(char *text, ...) {}
+void __assert(const char *file, int line, const char *text) {}
+static void StartModel(void) {
+    memset(&model, 0, sizeof(model)); memset(heap, 0, sizeof(heap)); heap_used = 0;
+    lab.controller = (JOBJDesc *)&lab;
+    for (int i = 0; i < 20; ++i) {
+        model.joint[i].dobj = model.part[i];
+        for (int k = 0; k < 5; ++k) {
+            model.part[i][k].next = k < 4 ? &model.part[i][k + 1] : 0;
+            model.part[i][k].mobj = &model.look[i][k];
+            model.look[i][k].mat = &model.color[i][k];
+        }
+    }
+}
+/* Whether the controller's on screen, which buttons are lit, as the pad's bits, and its two
+ * sticks, in hundredths of all the way. */
+int TestInputs(int what) {
+    think_inputs(&inputs);
+    int lit = 0;
+    for (int i = 0; i < BTN_NUM; ++i) {
+        GXColor c = model.color[button_lookup[i].jobj][button_lookup[i].dobj].diffuse;
+        if (c.r == 255 && c.g == 255 && c.b == 255) lit |= button_bits[i];
+    }
+    JOBJ *stick = &model.joint[what < 4 ? 10 : 8];
+    float at = what & 1 ? stick->trans.Y : stick->trans.X;
+    return what == 0 ? model.joint[0].trans.Z == 0 : what == 1 ? lit : (int)(at * 100 / 2.3f + (at < 0 ? -.5f : .5f));
+}
+
 // Test ------------------------------------------------------------------------
 
 /* The CPU's FTKIND_* and CKIND_*, and its gravity and terminal velocity by TestFall. */
@@ -206,6 +254,7 @@ void TestStart(int cpu, int cpu_ckind, int random) {
     memset(&pressed, 0, sizeof(pressed));
     *stc_gobj_lookup = plinks;
     texts_used = paused = writes = ended = saved_card = placed = starts = 0;
+    StartModel();
     Event_Init(&event);
 }
 void TestSet(int id, u32 value) { values[id] = value; }

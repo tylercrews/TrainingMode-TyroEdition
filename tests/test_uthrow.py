@@ -29,7 +29,7 @@ ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
  TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED) = range(27)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
-(SWAP, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, SHOW, DISPLAY, OSDS, SUPPRESS, RESET, HELP, EXIT) = range(16)
+(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, SUPPRESS, RESET, HELP, EXIT) = range(16)
 SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS = range(6)
 DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
@@ -397,6 +397,7 @@ class ShowBest(unittest.TestCase):
         flight, boxes = u.flight(kind, percent, turn), fastest.boxes(-1 if want[7] else 1)
         fox.stand()
         jumped = pressed = None
+        held_c = 0
         for n in range(want[0]):  # throw() has thought about frame 1.
             if n:
                 fox.animate()
@@ -406,9 +407,9 @@ class ShowBest(unittest.TestCase):
             else:
                 fox.uc.mem_write(fastest.sim.FIGHTER + 0x670, bytes(1))
             held, x, y, c = (p.info(key) for key in (SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C))
-            if c:  # The up air doesn't change how he moves.
-                self.assertEqual((c, pressed), (127, None))
-                pressed = n
+            if c:  # The up air doesn't change how he moves. It's held long enough to see on the controller.
+                self.assertEqual((c, held_c), (127, 0 if pressed is None else n - pressed))
+                pressed, held_c = n if pressed is None else pressed, held_c + 1
             fox.press(held, x, y)
             fox.call(fastest.game.INPUT, fastest.sim.GOBJ)
             fox.move()
@@ -456,6 +457,26 @@ class ShowBest(unittest.TestCase):
         p.row(SHOW, 0), p.think()
         self.assertEqual((p.info(SLOT), p.info(PERCENT), p.info(SHOW_HELD), p.info(SHOW_Y)), (0, 40, 0, 0))
         self.assertEqual((p.round(hit=9), p.info(HITS), p.info(ATTEMPTS)), (41, 1, 1))
+
+    def test_a_controller_shows_what_it_presses(self):
+        p = Event()
+        shown = lambda: tuple(p.call('TestInputs', what) for what in range(6))
+        p.row(START, 24), p.think()
+        self.assertEqual(shown()[0], 0)  # Not while you play.
+        p.row(SHOW, 1), p.think()
+        self.assertEqual(shown(), (1, 0, 0, 0, 0, 0))
+        p.think(29)
+        for _ in range(6):
+            p.think()
+            self.assertEqual(shown(), (1, 0x10, 0, 0, 0, 0))  # Z.
+        p.think()
+        self.assertEqual(shown(), (1, 0, 0, 0, 0, 0))
+        p.grab()
+        self.assertEqual(shown(), (1, 0, 0, 100, 0, 0))
+        p.call('TestPause', 1), p.think()
+        self.assertEqual(shown()[0], 0)
+        p.call('TestPause', 0), p.row(SHOW, 0), p.think()
+        self.assertEqual(shown()[0], 0)
 
     def test_with_none_it_only_throws(self):
         p = Event()

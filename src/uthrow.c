@@ -7,6 +7,7 @@
 #include "stage_points.h"
 #include "event_osds.h"
 #include "practice_clock.h"
+#include "input_display.h"
 #include "uthrow_data.h"
 #include "uthrow_best.h"
 
@@ -35,6 +36,7 @@ static void OfferFox(void);
 #define EARLY_FRAMES 10    // A jump pressed this long before you can act counts as trying to.
 #define TAP_JUMP .6625f    // How far up the stick jumps.
 #define SHOW_WAIT 30       // Before the CPU, playing Fox, grabs.
+#define SHOW_HOLD 6        // It holds what it presses this long, or you'd never see it.
 #define DPAD_SIDES (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT)
 #define DPAD_BUTTONS (DPAD_SIDES | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
 #define UTHROW_CARRY_TAG 0x55746872 /* "Uthr" */
@@ -66,7 +68,7 @@ enum { DI_ANGLE, DI_RANDOM };
 static const char *di_names[] = {"Set Angle", "Random"};
 static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
 enum {
-    OPT_SWAP, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_SHOW, OPT_DISPLAY, OPT_OSDS,
+    OPT_SWAP, OPT_SHOW, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
     OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
 };
 static EventOption Options_Help[] = {
@@ -129,6 +131,14 @@ static EventOption Options_Main[OPT_COUNT] = {
         .desc = {"Pick the CPU's character and a legal stage, then",
                  "restart once with both. You're always Fox."},
         .menu = &MatchSwap_Menu,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Show Best Uair",
+        .OnChange = ChangeShow,
+        .desc = {"Let the CPU play Fox, to show you the fastest up air",
+                 "there is on this percent and DI. It stays on this",
+                 "percent, and none of it counts. This isn't saved."},
     },
     {
         .kind = OPTKIND_INT,
@@ -214,14 +224,6 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
-        .name = "Show Best Uair",
-        .OnChange = ChangeShow,
-        .desc = {"Let the CPU play Fox, to show you the fastest up air",
-                 "there is on this percent and DI. It stays on this",
-                 "percent, and none of it counts. This isn't saved."},
-    },
-    {
-        .kind = OPTKIND_TOGGLE,
         .name = "DI Display",
         .val = 1,
         .OnChange = ChangeDisplay,
@@ -299,7 +301,9 @@ static struct { int left, side, held, moved; } dpad; // left: frames a lone left
 static struct { Text *score, *di; } hud;
 static PracticeClock practice_clock;
 static int restarting, start_over, place_again;
-static struct { int waited, stick; float goal; } show; // Playing Fox. goal is where he should be as he hits.
+/* Playing Fox. goal is where he should be as he hits. held is what it last pressed to grab
+ * and throw, for this many more frames. */
+static struct { int waited, stick, held, left; float goal; } show;
 
 typedef struct UThrowCarry { int start, end, repeat, di, angle, show; } UThrowCarry;
 
@@ -829,9 +833,16 @@ static void ShowBest(FighterData *you) {
     if (!On(OPT_SHOW)) return;
     you->cpu.ai = 15;
     Fighter_ZeroCPUInputs(you);
-    if (attempt.phase == PHASE_READY) {
-        if (you->state_id == ASID_CATCHWAIT) you->cpu.lstickY = STICK;
-        else if (you->state_id == ASID_WAIT && ++show.waited > SHOW_WAIT) you->cpu.held = PAD_TRIGGER_Z;
+    int up = attempt.phase == PHASE_READY && you->state_id == ASID_CATCHWAIT;
+    if (up || (attempt.phase == PHASE_READY && you->state_id == ASID_WAIT && ++show.waited > SHOW_WAIT)) {
+        show.held = up ? 0 : PAD_TRIGGER_Z;
+        show.waited = 0; // Again after that long if it doesn't come out.
+        show.left = SHOW_HOLD;
+    }
+    if (show.left > 0) { // The throw's stick, or the grab.
+        --show.left;
+        if (show.held) you->cpu.held = show.held;
+        else you->cpu.lstickY = STICK;
     }
     if (attempt.phase != PHASE_FOLLOW || !attempt.acted || result.hit || !result.best || !result.best->hit) return;
     const UThrowWay *way = &UThrow_Ways[result.best->way];
@@ -843,9 +854,10 @@ static void ShowBest(FighterData *you) {
         you->cpu.lstickX = show.stick;
     }
     else you->cpu.lstickX = Steer(you, now, jump + squat, doubles, hit);
-    if (now >= jump && now < jump + (way->full ? squat : 1)) you->cpu.held |= PAD_BUTTON_X;
-    if (now == doubles) you->cpu.held |= PAD_BUTTON_Y;
-    if (now == UTHROW_LAST_PRESS(hit) - way->press) you->cpu.cstickY = STICK;
+    int press = UTHROW_LAST_PRESS(hit) - way->press;
+    if (now >= jump && now < jump + (way->full ? SHOW_HOLD : squat - 1)) you->cpu.held |= PAD_BUTTON_X;
+    if (doubles && now >= doubles && now < doubles + SHOW_HOLD) you->cpu.held |= PAD_BUTTON_Y;
+    if (now >= press && now < press + SHOW_HOLD) you->cpu.cstickY = STICK;
 }
 
 // The D-pad ------------------------------------------------------------------
@@ -990,6 +1002,8 @@ static void UpdateHUD(int hidden) {
 #define DISPLAY_R 2.f
 #define DISPLAY_TEXT_Y 63 // Right under it.
 #define OSDS_Y 30
+#define INPUTS_X 22       // Off to the side of the throw, in the same units as DISPLAY_X.
+#define INPUTS_Y -4
 /* The top half of the stick's gate with the stick in it, like the Wavedash OSD's bottom
  * half: DI never points down here. It's see-through, and between the OSD grid's rows. */
 static void DrawDisplay(GOBJ *gobj, int pass) {
@@ -1036,6 +1050,25 @@ static void CreateHUD(GOBJ *gobj) {
     GObj_AddGXLink(gobj, DrawDisplay, GXLINK_HUD, 80);
 }
 
+/* While the CPU plays Fox, a controller with what it's pressing. */
+static void ThinkInputs(GOBJ *gobj) {
+    GOBJ *hmn = Fighter_GetGObj(0);
+    int shown = On(OPT_SHOW) && hmn && attempt.phase && Pause_CheckStatus(1) != 2;
+    InputDisplay_Update(gobj->userdata, shown ? hmn->userdata : 0);
+}
+static void CreateInputs(void) {
+    Arch_LabData *assets = Archive_GetPublicAddress(event_vars->event_archive, "lab");
+    if (!assets) return;
+    GOBJ *gobj = GObj_Create(0, 0, 0);
+    Controller *controller = calloc(sizeof(Controller));
+    GObj_AddUserData(gobj, 4, HSD_Free, controller);
+    GObj_AddProc(gobj, ThinkInputs, 4); // After the event's.
+    JOBJ *root = InputDisplay_Root();
+    InputDisplay_Load(controller, assets->controller, root, (Vec2){INPUTS_X, INPUTS_Y});
+    GObj_AddObject(gobj, 3, root);
+    GObj_AddGXLink(gobj, GXLink_Common, INPUT_GXLINK, INPUT_GXPRI);
+}
+
 // The event ------------------------------------------------------------------
 
 void Event_Init(GOBJ *gobj) {
@@ -1053,6 +1086,7 @@ void Event_Init(GOBJ *gobj) {
     MatchSwap_Init();
     StartOver();
     CreateHUD(gobj);
+    CreateInputs();
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
 static void Step(void) {

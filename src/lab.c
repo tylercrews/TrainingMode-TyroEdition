@@ -3695,26 +3695,6 @@ void CustomTDI_Destroy(GOBJ *gobj)
     SFX_PlayCommon(0);
 }
 
-static DOBJ *JOBJ_GetDObjChild(JOBJ *joint, int dobj_index)
-{
-
-    int count = 0;
-    DOBJ *dobj = joint->dobj;
-
-    while (count < dobj_index)
-    {
-        if (dobj->next == 0)
-            assert("dobj not found!");
-
-        else
-            dobj = dobj->next;
-
-        count++;
-    }
-
-    return dobj;
-}
-
 void Inputs_Think(GOBJ *gobj)
 {
     Controller *controllers = gobj->userdata;
@@ -3739,101 +3719,7 @@ void Inputs_Think(GOBJ *gobj)
 
     // update controllers
     for (int i = 0; i < 4; i++)
-    {
-        Controller *controller = &controllers[i];
-        JOBJ *controller_jobj = controller->jobj;
-
-        if (controller_jobj == NULL) continue;
-        if (!show[i]) {
-            // Aitch: I would LOVE to set the hidden flag instead of abusing the Z axis.
-            // But for some reason it doesn't work! Lmk if you have a better idea.
-
-            controller_jobj->trans.Z = -99999.0;
-            //JOBJ_SetFlags(controller_jobj, JOBJ_HIDDEN);
-
-            JOBJ_SetMtxDirtySub(controller_jobj);
-            continue;
-        }
-
-        controller_jobj->trans.Z = 0.0;
-
-        // get port and controller data
-        GOBJ *fighter = Fighter_GetGObj(i);
-        FighterData *ft_data = fighter->userdata;
-        HSD_Pad *pad = PadGetEngine(ft_data->pad_index);
-
-        float stickX, stickY, substickX, substickY, triggerR, triggerL;
-        int held;
-
-        if (Fighter_GetSlotType(ft_data->ply) == 0) {
-            // show controller inputs
-            stickX = pad->fstickX;
-            stickY = pad->fstickY;
-            substickX = pad->fsubstickX;
-            substickY = pad->fsubstickY;
-            triggerR = pad->ftriggerRight;
-            triggerL = pad->ftriggerLeft;
-            held = pad->held;
-        } else {
-            // show CPU inputs
-            stickX = (float)ft_data->cpu.lstickX / 127.f;
-            stickY = (float)ft_data->cpu.lstickY / 127.f;
-            substickX = (float)ft_data->cpu.cstickX / 127.f;
-            substickY = (float)ft_data->cpu.cstickY / 127.f;
-            triggerR = (float)pad->ftriggerRight / 255.f;
-            triggerL = (float)pad->ftriggerLeft / 255.f;
-            held = ft_data->cpu.held;
-        }
-
-        // move lstick
-        JOBJ *lstick_joint;
-        JOBJ_GetChild(controller_jobj, &lstick_joint, 10, -1);
-        lstick_joint->trans.X = stickX * 2.3;
-        lstick_joint->trans.Y = stickY * 2.3;
-
-        // move lstick
-        JOBJ *rstick_joint;
-        JOBJ_GetChild(controller_jobj, &rstick_joint, 8, -1);
-        rstick_joint->trans.X = substickX * 2.3;
-        rstick_joint->trans.Y = substickY * 2.3;
-
-        // move ltrigger
-        JOBJ *ltrig_joint;
-        JOBJ_GetChild(controller_jobj, &ltrig_joint, button_lookup[BTN_L].jobj, -1);
-        ltrig_joint->trans.X = triggerL * 0.5 + controller->ltrig_origin.X;
-        ltrig_joint->trans.Z = triggerL * 1.5 + controller->ltrig_origin.Y;
-
-        // move rtrigger
-        JOBJ *rtrig_joint;
-        JOBJ_GetChild(controller_jobj, &rtrig_joint, button_lookup[BTN_R].jobj, -1);
-        rtrig_joint->trans.X = triggerR * -0.5 + controller->rtrig_origin.X;
-        rtrig_joint->trans.Z = triggerR *  1.5 + controller->rtrig_origin.Y;
-
-        // update button colors
-        for (int i = 0; i < BTN_NUM; i++)
-        {
-            // Get buttons jobj and dobj from the lookup table
-            JOBJ *button_jobj;
-            JOBJ_GetChild(controller_jobj, &button_jobj, button_lookup[i].jobj, -1);
-            DOBJ *button_dobj = JOBJ_GetDObjChild(button_jobj, button_lookup[i].dobj);
-
-            // check if button is pressed
-            if (held & button_bits[i])
-            {
-                // make white i guess for now
-                GXColor color_pressed = INPUT_COLOR_PRESSED;
-                button_dobj->mobj->mat->diffuse = color_pressed;
-            }
-            // not pressed, make the default color
-            else
-            {
-                GXColor *color_released = &button_colors[i];
-                button_dobj->mobj->mat->diffuse = *color_released;
-            }
-        }
-
-        JOBJ_SetMtxDirtySub(controller_jobj);
-    }
+        InputDisplay_Update(&controllers[i], show[i] ? Fighter_GetGObj(i)->userdata : NULL);
 }
 
 void Inputs_Init()
@@ -3844,13 +3730,7 @@ void Inputs_Init()
     GObj_AddUserData(input_gobj, 4, HSD_Free, controllers);
     GObj_AddProc(input_gobj, Inputs_Think, 4);
 
-    // alloc a dummy root jobj
-    JOBJDesc *root_desc = calloc(sizeof(JOBJDesc));
-    root_desc->flags = JOBJ_ROOT_XLU | JOBJ_ROOT_TEXEDGE;
-    root_desc->scale.X = 1;
-    root_desc->scale.Y = 1;
-    root_desc->scale.Z = 1;
-    JOBJ *root = JOBJ_LoadJoint(root_desc);
+    JOBJ *root = InputDisplay_Root();
 
     static Vec2 stc_pos[4] = {
         {13, 20},
@@ -3868,23 +3748,7 @@ void Inputs_Init()
 
         Vec2 pos = stc_pos[controller_count++];
 
-        Controller *controller = &controllers[i];
-
-        // create jobj
-        JOBJ *controller_jobj = JOBJ_LoadJoint(stc_lab_data->controller);
-        controller->jobj = controller_jobj;
-        controller_jobj->trans.X = pos.X;
-        controller_jobj->trans.Y = pos.Y;
-        JOBJ_AddChild(root, controller_jobj);
-
-        // save trigger origins
-        JOBJ *ltrig_jobj, *rtrig_jobj;
-        JOBJ_GetChild(controller_jobj, &ltrig_jobj, button_lookup[BTN_L].jobj, -1);
-        JOBJ_GetChild(controller_jobj, &rtrig_jobj, button_lookup[BTN_R].jobj, -1);
-        controller->ltrig_origin.X = ltrig_jobj->trans.X;
-        controller->ltrig_origin.Y = ltrig_jobj->trans.Z;
-        controller->rtrig_origin.X = rtrig_jobj->trans.X;
-        controller->rtrig_origin.Y = rtrig_jobj->trans.Z;
+        InputDisplay_Load(&controllers[i], stc_lab_data->controller, root, pos);
     }
 
     GObj_AddObject(input_gobj, 3, root);                              // add to gobj

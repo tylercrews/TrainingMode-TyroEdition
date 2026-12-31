@@ -27,6 +27,7 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 
 | Setting | Choices | Saved |
 | --- | --- | --- |
+| Show Best Uair | On or **Off**. [The CPU plays your Fox](#show-best-uair) and shows you the best up air | No |
 | Start Percent | **0%** to 200% | No |
 | End Percent | 0% to 200%, or No End. After it, it goes back to the Start Percent | No |
 | End at Last Followup | **On**: sets the End Percent to this character's first percent where a perfect full hop, double jump up air can't hit in time. Off: No End, unless you pick one. Changing the End Percent turns it off | Yes |
@@ -35,7 +36,6 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | CPU DI | **Set Angle**, or Random: a new angle for every throw | No |
 | DI Angle | -90 (left) to 90 (right). **0** is straight up, which is no DI | No |
 | CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, or Down B | Yes |
-| Show Best Uair | On or **Off**. [The CPU plays your Fox](#show-best-uair) and shows you the best up air | No |
 | DI Display | **On** or Off | Yes |
 | Event OSDs | **On** or Off | Yes |
 | Suppress Global OSDs | On or **Off**. Hides the global OSDs during this event | Yes |
@@ -81,9 +81,11 @@ Every frame counts from 1 on the first one Fox can act on. Punish and Best Conne
 
 Turn it on in the menu, and the CPU takes over your Fox. It grabs, up throws and does the best up air at this percent and DI, over and over, until you turn it off. The OSDs show its frames. The percent stays where it is and nothing's scored, and your D-pad and the menu still work, so you can change the DI or the character while it goes.
 
+A controller on the right shows what it presses, like the Training Lab's Input Display. It holds each button and stick for up to 6 frames so you can see them, and what counts is the frame it starts on.
+
 Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 7, and it connects on 15.
 
-It hits on the frame Best Connect says 97% of the time, and every time in the tests when there's no DI. With a lot of DI it can come out a few frames late or miss, when the up air only just reaches.
+It hits on the frame Best Connect says about 97% of the time, and every time in the tests when there's no DI. With a lot of DI it can come out a few frames late or miss, when the up air only just reaches.
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -102,6 +104,7 @@ To check in Dolphin:
 - [ ] **Upair Start's frame** matches a frame advance.
 - [ ] **Pressing jump early** shows how early, with the buttons and with tap jump.
 - [ ] **Suppress Global OSDs** hides them here, and they're back after you leave.
+- [ ] **Show Best Uair's controller** is easy to read at full speed, and out of the way on every stage.
 - [ ] **Turning Show Best Uair off** gives you Fox back, in the middle of a throw too.
 - [ ] **The CPU's percent** comes back after it dies.
 - [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
