@@ -35,7 +35,7 @@ SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS,
 DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0, SAVED_DOUBLE_JUMP: 1}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
-KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27
+KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING, JUMPING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27, 25
 LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
@@ -295,23 +295,41 @@ class Best(unittest.TestCase):
             p.throw().jump(frame)
             self.assertEqual((p.lines(JUMP)[1], p.color(JUMP)), (f'{frame}f ({first}f)', color))
 
-    def test_when_you_pressed_the_up_air(self):
-        p = Event(PUFF)
-        _, _, _, first, last, *_, press, _, _ = p.best(24)
-        self.assertEqual((first, last, press), (6, 6, 6))
-        for frame, color in ((4, GREEN), (6, CYAN), (8, GREEN), (9, YELLOW), (11, YELLOW), (12, RED)):
-            p = Event(PUFF)
-            p.row(START, 24), p.think()
-            self.assertEqual((p.lines(PUNISH)[1], p.lines(BEST)[1], p.lines(UP_AIR)), ('21f', '17f', ['Upair Start', '-', '']))
-            p.throw().up_air(frame)
-            self.assertEqual((p.lines(UP_AIR), p.color(UP_AIR)), (['Upair Start', f'{frame}f (6f)', ''], color))
-            p.call('TestState', 0, FALL)
-            p.up_air(6)  # Only the first.
-            self.assertEqual(p.lines(UP_AIR)[1], f'{frame}f (6f)')
-        p = Event(PUFF)  # With no best there's nothing to go by.
-        p.row(CAP, 0), p.row(START, 200), p.think()
-        p.throw().up_air(9)
-        self.assertEqual((p.lines(UP_AIR)[1], p.color(UP_AIR)), ('9f', 0xFFFFFFFF))
+    def test_which_frame_of_your_jump_you_pressed_the_up_air_on(self):
+        """The frame it's input, 1 being the one you leave the ground on, however late you jumped, and with no
+        color, since the best one isn't shown."""
+        for jump in 1, 9:
+            for frame in 1, 2, 8:
+                p = Event(PUFF)
+                p.row(START, 24), p.think()
+                self.assertEqual(p.lines(UP_AIR), ['Upair Start', '-', ''])
+                p.throw().jump(jump).think(2)  # The rest of the jump squat.
+                self.assertEqual(p.lines(UP_AIR)[1], '-')
+                for _ in range(frame):  # Seen from the frame you leave the ground on, before what you press on it.
+                    p.call('TestState', 0, JUMPING), p.think()
+                p.call('TestState', 0, UP_AIRING), p.think()
+                want = ['Upair Start', f'{frame}f', '']
+                self.assertEqual((p.lines(UP_AIR), p.color(UP_AIR)), (want, 0xFFFFFFFF), (jump, frame))
+                p.think(12)  # Its hits don't change it, and
+                p.call('TestState', 0, FALL), p.think(), p.call('TestState', 0, UP_AIRING), p.think()
+                self.assertEqual(p.lines(UP_AIR), want)  # it's only the first.
+
+    def test_an_up_air_after_a_double_jump_counts_from_that_one(self):
+        for frame in 1, 2, 6:
+            p = Event()
+            p.think()
+            p.throw().jump(1).think(2)
+            p.call('TestState', 0, JUMPING), p.think(5)
+            for _ in range(frame):  # It can't come on the frame you double jump.
+                p.call('TestState', 0, DOUBLE_JUMPING), p.think()
+            p.call('TestState', 0, UP_AIRING), p.think()
+            self.assertEqual(p.lines(UP_AIR), ['Upair Start', f'{frame}f', 'Double Jump'])
+        p = Event()
+        p.think()
+        p.throw()
+        p.call('TestState', 0, FALL), p.think(3)
+        p.call('TestState', 0, UP_AIRING), p.think()
+        self.assertEqual(p.lines(UP_AIR), ['Upair Start', '-', ''])  # Off a platform, there's no jump to count from.
 
     def test_a_jump_pressed_before_you_can_act(self):
         def pressed(early, then=0, stick=False):
@@ -345,9 +363,11 @@ class Best(unittest.TestCase):
     def test_yours_stay_up_and_the_throws_are_the_next_ones(self):
         p = Event()
         p.row(START, 100), p.row(CPU_DI, 1), p.think()
-        p.throw().jump(2).up_air(5).hit(9)
+        p.throw().jump(2).think(2)
+        p.call('TestState', 0, JUMPING)
+        p.up_air(4).hit(8)
         shown = [p.lines(text)[1] for text in (JUMP, UP_AIR, CONNECTED)]
-        self.assertEqual((shown[0][:2], shown[1][:2], shown[2]), ('2f', '7f', '16f'))
+        self.assertEqual((shown[0][:2], shown[1][:2], shown[2]), ('2f', '3f', '16f'))
         p.land().think(60)
         p.call('TestState', 0, KNEE_BEND)
         p.think(3)
@@ -386,7 +406,8 @@ class ShowBest(unittest.TestCase):
         gravity, terminal = (u.ics.attribute(u.ics.fighter(kind), which) for which in (u.ics.GRAVITY, u.ics.TERMINAL))
         falling = [max(-gravity * (n + 1), -terminal) for n in range(len(flight))]  # Its own part of the flight's speed.
         fox.stand()
-        jumped = pressed = weak = None
+        jumped = pressed = weak = leapt = None
+        was_state, self.start_shown = fox.state, None
         held_c = lag = out = since = 0
         faces = -1
         up = fall = across = 0
@@ -395,6 +416,9 @@ class ShowBest(unittest.TestCase):
             if n:
                 if not frozen:
                     fox.animate()
+                    if was_state == KNEE_BEND != fox.state:  # He leaves the ground, before his input's read.
+                        leapt = n + 1, ''
+                        was_state = fox.state
                 p.call('TestFox', bits(start + fox.get(fastest.game.POS)), bits(fox.get(fastest.game.POS + 4)), bits(fox.get(0x80)))
                 p.call('TestState', 0, fox.state if pressed is None else UP_AIRING)
                 p.call('TestAttackFrame', out)
@@ -408,6 +432,8 @@ class ShowBest(unittest.TestCase):
             if c:  # The up air doesn't change how he moves. It's held long enough to see on the controller.
                 self.assertEqual((c, held_c), (127, 0 if pressed is None else n - pressed))
                 pressed, held_c = n if pressed is None else pressed, held_c + 1
+            if pressed is not None and n == pressed + 1:  # Seen the frame after.
+                self.start_shown = p.lines(UP_AIR)[1:], [f'{pressed + 2 - leapt[0]}f', leapt[1]]
             if frozen:
                 continue
             was = np.array((fox.get(fastest.game.POS), fox.get(fastest.game.POS + 4), 0))
@@ -416,6 +442,9 @@ class ShowBest(unittest.TestCase):
             fox.move()
             if fox.state == KNEE_BEND and jumped is None:
                 jumped = n + 1
+            if pressed is None and fox.state in (DOUBLE_JUMPING, DOUBLE_JUMPING + 1) and was_state != fox.state:  # Forward or back.
+                leapt = n + 2, 'Double Jump'
+            was_state = fox.state
             out += pressed is not None
             if weak:
                 up, fall, since = max(up - .051, 0), max(fall - gravity, -terminal), since + 1
@@ -441,19 +470,22 @@ class ShowBest(unittest.TestCase):
 
     def test_the_cpu_does_the_best_one(self):
         lots = [(kind, percent, angle) for kind in (FALCO, PUFF, MARIO, 1) for percent in (24, 70, 105, 140) for angle in (0, 90, -90, 40, -55)]
-        seen, exact = set(), []
+        seen, exact, starts = set(), [], set()
         for kind, percent, angle in lots:
             if not Event(kind).best(percent, angle)[0]:
                 continue
             want = Event(kind).best(percent, angle)
             hit, jumped, pressed, first = self.play(kind, percent, angle)
             self.assertEqual((jumped, pressed), (want[1], want[8]), (kind, percent, angle, want))
+            self.assertEqual(*self.start_shown, (kind, percent, angle, want))  # Upair Start, against the game's own jump.
+            starts.add(self.start_shown[1][1])
             # The table leaves some room, so he can be a frame sooner. He's never late, and never lands only the weak one.
             self.assertIn(hit, (want[0], want[0] - 1), (kind, percent, angle, want))
             exact.append((hit, first) == (want[0], want[10]))
             seen.add((want[1] > 1, want[7], want[5] > 0, want[10] < want[0]))
         self.assertGreater(sum(exact), .95 * len(exact))
         self.assertGreaterEqual(len(seen), 4, seen)
+        self.assertEqual(starts, {'', 'Double Jump'})
 
     def test_it_grabs_throws_and_goes_on_like_yours(self):
         p = Event()

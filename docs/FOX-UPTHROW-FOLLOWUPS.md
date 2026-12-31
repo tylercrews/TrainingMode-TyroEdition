@@ -66,13 +66,13 @@ Two rows: the throw's on top, and yours under it.
 | DI | The next throw's DI, as above |
 | Punish Window | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
 | Best Possible | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
-| Jump | The frame you jumped on |
-| Upair Start | The frame you pressed your up air on. The weak hit's out 7 frames after it, and the strong one 10 |
+| Jump | The frame you jumped on, and the best one's in brackets if it isn't 1, like `7f (5f)` |
+| Upair Start | The frame **of your jump** you pressed your up air on. 1f is as soon as you leave the ground, like the global Act OoJump OSD counts. After a double jump it counts from that one instead, and says Double Jump under it. It's when you pressed it, not when it hits: the weak hit's out 7 frames later, and the strong one 10 |
 | Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is inside the Punish Window, green is 1 to 4 frames past it, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
 
-Every frame counts from 1 on the first one Fox can act on. Punish Window and Best Possible are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
+Every frame but Upair Start's counts from 1 on the first one Fox can act on. Punish Window and Best Possible are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
 
-**Jump and Upair Start** use the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. If the best frame isn't 1, it's in brackets, like `7f (5f)`. A few frames often tie, and any of them is cyan. They're only for your first ones, before you hit it. A late jump makes the up air late too, so compare the two to see where you lost the frames.
+**Jump** uses the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. A few frames often tie, and any of them is cyan. **Upair Start** is only a number, with no color. A late jump doesn't change it, so between the two you can see where you lost the frames. They're only for your first ones, before you hit it.
 
 **If you press jump too early**, in the last 10 frames of the up throw, Jump says how early in red, like `3f Early`. The game ignores that press. If you still jump on frame 1, it just says 1f.
 
@@ -104,7 +104,7 @@ To check in Dolphin:
 - [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
 - [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump's frame.
 - [ ] **The two rows of OSDs** fit between the global OSDs' top three rows, and don't get in the way of the throw.
-- [ ] **Upair Start's frame** matches a frame advance.
+- [ ] **Upair Start's frame** matches a frame advance, off the ground and out of a double jump.
 - [ ] **Pressing jump early** shows how early, with the buttons and with tap jump.
 - [ ] **Suppress Global OSDs** hides them here, and they're back after you leave.
 - [ ] **Show Best Uair's controller** is easy to read at full speed, and out of the way on every stage.

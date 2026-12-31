@@ -92,11 +92,18 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
-        .name = "Jump and Upair Start",
-        .desc = {"The frames you jumped and pressed up air on, and the",
-                 "best one's in brackets. Cyan is as good as it gets,",
-                 "then green up to 2f off, yellow up to 5f, and red.",
-                 "Jump also says if you pressed it before you could."},
+        .name = "Jump",
+        .desc = {"The frame you jumped on, and the best one's in brackets",
+                 "if it isn't 1. Cyan is as good as it gets, then green",
+                 "up to 2f off, yellow up to 5f, and red. It also says",
+                 "if you pressed it before you could."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Upair Start",
+        .desc = {"The frame of your jump you pressed up air on. 1f is as",
+                 "soon as you leave the ground. After a double jump it",
+                 "counts from that one instead, and says so."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -299,6 +306,9 @@ static struct {
     int di;         // The angle this throw got.
     int free;       // Frames since you could act, and
     int acted;      // whether that's started.
+    int squat;      // You were about to leave the ground last frame, or
+    int doubled;    // double jumping. leapt is the first frame an up air could
+    int leapt;      // come out of your last jump, by free, or 0 with none.
     int since;      // Frames since it let go.
     int tried;      // Frames since you last pressed jump during the throw.
     int late;       // Frames it could have acted,
@@ -308,9 +318,10 @@ static struct { int percent, rep, di; } next; // The throw you're on, or about t
 static struct { int frames, floor; } window;  // For the throw you're on.
 static const UThrowBest *best;                // The fastest up air for it, or 0 past the percents that have one.
 /* The last one's. frame is when the hit that counts landed, and first is when the first did: the up air's weak
- * hit, if that landed. weak means it's the only one so far. jump and start (the up air's) are 0 for none, and
- * early is how many frames too early you pressed jump. */
-static struct { int done, hit, frame, first, weak, window, jump, early, start; const UThrowBest *best; } result;
+ * hit, if that landed. weak means it's the only one so far. jump is 0 for none, and early is how many frames too
+ * early you pressed it. start is the frame of the jump the up air was pressed on, 1 being the first that could, or
+ * 0, and doubled is that it was a double jump. */
+static struct { int done, hit, frame, first, weak, window, jump, early, start, doubled; const UThrowBest *best; } result;
 static struct { int hits, attempts; } stats;
 static struct { int left, side, held, moved; } dpad; // left: frames a lone left or right still waits for up.
 static struct { Text *score, *di; } hud;
@@ -699,7 +710,16 @@ static void Follow(FighterData *you, FighterData *ft) {
         result.jump = attempt.free;
         if (result.jump == 1) result.early = 0; // You got it anyway.
     }
-    if (!result.start && !result.hit && you->state_id == ASID_ATTACKAIRHI) result.start = attempt.free;
+    /* An up air can come on the frame you leave the ground, which is seen on it, since the animation's done before
+     * the think, and on the one after a double jump, which is seen on the next like any press. */
+    int doubled = you->state_id == ASID_JUMPAERIALF || you->state_id == ASID_JUMPAERIALB;
+    if ((attempt.squat && you->state_id != ASID_KNEEBEND) || (doubled && !attempt.doubled)) attempt.leapt = attempt.free + 1;
+    attempt.squat = you->state_id == ASID_KNEEBEND;
+    if (doubled || attempt.squat) attempt.doubled = doubled;
+    if (!result.start && !result.hit && you->state_id == ASID_ATTACKAIRHI && attempt.leapt) {
+        result.start = attempt.free - attempt.leapt + 1;
+        result.doubled = attempt.doubled;
+    }
     if (held || GotHit(ft)) Connected(!held && you->state_id == ASID_ATTACKAIRHI && you->state.frame <= WEAK_UNTIL);
     int dead = ft->flags.dead || state <= ASID_DEADUPFALLHITCAMERAICE;
     int landed = !held && !Frozen(ft) && !ft->phys.air_state;
@@ -932,42 +952,35 @@ static void ReadDPad(FighterData *you) {
 
 /* A name and a value each. The top row is the throw's, starting with the DI Display, and yours are under it. */
 enum { SPOT_DI, SPOT_PUNISH, SPOT_BEST, SPOT_JUMP, SPOT_START, SPOT_CONNECTED, SPOTS };
-/* The more forgiving colors, by how far it was from the frames the best up air can do it on. The one
+/* Jump's, the more forgiving colors by how far it was from the frames the best up air can do it on. The one
  * Show Best Uair does it on is in brackets, unless there's nothing to wait for. */
 static const GXColor *const rank_colors[] = {&OSD_Cyan, &OSD_Green, &OSD_Yellow, &OSD_Red};
-static void PressOSD(int spot, const char *name, int frame, int first, int last, int its) {
-    char value[24];
-    if (!frame) {
-        EventOSD_Clear(spot, name);
-        return;
-    }
-    int off = frame < first ? first - frame : frame > last ? frame - last : 0;
-    if (its > 1) sprintf(value, "%df (%df)", frame, its);
-    else sprintf(value, "%df", frame);
-    EventOSD_Set(spot, name, rank_colors[OSD_TimingRank(OSD_MORE_FORGIVING, off)], value, "");
-}
 static void JumpOSD(void) {
     const UThrowWay *way = result.best && result.best->hit ? &UThrow_Ways[result.best->way] : 0;
-    PressOSD(SPOT_JUMP, "Jump", result.jump, way ? way->jump : 1, way ? way->jump_last : 1, way ? way->jump : 1);
+    int first = way ? way->jump : 1, last = way ? way->jump_last : 1, frame = result.jump;
+    int off = frame < first ? first - frame : frame > last ? frame - last : 0;
+    char value[24], note[16] = "";
+    if (!frame) EventOSD_Clear(SPOT_JUMP, "Jump");
+    else {
+        if (first > 1) sprintf(value, "%df (%df)", frame, first);
+        else sprintf(value, "%df", frame);
+        EventOSD_Set(SPOT_JUMP, "Jump", rank_colors[OSD_TimingRank(OSD_MORE_FORGIVING, off)], value, "");
+    }
     if (result.early) {
-        char note[16];
         sprintf(note, "%df Early", result.early);
         Text_SetText(event_osds.osd[SPOT_JUMP], EVENT_OSD_NOTE, "%s", note);
         Text_SetColor(event_osds.osd[SPOT_JUMP], EVENT_OSD_NOTE, (GXColor *)&OSD_Red);
     }
 }
+/* Only a number, with no color or best one to beat: when to press it depends on the jump you did. */
 static void StartOSD(void) {
-    if (result.start && result.best && result.best->hit) {
-        const UThrowWay *way = &UThrow_Ways[result.best->way];
-        int latest = UTHROW_LAST_PRESS(result.best->hit);
-        PressOSD(SPOT_START, "Upair Start", result.start, latest - way->start, latest - way->start_last, latest - way->press);
+    char value[16];
+    if (!result.start) {
+        EventOSD_Clear(SPOT_START, "Upair Start");
+        return;
     }
-    else if (result.start) {
-        char value[16];
-        sprintf(value, "%df", result.start);
-        EventOSD_Set(SPOT_START, "Upair Start", &OSD_White, value, "");
-    }
-    else EventOSD_Clear(SPOT_START, "Upair Start");
+    sprintf(value, "%df", result.start);
+    EventOSD_Set(SPOT_START, "Upair Start", &OSD_White, value, result.doubled ? "Double Jump" : "");
 }
 /* For the same throw as Punish Window: the one you're on, or about to do. */
 static void BestOSD(void) {

@@ -1,6 +1,6 @@
 # The fastest up air after Fox's up throw
 
-The soonest a perfect up air can land its **strong hit** (13%), by character, percent and DI. The weak hit before it (5%) isn't enough by itself. [Fox Upthrow Followup Practice](../docs/FOX-UPTHROW-FOLLOWUPS.md) uses it for its **Best Possible** OSD, to know when you should jump and up air for **Jump** and **Upair Start**, and to play it for you with **Show Best Uair** ([Jigglypuff at 24%](fox-uthrow/jigglypuff-24-best-up-air.mp4)). Connected's colors still go by when the CPU can act.
+The soonest a perfect up air can land its **strong hit** (13%), by character, percent and DI. The weak hit before it (5%) isn't enough by itself. [Fox Upthrow Followup Practice](../docs/FOX-UPTHROW-FOLLOWUPS.md) uses it for its **Best Possible** OSD, to know when you should jump for **Jump**, and to play it for you with **Show Best Uair** ([Jigglypuff at 24%](fox-uthrow/jigglypuff-24-best-up-air.mp4)). Connected's colors still go by when the CPU can act.
 
 This used to go by the up air's first hit. In the game, 28% of those only landed the weak one, and one was a phantom.
 
@@ -87,7 +87,7 @@ The two still disagree sometimes. 22% were too late, but within 4 frames of the 
 ## In the event
 
 - **Best Possible** is the frame the strong hit lands on, for the throw you're on or about to do. It's yellow when even the best is too late, and None when nothing hits within 48 frames, or before they land.
-- **Jump** goes by the best one's jump. That's frame 1 unless it dashes or turns around first. Then a few jump frames often tie, and any of them is cyan. **Upair Start** goes by the best one's up air press the same way.
+- **Jump** goes by the best one's jump. That's frame 1 unless it dashes or turns around first. Then a few jump frames often tie, and any of them is cyan. **Upair Start** only counts from your own jump, so it doesn't use this.
 - **Show Best Uair** plays it. The table has one set of inputs for each: the frame to jump on, a short or full hop, the double jump, the up air, and where Fox should be under them when it first hits. The event steers him there by the frame, and after a weak hit it follows them for the strong one.
 - **It takes about 450 KB** on the disc and in memory during the event, as runs of percents that stay the same. Nothing's saved.
 
