@@ -27,7 +27,7 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 
 | Setting | Choices | Saved |
 | --- | --- | --- |
-| Start Percent | 0% to 200% (**1%**) | No |
+| Start Percent | **0%** to 200% | No |
 | End Percent | 0% to 200%, or No End. After it, it goes back to the Start Percent | No |
 | End at Last Followup | **On**: sets the End Percent to this character's first percent where a perfect full hop, double jump up air can't hit in time. Off: No End, unless you pick one. Changing the End Percent turns it off | Yes |
 | Repeat | 1 to 100 throws at each percent. 10% to 15% with a Repeat of 5 goes 10, 10, 10, 10, 10, 11... | No |

@@ -479,7 +479,7 @@ class Percents(unittest.TestCase):
     def test_a_character_ends_at_its_last_followup(self):
         for kind, end in (PUFF, 107), (FALCO, 200), (MARIO, 98):
             p = Event(kind)
-            self.assertEqual((p.value(START), p.value(END), p.value(CAP), p.shown(END)), (1, end, 1, f'{end}%'))
+            self.assertEqual((p.value(START), p.value(END), p.value(CAP), p.shown(END)), (0, end, 1, f'{end}%'))
         p.row(START, 98)
         p.think()
         self.assertEqual((p.round(), p.value(CAP)), (98, 1))  # It does that one, then starts over.
@@ -510,7 +510,7 @@ class Percents(unittest.TestCase):
         for _ in range(3):
             p.round()
         p.row(REPEAT, 2)
-        self.assertEqual((p.info(PERCENT), p.round()), (1, 2))
+        self.assertEqual((p.info(PERCENT), p.round()), (0, 1))
 
     def test_what_isnt_saved_lasts_through_a_character_change(self):
         p = Event(PUFF)
@@ -524,7 +524,7 @@ class Percents(unittest.TestCase):
         p.start(PUFF)
         self.assertEqual([p.value(row) for row in (START, END, CAP)], [20, 44, 0])
         p.start(PUFF)  # And not past leaving.
-        self.assertEqual([p.value(row) for row in (START, END, REPEAT, CPU_DI, ANGLE)], [1, NO_END, 1, 0, 0])
+        self.assertEqual([p.value(row) for row in (START, END, REPEAT, CPU_DI, ANGLE)], [0, NO_END, 1, 0, 0])
         self.assertEqual(saved, 0)
 
 
@@ -660,11 +660,11 @@ class Throws(unittest.TestCase):
         p.think(14)
         self.assertEqual((p.info(PHASE), p.call('TestPercentGone', 1)), (DONE, 1))
         p.think()
-        self.assertEqual((p.info(PHASE), p.info(PERCENT), p.call('TestPercentGone', 1)), (READY, 2, 0))  # Its percent's back.
+        self.assertEqual((p.info(PHASE), p.info(PERCENT), p.call('TestPercentGone', 1)), (READY, 1, 0))  # Its percent's back.
         p.throw()
         p.call('TestDead', 0, 1)  # You: the same one again.
         p.think()
-        self.assertEqual((p.info(PHASE), p.info(PERCENT), p.info(ATTEMPTS), p.call('TestPercentGone', 0)), (READY, 2, 1, 0))
+        self.assertEqual((p.info(PHASE), p.info(PERCENT), p.info(ATTEMPTS), p.call('TestPercentGone', 0)), (READY, 1, 1, 0))
 
     def test_its_over_soon_after_it_can_act_or_lands(self):
         def frames(p):
@@ -707,7 +707,7 @@ class Throws(unittest.TestCase):
             before = p.info(PLACED)
             spoil(p)
             p.think(60)
-            self.assertEqual((p.info(PHASE), p.info(PERCENT), p.info(ATTEMPTS), p.info(PLACED)), (READY, 1, 0, before + 1), spoil.__name__)
+            self.assertEqual((p.info(PHASE), p.info(PERCENT), p.info(ATTEMPTS), p.info(PLACED)), (READY, 0, 0, before + 1), spoil.__name__)
 
     def test_pummels_give_you_longer(self):
         p = Event()

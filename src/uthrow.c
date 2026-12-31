@@ -134,7 +134,6 @@ static EventOption Options_Main[OPT_COUNT] = {
         .kind = OPTKIND_INT,
         .name = "Start Percent",
         .value_num = MOST_PERCENT + 1,
-        .val = 1,
         .format = "%d%%",
         .OnChange = ChangeStart,
         .desc = {"The CPU's percent on the first throw. D-pad/C-stick:",
@@ -396,7 +395,7 @@ static void ChangeAngle(GOBJ *menu, int value) {
 }
 static void LoadSettings(void) {
     const UThrowCarry *carry = event_vars->carry_take(UTHROW_CARRY_TAG, sizeof(UThrowCarry));
-    SetRow(OPT_START, carry ? carry->start : 1);
+    SetRow(OPT_START, carry ? carry->start : 0);
     PutEnd(carry ? carry->end : NO_END);
     SetRow(OPT_REPEAT, carry ? carry->repeat : 1);
     SetRow(OPT_DI, carry ? carry->di : DI_ANGLE);
