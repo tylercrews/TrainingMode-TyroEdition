@@ -63,16 +63,16 @@ class CSSHeapTests(unittest.TestCase):
     def test_debug_builds_optimize_the_modules_a_css_keeps(self):
         for out in ('build/eventMenu.dat', 'build/labCSS.dat', 'build/grabpunishCSS.dat', 'build/coopCSS.dat'):
             with self.subTest(out=out):
-                self.assertEqual(flags(out), ['-DTM_DEBUG', '-O2'])
+                self.assertEqual(flags(out), ['-DTM_DEBUG', '-O2', '-ffixed-lr'])
 
     def test_debug_builds_leave_event_modules_unoptimized(self):
-        self.assertEqual(flags('build/lab.dat'), ['-DTM_DEBUG'])
-        self.assertEqual(flags('build/slalom.dat'), ['-DTM_DEBUG'])
+        self.assertEqual(flags('build/lab.dat'), ['-DTM_DEBUG', '-ffixed-lr'])
+        self.assertEqual(flags('build/slalom.dat'), ['-DTM_DEBUG', '-ffixed-lr'])
 
     def test_release_builds_optimize_everything_without_logs(self):
         for out in ('build/eventMenu.dat', 'build/labCSS.dat', 'build/lab.dat'):
             with self.subTest(out=out):
-                self.assertEqual(flags(out, release=True), ['-O2'])
+                self.assertEqual(flags(out, release=True), ['-O2', '-ffixed-lr'])
 
     def test_every_css_module_is_named_like_one(self):
         # The debug optimization goes by name, so a new CSS module needs the CSS suffix.

@@ -9,32 +9,32 @@ case "$(uname)" in
     Darwin*) settings_hmex=bin/hmex_macos_arm64; settings_hgecko=bin/hgecko_macos_arm64 ;;
     *) settings_hmex=bin/hmex; settings_hgecko=bin/hgecko ;;
 esac
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s tmFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s tmFunction \
     -t MexTK/tmFunction.txt -o build/settings-relocated-test.dat \
     -i src/events.c src/shield_training.c src/menu.c src/osds.c src/savestate_v1.c src/settings.c src/settings_extension.c src/settings_game.c \
        src/trails.c src/trails_game.c src/osd_context.c src/osd_context_game.c src/osd_style.c src/osd_style_game.c src/osd_layout.c src/osd_layout_game.c src/osd_editor_game.c \
        src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/full_charge_game.c src/asmash_osd_game.c src/stage_overlay_game.c src/player_overlays_game.c src/techchase_distances_game.c src/kb_trajectory_game.c src/recovery_punish_game.c -dat dats/eventMenu.dat
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/sweetspot-reset-test.dat -i src/sweetspot.c src/ledgedash_logic.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/upbsweetspot-test.dat -i src/upbsweetspot.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/grabpunish-test.dat -i src/grabpunish.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/passing-test.dat -i src/passing.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction     -t MexTK/evFunction.txt -o build/cooppassing-test.dat -i src/coop_passing.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction     -t MexTK/evFunction.txt -o build/cooppassing-test.dat -i src/coop_passing.c
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/escapesamus-test.dat -i src/escapesamus.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/escapeic-test.dat -i src/escapeic.c src/action_cues.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/ledgechase-test.dat -i src/ledgechase.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/ledgedash-trails-test.dat -i src/ledgedash.c src/ledgedash_logic.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/lowlaser-test.dat -i src/lowlaser.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction     -t MexTK/evFunction.txt -o build/ledgegrab-test.dat -i src/ledgegrab.c
-"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction     -t MexTK/evFunction.txt -o build/ledgegrab-test.dat -i src/ledgegrab.c
+"${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -ffixed-lr -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/powershield-test.dat -i src/powershield.c
 # TM_DEBUG, as in development builds: the Global Overlays page keeps its
 # development-only Disable Dev Debug Menu row (a gap in release).

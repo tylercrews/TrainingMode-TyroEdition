@@ -41,6 +41,8 @@ Examples:
 - `build.sh iso build/codes.gct`: only rebuild asm.
 - `build.sh iso build/edgeguard.dat`: only rebuild edgeguard event. You can use any dat file here.
 
+**Everything's compiled with `-ffixed-lr`**, which keeps GCC from using the link register as a spare one. Melee's interrupt handler (`80347B80`) goes into `__OSDispatchInterrupt` without a stack frame of its own, so that saves LR where the function it interrupted keeps its return address. If that function has no frame and GCC had put something else in LR, it returns to nowhere, and the game crashes with `ERROR 3: (ISI)`. It took an interrupt inside a few instructions, so it was rare and looked random. 28 functions did it, `TMOSD_WaitFrames` (Act OoWait) and `TMOSD_Cell` among them, which run in every event. Don't take the flag out.
+
 `Install/` holds the patchers and the patch from the last finished version's release build, so a download of the repo can patch a vanilla ISO without building. A release build doesn't change it, since tests need release builds too. `scripts/update-install-patch.sh iso`, run right after a release build, checks that the build's patch turns the ISO into the one just built, then copies it and its `release-config` files into `Install/`. That happens once per version, at its end (the `end-version` skill).
 
 ### Memory at the CSS

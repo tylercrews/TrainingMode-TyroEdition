@@ -82,6 +82,10 @@ mex_build() {
         local opt="-DTM_DEBUG"
     fi
 
+    # Melee's interrupt handler saves LR in the return address slot of whatever it interrupts, so a
+    # function that keeps something else in LR can return to nowhere (DEVELOPMENT.md, "Build Mode").
+    opt="${opt} -ffixed-lr"
+
     warn="-Wall -Wextra -Wno-char-subscripts -Wno-builtin-declaration-mismatch -Wno-unused-parameter"
     ${hmex} -q -l "MexTK/melee.link" -f "${warn} ${opt}" -s "${sym}" -t "MexTK/${sym}.txt" -o "${out}" -i ${src} ${dat} || return 1
     echo built ${out}

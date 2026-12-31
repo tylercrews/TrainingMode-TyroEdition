@@ -230,6 +230,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **Slippi replays** with the overlay codes on play back again. They froze or crashed partway, because Slippi saves the codes into the replay after they've pointed their data at where they were in that match. All of the codes that did that have a new version, so paste those again, and [scripts/fix_replays.py](scripts/fix_replays.py) makes fixed copies of old replays.
     - **[Techchase Distances](slippi-gecko-codes/techchase-distances/README.md)** has a second Gecko code to try, Opaque Line, with the line, ticks and ^ or v in solid orange. The getup attack is still see-through, but the line goes over it so it doesn't get tinted.
     - **[Powershield Bubble](slippi-gecko-codes/powershield-bubble/README.md)** has a second Gecko code too, Translucent, with the same circle see-through so it stands out less.
+    - **Fixed a rare crash** that could happen in any event, seemingly at random. The game's own interrupts could overwrite where a function returns to, if they came in the middle of certain ones (Act OoWait's was one of them). It showed up while I had the CPU doing hundreds of up airs.
 
 - **Event changes**
     - **Edgeguard Training**
