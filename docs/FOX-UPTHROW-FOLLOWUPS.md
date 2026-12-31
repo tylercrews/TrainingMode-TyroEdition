@@ -6,7 +6,7 @@ Select **Character-specific Tech → Fox Upthrow Followup Practice** (the last e
 
 1. The CPU stands right in front of you, in grab range. It doesn't move or mash.
 2. Grab it and up throw it. Pummels are fine: they raise its percent for this throw, and the OSD goes by that.
-3. Hit it or regrab it. **Either one counts, once.** You can keep the combo going.
+3. Hit it or regrab it. **Either one counts, once.** An up air has to land its strong second hit: the weak first one alone doesn't count. You can keep the combo going.
 4. The next one is ready half a second after the CPU could act, like in Grabs-ercise's Hit mode, or a quarter of a second after it lands or dies, if that's sooner. Another hit or a regrab starts that over.
 
 If you hit it first, throw it another way or let it go, you get the same one again, and it isn't counted. The same goes if you die. Once the CPU can act, it does its **CPU Behavior**: nothing by default, so a late hit still connects, and the OSD's color shows how late.
@@ -64,10 +64,10 @@ From left to right:
 | --- | --- |
 | DI | The next throw's DI, as above |
 | Punish | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
-| Best Connect | The frame a simulated perfect up air **hits** on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
+| Best Connect | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
 | Jump | The frame you jumped on |
-| Upair Start | The frame you pressed your up air on. A hit comes at least 7 frames after it |
-| Connected | The frame you hit it on. Cyan is before the CPU could act, green is 1 to 4 frames late, yellow is 5 to 8, and red is later than that, or a **MISS** |
+| Upair Start | The frame you pressed your up air on. The weak hit's out 7 frames after it, and the strong one 10 |
+| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is before the CPU could act, green is 1 to 4 frames late, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
 
 Every frame counts from 1 on the first one Fox can act on. Punish and Best Connect are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
 
@@ -75,17 +75,19 @@ Every frame counts from 1 on the first one Fox can act on. Punish and Best Conne
 
 **If you press jump too early**, in the last 10 frames of the up throw, Jump says how early in red, like `3f Early`. The game ignores that press. If you still jump on frame 1, it just says 1f.
 
+**The up air has two hits**, a weak one (5%) and a strong one (13%), and the strong one is what counts. The fastest way to land it is often to have the weak one miss on the way up, so the best up air can start sooner than you'd think. If the weak one does hit, both of you freeze for 3 frames, and the strong one comes 5 to 9 frames after it. It's still in time if the weak one was, since that keeps the CPU from acting, so the colors go by whichever hit first.
+
 **Best Connect** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
 ## Show Best Uair
 
-Turn it on in the menu, and the CPU takes over your Fox. It grabs, up throws and does the best up air at this percent and DI, over and over, until you turn it off. The OSDs show its frames. The percent stays where it is and nothing's scored, and your D-pad and the menu still work, so you can change the DI or the character while it goes.
+Turn it on in the menu, and the CPU takes over your Fox. It grabs, up throws and does the best up air at each percent and DI, until you turn it off. The OSDs show its frames. The percents go by like they do for you, so raise **Repeat** or set the End Percent to the Start Percent to watch one for longer. Nothing's scored, and your D-pad and the menu still work, so you can change the DI or the character while it goes.
 
 A controller on the right shows what it presses, like the Training Lab's Input Display. It holds each button and stick for up to 6 frames so you can see them, and what counts is the frame it starts on.
 
-Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 7, and it connects on 15.
+Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 6, and the strong hit lands on 17.
 
-It hits on the frame Best Connect says about 97% of the time, and every time in the tests when there's no DI. With a lot of DI it can come out a few frames late or miss, when the up air only just reaches.
+Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Connect says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
 
 The bottom left has your followups out of your throws, and the timer.
 

@@ -41,7 +41,9 @@ float Stage_GetBlastzoneLeft(void) { return -246; }
 float Stage_GetBlastzoneRight(void) { return 246; }
 float Stage_GetBlastzoneTop(void) { return 188; }
 float Stage_GetBlastzoneBottom(void) { return -140; }
-void Fighter_EnterSleep(GOBJ *object, int ms) { State(object->userdata, ASID_SLEEP); }
+/* Fox's blaster, out: the game crashes if it's gone before he can put it away. */
+static int gun_out, gun_lost;
+void Fighter_EnterSleep(GOBJ *object, int ms) { State(object->userdata, ASID_SLEEP); if (object == &fighters[0]) gun_out = 0; }
 void Fighter_EnterRebirth(GOBJ *object) { State(object->userdata, ASID_REBIRTH); ((FighterData *)object->userdata)->flags.dead = 0; }
 void Fighter_EnterWait(GOBJ *object) { State(object->userdata, ASID_WAIT); }
 void Fighter_EnterFall(GOBJ *object) { State(object->userdata, ASID_FALL); entered = ASID_FALL; }
@@ -73,6 +75,7 @@ int Pause_CheckStatus(int arg) { return paused ? 2 : 0; }
 int HSD_Randi(int max) { return 0; }
 int SFX_PlayCommon(int id) { return 0; }
 void Item_Destroy(GOBJ *item) {
+    if (gun_out) gun_lost = 1;
     GOBJ **at = &item_lists[MATCHPLINK_ITEM];
     while (*at && *at != item) at = &(*at)->next;
     if (*at) { *at = item->next; ++clears; }
@@ -287,3 +290,5 @@ int TestInfo(int key) {
 int TestRestart(int i) { return restarted[i]; }
 void TestStale(void) { stale[0][3] = stale[1][3] = 5; }
 void TestExit(void) { Exit(0); }
+void TestGun(void) { gun_out = 1; gun_lost = 0; }
+int TestGunLost(void) { return gun_lost; }

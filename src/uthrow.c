@@ -27,6 +27,7 @@ static void OfferFox(void);
 #define SPOILED_FRAMES 30  // Or after you hit it, or threw it another way.
 #define LATE_GREEN 4       // Connected's colors, by frames after the CPU could act.
 #define LATE_YELLOW 8
+#define WEAK_UNTIL 10      // The up air's frames up to here are its weak first hit.
 #define LONGEST 900        // It should have landed or died by now.
 #define THROW_DAMAGE 2.f
 #define COMBO_FRAMES 4     // Up can come this long after left or right, for both together.
@@ -86,7 +87,7 @@ static EventOption Options_Help[] = {
         .desc = {"Frames count from 1 on the first one Fox can act on.",
                  "Punish: how many you have, until the CPU can act or",
                  "lands. Best Connect: the soonest a simulated perfect",
-                 "up air hits, yellow if that's too late."},
+                 "up air's strong hit lands, yellow if that's too late."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -99,14 +100,16 @@ static EventOption Options_Help[] = {
     {
         .kind = OPTKIND_INFO,
         .name = "Connected",
-        .desc = {"The frame you hit it on. Cyan is in time, green up to",
-                 "4f late, yellow up to 8f, then red."},
+        .desc = {"The frame you hit it on, by the up air's strong second",
+                 "hit. Cyan is in time (either hit), green up to 4f late,",
+                 "yellow up to 8f, then red. Weak means only the first",
+                 "hit landed, which doesn't count."},
     },
     {
         .kind = OPTKIND_INFO,
         .name = "Show Best Uair",
-        .desc = {"The CPU plays Fox and does the best up air, over and",
-                 "over, on this percent. The D-pad and menu still work.",
+        .desc = {"The CPU plays Fox and does the best up air on every",
+                 "percent in your range. The D-pad and menu still work.",
                  "It's worked out for flat ground, so platforms and the",
                  "CPU's Behavior can get in its way."},
     },
@@ -137,8 +140,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Show Best Uair",
         .OnChange = ChangeShow,
         .desc = {"Let the CPU play Fox, to show you the fastest up air",
-                 "there is on this percent and DI. It stays on this",
-                 "percent, and none of it counts. This isn't saved."},
+                 "there is on each percent and DI. None of it counts for",
+                 "your score. This isn't saved."},
     },
     {
         .kind = OPTKIND_INT,
@@ -294,16 +297,18 @@ static struct {
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
 static struct { int frames, floor; } window;  // For the throw you're on.
 static const UThrowBest *best;                // The fastest up air for it, or 0 past the percents that have one.
-/* The last one's. jump and start (the up air's) are 0 for none, and early is how many too early you pressed jump. */
-static struct { int done, hit, frame, window, jump, early, start; const UThrowBest *best; } result;
+/* The last one's. frame is when the hit that counts landed, and first is when the first did: the up air's weak
+ * hit, if that landed. weak means it's the only one so far. jump and start (the up air's) are 0 for none, and
+ * early is how many frames too early you pressed jump. */
+static struct { int done, hit, frame, first, weak, window, jump, early, start; const UThrowBest *best; } result;
 static struct { int hits, attempts; } stats;
 static struct { int left, side, held, moved; } dpad; // left: frames a lone left or right still waits for up.
 static struct { Text *score, *di; } hud;
 static PracticeClock practice_clock;
 static int restarting, start_over, place_again;
-/* Playing Fox. goal is where he should be as he hits. held is what it last pressed to grab
- * and throw, for this many more frames. */
-static struct { int waited, stick, held, left; float goal; } show;
+/* Playing Fox. goal is where he should be as he first hits, with the CPU `across` from him. held is what it last
+ * pressed to grab and throw, for `left` more frames. */
+static struct { int waited, stick, held, left; float across, goal; } show;
 
 typedef struct UThrowCarry { int start, end, repeat, di, angle, show; } UThrowCarry;
 
@@ -613,13 +618,13 @@ static void Place(void) {
         if (middle.X > right.X - half - EDGE_ROOM) middle.X = right.X - half - EDGE_ROOM;
     }
     memset(&attempt, 0, sizeof(attempt));
-    ClearItems();
     PickDI();
     Vec3 yours = middle, its = middle;
     yours.X -= facing * half;
     its.X += facing * half;
     Stand(hmn, yours, line, facing, 0);
     Stand(cpu, its, line, -facing, next.percent);
+    ClearItems(); // After Stand, which has Fox put away the blaster he throws with: he'd still be holding it.
     attempt.phase = PHASE_READY;
     attempt.percent = next.percent;
     attempt.instance = ((FighterData *)cpu->userdata)->dmg.atk_instance_hurtby;
@@ -630,10 +635,8 @@ static void StartOver(void) {
     next.percent = On(OPT_START);
     next.rep = 0;
 }
-/* The same percent until it's been repeated, then the next one, then back to the first.
- * It stays while the CPU's showing you. */
+/* The same percent until it's been repeated, then the next one, then back to the first. */
 static void Advance(void) {
-    if (On(OPT_SHOW)) return;
     if (++next.rep < On(OPT_REPEAT)) return;
     next.rep = 0;
     int end = On(OPT_END);
@@ -648,11 +651,17 @@ static void Finish(int wait) {
     attempt.timer = wait;
     Advance();
 }
-static void Connected(void) {
+/* The up air's weak first hit only keeps it from acting: it's the strong one that counts. */
+static void Connected(int weak) {
     if (result.hit) return;
+    if (!result.first) {
+        result.first = attempt.free;
+        result.window = window.frames;
+    }
+    result.weak = weak;
+    if (weak) return;
     result.hit = 1;
     result.frame = attempt.free;
-    result.window = window.frames;
     if (!On(OPT_SHOW)) ++stats.hits;
 }
 /* A hit is damage with hitlag from a new move: the throw's lasers have none. */
@@ -683,13 +692,16 @@ static void Follow(FighterData *you, FighterData *ft) {
         if (result.jump == 1) result.early = 0; // You got it anyway.
     }
     if (!result.start && !result.hit && you->state_id == ASID_ATTACKAIRHI) result.start = attempt.free;
-    if (held || GotHit(ft)) Connected();
+    if (held || GotHit(ft)) Connected(!held && you->state_id == ASID_ATTACKAIRHI && you->state.frame <= WEAK_UNTIL);
     int dead = ft->flags.dead || state <= ASID_DEADUPFALLHITCAMERAICE;
     int landed = !held && !Frozen(ft) && !ft->phys.air_state;
     int ledge = state >= ASID_CLIFFCATCH && state <= ASID_CLIFFWAIT;
     // Another hit or a regrab starts the count over. Hitlag from its own attack only holds it up.
     if (held || ft->flags.hitstun) attempt.late = attempt.did = 0;
-    else if (!Frozen(ft)) ++attempt.late;
+    else if (!Frozen(ft)) {
+        ++attempt.late;
+        if (!result.hit) result.first = 0; // It could have gotten away, so the next hit's a new start.
+    }
     int left = LATE_FRAMES - attempt.late;
     if (dead || landed || ledge) Finish(left < DONE_FRAMES ? left : DONE_FRAMES);
     else if (left <= 0 || attempt.since > LONGEST) Finish(0);
@@ -710,8 +722,11 @@ static void Watch(FighterData *you, FighterData *ft) {
             WorkOut(you, ft, attempt.di, attempt.percent);
             result.window = window.frames;
             result.best = best;
-            if (best && best->hit)
-                show.goal = FlownTo(you, attempt.di, attempt.percent, best->hit) - you->facing_direction * UTHROW_ACROSS(UThrow_Ways[best->way].across);
+            if (best && best->hit) {
+                const UThrowWay *way = &UThrow_Ways[best->way];
+                show.across = you->facing_direction * UTHROW_ACROSS(way->across);
+                show.goal = FlownTo(you, attempt.di, attempt.percent, UTHROW_FIRST_HIT(best->hit, way)) - show.across;
+            }
             attempt.free = -1; // It's 0 on the first frame you can act, before anything's hit.
         }
     }
@@ -828,7 +843,7 @@ static int Steer(FighterData *you, int now, int leaves, int doubles, int hit) {
 }
 /* The CPU plays Fox: it grabs, up throws, and does the fastest up air there is, by the
  * frame. This is before the game reads this frame's stick and buttons. */
-static void ShowBest(FighterData *you) {
+static void ShowBest(FighterData *you, FighterData *ft) {
     Fighter_SetSlotType(you->ply, On(OPT_SHOW));
     if (!On(OPT_SHOW)) return;
     you->cpu.ai = 15;
@@ -848,12 +863,16 @@ static void ShowBest(FighterData *you) {
     const UThrowWay *way = &UThrow_Ways[result.best->way];
     int hit = result.best->hit, squat = you->attr.jump_startup_time, now = attempt.free + 1, jump = way->jump;
     int doubles = way->double_jump ? jump + squat + way->double_jump - 1 : 0;
-    if (now > hit) return;
-    if (now <= jump) { // It dashes until then, or turns around and dashes, and that's still held as it jumps.
+    if (result.first) { // The weak hit's launched it, so he follows it for the strong one.
+        show.goal = ft->phys.pos.X - show.across;
+        you->cpu.lstickX = Steer(you, now, 0, 0, hit > now ? hit : now + 1);
+    }
+    else if (now > hit) return;
+    else if (now <= jump) { // It dashes until then, or turns around and dashes, and that's still held as it jumps.
         if (now == 1) show.stick = jump == 1 ? 0 : you->facing_direction * (way->back ? -STICK : STICK);
         you->cpu.lstickX = show.stick;
     }
-    else you->cpu.lstickX = Steer(you, now, jump + squat, doubles, hit);
+    else you->cpu.lstickX = Steer(you, now, jump + squat, doubles, UTHROW_FIRST_HIT(hit, way));
     int press = UTHROW_LAST_PRESS(hit) - way->press;
     if (now >= jump && now < jump + (way->full ? SHOW_HOLD : squat - 1)) you->cpu.held |= PAD_BUTTON_X;
     if (doubles && now >= doubles && now < doubles + SHOW_HOLD) you->cpu.held |= PAD_BUTTON_Y;
@@ -952,7 +971,7 @@ static void BestOSD(void) {
     }
     if (best->hit) sprintf(value, "%df", best->hit);
     else sprintf(value, "None");
-    EventOSD_Set(SPOT_BEST, "Best Connect", best->hit && best->hit <= window.frames ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(SPOT_BEST, "Best Connect", best->hit && UTHROW_FIRST_HIT(best->hit, &UThrow_Ways[best->way]) <= window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
 static void PunishOSD(void) {
     char value[16];
@@ -964,11 +983,11 @@ static void PunishOSD(void) {
 static void ConnectedOSD(void) {
     char value[16];
     if (result.hit) {
-        int late = result.frame - result.window;
+        int late = result.first - result.window; // The weak hit counts for being in time.
         sprintf(value, "%df", result.frame);
         EventOSD_Set(SPOT_CONNECTED, "Connected", late <= 0 ? &OSD_Cyan : late <= LATE_GREEN ? &OSD_Green : late <= LATE_YELLOW ? &OSD_Yellow : &OSD_Red, value, "");
     }
-    else if (result.done) EventOSD_Set(SPOT_CONNECTED, "Connected", &OSD_Red, "MISS", "");
+    else if (result.done) EventOSD_Set(SPOT_CONNECTED, "Connected", &OSD_Red, result.weak ? "Weak" : "MISS", "");
     else EventOSD_Clear(SPOT_CONNECTED, "Connected");
 }
 static void UpdateHUD(int hidden) {
@@ -1109,7 +1128,7 @@ static void Step(void) {
     }
     start_over = place_again = 0;
     if (attempt.phase == PHASE_READY) WorkOut(you, ft, next.di, attempt.percent);
-    ShowBest(you);
+    ShowBest(you, ft);
     SetCPUInputs(ft);
     Behave(cpu);
     KeepDPadHeld(you);

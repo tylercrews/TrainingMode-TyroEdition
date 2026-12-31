@@ -336,7 +336,6 @@ static void Place(void) {
     Vec3 floor;
     int line;
     Refresh();
-    ClearItems();
     memset(&attempt, 0, sizeof(attempt));
     const MeteorHit *hit = Hit();
     GroundEdges(&left, &right);
@@ -351,6 +350,7 @@ static void Place(void) {
     HangYou(you);
     BenchFollower(0);
     BenchFollower(1);
+    ClearItems(); // After they're placed, which has Fox and Falco put away a blaster: they'd still be holding it.
     attempt.timer = WAIT_LEAST + HSD_Randi(WAIT_RANDOM + 1);
     SetPercent(you->userdata, setup.percent);
     SetPercent(cpu->userdata, 0);

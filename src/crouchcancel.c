@@ -393,7 +393,6 @@ static void ClearItems(void) {
 static void Place(void) {
     GOBJ *you = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
     Refresh();
-    ClearItems();
     memset(&attempt, 0, sizeof(attempt));
     float distance = Distance(), x = setup.side * fabs(distance) * .5f, center = Center(x);
     PlaceFighter(you, center + x, -setup.side);
@@ -405,6 +404,7 @@ static void Place(void) {
         SetPercent(nana->userdata, 0);
     }
     BenchFollower();
+    ClearItems(); // After PlaceFighter, which has Fox and Falco put away a blaster: they'd still be holding it.
     attempt.percent = Percent();
     attempt.timer = WAIT_LEAST + HSD_Randi(WAIT_RANDOM + 1);
     SetPercent(you->userdata, attempt.percent);

@@ -41,8 +41,10 @@ static void CPUIASA(GOBJ *object) {
 }
 static GOBJ item;
 static GOBJ *plinks[64];
+/* Fox's blaster, out: the game crashes if it's gone before he can put it away. */
+static int gun_out, gun_lost;
 static int items_gone;
-void Item_Destroy(GOBJ *object) { plinks[MATCHPLINK_ITEM] = 0; ++items_gone; }
+void Item_Destroy(GOBJ *object) { plinks[MATCHPLINK_ITEM] = 0; ++items_gone; if (gun_out) gun_lost = 1; }
 static void State(FighterData *f, int state) {
     f->TM.state_prev[0] = f->state_id;
     f->state_id = state;
@@ -59,7 +61,7 @@ float Stage_GetBlastzoneLeft(void) { return -246; }
 float Stage_GetBlastzoneRight(void) { return 246; }
 float Stage_GetBlastzoneTop(void) { return top; }
 float Stage_GetBlastzoneBottom(void) { return -140; }
-void Fighter_EnterSleep(GOBJ *object, int ms) { State(object->userdata, ASID_SLEEP); }
+void Fighter_EnterSleep(GOBJ *object, int ms) { State(object->userdata, ASID_SLEEP); if (object == &fighters[0]) gun_out = 0; }
 void Fighter_EnterRebirth(GOBJ *object) { State(object->userdata, ASID_REBIRTH); ((FighterData *)object->userdata)->flags.dead = 0; }
 void Fighter_EnterFall(GOBJ *object) { State(object->userdata, ASID_FALL); }
 void Fighter_EnterWait(GOBJ *object) { State(object->userdata, ASID_WAIT); }
@@ -339,13 +341,16 @@ int TestBest(int percent, int angle, int facing, int what) {
     if (!run) return -1;
     const UThrowWay *way = &UThrow_Ways[run->way];
     int last = UTHROW_LAST_PRESS(run->hit), values[] = {run->hit, way->jump, way->jump_last, last - way->start, last - way->start_last,
-        way->double_jump, way->full, way->back, last - way->press, UTHROW_ACROSS(way->across)};
+        way->double_jump, way->full, way->back, last - way->press, UTHROW_ACROSS(way->across), UTHROW_FIRST_HIT(run->hit, way)};
     return run->hit || !what ? values[what] : 0;
 }
 /* Where Fox is and how fast he's going across, as floats' bits, for the CPU playing him. */
 void TestFox(u32 x, u32 y, u32 speed) {
     ft[0].phys.pos.X = *(float *)&x; ft[0].phys.pos.Y = *(float *)&y; ft[0].phys.self_vel.X = *(float *)&speed;
 }
+void TestCPUAt(u32 x) { ft[1].phys.pos.X = *(float *)&x; }
+/* The up air's frame. */
+void TestAttackFrame(int frame) { ft[0].state.frame = frame; }
 void TestStick(int y) { PadGetEngine(0)->fstickY = y * .01f; }
 int TestInfo(int key) {
     switch (key) {
@@ -380,6 +385,8 @@ int TestInfo(int key) {
     return 0;
 }
 int TestPressed(int what) { return ((int *)&pressed)[what]; }
+void TestGun(void) { plinks[MATCHPLINK_ITEM] = &item; gun_out = 1; gun_lost = 0; }
+int TestGunLost(void) { return gun_lost; }
 void TestItem(void) { plinks[MATCHPLINK_ITEM] = &item; }
 int TestItems(void) { return plinks[MATCHPLINK_ITEM] != 0; }
 void TestStale(void) { stale[0][3] = stale[1][3] = 5; }

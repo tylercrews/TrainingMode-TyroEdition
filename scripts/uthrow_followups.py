@@ -181,17 +181,18 @@ def up_air():
             for n, some in spacing.frames_out(ics.fighter(FOX), UP_AIR)}
 
 
-def touches(kind, boxes, frames, across=REACH_X, inside=0., swinging=()):
+def touches(kind, boxes, frames, across=REACH_X, inside=0., swinging=(), posed=None, facing=-1):
     """{(the pose's frame, the up air's): whether it hits by (how far ahead of Fox they are, how far up)}. The distances
     are worked out at every other height, and the ones between them are halfway. `inside` is how far in it has to be, and
-    `swinging` the bones to leave out."""
+    `swinging` the bones to leave out. `posed` is the animation and its frame, if it isn't the tumble, and
+    `facing` the way they face."""
     ft, out = ics.fighter(kind), {}
     solid = [bone not in swinging for bone, *_ in ft.hurtboxes]
     shift = np.zeros((len(across), len(REACH_Y[::2]), 1, 3), np.float32)
     shift[..., 0], shift[..., 1] = across[:, None, None], REACH_Y[None, ::2, None]
     single = lambda v: np.asarray(v, np.float32)  # noqa: E731
     for frame in frames:
-        a, b, r = (single(v)[solid] for v in j.capsules(ft, *tumbling(kind, frame), -1))
+        a, b, r = (single(v)[solid] for v in j.capsules(ft, *(posed(frame) if posed else tumbling(kind, frame)), facing))
         for n, some in boxes.items():
             gap = np.min([(spacing.segment_gap(single(p), single(q), a + shift, b + shift) - r - radius).min(-1) for p, q, radius in some], 0)
             full = np.empty((len(across), len(REACH_Y)), np.float32)

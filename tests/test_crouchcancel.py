@@ -1657,9 +1657,10 @@ class ProjectileTests(unittest.TestCase):
         for count, left in ((3, 0), (4, 1), (0, 0)):  # The fourth is one the game won't let go of.
             e.call('TestItems', count)
             self.assertEqual(e.info(ITEMS), count)
+            e.call('TestGun')  # One's your blaster, which the game has to put away first.
             e.frame(LEFT)  # Your other side.
             e.frame()
-            self.assertEqual(e.info(ITEMS), left)
+            self.assertEqual((e.info(ITEMS), e.call('TestGunLost')), (left, 0))
 
     def fly_past(self, e, shield, until):
         """The CPU throws it, shields when it can, and you stay out of the way. Returns the frame the attempt ends on."""

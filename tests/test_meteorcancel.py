@@ -776,6 +776,15 @@ class FlowTests(unittest.TestCase):
         m.frame()
         self.assertEqual(m.event.info(CLEARS), 1)
 
+    def test_a_blaster_is_put_away_before_the_items_are_cleared(self):
+        e = Event()
+        e.think()
+        e.call('TestItems'), e.call('TestGun')
+        placed = e.info(CLEARS)
+        e.think(LEFT)
+        self.assertGreater(e.info(CLEARS), placed)
+        self.assertEqual(e.call('TestGunLost'), 0)
+
     def test_every_move_is_fresh(self):
         e = Event()
         e.call('TestStale')
