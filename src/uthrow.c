@@ -1,5 +1,6 @@
 /* Fox Upthrow Followup Practice: grab the CPU next to you, up throw it, and hit it or
- * regrab it before it can act. Its percent goes up through a range you pick.
+ * regrab it before it can act. Its percent goes up through a range you pick. Or the CPU
+ * plays Fox, and shows you the fastest up air there is.
  * docs/FOX-UPTHROW-FOLLOWUPS.md. */
 #include "../MexTK/mex.h"
 #include "events.h"
@@ -31,6 +32,9 @@ static void OfferFox(void);
 #define REPEAT_AFTER 14    // Held, the angle keeps going from here,
 #define REPEAT_EVERY 2
 #define EDGE_ROOM 4.f
+#define EARLY_FRAMES 10    // A jump pressed this long before you can act counts as trying to.
+#define TAP_JUMP .6625f    // How far up the stick jumps.
+#define SHOW_WAIT 30       // Before the CPU, playing Fox, grabs.
 #define DPAD_SIDES (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT)
 #define DPAD_BUTTONS (DPAD_SIDES | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
 #define UTHROW_CARRY_TAG 0x55746872 /* "Uthr" */
@@ -46,6 +50,7 @@ static void ChangeDI(GOBJ *menu, int value);
 static void ChangeAngle(GOBJ *menu, int value);
 static void ChangeDisplay(GOBJ *menu, int value);
 static void ChangeCPU(GOBJ *menu, int value);
+static void ChangeShow(GOBJ *menu, int value);
 
 // Menu -----------------------------------------------------------------------
 
@@ -61,8 +66,8 @@ enum { DI_ANGLE, DI_RANDOM };
 static const char *di_names[] = {"Set Angle", "Random"};
 static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
 enum {
-    OPT_SWAP, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
-    OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
+    OPT_SWAP, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_SHOW, OPT_DISPLAY, OPT_OSDS,
+    OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
 };
 static EventOption Options_Help[] = {
     {
@@ -75,27 +80,33 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
-        .name = "Jump",
-        .desc = {"The frame you jumped on, from the first one Fox can act",
-                 "on. 1f is cyan, 2f green, 3f yellow, then red. If the best",
-                 "up air dashes or turns around first, the frame it jumps",
-                 "on is in brackets, and the color goes by that."},
+        .name = "Punish and Best",
+        .desc = {"Frames count from 1 on the first one Fox can act on.",
+                 "Punish: how many you have, until the CPU can act or",
+                 "lands. Best Connect: the soonest a simulated perfect",
+                 "up air hits, yellow if that's too late."},
     },
     {
         .kind = OPTKIND_INFO,
-        .name = "Punish and Connected",
-        .desc = {"Punish: frames from the first one Fox can act on to",
-                 "the last one before the CPU can act, or lands.",
-                 "Connected: the frame you hit it on last time. Cyan is in",
-                 "time, green up to 4f late, yellow up to 8f, then red."},
+        .name = "Jump and Upair Start",
+        .desc = {"The frames you jumped and pressed up air on, and the",
+                 "best one's in brackets. Cyan is as good as it gets,",
+                 "then green up to 2f off, yellow up to 5f, and red.",
+                 "Jump also says if you pressed it before you could."},
     },
     {
         .kind = OPTKIND_INFO,
-        .name = "Best Uair",
-        .desc = {"The soonest a simulated perfect up air hits that throw,",
-                 "with its DI, to compare Connected to. It's yellow when",
-                 "even that's too late. It doesn't know about platforms,",
-                 "or what the CPU's Behavior does."},
+        .name = "Connected",
+        .desc = {"The frame you hit it on. Cyan is in time, green up to",
+                 "4f late, yellow up to 8f, then red."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Show Best Uair",
+        .desc = {"The CPU plays Fox and does the best up air, over and",
+                 "over, on this percent. The D-pad and menu still work.",
+                 "It's worked out for flat ground, so platforms and the",
+                 "CPU's Behavior can get in its way."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -204,6 +215,14 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
+        .name = "Show Best Uair",
+        .OnChange = ChangeShow,
+        .desc = {"Let the CPU play Fox, to show you the fastest up air",
+                 "there is on this percent and DI. It stays on this",
+                 "percent, and none of it counts. This isn't saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
         .name = "DI Display",
         .val = 1,
         .OnChange = ChangeDisplay,
@@ -216,8 +235,16 @@ static EventOption Options_Main[OPT_COUNT] = {
         .val = 1,
         .OnChange = ChangeDisplay,
         .desc = {"Show how many frames you have to punish the throw,",
-                 "which ones you jumped and hit it on last time, and the",
-                 "best you could have done. This setting is saved."},
+                 "the best there is, and which ones you jumped, up aired",
+                 "and hit it on last time. This setting is saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Suppress Global OSDs",
+        .OnChange = ChangeDisplay,
+        .desc = {"Hide global OSDs during this event only.",
+                 "Event OSDs keep their own On/Off setting.",
+                 "This setting is saved."},
     },
     {
         .kind = OPTKIND_FUNC,
@@ -259,19 +286,23 @@ static struct {
     int free;       // Frames since you could act, and
     int acted;      // whether that's started.
     int since;      // Frames since it let go.
+    int tried;      // Frames since you last pressed jump during the throw.
     int late;       // Frames it could have acted,
     int did;        // and whether it's done its CPU Behavior.
 } attempt;
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
 static struct { int frames, floor; } window;  // For the throw you're on.
-static struct { int done, hit, frame, window, jump; const UThrowBest *best; } result; // The last one's. jump is 0 for none.
+static const UThrowBest *best;                // The fastest up air for it, or 0 past the percents that have one.
+/* The last one's. jump and start (the up air's) are 0 for none, and early is how many too early you pressed jump. */
+static struct { int done, hit, frame, window, jump, early, start; const UThrowBest *best; } result;
 static struct { int hits, attempts; } stats;
 static struct { int left, side, held, moved; } dpad; // left: frames a lone left or right still waits for up.
 static struct { Text *score, *di; } hud;
 static PracticeClock practice_clock;
 static int restarting, start_over, place_again;
+static struct { int waited, stick; float goal; } show; // Playing Fox. goal is where he should be as he hits.
 
-typedef struct UThrowCarry { int start, end, repeat, di, angle; } UThrowCarry;
+typedef struct UThrowCarry { int start, end, repeat, di, angle, show; } UThrowCarry;
 
 static int On(int row) { return Options_Main[row].val; }
 static void SetRow(int row, int value) { Options_Main[row].val = Options_Main[row].val_prev = value; }
@@ -279,15 +310,18 @@ static void SetRow(int row, int value) { Options_Main[row].val = Options_Main[ro
 static void MatchSwap_BeforeRestart(void) {
     UThrowCarry *carry = event_vars->carry_store(UTHROW_CARRY_TAG, sizeof(UThrowCarry));
     restarting = 1;
+    event_vars->set_osd_suppression(0); // The row's in this .dat, which loads again.
     if (!carry) return;
     carry->start = On(OPT_START);
     carry->end = On(OPT_END);
     carry->repeat = On(OPT_REPEAT);
     carry->di = On(OPT_DI);
     carry->angle = On(OPT_ANGLE);
+    carry->show = On(OPT_SHOW);
 }
 static void Exit(GOBJ *menu) {
     restarting = 1;
+    event_vars->set_osd_suppression(0);
     Memcard_SaveIfChanged();
     stc_match->state = 3;
     Match_EndVS();
@@ -346,8 +380,10 @@ static void ChangeRepeat(GOBJ *menu, int value) {
 static void ChangeDisplay(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY, On(OPT_DISPLAY));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_OSDS, On(OPT_OSDS));
+    TM_SetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS, On(OPT_SUPPRESS));
 }
 static void ChangeCPU(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_UTHROW, TM_UT_CPU, value); }
+static void ChangeShow(GOBJ *menu, int value) { place_again = 1; }
 static void PickDI(void) {
     next.di = On(OPT_DI) == DI_RANDOM ? HSD_Randi(MOST_ANGLE * 2 + 1) - MOST_ANGLE : On(OPT_ANGLE);
 }
@@ -370,6 +406,9 @@ static void LoadSettings(void) {
     SetRow(OPT_CPU, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_CPU));
     SetRow(OPT_DISPLAY, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY));
     SetRow(OPT_OSDS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_OSDS));
+    SetRow(OPT_SUPPRESS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS));
+    SetRow(OPT_SHOW, carry && carry->show);
+    event_vars->set_osd_suppression(&Options_Main[OPT_SUPPRESS].val);
     if (On(OPT_CAP)) ApplyCap();
 }
 static void OfferFox(void) {
@@ -519,14 +558,30 @@ static void WorkOutWindow(FighterData *you, FighterData *ft, float percent) {
     window.frames = last > waits ? last - waits : 0;
 }
 
+/* How far across it's flown by a frame, from 1 on the first one Fox can act on. */
+static float FlownTo(FighterData *you, int angle, float percent, int frame) {
+    const UThrowCPU *cpu = Numbers();
+    float speed = (((percent + THROW_DAMAGE) * .2f * 1.4f + 18) * 1.1f + 75) * .03f, x = you->phys.pos.X + you->facing_direction * cpu->ahead;
+    float across = sin(Turned(angle) * M_1DEGREE);
+    for (int i = cpu->free - cpu->lets_go + frame; i > 0; --i) {
+        speed = speed > .051f ? speed - .051f : 0;
+        x += across * speed;
+    }
+    return x;
+}
+
 /* The fastest up air there is on flat ground, or 0 past the percents it was worked out for. */
 static const UThrowBest *BestUpAir(int facing, int angle, float percent) {
     int kind = Numbers() - UThrow_CPUs, turn = (int)(Turned(angle) * facing + UTHROW_BEST_TURN + .5f);
     if (percent >= UTHROW_BEST_PERCENT + 1) return 0;
-    const u16 *start = &UThrow_BestStarts[kind * (UTHROW_BEST_TURN * 2 + 1) + turn];
-    const UThrowBest *best = &UThrow_Bests[start[0]], *end = &UThrow_Bests[start[1]];
-    while (best + 1 < end && best[1].percent <= percent) ++best;
-    return best;
+    const u32 *start = &UThrow_BestStarts[kind * (UTHROW_BEST_TURN * 2 + 1) + turn];
+    const UThrowBest *run = &UThrow_Bests[start[0]], *end = &UThrow_Bests[start[1]];
+    while (run + 1 < end && run[1].percent <= percent) ++run;
+    return run;
+}
+static void WorkOut(FighterData *you, FighterData *ft, int angle, float percent) {
+    WorkOutWindow(you, ft, percent);
+    best = BestUpAir(you->facing_direction < 0 ? -1 : 1, angle, percent);
 }
 
 // A throw --------------------------------------------------------------------
@@ -565,14 +620,17 @@ static void Place(void) {
     attempt.phase = PHASE_READY;
     attempt.percent = next.percent;
     attempt.instance = ((FighterData *)cpu->userdata)->dmg.atk_instance_hurtby;
+    memset(&show, 0, sizeof(show));
     Match_CorrectCamera();
 }
 static void StartOver(void) {
     next.percent = On(OPT_START);
     next.rep = 0;
 }
-/* The same percent until it's been repeated, then the next one, then back to the first. */
+/* The same percent until it's been repeated, then the next one, then back to the first.
+ * It stays while the CPU's showing you. */
 static void Advance(void) {
+    if (On(OPT_SHOW)) return;
     if (++next.rep < On(OPT_REPEAT)) return;
     next.rep = 0;
     int end = On(OPT_END);
@@ -580,7 +638,7 @@ static void Advance(void) {
     else if (next.percent < MOST_LIVE) ++next.percent;
 }
 static void Finish(int wait) {
-    ++stats.attempts;
+    if (!On(OPT_SHOW)) ++stats.attempts;
     result.done = 1;
     if (!result.hit) result.window = window.frames;
     attempt.phase = PHASE_DONE;
@@ -592,19 +650,36 @@ static void Connected(void) {
     result.hit = 1;
     result.frame = attempt.free;
     result.window = window.frames;
-    ++stats.hits;
+    if (!On(OPT_SHOW)) ++stats.hits;
 }
 /* A hit is damage with hitlag from a new move: the throw's lasers have none. */
 static int GotHit(FighterData *ft) {
     return ft->dmg.percent > attempt.percent && Frozen(ft) && ft->dmg.atk_instance_hurtby != attempt.instance;
 }
+/* Pressing jump before you can act does nothing. It's this frame's buttons, which the game
+ * reads after this. */
+static void WatchJump(FighterData *you) {
+    HSD_Pad *pad = PadGetEngine(you->pad_index);
+    static int was_up;
+    int up = pad->fstickY >= TAP_JUMP, pressed = (pad->down & (HSD_BUTTON_X | HSD_BUTTON_Y)) || (up && !was_up);
+    was_up = up;
+    if (attempt.tried) ++attempt.tried;
+    if (pressed && you->state_id == ASID_THROWHI && attempt.phase == PHASE_FOLLOW && !On(OPT_SHOW)) attempt.tried = 1;
+}
 static void Follow(FighterData *you, FighterData *ft) {
     int state = ft->state_id, held = Held(state);
     ++attempt.since;
-    if (you->state_id != ASID_THROWHI) attempt.acted = 1;
+    if (!attempt.acted && you->state_id != ASID_THROWHI) {
+        attempt.acted = 1;
+        if (attempt.tried && attempt.tried - 1 <= EARLY_FRAMES) result.early = attempt.tried - 1;
+    }
     if (attempt.acted) ++attempt.free;
     // Like a hit, a jump comes after the think in its frame, so it's seen on the next with the count at its own.
-    if (!result.jump && !result.hit && you->state_id == ASID_KNEEBEND) result.jump = attempt.free;
+    if (!result.jump && !result.hit && you->state_id == ASID_KNEEBEND) {
+        result.jump = attempt.free;
+        if (result.jump == 1) result.early = 0; // You got it anyway.
+    }
+    if (!result.start && !result.hit && you->state_id == ASID_ATTACKAIRHI) result.start = attempt.free;
     if (held || GotHit(ft)) Connected();
     int dead = ft->flags.dead || state <= ASID_DEADUPFALLHITCAMERAICE;
     int landed = !held && !Frozen(ft) && !ft->phys.air_state;
@@ -629,9 +704,11 @@ static void Watch(FighterData *you, FighterData *ft) {
             memset(&result, 0, sizeof(result));
             attempt.phase = PHASE_FOLLOW;
             attempt.instance = ft->dmg.atk_instance_hurtby;
-            WorkOutWindow(you, ft, attempt.percent);
+            WorkOut(you, ft, attempt.di, attempt.percent);
             result.window = window.frames;
-            result.best = BestUpAir(you->facing_direction < 0 ? -1 : 1, attempt.di, attempt.percent);
+            result.best = best;
+            if (best && best->hit)
+                show.goal = FlownTo(you, attempt.di, attempt.percent, best->hit) - you->facing_direction * UTHROW_ACROSS(UThrow_Ways[best->way].across);
             attempt.free = -1; // It's 0 on the first frame you can act, before anything's hit.
         }
     }
@@ -697,6 +774,81 @@ static void Behave(GOBJ *cpu) {
     }
 }
 
+// Showing you -----------------------------------------------------------------
+
+/* How far he goes in some frames in the air with the stick let go. */
+static float Coast(FighterData *you, float speed, int frames) {
+    float slows = you->attr.aerial_friction, gone = 0;
+    for (; frames > 0; --frames) {
+        gone += speed;
+        speed = speed > slows ? speed - slows : speed < -slows ? speed + slows : 0;
+    }
+    return gone;
+}
+/* His speed after a frame of a stick in the air, in tenths. Past what it's good for, he only
+ * slows down to that (8007D174). */
+static float Drift(FighterData *you, float speed, int tenths) {
+    float slows = you->attr.aerial_friction, most = tenths * .1f * you->attr.aerial_drift_max;
+    float push = tenths * .1f * you->attr.aerial_drift_stick_mult + (tenths > 0 ? 1 : tenths < 0 ? -1 : 0) * you->attr.aerial_drift_base;
+    float sign = tenths ? tenths > 0 ? 1 : -1 : speed < 0 ? -1 : 1;
+    if (tenths && speed * sign < 0) return speed + push;
+    if (tenths && (speed + push) * sign <= most * sign) return speed + push;
+    speed -= sign * slows;
+    return (speed - most) * sign < 0 ? most : speed;
+}
+/* How far off the goal he'd be, past what he can still make up. */
+static float Off(float off, float room) { return off > room ? off - room : off < -room ? off + room : 0; }
+/* The stick that gets Fox closest to the goal if he lets go of it after this frame. A jump sets
+ * his speed by it. After a double jump he can go nearly as fast as ever, so before it only
+ * what's too far for that counts. */
+static int Steer(FighterData *you, int now, int leaves, int doubles, int hit) {
+    int before = doubles && now < doubles, until = before ? doubles : hit + 1, squat = now < leaves, best_stick = 0;
+    float room = before ? (hit - doubles + 1) * you->attr.aerial_drift_max * .95f : 0, most = you->attr.jump_h_max_velocity;
+    float off = show.goal - you->phys.pos.X, going = you->phys.self_vel.X, least = 0;
+    for (int i = -1; i <= 20; ++i) {
+        // All the way there, then from none out, either way.
+        int tenths = i < 0 ? off > 0 ? 10 : -10 : i & 1 ? (i + 1) / 2 : -i / 2;
+        if (tenths && fabs(tenths) < 3) continue; // The game reads less as none.
+        float speed = Drift(you, going, tenths);
+        if (squat) {
+            speed = tenths * .1f * you->attr.jump_h_initial_velocity + going * you->attr.ground_to_air_jump_momentum_multiplier;
+            speed = speed > most ? most : speed < -most ? -most : speed;
+        }
+        if (now == doubles) speed = tenths * .1f * you->attr.air_jump_h_multiplier;
+        float left = Off(off - Coast(you, speed, until - (squat ? leaves : now)), room), would = fabs(left);
+        if (i < 0 && left * tenths > 0) return STICK * tenths / 10; // Not even that's enough.
+        if (i >= 0 && would >= least - .01f) continue;
+        least = would;
+        best_stick = tenths;
+    }
+    return STICK * best_stick / 10;
+}
+/* The CPU plays Fox: it grabs, up throws, and does the fastest up air there is, by the
+ * frame. This is before the game reads this frame's stick and buttons. */
+static void ShowBest(FighterData *you) {
+    Fighter_SetSlotType(you->ply, On(OPT_SHOW));
+    if (!On(OPT_SHOW)) return;
+    you->cpu.ai = 15;
+    Fighter_ZeroCPUInputs(you);
+    if (attempt.phase == PHASE_READY) {
+        if (you->state_id == ASID_CATCHWAIT) you->cpu.lstickY = STICK;
+        else if (you->state_id == ASID_WAIT && ++show.waited > SHOW_WAIT) you->cpu.held = PAD_TRIGGER_Z;
+    }
+    if (attempt.phase != PHASE_FOLLOW || !attempt.acted || result.hit || !result.best || !result.best->hit) return;
+    const UThrowWay *way = &UThrow_Ways[result.best->way];
+    int hit = result.best->hit, squat = you->attr.jump_startup_time, now = attempt.free + 1, jump = way->jump;
+    int doubles = way->double_jump ? jump + squat + way->double_jump - 1 : 0;
+    if (now > hit) return;
+    if (now <= jump) { // It dashes until then, or turns around and dashes, and that's still held as it jumps.
+        if (now == 1) show.stick = jump == 1 ? 0 : you->facing_direction * (way->back ? -STICK : STICK);
+        you->cpu.lstickX = show.stick;
+    }
+    else you->cpu.lstickX = Steer(you, now, jump + squat, doubles, hit);
+    if (now >= jump && now < jump + (way->full ? squat : 1)) you->cpu.held |= PAD_BUTTON_X;
+    if (now == doubles) you->cpu.held |= PAD_BUTTON_Y;
+    if (now == UTHROW_LAST_PRESS(hit) - way->press) you->cpu.cstickY = STICK;
+}
+
 // The D-pad ------------------------------------------------------------------
 
 /* What's held counts as already held, so up never taunts and a restart isn't a new press. */
@@ -741,32 +893,55 @@ static void ReadDPad(FighterData *you) {
 // HUD ------------------------------------------------------------------------
 
 /* A name and a value each, so they fit between the OSD grid's top rows, over the throw.
- * The DI Display's place is the first. */
-enum { SPOT_DI, SPOT_JUMP, SPOT_PUNISH, SPOT_CONNECTED, SPOT_BEST, SPOTS };
-/* The usual colors, by how far it was from when you should have: frame 1, unless the best
- * up air needs a dash or a turnaround first. */
-static void JumpOSD(void) {
+ * The DI Display's place is the first. The throw's are on the left, and yours on the right. */
+enum { SPOT_DI, SPOT_PUNISH, SPOT_BEST, SPOT_JUMP, SPOT_START, SPOT_CONNECTED, SPOTS };
+/* The more forgiving colors, by how far it was from the frames the best up air can do it on. The one
+ * Show Best Uair does it on is in brackets, unless there's nothing to wait for. */
+static const GXColor *const rank_colors[] = {&OSD_Cyan, &OSD_Green, &OSD_Yellow, &OSD_Red};
+static void PressOSD(int spot, const char *name, int frame, int first, int last, int its) {
     char value[24];
-    if (!result.jump) {
-        EventOSD_Clear(SPOT_JUMP, "Jump");
+    if (!frame) {
+        EventOSD_Clear(spot, name);
         return;
     }
-    int first = result.best && result.best->hit ? result.best->jump >> 4 : 1, last = first > 1 ? result.best->jump & 15 : 1;
-    int off = result.jump < first ? first - result.jump : result.jump > last ? result.jump - last : 0;
-    if (first > 1) sprintf(value, "%df (%df)", result.jump, first);
-    else sprintf(value, "%df", result.jump);
-    EventOSD_Set(SPOT_JUMP, "Jump", !off ? &OSD_Cyan : off == 1 ? &OSD_Green : off == 2 ? &OSD_Yellow : &OSD_Red, value, "");
+    int off = frame < first ? first - frame : frame > last ? frame - last : 0;
+    if (its > 1) sprintf(value, "%df (%df)", frame, its);
+    else sprintf(value, "%df", frame);
+    EventOSD_Set(spot, name, rank_colors[OSD_TimingRank(OSD_MORE_FORGIVING, off)], value, "");
 }
-/* For the same throw as Connected, so you can compare them. */
+static void JumpOSD(void) {
+    const UThrowWay *way = result.best && result.best->hit ? &UThrow_Ways[result.best->way] : 0;
+    PressOSD(SPOT_JUMP, "Jump", result.jump, way ? way->jump : 1, way ? way->jump_last : 1, way ? way->jump : 1);
+    if (result.early) {
+        char note[16];
+        sprintf(note, "%df Early", result.early);
+        Text_SetText(event_osds.osd[SPOT_JUMP], EVENT_OSD_NOTE, "%s", note);
+        Text_SetColor(event_osds.osd[SPOT_JUMP], EVENT_OSD_NOTE, (GXColor *)&OSD_Red);
+    }
+}
+static void StartOSD(void) {
+    if (result.start && result.best && result.best->hit) {
+        const UThrowWay *way = &UThrow_Ways[result.best->way];
+        int latest = UTHROW_LAST_PRESS(result.best->hit);
+        PressOSD(SPOT_START, "Upair Start", result.start, latest - way->start, latest - way->start_last, latest - way->press);
+    }
+    else if (result.start) {
+        char value[16];
+        sprintf(value, "%df", result.start);
+        EventOSD_Set(SPOT_START, "Upair Start", &OSD_White, value, "");
+    }
+    else EventOSD_Clear(SPOT_START, "Upair Start");
+}
+/* For the same throw as Punish: the one you're on, or about to do. */
 static void BestOSD(void) {
     char value[16];
-    if (!result.best) {
-        EventOSD_Clear(SPOT_BEST, "Best Uair");
+    if (!best) {
+        EventOSD_Clear(SPOT_BEST, "Best Connect");
         return;
     }
-    if (result.best->hit) sprintf(value, "%df", result.best->hit);
+    if (best->hit) sprintf(value, "%df", best->hit);
     else sprintf(value, "None");
-    EventOSD_Set(SPOT_BEST, "Best Uair", result.best->hit && result.best->hit <= result.window ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(SPOT_BEST, "Best Connect", best->hit && best->hit <= window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
 static void PunishOSD(void) {
     char value[16];
@@ -791,10 +966,11 @@ static void UpdateHUD(int hidden) {
     EventOSDs_Hide(!osds);
     if (osds) {
         EventOSDs_Header("", "");
-        JumpOSD();
         PunishOSD();
-        ConnectedOSD();
         BestOSD();
+        JumpOSD();
+        StartOSD();
+        ConnectedOSD();
     }
     if (hud.di) {
         hud.di->hidden = !display;
@@ -810,7 +986,7 @@ static void UpdateHUD(int hidden) {
 
 #define SPOT_X(i) (320 + SPOT_SPACING * ((i) - (SPOTS - 1) * .5f))
 #define SPOT_SPACING 102
-#define DISPLAY_X -18.7f  // Over SPOT_X(SPOT_DI).
+#define DISPLAY_X -25.5f  // Over SPOT_X(SPOT_DI).
 #define DISPLAY_Y 16.8f   // In the HUD camera's units, 10 pixels each from the middle of the screen.
 #define DISPLAY_R 2.f
 #define DISPLAY_TEXT_Y 63 // Right under it.
@@ -868,6 +1044,8 @@ void Event_Init(GOBJ *gobj) {
     memset(&result, 0, sizeof(result));
     memset(&stats, 0, sizeof(stats));
     memset(&dpad, 0, sizeof(dpad));
+    memset(&show, 0, sizeof(show));
+    best = 0;
     restarting = start_over = place_again = 0;
     Menu_Main.cursor = Menu_Main.scroll = Menu_Help.cursor = Menu_Help.scroll = 0;
     LoadSettings();
@@ -886,6 +1064,7 @@ static void Step(void) {
     for (int i = 0; i < 2; ++i) memset(Fighter_GetStaleMoveTable(i), 0, 0x2C);
     BenchFollower();
     ReadDPad(you);
+    WatchJump(you);
     if (start_over) StartOver();
     if (!attempt.phase || start_over || place_again || you->flags.dead) Place(); // One you died during doesn't count.
     else if (attempt.phase == PHASE_DONE) {
@@ -896,7 +1075,8 @@ static void Step(void) {
         if (attempt.spoiled && ++attempt.spoiled > SPOILED_FRAMES && attempt.phase == PHASE_READY) Place();
     }
     start_over = place_again = 0;
-    if (attempt.phase == PHASE_READY) WorkOutWindow(you, ft, attempt.percent);
+    if (attempt.phase == PHASE_READY) WorkOut(you, ft, next.di, attempt.percent);
+    ShowBest(you);
     SetCPUInputs(ft);
     Behave(cpu);
     KeepDPadHeld(you);

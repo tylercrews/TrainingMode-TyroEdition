@@ -42,7 +42,7 @@ import thunders_combo as combo  # noqa: E402
 
 FOX, NAMES, KINDS = 1, ics.NAMES, ics.KINDS
 THROW = cc.Hit(2, 90, 110, 75, 0)
-LETS_GO, LENGTH, ACT = 8, 39, 'DamageFlyTop'
+LETS_GO, LENGTH, ACT, AFTER = 8, 39, 'DamageFlyTop', 'DamageFall'
 PERCENTS = range(0, 221)
 UP_AIR = 71  # Its action.
 SQUAT = 3
@@ -61,6 +61,12 @@ REPLAYS = {2: (8, 40, .4, 8.5), 3: (9, 44, -.1, 8.9), 1: (5, 29, 0., 13.9), 24: 
            8: (7, 36, -.1, 17.3), 9: (7, 35, -.1, 12.9), 12: (6, 31, -.1, 16.5), 10: (7, 34, -.1, 17.4), 15: (4, 23, 0., 17.3),
            13: (8, 42, .4, 8.4), 14: (8, 42, 0., 16.7), 19: (7, 35, -.1, 12.9), 7: (7, 35, -.4, 14.1), 22: (6, 31, -.1, 14.0),
            20: (6, 33, -.3, 13.7), 21: (7, 38, 0., 16.5), 26: (6, 33, -.5, 12.4), 23: (4, 21, -.1, 17.8), 25: (8, 42, .4, 8.4)}
+
+
+def tumbling(kind, frame):
+    """(the animation, its frame) they're in. The tumble plays once, then falling out of it goes around."""
+    length = ics.fighter(kind).frames(ACT)
+    return (ACT, frame) if frame < length else (AFTER, (frame - length) % ics.fighter(kind).frames(AFTER))
 
 
 def timing(kind):
@@ -152,6 +158,12 @@ def fox():
     return ics.Climber(FOX)
 
 
+def sinks(frames):
+    """How much lower he is some frames into a jump, from 1, if the up air came out on the first. An attack has gravity on it
+    from its first frame, and a jump doesn't."""
+    return float(ics.attribute(ics.fighter(FOX), ics.GRAVITY)) * frames
+
+
 def jumps(pool):
     """{the double jump's frame, or None for a full hop alone: [(least x, most x, y)] by frame}"""
     sticks, doubles = (-127, 0, 127), (None, *range(SQUAT, LAST_DOUBLE))
@@ -169,20 +181,22 @@ def up_air():
             for n, some in spacing.frames_out(ics.fighter(FOX), UP_AIR)}
 
 
-def touches(kind, boxes, frames):
+def touches(kind, boxes, frames, across=REACH_X, inside=0., swinging=()):
     """{(the pose's frame, the up air's): whether it hits by (how far ahead of Fox they are, how far up)}. The distances
-    are worked out at every other height, and the ones between them are halfway."""
+    are worked out at every other height, and the ones between them are halfway. `inside` is how far in it has to be, and
+    `swinging` the bones to leave out."""
     ft, out = ics.fighter(kind), {}
-    shift = np.zeros((len(REACH_X), len(REACH_Y[::2]), 1, 3), np.float32)
-    shift[..., 0], shift[..., 1] = REACH_X[:, None, None], REACH_Y[None, ::2, None]
+    solid = [bone not in swinging for bone, *_ in ft.hurtboxes]
+    shift = np.zeros((len(across), len(REACH_Y[::2]), 1, 3), np.float32)
+    shift[..., 0], shift[..., 1] = across[:, None, None], REACH_Y[None, ::2, None]
     single = lambda v: np.asarray(v, np.float32)  # noqa: E731
     for frame in frames:
-        a, b, r = (single(v) for v in j.capsules(ft, ACT, min(frame, ft.frames(ACT)), -1))
+        a, b, r = (single(v)[solid] for v in j.capsules(ft, *tumbling(kind, frame), -1))
         for n, some in boxes.items():
             gap = np.min([(spacing.segment_gap(single(p), single(q), a + shift, b + shift) - r - radius).min(-1) for p, q, radius in some], 0)
-            full = np.empty((len(REACH_X), len(REACH_Y)), np.float32)
+            full = np.empty((len(across), len(REACH_Y)), np.float32)
             full[:, ::2], full[:, 1::2] = gap, (gap[:, 1:] + gap[:, :-1]) / 2
-            out[frame, n] = full < 0
+            out[frame, n] = full < -inside
     return out
 
 
@@ -201,10 +215,11 @@ def first_hit(kind, percent, turn, ways, hits):
         since = free - lets_go + n
         x, y = path[since]
         rows = np.round((y - up[:, n] - REACH_Y[0]) / step_y).astype(int)
+        sunk = np.round((y - up[:, n] + sinks(n - SQUAT + 1) - REACH_Y[0]) / step_y).astype(int).clip(max=len(REACH_Y) - 1)  # Nothing reaches that high.
         for way in np.nonzero((rows >= 0) & (rows < len(REACH_Y)) & (n - UP_AIR_OUT[0] + 1 > after))[0]:
             low, high = (int(round((x - at[way, n] - REACH_X[0]) / step_x)) for at in (most, least))
             low, high = max(low, 0), min(high, len(REACH_X) - 1)
-            if low <= high and any(hits[since + POSED, frame][low:high + 1, rows[way]].any()
+            if low <= high and any(hits[since + POSED, frame][low:high + 1, sunk[way] if n - frame + 1 == SQUAT else rows[way]].any()
                                    for frame in UP_AIR_OUT if n - frame + 1 > after[way]):
                 return n
     return None

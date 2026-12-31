@@ -24,8 +24,8 @@ Percents are before the throw, with no DI.
 | Donkey Kong | 35 | 2 | 8 | 14 | 20 | 80% | Past 200% | 200% |  |
 | Kirby | 22 | 15 | 21 | 27 | 33 | 0% | 130% | 131% |  |
 | Bowser | 36 | 1 | 7 | 13 | 19 | 97% | 170% | 171% |  |
-| Link | 32 | 5 | 11 | 17 | 23 | 56% | 186% | 187% |  |
-| Sheik | 28 | 9 | 15 | 21 | 27 | 23% | 197% | 198% |  |
+| Link | 32 | 5 | 11 | 17 | 23 | 56% | 189% | 190% |  |
+| Sheik | 28 | 9 | 15 | 21 | 27 | 23% | 198% | 199% |  |
 | Ness | 29 | 8 | 14 | 20 | 26 | 48% | 114% | 115% |  |
 | Peach | 28 | 9 | 15 | 21 | 27 | 40% | 106% | 107% |  |
 | Popo | 27 | 10 | 16 | 22 | 28 | 23% | 113% | 114% |  |
@@ -35,14 +35,14 @@ Percents are before the throw, with no DI.
 | Jigglypuff | 19 | 18 | 24 | 30 | 36 | 0% | 106% | 107% |  |
 | Mewtwo | 27 | 10 | 16 | 22 | 28 | 23% | 140% | 141% |  |
 | Luigi | 31 | 6 | 12 | 18 | 24 | Never | 64% | 65% | 4 |
-| Marth | 27 | 10 | 16 | 22 | 28 | 15% | 189% | 190% |  |
+| Marth | 27 | 10 | 16 | 22 | 28 | 15% | 187% | 188% |  |
 | Zelda | 28 | 9 | 15 | 21 | 27 | Never | 91% | 92% | 1 |
-| Young Link | 27 | 10 | 16 | 22 | 28 | 15% | 196% | 197% |  |
+| Young Link | 27 | 10 | 16 | 22 | 28 | 15% | 198% | 199% |  |
 | Dr. Mario | 31 | 6 | 12 | 18 | 24 | Never | 98% | 99% | 2 |
 | Falco | 25 | 12 | 18 | 24 | 30 | 63% | Past 200% | 200% |  |
 | Pichu | 17 | 20 | 26 | 32 | 38 | 0% | 170% | 171% |  |
 | Mr. Game & Watch | 19 | 18 | 24 | 30 | 36 | 0% | 162% | 163% |  |
-| Ganondorf | 34 | 3 | 9 | 15 | 21 | 72% | 188% | 189% |  |
+| Ganondorf | 34 | 3 | 9 | 15 | 21 | 72% | 189% | 190% |  |
 | Roy | 27 | 10 | 16 | 22 | 28 | 15% | Past 200% | 200% |  |
 
 - **Fox, Falco, Captain Falcon and Roy** can still be hit past 200%, the highest percent the event has, so theirs is 200%.
@@ -64,4 +64,4 @@ Percents are before the throw, with no DI.
 
 Fox's jumps are the game's own code, and his up air's hitboxes are posed against the character's hurtboxes in the air. He can drift any way he wants, and double jump and up air on whichever frames work best.
 
-Not checked: the full hop, double jump up air itself in Dolphin. The positions are worked out to about 2 units side to side and a quarter of one up and down, so a last percent could be a couple off.
+The event's CPU [plays the fastest up air](FOX-UPTHROW-FASTEST-UP-AIR.md#how-it-works) in Dolphin, and it hits on the frame it should. The positions are worked out to about 2 units side to side and a quarter of one up and down, so a last percent could be a couple off.

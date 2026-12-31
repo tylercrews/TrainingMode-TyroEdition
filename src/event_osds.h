@@ -11,7 +11,7 @@
 #include "events.h"
 #include "osd_timing.h"
 
-#define EVENT_OSDS_MOST 5
+#define EVENT_OSDS_MOST 6
 #define EVENT_OSDS_HEADER_Y 34
 #define EVENT_OSDS_Y 88
 #define EVENT_OSDS_SPACING 145

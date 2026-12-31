@@ -17,6 +17,8 @@ static int paused, ended, saved_card, placed, stale[2][11], kinds[2], restarted[
 static u32 seed;
 static float top;
 static u32 values[TM_UT_PREF_COUNT], writes;
+static int slot_type;
+static const s16 *suppressed;
 
 // Engine ----------------------------------------------------------------------
 
@@ -74,6 +76,8 @@ void Fighter_ZeroCPUInputs(FighterData *f) {
 }
 void EnvironmentCollision_WaitLanding(GOBJ *object) {}
 void JOBJ_SetMtxDirtySub(JOBJ *object) {}
+void Fighter_SetSlotType(int ply, int kind) { if (!ply) slot_type = kind; }
+static void Suppress(const s16 *on) { suppressed = on; }
 int GrColl_CheckIfLineEnabled(int line) { return 1; }
 int GrColl_RaycastGround(Vec3 *pos, int *index, int *kind, Vec3 *slope, int a, int b, int c, void *cb,
                          float x0, float y0, float x1, float y1, float z) { return 0; }
@@ -118,7 +122,7 @@ static int Restart(int hmn, int hmn_costume, int cpu, int costume) {
 
 // Text ------------------------------------------------------------------------
 
-#define TEXTS 9
+#define TEXTS 10
 #define LINES 4
 static Text texts[TEXTS];
 static char drawn[TEXTS][LINES][80];
@@ -178,6 +182,7 @@ void TestStart(int cpu, int cpu_ckind, int random) {
     vars.carry_store = CarryStore;
     vars.carry_take = CarryTake;
     vars.restart_on_fighters = Restart;
+    vars.set_osd_suppression = Suppress;
     for (int i = 0; i < 2; ++i) {
         fighters[i].userdata = &ft[i]; fighters[i].hsd_object = &joints[i];
         nanas[i].userdata = &nana_ft[i]; nanas[i].hsd_object = &joints[i];
@@ -189,6 +194,11 @@ void TestStart(int cpu, int cpu_ckind, int random) {
     }
     ft[0].kind = FTKIND_FOX; ft[1].kind = cpu;
     ft[1].attr.gravity = gravity; ft[1].attr.terminal_velocity = terminal;
+    ft[0].attr.jump_startup_time = 3; ft[0].attr.aerial_friction = .02f; ft[0].attr.air_jump_h_multiplier = .9f;
+    ft[0].attr.jump_h_initial_velocity = .72f; ft[0].attr.jump_h_max_velocity = 1.7f;
+    ft[0].attr.ground_to_air_jump_momentum_multiplier = .83f;
+    ft[0].attr.aerial_drift_stick_mult = .06f; ft[0].attr.aerial_drift_base = .02f; ft[0].attr.aerial_drift_max = .83f;
+    slot_type = 0;
     kinds[0] = CKIND_FOX; kinds[1] = cpu_ckind;
     top = 200;
     seed = random;
@@ -274,11 +284,20 @@ int TestWindow(int percent, int angle, int x, int y, int facing) {
     WorkOutWindow(&ft[0], &ft[1], percent);
     return window.frames | window.floor << 16;
 }
-/* The best up air's frame, then its jump's two in the next byte, or -1. */
-int TestBest(int percent, int angle, int facing) {
-    const UThrowBest *best = BestUpAir(facing, angle, percent);
-    return best ? best->hit | best->jump << 8 : -1;
+/* The best up air's frame, the frames to jump on for it and the ones to press it on, a byte each, or -1. */
+int TestBest(int percent, int angle, int facing, int what) {
+    const UThrowBest *run = BestUpAir(facing, angle, percent);
+    if (!run) return -1;
+    const UThrowWay *way = &UThrow_Ways[run->way];
+    int last = UTHROW_LAST_PRESS(run->hit), values[] = {run->hit, way->jump, way->jump_last, last - way->start, last - way->start_last,
+        way->double_jump, way->full, way->back, last - way->press, UTHROW_ACROSS(way->across)};
+    return run->hit || !what ? values[what] : 0;
 }
+/* Where Fox is and how fast he's going across, as floats' bits, for the CPU playing him. */
+void TestFox(u32 x, u32 y, u32 speed) {
+    ft[0].phys.pos.X = *(float *)&x; ft[0].phys.pos.Y = *(float *)&y; ft[0].phys.self_vel.X = *(float *)&speed;
+}
+void TestStick(int y) { PadGetEngine(0)->fstickY = y * .01f; }
 int TestInfo(int key) {
     switch (key) {
         case 0: return attempt.phase;
@@ -302,6 +321,12 @@ int TestInfo(int key) {
         case 18: return saved_card;
         case 19: return texts_used;
         case 20: return ft[1].cpu.ai * 1000 + (ft[1].cpu.held != 0);
+        case 21: return slot_type;
+        case 22: return ft[0].cpu.held;
+        case 23: return ft[0].cpu.lstickX;
+        case 24: return ft[0].cpu.lstickY;
+        case 25: return ft[0].cpu.cstickY;
+        case 26: return suppressed ? *suppressed : -1;
     }
     return 0;
 }

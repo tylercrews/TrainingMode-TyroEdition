@@ -752,7 +752,7 @@ static const EventBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
     {5,3,2,3,TM_JUGGLE_DISTANCE_RANDOM,TM_JUGGLE_DISTANCE_COUNT}, {5,3,6,1,1,2}, {5,3,7,1,1,2}, {5,0,3,1,1,2}, {5,0,4,1,1,2},
     {5,3,0,3,TM_JUGGLE_FALL_MIX,TM_JUGGLE_FALL_COUNT}, {5,3,4,3,TM_JUGGLE_DI_RANDOM,TM_JUGGLE_DI_COUNT},
 };
-static const EventBits uthrow_bits[TM_UT_PREF_COUNT] = { {6,1,0,1,1,2}, {6,1,1,1,1,2}, {6,1,2,1,1,2}, {6,1,3,15,0,TM_UT_POSITION_COUNT}, {6,2,0,15,0,TM_UT_CPU_COUNT} };
+static const EventBits uthrow_bits[TM_UT_PREF_COUNT] = { {6,1,0,1,1,2}, {6,1,1,1,1,2}, {6,1,2,1,1,2}, {6,1,3,15,0,TM_UT_POSITION_COUNT}, {6,2,0,15,0,TM_UT_CPU_COUNT}, {6,1,7,1,0,2} };
 static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT},
     samus_heights_bits={5,0,6,3,TM_TARGETS_SAMUS_BOTH,TM_TARGETS_SAMUS_COUNT};
 typedef char TMExtension_SamusHeights[(TM_TARGETS_SAMUS_BOTH==0 && TM_TARGETS_SAMUS_COUNT<=4) ? 1 : -1];
