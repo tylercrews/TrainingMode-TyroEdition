@@ -1,6 +1,6 @@
 # The fastest up air after Fox's up throw
 
-The soonest a perfect up air can land its **strong hit** (13%), by character, percent and DI. The weak hit before it (5%) isn't enough by itself. [Fox Upthrow Followup Practice](../docs/FOX-UPTHROW-FOLLOWUPS.md) uses it for its **Best Connect** OSD, to know when you should jump and up air for **Jump** and **Upair Start**, and to play it for you with **Show Best Uair** ([Jigglypuff at 24%](fox-uthrow/jigglypuff-24-best-up-air.mp4)). Connected's colors still go by when the CPU can act.
+The soonest a perfect up air can land its **strong hit** (13%), by character, percent and DI. The weak hit before it (5%) isn't enough by itself. [Fox Upthrow Followup Practice](../docs/FOX-UPTHROW-FOLLOWUPS.md) uses it for its **Best Possible** OSD, to know when you should jump and up air for **Jump** and **Upair Start**, and to play it for you with **Show Best Uair** ([Jigglypuff at 24%](fox-uthrow/jigglypuff-24-best-up-air.mp4)). Connected's colors still go by when the CPU can act.
 
 This used to go by the up air's first hit. In the game, 28% of those only landed the weak one, and one was a phantom.
 
@@ -12,41 +12,41 @@ This used to go by the up air's first hit. In the game, 28% of those only landed
 - **The fastest possible is 14 frames**: 3 of jump squat, then the strong hit on the up air's 11th. On the fast fallers and heavies it's 15 to 18 at 100% without DI. Floaties are at 22 or more by then, and Jigglypuff's at 30.
 - **The weak hit usually misses.** That's true of about three quarters of the fastest ways: Fox starts the up air early, on his way up, and only the strong hit gets there. Without DI it's more often the other way around up to 40%, where it's hard to miss them (57%). When the weak one lands, you both freeze for 3 frames, and the strong one comes 5 to 9 frames after it.
 - **Full DI usually costs you 1 to 6 frames** up to 100%, since you have to go after them: all of the fastest ways start with a dash or a turnaround, against 7% without DI. Past 150% it's around 6, but about a fifth of the time it's sooner, since DI also keeps them lower.
-- **Being fast enough and being the fastest are different things.** Even the fastest up air is in time less than half the time (45% of the table without DI, 27% with full DI), and on Mario, Dr. Mario, Luigi, Ness, Peach, Samus, Yoshi and Zelda it never is without DI.
+- **Being fast enough and being the fastest are different things.** Even the fastest up air is in time less than half the time (39% of the table without DI, 22% with full DI), and on Mario, Dr. Mario, Luigi, Ness, Peach, Samus, Yoshi and Zelda it never is without DI.
 - **Hardly anyone does the fastest one.** Out of 822 up airs that landed the strong hit after an up throw in real replays, 1% were the fastest, 10% were within 2 frames and nearly three quarters were 5 or more behind it. Another 209 only landed the weak hit.
 
 ## By character
 
-The fastest strong hit / how many frames you have. Bold is in time, and - is one that can't hit. It's in time if the weak hit is, since that keeps them from acting, so a few bold ones are later than the frames you have. Frames count from 1 on the first one Fox can act. Percents are before the throw, and full DI here is the way Fox faces.
+The fastest strong hit / how many frames you have. Bold is in time, and - is one that can't hit. Frames count from 1 on the first one Fox can act. Percents are before the throw, and full DI here is the way Fox faces.
 
 | Character | 0%, no DI | 50% | 100% | 150% | 0%, full DI | 50% | 100% | 150% |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Mario | 17 / 6 | 16 / 12 | 22 / 18 | 33 / 24 | 18 / 6 | 18 / 12 | 26 / 18 | 33 / 24 |
 | Fox | - / 13 | **17** / 19 | **17** / 25 | **16** / 31 | - / 11 | 20 / 19 | **24** / 25 | **25** / 31 |
-| Captain Falcon | - / 5 | **17** / 11 | **16** / 17 | **16** / 23 | - / 5 | - / 11 | 24 / 17 | **21** / 23 |
+| Captain Falcon | - / 5 | 17 / 11 | **16** / 17 | **16** / 23 | - / 5 | - / 11 | 24 / 17 | **21** / 23 |
 | Donkey Kong | - / 2 | 17 / 8 | 15 / 14 | **18** / 20 | - / 2 | 23 / 8 | 22 / 14 | 25 / 20 |
-| Kirby | **18** / 15 | **17** / 21 | **24** / 27 | 48 / 33 | **18** / 15 | **20** / 21 | **25** / 27 | 38 / 33 |
+| Kirby | 18 / 15 | **17** / 21 | **24** / 27 | 48 / 33 | 18 / 15 | **20** / 21 | **25** / 27 | 38 / 33 |
 | Bowser | 17 / 1 | 17 / 7 | 15 / 13 | 20 / 19 | 18 / 1 | 19 / 7 | 19 / 13 | 29 / 19 |
 | Link | 17 / 5 | 17 / 11 | **15** / 17 | **21** / 23 | 17 / 5 | 17 / 11 | 19 / 17 | 30 / 23 |
-| Sheik | 17 / 9 | **17** / 15 | **16** / 21 | **22** / 27 | 16 / 9 | **18** / 15 | **18** / 21 | 29 / 27 |
+| Sheik | 17 / 9 | 17 / 15 | **16** / 21 | **22** / 27 | 16 / 9 | 18 / 15 | **18** / 21 | 29 / 27 |
 | Ness | 17 / 8 | 16 / 14 | 21 / 20 | 30 / 26 | 19 / 8 | 17 / 14 | 26 / 20 | 33 / 26 |
 | Peach | 17 / 9 | 17 / 15 | 22 / 21 | 44 / 27 | 18 / 9 | 19 / 15 | 25 / 21 | 36 / 27 |
 | Popo | 17 / 10 | **16** / 16 | 23 / 22 | 37 / 28 | 18 / 10 | 19 / 16 | 25 / 22 | 33 / 28 |
-| Pikachu | 16 / 12 | **16** / 18 | **19** / 24 | **27** / 30 | **18** / 12 | **22** / 18 | **24** / 24 | **30** / 30 |
+| Pikachu | 16 / 12 | **16** / 18 | **19** / 24 | **27** / 30 | 18 / 12 | 22 / 18 | **24** / 24 | **30** / 30 |
 | Samus | 17 / 3 | 16 / 9 | 23 / 15 | 38 / 21 | 18 / 3 | 19 / 9 | 25 / 15 | 37 / 21 |
 | Yoshi | 17 / 3 | 15 / 9 | 18 / 15 | 25 / 21 | 18 / 3 | 19 / 9 | 22 / 15 | 31 / 21 |
-| Jigglypuff | **19** / 18 | **20** / 24 | **30** / 30 | - / 36 | 20 / 18 | **20** / 24 | **28** / 30 | - / 36 |
+| Jigglypuff | 19 / 18 | **20** / 24 | **30** / 30 | - / 36 | 20 / 18 | **20** / 24 | **28** / 30 | - / 36 |
 | Mewtwo | 17 / 10 | **15** / 16 | **22** / 22 | 41 / 28 | 18 / 10 | 18 / 16 | 24 / 22 | 34 / 28 |
 | Luigi | 15 / 6 | 18 / 12 | 24 / 18 | 43 / 24 | 18 / 6 | 21 / 12 | 27 / 18 | 37 / 24 |
 | Marth | 16 / 10 | **15** / 16 | **17** / 22 | **25** / 28 | 18 / 10 | **16** / 16 | **22** / 22 | **28** / 28 |
 | Zelda | 16 / 9 | 17 / 15 | 24 / 21 | - / 27 | 18 / 9 | 21 / 15 | 26 / 21 | 43 / 27 |
-| Young Link | 17 / 10 | **18** / 16 | **16** / 22 | **22** / 28 | 18 / 10 | **20** / 16 | **19** / 22 | 30 / 28 |
+| Young Link | 17 / 10 | 18 / 16 | **16** / 22 | **22** / 28 | 18 / 10 | 20 / 16 | **19** / 22 | 30 / 28 |
 | Dr. Mario | 17 / 6 | 16 / 12 | 22 / 18 | 33 / 24 | 18 / 6 | 18 / 12 | 26 / 18 | 33 / 24 |
 | Falco | - / 12 | **17** / 18 | **17** / 24 | **16** / 30 | - / 11 | - / 18 | **24** / 24 | **25** / 30 |
 | Pichu | **18** / 20 | **19** / 26 | **19** / 32 | **28** / 38 | **18** / 20 | **18** / 26 | **24** / 32 | **29** / 38 |
 | Mr. Game & Watch | **17** / 18 | **16** / 24 | **19** / 30 | **30** / 36 | **18** / 18 | **16** / 24 | **23** / 30 | **29** / 36 |
 | Ganondorf | 17 / 3 | 16 / 9 | 16 / 15 | **20** / 21 | 15 / 3 | 20 / 9 | 19 / 15 | 31 / 21 |
-| Roy | 17 / 10 | **17** / 16 | **15** / 22 | **20** / 28 | 18 / 10 | 17 / 16 | **19** / 22 | **27** / 28 |
+| Roy | 17 / 10 | 17 / 16 | **15** / 22 | **20** / 28 | 18 / 10 | 17 / 16 | **19** / 22 | **27** / 28 |
 
 At 0%, Fox, Falco, Captain Falcon and Donkey Kong land before the strong hit can reach them.
 
@@ -69,12 +69,12 @@ The dash's number is how many frames of it before the jump. Turning around is on
 
 The real ones that landed the strong hit, by the event's Connected colors:
 
-| Color | Frames after they could act | How many |
+| Color | Frames past the Punish Window | How many |
 | --- | --- | --- |
-| Cyan | before | 30% |
-| Green | 1 to 4 | 49% |
-| Yellow | 5 to 8 | 18% |
-| Red | 9 or more | 3% |
+| Cyan | inside it | 11% |
+| Green | 1 to 4 | 10% |
+| Yellow | 5 to 8 | 41% |
+| Red | 9 or more | 39% |
 
 And by how far behind the fastest one they were:
 
@@ -82,11 +82,11 @@ And by how far behind the fastest one they were:
 | --- | --- | --- | --- | --- |
 | 1% | 9% | 17% | 39% | 34% |
 
-The two disagree a lot. 17% were too late, but within 4 frames of the fastest anyone could have done. 20% were in time, but could have been 5 or more frames sooner.
+The two still disagree sometimes. 22% were too late, but within 4 frames of the fastest anyone could have done. 5% were in time, but could have been 5 or more frames sooner.
 
 ## In the event
 
-- **Best Connect** is the frame the strong hit lands on, for the throw you're on or about to do. It's yellow when even the best is too late, and None when nothing hits within 48 frames, or before they land.
+- **Best Possible** is the frame the strong hit lands on, for the throw you're on or about to do. It's yellow when even the best is too late, and None when nothing hits within 48 frames, or before they land.
 - **Jump** goes by the best one's jump. That's frame 1 unless it dashes or turns around first. Then a few jump frames often tie, and any of them is cyan. **Upair Start** goes by the best one's up air press the same way.
 - **Show Best Uair** plays it. The table has one set of inputs for each: the frame to jump on, a short or full hop, the double jump, the up air, and where Fox should be under them when it first hits. The event steers him there by the frame, and after a weak hit it follows them for the strong one.
 - **It takes about 450 KB** on the disc and in memory during the event, as runs of percents that stay the same. Nothing's saved.

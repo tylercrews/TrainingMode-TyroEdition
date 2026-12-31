@@ -276,9 +276,9 @@ class Best(unittest.TestCase):
         for frame, color in (1, CYAN), (2, GREEN), (3, GREEN), (4, YELLOW), (6, YELLOW), (7, RED), (12, RED):
             p = Event()
             p.row(START, 50), p.think()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Connect', '17f', '']))
+            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Possible', '17f', '']))
             p.throw()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Connect', '17f', '']))
+            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Possible', '17f', '']))
             p.jump(frame)
             self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump', f'{frame}f', ''], color))
             p.think(3).jump(3)  # Only the first.
@@ -597,8 +597,11 @@ class Throws(unittest.TestCase):
         p.think()
         window = p.info(WINDOW)
         self.assertEqual(window, u.window(FALCO, 1)[0])
-        self.assertEqual(p.lines(PUNISH), ['Punish', f'{window}f', ''])
+        self.assertEqual(p.lines(PUNISH), ['Punish Window', f'{window}f', ''])
         self.assertEqual(p.lines(CONNECTED), ['Connected', '-', ''])
+        # Two rows of three, the DI Display's first.
+        self.assertEqual([(p.call('TestAt', text, 0), p.call('TestAt', text, 1)) for text in (PUNISH, BEST, JUMP, UP_AIR, CONNECTED, DI_TEXT)],
+                         [(320, 30), (460, 30), (180, 96), (320, 96), (460, 96), (180, 63)])
         hits = (1, CYAN), (window, CYAN), (window + 1, GREEN), (window + 4, GREEN), (window + 5, YELLOW), (window + 8, YELLOW), (window + 9, RED)
         for frame, color in hits:
             p.row(START, 1)
@@ -722,11 +725,11 @@ class Throws(unittest.TestCase):
         self.assertEqual((p.info(HIT), p.info(HITS), p.lines(CONNECTED)), (0, 0, ['Connected', '-', '']))
         strong(p, 1)
         self.assertEqual((p.info(HIT), p.info(HITS), p.lines(CONNECTED), p.color(CONNECTED)), (1, 1, ['Connected', '10f', ''], CYAN))
-        # The weak one's in time, so the strong one is too, on whatever frame it is.
+        # It goes by the strong one's frame, even if the weak one was in time.
         p = Event()
         p.row(START, 50), p.think()
         strong(weak(p.throw(), window), 1)
-        self.assertEqual((p.lines(CONNECTED)[1], p.color(CONNECTED)), (f'{window + 5}f', CYAN))
+        self.assertEqual((p.lines(CONNECTED)[1], p.color(CONNECTED)), (f'{window + 5}f', YELLOW))
         # Alone it isn't a followup.
         p = Event()
         p.row(START, 50), p.think()

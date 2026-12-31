@@ -83,11 +83,11 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
-        .name = "Punish and Best",
+        .name = "Punish Window and Best",
         .desc = {"Frames count from 1 on the first one Fox can act on.",
-                 "Punish: how many you have, until the CPU can act or",
-                 "lands. Best Connect: the soonest a simulated perfect",
-                 "up air's strong hit lands, yellow if that's too late."},
+                 "Punish Window: how many you have, until the CPU can",
+                 "act or lands. Best Possible: the soonest a perfect up",
+                 "air's strong hit lands, yellow if that's too late."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -101,9 +101,9 @@ static EventOption Options_Help[] = {
         .kind = OPTKIND_INFO,
         .name = "Connected",
         .desc = {"The frame you hit it on, by the up air's strong second",
-                 "hit. Cyan is in time (either hit), green up to 4f late,",
-                 "yellow up to 8f, then red. Weak means only the first",
-                 "hit landed, which doesn't count."},
+                 "hit. Cyan is inside the Punish Window, green up to 4f",
+                 "past it, yellow up to 8f, then red. Weak means only",
+                 "the first hit landed, which doesn't count."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -646,18 +646,14 @@ static void Advance(void) {
 static void Finish(int wait) {
     if (!On(OPT_SHOW)) ++stats.attempts;
     result.done = 1;
-    if (!result.hit) result.window = window.frames;
     attempt.phase = PHASE_DONE;
     attempt.timer = wait;
     Advance();
 }
-/* The up air's weak first hit only keeps it from acting: it's the strong one that counts. */
+/* It's the up air's strong hit that counts, not the weak one before it. */
 static void Connected(int weak) {
     if (result.hit) return;
-    if (!result.first) {
-        result.first = attempt.free;
-        result.window = window.frames;
-    }
+    if (!result.first) result.first = attempt.free;
     result.weak = weak;
     if (weak) return;
     result.hit = 1;
@@ -922,8 +918,7 @@ static void ReadDPad(FighterData *you) {
 
 // HUD ------------------------------------------------------------------------
 
-/* A name and a value each, so they fit between the OSD grid's top rows, over the throw.
- * The DI Display's place is the first. The throw's are on the left, and yours on the right. */
+/* A name and a value each. The top row is the throw's, starting with the DI Display, and yours are under it. */
 enum { SPOT_DI, SPOT_PUNISH, SPOT_BEST, SPOT_JUMP, SPOT_START, SPOT_CONNECTED, SPOTS };
 /* The more forgiving colors, by how far it was from the frames the best up air can do it on. The one
  * Show Best Uair does it on is in brackets, unless there's nothing to wait for. */
@@ -962,28 +957,28 @@ static void StartOSD(void) {
     }
     else EventOSD_Clear(SPOT_START, "Upair Start");
 }
-/* For the same throw as Punish: the one you're on, or about to do. */
+/* For the same throw as Punish Window: the one you're on, or about to do. */
 static void BestOSD(void) {
     char value[16];
     if (!best) {
-        EventOSD_Clear(SPOT_BEST, "Best Connect");
+        EventOSD_Clear(SPOT_BEST, "Best Possible");
         return;
     }
     if (best->hit) sprintf(value, "%df", best->hit);
     else sprintf(value, "None");
-    EventOSD_Set(SPOT_BEST, "Best Connect", best->hit && UTHROW_FIRST_HIT(best->hit, &UThrow_Ways[best->way]) <= window.frames ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(SPOT_BEST, "Best Possible", best->hit && best->hit <= window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
 static void PunishOSD(void) {
     char value[16];
     sprintf(value, "%df", window.frames);
-    EventOSD_Set(SPOT_PUNISH, "Punish", window.frames ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(SPOT_PUNISH, "Punish Window", window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
-/* The last one's, until the next throw: cyan's before the CPU could act, then green, yellow
- * and red by how late it was. */
+/* The last one's, until the next throw: cyan's inside the Punish Window, then green, yellow and red
+ * by how far past it. */
 static void ConnectedOSD(void) {
     char value[16];
     if (result.hit) {
-        int late = result.first - result.window; // The weak hit counts for being in time.
+        int late = result.frame - result.window;
         sprintf(value, "%df", result.frame);
         EventOSD_Set(SPOT_CONNECTED, "Connected", late <= 0 ? &OSD_Cyan : late <= LATE_GREEN ? &OSD_Green : late <= LATE_YELLOW ? &OSD_Yellow : &OSD_Red, value, "");
     }
@@ -1014,9 +1009,12 @@ static void UpdateHUD(int hidden) {
     }
 }
 
-#define SPOT_X(i) (320 + SPOT_SPACING * ((i) - (SPOTS - 1) * .5f))
-#define SPOT_SPACING 102
-#define DISPLAY_X -25.5f  // Over SPOT_X(SPOT_DI).
+#define COLUMNS 3
+#define SPOT_X(i) (320 + SPOT_SPACING * ((i) % COLUMNS - 1))
+#define SPOT_Y(i) (OSDS_Y + ROW_SPACING * ((i) / COLUMNS))
+#define SPOT_SPACING 140
+#define ROW_SPACING 66.5f // As far apart as the OSD grid's rows, so each fits between two of them.
+#define DISPLAY_X -12.9f  // Over SPOT_X(SPOT_DI).
 #define DISPLAY_Y 16.8f   // In the HUD camera's units, 10 pixels each from the middle of the screen.
 #define DISPLAY_R 2.f
 #define DISPLAY_TEXT_Y 63 // Right under it.
@@ -1050,7 +1048,7 @@ static void CreateHUD(GOBJ *gobj) {
         Text *osd = event_osds.osd[i];
         if (!osd) continue;
         osd->trans.X = SPOT_X(i);
-        osd->trans.Y = OSDS_Y;
+        osd->trans.Y = SPOT_Y(i);
         osd->scale.X = osd->scale.Y = .42f;
     }
     PracticeClock_Start(&practice_clock, canvas, 0, 0);

@@ -452,7 +452,7 @@ def write(found, plays):
         for i, percent in enumerate(percents):
             for turn in SHOWN_TURNS:
                 got, window = some[turn][i], windows[turn][i]
-                late = got and (weak[turn][i] or got[0]) - window  # The first hit's what has to be in time.
+                late = got and got[0] - window
                 told = "Can't hit" if not got else 'Yes' if late <= 0 else f'{late} late'
                 sheet.append([u.NAMES[kind], percent, turn, window, got and got[0], weak[turn][i], told, says(got)])
                 sheet.cell(sheet.max_row, 7).fill = PatternFill('solid', fgColor={'Yes': 'C6EFCE', "Can't hit": 'FFC7CE'}.get(told, 'FFEB9C'))

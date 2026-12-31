@@ -318,6 +318,7 @@ int TestRange(int row, int most) { return Options_Main[row].value_min + (most ? 
 int TestDescription(int option, int line) { return (int)Options_Main[option].desc[line]; }
 int TestSaved(int id) { return values[id]; }
 int TestText(int text, int line) { return (int)drawn[text][line]; }
+int TestAt(int text, int y) { return y ? texts[text].trans.Y : texts[text].trans.X; }
 int TestHidden(int text) { return texts[text].hidden; }
 int TestColor(int text, int line) { return colors[text][line]; }
 void TestRestart(void) { MatchSwap_BeforeRestart(); }

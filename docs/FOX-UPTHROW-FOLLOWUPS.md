@@ -58,26 +58,26 @@ It always shows the **next** throw's, so with Random you can see where it's goin
 
 ## What it shows
 
-From left to right:
+Two rows: the throw's on top, and yours under it.
 
 | OSD | Says |
 | --- | --- |
 | DI | The next throw's DI, as above |
-| Punish | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
-| Best Connect | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
+| Punish Window | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
+| Best Possible | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
 | Jump | The frame you jumped on |
 | Upair Start | The frame you pressed your up air on. The weak hit's out 7 frames after it, and the strong one 10 |
-| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is before the CPU could act, green is 1 to 4 frames late, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
+| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is inside the Punish Window, green is 1 to 4 frames past it, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
 
-Every frame counts from 1 on the first one Fox can act on. Punish and Best Connect are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
+Every frame counts from 1 on the first one Fox can act on. Punish Window and Best Possible are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
 
 **Jump and Upair Start** use the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. If the best frame isn't 1, it's in brackets, like `7f (5f)`. A few frames often tie, and any of them is cyan. They're only for your first ones, before you hit it. A late jump makes the up air late too, so compare the two to see where you lost the frames.
 
 **If you press jump too early**, in the last 10 frames of the up throw, Jump says how early in red, like `3f Early`. The game ignores that press. If you still jump on frame 1, it just says 1f.
 
-**The up air has two hits**, a weak one (5%) and a strong one (13%), and the strong one is what counts. The fastest way to land it is often to have the weak one miss on the way up, so the best up air can start sooner than you'd think. If the weak one does hit, both of you freeze for 3 frames, and the strong one comes 5 to 9 frames after it. It's still in time if the weak one was, since that keeps the CPU from acting, so the colors go by whichever hit first.
+**The up air has two hits**, a weak one (5%) and a strong one (13%), and the strong one is what counts. The fastest way to land it is often to have the weak one miss on the way up, so the best up air can start sooner than you'd think. If the weak one does hit, both of you freeze for 3 frames, and the strong one comes 5 to 9 frames after it. The colors only go by the strong one's frame, even when the weak one kept the CPU from acting.
 
-**Best Connect** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
+**Best Possible** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
 ## Show Best Uair
 
@@ -87,7 +87,7 @@ A controller on the right shows what it presses, like the Training Lab's Input D
 
 Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 6, and the strong hit lands on 17.
 
-Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Connect says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
+Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Possible says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -102,7 +102,7 @@ To check in Dolphin:
 - [ ] **A standing grab reaches** every character without moving, Captain Falcon and Young Link especially.
 - [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
 - [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump's frame.
-- [ ] **The DI Display and the five OSDs** fit between the global OSDs' top two rows, and stay clear of the throw.
+- [ ] **The two rows of OSDs** fit between the global OSDs' top three rows, and don't get in the way of the throw.
 - [ ] **Upair Start's frame** matches a frame advance.
 - [ ] **Pressing jump early** shows how early, with the buttons and with tap jump.
 - [ ] **Suppress Global OSDs** hides them here, and they're back after you leave.
@@ -111,5 +111,5 @@ To check in Dolphin:
 - [ ] **The CPU's percent** comes back after it dies.
 - [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
 - [ ] **Up and left/right on the D-pad** are comfortable to press together, and the angle turns at a good speed.
-- [ ] **CPU Behavior**: each one comes out, a hit on the last frame of Punish beats them all, and Link's and Samus' bombs are gone on the next throw.
+- [ ] **CPU Behavior**: each one comes out, a hit on the last frame of the Punish Window beats them all, and Link's and Samus' bombs are gone on the next throw.
 - [ ] **The platforms**, Fountain of Dreams' moving ones especially.
