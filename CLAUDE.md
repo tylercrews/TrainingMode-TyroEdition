@@ -101,6 +101,9 @@ Release builds made for tests don't touch `Install/`.
   data from `melee.iso`.
 - `bash tests/run_settings_tests.sh` rebuilds the settings ELF and test DATs, then runs every suite. Run it
   after touching save code, shared headers or anything several events use.
+- `tests/test_edgeguard.py` takes about 5 minutes, so that script skips it unless something it uses changed since it
+  last passed (`tests/edgeguard_changed.py` says what). Don't run it otherwise. A release runs everything:
+  `bash tests/run_settings_tests.sh --all`.
 - `tests/test_menu.py` needs a full release build first, and `tests/test_menu_exit.py` a fresh build.
 - Tests don't replace Dolphin. After a change, say what still needs checking in game.
 

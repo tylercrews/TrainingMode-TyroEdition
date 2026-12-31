@@ -47,7 +47,7 @@ Settings section), updated at the same time.
      skip this step and don't ask again.
    - If it says the file doesn't exist or isn't a `TMTE01` save, ask the user where it is now, the same way.
 5. **Tests.** `python tests/test_menu.py` needs exactly this release build (CLAUDE.md, Tests). Also run
-   `bash tests/run_settings_tests.sh`. If anything fails, stop and tell the user. Don't commit a patch of a
+   `bash tests/run_settings_tests.sh --all`. If anything fails, stop and tell the user. Don't commit a patch of a
    build that fails its tests.
 6. **Copy to Dolphin** with `scripts/copy-to-dolphin.sh`, as after any build (CLAUDE.md). Tell the user it's the
    release build, so the L/R + Z console isn't in it until the next dev build.

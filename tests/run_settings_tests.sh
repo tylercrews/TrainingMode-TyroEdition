@@ -91,7 +91,11 @@ python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v
 python tests/test_slalom.py -v
-python tests/test_edgeguard.py -v
+# About 5 minutes, so only when something it uses changed. A release runs everything (--all).
+if [ "${1:-}" = --all ] || python tests/edgeguard_changed.py; then
+    python tests/test_edgeguard.py -v
+    python tests/edgeguard_changed.py --passed
+fi
 python tests/test_grabpunish.py -v
 python tests/test_passing.py -v
 python tests/test_coop_passing.py -v
