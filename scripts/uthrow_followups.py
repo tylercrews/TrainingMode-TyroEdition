@@ -154,7 +154,7 @@ def fox():
 
 def jumps(pool):
     """{the double jump's frame, or None for a full hop alone: [(least x, most x, y)] by frame}"""
-    sticks, doubles = (-127, 0, 127), (None, *range(SQUAT + 1, LAST_DOUBLE))
+    sticks, doubles = (-127, 0, 127), (None, *range(SQUAT, LAST_DOUBLE))
     jobs = [(double, stick) for double in doubles for stick in sticks]
     paths = dict(zip(jobs, pool.map(jump, jobs, chunksize=4)))
     return {double: [(min(paths[double, s][n][0] for s in sticks), max(paths[double, s][n][0] for s in sticks), paths[double, 0][n][1])
@@ -197,7 +197,7 @@ def first_hit(kind, percent, turn, ways, hits):
     lets_go, _, free = timing(kind)
     path, (step_x, step_y) = flight(kind, percent, turn), (REACH_X[1] - REACH_X[0], REACH_Y[1] - REACH_Y[0])
     after, least, most, up = ways  # By jump: the last press before the up air's, then by frame too.
-    for n in range(SQUAT + UP_AIR_OUT[0], longest(kind)):
+    for n in range(SQUAT + UP_AIR_OUT[0] - 1, longest(kind)):
         since = free - lets_go + n
         x, y = path[since]
         rows = np.round((y - up[:, n] - REACH_Y[0]) / step_y).astype(int)
@@ -221,7 +221,7 @@ def measure(job):
     kind, ways = job
     lets_go, _, free = timing(kind)
     hits = touches(kind, up_air(), range(free - lets_go + POSED, free - lets_go + POSED + longest(kind)))
-    single, double = (packed([(SQUAT if d is None else d, way) for d, way in ways.items() if (d is None) == alone]) for alone in (True, False))
+    single, double = (packed([(SQUAT - 1 if d is None else d, way) for d, way in ways.items() if (d is None) == alone]) for alone in (True, False))
     out = []
     for percent in PERCENTS:
         out.append((*window(kind, percent), first_hit(kind, percent, 0., single, hits),

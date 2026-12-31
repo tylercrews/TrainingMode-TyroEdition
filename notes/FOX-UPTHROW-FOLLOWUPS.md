@@ -4,6 +4,8 @@ How long Fox has after an up throw on every character at every percent, and the 
 
 **The table is [fox-uthrow.xlsx](fox-uthrow/fox-uthrow.xlsx)**: every character at 0% to 220%. [fox-uthrow.json](fox-uthrow/fox-uthrow.json) is the same thing as data. Both, and `src/uthrow_data.h`, are made by `python scripts/uthrow_followups.py --write`.
 
+[The fastest up air there is](FOX-UPTHROW-FASTEST-UP-AIR.md) goes further, with dashes, short hops and more DI. It's preliminary, and the event doesn't use it.
+
 ## By character
 
 Percents are before the throw, with no DI.
@@ -17,31 +19,31 @@ Percents are before the throw, with no DI.
 | Character | Held | At 0% | At 50% | At 100% | At 150% | True from | True until | End Percent | Late |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Mario | 31 | 6 | 12 | 18 | 24 | Never | 97% | 98% | 2 |
-| Fox | 24 | 13 | 19 | 25 | 31 | 89% | Past 200% | 200% |  |
-| Captain Falcon | 32 | 5 | 11 | 17 | 23 | 98% | Past 200% | 200% |  |
-| Donkey Kong | 35 | 2 | 8 | 14 | 20 | 88% | Past 200% | 200% |  |
+| Fox | 24 | 13 | 19 | 25 | 31 | 62% | Past 200% | 200% |  |
+| Captain Falcon | 32 | 5 | 11 | 17 | 23 | 73% | Past 200% | 200% |  |
+| Donkey Kong | 35 | 2 | 8 | 14 | 20 | 80% | Past 200% | 200% |  |
 | Kirby | 22 | 15 | 21 | 27 | 33 | 0% | 130% | 131% |  |
 | Bowser | 36 | 1 | 7 | 13 | 19 | 97% | 170% | 171% |  |
-| Link | 32 | 5 | 11 | 17 | 23 | 64% | 186% | 187% |  |
-| Sheik | 28 | 9 | 15 | 21 | 27 | 44% | 197% | 198% |  |
+| Link | 32 | 5 | 11 | 17 | 23 | 56% | 186% | 187% |  |
+| Sheik | 28 | 9 | 15 | 21 | 27 | 23% | 197% | 198% |  |
 | Ness | 29 | 8 | 14 | 20 | 26 | 48% | 114% | 115% |  |
 | Peach | 28 | 9 | 15 | 21 | 27 | 40% | 106% | 107% |  |
 | Popo | 27 | 10 | 16 | 22 | 28 | 23% | 113% | 114% |  |
-| Pikachu | 25 | 12 | 18 | 24 | 30 | 7% | 174% | 175% |  |
+| Pikachu | 25 | 12 | 18 | 24 | 30 | 0% | 174% | 175% |  |
 | Samus | 34 | 3 | 9 | 15 | 21 | Never | 81% | 82% | 5 |
 | Yoshi | 34 | 3 | 9 | 15 | 21 | Never | 137% | 138% | 1 |
 | Jigglypuff | 19 | 18 | 24 | 30 | 36 | 0% | 106% | 107% |  |
 | Mewtwo | 27 | 10 | 16 | 22 | 28 | 23% | 140% | 141% |  |
 | Luigi | 31 | 6 | 12 | 18 | 24 | Never | 64% | 65% | 4 |
-| Marth | 27 | 10 | 16 | 22 | 28 | 23% | 189% | 190% |  |
+| Marth | 27 | 10 | 16 | 22 | 28 | 15% | 189% | 190% |  |
 | Zelda | 28 | 9 | 15 | 21 | 27 | Never | 91% | 92% | 1 |
-| Young Link | 27 | 10 | 16 | 22 | 28 | 32% | 196% | 197% |  |
+| Young Link | 27 | 10 | 16 | 22 | 28 | 15% | 196% | 197% |  |
 | Dr. Mario | 31 | 6 | 12 | 18 | 24 | Never | 98% | 99% | 2 |
-| Falco | 25 | 12 | 18 | 24 | 30 | 92% | Past 200% | 200% |  |
+| Falco | 25 | 12 | 18 | 24 | 30 | 63% | Past 200% | 200% |  |
 | Pichu | 17 | 20 | 26 | 32 | 38 | 0% | 170% | 171% |  |
 | Mr. Game & Watch | 19 | 18 | 24 | 30 | 36 | 0% | 162% | 163% |  |
-| Ganondorf | 34 | 3 | 9 | 15 | 21 | 80% | 188% | 189% |  |
-| Roy | 27 | 10 | 16 | 22 | 28 | 37% | Past 200% | 200% |  |
+| Ganondorf | 34 | 3 | 9 | 15 | 21 | 72% | 188% | 189% |  |
+| Roy | 27 | 10 | 16 | 22 | 28 | 15% | Past 200% | 200% |  |
 
 - **Fox, Falco, Captain Falcon and Roy** can still be hit past 200%, the highest percent the event has, so theirs is 200%.
 - **Mario, Dr. Mario, Luigi, Samus, Yoshi and Zelda** fall too slowly for how long the throw holds Fox, so a perfect one is always 1 to 5 frames late. A real opponent can jump or air dodge out. For them, "True until" is the last percent where it's as close as it gets.
@@ -58,7 +60,7 @@ Percents are before the throw, with no DI.
 
 ## How it was checked
 
-6,742 of Fox's up throws from real replays, on 25 of the 26 characters (nobody played Mewtwo). The launch speed, the hitstun, the frame he lets go on, Fox's first free frame and where they are as he lets go match on all of them, and so do the landings of Fox, Falco and Captain Falcon that were looked at. The earliest full hop up airs in them hit on the same frame as here.
+6,742 of Fox's up throws from real replays, on 25 of the 26 characters (nobody played Mewtwo). The launch speed, the hitstun, the frame he lets go on, Fox's first free frame and where they are as he lets go match on all of them, and so do the landings of Fox, Falco and Captain Falcon that were looked at. No up air in them hits sooner than here.
 
 Fox's jumps are the game's own code, and his up air's hitboxes are posed against the character's hurtboxes in the air. He can drift any way he wants, and double jump and up air on whichever frames work best.
 
