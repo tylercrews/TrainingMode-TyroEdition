@@ -392,6 +392,39 @@ EventDesc Juggle = {
     .matchData = &Juggle_MatchData,
 };
 
+// Fox Upthrow Followup Practice
+static EventMatchData FoxUpthrow_MatchData = {
+    .timer = MATCH_TIMER_HIDE, // The DI Display's there, and its own timer's in the corner.
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = true,
+    .timerRunOnPause = false,
+    .isCheckForZRetry = true,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerSeconds = 0,
+};
+EventDesc FoxUpthrow = {
+    .tyro_edited = true,
+    .eventName = "Fox Upthrow Followup Practice\n",
+    .eventDescription = "Up throw the CPU, then hit it or regrab\nit in time. Its percent goes up as you go.",
+    .eventFile = "uthrow",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_TRAINING,
+    .allowed_characters = { .hmn = CSSID_FOX, .cpu = -1 },
+    .cpuKind = -1,
+    .cpuDefault = CKIND_FALCO,
+    .stage = -1,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 3, // Before the fighters' input, after their animation.
+    .matchData = &FoxUpthrow_MatchData,
+};
+
 // Home Run Contest Field Play
 static EventMatchData HomeRunField_MatchData = {
     .timer = MATCH_TIMER_COUNTUP,
@@ -1302,6 +1335,7 @@ static EventDesc *CharacterSpecific_Events[] = {
     &EscapeSamus,
     &EscapeIC,
     &PowershieldRally,
+    &FoxUpthrow,
 };
 static EventPage CharacterSpecific_Page = {
     .name = "Character-specific Tech",
@@ -1338,6 +1372,7 @@ static EventDesc *AllEvents_Events[] = {
     &EscapeSamus,
     &EscapeSheik,
     &FloatCancel,
+    &FoxUpthrow,
     &GrabMash,
     &GrabPunish,
     &Grabercise,
@@ -1408,7 +1443,7 @@ typedef char all_events_lists_each_event[(countof(AllEvents_Events) == countof(M
  * hold the versioned preferences extension. Further catalogue changes need a
  * mapping. */
 typedef char event_score_map_matches[(countof(Minigames_Events) == 8 &&
-    countof(General_Events) == 23 && countof(CharacterSpecific_Events) == 12 &&
+    countof(General_Events) == 23 && countof(CharacterSpecific_Events) == 13 &&
     countof(Doubles_Events) == 3) ? 1 : -1];
 /* Moves an All Events or Favorites entry to where it sits on its own page. The
  * caller has checked page and event. */
@@ -1476,6 +1511,7 @@ static EventDesc *const EventColor_Slots[] = {
     &EdgeCancel,
     &JabReset,
     &Juggle,
+    &FoxUpthrow,
 };
 /* TM_EVENT_COLOR_SLOTS, 51 since the favorites took the rest (T13), is the
  * most events there can be. */

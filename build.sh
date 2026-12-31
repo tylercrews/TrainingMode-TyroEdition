@@ -133,6 +133,7 @@ queue_mex_build "evFunction" "build/meteorcancel.dat" "src/meteorcancel.c"
 queue_mex_build "evFunction" "build/edgecancel.dat" "src/edgecancel.c"
 queue_mex_build "evFunction" "build/jabreset.dat" "src/jabreset.c"
 queue_mex_build "evFunction" "build/juggle.dat" "src/juggle.c"
+queue_mex_build "evFunction" "build/uthrow.dat" "src/uthrow.c"
 queue_mex_build "evFunction" "build/slalom.dat" "src/slalom.c" "dats/wavedash.dat"
 queue_mex_build "evFunction" "build/grabpunish.dat" "src/grabpunish.c"
 queue_mex_build "evFunction" "build/passing.dat" "src/passing.c"
@@ -198,6 +199,7 @@ ${gc_fst} fs "${tyro_output_iso}" \
     insert TM/edgecancel.dat build/edgecancel.dat \
     insert TM/jabreset.dat build/jabreset.dat \
     insert TM/juggle.dat build/juggle.dat \
+    insert TM/uthrow.dat build/uthrow.dat \
     insert TM/slalom.dat build/slalom.dat \
     insert TM/grabpunish.dat build/grabpunish.dat \
     insert TM/passing.dat build/passing.dat     insert TM/cooppassing.dat build/cooppassing.dat \

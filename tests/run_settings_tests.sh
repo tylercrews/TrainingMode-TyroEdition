@@ -114,5 +114,6 @@ python tests/test_meteorcancel.py -v
 python tests/test_edgecancel.py -v
 python tests/test_jabreset.py -v
 python tests/test_juggle.py -v
+python tests/test_uthrow.py -v
 
 python tests/test_shield_training.py -v

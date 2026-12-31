@@ -732,7 +732,8 @@ static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5
 /* The sixth global word, in score slot 11 (TM_GLOBALS6_OFFSET), which only a version 35
  * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), 0 for
  * Auto (line_stored), and bits 4..7 Edge Cancel Training's Target Edge
- * (event_bits). The other 24 bits are free. */
+ * (event_bits). Byte 1's bits 0..6 are Fox Upthrow Followup Practice's (event_bits). The other
+ * 17 bits are free. */
 static uint8_t *globals6(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS6_OFFSET); }
 #define AIR_DODGE_BYTE 0
 #define PS_FOLLOWUP_BYTE 0
@@ -751,11 +752,13 @@ static const EventBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
     {5,3,2,3,TM_JUGGLE_DISTANCE_RANDOM,TM_JUGGLE_DISTANCE_COUNT}, {5,3,6,1,1,2}, {5,3,7,1,1,2}, {5,0,3,1,1,2}, {5,0,4,1,1,2},
     {5,3,0,3,TM_JUGGLE_FALL_MIX,TM_JUGGLE_FALL_COUNT}, {5,3,4,3,TM_JUGGLE_DI_RANDOM,TM_JUGGLE_DI_COUNT},
 };
+static const EventBits uthrow_bits[TM_UT_PREF_COUNT] = { {6,1,0,1,1,2}, {6,1,1,1,1,2}, {6,1,2,1,1,2}, {6,1,3,15,0,TM_UT_POSITION_COUNT} };
 static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT},
     samus_heights_bits={5,0,6,3,TM_TARGETS_SAMUS_BOTH,TM_TARGETS_SAMUS_COUNT};
 typedef char TMExtension_SamusHeights[(TM_TARGETS_SAMUS_BOTH==0 && TM_TARGETS_SAMUS_COUNT<=4) ? 1 : -1];
 static const EventBits *event_bits(unsigned field,unsigned index) {
     return field==TM_SETTING_JUGGLE && index<TM_JUGGLE_PREF_COUNT?&juggle_bits[index]:
+        field==TM_SETTING_UTHROW && index<TM_UT_PREF_COUNT?&uthrow_bits[index]:
         field==TM_SETTING_JAB_RESET && index==TM_JR_TIMER?&jab_timer_bits:
         field==TM_SETTING_TARGETS && index==TM_TARGETS_SAMUS?&samus_heights_bits:
         field==TM_SETTING_EDGE_CANCEL && index==TM_EC_TARGET?&edge_target_bits:0; }

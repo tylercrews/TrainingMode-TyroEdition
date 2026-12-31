@@ -167,6 +167,13 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - You can keep going until it's KO'd, grabs the ledge, goes below the stage, or lands and can act again. Platforms count as landing.
         - It's endless with a timer counting up, and it shows your hits, your average hits per attempt, your best and your KOs.
         - **CPU Percent Min/Max**, **Start Distance** and **CPU DI** are in the menu too, and everything's saved.
+    - **[Fox Upthrow Followup Practice](docs/FOX-UPTHROW-FOLLOWUPS.md)** (Character-specific Tech): the CPU stands next to your Fox, you up throw it and go for a followup, and then its percent goes up by one. The next throw is ready soon after the CPU could act, or sooner if it lands or dies.
+        - **Start Percent**, **End Percent** and **Repeat** (how many throws at each percent) pick the range, from 0% up to 200% or with no end.
+        - **End at Last Followup** (saved) ends the range at the first percent where a perfect full hop, double jump up air can't hit in time anymore, instead of going on forever. That's simulated for [every character](notes/FOX-UPTHROW-FOLLOWUPS.md).
+        - **CPU DI** is a set angle, no DI to start, or Random for when you want to challenge yourself. The **DI Display** (saved) shows the angle it'll DI your next throw at the top of the screen, before you grab, in a small see-through half of the stick's gate.
+        - The **Event OSDs** (saved) show how many frames you have to punish at this percent, and which frame you connected on last time, or MISS.
+        - **D-pad down** starts over from the first percent, and **left/right** cycles through the positions. **Holding up and pressing left/right** turns the DI angle, and takes it off Random.
+        - The timer and how many followups you've landed are in the bottom left. A hit or a regrab counts.
 
 - **Globals and all events**
     - **Recovery Punish Timing** is out of beta, so its name drops the (Beta), and it grew from Fox's up-B to every character's recoveries ([their frames](docs/RECOVERY-PUNISH-TIMING.md#the-moves)). New:

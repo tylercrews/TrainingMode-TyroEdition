@@ -1,0 +1,71 @@
+# Fox Upthrow Followup Practice
+
+Select **Character-specific Tech → Fox Upthrow Followup Practice** (the last event), or find it in All Events. You're Fox, and the CPU can be anyone. It stands next to you, you grab it and up throw it, and you go for a followup until it lands or dies. Then you're both put back, and its percent goes up. Source: [src/uthrow.c](../src/uthrow.c).
+
+## How it goes
+
+1. The CPU stands right in front of you, in grab range. It doesn't move or mash.
+2. Grab it and up throw it. Pummels are fine: they raise its percent for this throw, and the OSD goes by that.
+3. Hit it or regrab it. **Either one counts, once.** You can keep the combo going.
+4. The next one is ready half a second after the CPU could act, like in Grabs-ercise's Hit mode, or a quarter of a second after it lands or dies, if that's sooner. Another hit or a regrab starts that over.
+
+If you hit it first, throw it another way or let it go, you get the same one again, and it isn't counted. The same goes if you die. Once the CPU can act it still does nothing, so a late hit connects, and the OSD shows it in yellow.
+
+## D-pad
+
+| Press | Does |
+| --- | --- |
+| Down | Starts over from the Start Percent |
+| Left / Right | Previous / next position. It skips platforms the stage doesn't have |
+| Hold Up, then Left / Right | Turns the CPU's DI by 1 degree, and keeps going while it's held. If it was Random, it stays on that angle instead |
+
+Up doesn't taunt here.
+
+## Settings
+
+D-pad and C-stick left/right change a number by 10, and the stick by 1.
+
+| Setting | Choices | Saved |
+| --- | --- | --- |
+| Start Percent | 0% to 200% (**1%**) | No |
+| End Percent | 0% to 200%, or No End. After it, it goes back to the Start Percent | No |
+| End at Last Followup | **On**: sets the End Percent to this character's first percent where a perfect full hop, double jump up air can't hit in time. Off: No End, unless you pick one. Changing the End Percent turns it off | Yes |
+| Repeat | 1 to 100 throws at each percent. 10% to 15% with a Repeat of 5 goes 10, 10, 10, 10, 10, 11... | No |
+| Position | **Center**, Far Left, Center Left, Center Right, Far Right, on each platform, or under a side one | Yes |
+| CPU DI | **Set Angle**, or Random: a new angle for every throw | No |
+| DI Angle | -90 (left) to 90 (right). **0** is straight up, which is no DI | No |
+| DI Display | **On** or Off | Yes |
+| Event OSDs | **On** or Off | Yes |
+
+What isn't saved lasts until you leave the event, **Change Characters/Stage** included. That one changes the CPU and the stage with one restart. **Reset Stats** starts the score and the timer over.
+
+## The DI angle
+
+The angle is where the CPU holds its stick, from straight up. 90 is all the way sideways, and past that DI gets weaker again, so that's where it stops. The display at the top of the screen is the top half of the stick's gate, with the stick in it and the angle under it. All the way sideways turns the launch 18 degrees, and halfway turns it 9. Under 17 on the stick, the game doesn't read any DI.
+
+It always shows the **next** throw's, so with Random you can see where it's going before you grab.
+
+## What it shows
+
+| OSD | Says |
+| --- | --- |
+| Punish | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
+| Connected | The frame you hit it on last time. Green was in time and yellow was late. **MISS** is red |
+
+The bottom left has your followups out of your throws, and the timer.
+
+[How many frames everyone gives you, and where each character's End Percent is](../notes/FOX-UPTHROW-FOLLOWUPS.md).
+
+## Checked, and not checked
+
+`python tests/test_uthrow.py` checks the frames against [the simulation](../notes/FOX-UPTHROW-FOLLOWUPS.md#how-it-was-checked) for everyone at every percent, and which percent comes next, when it's over, the DI, the D-pad, the score and the menu.
+
+To check in Dolphin:
+
+- [ ] **A standing grab reaches** every character without moving, Captain Falcon and Young Link especially.
+- [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
+- [ ] **The DI Display and both OSDs** fit between the global OSDs' top two rows, and stay clear of the throw.
+- [ ] **The CPU's percent** comes back after it dies.
+- [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
+- [ ] **Up and left/right on the D-pad** are comfortable to press together, and the angle turns at a good speed.
+- [ ] **The platforms**, Fountain of Dreams' moving ones especially.
