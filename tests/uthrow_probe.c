@@ -118,7 +118,7 @@ static int Restart(int hmn, int hmn_costume, int cpu, int costume) {
 
 // Text ------------------------------------------------------------------------
 
-#define TEXTS 7
+#define TEXTS 9
 #define LINES 4
 static Text texts[TEXTS];
 static char drawn[TEXTS][LINES][80];
@@ -273,6 +273,11 @@ int TestWindow(int percent, int angle, int x, int y, int facing) {
     attempt.di = angle;
     WorkOutWindow(&ft[0], &ft[1], percent);
     return window.frames | window.floor << 16;
+}
+/* The best up air's frame, then its jump's two in the next byte, or -1. */
+int TestBest(int percent, int angle, int facing) {
+    const UThrowBest *best = BestUpAir(facing, angle, percent);
+    return best ? best->hit | best->jump << 8 : -1;
 }
 int TestInfo(int key) {
     switch (key) {

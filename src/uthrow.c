@@ -7,6 +7,7 @@
 #include "event_osds.h"
 #include "practice_clock.h"
 #include "uthrow_data.h"
+#include "uthrow_best.h"
 
 static void OfferFox(void);
 #include "match_swap.h"
@@ -74,11 +75,27 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
+        .name = "Jump",
+        .desc = {"The frame you jumped on, from the first one Fox can act",
+                 "on. 1f is cyan, 2f green, 3f yellow, then red. If the best",
+                 "up air dashes or turns around first, the frame it jumps",
+                 "on is in brackets, and the color goes by that."},
+    },
+    {
+        .kind = OPTKIND_INFO,
         .name = "Punish and Connected",
         .desc = {"Punish: frames from the first one Fox can act on to",
                  "the last one before the CPU can act, or lands.",
                  "Connected: the frame you hit it on last time. Cyan is in",
                  "time, green up to 4f late, yellow up to 8f, then red."},
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Best Uair",
+        .desc = {"The soonest a simulated perfect up air hits that throw,",
+                 "with its DI, to compare Connected to. It's yellow when",
+                 "even that's too late. It doesn't know about platforms,",
+                 "or what the CPU's Behavior does."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -199,8 +216,8 @@ static EventOption Options_Main[OPT_COUNT] = {
         .val = 1,
         .OnChange = ChangeDisplay,
         .desc = {"Show how many frames you have to punish the throw,",
-                 "and which one you hit it on last time.",
-                 "This setting is saved."},
+                 "which ones you jumped and hit it on last time, and the",
+                 "best you could have done. This setting is saved."},
     },
     {
         .kind = OPTKIND_FUNC,
@@ -247,7 +264,7 @@ static struct {
 } attempt;
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
 static struct { int frames, floor; } window;  // For the throw you're on.
-static struct { int done, hit, frame, window; } result; // The last one's.
+static struct { int done, hit, frame, window, jump; const UThrowBest *best; } result; // The last one's. jump is 0 for none.
 static struct { int hits, attempts; } stats;
 static struct { int left, side, held, moved; } dpad; // left: frames a lone left or right still waits for up.
 static struct { Text *score, *di; } hud;
@@ -502,6 +519,16 @@ static void WorkOutWindow(FighterData *you, FighterData *ft, float percent) {
     window.frames = last > waits ? last - waits : 0;
 }
 
+/* The fastest up air there is on flat ground, or 0 past the percents it was worked out for. */
+static const UThrowBest *BestUpAir(int facing, int angle, float percent) {
+    int kind = Numbers() - UThrow_CPUs, turn = (int)(Turned(angle) * facing + UTHROW_BEST_TURN + .5f);
+    if (percent >= UTHROW_BEST_PERCENT + 1) return 0;
+    const u16 *start = &UThrow_BestStarts[kind * (UTHROW_BEST_TURN * 2 + 1) + turn];
+    const UThrowBest *best = &UThrow_Bests[start[0]], *end = &UThrow_Bests[start[1]];
+    while (best + 1 < end && best[1].percent <= percent) ++best;
+    return best;
+}
+
 // A throw --------------------------------------------------------------------
 
 /* A bomb its down B left, in its hand or not. From the first one each time, since some
@@ -576,6 +603,8 @@ static void Follow(FighterData *you, FighterData *ft) {
     ++attempt.since;
     if (you->state_id != ASID_THROWHI) attempt.acted = 1;
     if (attempt.acted) ++attempt.free;
+    // Like a hit, a jump comes after the think in its frame, so it's seen on the next with the count at its own.
+    if (!result.jump && !result.hit && you->state_id == ASID_KNEEBEND) result.jump = attempt.free;
     if (held || GotHit(ft)) Connected();
     int dead = ft->flags.dead || state <= ASID_DEADUPFALLHITCAMERAICE;
     int landed = !held && !Frozen(ft) && !ft->phys.air_state;
@@ -601,6 +630,8 @@ static void Watch(FighterData *you, FighterData *ft) {
             attempt.phase = PHASE_FOLLOW;
             attempt.instance = ft->dmg.atk_instance_hurtby;
             WorkOutWindow(you, ft, attempt.percent);
+            result.window = window.frames;
+            result.best = BestUpAir(you->facing_direction < 0 ? -1 : 1, attempt.di, attempt.percent);
             attempt.free = -1; // It's 0 on the first frame you can act, before anything's hit.
         }
     }
@@ -709,11 +740,38 @@ static void ReadDPad(FighterData *you) {
 
 // HUD ------------------------------------------------------------------------
 
-/* A name and a value each, so they fit between the OSD grid's top rows, over the throw. */
+/* A name and a value each, so they fit between the OSD grid's top rows, over the throw.
+ * The DI Display's place is the first. */
+enum { SPOT_DI, SPOT_JUMP, SPOT_PUNISH, SPOT_CONNECTED, SPOT_BEST, SPOTS };
+/* The usual colors, by how far it was from when you should have: frame 1, unless the best
+ * up air needs a dash or a turnaround first. */
+static void JumpOSD(void) {
+    char value[24];
+    if (!result.jump) {
+        EventOSD_Clear(SPOT_JUMP, "Jump");
+        return;
+    }
+    int first = result.best && result.best->hit ? result.best->jump >> 4 : 1, last = first > 1 ? result.best->jump & 15 : 1;
+    int off = result.jump < first ? first - result.jump : result.jump > last ? result.jump - last : 0;
+    if (first > 1) sprintf(value, "%df (%df)", result.jump, first);
+    else sprintf(value, "%df", result.jump);
+    EventOSD_Set(SPOT_JUMP, "Jump", !off ? &OSD_Cyan : off == 1 ? &OSD_Green : off == 2 ? &OSD_Yellow : &OSD_Red, value, "");
+}
+/* For the same throw as Connected, so you can compare them. */
+static void BestOSD(void) {
+    char value[16];
+    if (!result.best) {
+        EventOSD_Clear(SPOT_BEST, "Best Uair");
+        return;
+    }
+    if (result.best->hit) sprintf(value, "%df", result.best->hit);
+    else sprintf(value, "None");
+    EventOSD_Set(SPOT_BEST, "Best Uair", result.best->hit && result.best->hit <= result.window ? &OSD_White : &OSD_Yellow, value, "");
+}
 static void PunishOSD(void) {
     char value[16];
     sprintf(value, "%df", window.frames);
-    EventOSD_Set(1, "Punish", window.frames ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(SPOT_PUNISH, "Punish", window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
 /* The last one's, until the next throw: cyan's before the CPU could act, then green, yellow
  * and red by how late it was. */
@@ -722,10 +780,10 @@ static void ConnectedOSD(void) {
     if (result.hit) {
         int late = result.frame - result.window;
         sprintf(value, "%df", result.frame);
-        EventOSD_Set(2, "Connected", late <= 0 ? &OSD_Cyan : late <= LATE_GREEN ? &OSD_Green : late <= LATE_YELLOW ? &OSD_Yellow : &OSD_Red, value, "");
+        EventOSD_Set(SPOT_CONNECTED, "Connected", late <= 0 ? &OSD_Cyan : late <= LATE_GREEN ? &OSD_Green : late <= LATE_YELLOW ? &OSD_Yellow : &OSD_Red, value, "");
     }
-    else if (result.done) EventOSD_Set(2, "Connected", &OSD_Red, "MISS", "");
-    else EventOSD_Clear(2, "Connected");
+    else if (result.done) EventOSD_Set(SPOT_CONNECTED, "Connected", &OSD_Red, "MISS", "");
+    else EventOSD_Clear(SPOT_CONNECTED, "Connected");
 }
 static void UpdateHUD(int hidden) {
     char line[24];
@@ -733,8 +791,10 @@ static void UpdateHUD(int hidden) {
     EventOSDs_Hide(!osds);
     if (osds) {
         EventOSDs_Header("", "");
+        JumpOSD();
         PunishOSD();
         ConnectedOSD();
+        BestOSD();
     }
     if (hud.di) {
         hud.di->hidden = !display;
@@ -748,10 +808,11 @@ static void UpdateHUD(int hidden) {
     }
 }
 
-#define DISPLAY_X -13.3f  // Over DISPLAY_TEXT_X.
+#define SPOT_X(i) (320 + SPOT_SPACING * ((i) - (SPOTS - 1) * .5f))
+#define SPOT_SPACING 102
+#define DISPLAY_X -18.7f  // Over SPOT_X(SPOT_DI).
 #define DISPLAY_Y 16.8f   // In the HUD camera's units, 10 pixels each from the middle of the screen.
 #define DISPLAY_R 2.f
-#define DISPLAY_TEXT_X (320 - EVENT_OSDS_SPACING) // The left OSD's place.
 #define DISPLAY_TEXT_Y 63 // Right under it.
 #define OSDS_Y 30
 /* The top half of the stick's gate with the stick in it, like the Wavedash OSD's bottom
@@ -776,10 +837,11 @@ static void DrawDisplay(GOBJ *gobj, int pass) {
 }
 static void CreateHUD(GOBJ *gobj) {
     int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    EventOSDs_Create(3); // The left one's place is the DI Display's.
-    for (int i = 0; i < 3; ++i) {
+    EventOSDs_Create(SPOTS);
+    for (int i = 0; i < SPOTS; ++i) {
         Text *osd = event_osds.osd[i];
         if (!osd) continue;
+        osd->trans.X = SPOT_X(i);
         osd->trans.Y = OSDS_Y;
         osd->scale.X = osd->scale.Y = .42f;
     }
@@ -791,7 +853,7 @@ static void CreateHUD(GOBJ *gobj) {
         score->viewport_scale.X = score->viewport_scale.Y = 1;
         Text_AddSubtext(score, 0, 0, "0/0");
     }
-    Text *di = hud.di = EventOSDs_Text(canvas, DISPLAY_TEXT_X, DISPLAY_TEXT_Y);
+    Text *di = hud.di = EventOSDs_Text(canvas, SPOT_X(SPOT_DI), DISPLAY_TEXT_Y);
     if (di) {
         di->scale.X = di->scale.Y = .34f;
         Text_AddSubtext(di, 0, 0, "");

@@ -4,7 +4,7 @@ How long Fox has after an up throw on every character at every percent, and the 
 
 **The table is [fox-uthrow.xlsx](fox-uthrow/fox-uthrow.xlsx)**: every character at 0% to 220%. [fox-uthrow.json](fox-uthrow/fox-uthrow.json) is the same thing as data. Both, and `src/uthrow_data.h`, are made by `python scripts/uthrow_followups.py --write`.
 
-[The fastest up air there is](FOX-UPTHROW-FASTEST-UP-AIR.md) goes further, with dashes, short hops and more DI. It's preliminary, and the event doesn't use it.
+[The fastest up air there is](FOX-UPTHROW-FASTEST-UP-AIR.md) goes further, with dashes, short hops and more DI. The event's Jump and Best Uair OSDs use it.
 
 ## By character
 

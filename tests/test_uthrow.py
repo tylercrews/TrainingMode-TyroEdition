@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'build/test-deps'), str(ROOT / 'scripts'), str(ROOT / 'tests')]
 import ic_handoffs as ics  # noqa: E402
 import test_crouchcancel as crouch  # noqa: E402
+import uthrow_fastest_uair as fastest  # noqa: E402
 import uthrow_followups as u  # noqa: E402
 
 ELF = ROOT / 'build/uthrow-probe.elf'
@@ -31,12 +32,12 @@ SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU = range(5)
 DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
-WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE = 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360
+KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360
 LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
 # Events OSDs' texts, then the score's and the DI Display's, after the timer's.
-HEADER, _, PUNISH, CONNECTED, CLOCK, SCORE, DI_TEXT = range(7)
+HEADER, _, JUMP, PUNISH, CONNECTED, BEST, CLOCK, SCORE, DI_TEXT = range(9)
 RED, CYAN, GREEN, YELLOW = 0xFFA2BAFF, 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF
 BATTLEFIELD = [(-68.4, 68.4, 0, 0), (-57.6, -20, 27.2, 1), (20, 57.6, 27.2, 1), (-18.8, 18.8, 54.4, 1)]
 
@@ -125,6 +126,15 @@ class Event(crouch.Probe):
         self.call('TestHurt', 0, 0, 0)
         return self.think()
 
+    def jump(self, frame):
+        """Jump on a frame, from 1 on the first one you can act on, then see it on the next."""
+        self.think(frame - 1)
+        self.call('TestState', 0, KNEE_BEND)
+        return self.think()
+
+    def color(self, text):
+        return self.call('TestColor', text, 1) & 0xFFFFFFFF
+
     def land(self):
         self.call('TestAir', 0)
         self.call('TestState', 1, LANDING)
@@ -211,6 +221,95 @@ class Window(unittest.TestCase):
     def test_the_way_you_face_only_moves_where_it_starts(self):
         p = Event(FALCON)
         self.assertEqual(p.window(60, 40, facing=1), p.window(60, -40, facing=-1))
+
+
+class Best(unittest.TestCase):
+    def test_the_best_ones_really_hit(self):
+        """Flown again: he jumps when it says, and between the farthest he can drift either way, it hits on that frame."""
+        rows = {row['kind']: row for row in json.loads((ROOT / 'notes/fox-uthrow/fastest-up-air.json').read_text(encoding='utf-8'))['rows']}
+        checked = set()
+        for kind in FALCO, MARIO:
+            waits = u.timing(kind)[2] - u.timing(kind)[0]
+            for turn in '0', '9', '-9', '18', '-18':
+                best = rows[kind]['by_turn'][turn]
+                for percent in 60, 100, 160:
+                    hit, how = best['fastest'][percent // 5], best['how'][percent // 5]
+                    x, y = u.flight(kind, percent, float(turn))[waits + hit - 1]
+                    lead, full, double = how
+                    pose, off = waits + u.POSED + hit - 1, abs(lead) + u.SQUAT + (double or 0)
+                    tables = u.touches(kind, fastest.boxes(-1 if lead < 0 else 1), [pose])
+                    his = [fastest.path((lead, full, double, stick))[hit - 1] for stick in (-127, 0, 127)]
+                    self.assertEqual(len({round(there[1], 3) for there in his}), 1, (kind, turn, percent, how))  # Every one's the same jump.
+                    up = round((y - his[1][1] - u.REACH_Y[0]) / (u.REACH_Y[1] - u.REACH_Y[0]))
+                    low, high = (round((x - his[i][0] - u.REACH_X[0]) / (u.REACH_X[1] - u.REACH_X[0])) for i in (2, 0))
+                    self.assertTrue(any(tables[pose, frame][max(low, 0):high + 1, up].any() for frame in u.UP_AIR_OUT if hit - frame >= off),
+                                    (kind, turn, percent, hit, how))
+                    checked.add((lead > 0) - (lead < 0))
+        self.assertEqual(checked, {-1, 0, 1})
+
+    def test_everyones_either_way_you_face(self):
+        rows = json.loads((ROOT / 'notes/fox-uthrow/fastest-up-air.json').read_text(encoding='utf-8'))
+        turns = {angle: round(math.copysign(18 * math.sin(math.radians(angle)) ** 2, angle)) for angle in (*range(-90, -16), *range(17, 91))}
+        angles = {turn: next(angle for angle, turned in turns.items() if turned == turn) for turn in range(-18, 19, 3) if turn}
+        self.assertEqual((angles[18] > 0, len(rows['rows'])), (True, 26))
+        p = Event()
+        for row in rows['rows']:
+            p.start(row['kind'])
+            for turn, best in row['by_turn'].items():
+                for percent, hit, how in zip(rows['percents'], best['fastest'], best['how']):
+                    for facing in 1, -1:
+                        got = p.call('TestBest', percent, facing * angles.get(int(turn), 0), facing)
+                        self.assertEqual((got & 0xFF, got >> 12), (hit or 0, abs(how[0]) + 1 if how else 0), (row['character'], turn, percent))
+                        self.assertGreaterEqual(got >> 8 & 15, got >> 12)
+        self.assertEqual(p.call('TestBest', 201, 0, 1), -1)
+
+    def test_the_first_jump_there_is_is_cyan(self):
+        for frame, color in (1, CYAN), (2, GREEN), (3, YELLOW), (4, RED), (12, RED):
+            p = Event()
+            p.row(START, 50), p.think()
+            p.throw()
+            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Uair', '11f', '']))
+            p.jump(frame)
+            self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump', f'{frame}f', ''], color))
+            p.think(3).jump(3)  # Only the first.
+            self.assertEqual(p.lines(JUMP)[1], f'{frame}f')
+
+    def test_when_you_should_dash_first_it_goes_by_that(self):
+        p = Event()
+        percent, first, last = next((percent, best >> 12, best >> 8 & 15) for percent in range(201)
+                                    for best in [p.call('TestBest', percent, 90, 1)] if best >> 12 > 3 and best >> 8 & 15 > best >> 12)
+        for frame, color in ((first - 3, RED), (first - 2, YELLOW), (first - 1, GREEN), (first, CYAN), (last, CYAN), (last + 1, GREEN), (last + 2, YELLOW),
+                             (last + 3, RED)):
+            p = Event()
+            p.row(START, percent), p.row(ANGLE, 90), p.think()
+            p.throw().jump(frame)
+            self.assertEqual((p.lines(JUMP)[1], p.color(JUMP)), (f'{frame}f ({first}f)', color))
+
+    def test_they_stay_up_for_the_next_one(self):
+        p = Event()
+        p.row(START, 50), p.think()
+        p.throw().jump(2).hit(9)
+        shown = [p.lines(text)[1] for text in (JUMP, CONNECTED, BEST)]
+        self.assertEqual(shown, ['2f', '11f', '11f'])
+        p.land().think(60)
+        p.call('TestState', 0, KNEE_BEND)
+        p.think(3)
+        self.assertEqual((p.info(PHASE), [p.lines(text)[1] for text in (JUMP, CONNECTED, BEST)]), (READY, shown))
+        p.call('TestState', 0, WAIT)
+        p.throw().hit(3).jump(1)  # That jump's for the next hit.
+        self.assertEqual([p.lines(text)[1] for text in (JUMP, CONNECTED)], ['-', '3f'])
+
+    def test_when_even_the_best_is_late_or_there_isnt_one(self):
+        for kind, percent, text, color in ((FALCO, 50, '11f', 0xFFFFFFFF), (MARIO, 50, '14f', YELLOW), (FALCO, 0, 'None', YELLOW), (PUFF, 200, 'None', YELLOW)):
+            p = Event(kind)
+            p.row(CAP, 0), p.row(START, percent), p.think()
+            p.throw().jump(2)
+            self.assertEqual((p.lines(BEST)[1], p.color(BEST), p.lines(JUMP)[1], p.color(JUMP)), (text, color, '2f', GREEN), (kind, percent))
+        p = Event()
+        p.row(CAP, 0), p.row(START, 200), p.think()
+        p.round()
+        p.throw().jump(1)
+        self.assertEqual((p.info(PERCENT), p.lines(BEST)[1], p.lines(JUMP)[1], p.color(JUMP)), (201, '-', '1f', CYAN))
 
 
 class Percents(unittest.TestCase):
@@ -594,7 +693,7 @@ class Menu(unittest.TestCase):
     def test_the_rows(self):
         p = Event()
         self.assertEqual(p.info(CHOICES), 126)  # Only Fox, and everyone.
-        self.assertEqual(p.info(TEXTS), 7)
+        self.assertEqual(p.info(TEXTS), 9)
         for row in range(EXIT + 1):
             for line in range(4):
                 at = p.call('TestDescription', row, line)

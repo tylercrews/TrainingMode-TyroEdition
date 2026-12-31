@@ -58,8 +58,14 @@ It always shows the **next** throw's, so with Random you can see where it's goin
 
 | OSD | Says |
 | --- | --- |
+| Jump | The frame you jumped on, counting from the first one Fox can act on. Cyan is frame 1, green 2, yellow 3, and red is later. If you should dash or turn around first, the frame to jump on is in brackets, like `7f (5f)`, and the color is how far off you were, early or late |
 | Punish | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
 | Connected | The frame you hit it on last time. Cyan is before the CPU could act, green is 1 to 4 frames late, yellow is 5 to 8, and red is later than that, or a **MISS** |
+| Best Uair | The frame a simulated perfect up air hits that same throw on, to compare Connected with. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
+
+Jump, Connected and Best Uair are for your last throw, and stay up until the next one. Punish is for the one you're about to do. Jump is only the first jump, and only before you hit it.
+
+**Best Uair** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -73,7 +79,8 @@ To check in Dolphin:
 
 - [ ] **A standing grab reaches** every character without moving, Captain Falcon and Young Link especially.
 - [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
-- [ ] **The DI Display and both OSDs** fit between the global OSDs' top two rows, and stay clear of the throw.
+- [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump's frame.
+- [ ] **The DI Display and the four OSDs** don't touch each other, and fit between the global OSDs' top two rows, and stay clear of the throw.
 - [ ] **The CPU's percent** comes back after it dies.
 - [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
 - [ ] **Up and left/right on the D-pad** are comfortable to press together, and the angle turns at a good speed.
