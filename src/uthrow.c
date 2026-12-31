@@ -18,9 +18,12 @@ static void OfferFox(void);
 #define MOST_TURN 18.f     // What that turns the launch by, in degrees.
 #define DEADZONE .2875f    // The game reads less stick than this as none.
 #define STICK 127
+#define PAD_LR 0x80000000u // Either trigger, as the game reads them.
 #define LATE_FRAMES 30     // It's over once the CPU could have acted for this long, as in Grabs-ercise's Hit mode,
 #define DONE_FRAMES 15     // or this long after it lands or dies, if that's sooner.
 #define SPOILED_FRAMES 30  // Or after you hit it, or threw it another way.
+#define LATE_GREEN 4       // Connected's colors, by frames after the CPU could act.
+#define LATE_YELLOW 8
 #define LONGEST 900        // It should have landed or died by now.
 #define THROW_DAMAGE 2.f
 #define COMBO_FRAMES 4     // Up can come this long after left or right, for both together.
@@ -41,6 +44,7 @@ static void ChangePosition(GOBJ *menu, int value);
 static void ChangeDI(GOBJ *menu, int value);
 static void ChangeAngle(GOBJ *menu, int value);
 static void ChangeDisplay(GOBJ *menu, int value);
+static void ChangeCPU(GOBJ *menu, int value);
 
 // Menu -----------------------------------------------------------------------
 
@@ -54,8 +58,9 @@ static const char *positions_shown[TM_UT_POSITION_COUNT];
 static const float ground_x[] = {0, -70, -35, 35, 70};
 enum { DI_ANGLE, DI_RANDOM };
 static const char *di_names[] = {"Set Angle", "Random"};
+static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
 enum {
-    OPT_SWAP, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_DISPLAY, OPT_OSDS,
+    OPT_SWAP, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
     OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
 };
 static EventOption Options_Help[] = {
@@ -72,8 +77,8 @@ static EventOption Options_Help[] = {
         .name = "Punish and Connected",
         .desc = {"Punish: frames from the first one Fox can act on to",
                  "the last one before the CPU can act, or lands.",
-                 "Connected is the frame you hit it on last time: green",
-                 "is in time, and yellow is late."},
+                 "Connected: the frame you hit it on last time. Cyan is in",
+                 "time, green up to 4f late, yellow up to 8f, then red."},
     },
     {
         .kind = OPTKIND_INFO,
@@ -171,6 +176,16 @@ static EventOption Options_Main[OPT_COUNT] = {
                  "hold D-pad up and press left/right. This isn't saved."},
     },
     {
+        .kind = OPTKIND_STRING,
+        .name = "CPU Behavior",
+        .value_num = TM_UT_CPU_COUNT,
+        .values = cpu_names,
+        .OnChange = ChangeCPU,
+        .desc = {"What the CPU does as soon as it can act after the throw",
+                 "or a hit. An air dodge comes a frame later, since it has",
+                 "to wiggle out of its tumble. This setting is saved."},
+    },
+    {
         .kind = OPTKIND_TOGGLE,
         .name = "DI Display",
         .val = 1,
@@ -227,7 +242,8 @@ static struct {
     int free;       // Frames since you could act, and
     int acted;      // whether that's started.
     int since;      // Frames since it let go.
-    int late;       // Frames it could have acted.
+    int late;       // Frames it could have acted,
+    int did;        // and whether it's done its CPU Behavior.
 } attempt;
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
 static struct { int frames, floor; } window;  // For the throw you're on.
@@ -314,6 +330,7 @@ static void ChangeDisplay(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY, On(OPT_DISPLAY));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_OSDS, On(OPT_OSDS));
 }
+static void ChangeCPU(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_UTHROW, TM_UT_CPU, value); }
 static void PickDI(void) {
     next.di = On(OPT_DI) == DI_RANDOM ? HSD_Randi(MOST_ANGLE * 2 + 1) - MOST_ANGLE : On(OPT_ANGLE);
 }
@@ -333,6 +350,7 @@ static void LoadSettings(void) {
     PutAngle(carry ? carry->angle : 0);
     SetRow(OPT_CAP, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_CAP));
     SetRow(OPT_POSITION, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_POSITION));
+    SetRow(OPT_CPU, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_CPU));
     SetRow(OPT_DISPLAY, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_DI_DISPLAY));
     SetRow(OPT_OSDS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_OSDS));
     if (On(OPT_CAP)) ApplyCap();
@@ -486,6 +504,16 @@ static void WorkOutWindow(FighterData *you, FighterData *ft, float percent) {
 
 // A throw --------------------------------------------------------------------
 
+/* A bomb its down B left, in its hand or not. From the first one each time, since some
+ * take others with them. */
+static void ClearItems(void) {
+    GOBJ *last = 0, *item;
+    while ((item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]) && item != last) {
+        last = item;
+        Item_Destroy(item);
+    }
+}
+
 static void Place(void) {
     GOBJ *hmn = Fighter_GetGObj(0), *cpu = Fighter_GetGObj(1);
     Vec3 middle;
@@ -500,6 +528,7 @@ static void Place(void) {
         if (middle.X > right.X - half - EDGE_ROOM) middle.X = right.X - half - EDGE_ROOM;
     }
     memset(&attempt, 0, sizeof(attempt));
+    ClearItems();
     PickDI();
     Vec3 yours = middle, its = middle;
     yours.X -= facing * half;
@@ -551,9 +580,9 @@ static void Follow(FighterData *you, FighterData *ft) {
     int dead = ft->flags.dead || state <= ASID_DEADUPFALLHITCAMERAICE;
     int landed = !held && !Frozen(ft) && !ft->phys.air_state;
     int ledge = state >= ASID_CLIFFCATCH && state <= ASID_CLIFFWAIT;
-    // Another hit or a regrab starts the count over.
-    if (held || Frozen(ft) || ft->flags.hitstun) attempt.late = 0;
-    else ++attempt.late;
+    // Another hit or a regrab starts the count over. Hitlag from its own attack only holds it up.
+    if (held || ft->flags.hitstun) attempt.late = attempt.did = 0;
+    else if (!Frozen(ft)) ++attempt.late;
     int left = LATE_FRAMES - attempt.late;
     if (dead || landed || ledge) Finish(left < DONE_FRAMES ? left : DONE_FRAMES);
     else if (left <= 0 || attempt.since > LONGEST) Finish(0);
@@ -591,6 +620,50 @@ static void SetCPUInputs(FighterData *ft) {
     if (ft->state_id != ASID_THROWNHI || !attempt.di) return;
     ft->cpu.lstickX = STICK * sin(attempt.di * M_1DEGREE);
     ft->cpu.lstickY = STICK * cos(attempt.di * M_1DEGREE);
+}
+
+/* Tumbling, out of which it can attack, jump and use specials, but not air dodge until it
+ * wiggles out (ftCo_DamageFall_IASA). */
+static int Tumbling(int state) {
+    return (state >= ASID_DAMAGEFLYHI && state <= ASID_DAMAGEFLYROLL) || state == ASID_DAMAGEFALL;
+}
+/* Buttons for this frame alone, which the state it's in takes or not. Letting go at once
+ * keeps the next frame from pressing them again. */
+static void Press(GOBJ *cpu, unsigned buttons, int x, int y, int cx, int cy) {
+    FighterData *ft = cpu->userdata;
+    ft->input.held = ft->input.down = buttons & PAD_TRIGGER_L ? buttons | PAD_LR : buttons;
+    ft->input.lstick = (Vec2){x / (float)STICK, y / (float)STICK};
+    ft->input.cstick = (Vec2){cx / (float)STICK, cy / (float)STICK};
+    ft->input.timer_lstick_tilt_x = ft->input.timer_lstick_tilt_y = 0;
+    if (buttons & PAD_TRIGGER_L) {
+        ft->input.trigger = 1;
+        ft->input.timer_trigger_analog = ft->input.timer_trigger_digital = 0;
+    }
+    if (ft->cb.IASA) ft->cb.IASA(cpu);
+    ft->input.held = ft->input.down = 0;
+    ft->input.lstick = ft->input.cstick = (Vec2){0, 0};
+    ft->input.trigger = 0;
+}
+/* CPU Behavior, once each time it can act again. */
+static void Behave(GOBJ *cpu) {
+    FighterData *ft = cpu->userdata;
+    int option = On(OPT_CPU), ahead = ft->facing_direction < 0 ? -STICK : STICK;
+    if (option == TM_UT_CPU_NONE || attempt.phase != PHASE_FOLLOW || !attempt.late || attempt.did || Frozen(ft) || !ft->phys.air_state) return;
+    if (option == TM_UT_CPU_DODGE && Tumbling(ft->state_id)) {
+        Press(cpu, 0, ahead, 0, 0, 0); // The dodge is next frame's.
+        return;
+    }
+    attempt.did = 1;
+    switch (option) {
+        case TM_UT_CPU_JUMP: Press(cpu, PAD_BUTTON_X, 0, 0, 0, 0); break;
+        case TM_UT_CPU_DODGE: Press(cpu, PAD_TRIGGER_L, 0, 0, 0, 0); break;
+        case TM_UT_CPU_NAIR: Press(cpu, PAD_BUTTON_A, 0, 0, 0, 0); break;
+        case TM_UT_CPU_FAIR: Press(cpu, 0, 0, 0, ahead, 0); break;
+        case TM_UT_CPU_BAIR: Press(cpu, 0, 0, 0, -ahead, 0); break;
+        case TM_UT_CPU_UAIR: Press(cpu, 0, 0, 0, 0, STICK); break;
+        case TM_UT_CPU_DAIR: Press(cpu, 0, 0, 0, 0, -STICK); break;
+        case TM_UT_CPU_DOWN_B: Press(cpu, PAD_BUTTON_B, 0, -STICK, 0, 0); break;
+    }
 }
 
 // The D-pad ------------------------------------------------------------------
@@ -640,14 +713,16 @@ static void ReadDPad(FighterData *you) {
 static void PunishOSD(void) {
     char value[16];
     sprintf(value, "%df", window.frames);
-    EventOSD_Set(0, "Punish", window.frames ? &OSD_White : &OSD_Yellow, value, "");
+    EventOSD_Set(1, "Punish", window.frames ? &OSD_White : &OSD_Yellow, value, "");
 }
-/* The last one's, until the next throw. Green is any frame of the window, and yellow's late. */
+/* The last one's, until the next throw: cyan's before the CPU could act, then green, yellow
+ * and red by how late it was. */
 static void ConnectedOSD(void) {
     char value[16];
     if (result.hit) {
-        sprintf(value, "Frame %d", result.frame);
-        EventOSD_Set(2, "Connected", result.frame > result.window ? &OSD_Yellow : &OSD_Green, value, "");
+        int late = result.frame - result.window;
+        sprintf(value, "%df", result.frame);
+        EventOSD_Set(2, "Connected", late <= 0 ? &OSD_Cyan : late <= LATE_GREEN ? &OSD_Green : late <= LATE_YELLOW ? &OSD_Yellow : &OSD_Red, value, "");
     }
     else if (result.done) EventOSD_Set(2, "Connected", &OSD_Red, "MISS", "");
     else EventOSD_Clear(2, "Connected");
@@ -673,8 +748,10 @@ static void UpdateHUD(int hidden) {
     }
 }
 
+#define DISPLAY_X -13.3f  // Over DISPLAY_TEXT_X.
 #define DISPLAY_Y 16.8f   // In the HUD camera's units, 10 pixels each from the middle of the screen.
 #define DISPLAY_R 2.f
+#define DISPLAY_TEXT_X (320 - EVENT_OSDS_SPACING) // The left OSD's place.
 #define DISPLAY_TEXT_Y 63 // Right under it.
 #define OSDS_Y 30
 /* The top half of the stick's gate with the stick in it, like the Wavedash OSD's bottom
@@ -688,18 +765,18 @@ static void DrawDisplay(GOBJ *gobj, int pass) {
     event_vars->GFX_Start(10, (GFX_Params){.shape = GX_LINES, .size = 6, .no_depth = true});
     for (int i = 0; i < 5; ++i) {
         const float *a = gate[i], *b = gate[(i + 1) % 5];
-        GFX_AddVtx(a[0] * DISPLAY_R, DISPLAY_Y + a[1] * DISPLAY_R, 0, edge);
-        GFX_AddVtx(b[0] * DISPLAY_R, DISPLAY_Y + b[1] * DISPLAY_R, 0, edge);
+        GFX_AddVtx(DISPLAY_X + a[0] * DISPLAY_R, DISPLAY_Y + a[1] * DISPLAY_R, 0, edge);
+        GFX_AddVtx(DISPLAY_X + b[0] * DISPLAY_R, DISPLAY_Y + b[1] * DISPLAY_R, 0, edge);
     }
     float x = sin(next.di * M_1DEGREE), y = cos(next.di * M_1DEGREE);
     event_vars->GFX_Start(2, (GFX_Params){.shape = GX_LINES, .size = 12, .no_depth = true});
-    GFX_AddVtx(0, DISPLAY_Y, 0, stick);
-    GFX_AddVtx(x * DISPLAY_R, DISPLAY_Y + y * DISPLAY_R, 0, stick);
+    GFX_AddVtx(DISPLAY_X, DISPLAY_Y, 0, stick);
+    GFX_AddVtx(DISPLAY_X + x * DISPLAY_R, DISPLAY_Y + y * DISPLAY_R, 0, stick);
     CObj_SetCurrent(before);
 }
 static void CreateHUD(GOBJ *gobj) {
     int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    EventOSDs_Create(3); // The middle one's place is the DI Display's.
+    EventOSDs_Create(3); // The left one's place is the DI Display's.
     for (int i = 0; i < 3; ++i) {
         Text *osd = event_osds.osd[i];
         if (!osd) continue;
@@ -714,7 +791,7 @@ static void CreateHUD(GOBJ *gobj) {
         score->viewport_scale.X = score->viewport_scale.Y = 1;
         Text_AddSubtext(score, 0, 0, "0/0");
     }
-    Text *di = hud.di = EventOSDs_Text(canvas, 320, DISPLAY_TEXT_Y);
+    Text *di = hud.di = EventOSDs_Text(canvas, DISPLAY_TEXT_X, DISPLAY_TEXT_Y);
     if (di) {
         di->scale.X = di->scale.Y = .34f;
         Text_AddSubtext(di, 0, 0, "");
@@ -759,6 +836,7 @@ static void Step(void) {
     start_over = place_again = 0;
     if (attempt.phase == PHASE_READY) WorkOutWindow(you, ft, attempt.percent);
     SetCPUInputs(ft);
+    Behave(cpu);
     KeepDPadHeld(you);
 }
 void Event_Think(GOBJ *event) {

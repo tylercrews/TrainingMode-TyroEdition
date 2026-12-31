@@ -80,6 +80,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T15
 - slalom crouch on the target spot mode?
+- Fox Upthrow Followup Practice: consider whether we need a setting for the # of frames of delay before the CPU does its CPU Behavior (right now it's as soon as it can act)
 - Grabsercise add an option to make the cpu be teching and you techchase them in whatever direction they go (only once, then do standing action)
 - make it so in grabs-ercise hit mode there's an option for the cpu to attack you out of hitstun.
 - v-cancel practice event and overlay
@@ -171,6 +172,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Start Percent**, **End Percent** and **Repeat** (how many throws at each percent) pick the range, from 0% up to 200% or with no end.
         - **End at Last Followup** (saved) ends the range at the first percent where a perfect full hop, double jump up air can't hit in time anymore, instead of going on forever. That's simulated for [every character](notes/FOX-UPTHROW-FOLLOWUPS.md).
         - **CPU DI** is a set angle, no DI to start, or Random for when you want to challenge yourself. The **DI Display** (saved) shows the angle it'll DI your next throw at the top of the screen, before you grab, in a small see-through half of the stick's gate.
+        - **CPU Behavior** (saved) is what the CPU does as soon as it can act: nothing, a jump, an air dodge, any aerial or its down B.
         - The **Event OSDs** (saved) show how many frames you have to punish at this percent, and which frame you connected on last time, or MISS.
         - **D-pad down** starts over from the first percent, and **left/right** cycles through the positions. **Holding up and pressing left/right** turns the DI angle, and takes it off Random.
         - The timer and how many followups you've landed are in the bottom left. A hit or a regrab counts.

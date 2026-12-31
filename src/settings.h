@@ -393,7 +393,7 @@ enum TMSettingsField {
     TM_SETTING_EDGE_CANCEL, /* Edge Cancel Training's menu (T14): the top bit of Ledgechase's rows, in score slot 9; see TMEdgeCancelPreference. */
     TM_SETTING_JAB_RESET, /* Jab Reset Training's menu (T14): the bit under that one; see TMJabResetPreference. */
     TM_SETTING_JUGGLE, /* Juggle Training's menu (T14): the fifth global word's byte 0 bits 3-4 and bytes 1-3; see TMJugglePreference. */
-    TM_SETTING_UTHROW, /* Fox Upthrow Followup Practice's menu (T14): the sixth global word's byte 1 bits 0-6; see TMUpthrowPreference. */
+    TM_SETTING_UTHROW, /* Fox Upthrow Followup Practice's menu (T14): the sixth global word's byte 1 bits 0-6 and byte 2 bits 0-3; see TMUpthrowPreference. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -576,8 +576,10 @@ enum TMJuggleDistance { TM_JUGGLE_DISTANCE_RANDOM, TM_JUGGLE_DISTANCE_NEAR, TM_J
 enum TMJuggleFall { TM_JUGGLE_FALL_MIX, TM_JUGGLE_FALL_ALWAYS, TM_JUGGLE_FALL_NEVER, TM_JUGGLE_FALL_COUNT };
 enum TMJuggleDI { TM_JUGGLE_DI_RANDOM, TM_JUGGLE_DI_NONE, TM_JUGGLE_DI_TOWARD, TM_JUGGLE_DI_AWAY, TM_JUGGLE_DI_COUNT };
 /* Fox Upthrow Followup Practice (T14). Its percents, Repeat and DI last until you leave. */
-enum TMUpthrowPreference { TM_UT_DI_DISPLAY, TM_UT_OSDS, TM_UT_CAP, TM_UT_POSITION, TM_UT_PREF_COUNT };
+enum TMUpthrowPreference { TM_UT_DI_DISPLAY, TM_UT_OSDS, TM_UT_CAP, TM_UT_POSITION, TM_UT_CPU, TM_UT_PREF_COUNT };
 #define TM_UT_POSITION_COUNT 10 /* 4 bits. */
+enum TMUpthrowCPU { TM_UT_CPU_NONE, TM_UT_CPU_JUMP, TM_UT_CPU_DODGE, TM_UT_CPU_NAIR, TM_UT_CPU_FAIR, TM_UT_CPU_BAIR, TM_UT_CPU_UAIR,
+    TM_UT_CPU_DAIR, TM_UT_CPU_DOWN_B, TM_UT_CPU_COUNT }; /* 4 bits. */
 enum TMLowLaserPreference {
     TM_LOW_LASER_OSDS, TM_LOW_LASER_SUPPRESS_GLOBAL,
     TM_LOW_LASER_POSITION, TM_LOW_LASER_HEIGHT, /* TYEX byte 35, still version 15. */

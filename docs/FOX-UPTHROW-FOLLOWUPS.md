@@ -9,7 +9,7 @@ Select **Character-specific Tech → Fox Upthrow Followup Practice** (the last e
 3. Hit it or regrab it. **Either one counts, once.** You can keep the combo going.
 4. The next one is ready half a second after the CPU could act, like in Grabs-ercise's Hit mode, or a quarter of a second after it lands or dies, if that's sooner. Another hit or a regrab starts that over.
 
-If you hit it first, throw it another way or let it go, you get the same one again, and it isn't counted. The same goes if you die. Once the CPU can act it still does nothing, so a late hit connects, and the OSD shows it in yellow.
+If you hit it first, throw it another way or let it go, you get the same one again, and it isn't counted. The same goes if you die. Once the CPU can act, it does its **CPU Behavior**: nothing by default, so a late hit still connects, and the OSD's color shows how late.
 
 ## D-pad
 
@@ -34,10 +34,19 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | Position | **Center**, Far Left, Center Left, Center Right, Far Right, on each platform, or under a side one | Yes |
 | CPU DI | **Set Angle**, or Random: a new angle for every throw | No |
 | DI Angle | -90 (left) to 90 (right). **0** is straight up, which is no DI | No |
+| CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, or Down B | Yes |
 | DI Display | **On** or Off | Yes |
 | Event OSDs | **On** or Off | Yes |
 
 What isn't saved lasts until you leave the event, **Change Characters/Stage** included. That one changes the CPU and the stage with one restart. **Reset Stats** starts the score and the timer over.
+
+## CPU Behavior
+
+It comes out on the first frame the CPU can act, once. If you hit it again, it does it again once that hitstun is over.
+
+- **Air Dodge** is one frame later. After a launch that makes it tumble, it has to wiggle out first, like anyone. It dodges in place.
+- **Jump** is its double jump.
+- **Down B** is each character's own. Peach and Donkey Kong don't have one in the air, so they do nothing. Zelda and Sheik start to transform, and the next throw comes before they finish.
 
 ## The DI angle
 
@@ -50,7 +59,7 @@ It always shows the **next** throw's, so with Random you can see where it's goin
 | OSD | Says |
 | --- | --- |
 | Punish | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
-| Connected | The frame you hit it on last time. Green was in time and yellow was late. **MISS** is red |
+| Connected | The frame you hit it on last time. Cyan is before the CPU could act, green is 1 to 4 frames late, yellow is 5 to 8, and red is later than that, or a **MISS** |
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -68,4 +77,5 @@ To check in Dolphin:
 - [ ] **The CPU's percent** comes back after it dies.
 - [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
 - [ ] **Up and left/right on the D-pad** are comfortable to press together, and the angle turns at a good speed.
+- [ ] **CPU Behavior**: each one comes out, a hit on the last frame of Punish beats them all, and Link's and Samus' bombs are gone on the next throw.
 - [ ] **The platforms**, Fountain of Dreams' moving ones especially.

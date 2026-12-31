@@ -22,11 +22,30 @@ static u32 values[TM_UT_PREF_COUNT], writes;
 
 void memset(void *to, int value, int size) { u8 *p = to; while (size--) *p++ = value; }
 void memcpy(void *to, const void *from, int size) { u8 *d = to; const u8 *s = from; while (size--) *d++ = *s++; }
+/* The CPU's IASA: what it was given, and the state the game goes to. Tumbling, only a flick
+ * of the stick gets it out for an air dodge. */
+static struct { int count, down, stick_x, stick_y, c_x, c_y, state; } pressed;
+static void CPUIASA(GOBJ *object) {
+    FighterData *f = object->userdata;
+    int tumbling = (f->state_id >= ASID_DAMAGEFLYHI && f->state_id <= ASID_DAMAGEFLYROLL) || f->state_id == ASID_DAMAGEFALL;
+    int down = f->input.down, state = f->state_id;
+    if (!down && !f->input.lstick.X && !f->input.cstick.X && !f->input.cstick.Y) return;
+    ++pressed.count;
+    pressed.down = down;
+    pressed.stick_x = f->input.lstick.X * 100; pressed.stick_y = f->input.lstick.Y * 100;
+    pressed.c_x = f->input.cstick.X * 100; pressed.c_y = f->input.cstick.Y * 100;
+    pressed.state = state;
+    f->state_id = down & 0x80000000 ? (tumbling ? state : ASID_ESCAPEAIR) : !down && f->input.lstick.X ? ASID_FALL : ASID_ATTACKAIRN;
+}
+static GOBJ item;
+static GOBJ *plinks[64];
+static int items_gone;
+void Item_Destroy(GOBJ *object) { plinks[MATCHPLINK_ITEM] = 0; ++items_gone; }
 static void State(FighterData *f, int state) {
     f->TM.state_prev[0] = f->state_id;
     f->state_id = state;
     f->state.frame = 0;
-    f->cb.Anim = 0; f->cb.IASA = 0; f->cb.Phys = 0; f->cb.Coll = 0;
+    f->cb.Anim = 0; f->cb.IASA = f->ply ? (void *)CPUIASA : 0; f->cb.Phys = 0; f->cb.Coll = 0;
 }
 GOBJ *Fighter_GetGObj(int ply) { return ply < 2 ? &fighters[ply] : 0; }
 GOBJ *Fighter_GetSubcharGObj(int ply, int ms) { return ms ? &nanas[ply] : &fighters[ply]; }
@@ -174,6 +193,8 @@ void TestStart(int cpu, int cpu_ckind, int random) {
     top = 200;
     seed = random;
     *stc_colldata = &stage; *stc_collline = lines; *stc_collvert = verts;
+    memset(&pressed, 0, sizeof(pressed));
+    *stc_gobj_lookup = plinks;
     texts_used = paused = writes = ended = saved_card = placed = starts = 0;
     Event_Init(&event);
 }
@@ -279,4 +300,7 @@ int TestInfo(int key) {
     }
     return 0;
 }
+int TestPressed(int what) { return ((int *)&pressed)[what]; }
+void TestItem(void) { plinks[MATCHPLINK_ITEM] = &item; }
+int TestItems(void) { return plinks[MATCHPLINK_ITEM] != 0; }
 void TestStale(void) { stale[0][3] = stale[1][3] = 5; }

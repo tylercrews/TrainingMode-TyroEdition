@@ -42,7 +42,7 @@ EVENT_FAVORITE, EVENT_FAVORITE_SLOT = 62, 63  # TM_SETTING_EVENT_FAVORITE and _F
 CROUCH_CANCEL = 64  # TM_SETTING_CROUCH_CANCEL: its hit, its percent and the CPU the hit is for (T14).
 EDGE_CANCEL = 67  # TM_SETTING_EDGE_CANCEL, index 0: its mode (T14), the top bit of Ledgechase's rows.
 JUGGLE = 69  # TM_SETTING_JUGGLE (T14): slot 12's byte 0 bits 3-4 and bytes 1-3, each what's different from its default.
-UTHROW = 70  # TM_SETTING_UTHROW (T14): slot 11's byte 1 bits 0-6, each what's different from its default.
+UTHROW = 70  # TM_SETTING_UTHROW (T14): slot 11's byte 1 bits 0-6 and byte 2 bits 0-3, each what's different from its default.
 JAB_RESET = 68  # TM_SETTING_JAB_RESET, index 0: how you're knocked down (T14), the bit under that.
 METEOR_CANCEL = 65  # TM_SETTING_METEOR_CANCEL, index 0: its move (T14), in slot 14's byte 1 bits 5-6.
 FAVORITE_BIT, FAVORITES_SHOWN = 204, 51  # TM_EVENT_FAVORITE_FIRST_BIT and TM_EVENT_FAVORITES_SHOWN.
@@ -5564,17 +5564,18 @@ class EventColorTests(unittest.TestCase):
             m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x50')
             self.assertEqual([m.call('TMExtension_Read', EXT, *row[:2]) for row in rows], want, version)
 
-    def test_fox_upthrow_followups_menu_takes_the_sixth_global_words_byte_1(self):
+    def test_fox_upthrow_followups_menu_takes_the_sixth_global_words_bytes_1_and_2(self):
         m = self.m
-        rows = (0, 1, 1, 2), (1, 1, 1, 2), (2, 1, 1, 2), (3, 4, 0, 10)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
+        # Byte 1 is over byte 2.
+        rows = (8, 1, 1, 2), (9, 1, 1, 2), (10, 1, 1, 2), (11, 4, 0, 10), (0, 4, 0, 9)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
         get = lambda: [m.call('Settings_Get', UTHROW, i) for i in range(len(rows))]
         defaults = [row[2] for row in rows]
         self.assertEqual((get(), m.call('Settings_Get', UTHROW, len(rows))), (defaults, 0))  # Without a record,
         m.call('Settings_Set', 31, 0, 1)
         self.assertEqual((get(), self.globals6()[4:8]), (defaults, bytes(4)))  # and in one that never set them.
-        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x5A\x80\x34\x56')  # Everyone else's bits.
+        m.cpu.mem_write(EXT - GLOBALS6_AT, b'\x5A\x80\x30\x56')  # Everyone else's bits.
         whole, core, below, ledge, around = (bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows(), self.globals6())
-        now, want = list(defaults), 0x80
+        now, want = list(defaults), 0x8030
         for pick in (max, min, lambda choices: choices[len(choices) // 2]):
             for index, (shift, bits, default, count) in enumerate(rows):
                 value = pick(range(count))
@@ -5583,15 +5584,15 @@ class EventColorTests(unittest.TestCase):
                 m.call('TestClearDirty')
                 m.call('Settings_Set', UTHROW, index, value)
                 self.assertEqual((m.call('TestDirty'), get()), (int(changed), now), (index, value))
-                self.assertEqual(self.globals6(), around[:5] + bytes((want,)) + around[6:])
+                self.assertEqual(self.globals6(), around[:5] + want.to_bytes(2, 'big') + around[7:])
         m.call('TestClearDirty')
         for index, row in enumerate(rows):
             m.call('Settings_Set', UTHROW, index, row[3])  # Too big.
         m.call('Settings_Set', UTHROW, len(rows), 1)
         self.assertEqual((m.call('TestDirty'), get()), (0, now))
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
-        m.cpu.mem_write(EXT - GLOBALS6_AT + 1, b'\x7F')  # Past the last position: the default.
-        self.assertEqual(get(), [0, 0, 0, 0])
+        m.cpu.mem_write(EXT - GLOBALS6_AT + 1, b'\x7F\x0F')  # Past the last position and behavior: the defaults.
+        self.assertEqual(get(), [0, 0, 0, 0, 0])
         old = bytearray(whole); old[4] = 34  # A version 34 record doesn't own them.
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual([m.call('TMExtension_Read', EXT, UTHROW, i) for i in range(len(rows))], defaults)

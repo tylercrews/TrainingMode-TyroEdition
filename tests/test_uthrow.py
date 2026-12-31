@@ -26,9 +26,9 @@ ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
  TEXTS, CPU_SET) = range(21)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
-(SWAP, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, DISPLAY, OSDS, RESET, HELP, EXIT) = range(13)
-SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION = range(4)
-DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0}
+(SWAP, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, RESET, HELP, EXIT) = range(14)
+SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU = range(5)
+DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
 WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE = 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360
@@ -36,8 +36,8 @@ LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
 # Events OSDs' texts, then the score's and the DI Display's, after the timer's.
-HEADER, PUNISH, _, CONNECTED, CLOCK, SCORE, DI_TEXT = range(7)
-RED, GREEN, YELLOW = 0xFFA2BAFF, 0x8DFF6EFF, 0xFFF000FF
+HEADER, _, PUNISH, CONNECTED, CLOCK, SCORE, DI_TEXT = range(7)
+RED, CYAN, GREEN, YELLOW = 0xFFA2BAFF, 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF
 BATTLEFIELD = [(-68.4, 68.4, 0, 0), (-57.6, -20, 27.2, 1), (20, 57.6, 27.2, 1), (-18.8, 18.8, 54.4, 1)]
 
 
@@ -119,6 +119,7 @@ class Event(crouch.Probe):
         """Hit it at the end of a frame, from 1 on the first one you can act on, then see it on the next."""
         self.think(frame - 1)
         self.call('TestHurt', 13, 1, 6)
+        self.call('TestHitstun', 1)
         self.call('TestState', 1, FLY_N)
         self.think()
         self.call('TestHurt', 0, 0, 0)
@@ -305,24 +306,25 @@ class Throws(unittest.TestCase):
         self.assertEqual(window, u.window(FALCO, 1)[0])
         self.assertEqual(p.lines(PUNISH), ['Punish', f'{window}f', ''])
         self.assertEqual(p.lines(CONNECTED), ['Connected', '-', ''])
-        for frame, color in (1, GREEN), (window, GREEN), (window + 1, YELLOW), (window + 2, YELLOW):
+        hits = (1, CYAN), (window, CYAN), (window + 1, GREEN), (window + 4, GREEN), (window + 5, YELLOW), (window + 8, YELLOW), (window + 9, RED)
+        for frame, color in hits:
             p.row(START, 1)
             p.think()
             p.throw().hit(frame)
             self.assertEqual((p.info(HIT), p.info(FRAME)), (1, frame))
-            self.assertEqual(p.lines(CONNECTED), ['Connected', f'Frame {frame}', ''])
+            self.assertEqual(p.lines(CONNECTED), ['Connected', f'{frame}f', ''])
             self.assertEqual(p.call('TestColor', CONNECTED, 1) & 0xFFFFFFFF, color)
             p.hit(3)  # Only the first one's counted.
             self.assertEqual((p.info(FRAME), p.info(HITS) - p.info(ATTEMPTS)), (frame, 1))
             p.land()
         p.think(60)  # It's still up for the next one, until you throw it.
-        self.assertEqual((p.info(PHASE), p.lines(CONNECTED)[1]), (READY, f'Frame {window + 2}'))
+        self.assertEqual((p.info(PHASE), p.lines(CONNECTED)[1]), (READY, f'{window + 9}f'))
         p.throw()
         self.assertEqual(p.lines(CONNECTED)[1], '-')
         p.land()
         self.assertEqual(p.lines(CONNECTED), ['Connected', 'MISS', ''])
         self.assertEqual(p.call('TestColor', CONNECTED, 1) & 0xFFFFFFFF, RED)
-        self.assertEqual((p.info(HITS), p.info(ATTEMPTS)), (4, 5))
+        self.assertEqual((p.info(HITS), p.info(ATTEMPTS)), (len(hits), len(hits) + 1))
 
     def test_lasers_arent_followups_and_a_regrab_is(self):
         p = Event()
@@ -338,6 +340,62 @@ class Throws(unittest.TestCase):
         self.assertEqual(p.info(PHASE), FOLLOW)
         p.throw().land()
         self.assertEqual((p.info(HITS), p.info(ATTEMPTS)), (1, 1))
+
+    def test_it_does_its_behavior_on_the_first_frame_it_can_act(self):
+        x, a, b, left, right = 0x400, 0x100, 0x200, -100, 100
+        wants = [None, (x, 0, 0, 0, 0), None, (a, 0, 0, 0, 0), (0, 0, 0, right, 0), (0, 0, 0, left, 0), (0, 0, 0, 0, 100), (0, 0, 0, 0, left),
+                 (b, 0, left, 0, 0)]
+        names = ['None', 'Jump', 'Air Dodge', 'Neutral Air', 'Forward Air', 'Back Air', 'Up Air', 'Down Air', 'Down B']
+        def pressed(p):
+            return tuple(p.call('TestPressed', i) for i in range(1, 6))
+        def count(p):
+            return p.call('TestPressed', 0)
+        for option, (want, name) in enumerate(zip(wants, names)):
+            with self.subTest(name):
+                p = Event()
+                p.row(BEHAVIOR, option)
+                self.assertEqual((p.shown(BEHAVIOR), p.call('TestSaved', SAVED_CPU)), (name, option))
+                p.think()
+                p.throw()
+                facing = struct.unpack('>f', p.m.cpu.mem_read(p.cpu + FACING, 4))[0]
+                p.think(20)
+                self.assertEqual(count(p), 0)  # Not in hitstun.
+                p.call('TestHitstun', 0)
+                p.think()
+                if name == 'Air Dodge':
+                    self.assertEqual((count(p), pressed(p)[0], abs(pressed(p)[1])), (1, 0, 100))  # Out of the tumble first.
+                    p.think()
+                    self.assertEqual((count(p), pressed(p)), (2, (-0x80000000 | 0x40, 0, 0, 0, 0)))
+                elif want:
+                    want = (*want[:3], int(want[3] * facing), want[4])
+                    self.assertEqual((count(p), pressed(p)), (1, want))
+                before = count(p)
+                p.think(5)
+                self.assertEqual(count(p), before)  # Once,
+                p.call('TestState', 1, FLY_TOP)
+                p.call('TestHurt', 9, 1, 0)
+                p.call('TestHitstun', 1)
+                p.think(10)
+                self.assertEqual(count(p), before)
+                p.call('TestHitstun', 0)
+                p.think(2)
+                self.assertEqual(count(p), 2 * before)  # and again after another hit.
+
+    def test_its_own_hitlag_isnt_a_new_hit_and_its_bomb_goes(self):
+        p = Event()
+        p.row(BEHAVIOR, 8)
+        p.think()
+        p.throw()
+        p.call('TestHitstun', 0)
+        p.think(3)
+        p.call('TestHurt', 0, 0, 5)  # It hit you.
+        p.think(5)
+        p.call('TestHurt', 0, 0, 0)
+        p.call('TestItem')
+        p.think(3)
+        self.assertEqual((p.call('TestPressed', 0), p.info(HIT), p.info(PHASE), p.call('TestItems')), (1, 0, FOLLOW, 1))
+        p.think(26)
+        self.assertEqual((p.info(PHASE), p.call('TestItems')), (READY, 0))
 
     def test_dying_ends_it(self):
         p = Event()
@@ -545,8 +603,8 @@ class Menu(unittest.TestCase):
         self.assertEqual((p.info(ENDED), p.info(CARD)), (13, 1))
 
     def test_saved_settings_load_and_the_rest_dont(self):
-        p = Event(PUFF, saved={SAVED_DISPLAY: 0, SAVED_OSDS: 0, SAVED_CAP: 0, SAVED_POSITION: 7})
-        self.assertEqual([p.value(row) for row in (DISPLAY, OSDS, CAP, POSITION)], [0, 0, 0, 7])
+        p = Event(PUFF, saved={SAVED_DISPLAY: 0, SAVED_OSDS: 0, SAVED_CAP: 0, SAVED_POSITION: 7, SAVED_CPU: 4})
+        self.assertEqual([p.value(row) for row in (DISPLAY, OSDS, CAP, POSITION, BEHAVIOR)], [0, 0, 0, 7, 4])
         self.assertEqual((p.value(END), p.info(WRITES)), (NO_END, 0))
 
     def test_reset_stats(self):
