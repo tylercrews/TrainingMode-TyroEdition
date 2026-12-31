@@ -15,6 +15,7 @@ import recovery_sim as base
 
 AIR_DODGE = 236
 PLATFORM_OPTION = 9  # LC_PLATFORM
+RETREAT = 2  # ROUTE_PUFF_RETREAT_FAIR
 RISERS = ('Yoshi', 'Ness', 'Peach', 'Mewtwo')  # Their double jumps are animations that speed up.
 NUDGES = (0, 0), (0, .4), (0, -.4), (.4, 0), (-.4, 0)  # Hanging a bit off from where the simulator has it.
 # Which of LedgeRoutes are whose.
@@ -62,9 +63,9 @@ STATES = {'Neutral Air': 65, 'Forward Air': 66, 'Back Air': BAIR, 'Up Air': 68, 
 
 # The rows that end back on the ledge, the ones that don't hit, and the frames a row should be over by: what it takes
 # to be the option it says it is.
-BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Falling Forward Air', 'Up-B Stall', 'Side-B Stall', 'Down-B Stall'}
+BACK = {'Back Air Refresh', 'Empty Refresh', 'Forward Air Refresh', 'Retreating Forward Air', 'Up-B Stall', 'Side-B Stall', 'Down-B Stall'}
 HARMLESS = {'Empty Refresh', 'Side-B Onto Stage'}
-ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Falling Forward Air': (75, 86),
+ENDS = {'Empty Refresh': (37, 42), 'Forward Air Refresh': (40, 55), 'Retreating Forward Air': (44, 56),
         'Delayed Forward Air': (55, 70), 'Delayed Down Air': (55, 70),
         'Up-B Stall': (29, 80), 'Side-B Stall': (29, 80), 'Down-B Stall': (29, 40)}
 # Whose stall has no hitbox, or one the simulator can't see: his charge has no fire, or it's a teleport.
@@ -111,7 +112,7 @@ def routes(job):
         for jump in range(jumps):
             for press in range(presses):
                 for nudge in NUDGES if stage == 'Final Destination' and side == 1 else NUDGES[:1]:
-                    hop = cpu.climb(after=('SimRouteFrames', route, jump, press), nudge=nudge)
+                    hop = cpu.climb(after=('SimRouteFrames', route, jump, press), seed=1 + jump * presses + press, nudge=nudge)
                     out.append(((name, stage, side, route, jump, press, nudge), bool(onto), hop))
     return out
 
@@ -281,6 +282,25 @@ class LedgeHopTests(unittest.TestCase):
             for where, onto, hop in found:
                 with self.subTest(where=where):
                     self.assertEqual(hop.result, 'stage' if onto else 'ledge')
+
+    def test_jigglypuffs_retreating_forward_air_goes_out_and_falls_back_to_the_ledge_with_one_jump(self):
+        # In 56 of them from real replays, she's back on frame 47 to 62 and goes 6 to 34 out, 16 in the middle.
+        out = []
+        for found in self.pool.map(routes, [('Jigglypuff', t, s) for t in base.STAGES for s in (1, -1)]):
+            for where, _, hop in found:
+                if where[3] != RETREAT:
+                    continue
+                with self.subTest(where=where):
+                    states = {f.state for f in hop.frames}
+                    self.assertEqual(hop.result, 'ledge')
+                    self.assertEqual(len(states & set(MULTIJUMPS)), 1)
+                    self.assertGreater(min(f.h for f in hop.frames), -13)  # It used to fall to 45 under.
+                    self.assertTrue(44 <= hop.last.n <= 56, hop.last.n)
+                    self.assertGreater(hop.hits[0].inside, -5)  # It hits at the ledge, and then she backs off.
+                    out.append(-min(f.inside for f in hop.frames))
+        self.assertGreater(min(out), 8)
+        self.assertLess(max(out), 34)
+        self.assertTrue(13 < sorted(out)[len(out) // 2] < 19)
 
     def test_everyones_ledgedashes_land_right_after_the_air_dodge_on_every_stage(self):
         first = {}

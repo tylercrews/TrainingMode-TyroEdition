@@ -193,7 +193,7 @@ Score slots 7..9, which nothing ever wrote. A `TYEX` record of version 32 (T14) 
 | | 11-16 | Falco: Double Laser, Neutral Air, Back Air, Down Air (On to start), Up Air, Forward Air (Off to start) |
 | | 17-21 | Marth: Forward Air, Neutral Air, Down Air (On to start), Up Air, Back Air (Off to start) |
 | | 22-23 | Jigglypuff: Empty Refresh, Forward Air Refresh (On to start) |
-| `TM_LEDGECHASE_ROWS2` | 0-3 | Jigglypuff: Falling Forward Air, Pound, Delayed Forward Air (On to start), Delayed Down Air (Off to start) |
+| `TM_LEDGECHASE_ROWS2` | 0-3 | Jigglypuff: Retreating Forward Air, Pound, Delayed Forward Air (On to start), Delayed Down Air (Off to start) |
 | | 4-6 | Fox: Ledgedash Shine, Up-B Stall, Side-B Onto Stage (On to start) |
 | | 7-9 | Falco: the same three (On to start) |
 | | 10-13 | Marth: Ledgedash Grab, Ledgedash Forward Air, Side-B Stall, Up-B Stall (On to start) |

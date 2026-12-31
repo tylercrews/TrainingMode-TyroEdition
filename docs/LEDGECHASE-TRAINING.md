@@ -86,7 +86,9 @@ shine, Marth's grab and forward air) brings its own action for after the landing
 in place of CPU Action (Grounded). The others are in `LedgeRoutes`
 (`src/ledge_hop.h`): an optional jump, one move, then back to the ledge
 (`ReturnToLedge`) or onto the stage, with the jump and the press each on a frame
-picked from a few. A delayed ledge hop jumps once more over the stage before its
+picked from a few. Jigglypuff's Retreating Forward Air also drifts out toward the blast
+zone after it hits (`RunRetreat`), only as far as she can and still fall back onto the
+ledge without another jump. A delayed ledge hop jumps once more over the stage before its
 aerial. A side platform row double jumps up to the platform by the ledge, holding in
 from the jump, then stays there or drops through with an aerial or a laser. The
 CPU checks its jump against the platform first (`LedgePlatform_Lands`), so on a stage

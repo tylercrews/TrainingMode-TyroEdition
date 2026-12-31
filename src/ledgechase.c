@@ -92,14 +92,14 @@ static EventMenu Menu_Setup = {.name = "Ledge Setup", .options = Options_Setup, 
 
 /* Ledge Options: what each CPU does from the ledge that's its own, a row each. */
 #define LEDGE_ROW(label, ...) {.kind = OPTKIND_TOGGLE, .name = label, .desc = {__VA_ARGS__}, .OnChange = ChangeLedgeRow}
-enum { PUFF_EMPTY, PUFF_FAIR_REFRESH, PUFF_BAIR, PUFF_FALLING_FAIR, PUFF_FAIR, PUFF_LATE_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_LATE_DAIR, PUFF_NAIR, PUFF_POUND, PUFF_PLATFORM };
+enum { PUFF_EMPTY, PUFF_FAIR_REFRESH, PUFF_BAIR, PUFF_RETREAT_FAIR, PUFF_FAIR, PUFF_LATE_FAIR, PUFF_UAIR, PUFF_DAIR, PUFF_LATE_DAIR, PUFF_NAIR, PUFF_POUND, PUFF_PLATFORM };
 enum { SPACIE_LASERS, SPACIE_NAIR, SPACIE_BAIR, SPACIE_DAIR, SPACIE_UAIR, SPACIE_FAIR, SPACIE_SHINE, SPACIE_STALL, SPACIE_SIDEB, SPACIE_PLATFORM, SPACIE_PLATFORM_DROP, SPACIE_PLATFORM_LASER };
 enum { MARTH_FAIR, MARTH_NAIR, MARTH_DAIR, MARTH_UAIR, MARTH_BAIR, MARTH_GRAB, MARTH_DASH_FAIR, MARTH_SIDEB, MARTH_UPB };
 static EventOption Options_Puff[] = {
     LEDGE_ROW("Empty Refresh", "Drop, jump and take the ledge back with no attack.", "It's the safest, and leaves the least time to hit her."),
     LEDGE_ROW("Forward Air Refresh", "Forward air over the ledge, then take it back."),
     LEDGE_ROW("Back Air Refresh", "Jump turned away, back air toward the stage, then", "back to the ledge with Sing, a jump, or both."),
-    LEDGE_ROW("Falling Forward Air", "Drop with a forward air, then jump back up to the", "ledge. She's open a long time, so punish this one."),
+    LEDGE_ROW("Retreating Forward Air", "Jump with a forward air, drift out toward the blast", "zone, then fall back to the ledge."),
     LEDGE_ROW("Ledge Hop Forward Air", "Double jump onto the stage with a forward air."),
     LEDGE_ROW("Delayed Forward Air", "Jump again over the stage first, so the forward air", "comes out late."),
     LEDGE_ROW("Ledge Hop Up Air", "Double jump onto the stage with an up air."),
@@ -240,7 +240,7 @@ static const LedgeRow Ledge_Rows[] = {
     {&Menu_Marth, MARTH_BAIR, 0, LC_HOP, CPUACT_BAIR},
     {&Menu_Puff, PUFF_EMPTY, 1, LC_ROUTE, ROUTE_PUFF_EMPTY},
     {&Menu_Puff, PUFF_FAIR_REFRESH, 1, LC_ROUTE, ROUTE_PUFF_FAIR},
-    {&Menu_Puff, PUFF_FALLING_FAIR, 1, LC_ROUTE, ROUTE_PUFF_FALLING_FAIR},
+    {&Menu_Puff, PUFF_RETREAT_FAIR, 1, LC_ROUTE, ROUTE_PUFF_RETREAT_FAIR},
     {&Menu_Puff, PUFF_POUND, 1, LC_ROUTE, ROUTE_PUFF_POUND},
     {&Menu_Puff, PUFF_LATE_FAIR, 1, LC_LATE_HOP, CPUACT_FAIR},
     {&Menu_Puff, PUFF_LATE_DAIR, 0, LC_LATE_HOP, CPUACT_DAIR},
@@ -402,6 +402,7 @@ typedef struct LedgechaseData {
         float last_frame;
         int cancelled; // It has pressed its L-cancel.
         int lead; // How many frames before landing the aerial's hit should come out.
+        int turned; // It has retreated as far as it's going to.
         LedgeLaserPlan laser;
     } air[2];
     LedgeRefresh refresh; // Jigglypuff's.
@@ -1081,6 +1082,31 @@ static float NextJumpRise(FighterData *ft) {
         return LC_JumpRise(ft->multi_jump_desc->jump_vel_y[used], ft->attr.gravity);
     return JumpRise(ft);
 }
+/* How many frames it takes to drift back to in front of the ledge. */
+static int FramesBack(FighterData *ft, LedgechaseData *data) {
+    return LedgeRetreat_FramesBack((data->ledge.X - ft->phys.pos.X) * data->inward, -ft->phys.self_vel.X * data->inward,
+        ft->attr.aerial_drift_stick_mult + ft->attr.aerial_drift_base, ft->attr.aerial_drift_max);
+}
+/* A retreating aerial's drift: in to the ledge until it hits, then out as far as it picked, or as far as it can and
+ * still fall onto the ledge. Returns 0 once it's time to go back. */
+static int RunRetreat(GOBJ *cpu, LedgechaseData *data) {
+    FighterData *ft = cpu->userdata;
+    int ms = ft->flags.ms, index = AerialIndex(data->air[ms].action);
+    float height = ft->phys.pos.Y - data->ledge.Y, out = (data->ledge.X - ft->phys.pos.X) * data->inward;
+    if (data->air[ms].turned) return 0;
+    if (!data->air[ms].started || (index >= 0 && !AirReady(ft) && ft->state.frame < LedgeAerials[ft->kind][index].first)) {
+        QueueInput(cpu, 0, height < -LC_LIP_DEPTH ? StickUnderLip(ft, data, ft->coll_data.ecbCurr_right.X) : DriftTo(ft, data, 1), 0);
+        return 1;
+    }
+    int left = LedgeRetreat_FramesLeft(height, ft->phys.self_vel.Y, ft->attr.gravity, ft->attr.terminal_velocity,
+        LedgeReach_Of(&ft->coll_data).low);
+    if (out >= LEDGE_RETREAT_OUT + data->air[ms].lead % LEDGE_RETREAT_ROLLS || FramesBack(ft, data) + LEDGE_RETREAT_SPARE >= left) {
+        data->air[ms].turned = 1;
+        return 0;
+    }
+    QueueInput(cpu, 0, -data->inward * 127, 0);
+    return 1;
+}
 /* Fall back to the ledge, from in front of it, jumping again if it's too low. */
 static void ReturnToLedge(GOBJ *cpu, LedgechaseData *data) {
     FighterData *ft = cpu->userdata;
@@ -1098,7 +1124,8 @@ static void ReturnToLedge(GOBJ *cpu, LedgechaseData *data) {
         int jumps = ft->jump.jumps_used;
         RunNativeIASA(cpu);
         if (ft->jump.jumps_used > jumps) QueueInput(cpu, 0, drift, 0);
-    } else if (vy < 0 && !ft->flags.is_fastfall && height > reach.low + fast && ft->ledge_cooldown * fast < height - reach.low) {
+    } else if (vy < 0 && !ft->flags.is_fastfall && height > reach.low + fast && ft->ledge_cooldown * fast < height - reach.low &&
+        FramesBack(ft, data) * fast < height - reach.low) {
         QueueInput(cpu, 0, drift, -127); // Only this frame: holding down would let the ledge go by.
         Fighter_PhysAir_CheckFastfall(ft);
     }
@@ -1121,7 +1148,8 @@ static void RunRoute(GOBJ *cpu, LedgechaseData *data) {
             if (route->flags & LEDGE_ROUTE_FAST) {
                 QueueInput(cpu, 0, 0, -127);
                 Fighter_PhysAir_CheckFastfall(ft);
-            } else QueueInput(cpu, 0, onto ? HopDrift(ft, data) : DriftTo(ft, data, -LEDGE_REFRESH_OUT), 0);
+            } else if (route->flags & LEDGE_ROUTE_RETREAT) RunRetreat(cpu, data);
+            else QueueInput(cpu, 0, onto ? HopDrift(ft, data) : DriftTo(ft, data, -LEDGE_REFRESH_OUT), 0);
         } else if (PressMove(cpu, route->action, data->inward)) {
             data->air[ms].started = 1;
             *phase = LC_RETURN_JUMP;
@@ -1133,7 +1161,7 @@ static void RunRoute(GOBJ *cpu, LedgechaseData *data) {
             QueueInput(cpu, 0, drift, -127);
             Fighter_PhysAir_CheckFastfall(ft);
         }
-    } else ReturnToLedge(cpu, data);
+    } else if (!(route->flags & LEDGE_ROUTE_RETREAT) || !RunRetreat(cpu, data)) ReturnToLedge(cpu, data);
 }
 /* A double jump up to the side platform, from the frame after it lets go. */
 static void RunPlatform(GOBJ *cpu, LedgechaseData *data) {

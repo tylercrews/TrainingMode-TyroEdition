@@ -36,7 +36,7 @@ Each character's rows (`Ledge_Rows` in [src/ledgechase.c](../src/ledgechase.c)).
 
 | CPU | Rows |
 | --- | --- |
-| Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Falling Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air, **Side Platform Drop Aerial** |
+| Jigglypuff | **Empty Refresh**, **Forward Air Refresh**, **Back Air Refresh**, **Retreating Forward Air**, ledge hop **Forward Air**, **Up Air**, **Down Air**, Neutral Air and **Pound**, **Delayed Forward Air**, Delayed Down Air, **Side Platform Drop Aerial** |
 | Fox | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, Down Air, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
 | Falco | Ledge hop **Double Laser**, **Neutral Air**, **Back Air**, **Down Air**, Up Air and Forward Air, **Ledgedash Shine**, **Up-B Stall**, **Side-B Onto Stage**, **Side Platform Aerial**, **Side Platform Drop Aerial**, **Side Platform Drop Laser** |
 | Marth | Ledge hop **Forward Air**, **Neutral Air**, **Down Air**, Up Air and Back Air, **Ledgedash Grab**, **Ledgedash Forward Air**, **Side-B Stall**, **Up-B Stall** |
@@ -85,14 +85,14 @@ What was wrong, flown on Final Destination at Low (Auto):
 
 ## Jigglypuff's planking
 
-From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-combat-puff-planking-and-save.html), except the last refresh, which is an estimate.
+From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-combat-puff-planking-and-save.html), except the retreating fair, which is from real replays ([below](#the-retreating-fair)).
 
 | Option | Hits | You can hit her |
 | --- | --- | --- |
 | Refresh: let go, jump, regrab (**Empty Refresh**) | | 30-38 |
 | Refresh with a fair (**Forward Air Refresh**) | from 9 | 30-42 |
 | Refresh with a bair, then Sing to regrab | from 15 | 30-50 |
-| Falling fair under the ledge, two jumps back (**Falling Forward Air**) | | about 55-60 frames, the one to punish |
+| Fair, then drift out and fall back (**Retreating Forward Air**) | from 9 | 30-50 |
 | Poke: fair | | 30-44 |
 | Poke: bair, L-canceled | 16 | 30-44 |
 | Poke: up air, L-canceled | 11-14 | 30-47 |
@@ -105,7 +105,7 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 | --- | --- | --- | --- |
 | Empty Refresh | jumps on 2 to 5, fast falls | | 38-40, on the ledge |
 | Forward Air Refresh | jumps on 2 to 4, fair 1 to 9 later | from 10-15 | 46-49, on the ledge |
-| Falling Forward Air | fair on 2 to 7, falls to about 45 under, two jumps | from 8-13 | 79-83, on the ledge |
+| Retreating Forward Air | jumps on 2 to 5, fair 2 to 9 later, drifts 9 to 24 out | from 10-20 | 46-53, on the ledge |
 | Ledge Hop Pound | jumps on 2 to 4, Pound 4 to 14 later | from 23-29 | 62-68, on the stage |
 | Delayed Forward and Down Air | jumps twice, then the aerial on the way down | from 51-57 | 62, on the stage |
 
@@ -121,6 +121,25 @@ From [Alex's Puff Stuff](https://alexspuffstuff.blogspot.com/2017/06/how-to-comb
 - Regrabbing picks a new ledge option, until you hit her, she's on stage or she's out of **Max Refreshes**.
 - Staying on the ledge is open from frame 38 after the grab.
 - To beat it: something out as she regrabs, or waiting on the side platform for a fall-through bair.
+
+### The retreating fair
+
+This row was **Falling Forward Air**: a fair straight down off the ledge, then two jumps back up from 45 under it. It was a guess, and real Puffs don't do it. In 158 of the user's Slippi games with a Puff, she let go of the ledge into a fall 1,447 times:
+
+- 70 of those had a fair and ended back on the ledge. She jumped before the fair in every one, and 56 of them took only that one jump.
+- She faired before jumping 7 times. None got back to the ledge within 150 frames: one died, one was hit, and the rest were still out there.
+
+The 56 with one jump, as the lowest, 10th percentile, median, 90th percentile and highest:
+
+| | | | | | |
+| --- | --- | --- | --- | --- | --- |
+| Jumps on frame | 2 | 3 | 4 | 7 | 17 |
+| Fairs this long after | 1 | 2 | 5 | 9 | 11 |
+| Farthest out from the ledge | 6 | 10 | 16 | 26 | 34 |
+| On the ledge again at | 47 | 49 | 51 | 57 | 62 |
+
+- She holds in until about when the fair hits, holds out until about frame 36, then holds in again as she falls onto the ledge.
+- The row does the same (`RunRetreat`). It turns back early if it's running out of time to make it without another jump.
 
 ## Fox, Falco and Marth
 
@@ -229,7 +248,7 @@ The CPU flies the jump in its head first (`LedgePlatform_Lands`, [src/ledge_hop.
 - [ ] Fox's too.
 - [ ] Aerials from the ledge look natural for Fox, Falco, Marth and Jigglypuff, and reach you at Close and Mid.
 - [ ] Jigglypuff's ledge hop back air hits toward the stage at At Ledge and Close, and all three ways back to the ledge look natural.
-- [ ] Jigglypuff's Falling Forward Air, Pound and delayed aerials look like a real Puff's, and the Planking preset feels like one planking.
+- [ ] Jigglypuff's Retreating Forward Air, Pound and delayed aerials look like a real Puff's, and the Planking preset feels like one planking.
 - [ ] Fox's, Falco's and Marth's ledgedashes work every time from both ledges, and the shine, grab or forward air comes right out of the landing.
 - [ ] Fox's and Falco's Up-B Stall grabs the ledge instead of launching, and Marth's two stalls look right.
 - [ ] Everyone else's Ledge Dash, a few tries each.

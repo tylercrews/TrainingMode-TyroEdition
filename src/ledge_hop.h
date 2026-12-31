@@ -74,9 +74,10 @@ static float LedgeRefresh_Inside(float target) {
 enum LedgeRouteFlag {
     LEDGE_ROUTE_STAGE = 1,  // Ends on the stage. The rest take the ledge back.
     LEDGE_ROUTE_FAST = 2,   // Fast falls until it goes.
+    LEDGE_ROUTE_RETREAT = 4, // Comes in with it, then drifts out over the blast zone before it goes back.
 };
 typedef struct LedgeRoute { u8 action, jump, more_jump, press, more_press, flags; } LedgeRoute; // action is a CPUACT.
-enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_FALLING_FAIR, ROUTE_PUFF_POUND,
+enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_RETREAT_FAIR, ROUTE_PUFF_POUND,
     ROUTE_FOX_UPB, ROUTE_FALCO_UPB, ROUTE_SPACIE_SIDEB, ROUTE_MARTH_UPB, ROUTE_MARTH_SIDEB,
     ROUTE_SHEIK_UPB, ROUTE_PEACH_UPB, ROUTE_PIKACHU_UPB, ROUTE_SAMUS_UPB, ROUTE_YOSHI_DOWNB, ROUTE_DOC_SIDEB,
     ROUTE_GANON_UPB, ROUTE_MARIO_SIDEB, ROUTE_YOUNGLINK_UPB, ROUTE_DONKEY_UPB, ROUTE_LINK_UPB, ROUTE_ROY_UPB,
@@ -84,7 +85,7 @@ enum LedgeRouteId { ROUTE_PUFF_EMPTY, ROUTE_PUFF_FAIR, ROUTE_PUFF_FALLING_FAIR, 
 static const LedgeRoute LedgeRoutes[ROUTE_COUNT] = {
     [ROUTE_PUFF_EMPTY] = {CPUACT_NONE, 2, 3},
     [ROUTE_PUFF_FAIR] = {CPUACT_FAIR, 2, 2, 1, 8},
-    [ROUTE_PUFF_FALLING_FAIR] = {CPUACT_FAIR, 0, 0, 2, 5},
+    [ROUTE_PUFF_RETREAT_FAIR] = {CPUACT_FAIR, 2, 3, 2, 7, LEDGE_ROUTE_RETREAT}, // Her frames in real replays.
     [ROUTE_PUFF_POUND] = {CPUACT_SIDEBTOWARD, 2, 2, 4, 10, LEDGE_ROUTE_STAGE},
     [ROUTE_FOX_UPB] = {CPUACT_UPB, 0, 0, 2, 2}, // The fire's charge takes the ledge, so it never goes off.
     [ROUTE_FALCO_UPB] = {CPUACT_UPB, 2, 2, 1, 1}, // He hangs too low to do it without a jump.
@@ -110,6 +111,29 @@ static const LedgeRoute LedgeRoutes[ROUTE_COUNT] = {
     [ROUTE_KIRBY_UPB] = {CPUACT_UPB, 0, 0, 20, 3, LEDGE_ROUTE_FAST},
     [ROUTE_BOWSER_UPB] = {CPUACT_UPB, 0, 0, 8, 3, LEDGE_ROUTE_FAST},
 };
+/* A retreat's drift: how far out of the ledge it turns back (its speed carries it about 6 more), and how many frames
+ * it leaves over to get back to it in, so it needs no other jump. */
+enum { LEDGE_RETREAT_OUT = 6, LEDGE_RETREAT_ROLLS = 15, LEDGE_RETREAT_SPARE = 3 };
+/* Frames to drift back to LEDGE_REFRESH_OUT from `out`, going out at `speed`. */
+static int LedgeRetreat_FramesBack(float out, float speed, float accel, float most) {
+    int frames = 0;
+    while (out > LEDGE_REFRESH_OUT && frames < 60) {
+        speed = speed - accel < -most ? -most : speed - accel;
+        out += speed;
+        ++frames;
+    }
+    return frames;
+}
+/* Frames until a fighter `height` over the ledge falls to `low`, up to 60. */
+static int LedgeRetreat_FramesLeft(float height, float vy, float gravity, float terminal, float low) {
+    int frames = 0;
+    while (height > low && frames < 60) {
+        vy = vy - gravity < -terminal ? -terminal : vy - gravity;
+        height += vy;
+        ++frames;
+    }
+    return frames;
+}
 /* The aerials each character with one row for them uses from a ledge hop, by internal kind. */
 enum { LEDGE_NAIR = 1, LEDGE_FAIR = 2, LEDGE_DAIR = 4, LEDGE_BAIR = 8, LEDGE_UAIR = 16 };
 static const u8 LedgeHopAerials[FTKIND_ROY + 1] = {
