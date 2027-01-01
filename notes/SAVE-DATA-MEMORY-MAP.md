@@ -233,7 +233,7 @@ Byte 0 is Crouch Cancel Training's (T14, no version bump, `TM_SETTING_CROUCH_CAN
 
 | Bits | Setting |
 | --- | --- |
-| 0-6 | Move Selection's hit (`TM_CC_HIT`): its place among its character's hits in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), 0 to 127. The most any character has is 88 |
+| 0-6 | Move Selection Table's hit (`TM_CC_HIT`): its place among its character's hits in [src/crouch_cancel_hits.h](../src/crouch_cancel_hits.h), 0 to 127. The most any character has is 88 |
 | 7 | Percent (`TM_CC_PERCENT`): 0 Last Standing (the default), 1 Last Knockdown |
 
 The character that hit belongs to is in the [fourth global word](#fourth-global-word-0x1ab00x1ab3).

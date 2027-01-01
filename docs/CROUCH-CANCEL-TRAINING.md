@@ -42,7 +42,7 @@ On the right, as the hitlag ended, which is when DI and the pull to the floor co
 ## The menu
 
 - **Change Characters/Stage:** both characters and the stage at once.
-- **Move Selection** (saved): every hit the CPU has, with your character's percents. The one in use is green, and the gray ones aren't ready, with the reason at the bottom. **Good DI** and **Bad DI** are the last percent it leaves you standing at, DIing straight down and with the worst DI that still crouches. **Knockdown** is the last percent it only knocks you down at. Left and right go a page at a time, and holding R scrolls faster. It goes back to the first hit when the CPU is someone else.
+- **Move Selection Table** (saved): every hit the CPU has, with your character's percents. The one in use is green, and the gray ones aren't ready, with the reason at the bottom. **Good DI** and **Bad DI** are the last percent it leaves you standing at, DIing straight down and with the worst DI that still crouches. **Knockdown** is the last percent it only knocks you down at. Left and right go a page at a time, and holding R scrolls faster. It goes back to the first hit when the CPU is someone else.
 - **Percent** (saved): **Last Standing**, the last percent that hit leaves you standing at, or **Last Knockdown**, the last one that only knocks you down, so tech and then punish. Both are with good DI. A hit that never gets that far starts you at 100%, and one that's always past it at 0%.
 - **Help** and **Exit.**
 
@@ -52,7 +52,7 @@ Every jab, tilt, smash, dash attack, aerial, special and projectile, including t
 
 Still to come, and listed so a saved pick never moves: Ness's up and down smashes, which are his yo-yo and need their own spacing, getup and ledge attacks, and Luigi's taunt.
 
-A few can't happen at all, and Move Selection says why:
+A few can't happen at all, and Move Selection Table says why:
 
 - **Nana's hits,** Squall Hammer with her and Belay, since she sits this out.
 - **Farore's Wind reappearing.** The game clears its hitbox on the same frame it makes it, so it can never hit anyone.

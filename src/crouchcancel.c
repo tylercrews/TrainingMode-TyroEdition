@@ -41,7 +41,7 @@ static struct {
     int changed;            // A menu pick to start over with.
 } setup = {.hmn_kind = -1, .cpu_kind = -1, .side = -1};
 static CCLimits limits[CC_MOST_HITS];
-// The ones Move Selection lists: all but the parts of a whole move.
+// The ones Move Selection Table lists: all but the parts of a whole move.
 static u8 listed[CC_MOST_HITS];
 static int listed_count;
 
@@ -145,7 +145,7 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_FUNC,
-        .name = "Move Selection",
+        .name = "Move Selection Table",
         .desc = {move_desc[0], move_desc[1], move_desc[2],
                  "A: see every hit. This setting is saved."},
         .value_string = move_value,
@@ -904,7 +904,7 @@ static void CreateHUD(GOBJ *gobj) {
     GObj_AddGXLink(gobj, DrawPanel, GXLINK_HUD, 80);
 }
 
-// Move Selection -------------------------------------------------------------
+// Move Selection Table -------------------------------------------------------
 
 /* Every hit the CPU has, with its percents against you: a screen of its own,
  * since a menu row has one value. */
