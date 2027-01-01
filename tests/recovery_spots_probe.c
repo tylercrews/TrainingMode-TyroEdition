@@ -74,6 +74,10 @@ int TestDraw(int kind, int outward, int shades, int plain, int skip) {
     RecoverySpots_Draw(&test_ft, (Vec2) { 100.f * outward, 0 }, outward, &Recovery_Shades[shades], plain, skip);
     return test_starts;
 }
+/* The stage they're drawn on. */
+static int test_stage_id = GRKINDEXT_FD;
+int Stage_GetExternalID() { return test_stage_id; }
+void TestStage(int id) { test_stage_id = id; }
 /* The kill line, on a stage with these blast zones. */
 static float test_blast[3];
 float Stage_GetBlastzoneLeft() { return test_blast[0]; }

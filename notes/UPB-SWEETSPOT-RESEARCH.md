@@ -425,6 +425,18 @@ The other aimed up-Bs don't get it yet: their travels don't turn the model the s
 
   From farther out, more of them miss the underside.
 
+### Fox's arrow on Yoshi's Story
+
+Recovery Sweetspots' `SPOT_WALLRIDE` row ([what you see](../docs/RECOVERY-SWEETSPOTS.md#from-straight-below-on-yoshis-story)), for falling straight down the side. `wallride_mark` in `scripts/recovery_spots.py` flies whole up-Bs there, charge included, with the stage's own collision.
+
+- **The height** is 2 over the kill line, 74.2 under the ledge.
+- **The angle** is the stick at (38, 70) of 80, 61.5 degrees. Of every aim it's the one whose grabs are the most evenly around that height: from 77.7 to 70.7 under. One notch flatter (59.9) is 76.2 to 69.7 and one steeper (63.1) is 78.7 to 71.7.
+- **Nothing else changes it:** 1 to 25 out, drifting 0.8 either way, facing away, or holding in, holding the angle or letting go after the travel all grab from the same heights.
+- **Straight up** grabs from there too, on the way back down. His feet get to 4.5 over the ledge, and with the arrow 6.1 under it.
+- **Falco** grabs from that height at no angle: even straight up he only rises 56.
+
+**Checked in the real game** (a private Dolphin, both ledges): at that angle all 11 up-Bs grabbed, from 77.2 to 71.7 under and 3 to 20 out, two of them falling down the side first. From 80.2 under he died and from 68.2 he landed on the stage, as the simulation has it. A notch either way grabbed too.
+
 **In the event** (`src/wallride.h`): `Wall_Find` follows the wall lines down from the ledge, and `Wall_Rides` checks that the travel meets one of them before any underside or other wall, using his ECB's side and top at that angle. A tick beside the wall for every 10° from 20 to 70 (or each B0XX angle, with B0XX Angles on) has the angle to hold from that height. It's only there if it works from right against the wall, which works from anywhere farther out too. While you charge inside the ring, the white line and Held / Need are the ride's, and the live line goes up the wall: green within 2 of the 6, yellow where it only grabs from some sides.
 
 **Checked against the game's own code** (`tests/test_wallride.py`): every mark flown from 0 to 45 out, the angle Need gives from a grid of spots, and green and red rides, on all six stages.

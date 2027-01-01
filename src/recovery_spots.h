@@ -16,7 +16,8 @@
  * - Up-B: a ring, or a dot with a line on from it. The dot is the fastest grab.
  *   Fox's and Falco's farthest is a dot with an arrow the way to aim, and Xs over
  *   the bottom blast zone, with a line of tiny ones on top, are where it's too late
- *   to: they fall into it as they charge.
+ *   to: they fall into it as they charge. Fox has another arrow on Yoshi's Story,
+ *   over those Xs beside the wall: the way to aim from straight below the ledge.
  * - Side-B: a solid thick bar.
  * - Double jump: a dotted line, where the rings show, and a short one at the
  *   ledge, where the Double Jump Height line is when you're at the right height
@@ -34,6 +35,7 @@ enum RecoverySpotMove {
     SPOT_MOVES,
     SPOT_RING = SPOT_MOVES, // Ness's up-B: x0 is its radius, y0 how far over the X its middle is.
     SPOT_FARTHEST, // Fox's and Falco's: the farthest out, level with the ledge, an up-B still makes it, and which way to aim.
+    SPOT_WALLRIDE, // Fox's on Yoshi's Story, a farthest's dot and arrow: the up-B that rides the wall to the ledge from the bottom.
 };
 
 /* A mark from (x0, y0) to (x1, y1), in tenths. dim is for a shorter version of
@@ -59,6 +61,7 @@ static const RecoverySpot Recovery_Spots[] = {
     {SPOT_SIDE_B, 1, 480, -173, 610, -173},
     {SPOT_SIDE_B, 0, 667, -173, 797, -173},
     {SPOT_FARTHEST, 0, 1121, 0, 835, 90},
+    {SPOT_WALLRIDE, 0, 100, -742, 3, -567},
     {SPOT_AIR_DODGE, 0, 0, 48, 517, 48}, // Captain Falcon
     {SPOT_DOUBLE_JUMP, 0, 0, -435, 303, -435},
     {SPOT_DOUBLE_JUMP, 0, 0, -87, 90, -87},
@@ -179,8 +182,8 @@ static const RecoverySpot Recovery_Spots[] = {
 };
 /* Where each character's start in it, by internal kind, and the end. */
 static const u8 Recovery_First[FTKIND_ROY + 2] = {
-    0, 5, 13, 17, 24, 27, 34, 43, 46, 50, 55, 60, 60, 65,
-    70, 73, 77, 80, 86, 90, 93, 102, 106, 114, 119, 122, 126, 130,
+    0, 5, 14, 18, 25, 28, 35, 44, 47, 51, 56, 61, 61, 66,
+    71, 74, 78, 81, 87, 91, 94, 103, 107, 115, 120, 123, 127, 131,
 };
 /* How far Fox and Falco drop as their up-B charges. */
 #define SINK_FOX 5.67f
@@ -217,7 +220,7 @@ static inline bool Recovery_Yours(int port, int you, bool teams, int team, int y
 #define SPOT_THIN_WIDTH 8
 #define SPOT_PAIR 1.f
 #define SPOT_TENTH .1f
-#define SPOT_ARROW 6.f     // How long the farthest up-B's arrowhead is, and half as wide.
+#define SPOT_ARROW 6.f     // How long an arrowhead is, and half as wide.
 #define KILL_MARGIN 5.6f   // How far over the drop the kill line is: two frames of Fox falling.
 #define KILL_TINY 1.6f     // Its Xs' size, and from one to the next.
 #define KILL_TINY_STEP 3.2f
@@ -277,7 +280,9 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
     bool cross = false, dot = true;
     for (int i = Recovery_First[ft->kind]; i < Recovery_First[ft->kind + 1]; ++i) {
         const RecoverySpot *s = &Recovery_Spots[i];
-        int move = s->move == SPOT_RING || s->move == SPOT_FARTHEST ? SPOT_UP_B : s->move;
+        int move = s->move >= SPOT_MOVES ? SPOT_UP_B : s->move;
+        if (s->move == SPOT_WALLRIDE && Stage_GetExternalID() != GRKINDEXT_STORY)
+            continue;
         if (skip >> move & 1 || (plain && s->dim && move != SPOT_GRAPPLE))
             continue;
         GXColor color = colors->of[move];
@@ -293,7 +298,8 @@ static inline void RecoverySpots_Draw(FighterData *ft, Vec2 ledge, float outward
                 cross = true;
                 break;
             }
-            case SPOT_FARTHEST: {
+            case SPOT_FARTHEST:
+            case SPOT_WALLRIDE: {
                 float x = b.X - a.X, y = b.Y - a.Y, size = SPOT_ARROW / sqrtf(x * x + y * y);
                 Vec2 back = { b.X - x * size, b.Y - y * size };
                 DrawDot(a, color, true);

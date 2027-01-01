@@ -21,6 +21,7 @@
 | Down-B, mashed (Mario, Dr. Mario, Luigi) | two thin lines | dark blue |
 | [Farthest up-B](#the-farthest-up-b) (Fox, Falco) | a dot with an arrow: up-B from the dot, aimed the way the arrow points | blue |
 | [Up-B kills you](#where-up-b-kills-you) (Fox, Falco) | a line of tiny Xs all along the bottom, with big ones under it | blue |
+| [Up-B up Yoshi's wall](#from-straight-below-on-yoshis-story) (Fox, on Yoshi's Story) | a dot with an arrow beside the wall, over the Xs | blue |
 | [Platform edge cancels](#platform-edge-cancels) (Fox, Falco) | a triangle in the air by each platform edge | sky blue |
 
 - **They never move.** A mark depends on the character and the ledge, not on where you are, your knockback or your DI. It's for a move done from a standstill, held toward the stage, so any speed you already have adds to it.
@@ -94,13 +95,22 @@ The line is about twice as high as the drop, so you'd still make it from just un
 
 They go across the whole bottom of the stage. The one way out from lower down is still being on your way up from a hit, since that carries you up as you charge.
 
+## From straight below on Yoshi's Story
+
+When you fall straight down the side of Yoshi's Story as Fox, the spot for a straight up sweetspot is under the blast zone. You have to aim into the wall instead, and ride it up to the ledge. The dot is 2 units over the tiny Xs, and the arrow is the angle: **about 61 degrees up, into the wall.**
+
+- **How far out you are doesn't matter**, since the wall only stops you going sideways. Right against it works as well as out at the dot, which is only there to keep the arrow off the stage.
+- **You've about 3.5 units either way** from the dot's height at that angle. Lower than that you come up short and die. Higher, you go over the ledge and land on the stage, so aim a little flatter.
+- **Straight up from there grabs too**, but your feet go 4.5 over the ledge first, where you can be hit. With the arrow they stay under it.
+- It's only for Fox. Falco's up-B doesn't go up far enough from there, whichever way he aims.
+
 ## Platform edge cancels
 
 Fox's and Falco's side-B can land on a platform and slide off its edge, which skips the landing lag. Each edge of each platform has a triangle in the air for it. Start a full side-B toward that edge with your feet in it, from a standstill, and **hold that way** as you land. If you let go, you teeter on the edge instead, which skips the lag too but stops you there.
 
 It's widest from a little under the platform's height, and it comes to a point about 13 over it. It's for the platform's far edge, so it's usually off the other side.
 
-The [Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) have all three too. How they're worked out is in the notes: [the farthest and the Xs](../notes/UPB-SWEETSPOT-RESEARCH.md#the-farthest-and-the-drop-t14), and [the edge cancels](../notes/EDGE-CANCELS.md#side-bs-and-zips-onto-platforms).
+The [Gecko codes](../slippi-gecko-codes/recovery-sweetspots/README.md) have all of these too. How they're worked out is in the notes: [the farthest and the Xs](../notes/UPB-SWEETSPOT-RESEARCH.md#the-farthest-and-the-drop-t14), [Yoshi's wall](../notes/UPB-SWEETSPOT-RESEARCH.md#foxs-arrow-on-yoshis-story), and [the edge cancels](../notes/EDGE-CANCELS.md#side-bs-and-zips-onto-platforms).
 
 ## In any match
 

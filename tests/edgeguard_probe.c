@@ -1,6 +1,7 @@
 /* Production Edgeguard launch and side-B logic, with fixtures only at native
  * engine boundaries. Python passes and reads floats as thousandths. */
 #include "../src/edgeguard.c"
+int Stage_GetExternalID() { return GRKINDEXT_BATTLE; } /* For recovery_spots.h. */
 static EventVars vars;
 static GOBJ gobjs[2];
 static FighterData fighters[2];

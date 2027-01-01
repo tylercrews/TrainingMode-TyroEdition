@@ -65,6 +65,7 @@ MARKS = [('46BEFFFF', 'Thick bar', 'side-B'), ('9BB4FFFF', 'Dotted', 'double jum
          ('BEE1FFFF', 'Upright line', 'grapple'), ('0096C8FF', 'Two thin lines', 'down-B, mashed')]
 UP_B = '4682FFFF'
 SPACIES = 'fox', 'falco'  # Who src/edge_cancels.h has marks for, and who gets a kill line.
+YOSHIS, LEGAL = 8, 32  # The stage Fox has an arrow of his own on, and one with nothing extra (external IDs).
 LANDING = {'fox': 'PlFx.dat', 'falco': 'PlFc.dat'}
 
 
@@ -109,8 +110,8 @@ def platforms(machine, kind, shades):
 
 
 def recorded():
-    """{slug: ([(shape, width, color, points)], the same at a platform's right edge)}: what src/recovery_spots.h draws
-    at the right ledge, and src/edge_cancels.h on the platforms. A color is one RGBA word, or a tuple of the ones in
+    """{slug: ([(shape, width, color, points)], the same at a platform's right edge, and the ones only on Yoshi's
+    Story)}: what src/recovery_spots.h draws at the right ledge, and src/edge_cancels.h on the platforms. A color is one RGBA word, or a tuple of the ones in
     your shades and then an opponent's."""
     sys.path.insert(0, str(ROOT / 'tests'))
     import test_recovery_spots as probe
@@ -118,16 +119,22 @@ def recorded():
     machine, edges, found = probe.Machine(), edge_machine(), {}
     shade = lambda row, move: machine.fn('TestShade', row, move) & 0xFFFFFFFF  # noqa: E731
     of = {shade(0, move): tuple(shade(row, move) for row in range(SHADE_ROWS)) for move in range(probe.RING)}
-    for code in CODES:
-        shapes = landing(code.slug) if code.slug in LANDING else []
-        for batches in zip(*(machine.draw(code.kind, shades=row) for row in range(SHADE_ROWS)), strict=True):
+
+    def drawn(code, stage):
+        shapes = []
+        for batches in zip(*(machine.draw(code.kind, shades=row, stage=stage) for row in range(SHADE_ROWS)), strict=True):
             vertices, shape, width, _ = batches[0]
             points = [(x, y) for x, y, _ in vertices]
             assert all([(x, y) for x, y, _ in b[0]] == points for b in batches)
             colors = tuple(color for b in batches for color in {c for *_, c in b[0]})
             assert len(colors) == SHADE_ROWS, 'each batch is one color'
             shapes.append((SHAPES[shape], width, colors[0] if len(set(colors)) == 1 else colors, points))
-        found[code.slug] = shapes, platforms(edges, code.kind, of) if code.slug in SPACIES else []
+        return shapes
+    for code in CODES:
+        shapes, yoshis = drawn(code, LEGAL), drawn(code, YOSHIS)
+        assert yoshis[:len(shapes)] == shapes, 'what is only on one stage is drawn last'
+        found[code.slug] = ((landing(code.slug) if code.slug in LANDING else []) + shapes,
+                            platforms(edges, code.kind, of) if code.slug in SPACIES else [], yoshis[len(shapes):])
     return found
 
 
@@ -139,10 +146,12 @@ def kill_line(code):
     return row('KILL_BIG', 0), row('KILL_TINY', number(f'SINK_{code.slug.upper()}') + number('KILL_MARGIN') - number('KILL_TINY'))
 
 
-def points(shapes, shades):
-    """Shape records for up-b-overlay.inc, with their closing zero word."""
+def points(shapes, shades, yoshis=()):
+    """Shape records for up-b-overlay.inc, with their closing zero word. The ones for just Yoshi's Story go last."""
     lines = []
-    for shape, width, color, points in shapes:
+    for n, (shape, width, color, points) in enumerate([*shapes, *yoshis]):
+        if n == len(shapes):
+            lines += ["    # The rest are only on Yoshi's Story: the up-B that rides its wall.", f'    only_on {YOSHIS}']
         assert 0 < len(points) < 256 and 0 < width < 256 or shape == 'GX_QUADS'
         if isinstance(color, tuple):
             lines.append(f'    shaded {shape}, {width}, {len(points)}, {shades.index(color)}')
@@ -153,8 +162,8 @@ def points(shapes, shades):
 
 
 def asm(code, recording):
-    shapes, platform = recording
-    shades = list(dict.fromkeys(color for _, _, color, _ in shapes + platform if isinstance(color, tuple)))
+    shapes, platform, yoshis = recording
+    shades = list(dict.fromkeys(color for _, _, color, _ in shapes + yoshis + platform if isinstance(color, tuple)))
     lines = [
         f'    # To be inserted at {code.hook:08x}',
         f'    # {code.name} Recovery Sweetspots for vanilla NTSC 1.02 Melee / Slippi: where to',
@@ -166,6 +175,7 @@ def asm(code, recording):
         '    .set BEHIND, 1',
         f'    .set SHADES, {len(shades)}',
         *(['    .set PLATFORMS, 1'] if platform else []),
+        *(['    .set ONLY_ON, 1'] if yoshis else []),
         '',
         '    # The shades they\'re drawn in: yours, then an opponent\'s.',
         '    .macro whose_shades',
@@ -176,7 +186,7 @@ def asm(code, recording):
         '    # mirrors them.',
         '    .macro character_data',
     ]
-    lines += [*points(shapes, shades), '    .endm']
+    lines += [*points(shapes, shades, yoshis), '    .endm']
     if code.slug in SPACIES:
         up_b = next(n for n, shade in enumerate(shades) if f'{shade[0]:08X}' == UP_B)
         lines += ['', "    # Xs where it's too late to up-B, over the bottom blast zone, in this one of the",
@@ -211,6 +221,8 @@ def description(code):
         marks.append('Pink: the lowest up-B that lands on the stage')
         marks += ['Arrow: the farthest up-B, and its angle', 'Xs: up-B there and you die',
                   'Triangle by a platform: side-B from in it to slide off the edge']
+    if 'only_on' in text:
+        marks.append("Arrow by Yoshi's wall: the up-B from the bottom that rides it to the ledge")
     lines, line = [], ''
     for mark in marks:
         if len(line) + len(mark) > 74:
@@ -247,6 +259,7 @@ def build_all():
         '*Dashed: air dodge. Upright line: grapple. Two thin lines: down-B, mashed.',
         "*Fox and Falco: an arrow is the farthest up-B and its angle, Xs are where",
         '*up-B kills them, and a triangle is a side-B that slides off a platform.',
+        "*Fox's arrow by Yoshi's wall is the up-B from the bottom that rides it up.",
         '*Legal stages. Visual only.'],
         'on-screen-recovery-sweetspots', None)
 

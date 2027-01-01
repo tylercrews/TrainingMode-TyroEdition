@@ -16,6 +16,8 @@
     # way at both edges of every platform (src/edge_cancels.h's), their points
     # out from the right edge. One that sets KILL_LINE, to which of whose_shades'
     # colors it's in, defines kill_line_data and gets Xs over the bottom blast zone too.
+    # One that sets ONLY_ON has an only_on in its character_data: the shapes after
+    # it are for just that stage.
     # Depth testing is off (HSD_StateSetZMode keeps HSD's state cache in sync).
     # Visual only: it never writes game state, so it cannot desync.
 
@@ -68,6 +70,12 @@
     .macro point x, y
     .float \x, \y
     .endm
+
+    # The shapes after this are only drawn on one stage, by its external ID.
+    .macro only_on stage
+    .byte ONLY_ON_RECORD, 0, 0, \stage
+    .endm
+    .set ONLY_ON_RECORD, 1           # where a shape has its GX shape
 
     # For the platforms (src/edge_cancels.h's EdgeCancel_Platforms).
     .set GrColl_CheckIfLineEnabled, 0x80054ED8
@@ -295,6 +303,17 @@ Shape:
     lbz r3, 0x0(r28)
     cmpwi r3, 0
     beq NextLedge
+    .ifdef ONLY_ON
+    cmpwi r3, ONLY_ON_RECORD
+    bne AnyStage
+    branchl r12, Stage_GetExternalID
+    lbz r4, 0x3(r28)
+    addi r28, r28, 4
+    cmpw r3, r4
+    beq Shape
+    b NextLedge
+AnyStage:
+    .endif
     lbz r27, 0x2(r28)                # r27 = points left
     mr r4, r27
     lbz r5, 0x1(r28)

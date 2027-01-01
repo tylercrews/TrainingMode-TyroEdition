@@ -8,6 +8,7 @@
     .set BEHIND, 1
     .set SHADES, 5
     .set PLATFORMS, 1
+    .set ONLY_ON, 1
 
     # The shades they're drawn in: yours, then an opponent's.
     .macro whose_shades
@@ -324,6 +325,19 @@
     shaded GX_LINES, 12, 2, 0
     point 83.5000, 9.0000
     point 88.3228, 4.3373
+    # The rest are only on Yoshi's Story: the up-B that rides its wall.
+    only_on 8
+    shaded GX_POINTS, 42, 1, 0
+    point 10.0000, -74.2000
+    shaded GX_LINES, 12, 2, 0
+    point 10.0000, -74.2000
+    point 0.3000, -56.7000
+    shaded GX_LINES, 12, 2, 0
+    point 0.3000, -56.7000
+    point 5.8326, -60.4934
+    shaded GX_LINES, 12, 2, 0
+    point 0.3000, -56.7000
+    point 0.5849, -63.4022
     .long 0                          # end
     .endm
 

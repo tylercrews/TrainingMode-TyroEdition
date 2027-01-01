@@ -17,6 +17,7 @@
 #define cos ((float (*)(float))0x80326240)
 #define sin ((float (*)(float))0x803263D4)
 #define sqrtf ((float (*)(float))0x8000D5BC)
+#define Stage_GetExternalID ((int (*)(void))0x80225194)
 #define Stage_GetBlastzoneRight ((float (*)(void))0x80224B38)
 #define Stage_GetBlastzoneLeft ((float (*)(void))0x80224B50)
 #define Stage_GetBlastzoneBottom ((float (*)(void))0x80224B80)
@@ -30,7 +31,6 @@ static void begin(int count, int shape, int size);
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
 #define PlayerGObj ((GOBJ *(*)(int))0x80034110) /* Player_GetEntity: the port's active fighter */
 #define SlotType ((int (*)(int))0x8003241C) /* PlayerBlock_LoadSlotType: 0 human, 1 CPU */
-#define StageID ((int (*)(void))0x80225194)
 #define LineLeft ((void (*)(int, Vec3 *))0x80053ECC)
 #define LineRight ((void (*)(int, Vec3 *))0x80053DA4)
 #define ClearVtxDesc ((void (*)(void))0x8036C244)
@@ -79,7 +79,7 @@ static int stage_ledges(Vec2 ledges[2]) {
         { GRKINDEXT_IZUMI, 0x03, 0x07 }, { GRKINDEXT_PSTAD, 0x33, 0x36 }, { GRKINDEXT_STORY, 0x02, 0x06 },
         { GRKINDEXT_OLDPU, 0x03, 0x05 }, { GRKINDEXT_BATTLE, 0x00, 0x05 }, { GRKINDEXT_FD, 0x00, 0x02 },
     };
-    int stage = StageID();
+    int stage = Stage_GetExternalID();
     for (int i = 0; i < countof(lines); ++i) {
         if (lines[i][0] != stage) continue;
         Vec3 left, right;

@@ -154,12 +154,12 @@ class OnScreen(gecko.Machine):
         return batches
 
 
-def wanted(machine, kind, shades, plain=False):
+def wanted(machine, kind, shades, plain=False, stage=32):
     """What Training Mode draws for one character at both ledges in yours or an opponent's shades, in draw order, in
     gecko.Machine.drawn's shape: a player's own, or Everyone's (plain)."""
     batches = []
     for out in (-1, 1):
-        for vertices, shape, width, _ in machine.draw(kind, out, plain=plain, shades=shades):
+        for vertices, shape, width, _ in machine.draw(kind, out, plain=plain, shades=shades, stage=stage):
             batches.append((shape, width, len(vertices), [(out * (100 + x), y, 0.0, c) for x, y, c in vertices]))
     return batches
 
@@ -347,6 +347,26 @@ class CharacterTests(Drawn):
                     m.draw(slug, 0)
                     self.assertEqual(m.fifo, [])
 
+    def test_only_foxs_has_the_wallride_and_only_on_yoshis_story(self):
+        m = self.m
+        for slug, character in CODES.items():
+            m.players = {}
+            m.add_player(0, character.kind)
+            for whose in (YOURS, THEIRS):
+                m.humans = {0 if whose == YOURS else 1}
+                count = {}
+                for stage in gecko.STAGES:
+                    with self.subTest(slug=slug, whose=whose, stage=stage):
+                        m.stage = stage
+                        m.draw(slug, 0)
+                        kills = len(kill_line(self.training, character.kind, whose, m.blast))
+                        got = [b for b in m.drawn() if {v[3] for v in b[3]} != {PINK}]
+                        count[stage] = len(got)
+                        self.assertDrawn(from_the_ledge(got[:len(got) - kills]),
+                                         from_the_ledge(wanted(self.training, character.kind, whose, stage=stage)))
+                self.assertEqual(count.pop(8) - 8 * (slug == 'fox'), count[32])
+                self.assertEqual(len(set(count.values())), 1)
+
     def test_the_platform_edge_cancels_are_training_modes(self):
         edges, m = builds.edge_machine(), self.m
         for slug, character in CODES.items():
@@ -428,6 +448,19 @@ class OnScreenTests(Drawn):
                     self.m.add_fighter(port, kind)
                     self.assertDrawn(self.drawn(), wanted(self.training, kind, whose, True) + kill_line(self.training, kind, whose, self.m.blast))
                     self.assertEqual({args[:3] for args in self.m.named('HSD_StateSetZMode')}, {(0, 7, 0)})
+
+    def test_foxs_wallride_on_yoshis_story(self):
+        m = self.m
+        m.humans = {0}
+        for port, kind in enumerate((FOX, 22, MARTH)):
+            m.add_fighter(port, kind)
+        for stage in gecko.STAGES:
+            with self.subTest(stage=stage):
+                m.stage = stage
+                want = []
+                for kind, whose in (22, THEIRS), (MARTH, THEIRS), (FOX, YOURS):
+                    want += wanted(self.training, kind, whose, True, stage) + kill_line(self.training, kind, whose, m.blast)
+                self.assertDrawn(self.drawn(), want)
 
     def test_everyone_in_the_match_once_per_character(self):
         """Your opponents' first, so yours go over them, and a ditto's in yours."""

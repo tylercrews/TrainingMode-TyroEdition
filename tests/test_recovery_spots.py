@@ -27,14 +27,16 @@ from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 ISO = ROOT / 'melee.iso'
 ELF = ROOT / 'build/recovery-spots-test.elf'
 FIFO = 0xCC008000
-MOVES = spots.MOVES + ['RING', 'FARTHEST']
-UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING, FARTHEST = range(8)
+MOVES = spots.MOVES + ['RING', 'FARTHEST', 'WALLRIDE']
+UP_B, SIDE_B, DOUBLE_JUMP, AIR_DODGE, GRAPPLE, DOWN_B, RING, FARTHEST, WALLRIDE = range(9)
 SHADES = BLUE, RED = range(2)  # Recovery_Shades: yours, and your opponents'.
 COLORS = {UP_B: 0x4682FFFF, SIDE_B: 0x46BEFFFF, DOUBLE_JUMP: 0x9BB4FFFF, AIR_DODGE: 0x50FFFFFF,
-          GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF, FARTHEST: 0x4682FFFF}  # The blues.
+          GRAPPLE: 0xBEE1FFFF, DOWN_B: 0x0096C8FF, FARTHEST: 0x4682FFFF, WALLRIDE: 0x4682FFFF}  # The blues.
 WHITE = 0xFFFFFFFF
 dimmed = lambda color: int.from_bytes(bytes(c * 9 // 16 for c in color.to_bytes(4, 'big')[:3]) + b'\xff', 'big')  # noqa: E731
 FOX, FALCON, DK, SAMUS, YOSHI, NESS, MARIO, NANA = 1, 2, 3, 13, 14, 8, 0, 11
+LEGAL = 32, 31, 28, 3, 2  # Final Destination, and the other legal stages but Yoshi's Story, by external ID.
+YOSHIS = 8
 MARKS = {}
 CENTER = lambda n: (0, 0)  # noqa: E731
 
@@ -266,6 +268,26 @@ class TableTest(unittest.TestCase):
                 self.assertAlmostEqual(-min(y for _, y, _ in charge), tall, delta=.011)
             self.assertGreater(ft.fly('Hi', spots.CHARGE + 1, spots.UP)[-1][1], charge[-1][1])  # Then it goes up.
 
+    def test_yoshis_wallride(self):
+        """Only Fox's, just over the Xs and off the side of the wall. Its angle grabs from there and a while either way,
+        from right beside the wall out to past the dot."""
+        self.assertEqual([kind for kind, rows in self.marks.items() for m in rows if m[0] == 'WALLRIDE'], [1])
+        mark, = (m for m in self.marks[1] if m[0] == 'WALLRIDE')
+        _, dim, x0, y0, x1, y1 = mark
+        up = round((y1 - y0) / spots.WALL_ARROW * 80)
+        self.assertEqual((dim, up), (0, 70))
+        self.assertAlmostEqual(math.hypot(x1 - x0, y1 - y0), spots.WALL_ARROW, places=3)
+        line = -91 + 3.5 + 5.67 + 5.6  # The Xs' top, from the ledge.
+        self.assertAlmostEqual(y0, line + 2, delta=.011)
+        self.assertTrue(0 <= x1 < 1, x1)  # The tip's at the ledge's x, and the wall's never farther out than that.
+        room = [y0 + d for d in (-3, -2, 0, 2, 3)]
+        for out in (2, 4, x0, 20):
+            self.assertEqual(spots.wall_grabs(up, room, out), room, out)
+        self.assertEqual(spots.wall_grabs(up, [y0 - 6, y0 + 6]), [])
+        # Falco doesn't go up that far from there, whichever way he aims.
+        for aim in (70, 76, 80):
+            self.assertEqual(spots.wall_grabs(aim, [y0], name='Falco'), [], aim)
+
     def test_side_b_shortens_evenly(self):
         for kind in (1, 22):  # Fox and Falco.
             bars = [m for m in self.marks[kind] if m[0] == 'SIDE_B']
@@ -340,9 +362,10 @@ class Machine(NativeMachine):
     def fn(self, name, *args):
         return self.call(self.symbols[name], *args, count=4000000)
 
-    def draw(self, kind, outward=1, plain=False, skip=0, shades=BLUE):
+    def draw(self, kind, outward=1, plain=False, skip=0, shades=BLUE, stage=32):
         """One character's marks at a ledge at (100, 0) (or (-100, 0)), as (vertices, shape, width, no_depth) a batch,
         each vertex (x out from the ledge, y, color)."""
+        self.fn('TestStage', stage)
         self.writes.clear()
         return self.batches(self.fn('TestDraw', kind, outward & 0xFFFFFFFF, shades, plain, skip), outward, 100)
 
@@ -382,7 +405,7 @@ class DrawTest(unittest.TestCase):
 
     def test_every_mark_of_the_table_is_drawn_where_it_says(self):
         for kind in self.marks:
-            batches = self.m.draw(kind)
+            batches = self.m.draw(kind, stage=YOSHIS)
             if kind in (1, 22):
                 farthest = next(at for at in self.rows(kind) if at[0] == FARTHEST)
                 self.assertTrue([1 for vertices, shape, *_ in batches if shape == 0xB8 and len(vertices) == 1
@@ -466,6 +489,26 @@ class DrawTest(unittest.TestCase):
                 self.assertAlmostEqual(math.dist((ax, ay), (bx, by)), 6, delta=.05)
                 self.assertAlmostEqual(math.dist(middle, (x1, y1)), 6, delta=.05)
                 self.assertAlmostEqual(math.dist(middle, (x0, y0)) + 6, math.dist((x0, y0), (x1, y1)), delta=.05)  # On the line.
+
+    def test_yoshis_wallride_is_only_on_yoshis_story(self):
+        """A dot, a line and an arrowhead after the rest, in the up-B's shade, for an opponent's (plain) too."""
+        _, _, x0, y0, x1, y1 = next(at for at in self.rows(1) if at[0] == WALLRIDE)
+        for kind in self.marks:
+            for outward in (1, -1):
+                for plain in (False, True):
+                    with self.subTest(kind=kind, outward=outward, plain=plain):
+                        usual = self.m.draw(kind, outward, plain)
+                        for stage in LEGAL:
+                            self.assertEqual(self.m.draw(kind, outward, plain, stage=stage), usual)
+                        yoshis = self.m.draw(kind, outward, plain, stage=YOSHIS)
+                        self.assertEqual(yoshis[:len(usual)], usual)
+                        added = yoshis[len(usual):]
+                        self.assertEqual([(shape, len(v)) for v, shape, *_ in added],
+                                         [(0xB8, 1), (0xA8, 2), (0xA8, 2), (0xA8, 2)] if kind == 1 else [])
+                        for (vertices, *_), ends in zip(added, ([(x0, y0)], [(x0, y0), (x1, y1)], [(x1, y1)], [(x1, y1)])):
+                            self.assertEqual({c for *_, c in vertices}, {COLORS[UP_B]})
+                            for (x, y, _), end in zip(vertices, ends):
+                                self.assertLess(math.dist((x, y), end), .02)
 
     def test_the_kill_line(self):
         """Fox's and Falco's rows of Xs from one side blast zone to the other: big ones up from the bottom one, then tiny

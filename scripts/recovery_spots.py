@@ -20,6 +20,8 @@ and air dodges from airdodge_ledge_lines.py.
   Their dim marks are the ones with it toward the stage, for the up-Bs that turn.
 - Fox's and Falco's up-B has a spot for the farthest out it still makes it from (farthest), and how far it
   drops them as it charges (sink), which kills them that far over the bottom blast zone.
+- On Yoshi's Story the spot straight below the ledge is under the blast zone for Fox, so he gets the angle into the
+  wall that rides it up to the ledge from just over the kill line (wallride, flown with the stage's collision).
 - Pikachu's and Pichu's up-B has a second line (two_zips), for how far both zips go: the farthest
   they can start, each way from the X, and still sweetspot the ledge with the second one.
 
@@ -63,6 +65,10 @@ ZIP_FRONT = {'Pk': 2.5, 'Pc': 2.0}
 CHARGE, FOX_FALL = 42, 358  # The frames Fox's and Falco's up-B charges for, and the state after its travel.
 STICK_UNITS = 80  # What the stick reads in, as far as it goes.
 ARROW = 30  # How long the line from the farthest up-B is.
+# The wallride's: how far over the kill line its dot is, and out from the ledge, and how long its line is. It works
+# from any distance out, so the dot is where the arrow's tip just reaches the wall, which keeps it all off the stage.
+WALL_OVER, WALL_OUT, WALL_ARROW = 2, 10, 20
+WALL_STAGE = "Yoshi's Story"
 STICK_GAP = 17  # The least whole degrees off straight the stick can aim (16.8: upb_guides.h's GetStick).
 ZIP_STEP = 4    # Degrees between the line's points, upb_guides.h's ARC_STEP.
 UP = lambda n: (0, 1)  # noqa: E731
@@ -182,6 +188,45 @@ def farthest(fighter, box):
             if now < before and now + box.top - box.height <= 0 <= before + box.top:
                 best = max(best, (path[n][0] + box.reach, (across, up)))
     return best
+
+
+def wall_start():
+    """How high over the ledge the wallride starts from: WALL_OVER over the kill line, src/recovery_spots.h's."""
+    import wallride  # It imports this, through tests/recovery_sim.py.
+    _, _, (_, ledge), blast = wallride.STAGES[WALL_STAGE]
+    margin = float(re.search(r'#define KILL_MARGIN ([\d.]+)f', HEADER.read_text(encoding='utf-8')).group(1))
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        return blast - ledge + sink(sim.Sim(iso, 'Fx')) + margin + WALL_OVER
+
+
+def wall_grabs(up, heights, out=WALL_OUT, name='Fox'):
+    """Which of those heights an up-B on Yoshi's Story grabs the ledge from, aimed with the stick `up` 80ths up and the
+    rest toward the wall, all of it flown with the game's own code and the stage's collision (scripts/wallride.py)."""
+    import wallride
+    rider, found = wallride.Rider(name, WALL_STAGE), []
+    for h in heights:
+        rider.place(WALL_STAGE).up_b(out, h, math.degrees(math.acos(math.sqrt(1 - (up / STICK_UNITS) ** 2))))
+        rider.stick = -127, 0  # Helpless, held in.
+        for _ in range(120):
+            if rider.result:
+                break
+            rider.step(0)
+        if rider.result == 'ledge':
+            found.append(h)
+    return found
+
+
+def wallride_mark():
+    """Fox's up-B into Yoshi's Story's wall from just over the kill line: the angle whose heights that grab are the
+    most evenly around it, so pressing early or late both have as much room as they can."""
+    start = wall_start()
+    heights, aims = [start + n / 2 for n in range(-10, 11)], range(66, 75)
+    with ProcessPoolExecutor(max_workers=len(aims)) as pool:
+        grabs = list(pool.map(wall_grabs, aims, [heights] * len(aims)))
+    _, up = min((abs((min(at) + max(at)) / 2 - start), up) for up, at in zip(aims, grabs) if at)
+    across = math.sqrt(STICK_UNITS ** 2 - up ** 2)
+    size = WALL_ARROW / STICK_UNITS
+    return 'WALLRIDE', 0, WALL_OUT, start, WALL_OUT - across * size, start + up * size
 
 
 def sink(fighter):
@@ -471,6 +516,7 @@ def measure(path=ROOT / 'melee.iso'):
             marks[kind] = [('AIR_DODGE', 0, 0, dodge['rise'], dodge['reach'], dodge['rise']),
                            ('DOUBLE_JUMP', 0, 0, y, drift + width - out, y),
                            ('DOUBLE_JUMP', 0, 0, mark, width, mark), *rows]
+    marks[1].append(wallride_mark())
     return marks
 
 
