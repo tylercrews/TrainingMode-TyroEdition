@@ -283,7 +283,7 @@ Score slot 11, Attack on Shield's until T11, which never wrote it. A `TYEX` reco
 | 1 | 0-2 | Fox Upthrow Followup Practice: DI Display (`TM_UT_DI_DISPLAY`, `TM_SETTING_UTHROW`, field 70, T14), Event OSDs (`TM_UT_OSDS`) and End at Last Followup (`TM_UT_CAP`), each 0 for On |
 | 1 | 3-6 | Fox Upthrow Followup Practice: Position (`TM_UT_POSITION`): 0 Center (default) to 9 Under Right Plat. Past 9 reads as Center |
 | 1 | 7 | Fox Upthrow Followup Practice: Suppress Global OSDs (`TM_UT_SUPPRESS`), 0 for Off (default) |
-| 2 | 0-3 | Fox Upthrow Followup Practice: CPU Behavior (`TM_UT_CPU`, `TMUpthrowCPU`): 0 None (default), 1 Jump, 2 Air Dodge, 3-7 the aerials, 8 Down B. Past 8 reads as None |
+| 2 | 0-3 | Fox Upthrow Followup Practice: CPU Behavior (`TM_UT_CPU`, `TMUpthrowCPU`): 0 None (default), 1 Jump, 2 Air Dodge, 3-7 the aerials, 8 Down B, 9 Up B. Past 9 reads as None |
 | 2 | 4 | Global: Double Jump Height (You) (`TM_FLAG_DOUBLE_JUMP`, index 46 of field 11, T14), 0 for Off (default) |
 | 2 | 5 | Fox Upthrow Followup Practice: Double Jump Height (`TM_UT_DOUBLE_JUMP`), 0 for On (default) |
 | 2 | 6 | Fox Upthrow Followup Practice: Upthrow Overlay (`TM_UT_THROW_OVERLAY`), 0 for On (default) |

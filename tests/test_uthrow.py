@@ -27,7 +27,7 @@ import uthrow_followups as u  # noqa: E402
 
 ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
- TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED, OVERLAY, LEFT_OF_THROW, OVERLAID) = range(30)
+ TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED, OVERLAY, LEFT_OF_THROW, OVERLAID, UP_AIR_IN, WAITED) = range(32)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
 (SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, THROW_OVERLAY, UPAIR_OVERLAY, DOUBLE_JUMP,
  SUPPRESS, RESET, HELP, EXIT) = range(19)
@@ -395,15 +395,17 @@ class Best(unittest.TestCase):
 
 
 class ShowBest(unittest.TestCase):
-    def play(self, kind, percent, angle):
+    def play(self, kind, percent, angle, inputs=None):
         """The event's CPU on the game's Fox: (the frame the strong hit lands on, or None, its first jump, its up
-        air, the frame of the first hit), and what the table says for each."""
+        air, the frame of the first hit). Or someone else, whose inputs give (the buttons, the stick, whether to up air) for a
+        frame, by how many he's been off the ground. self.seen is how long until the event says an up air works, and the
+        overlay, by the frame."""
         p, fox = Event(kind, floors=[(-1000, 1000, 0, 0)]), u.fox()
-        p.row(CAP, 0), p.row(START, percent), p.row(ANGLE, angle), p.row(SHOW, 1), p.think()
+        p.row(CAP, 0), p.row(START, percent), p.row(ANGLE, angle), p.row(SHOW, int(not inputs)), p.row(THROW_OVERLAY, 0), p.think()
         want, start = p.best(percent, angle), p.at(0)[0]
         p.throw()
         waits, turn = u.timing(kind)[2] - u.timing(kind)[0], math.copysign(18 * math.sin(math.radians(angle)) ** 2, angle) if angle else 0
-        flight, boxes, launched = u.flight(kind, percent, turn), fastest.boxes(-1 if want[7] else 1), fastest.weak_hit(kind)
+        flight, boxes, launched = u.flight(kind, percent, turn), fastest.boxes(-1 if want[7] and not inputs else 1), fastest.weak_hit(kind)
         gravity, terminal = (u.ics.attribute(u.ics.fighter(kind), which) for which in (u.ics.GRAVITY, u.ics.TERMINAL))
         falling = [max(-gravity * (n + 1), -terminal) for n in range(len(flight))]  # Its own part of the flight's speed.
         fox.stand()
@@ -412,7 +414,8 @@ class ShowBest(unittest.TestCase):
         held_c = lag = out = since = 0
         faces = -1
         up = fall = across = 0
-        for n in range(want[0]):  # throw() has thought about frame 1.
+        self.seen = []
+        for n in range(44 if inputs else want[0]):  # throw() has thought about frame 1.
             frozen, lag = lag > 0, max(lag - 1, 0)
             if n:
                 if not frozen:
@@ -423,17 +426,25 @@ class ShowBest(unittest.TestCase):
                 p.call('TestFox', bits(start + fox.get(fastest.game.POS)), bits(fox.get(fastest.game.POS + 4)), bits(fox.get(0x80)))
                 p.call('TestState', 0, fox.state if pressed is None else UP_AIRING)
                 p.call('TestAttackFrame', out)
+                p.call('TestRise', bits(fox.get(0x84))), p.call('TestFace', 1 if fox.get(0x2C) > 0 else -1)
                 if weak:
                     p.call('TestCPUAt', bits(start + x))
+                else:
+                    now, before, falls = flight[waits + n - 1], flight[waits + n - 2], falling[waits + n - 1]
+                    p.call('TestFlown', *map(bits, (start + now[0], now[1], falls, now[0] - before[0], now[1] - before[1] - falls)))
                 p.think()
                 p.call('TestHurt', 0, 0, lag)
             else:
                 fox.uc.mem_write(fastest.sim.FIGHTER + 0x670, bytes(1))
             held, x_, y_, c = (p.info(key) for key in (SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C))
-            if c:  # The up air doesn't change how he moves. It's held long enough to see on the controller.
+            self.seen.append((p.info(UP_AIR_IN), p.info(OVERLAY) & 0xFFFFFFFF))
+            if inputs:
+                held, x_, c = inputs(n + 1, n + 2 - leapt[0] if leapt else 0)
+                pressed = n if c and pressed is None else pressed
+            elif c:  # The up air doesn't change how he moves. It's held long enough to see on the controller.
                 self.assertEqual((c, held_c), (127, 0 if pressed is None else n - pressed))
                 pressed, held_c = n if pressed is None else pressed, held_c + 1
-            if pressed is not None and n == pressed + 1:  # Seen the frame after.
+            if pressed is not None and n == pressed + 1 and leapt:  # Seen the frame after.
                 self.start_shown = p.lines(UP_AIR)[1:], [f'{pressed + 2 - leapt[0]}f', leapt[1]]
             if frozen:
                 continue
@@ -454,7 +465,7 @@ class ShowBest(unittest.TestCase):
                 x, y = flight[waits + n]
             if out in (fastest.STRONG if weak else u.UP_AIR_OUT):
                 # The up air has gravity on it as he leaves the floor, and a jump doesn't.
-                sunk = u.sinks(out) if not want[5] and pressed + 1 == want[1] + u.SQUAT else 0
+                sunk = u.sinks(out) if leapt == (pressed + 1, '') else 0
                 there = np.array((x - fox.get(fastest.game.POS), y - fox.get(fastest.game.POS + 4) + sunk, 0))
                 pose = (launched[1], since + 1) if weak else u.tumbling(kind, waits + u.POSED + n)
                 a, b, radius = u.j.capsules(u.ics.fighter(kind), *pose, faces)
@@ -471,7 +482,7 @@ class ShowBest(unittest.TestCase):
 
     def test_the_cpu_does_the_best_one(self):
         lots = [(kind, percent, angle) for kind in (FALCO, PUFF, MARIO, 1) for percent in (24, 70, 105, 140) for angle in (0, 90, -90, 40, -55)]
-        seen, exact, starts = set(), [], set()
+        seen, exact, starts, glowed = set(), [], set(), []
         for kind, percent, angle in lots:
             if not Event(kind).best(percent, angle)[0]:
                 continue
@@ -480,11 +491,16 @@ class ShowBest(unittest.TestCase):
             self.assertEqual((jumped, pressed), (want[1], want[8]), (kind, percent, angle, want))
             self.assertEqual(*self.start_shown, (kind, percent, angle, want))  # Upair Start, against the game's own jump.
             starts.add(self.start_shown[1][1])
+            burst = next((n + 1 for n, (_, color) in enumerate(self.seen) if color), None)
+            glowed.append((bool(burst and burst <= pressed), self.seen[pressed - 1][0] == 1, angle))  # The Upair Overlay by then.
             # The table leaves some room, so he can be a frame sooner. He's never late, and never lands only the weak one.
             self.assertIn(hit, (want[0], want[0] - 1), (kind, percent, angle, want))
             exact.append((hit, first) == (want[0], want[10]))
             seen.add((want[1] > 1, want[7], want[5] > 0, want[10] < want[0]))
         self.assertGreater(sum(exact), .95 * len(exact))
+        self.assertGreater(sum(on for on, *_ in glowed), .85 * len(glowed))  # The rest are at the edge of his reach,
+        self.assertGreater(sum(on or next_ for on, next_, _ in glowed), .92 * len(glowed))
+        self.assertTrue(all(on for on, _, angle in glowed if not angle))  # which takes DI.
         self.assertGreaterEqual(len(seen), 4, seen)
         self.assertEqual(starts, {'', 'Double Jump'})
 
@@ -587,43 +603,77 @@ class Overlays(unittest.TestCase):
         p.call('TestState', 0, WAIT)
         self.assertEqual(self.frames(p, 3), [self.GREEN] * 2 + [0])
 
-    def test_the_glow_bursts_on_the_first_up_air_that_works_and_fades(self):
-        for kind, percent, angle in (PUFF, 24, 0), (FALCO, 50, 0), (FALCO, 105, 90), (MARIO, 70, -90):
-            p = Event(kind)
-            p.row(CAP, 0), p.row(START, percent), p.row(ANGLE, angle), p.row(THROW_OVERLAY, 0), p.think()
-            first = p.best(percent, angle)[3]
-            self.assertEqual(set(self.throwing(p, kind)), {0})
-            p.call('TestState', 0, WAIT)
-            seen = self.frames(p, first + 25)  # The first is frame 1.
-            self.assertEqual(seen[:first - 1], [0] * (first - 1))
-            self.assertEqual(seen[first - 1], self.GLOW << 8 | 255)
-            alphas = [color & 255 for color in seen[first - 1:first + 19]]
-            self.assertEqual(alphas, [255 * n // 20 for n in range(20, 0, -1)])
-            self.assertEqual({color >> 8 for color in seen[first - 1:first + 19]}, {self.GLOW})
-            self.assertEqual(seen[first + 19:], [0] * 6)
+    def jump(self, kind, percent, frame, full=True, double=0, up_air=None):
+        """You, jumping on a frame, and again after that many off the ground: (the strong hit, from the up air on a frame, and
+        what the overlay did on each one)."""
+        def inputs(now, off):
+            held = frame <= now < frame + (6 if full else 2) or (double and double < off <= double + 2)
+            return 0x400 * held, 0, now == up_air
+        flying = ShowBest()
+        return flying.play(kind, percent, 0, inputs)[0], flying.seen
 
-    def test_the_up_air_or_a_hit_ends_the_glow_and_an_early_one_never_starts_it(self):
-        def glowing(what, frame):
-            p = Event()
-            p.row(START, 50), p.think()
-            p.throw()
-            self.frames(p, frame - 1)
-            before = p.info(OVERLAY) & 0xFFFFFFFF
+    def test_it_bursts_on_the_first_up_air_that_lands_from_the_jump_you_did(self):
+        bursts, sooner = [], []
+        for kind, percent, *how in ((MARIO, 40, 1), (MARIO, 40, 4), (MARIO, 70, 6), (MARIO, 70, 12), (MARIO, 40, 1, True, 8), (FALCO, 50, 7, False),
+                                    (PUFF, 45, 1, True, 8), (13, 45, 1), (FOX, 60, 7, False)):
+            with self.subTest(kind=kind, percent=percent, how=how):
+                leaves = how[0] + u.SQUAT
+                _, seen = self.jump(kind, percent, *how)
+                self.assertEqual({wait for wait, _ in seen[:leaves - 1]}, {-1})  # Nothing until you leave the ground.
+                glowing = [n + 1 for n, (_, color) in enumerate(seen) if color]
+                burst = glowing[0]
+                bursts.append(burst - leaves)
+                self.assertEqual([seen[n - 1][1] for n in glowing], [self.GLOW << 8 | 255 * n // 20 for n in range(20, 20 - len(glowing), -1)])
+                self.assertEqual(glowing, list(range(burst, burst + len(glowing))))
+                how = (how + [True, 0][len(how) - 1:])
+                self.assertTrue(self.jump(kind, percent, *how, burst)[0])
+                if burst > leaves + 1 and not how[2]:
+                    sooner.append(self.jump(kind, percent, *how, burst - 1)[0])
+                    self.assertIsNone(self.jump(kind, percent, *how, burst - 3)[0])
+                    counted = [wait for wait, _ in seen[:burst] if wait >= 0]
+                    self.assertEqual(counted, list(range(counted[0], -1, -1)))  # What the fuse burns down.
+        self.assertGreaterEqual(len(set(bursts)), 4, bursts)
+        self.assertGreaterEqual(sooner.count(None), len(sooner) / 2, sooner)  # Mostly the very first, or the one after it.
+
+    def test_the_glow_waits_for_a_double_jump_when_one_jump_wont_reach(self):
+        self.assertEqual({color for _, color in self.jump(PUFF, 45, 1)[1]}, {0})
+        self.assertIn(self.GLOW << 8 | 255, [color for _, color in self.jump(PUFF, 45, 1, True, 8)[1]])
+
+    def glowing(self):
+        """Just after the burst of a jump on frame 6, with nobody moving from there on."""
+        p = Event(MARIO, floors=[(-1000, 1000, 0, 0)])
+        p.row(CAP, 0), p.row(START, 70), p.row(THROW_OVERLAY, 0), p.think()
+        p.throw(), p.jump(2), p.call('TestState', 0, JUMPING)
+        x = p.at(0)[0]
+        p.call('TestFox', bits(x), bits(10.), 0), p.call('TestRise', bits(2.))
+        for y in range(70, 20, -1):  # Lower and lower, until it's in reach.
+            p.call('TestFlown', bits(x), bits(float(y)), bits(-1.), 0, bits(1.)), p.think()
+            if p.info(OVERLAY):
+                return p
+        self.fail('It never glowed.')
+
+    def test_the_up_air_or_a_hit_ends_the_glow(self):
+        on = lambda p, count=15: [color >> 8 == self.GLOW for color in self.frames(p, count)]
+        self.assertEqual(on(self.glowing(), 25), [True] * 19 + [False] * 6)
+        for what in (lambda p: p.call('TestState', 0, UP_AIRING)), (lambda p: p.grab()):
+            p = self.glowing()
             what(p)
-            return before >> 8 == self.GLOW, [color >> 8 == self.GLOW for color in self.frames(p, 15)]
-        first = Event().best(50)[3]
-        up_air = lambda p: p.call('TestState', 0, UP_AIRING)
-        self.assertEqual(glowing(lambda p: None, first + 2)[1], [True] * 15)
-        self.assertEqual(glowing(up_air, first + 2), (True, [False] * 15))
-        self.assertEqual(glowing(lambda p: p.grab(), first + 2), (True, [False] * 15))
-        self.assertEqual(glowing(up_air, first - 2), (False, [False] * 15))
+            self.assertEqual(on(p), [False] * 15)
 
-    def test_no_glow_when_no_up_air_works(self):
-        for kind, percent in (FALCO, 0), (PUFF, 200):
-            p = Event(kind)
-            p.row(CAP, 0), p.row(START, percent), p.row(THROW_OVERLAY, 0), p.think()
-            p.throw()
-            self.assertEqual(set(self.frames(p, 29)), {0})
+    def test_the_up_airs_fuse_goes_on_through_its_hits(self):
+        p = self.glowing()
+        p.row(DOUBLE_JUMP, 0)
+        drawn = lambda: p.call('TestDrawLines', p.call('TestLinesPass'))
+        self.assertEqual(drawn(), 1)
+        p.call('TestState', 0, UP_AIRING)
+        out = []
+        for frame in range(1, 20):
+            p.call('TestAttackFrame', frame), p.think()
+            out.append(drawn())
+        self.assertEqual(out, [1] * 14 + [0] * 5)  # To its last strong frame.
+        p = self.glowing()
+        p.row(DOUBLE_JUMP, 0), p.row(UPAIR_OVERLAY, 0)
+        self.assertEqual((p.call('TestDrawLines', p.call('TestLinesPass')), p.info(OVERLAY)), (0, 0))
 
     def test_the_fuse_burns_down_to_the_frame_you_can_act(self):
         p = Event()
@@ -800,8 +850,8 @@ class Throws(unittest.TestCase):
     def test_it_does_its_behavior_on_the_first_frame_it_can_act(self):
         x, a, b, left, right = 0x400, 0x100, 0x200, -100, 100
         wants = [None, (x, 0, 0, 0, 0), None, (a, 0, 0, 0, 0), (0, 0, 0, right, 0), (0, 0, 0, left, 0), (0, 0, 0, 0, 100), (0, 0, 0, 0, left),
-                 (b, 0, left, 0, 0)]
-        names = ['None', 'Jump', 'Air Dodge', 'Neutral Air', 'Forward Air', 'Back Air', 'Up Air', 'Down Air', 'Down B']
+                 (b, 0, left, 0, 0), (b, 0, 100, 0, 0)]
+        names = ['None', 'Jump', 'Air Dodge', 'Neutral Air', 'Forward Air', 'Back Air', 'Up Air', 'Down Air', 'Down B', 'Up B']
         def pressed(p):
             return tuple(p.call('TestPressed', i) for i in range(1, 6))
         def count(p):

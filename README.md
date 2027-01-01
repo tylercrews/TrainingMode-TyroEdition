@@ -172,11 +172,11 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Start Percent**, **End Percent** and **Repeat** (how many throws at each percent) pick the range, from 0% up to 200% or with no end.
         - **End at Last Followup** (saved) ends the range at the first percent where a perfect full hop, double jump up air can't hit in time anymore, instead of going on forever. That's simulated for [every character](notes/FOX-UPTHROW-FOLLOWUPS.md).
         - **CPU DI** is a set angle, no DI to start, or Random for when you want to challenge yourself. The **DI Display** (saved) shows the angle it'll DI your next throw at the top of the screen, before you grab, in a small see-through half of the stick's gate.
-        - **CPU Behavior** (saved) is what the CPU does as soon as it can act: nothing, a jump, an air dodge, any aerial or its down B.
+        - **CPU Behavior** (saved) is what the CPU does as soon as it can act: nothing, a jump, an air dodge, any aerial, its down B or its up B.
         - The **Event OSDs** (saved) have what the throw gives you on top: the DI, the **Punish Window** (how many frames you have at this percent), and **Best Possible**, the frame a [simulated perfect up air](notes/FOX-UPTHROW-FASTEST-UP-AIR.md)'s strong hit lands on for that percent and DI, so you have something to compare to. Your scores are under them: the frame you jumped on, the frame of that jump you started your up air on, and the frame you connected on, or MISS. It's the up air's strong second hit that counts, so if only the first one lands it says Weak. Connected is blue inside the Punish Window. Jump's colors go by when you should've done it, since with DI you sometimes need to dash first, and it tells you if you tried to jump too early, before the throw was over.
         - **Show Best Uair** lets the CPU take over your Fox and show you its perfect up air on each percent, so you can see what you could've tightened up. A controller on the right shows what it's pressing, the same one as the Training Lab's Input Display. [Here it is on Jigglypuff at 24%](notes/fox-uthrow/jigglypuff-24-best-up-air.mp4).
         - **Upthrow Overlay** (saved) tells you when your up throw's over, since not everyone has Actionable Yellow>Green on. Fox is yellow for the last 4 frames and then green when you can act, and a fuse under him burns down to that frame.
-        - **Upair Overlay** (saved) tells you when to start your up air. Fox bursts magenta on the first frame that a simulated perfect up air could start on for that percent and DI, and fades the longer you take to follow up.
+        - **Upair Overlay** (saved) tells you when to start your up air. It goes by the jump you did, however late it was, so you're always learning the timing after takeoff: Fox bursts magenta on the first frame that an up air would land its strong hit, and fades the longer you take. A fuse under him burns down to that frame and then through the up air's hits, which is easiest to see while Show Best Uair plays.
         - **Double Jump Height** (saved) is the line where your double jump would peak. It's on to start, and turning it off here hides it in this event even if the global one is on.
         - **Suppress Global OSDs** (saved) hides the global ones during this event.
         - **D-pad down** starts over from the first percent, and **left/right** cycles through the positions. **Holding up and pressing left/right** turns the DI angle, and takes it off Random.
@@ -322,7 +322,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
     - **[Edge cancel table](notes/EDGE-CANCELS.md)**: a [spreadsheet](notes/edge-cancels/edge-cancels.xlsx) of every character's moves, whether they edge cancel and how close to the edge you have to land. Not every move does: every aerial and waveland can, but jabs, tilts, smashes and grabs stop at the edge.
     - **[Jab reset table](notes/JAB-RESETS.md)**: a [spreadsheet](notes/jab-resets/jab-resets.xlsx) of every character against everyone's jab, with the percent that DIing up gets you out of a reset from. A push up works during the jab's freeze, and only Fox, Falco and Captain Falcon can be too low a percent for it.
 
-For T14 I'm using Claude Opus 5.6 on High.
+For T14 I'm using Claude Opus 5.6 on High. I'm really impressed that Claude is running these simulations now. It's doing a great job, and it's honestly unbelievable.
 
 ### T13 (V1.4.1T13) - *2026-12-17 - 2026-12-22*
 

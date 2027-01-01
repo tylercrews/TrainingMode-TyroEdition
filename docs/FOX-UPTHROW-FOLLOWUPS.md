@@ -35,11 +35,11 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | Position | **Center**, Far Left, Center Left, Center Right, Far Right, on each platform, or under a side one | Yes |
 | CPU DI | **Set Angle**, or Random: a new angle for every throw | No |
 | DI Angle | -90 (left) to 90 (right). **0** is straight up, which is no DI | No |
-| CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, or Down B | Yes |
+| CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, Down B, or Up B | Yes |
 | DI Display | **On** or Off | Yes |
 | Event OSDs | **On** or Off | Yes |
 | Upthrow Overlay | **On** or Off. [Fox's colors and the fuse](#the-overlays) for when the up throw ends | Yes |
-| Upair Overlay | **On** or Off. [Fox's glow](#the-overlays) for when to start the up air | Yes |
+| Upair Overlay | **On** or Off. [Fox's glow and a fuse](#the-overlays) for when to start the up air | Yes |
 | Double Jump Height | **On** or Off. The [line where your double jump would peak](JUMP-LINES.md). Fox's is where a laser shot there would fly, a bit under the top of his head. This row decides it here, whatever the global Double Jump Height (You) is | Yes |
 | Suppress Global OSDs | On or **Off**. Hides the global OSDs during this event | Yes |
 
@@ -52,6 +52,7 @@ It comes out on the first frame the CPU can act, once. If you hit it again, it d
 - **Air Dodge** is one frame later. After a launch that makes it tumble, it has to wiggle out first, like anyone. It dodges in place.
 - **Jump** is its double jump.
 - **Down B** is each character's own. Peach and Donkey Kong don't have one in the air, so they do nothing. Zelda and Sheik start to transform, and the next throw comes before they finish.
+- **Up B** is each character's own, straight up. The next throw can come before a long one's over.
 
 ## The DI angle
 
@@ -87,7 +88,9 @@ Every frame but Upair Start's counts from 1 on the first one Fox can act on. Pun
 They color Fox, so you can watch him instead of the OSDs. Each has its own On/Off, and neither needs a global setting.
 
 - **Upthrow Overlay** is for when you can act. Fox is yellow for the last 4 frames of his up throw, then green for the first 2 you can act on. It's like the global Actionable Yellow>Green, with 2 more frames of warning. A fuse under his feet shows the whole throw and burns down to the frame you can act, and its yellow end is when he's yellow. A heavier character makes it longer. He's his own color for the rest of the throw, even with the global Invincibility Stoplight on, which would turn him yellow near the start of it.
-- **Upair Overlay** is for when to start the up air. Fox bursts magenta on the first frame you could press it and still get the [Best Possible](#what-it-shows) strong hit, for this throw's percent and DI. It fades the longer you take, and it's gone after 20 frames. Starting your up air ends it, and so does hitting or regrabbing the CPU. It's the perfect one's frame whatever you've done, so if you're still on the ground when he glows, your jump was late. There's no glow when no up air can hit.
+- **Upair Overlay** is for when to start the up air. It only starts once you leave the ground, and goes by the jump you did, late or not: Fox bursts magenta on the first frame that an up air would land its **strong hit**, if you steer for it. It fades the longer you take, and it's gone after 20 frames. Starting your up air ends it, and so does hitting or regrabbing the CPU.
+  - **The fuse** under Fox starts up to 24 frames before. Its red part burns down to the burst, and the rest is the up air itself: green until it hits, with a thick magenta part for the weak hit and one for the strong hit. Once you start the up air it burns through those, so you can see when each comes out. It's there while Show Best Uair plays, too.
+  - **With no glow,** nothing you can press yet would land. At low percents one jump can be too low, and it comes once you double jump.
 
 ## Show Best Uair
 
@@ -114,7 +117,7 @@ To check in Dolphin:
 - [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump's frame.
 - [ ] **The two rows of OSDs** fit between the global OSDs' top three rows, and don't get in the way of the throw.
 - [ ] **Upair Start's frame** matches a frame advance, off the ground and out of a double jump.
-- [ ] **The overlays** at full speed: the 4 yellow frames are enough warning, and the fade is easy to read.
+- [ ] **The overlays** at full speed: the 4 yellow frames are enough warning, the fade is easy to read, and the up air's fuse gives you time to react.
 - [ ] **The fuse** is easy to see on every stage, and on the platforms.
 - [ ] **Pressing jump early** shows how early, with the buttons and with tap jump.
 - [ ] **Suppress Global OSDs** hides them here, and they're back after you leave.

@@ -91,6 +91,12 @@ The two still disagree sometimes. 22% were too late, but within 4 frames of the 
 - **Show Best Uair** plays it. The table has one set of inputs for each: the frame to jump on, a short or full hop, the double jump, the up air, and where Fox should be under them when it first hits. The event steers him there by the frame, and after a weak hit it follows them for the strong one.
 - **It takes about 450 KB** on the disc and in memory during the event, as runs of percents that stay the same. Nothing's saved.
 
+- **The Upair Overlay** can't use this table, since it goes by your own jump. It works out on each frame whether an up air would land, from where you both are and how fast you're going (`UpAirLands`). What it can't know is how the CPU's posed, so [scripts/uthrow_reach.py](../scripts/uthrow_reach.py) makes that from the same hitboxes and poses: how far over Fox's feet theirs can be, by how far across they are, for each frame of the tumble and of the up air. That's another 1.2 MB during the event, which leaves over 2 MB free.
+
+**The overlay in the game.** In Dolphin, on 10 characters with early, late, short hopped and double jumps: 40 of 42 up airs pressed on the burst landed the strong hit, and the two that didn't were 10 units to the side. Pressed a frame before it, 1 in 11 did. All 37 of the best ones above had their burst by the frame they're pressed on.
+
+- **Whether Fox is rising changes how high he reaches.** The hitboxes sweep from where they were a frame ago, so each one's stored for two speeds, and the event goes by his own. Before that, a late jump's burst was 1 or 2 frames late.
+
 Still open:
 
 1. **Whether Connected should go by the fastest one too.** With "the fastest" as cyan you'd hardly ever see it. Within 2 frames is 10% of real ones, and within 4 is 27%.

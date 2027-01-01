@@ -13,6 +13,7 @@
 #include "recovery_punish.h" // The fuse's size and colors.
 #include "uthrow_data.h"
 #include "uthrow_best.h"
+#include "uthrow_reach.h"
 
 static void OfferFox(void);
 #include "match_swap.h"
@@ -44,6 +45,7 @@ static void OfferFox(void);
 #define GREEN_FRAMES 2     // As long as Actionable Yellow>Green's.
 #define FUSE_DROP 5.f        // The fuse is under his feet: his lasers and the CPU would cover it over him.
 #define FADE_FRAMES 20     // The up air's glow is gone this long after its first frame.
+#define UPAIR_UNIT .8f     // Its fuse's frames are twice as wide as the throw's, since there are fewer.
 #define SHOW_HOLD 6        // It holds what it presses this long, or you'd never see it.
 #define DPAD_SIDES (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT)
 #define DPAD_BUTTONS (DPAD_SIDES | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
@@ -75,7 +77,7 @@ static const char *positions_shown[TM_UT_POSITION_COUNT];
 static const float ground_x[] = {0, -70, -35, 35, 70};
 enum { DI_ANGLE, DI_RANDOM };
 static const char *di_names[] = {"Set Angle", "Random"};
-static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
+static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B", "Up B"};
 enum {
     OPT_SWAP, OPT_SHOW, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
     OPT_THROW_OVERLAY, OPT_UPAIR_OVERLAY, OPT_DOUBLE_JUMP, OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
@@ -271,10 +273,10 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Upair Overlay",
         .val = 1,
         .OnChange = ChangeDisplay,
-        .desc = {"Fox glows magenta, brightest on the first frame you",
-                 "could start a perfect up air for this percent and DI,",
-                 "and fades the longer you take. Your up air ends it.",
-                 "This setting is saved."},
+        .desc = {"Once you jump, Fox bursts magenta on the first frame an",
+                 "up air would land its strong hit, and fades the longer",
+                 "you take. The fuse under him burns down to that frame,",
+                 "then through your up air's hits. It's saved."},
     },
     {
         .kind = OPTKIND_TOGGLE,
@@ -342,7 +344,11 @@ static struct {
     int throwing;   // Frames of your up throw so far,
     int left;       // how many until you can act, and
     int green;      // how many you've been green for since.
-    int glow;       // The frames of the up air's glow you have left, FADE_FRAMES at its brightest.
+    int faced;      // The way you threw it.
+    int wait;       // How many frames until an up air would work, or -1, and
+    int waited;     // the most there were since you jumped.
+    int burst;      // The first one it would have worked on, by free from 1.
+    int glow;       // The frames of the glow you have left, FADE_FRAMES at its brightest.
     int aired;      // You've started an up air.
 } attempt;
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
@@ -782,6 +788,7 @@ static void Watch(FighterData *you, FighterData *ft) {
         else {
             memset(&result, 0, sizeof(result));
             attempt.phase = PHASE_FOLLOW;
+            attempt.faced = you->facing_direction < 0 ? -1 : 1;
             attempt.instance = ft->dmg.atk_instance_hurtby;
             WorkOut(you, ft, attempt.di, attempt.percent);
             result.window = window.frames;
@@ -853,6 +860,7 @@ static void Behave(GOBJ *cpu) {
         case TM_UT_CPU_UAIR: Press(cpu, 0, 0, 0, 0, STICK); break;
         case TM_UT_CPU_DAIR: Press(cpu, 0, 0, 0, 0, -STICK); break;
         case TM_UT_CPU_DOWN_B: Press(cpu, PAD_BUTTON_B, 0, -STICK, 0, 0); break;
+        case TM_UT_CPU_UP_B: Press(cpu, PAD_BUTTON_B, 0, STICK, 0, 0); break;
     }
 }
 
@@ -945,21 +953,172 @@ static void ShowBest(FighterData *you, FighterData *ft) {
 
 // Fox's overlays --------------------------------------------------------------
 
+/* Where you and the CPU will be on the next frames, [0] being the end of this one: you with the stick all the
+ * way left or right from now on, and it until it lands. */
+#define LOOK_AHEAD 24
+#define WEAK_ROOM .35f // The weak hit might land from this far out of its reach.
+#define FLIGHT (LOOK_AHEAD + UTHROW_STRONG + 3)
+static struct {
+    const UThrowReach *reach;
+    Vec2 cpu[FLIGHT];
+    float rise[FLIGHT]; // How fast the throw still has it going up.
+    float left[FLIGHT], right[FLIGHT], up[FLIGHT];
+    float sinks;        // How much lower an up air on this frame has you, each frame.
+    int frames, pose, side;
+} ahead;
+static void LookAhead(FighterData *you, FighterData *ft) {
+    const UThrowCPU *cpu = Numbers();
+    const u16 *lows = UThrow_Lows[cpu - UThrow_CPUs];
+    float speed = sqrtf(ft->phys.kb_vel.X * ft->phys.kb_vel.X + ft->phys.kb_vel.Y * ft->phys.kb_vel.Y);
+    float across = speed > 0 ? ft->phys.kb_vel.X / speed : 0, rise = speed > 0 ? ft->phys.kb_vel.Y / speed : 0;
+    float x = ft->phys.pos.X, y = ft->phys.pos.Y, fall = ft->phys.self_vel.Y;
+    ahead.reach = &UThrow_Reaches[cpu - UThrow_CPUs];
+    ahead.side = you->facing_direction * attempt.faced < 0;
+    ahead.pose = attempt.free;
+    for (ahead.frames = 0; ahead.frames < FLIGHT && ahead.pose + ahead.frames < UTHROW_POSES; ++ahead.frames) {
+        float before = y;
+        int since = cpu->free - cpu->lets_go + ahead.pose + ahead.frames;
+        fall -= ft->attr.gravity;
+        if (fall < -ft->attr.terminal_velocity) fall = -ft->attr.terminal_velocity;
+        speed = speed > .051f ? speed - .051f : 0;
+        x += across * speed;
+        y += rise * speed + fall;
+        if (y < before && CrossesFloor(x, before + Low(lows, since - 1), y + Low(lows, since))) break;
+        ahead.cpu[ahead.frames] = (Vec2){x, y};
+        ahead.rise[ahead.frames] = rise * speed;
+    }
+    // An attack has gravity on it from its first frame, and a jump doesn't.
+    int leaving = attempt.free + 1 == attempt.leapt && !attempt.doubled;
+    float left = you->phys.pos.X, right = left, up = you->phys.pos.Y;
+    float left_speed = you->phys.self_vel.X, right_speed = left_speed, up_speed = you->phys.self_vel.Y;
+    ahead.sinks = leaving ? you->attr.gravity : 0;
+    for (int i = 0; i < ahead.frames; ++i) {
+        left += left_speed = Drift(you, left_speed, -10);
+        right += right_speed = Drift(you, right_speed, 10);
+        // Fast falling, he's already going faster than that.
+        if ((i || !leaving) && up_speed > -you->attr.terminal_velocity) {
+            up_speed -= you->attr.gravity;
+            if (up_speed < -you->attr.terminal_velocity) up_speed = -you->attr.terminal_velocity;
+        }
+        up += up_speed;
+        ahead.left[i] = left;
+        ahead.right[i] = right;
+        ahead.up[i] = up;
+    }
+}
+/* How far up it's hit from this far across, between the two columns it's between. */
+static int Edges(const UThrowSpan *row, float across, float *low, float *high) {
+    float at = (across + UTHROW_FARTHEST) / UTHROW_COLUMN;
+    if (at < 0 || at > UTHROW_COLUMNS - 1) return 0;
+    int i = at < UTHROW_COLUMNS - 1 ? (int)at : UTHROW_COLUMNS - 2;
+    const UThrowSpan *a = &row[i], *b = a + 1;
+    float past = at - i;
+    if (a->low > a->high) { if (past <= .5f) return 0; a = b; }
+    if (b->low > b->high) { if (past > .5f) return 0; b = a; }
+    *low = UTHROW_HEIGHT(a->low + (b->low - a->low) * past);
+    *high = UTHROW_HEIGHT(a->high + (b->high - a->high) * past);
+    return 1;
+}
+/* Whether it's hit from there, or within some room of it, with you going up this fast. */
+static int Reaches(const UThrowRow row, float across, float up, float speed, float room) {
+    float low, high, rising_low, rising_high;
+    if (!Edges(row[0], across, &low, &high)) return 0;
+    if (Edges(row[1], across, &rising_low, &rising_high)) {
+        low += (rising_low - low) * speed / UTHROW_RISING;
+        high += (rising_high - high) * speed / UTHROW_RISING;
+    }
+    return up >= low - room && up <= high + room;
+}
+/* Whether it's anywhere near being hit from this far up, which it isn't on most frames. */
+static int InReach(const UThrowSpan *row, float up) {
+    int least = 255, most = 0;
+    for (int i = 0; i < UTHROW_COLUMNS; ++i) {
+        if (row[i].low > row[i].high) continue;
+        if (row[i].low < least) least = row[i].low;
+        if (row[i].high > most) most = row[i].high;
+    }
+    return up >= UTHROW_HEIGHT(least) - 4 && up <= UTHROW_HEIGHT(most) + 4;
+}
+/* How far over your feet its feet are on a frame, with an up air pressed on another. */
+static float Over(float y, int frame, int press) { return y - ahead.up[frame] + (press ? 0 : ahead.sinks * (frame + 1)); }
+/* How fast up you're going then. */
+static float Going(int frame, int press) { return ahead.up[frame] - ahead.up[frame - 1] - (press ? 0 : ahead.sinks); }
+/* As close to this far across, by the way you threw it, as you can have it on a frame by steering. */
+static float Steered(int frame, float across) {
+    float a = (ahead.cpu[frame].X - ahead.right[frame]) * attempt.faced, b = (ahead.cpu[frame].X - ahead.left[frame]) * attempt.faced;
+    float least = a < b ? a : b, most = a < b ? b : a;
+    return across < least ? least : across > most ? most : across;
+}
+/* Whether the strong hit lands after this weak one does. */
+static int Follows(FighterData *ft, int press, int weak, float across) {
+    int first = press + UTHROW_WEAK - 1 + weak;
+    float rise = ahead.rise[first] > ahead.reach->launch ? ahead.rise[first] : ahead.reach->launch, y = ahead.cpu[first].Y, fall = 0;
+    for (int link = 1; first + link < ahead.frames; ++link) {
+        int strong = UTHROW_WEAK + weak + link - UTHROW_STRONG;
+        if (strong >= REACH_WEAK) break;
+        rise = rise > .051f ? rise - .051f : 0;
+        fall -= ft->attr.gravity;
+        if (fall < -ft->attr.terminal_velocity) fall = -ft->attr.terminal_velocity;
+        y += rise + fall;
+        if (strong >= 0 && Reaches(ahead.reach->linked[ahead.side][strong][link - UTHROW_FIRST_LINK], 
+                Steered(first + link, across), Over(y, first + link, press), Going(first + link, press), 0)) return 1;
+    }
+    return 0;
+}
+/* Whether an up air pressed this many frames from now lands its strong hit, if you steer for it. When the weak one only
+ * might hit, it has to land either way. */
+static int UpAirLands(FighterData *ft, int press) {
+    const UThrowRow (*poses)[REACH_ROWS] = ahead.reach->alone[ahead.side] + ahead.pose;
+    int near = 0;
+    for (int row = 0; row < REACH_ROWS && !near; ++row) {
+        int frame = press + (row < REACH_WEAK ? UTHROW_STRONG + row : UTHROW_WEAK + row - REACH_WEAK) - 1;
+        near = frame < ahead.frames && InReach(poses[frame][row][0], Over(ahead.cpu[frame].Y, frame, press));
+    }
+    if (!near) return 0;
+    int last = press + UTHROW_STRONG - 1;
+    if (last >= ahead.frames) return 0;
+    float most = Steered(last, UTHROW_FARTHEST);
+    for (float across = Steered(last, -UTHROW_FARTHEST); across <= most; ++across) {
+        int lost = 0;
+        for (int weak = 0; weak < REACH_ROWS - REACH_WEAK && !lost; ++weak) {
+            int frame = press + UTHROW_WEAK - 1 + weak, might = 0;
+            float at = Steered(frame, across), up = Over(ahead.cpu[frame].Y, frame, press), speed = Going(frame, press);
+            for (int off = -2; off <= 2; off += 2) might |= Reaches(poses[frame][REACH_WEAK + weak], at + off, up, speed, WEAK_ROOM);
+            if (!might) continue;
+            lost = !Follows(ft, press, weak, at);
+            if (!lost && Reaches(poses[frame][REACH_WEAK + weak], at, up, speed, 0)) return 1;
+        }
+        for (int strong = 0; strong < REACH_WEAK && !lost; ++strong) {
+            int frame = last + strong;
+            if (frame < ahead.frames && Reaches(poses[frame][REACH_STRONG + strong], Steered(frame, across), Over(ahead.cpu[frame].Y, frame, press), Going(frame, press), 0)) return 1;
+        }
+    }
+    return 0;
+}
+
 /* When you can act, then when to up air, on the frame you'd press it: this frame's buttons are
  * read after the think, and it's drawn after both. */
-static void TrackOverlay(FighterData *you) {
-    int following = attempt.phase == PHASE_FOLLOW;
+static void TrackOverlay(FighterData *you, FighterData *ft) {
+    int following = attempt.phase == PHASE_FOLLOW, now = attempt.free + 1;
     attempt.left = attempt.glow = 0;
+    attempt.wait = -1;
     if (you->state_id == ASID_THROWHI && (attempt.phase == PHASE_THROWN || attempt.throwing)) {
         attempt.left = Numbers()->free - ++attempt.throwing;
         if (attempt.left < 1) attempt.left = 1;
     }
     else if (attempt.throwing && attempt.green <= GREEN_FRAMES) ++attempt.green;
     if (following && you->state_id == ASID_ATTACKAIRHI) attempt.aired = 1;
-    if (!following || !attempt.acted || attempt.aired || result.hit || !result.best || !result.best->hit) return;
-    // From the first frame the fastest one's strong hit still lands from.
-    int late = attempt.free + 1 - (UTHROW_LAST_PRESS(result.best->hit) - (int)UThrow_Ways[result.best->way].start);
-    if (late >= 0 && late < FADE_FRAMES) attempt.glow = FADE_FRAMES - late;
+    if (!following || !attempt.acted || attempt.aired || result.hit || !attempt.leapt) return;
+    if (!attempt.burst) { // From the jump you did, however late it was.
+        if (you->state_id < ASID_JUMPF || you->state_id > ASID_FALLAERIALB || !KnockedBack(ft->state_id)) return;
+        LookAhead(you, ft);
+        for (int i = 0; i < LOOK_AHEAD && attempt.wait < 0; ++i) if (UpAirLands(ft, i)) attempt.wait = i;
+        if (attempt.wait > attempt.waited) attempt.waited = attempt.wait;
+        if (attempt.wait) return;
+        attempt.burst = now;
+    }
+    if (now - attempt.burst < FADE_FRAMES) attempt.glow = FADE_FRAMES - (now - attempt.burst);
+    if (attempt.glow) attempt.wait = 0;
 }
 /* It goes over the global ones. He's his own color for the rest of the throw, or Invincibility Stoplight
  * would turn him yellow near the start of it. */
@@ -976,25 +1135,42 @@ static void ShowOverlay(void) {
     }
     event_vars->set_timing_overlay(hmn, color);
 }
+
+/* A fuse like Recovery Punish Timing's, under his feet. Each part ends on a frame, and it's burnt up to `at`. */
+typedef struct FusePart { int end, hit; GXColor color; } FusePart;
+static const GXColor fuse_red = {230, 50, 50, 230}, fuse_yellow = {230, 216, 0, 230};
 static void FuseBar(float x0, float x1, float y, float half, float z, GXColor color) {
     GFX_AddVtx(x0, y - half, z, color);
     GFX_AddVtx(x1, y - half, z, color);
     GFX_AddVtx(x1, y + half, z, color);
     GFX_AddVtx(x0, y + half, z, color);
 }
-/* How much of the up throw's left, a fuse like Recovery Punish Timing's: red, then yellow for as
- * long as he is. */
-static void DrawFuse(FighterData *you) {
-    static const GXColor red = {230, 50, 50, 230}, yellow = {230, 216, 0, 230};
-    if (!attempt.left || !On(OPT_THROW_OVERLAY)) return;
-    float whole = (Numbers()->free - 1) * FUSE_UNIT, end = you->phys.pos.X + whole / 2, spark = end - attempt.left * FUSE_UNIT;
-    float last = end - (attempt.left < YELLOW_FRAMES ? attempt.left : YELLOW_FRAMES) * FUSE_UNIT;
-    float y = you->phys.pos.Y - FUSE_DROP, z = you->phys.pos.Z;
-    event_vars->GFX_Start(16, (GFX_Params){.shape = GX_QUADS, .no_depth = true});
-    FuseBar(end - whole - FUSE_PAD, end + FUSE_PAD, y, FUSE_SAFE_HALF + FUSE_PAD, z, fuse_backing);
-    FuseBar(spark, last, y, FUSE_SAFE_HALF, z, red);
-    FuseBar(last, end, y, FUSE_SAFE_HALF, z, yellow);
+static void DrawFuse(FighterData *you, const FusePart *parts, int count, int at, float unit) {
+    float start = you->phys.pos.X - parts[count - 1].end * unit / 2, y = you->phys.pos.Y - FUSE_DROP, z = you->phys.pos.Z, spark = start + at * unit;
+    event_vars->GFX_Start((count * 2 + 1) * 4, (GFX_Params){.shape = GX_QUADS, .no_depth = true});
+    for (int lit = 0; lit < 2; ++lit)
+        for (int i = 0; i < count; ++i) {
+            float from = start + (i ? parts[i - 1].end : 0) * unit, to = start + parts[i].end * unit, half = parts[i].hit ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
+            if (!lit) FuseBar(i ? from : from - FUSE_PAD, i < count - 1 ? to : to + FUSE_PAD, y, half + FUSE_PAD, z, fuse_backing);
+            else FuseBar(from > spark ? from : spark < to ? spark : to, to, y, half, z, parts[i].color);
+        }
     FuseBar(spark - FUSE_SPARK_HALF_W, spark + FUSE_SPARK_HALF_W, y, FUSE_SPARK_HALF_H, z, fuse_spark);
+}
+/* How much of the up throw's left, yellow for as long as he is. Then, in the air, how long until an up air works, and
+ * the up air itself, whose thick parts are its weak and strong hits. */
+static void DrawFuses(FighterData *you) {
+    if (attempt.left && On(OPT_THROW_OVERLAY)) {
+        int whole = Numbers()->free - 1;
+        FusePart parts[] = {{whole - YELLOW_FRAMES, 0, fuse_red}, {whole, 0, fuse_yellow}};
+        DrawFuse(you, parts, 2, whole - attempt.left, FUSE_UNIT);
+    }
+    int attacking = attempt.phase >= PHASE_FOLLOW && you->state_id == ASID_ATTACKAIRHI, frame = attacking ? (int)you->state.frame - 1 : 0;
+    int start = attempt.waited, strong = start + UTHROW_STRONG - 1, over = strong + REACH_WEAK;
+    if (!On(OPT_UPAIR_OVERLAY) || start + frame >= over || (!attacking && (attempt.phase != PHASE_FOLLOW || attempt.wait < 0))) return;
+    if (frame < 0) frame = 0;
+    FusePart parts[] = {{start, 0, fuse_red}, {start + UTHROW_WEAK - 1, 0, fuse_safe_color}, {start + UTHROW_WEAK + 1, 1, fuse_fire_color},
+        {strong, 0, fuse_safe_color}, {over, 1, fuse_fire_color}};
+    DrawFuse(you, parts, 5, attacking ? start + frame : start - attempt.wait, UPAIR_UNIT);
 }
 
 // The D-pad ------------------------------------------------------------------
@@ -1213,7 +1389,7 @@ static void TrackLines(GOBJ *gobj) {
 static void DrawLines(GOBJ *gobj, int pass) {
     GOBJ *hmn = Fighter_GetGObj(0);
     if (pass != LINES_GX_PASS || !hmn) return;
-    if (!FUSE_CameraFlag()) DrawFuse(hmn->userdata); // The camera draws this pass twice, and it's see-through.
+    if (!FUSE_CameraFlag()) DrawFuses(hmn->userdata); // The camera draws this pass twice, and it's see-through.
     if (jump_lines.kind < 0 || !On(OPT_DOUBLE_JUMP)) return;
     JumpLines_DrawDoubleJump(&jump_lines, hmn->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
 }
@@ -1265,7 +1441,7 @@ static void Step(void) {
     }
     start_over = place_again = 0;
     if (attempt.phase == PHASE_READY) WorkOut(you, ft, next.di, attempt.percent);
-    TrackOverlay(you);
+    TrackOverlay(you, ft);
     ShowOverlay();
     ShowBest(you, ft);
     SetCPUInputs(ft);

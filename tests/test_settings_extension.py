@@ -5568,7 +5568,7 @@ class EventColorTests(unittest.TestCase):
     def test_fox_upthrow_followups_menu_takes_the_sixth_global_words_bytes_1_and_2(self):
         m = self.m
         # Byte 1 is over byte 2.
-        rows = (8, 1, 1, 2), (9, 1, 1, 2), (10, 1, 1, 2), (11, 4, 0, 10), (0, 4, 0, 9), (15, 1, 0, 2), (5, 1, 1, 2), (6, 1, 1, 2), (7, 1, 1, 2)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
+        rows = (8, 1, 1, 2), (9, 1, 1, 2), (10, 1, 1, 2), (11, 4, 0, 10), (0, 4, 0, 10), (15, 1, 0, 2), (5, 1, 1, 2), (6, 1, 1, 2), (7, 1, 1, 2)  # (Shift, bits, default, choices), in TMUpthrowPreference's order.
         get = lambda: [m.call('Settings_Get', UTHROW, i) for i in range(len(rows))]
         defaults = [row[2] for row in rows]
         self.assertEqual((get(), m.call('Settings_Get', UTHROW, len(rows))), (defaults, 0))  # Without a record,

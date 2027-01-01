@@ -109,6 +109,7 @@ static float Taylor(float a, float term, int n) {
     for (; n < 20; n += 2) { sum += term; term *= -a * a / (n * (n + 1)); }
     return sum;
 }
+float sqrtf(float a) { float root = a > 1 ? a : 1; for (int i = 0; i < 30; ++i) root = (root + a / root) / 2; return a > 0 ? root : 0; }
 float sin(float a) { return Taylor(a, a, 2); }
 float cos(float a) { return Taylor(a, 1, 1); }
 static int started[4][3], starts;
@@ -381,6 +382,16 @@ int TestBest(int percent, int angle, int facing, int what) {
 void TestFox(u32 x, u32 y, u32 speed) {
     ft[0].phys.pos.X = *(float *)&x; ft[0].phys.pos.Y = *(float *)&y; ft[0].phys.self_vel.X = *(float *)&speed;
 }
+/* How fast he's going up, and the CPU's place, its fall and what's left of its launch, as floats' bits. */
+void TestFace(int way) { ft[0].facing_direction = way; }
+void TestRise(u32 speed) {
+    ft[0].phys.self_vel.Y = *(float *)&speed;
+    ft[0].attr.gravity = .23f; ft[0].attr.terminal_velocity = 2.8f;
+}
+void TestFlown(u32 x, u32 y, u32 fall, u32 across, u32 up) {
+    ft[1].phys.pos.X = *(float *)&x; ft[1].phys.pos.Y = *(float *)&y; ft[1].phys.self_vel.Y = *(float *)&fall;
+    ft[1].phys.kb_vel.X = *(float *)&across; ft[1].phys.kb_vel.Y = *(float *)&up;
+}
 void TestCPUAt(u32 x) { ft[1].phys.pos.X = *(float *)&x; }
 /* The up air's frame. */
 void TestAttackFrame(int frame) { ft[0].state.frame = frame; }
@@ -417,6 +428,8 @@ int TestInfo(int key) {
         case 27: return overlay;
         case 28: return attempt.left;
         case 29: return overlaid;
+        case 30: return attempt.wait;
+        case 31: return attempt.waited;
     }
     return 0;
 }
