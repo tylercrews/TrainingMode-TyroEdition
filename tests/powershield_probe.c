@@ -1393,6 +1393,8 @@ int TestPSBubble(int key) {
     return -1;
 }
 int TestPSEscape(int which) { return (int[]){ASID_ESCAPEF, ASID_ESCAPEB, ASID_ESCAPE}[which]; }
+/* How many frames the stick's been held sideways, and how many it can be for a dash. */
+void TestPSHeld(int frames, int dash) { ft[0].input.timer_lstick_tilt_x = frames; (*stc_ftcommon)->dash_min_stick_tilt = dash; }
 int TestPSDelay(int low, int high) {
     Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val = low;
     Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val = high;

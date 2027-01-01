@@ -60,6 +60,17 @@ changes the fighter's state during the native input/IASA pass. Shield startup,
 hold, release and reflection, all walking speeds, walking turns and stops are
 excluded, including Yoshi's egg-shield states.
 
+Some things are a fail instead, in pale red with no number:
+
+- **ROLL** and **DODGE** (a spotdodge), on any frame.
+- **SQUAT** is crouching, on any frame. If you crouch cancel the laser and keep
+  holding down, you crouch as soon as the hitstun ends, which used to count as
+  acting on 1f. Let go of down before then, or press your action on that frame.
+- **WALK** is walking on the first frame out of hitstun. You held the stick through
+  it, so it was too late to be a dash. Holding it behind you is a slow turn and then
+  a walk, so that's a WALK too, but a real dash back isn't. A walk that starts later
+  keeps counting.
+
 It has the more forgiving colors ([both schemes](../DEVELOPMENT.md#timing-color-schemes)):
 frame 1 is cyan, frames 2 and 3 green, frames 4 to 6 yellow, and frame 7 onward red.
 
@@ -123,7 +134,7 @@ The regular hit is worked out from the shot that was reflected:
 
 A regular shield hit's 1f is hitlag + shieldstun frames after the hit, and a
 powershield's the frame after it, so the parentheses are the act frame less
-hitlag + shieldstun - 1. A roll or spotdodge still reads **ROLL** or **DODGE**
+hitlag + shieldstun - 1. A fail still reads **ROLL**, **DODGE**, **SQUAT** or **WALK**
 without a number, and a Laser hit or Shield hit has no parentheses.
 
 Hitlag, pause, duplicate callbacks, automatic

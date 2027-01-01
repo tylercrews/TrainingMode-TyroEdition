@@ -419,6 +419,40 @@ class EventTests(unittest.TestCase):
                     self.assertEqual(self.info(7)&0xFFFFFFFF,0xFFA2BAFF)
                     self.assertEqual(self.info(0),1)  # Still counted as the action.
 
+    def out_of(self, kind, target, frame=1, held=0, stun=3, state=None):
+        """This state on this frame after the stun: what the readout says, and its color."""
+        stuck, out = ((87, 87), (181, 179), (182, 182))[kind]
+        self.m.call('TestPSRestore'); self.contact(kind); self.m.call('TestPSHeld', held, 2)
+        tick = 0
+        for left in range(stun, 0, -1):
+            tick += 1; self.sample(tick, stuck, left)
+        for n in range(frame):
+            tick += 1; self.sample(tick, state or out); self.phase(0)
+            if n + 1 < frame: self.phase(1)
+        self.phase(2, target)
+        return self.label(0, 1), self.info(7) & 0xFFFFFFFF
+
+    def test_crouching_is_a_fail_on_any_frame(self):
+        for kind, stun in ((0, 3), (1, 3), (2, 0)):
+            for frame in (1, 2, 9):
+                for state in (39, 40):  # Squat, SquatWait.
+                    self.assertEqual(self.out_of(kind, state, frame, stun=stun), ('SQUAT', 0xFFA2BAFF), (kind, frame))
+
+    def test_standing_up_out_of_a_crouch_keeps_counting(self):
+        self.assertEqual(self.out_of(0, 41, stun=0, state=40)[0], '-')  # Fox's laser doesn't flinch you.
+
+    def test_a_walk_right_out_of_hitstun_is_a_fail(self):
+        for state in (15, 16, 17):
+            self.assertEqual(self.out_of(0, state, held=9), ('WALK', 0xFFA2BAFF))
+            self.assertEqual(self.out_of(0, state, 2)[0], '-')  # A later one keeps counting.
+            self.assertEqual(self.out_of(1, state, held=9)[0], '-')
+            self.assertEqual(self.out_of(0, state, held=9, stun=0)[0], '-')  # Nothing to buffer it through.
+
+    def test_a_turn_right_out_of_hitstun_is_a_fail_only_if_it_cant_be_a_dash_back(self):
+        for held, label in ((0, '-'), (1, '-'), (2, 'WALK'), (30, 'WALK'), (254, 'WALK')):
+            self.assertEqual(self.out_of(0, 18, held=held)[0], label, held)
+        self.assertEqual(self.out_of(0, 18, 2, held=30)[0], '-')
+
     def shown_act(self):
         """Act out of Laser's text and its numbers: hitlag, stun and the act frame, or just that."""
         label = self.label(0, 1)

@@ -369,6 +369,7 @@ For T14 I'm using Claude Opus 5.6 on High. I'm really impressed that Claude is r
     - **Powershield Training** and **Powershield Powershielded Laser**
         - **Act out of Laser** also shows the hitlag and the hitstun or shieldstun you had to wait through before you could act, when the laser hits you or your shield: **2hl+2ss -> 1f** (or **hs**) instead of just 1f. The three add up to the frames since the laser connected, so they line up with a powershield's **5f (1f)**: the gap between its two numbers is the hitlag and shieldstun it skipped.
         - Its colors are more forgiving, to be more encouraging: 1f cyan, 2-3f green, 4-6f yellow and 7f on red, instead of 1f per color.
+        - **SQUAT** and a buffered **WALK** are fails now, in pale red like ROLL and DODGE. If you crouch canceled the laser and were still holding down, the crouch right after it used to count as a 1f success.
     - **Slalom**
         - **Free Practice** (saved), the same as Eggs-ercise's: no time limit, the clock counts up and no high score is saved, so you can keep dash dancing around poles as long as you want. Retries keep it until Reset Event Settings goes back to timed runs. The event name is cyan on the event select screen.
         - **Score in the bottom left**: the pole count and your best moved there from the top left, like Eggs-ercise's Bottom Left counter.
