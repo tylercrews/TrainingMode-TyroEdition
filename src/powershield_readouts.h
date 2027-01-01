@@ -2,7 +2,7 @@
 #define TM_POWERSHIELD_READOUTS_H
 /* Powershield Training's event OSDs, for any event that registers the shared
  * powershield observer (powershield_osd.h): Act out of Laser (the first frame
- * you act after a laser or missile, or ROLL or DODGE, with the hitlag and stun
+ * you act after a laser or missile, or ROLL, DODGE, SQUAT or WALK, with the hitlag and stun
  * you waited through before it: 2hl+2ss -> 1f, or hs for hitstun), Powershield (the frame
  * your shield came up and why it did or didn't reflect), and the Laser
  * Recovery Cue (your fighter flashes yellow two frames before laser stun or
@@ -35,8 +35,8 @@ typedef struct PSReadouts {
     int normal; /* A powershield's PSReadouts_NormalShieldDelay, or -1. */
     Text *text[2];
 } PSReadouts;
-/* Rolling or spotdodging out of laser stun fails the attempt, whatever its frame. */
-enum { ACT_OK, ACT_FAIL_ROLL, ACT_FAIL_DODGE };
+/* Rolling, spotdodging or crouching out of laser stun fails the attempt, whatever its frame, and so does a buffered walk. */
+enum { ACT_OK, ACT_FAIL_ROLL, ACT_FAIL_DODGE, ACT_FAIL_SQUAT, ACT_FAIL_WALK };
 
 static int PSReadouts_CommonState(FighterData *ft, int state) {
     return ft->kind == FTKIND_YOSHI && state >= 341 && state <= 345 ? state - 341 + ASID_GUARDON : state;
@@ -44,9 +44,18 @@ static int PSReadouts_CommonState(FighterData *ft, int state) {
 static int PSReadouts_IgnoredAction(FighterData *ft, int state) {
     state = PSReadouts_CommonState(ft, state);
     /* Include walking turns/stops and shield release so these cannot finish
-     * an attempt indirectly after the initial shield/walk was ignored. */
-    return (state >= ASID_WAIT && state <= ASID_TURN) ||
+     * an attempt indirectly after the initial shield/walk was ignored.
+     * Standing up is for a shot that didn't flinch you out of your crouch. */
+    return (state >= ASID_WAIT && state <= ASID_TURN) || state == ASID_SQUATRV ||
            (state >= ASID_GUARDON && state <= ASID_GUARDREFLECT);
+}
+/* A walk on the first frame out of hitstun: the stick was held through it, so
+ * it was too late to be a dash. Held behind you, it's a slow turn first. A dash
+ * back is a turn first too, but from a stick that only just got there. */
+static int PSReadouts_BufferedWalk(PSReadouts *r, FighterData *ft, int next) {
+    if (r->kind != TM_LASER_HIT || !r->stun || r->opportunities != 1) return 0;
+    if (next >= ASID_WALKSLOW && next <= ASID_WALKFAST) return 1;
+    return next == ASID_TURN && (u8)ft->input.timer_lstick_tilt_x >= (*stc_ftcommon)->dash_min_stick_tilt;
 }
 static void PSReadouts_ApplyCue(PSReadouts *r, int cue) {
     GOBJ *fighter = Fighter_GetGObj(0);
@@ -179,10 +188,12 @@ static void PSReadouts_Timing(PSReadouts *r, FighterData *ft, int phase, int nex
     } else if (phase == 2 && r->armed && r->ready && r->in_iasa &&
         r->input_tick == tick && r->input_state == ft->state_id && next != ft->state_id &&
         !(next >= ASID_DAMAGEHI1 && next <= ASID_DAMAGEFLYROLL) &&
-        next > ASID_REBIRTHWAIT && !PSReadouts_IgnoredAction(ft, next)) {
+        next > ASID_REBIRTHWAIT && (!PSReadouts_IgnoredAction(ft, next) || PSReadouts_BufferedWalk(r, ft, next))) {
         r->act_frame = r->opportunities; r->act_kind = r->kind;
         r->act_fail = next == ASID_ESCAPE ? ACT_FAIL_DODGE :
-            next == ASID_ESCAPEF || next == ASID_ESCAPEB ? ACT_FAIL_ROLL : ACT_OK;
+            next == ASID_ESCAPEF || next == ASID_ESCAPEB ? ACT_FAIL_ROLL :
+            next == ASID_SQUAT || next == ASID_SQUATWAIT ? ACT_FAIL_SQUAT :
+            next >= ASID_WALKSLOW && next <= ASID_TURN ? ACT_FAIL_WALK : ACT_OK;
         r->armed = r->in_iasa = 0;
     }
 }
@@ -217,7 +228,7 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int noun, int strict) {
     static const char *reflected[] = {"Reflected laser", "Reflected missile", "Reflected shot"};
     const char *sources[] = {hits[noun], "Shield hit", "Powershield"};
     static const char *reasons[] = {0, "Reflect active", "Reflect ended", "No hard press", "No shield"};
-    static const char *fails[] = {"", "ROLL", "DODGE"};
+    static const char *fails[] = {"", "ROLL", "DODGE", "SQUAT", "WALK"};
     GXColor white = {255,255,255,255}, cyan = {0,255,255,255}, green = {141,255,110,255}, yellow = {255,240,0,255}, red = {255,80,80,255};
     GXColor fail = {255,162,186,255}; /* Jump Out Of Shine's FAIL color. */
     GXColor early = {200,160,255,255}; /* The OSD palette's Lavender: before a regular shield's 1f. */
