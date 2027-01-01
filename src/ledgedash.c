@@ -57,6 +57,7 @@ static char angle_text[24] = "-";
 static char galint_text[24] = "-";
 static char success_rate_text[48] = "-";
 static char criterion_text[20] = "Any GALINT";
+static int criterion_now, eggs_before; // eggs_before is Enable Eggs before Pop Egg turned it on.
 static char egg_text[24] = "Off";
 static char *panel_info[5] = {angle_text, galint_text, success_rate_text, criterion_text, egg_text};
 static void Ledgedash_ChangeLedge(GOBJ *menu, int value);
@@ -324,7 +325,9 @@ static void Ledgedash_LoadSettings(void) {
         EventOption *option = &LdshOptions_Main[saved_ledge_rows[i]];
         option->val = option->val_prev = TM_GetSetting(TM_SETTING_LEDGEDASH, i);
     }
-    if (LdshOptions_Main[OPT_CRITERION].val == LDSH_POP_EGG) LdshOptions_EggMenu[EGG_ENABLE].val = 1;
+    criterion_now = LdshOptions_Main[OPT_CRITERION].val;
+    eggs_before = 0;
+    if (criterion_now == LDSH_POP_EGG) LdshOptions_EggMenu[EGG_ENABLE].val = 1;
     sprintf(criterion_text, "%s", LdshCriterionLabels[LdshOptions_Main[OPT_CRITERION].val]);
     /* The global DJ Sweetspot (You). Reset Event Settings clears the main
      * rows before OPT_EGG, then reloads this one, so it leaves the flag alone. */
@@ -1543,7 +1546,9 @@ static void Ledgedash_ChangeCriterion(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_LEDGEDASH, TM_LEDGE_CRITERION, value);
     LedgedashData *data = event_vars->event_gobj->userdata;
     data->hud.total_count = 0; data->hud.successful_count = 0;
-    if (value == LDSH_POP_EGG && !LdshOptions_EggMenu[EGG_ENABLE].val) LdshOptions_EggMenu[EGG_ENABLE].val = 1;
+    EventOption *eggs = &LdshOptions_EggMenu[EGG_ENABLE];
+    eggs->val = LdshEgg_ForCriterion(criterion_now, value, eggs->val, &eggs_before);
+    criterion_now = value;
     sprintf(criterion_text, "%s", LdshCriterionLabels[value]);
     Ledgedash_UpdateRate(data);
     Fighter_PlaceOnLedge();

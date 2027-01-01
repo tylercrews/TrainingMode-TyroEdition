@@ -16,6 +16,11 @@ void LdshEgg_Choose(LdshEggPlacement *placement, const int *options, int reset,
     placement->mode = options[0] == 2 ? (int)(target_roll % 2) : options[0];
     placement->distance = options[2] ? Ldsh_RandomDistance(options[3], options[4], distance_roll) : options[1];
 }
+int LdshEgg_ForCriterion(int old, int criterion, int eggs, int *kept) {
+    if (criterion == old) return eggs;
+    if (criterion == LDSH_POP_EGG) { *kept = eggs; return 1; }
+    return old == LDSH_POP_EGG ? *kept : eggs;
+}
 int Ldsh_IsAttackDash(int attack_kind, int state) {
     return state == ASID_DASH || attack_kind != 1 || state == ASID_CATCH || state == ASID_CATCHDASH;
 }

@@ -299,6 +299,9 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - **Side Platform** is a new Player Distance that starts you on the platform by the CPU's ledge.
         - A **Recovery Punish Timing** row, the same global setting. With it On, hitting the CPU also shows what you hit it out of, on what frame, and how long it had been open, so you know if you could've gone sooner.
 
+    - **Ledgedash Training**
+        - Moving off the **Pop Egg in GALINT** Success Criteria turns Enable Eggs back off. Just passing through it in the list used to leave the eggs stuck on. If you'd turned them on yourself, they stay on.
+
     - **Powershield Training** ([the numbers](docs/POWERSHIELD-TRAINING.md#every-other-projectile))
         - **Every other projectile you can powershield back**, since you run into a lot more than Falco's lasers and Samus's missiles: Fox's laser, Mario's and Luigi's fireballs, Dr. Mario's pills, Pikachu's and Pichu's Thunder Jolts, Sheik's needles, Samus's Charge Shot, Mewtwo's Shadow Ball, the Links' bombs, boomerangs and arrows, Ness's PK Fire, the Ice Climbers' ice, Mr. Game & Watch's Chef, Yoshi's eggs, and Peach's turnips, Bob-ombs and Beam Swords. Pick the CPU on the character select or in **Change Characters**.
         - **A menu for each CPU**, so you only see the rows it uses: **Shot** (the Links and Samus), **From** (a short hop or the ground), **Charge** (Charge Shot, Shadow Ball and arrows), **Needles** (1 or 6), **Turnip** (Normal, Dot Eyes, Stitch, Bob-omb or Beam Sword) and **Throw** (Hard, like the C-stick's, or Soft). They're all saved, and most have a Random.

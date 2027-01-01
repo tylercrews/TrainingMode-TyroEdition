@@ -6873,6 +6873,21 @@ class LedgedashLogicTests(unittest.TestCase):
         self.begin(0)
         self.assertEqual(self.step(0, grounded=1, actionable=1, galint=5), 1)
 
+    def test_eggs_go_back_off_after_pop_egg(self):
+        kept = 0x80404000
+        def through(eggs, *criteria):
+            """Enable Eggs after each of these, from Any GALINT."""
+            self.m.cpu.mem_write(kept, bytes(4))
+            old, out = 0, []
+            for criterion in criteria:
+                eggs = self.m.call("LdshEgg_ForCriterion", old, criterion, eggs, kept)
+                old = criterion
+                out.append(eggs)
+            return out
+        self.assertEqual(through(0, 1, 2, 3, 4, 5, 6), [0, 0, 1, 0, 0, 0])
+        self.assertEqual(through(0, 6, 5, 4, 3, 2, 3, 2), [0, 0, 0, 1, 0, 1, 0])
+        self.assertEqual(through(1, 2, 3, 3, 4), [1, 1, 1, 1])  # You had them on yourself.
+
     def test_galint_and_waveland_are_distinct(self):
         self.begin(0)
         self.assertEqual(self.step(0, airdodge=1, grounded=1, galint=8), 0)

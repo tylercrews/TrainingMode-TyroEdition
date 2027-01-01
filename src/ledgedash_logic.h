@@ -24,4 +24,7 @@ typedef struct LdshEggPlacement { int mode, distance; } LdshEggPlacement;
 /* Preserve the reset's random choice on regrabs, restores and support retries. */
 void LdshEgg_Choose(LdshEggPlacement *placement, const int *options, int reset,
     unsigned target_roll, unsigned distance_roll);
+/* Enable Eggs after the Success Criteria changes: on for Pop Egg, and back to how it was before
+ * once you move off it. kept is how it was, and the caller keeps it. */
+int LdshEgg_ForCriterion(int old, int criterion, int eggs, int *kept);
 #endif
