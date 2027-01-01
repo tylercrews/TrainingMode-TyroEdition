@@ -18,11 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import fighter_move_data as moves
 import legal_stage_positions as stages
-import special_flight
+import dash_dance
 import threat_ranges
 import move_sim as sim
 import recovery_sim as rs
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
 ASID_WAIT = 14
@@ -190,7 +190,7 @@ class HomeRunFieldTests(unittest.TestCase):
         self.assertAlmostEqual(x, END / 1000, delta=.01)
 
     def test_the_help_is_its_own_menu(self):
-        self.assertEqual(self.info(22), 4)
+        self.assertEqual(self.info(22), 5)
 
     def test_a_jump_along_the_field_builds_the_floor_around_the_camera_at_once(self):
         self.assertEqual((self.info(9), self.info(10)), (0, 0))  # At the start it's all there.
@@ -214,9 +214,9 @@ class HomeRunFieldTests(unittest.TestCase):
         self.assertAlmostEqual(self.info(13), START - 6000, delta=5)
 
     def test_retry_and_exit_end_the_match(self):
-        self.m.call('TestMenu', 3)
+        self.m.call('TestMenu', 5)
         self.assertEqual((self.info(16), self.info(17)), (1, 0))
-        self.m.call('TestMenu', 2)
+        self.m.call('TestMenu', 4)
         self.assertEqual(self.info(16), 2)
         self.assertNotEqual(self.info(17), 0)
 
@@ -386,7 +386,7 @@ class MaxDashDanceTests(unittest.TestCase):
         self.assertEqual([self.text(osd, 0) for osd in (0, 1)], ['Fsmash Timing', 'Stick Back'])
 
     def test_retry_and_exit_let_go_of_the_observer(self):
-        for row in (2, 3):
+        for row in (4, 5):
             self.setUp()
             self.assertEqual(self.info(10), 1)
             self.m.call('TestMenu', row)
@@ -422,16 +422,11 @@ A, C, C_FORWARD = 'A', 'C-stick', 'C-stick forward'
 FULL = 127  # A stick all the way over, as a CPU's raw input.
 
 
-class Pivoter(special_flight.Flier):
-    """A character on the ground in the game's own code: its dash, turn, run and attacks, with TM's observer called
-    where TM's hooks are. Phase 0 is at procInput's load of the IASA (Generic Per Frame.asm) and phase 2 at each
+class Pivoter(dash_dance.Runner):
+    """A character on the ground in the game's own code, with TM's observer called where TM's hooks are. Phase 0 is at procInput's load of the IASA (Generic Per Frame.asm) and phase 2 at each
     state change (ShiftStates.asm), before the state is the new one."""
-    allowed = special_flight.Flier.allowed + [
-        (0x800CA094, 0x800CAE80), (0x800CAF78, 0x800CB024), (0x800C9468, 0x800C9FFF),  # Dash to RunBrake, a jump, Turn.
-        (0x8008A2BC, 0x8008C830), (0x800804A0, 0x800804EC)]  # Wait, the ground attacks' checks and a dash's start.
     observe = staticmethod(lambda fighter, phase, next: None)
     IASA_LOAD = 0x8006B7F4
-    count = 0
 
     def __init__(self, kind):
         super().__init__(kind)
@@ -440,14 +435,6 @@ class Pivoter(special_flight.Flier):
     def enter(self, state, change, start, speed):
         self.observe(self, 2, state)
         super().enter(state, change, start, speed)
-        self.count = 0
-
-    def frame_of(self, x, held=0, cx=0):
-        if self.state != TURNRUN: self.move()  # Its physics want more of the fighter than there is here.
-        self.animate()
-        self.count += 1  # IncFrameCounts.asm, after the Anim callback.
-        self.press(held, x, 0, cx, 0)
-        self.call(rs.INPUT, sim.GOBJ)
 
 
 class PivotFsmashTests(unittest.TestCase):
@@ -656,6 +643,247 @@ class PivotFsmashTests(unittest.TestCase):
         self.m.call('TestSet', PAUSED, 0)
         self.m.call('TestDashChange', OSDS_PIVOT)
         self.assertEqual(self.shown(), self.NOTHING)
+
+
+class PlayedTests(unittest.TestCase):
+    """The event with a fighter the game's own code plays."""
+    info, text, shown = MaxDashDanceTests.info, MaxDashDanceTests.text, MaxDashDanceTests.shown
+
+    @classmethod
+    def setUpClass(cls): build()
+
+    def setUp(self, kind=FOX, saved=1):
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'homerun-probe.elf', 'TestInit')
+        self.at = self.m.call('TestFighter')
+        self.m.call('TestThink', 0)
+        self.m.call('TestDashOSDs', saved, kind)
+        self.kind = kind
+
+    def show(self, key):
+        value = self.m.call('TestShowInfo', key)
+        return value - (1 << 32) * (value >> 31)
+
+    def place(self):
+        return struct.unpack('>f', self.m.cpu.mem_read(self.at + 0xB0, 4))[0], struct.unpack('>f', self.m.cpu.mem_read(self.at + 0x2C, 4))[0]
+
+    def put(self, f, start):
+        """The fighter as the game has it, in the event's."""
+        for offset, size in ((0x10, 4), (0x2C, 4), (0x620, 0x70)):
+            self.m.cpu.mem_write(self.at + offset, bytes(f.uc.mem_read(sim.FIGHTER + offset, size)))
+        self.m.cpu.mem_write(self.at + 0xB0, struct.pack('>f', start + f.get(rs.POS)))
+        self.m.cpu.mem_write(self.at + 0x23F8, struct.pack('>h', f.count))
+
+    def play(self, frames, button=None, each=None):
+        """The CPU's dash dance from the spot of a D-pad button, with `each` called after every frame. Returns (each state it was in and for how long, how fast it went)."""
+        kind = self.kind
+        self.m.call('TestShow', 1)
+        if button: self.m.call('TestPadThink', button)
+        else: self.m.call('TestThink', 0)
+        start, facing = self.place()
+        f, states, where = Pivoter(kind), [], []
+        f.stand(facing)
+        f.count = 0
+
+        def observe(f, phase, next):
+            self.put(f, start)
+            if phase == 2: states.append((f.state, f.count))
+            self.m.call('TestTiming', phase, next)
+        f.observe = observe
+        for _ in range(frames):
+            f.begin()
+            self.put(f, start)
+            self.m.call('TestThink', 0)
+            self.assertEqual(self.show(5), 0)  # The stick's all it uses, and only across.
+            f.finish(self.show(0))
+            if each: self.put(f, start), each()
+            where.append(f.get(rs.POS))
+        return states, where
+
+
+class ShowMaxDashDanceTests(PlayedTests):
+    """The CPU playing your character."""
+
+    def test_everyone_dashes_to_their_max_and_back_for_1_frame_forever(self):
+        for kind in (k for k in range(KINDS) if k != NANA):
+            for button, way in (None, 1), (DPAD_RIGHT, -1):
+                with self.subTest(kind=kind, way=way):
+                    self.setUp(kind)
+                    states, where = self.play(420, button)
+                    longest = self.info(12 + kind)
+                    self.assertEqual(states[0][0], WAIT)
+                    self.assertGreaterEqual(states[0][1], 30)  # You see it stand first.
+                    one = [(DASH, longest), (TURN, 1), (DASH, 1), (TURN, 1)]
+                    self.assertGreater(len(states), 60)
+                    self.assertEqual(states[1:], (one * len(states))[:len(states) - 1])
+                    self.assertEqual(self.shown(), ((f'{longest}f', CYAN), ('1f', CYAN)))
+                    far, frames = dash_dance.dance(dash_dance.Runner(kind), longest, 1)
+                    self.assertEqual(frames, longest + 3)
+                    self.assertAlmostEqual((where[-1] - where[-1 - 5 * (longest + 3)]) / 5, far * way, delta=.01)
+
+    def test_nothing_covers_ground_faster(self):
+        """The longest dash before a run and the shortest back, out of every length, for a few. The script's table has everyone."""
+        for kind in FOX, SHEIK, MEWTWO, GAW:
+            with self.subTest(kind=kind):
+                longest = self.info(12 + kind)
+                dances, run = dash_dance.everyone(kind, back=3)
+                self.assertEqual(dash_dance.fastest(dances), (longest, 1))
+                self.assertEqual(max(forward for forward, _ in dances), longest)  # Any longer and it runs.
+                self.assertLess(dances[longest, 1][0] / dances[longest, 1][1], run)
+
+    def test_the_docs_have_everyones_length(self):
+        rows = [line.split(' | ') for line in (ROOT / 'docs/HOME-RUN-FIELD.md').read_text(encoding='utf-8').splitlines() if line.endswith('% |')]
+        self.assertEqual({row[0][2:]: (row[1], row[2], row[3]) for row in rows},
+                         {name: (f'{self.info(12 + kind)}f', '1f', f'{self.info(12 + kind) + 3}f') for kind, name in enumerate(dash_dance.NAMES) if kind != NANA})
+
+    def test_it_starts_over_at_the_end_either_way(self):
+        for button, x, facing, past, before in ((DPAD_LEFT, START, 1, END + 1000, END - 1000), (DPAD_RIGHT, END, -1, START - 1000, START + 1000)):
+            with self.subTest(facing=facing):
+                self.setUp()
+                self.m.call('TestShow', 1)
+                self.m.call('TestPadThink', button)
+                self.assertEqual((round(self.place()[0]), self.place()[1]), (round(x / 1000), facing))
+                self.m.call('TestMove', before // 1000, 2), self.m.call('TestThink', 0)
+                self.assertEqual(self.place()[0], before // 1000)
+                self.m.call('TestMove', past // 1000, 2), self.m.call('TestThink', 0)
+                self.assertEqual((round(self.place()[0]), self.place()[1]), (round(x / 1000), facing))
+        self.m.call('TestShow', 0)  # Yours can go there.
+        self.m.call('TestMove', past // 1000, 2), self.m.call('TestThink', 0)
+        self.assertEqual(self.place()[0], past // 1000)
+
+    def test_your_pad_moves_it_and_turning_it_off_gives_you_control_back(self):
+        self.assertEqual((self.show(3), self.show(1)), (0, 0))  # Off to start.
+        self.m.call('TestMove', 5000, 2), self.m.call('TestShow', 1), self.m.call('TestThink', 0)
+        self.assertEqual((round(self.place()[0]), self.show(1), self.show(2)), (round(START / 1000), 1, 15))  # It starts from your spot.
+        self.m.call('TestThink', DPAD_RIGHT)  # Those would be the CPU's.
+        self.assertEqual(round(self.place()[0]), round(START / 1000))
+        self.m.call('TestPadThink', DPAD_DOWN)
+        self.assertEqual(round(self.place()[0]), round(CENTER / 1000))
+        self.m.call('TestMove', 9000, 2), self.m.call('TestShow', 0), self.m.call('TestThink', 0)
+        self.assertEqual((self.place()[0], self.show(1)), (9000, 0))  # Right where it was.
+        self.assertEqual(struct.pack('>i', self.show(4)), b'lab\0')  # Its controller's model.
+
+
+class DashForwardFuseTests(PlayedTests):
+    """The fuse under you as you dash forward."""
+    COLORS = {0x00E6E6E6: CYAN, 0x7FE663E6: GREEN, 0xE6D800E6: YELLOW, 0xE63232E6: RED}
+
+    def setUp(self, kind=FOX, saved=1):
+        super().setUp(kind, saved)
+        self.m.cpu.mem_map(0xCC008000, 0x1000)  # The GX pipe.
+        self.pipe = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, access, at, size, value, _: self.pipe.append(value), begin=0xCC008000, end=0xCC008003)
+        self.m.call('TestFuseRow', 1)
+
+    def quads(self):
+        """What's drawn, as (left, right, color)."""
+        self.pipe.clear()
+        drawn = self.m.call('TestDrawFuse', self.m.call('TestFusePass'))
+        self.assertEqual(len(self.pipe), drawn * 7)
+        number = lambda value: struct.unpack('>f', (value & 0xFFFFFFFF).to_bytes(4, 'big'))[0]
+        out = []
+        for at in range(0, len(self.pipe), 28):
+            xs = [number(self.pipe[at + i * 7]) for i in range(4)]
+            out.append((min(xs), max(xs), int.from_bytes(bytes(v & 0xFF for v in self.pipe[at + 3:at + 7]), 'big')))
+        return out
+
+    def frame(self):
+        value = self.m.call('TestFuseFrame')
+        return value - (1 << 32) * (value >> 31)
+
+    def dash(self, count, facing=1, state=DASH):
+        self.m.cpu.mem_write(self.at + 0x10, struct.pack('>i', state))
+        self.m.cpu.mem_write(self.at + 0x2C, struct.pack('>f', facing))
+        self.m.cpu.mem_write(self.at + 0x23F8, struct.pack('>h', count))
+
+    def frames(self):
+        """Each frame's color, and the frame the spark's on, a half for the middle of one."""
+        quads = self.quads()
+        parts = quads[len(quads) // 2:-1]
+        whole = quads[:len(quads) // 2]
+        left, right = whole[0][0] + .6, whole[-1][1] - .6
+        colors = []
+        for a, b, color in parts:
+            colors += [self.COLORS[color]] * round((b - a) / 2)
+        return colors, ((quads[-1][0] + quads[-1][1]) / 2 - left) / 2, (right - left) / 2
+
+    def test_every_frames_color_is_the_osds_for_dashing_back_on_it(self):
+        for kind in (k for k in range(KINDS) if k != NANA):
+            with self.subTest(kind=kind):
+                self.setUp(kind)
+                length = self.m.call('TestFuseLength', kind)
+                self.m.call('TestDashTiming', WAIT, 30, 1, DASH, 0)
+                self.dash(0)
+                colors, spark, whole = self.frames()
+                self.assertEqual((len(colors), round(spark, 3), round(whole, 3)), (length, 0, length))
+                self.assertEqual([i + 1 for i, color in enumerate(colors) if color == CYAN], [self.info(12 + kind)])
+                for frame in range(1, length + 1):
+                    self.m.call('TestDashOSDs', 1, kind)
+                    for state, count, facing, next in ((WAIT, 30, 1, DASH), (DASH, frame, 1, TURN), (TURN, 1, -1, DASH), (DASH, 1, -1, TURN), (TURN, 1, 1, DASH)):
+                        self.m.call('TestDashTiming', state, count, facing, next, 0)
+                    self.m.call('TestThink', 0)
+                    self.assertEqual(self.shown()[0], (f'{frame}f', colors[frame - 1]), frame)
+
+    def test_it_ends_on_the_last_frame_that_can_dash_back(self):
+        """A dash with the stick let go, flicked back on each frame, in the game's own code."""
+        for kind in (k for k in range(KINDS) if k != NANA):
+            with self.subTest(kind=kind):
+                length, f = self.m.call('TestFuseLength', kind), Pivoter(kind)
+                turns = []
+                for flick in range(5, length + 3):
+                    f.stand(1.)
+                    f.count = 0
+                    f.frame_of(0), f.frame_of(127)
+                    while f.state == DASH and f.count < flick - 1: f.frame_of(0)
+                    f.begin()
+                    if f.state != DASH: break  # It's standing: a turn from there isn't a dash back.
+                    f.finish(-128)
+                    if f.state == TURN: turns.append(flick)
+                self.assertEqual(turns, list(range(5, length + 1)))
+
+    def test_it_burns_through_each_dash_forward_and_stops_where_you_turned(self):
+        for kind in FOX, SHEIK, MEWTWO:
+            for button in None, DPAD_RIGHT:
+                with self.subTest(kind=kind, button=button):
+                    self.setUp(kind, 0)  # Without the OSDs.
+                    burnt, longest = [], self.info(12 + kind)
+                    self.play(200, button, lambda: burnt.append(self.frame()))
+                    start = burnt.index(0)
+                    self.assertEqual(set(burnt[:start]), {-1})
+                    one = list(range(longest)) + [longest] * 3  # The turn, the dash back and the turn out of it.
+                    self.assertEqual(burnt[start:], (one * 50)[:len(burnt) - start])
+
+    def test_a_dash_the_other_way_first_gets_its_own_once_its_too_long_to_be_back(self):
+        self.m.call('TestDashTiming', WAIT, 30, 1, DASH, 0)
+        self.m.call('TestDashTiming', DASH, 5, 1, TURN, 0)
+        self.dash(1, -1, TURN)
+        self.assertEqual(self.frame(), 5)
+        self.m.call('TestDashTiming', TURN, 1, -1, DASH, 0)
+        shown = []
+        for count in range(0, 12):
+            self.dash(count, -1)
+            shown.append(self.frame())
+        self.assertEqual(shown, [5] * 7 + [7, 8, 9, 10, 11])
+
+    def test_its_row_saves_and_it_only_draws_as_you_dash(self):
+        draw = lambda pass_: self.m.call('TestDrawFuse', pass_)
+        mine = self.m.call('TestFusePass')
+        self.assertEqual(draw(mine), 0)  # Standing.
+        self.m.call('TestDashTiming', WAIT, 30, 1, DASH, 0), self.dash(3)
+        self.assertEqual([draw(pass_) > 0 for pass_ in range(3)], [pass_ == mine for pass_ in range(3)])
+        self.assertAlmostEqual(self.frames()[1], 2.5, places=3)
+        self.m.call('TestCameraFlag', 1)
+        self.assertEqual(draw(mine), 0)  # The camera's other time through.
+        self.m.call('TestCameraFlag', 0), self.dash(3, 1, RUN), self.m.call('TestDashTiming', DASH, 12, 1, RUN, 0)
+        self.assertEqual(draw(mine), 0)
+        self.m.call('TestDashTiming', RUN, 12, 1, DASH, 0), self.dash(3)
+        self.assertGreater(draw(mine), 0)
+        self.m.call('TestFuseRow', 0)
+        self.assertEqual((draw(mine), self.m.call('TestFuseValue', 1)), (0, 0))
+        self.m.call('TestDashOSDs', 0, FOX)
+        self.assertEqual(self.m.call('TestFuseValue', 0), 0)
+        self.m.call('TestFuseRow', 1), self.m.call('TestDashOSDs', 0, FOX)
+        self.assertEqual((self.m.call('TestFuseValue', 1), self.m.call('TestFuseValue', 0)), (1, 1))
 
 
 class GameDataTests(unittest.TestCase):

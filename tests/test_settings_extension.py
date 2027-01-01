@@ -84,6 +84,7 @@ PS_ATTACK, PS_FOLLOWUP, GLOBALS5_AT = 17, 18, 64
 GLOBALS6_AT = 68
 THREAT_DRIFT, THREAT_DRIFT_ROW = 43, 64
 EDGE_OVERLAY, EDGE_OVERLAY_ROW = 45, 67  # TM_FLAG_EDGE_CANCEL (T14): the bit under JAB_RESET's.
+DASH_FUSE = 47  # TM_FLAG_DASH_FUSE (T14): the sixth global word's byte 3 bit 4.
 DOUBLE_JUMP, DOUBLE_JUMP_ROW = 46, 69  # TM_FLAG_DOUBLE_JUMP (T14): the sixth global word's byte 2 bit 4.
 BOOST_GRAB, BOOST_GRAB_ROW = 44, 65  # TM_FLAG_BOOST_GRAB: the byte's bit 7.
 BELOW = COLORS + GLOBALS + GLOBALS2
@@ -5621,6 +5622,29 @@ class EventColorTests(unittest.TestCase):
         old = bytearray(whole); old[4] = 34  # A version 34 record doesn't own it.
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, DOUBLE_JUMP), 0)
+
+    def test_home_run_fields_dash_fuse_is_the_sixth_global_words_byte_3_bit_4(self):
+        m = self.m
+        get = lambda: m.call('Settings_Get', 11, DASH_FUSE)
+        self.assertEqual(get(), 0)  # Without a record,
+        m.call('Settings_Set', 31, 0, 1)
+        self.assertEqual((get(), self.globals6()[4:8]), (0, bytes(4)))  # and in one that never set it.
+        for beside in b'\0\0\0\0', b'\xFF\xFF\xFF\xEF':  # The word's other bits, none set and all of them.
+            m.cpu.mem_write(EXT - GLOBALS6_AT, beside)
+            whole, core, below, ledge = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()
+            for value in (1, 0, 1):
+                m.call('TestClearDirty')
+                m.call('Settings_Set', 11, DASH_FUSE, value)
+                self.assertEqual((m.call('TestDirty'), get()), (1, value))
+                self.assertEqual(self.globals6()[4:8], beside[:3] + bytes((beside[3] | value << 4,)))
+            m.call('TestClearDirty')
+            for value in (1, 2, 0xFFFFFFFF):  # No change, or not a choice.
+                m.call('Settings_Set', 11, DASH_FUSE, value)
+            self.assertEqual((m.call('TestDirty'), get()), (0, 1))
+            self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record(), self.below(), self.ledge_rows()), (whole, core, below, ledge))
+        old = bytearray(whole); old[4] = 34  # A version 34 record doesn't own it.
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, DASH_FUSE), 0)
 
     def test_target_heights_samus_takes_the_fifth_global_words_last_bits_and_nothing_beside_them(self):
         m = self.m

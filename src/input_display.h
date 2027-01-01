@@ -140,6 +140,21 @@ static void InputDisplay_Load(Controller *controller, JOBJDesc *model, JOBJ *roo
     controller->rtrig_origin.Y = rtrig_jobj->trans.Z;
 }
 
+// A controller there on the HUD, for an event to update from `think`: its GObj's userdata is the Controller.
+static inline void InputDisplay_Create(HSD_Archive *archive, Vec2 pos, void (*think)(GOBJ *))
+{
+    Arch_LabData *assets = Archive_GetPublicAddress(archive, "lab");
+    if (!assets) return;
+    GOBJ *gobj = GObj_Create(0, 0, 0);
+    Controller *controller = calloc(sizeof(Controller));
+    GObj_AddUserData(gobj, 4, HSD_Free, controller);
+    GObj_AddProc(gobj, think, 4); // After an event's own think, at 3.
+    JOBJ *root = InputDisplay_Root();
+    InputDisplay_Load(controller, assets->controller, root, pos);
+    GObj_AddObject(gobj, 3, root);
+    GObj_AddGXLink(gobj, GXLink_Common, INPUT_GXLINK, INPUT_GXPRI);
+}
+
 // Shows this fighter's inputs, a CPU's or a player's, or hides it for 0.
 static void InputDisplay_Update(Controller *controller, FighterData *ft_data)
 {

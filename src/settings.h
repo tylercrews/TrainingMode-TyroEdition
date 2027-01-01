@@ -320,6 +320,9 @@ enum TMSettingsFlag {
      * Height (You), where your next jump in the air peaks (src/jump_lines.h).
      * Off as 0. */
     TM_FLAG_DOUBLE_JUMP,
+    /* The sixth global word's byte 3 bit 4 (T14, no version bump): Home Run
+     * Contest Field Play's Dash Forward Fuse (src/homerun.c). Off as 0. */
+    TM_FLAG_DASH_FUSE,
 };
 /* The first Threat Range Lines' On/Off rows, one per line: stored as Off, so
  * they read On (1) by default. The drift's (TM_FLAG_THREAT_DRIFT) is stored
@@ -335,7 +338,7 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_RECOVERY_PUNISH || (index) == TM_FLAG_DJ_SWEETSPOT || (index) == TM_FLAG_RECOVERY_SPOTS_ALL || \
     (index) == TM_FLAG_SMASH_TIMING || (index) == TM_FLAG_MAX_DASH_DANCE || \
     (index) == TM_FLAG_PIVOT_FSMASH || (index) == TM_FLAG_THREAT_DRIFT || (index) == TM_FLAG_BOOST_GRAB || \
-    (index) == TM_FLAG_EDGE_CANCEL || (index) == TM_FLAG_DOUBLE_JUMP)
+    (index) == TM_FLAG_EDGE_CANCEL || (index) == TM_FLAG_DOUBLE_JUMP || (index) == TM_FLAG_DASH_FUSE)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

@@ -12,9 +12,68 @@ Up is still your taunt. Popo brings Nana along, a few units behind him.
 
 - **Going off either end** puts you back at the last spot you picked. On the right, that's 30 units down after you fall off. On the left there's an invisible wall on the ground behind the pillar, so it's when you get to that. A KO does the same.
 - **The timer** counts up at the top of the screen and never runs out. From an hour on it shows the hours. Respawning and the D-pad don't touch it, and it stops while you're paused.
-- **The pause menu** has [OSDs](#osds) (Off by default, saved), [Help](#the-parts-of-a-dash) (the D-pad, the parts of a dash, max dash dancing and pivot fsmashes), Retry (the timer starts over; Z while paused does the same) and Exit.
+- **The pause menu** has [Show Max Dash Dance](#show-max-dash-dance), [OSDs](#osds) and the [Dash Forward Fuse](#dash-forward-fuse) (both Off by default and saved), [Help](#the-parts-of-a-dash) (the D-pad, the parts of a dash, max dash dancing and pivot fsmashes), Retry (the timer starts over; Z while paused does the same) and Exit.
 
 The contest's bat is still on top of the pillar.
+
+## Show Max Dash Dance
+
+Turn it on in the menu, and the CPU takes over your character and max dash dances down the field until you turn it off, so you can see what it's supposed to look like. It dashes forward until the last frame before you'd run, dashes back for 1 frame, and dashes forward again. It isn't saved.
+
+- **A controller** on the right shows its stick, like the Training Lab's Input Display.
+- **Your D-pad and the menu still work.** Turning it on starts from the last spot you picked. From the left one it goes right, from the right one it goes left, and from the center it goes the way you were facing. When it runs out of field it starts over from there.
+- **The Max Dash Dance OSDs and the Dash Forward Fuse** follow it like they follow you, if you have them on.
+- **Turning it off** gives you your character back right where it is.
+
+**It's the fastest way to go without running, for every character.** [scripts/dash_dance.py](../scripts/dash_dance.py) plays every length of dash forward and back in the game's own code. Each extra frame forward covers more ground up to the max, and each extra frame back loses some. So there's only one perfect dash dance for each character:
+
+| Character | Dash forward | Dash back | One takes | And goes | Per frame | Run | Of their run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Captain Falcon | 15f | 1f | 18f | 31.8 | 1.76 | 2.30 | 77% |
+| Fox | 11f | 1f | 14f | 21.3 | 1.52 | 2.20 | 69% |
+| Pikachu | 13f | 1f | 16f | 21.5 | 1.35 | 1.80 | 75% |
+| Marth | 15f | 1f | 18f | 23.6 | 1.31 | 1.80 | 73% |
+| Pichu | 13f | 1f | 16f | 20.7 | 1.29 | 1.72 | 75% |
+| Donkey Kong | 15f | 1f | 18f | 22.3 | 1.24 | 1.60 | 77% |
+| Roy | 15f | 1f | 18f | 21.8 | 1.21 | 1.61 | 75% |
+| Young Link | 12f | 1f | 15f | 17.7 | 1.18 | 1.60 | 74% |
+| Yoshi | 13f | 1f | 16f | 18.7 | 1.17 | 1.60 | 73% |
+| Mewtwo | 18f | 1f | 21f | 23.8 | 1.13 | 1.40 | 81% |
+| Sheik | 7f | 1f | 10f | 10.7 | 1.07 | 1.80 | 59% |
+| Falco | 11f | 1f | 14f | 14.9 | 1.07 | 1.50 | 71% |
+| Ganondorf | 15f | 1f | 18f | 18.9 | 1.05 | 1.35 | 78% |
+| Ice Climbers | 13f | 1f | 16f | 16.7 | 1.04 | 1.40 | 74% |
+| Dr. Mario | 10f | 1f | 13f | 13.4 | 1.03 | 1.50 | 69% |
+| Mario | 10f | 1f | 13f | 13.4 | 1.03 | 1.50 | 69% |
+| Kirby | 12f | 1f | 15f | 15.4 | 1.03 | 1.40 | 73% |
+| Ness | 13f | 1f | 16f | 16.4 | 1.03 | 1.40 | 73% |
+| Peach | 15f | 1f | 18f | 18.2 | 1.01 | 1.30 | 78% |
+| Bowser | 13f | 1f | 16f | 15.6 | 0.97 | 1.50 | 65% |
+| Link | 12f | 1f | 15f | 14.4 | 0.96 | 1.30 | 74% |
+| Mr. Game & Watch | 8f | 1f | 11f | 10.4 | 0.95 | 1.50 | 63% |
+| Luigi | 10f | 1f | 13f | 11.9 | 0.92 | 1.34 | 68% |
+| Samus | 8f | 1f | 11f | 9.8 | 0.89 | 1.40 | 64% |
+| Zelda | 15f | 1f | 18f | 15.5 | 0.86 | 1.10 | 78% |
+| Jigglypuff | 12f | 1f | 15f | 12.0 | 0.80 | 1.10 | 73% |
+
+**One takes** is the dash forward, the dash back and the 1 frame turn after each. **And goes** is how far that gets you, in units, and **Per frame** is its speed, next to their run.
+
+All 26 were checked in Dolphin too, with the CPU doing 14 in a row: the same frames every time, and the same distance to 0.01 for everyone but Falco, Jigglypuff and Samus, who go 0.1 to 0.2 farther than the table.
+
+## Dash Forward Fuse
+
+A fuse under your character that burns down through each dash forward, so you can see when to dash back. It's as long as your character's dash, with each frame in the color the [Dash Forward OSD](#max-dash-dance) gives you for dashing back on it. Off by default, and it works with the OSDs off too.
+
+| Color | Frames | Fox |
+| --- | --- | --- |
+| Cyan | Your character's max, the perfect frame to dash back on | 11f |
+| Green | 1f off | 10f, 12f |
+| Yellow | 2f off | 9f, 13f |
+| Red | The rest | 1-8f, 14-20f |
+
+- **The frames after the cyan one** are only there if you let go of the stick. Still holding forward, you run, and the fuse goes away. So if it's gone right after the cyan, you were late.
+- **It ends where the dash does,** on the last frame you can dash back before you're standing: 16f for Mr. Game & Watch to 29f for Donkey Kong, Link and Young Link.
+- **Dashing back stops it** inside the color you dashed back on, and it stays there until you dash forward again. If your dash back is longer than 6f, it's probably your real dash forward, so it gets the fuse from there.
 
 ## OSDs
 

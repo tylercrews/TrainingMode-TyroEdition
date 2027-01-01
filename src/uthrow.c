@@ -10,7 +10,7 @@
 #include "input_display.h"
 #include "jump_lines.h"
 #include "action_cues.h"
-#include "recovery_punish.h" // The fuse's size and colors.
+#include "event_fuse.h"
 #include "uthrow_data.h"
 #include "uthrow_best.h"
 #include "uthrow_reach.h"
@@ -49,7 +49,6 @@ static int FirstTrue(int angle);
 #define SHOW_WAIT 30       // Before the CPU, playing Fox, grabs.
 #define YELLOW_FRAMES 4    // Before you can act. It's the last of the fuse too.
 #define GREEN_FRAMES 2     // As long as Actionable Yellow>Green's.
-#define FUSE_DROP 5.f        // The fuse is under his feet: his lasers and the CPU would cover it over him.
 #define FADE_FRAMES 20     // The up air's glow is gone this long after its first frame.
 #define UPAIR_UNIT .8f     // Its fuse's frames are twice as wide as the throw's, since there are fewer.
 #define SHOW_HOLD 6        // It holds what it presses this long, or you'd never see it.
@@ -1279,33 +1278,13 @@ static void ShowOverlay(void) {
     event_vars->set_timing_overlay(hmn, color);
 }
 
-/* A fuse like Recovery Punish Timing's, under his feet. Each part ends on a frame, and it's burnt up to `at`. */
-typedef struct FusePart { int end, hit; GXColor color; } FusePart;
-static const GXColor fuse_red = {230, 50, 50, 230}, fuse_yellow = {230, 216, 0, 230};
-static void FuseBar(float x0, float x1, float y, float half, float z, GXColor color) {
-    GFX_AddVtx(x0, y - half, z, color);
-    GFX_AddVtx(x1, y - half, z, color);
-    GFX_AddVtx(x1, y + half, z, color);
-    GFX_AddVtx(x0, y + half, z, color);
-}
-static void DrawFuse(FighterData *you, const FusePart *parts, int count, int at, float unit) {
-    float start = you->phys.pos.X - parts[count - 1].end * unit / 2, y = you->phys.pos.Y - FUSE_DROP, z = you->phys.pos.Z, spark = start + at * unit;
-    event_vars->GFX_Start((count * 2 + 1) * 4, (GFX_Params){.shape = GX_QUADS, .no_depth = true});
-    for (int lit = 0; lit < 2; ++lit)
-        for (int i = 0; i < count; ++i) {
-            float from = start + (i ? parts[i - 1].end : 0) * unit, to = start + parts[i].end * unit, half = parts[i].hit ? FUSE_FIRE_HALF : FUSE_SAFE_HALF;
-            if (!lit) FuseBar(i ? from : from - FUSE_PAD, i < count - 1 ? to : to + FUSE_PAD, y, half + FUSE_PAD, z, fuse_backing);
-            else FuseBar(from > spark ? from : spark < to ? spark : to, to, y, half, z, parts[i].color);
-        }
-    FuseBar(spark - FUSE_SPARK_HALF_W, spark + FUSE_SPARK_HALF_W, y, FUSE_SPARK_HALF_H, z, fuse_spark);
-}
 /* How much of the up throw's left, yellow for as long as he is. Then, in the air, how long until an up air works, and
  * the up air itself, whose thick parts are its weak and strong hits. */
 static void DrawFuses(FighterData *you) {
     if (attempt.left && On(OPT_THROW_OVERLAY)) {
         int whole = Numbers()->free - 1;
         FusePart parts[] = {{whole - YELLOW_FRAMES, 0, fuse_red}, {whole, 0, fuse_yellow}};
-        DrawFuse(you, parts, 2, whole - attempt.left, FUSE_UNIT);
+        DrawFuse(you, parts, 2, whole - attempt.left, FUSE_UNIT, 1);
     }
     int attacking = attempt.phase >= PHASE_FOLLOW && you->state_id == ASID_ATTACKAIRHI, frame = attacking ? (int)you->state.frame - 1 : 0;
     int start = attempt.waited, strong = start + UTHROW_STRONG - 1, over = strong + REACH_WEAK;
@@ -1313,7 +1292,7 @@ static void DrawFuses(FighterData *you) {
     if (frame < 0) frame = 0;
     FusePart parts[] = {{start, 0, fuse_red}, {start + UTHROW_WEAK - 1, 0, fuse_safe_color}, {start + UTHROW_WEAK + 1, 1, fuse_fire_color},
         {strong, 0, fuse_safe_color}, {over, 1, fuse_fire_color}};
-    DrawFuse(you, parts, 5, attacking ? start + frame : start - attempt.wait, UPAIR_UNIT);
+    DrawFuse(you, parts, 5, attacking ? start + frame : start - attempt.wait, UPAIR_UNIT, 1);
 }
 
 // The D-pad ------------------------------------------------------------------
@@ -1517,19 +1496,6 @@ static void ThinkInputs(GOBJ *gobj) {
     int shown = On(OPT_SHOW) && hmn && attempt.phase && Pause_CheckStatus(1) != 2;
     InputDisplay_Update(gobj->userdata, shown ? hmn->userdata : 0);
 }
-static void CreateInputs(void) {
-    Arch_LabData *assets = Archive_GetPublicAddress(event_vars->event_archive, "lab");
-    if (!assets) return;
-    GOBJ *gobj = GObj_Create(0, 0, 0);
-    Controller *controller = calloc(sizeof(Controller));
-    GObj_AddUserData(gobj, 4, HSD_Free, controller);
-    GObj_AddProc(gobj, ThinkInputs, 4); // After the event's.
-    JOBJ *root = InputDisplay_Root();
-    InputDisplay_Load(controller, assets->controller, root, (Vec2){INPUTS_X, INPUTS_Y});
-    GObj_AddObject(gobj, 3, root);
-    GObj_AddGXLink(gobj, GXLink_Common, INPUT_GXLINK, INPUT_GXPRI);
-}
-
 /* What's drawn behind the fighters: the fuse, and Double Jump Height, where your jump in the
  * air peaks, as Grabs-ercise has it. The jump's followed once the fighters have moved, which this event's think runs before. */
 static JumpLines jump_lines;
@@ -1570,7 +1536,7 @@ void Event_Init(GOBJ *gobj) {
     MatchSwap_Init();
     StartOver();
     CreateHUD(gobj);
-    CreateInputs();
+    InputDisplay_Create(event_vars->event_archive, (Vec2){INPUTS_X, INPUTS_Y}, ThinkInputs);
     CreateLines();
     stc_match->end_kind = MATCHENDKIND_NONE;
 }

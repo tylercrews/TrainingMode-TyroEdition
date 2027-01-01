@@ -41,6 +41,13 @@ void Fighter_SetAllHurtboxState(GOBJ *object, int kind) { }
 void EnvironmentCollision_WaitLanding(GOBJ *object) { }
 void JOBJ_SetMtxDirtySub(JOBJ *object) { }
 void Memcard_SaveIfChanged(void) { ++saved; }
+static int slot_type;
+static char archive_asked[8];
+void Fighter_SetSlotType(int ply, int kind) { if (!ply) slot_type = kind; }
+int Fighter_GetSlotType(int ply) { return slot_type; }
+void Fighter_ZeroCPUInputs(FighterData *f) { f->cpu.held = 0; f->cpu.lstickX = f->cpu.lstickY = f->cpu.cstickX = f->cpu.cstickY = 0; }
+// No model here: tests/test_uthrow.py has the controller.
+void *Archive_GetPublicAddress(HSD_Archive *archive, char *symbol) { for (int i = 0; i < 4; ++i) archive_asked[i] = symbol[i]; return 0; }
 void Match_EndVS(void) { ++ended; }
 int Pause_CheckStatus(int arg) { return paused; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) {
@@ -75,18 +82,19 @@ GOBJ *HomeRun_CreateFloorPiece(int index) {
 static Text texts[OSD_SPOTS];
 static char osd_lines[OSD_SPOTS][3][24];
 static u32 line_colors[OSD_SPOTS][3];
-static int text_count, dash_flag, pivot_flag, flag_writes;
+static int text_count, dash_flag, pivot_flag, fuse_flag, flag_writes;
 static ftCommonData common;
 static void (*observer_timing)(FighterData *, int, int);
 static void (*observer_clear)(void);
 static u32 Read(unsigned field, unsigned index) {
     if (field != TM_SETTING_FLAG) return 0;
-    return index == TM_FLAG_MAX_DASH_DANCE ? dash_flag : index == TM_FLAG_PIVOT_FSMASH ? pivot_flag : 0;
+    return index == TM_FLAG_MAX_DASH_DANCE ? dash_flag : index == TM_FLAG_PIVOT_FSMASH ? pivot_flag : index == TM_FLAG_DASH_FUSE ? fuse_flag : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field != TM_SETTING_FLAG) return;
     if (index == TM_FLAG_MAX_DASH_DANCE) { dash_flag = value; ++flag_writes; }
     if (index == TM_FLAG_PIVOT_FSMASH) { pivot_flag = value; ++flag_writes; }
+    if (index == TM_FLAG_DASH_FUSE) fuse_flag = value;
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void (*timing)(FighterData *, int, int),
@@ -121,12 +129,30 @@ static void Line(int i, float x0, float y0, float x1, float y1) {
     lines[i].desc = &descs[i];
     verts[i * 2].pos_curr = (Vec2){x0, y0}; verts[i * 2 + 1].pos_curr = (Vec2){x1, y1};
 }
+/* The fuse, drawn behind the fighters. Its vertices go to the GX pipe, which a test reads. */
+static void (*draw_fuse)(GOBJ *, int);
+static int vertices;
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { if (link == LINES_GX_LINK) draw_fuse = cb; }
+static void GFXStart(u16 count, GFX_Params params) { if (params.shape == GX_QUADS && params.no_depth) vertices += count; }
+void TestCameraFlag(int flag) {
+    u32 *code = (u32 *)0x80031060;
+    code[0] = 0x38600000 | flag; code[1] = 0x4E800020;
+    asm volatile("dcbst 0,%0; sync; icbi 0,%0; isync" : : "r"(code));
+}
+int TestDrawFuse(int pass) { vertices = 0; draw_fuse(0, pass); return vertices; }
+int TestFusePass(void) { return LINES_GX_PASS; }
+int TestFuseFrame(void) { return Fuse_Frame(&ft[0]); }
+int TestFuseLength(int kind) { return coasting_dash[kind]; }
+void TestFuseRow(int on) { Options_Main[OPT_FUSE].val = on; Options_Main[OPT_FUSE].OnChange(0, on); }
+int TestFuseValue(int saved) { return saved ? fuse_flag : Options_Main[OPT_FUSE].val; }
 void TestInit(void) {
+    TestCameraFlag(0);
     event_vars = &vars;
     *stc_ftcommon = &common;
     vars.game_timer = 1;
     vars.settings = &api;
     vars.set_powershield_observer = SetObserver;
+    vars.GFX_Start = GFXStart;
     fighters[0].userdata = &ft[0]; fighters[1].userdata = &ft[1];
     for (int i = 0; i < 2; ++i) {
         fighters[i].hsd_object = &joints[i];
@@ -207,6 +233,19 @@ int TestDashInfo(int key) {
     if (key == 40) return pivot_flag;
     if (key == 41) return Options_Main[OPT_OSDS].kind == OPTKIND_STRING ? Options_Main[OPT_OSDS].value_num : -1;
     return -1;
+}
+void TestShow(int on) { Options_Main[OPT_SHOW].val = on; Options_Main[OPT_SHOW].OnChange(0, on); }
+/* Your own pad's buttons, for one frame, while the fighter's are the CPU's. */
+void TestPadThink(int down) { PadGetEngine(0)->down = down; TestThink(0); PadGetEngine(0)->down = 0; }
+int TestShowInfo(int key) {
+    switch (key) {
+        case 0: return ft[0].cpu.lstickX;
+        case 1: return slot_type;
+        case 2: return ft[0].cpu.ai;
+        case 3: return Options_Main[OPT_SHOW].val;
+        case 4: return *(int *)archive_asked;
+    }
+    return ft[0].cpu.held | ft[0].cpu.lstickY | ft[0].cpu.cstickX | ft[0].cpu.cstickY;
 }
 void TestMenu(int row) { Options_Main[row].OnSelect(0); }
 int TestInfo(int key) {

@@ -131,7 +131,7 @@ queue_mex_build "evFunction" "build/laserland.dat" "src/laserland.c"
 queue_mex_build "evFunction" "build/eggs.dat" "src/eggs.c"
 queue_mex_build "evFunction" "build/techchase.dat" "src/techchase.c"
 queue_mex_build "evFunction" "build/ledgechase.dat" "src/ledgechase.c"
-queue_mex_build "evFunction" "build/homerun.dat" "src/homerun.c"
+queue_mex_build "evFunction" "build/homerun.dat" "src/homerun.c" "dats/lab.dat" # For its Input Display.
 queue_mex_build "evFunction" "build/crouchcancel.dat" "src/crouchcancel.c"
 queue_mex_build "evFunction" "build/meteorcancel.dat" "src/meteorcancel.c"
 queue_mex_build "evFunction" "build/edgecancel.dat" "src/edgecancel.c"

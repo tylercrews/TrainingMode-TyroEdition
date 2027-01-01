@@ -2,6 +2,8 @@
  * room to do things one way, over and over. docs/HOME-RUN-FIELD.md */
 #include "../MexTK/mex.h"
 #include "events.h"
+#include "event_fuse.h"
+#include "input_display.h"
 #include "osd_timing.h"
 #include "stage_points.h"
 
@@ -42,6 +44,8 @@ static void Exit(GOBJ *menu) {
 }
 
 static void ChangeOSDs(GOBJ *menu, int value);
+static void ChangeShow(GOBJ *menu, int value);
+static void ChangeFuse(GOBJ *menu, int value);
 
 /* The OSDs row's choices, like Slalom's: Off or one of two sets, saved as one
  * flag each (the event writes both, so at most one is On). */
@@ -75,6 +79,14 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
+        .name = "Show Max Dash Dance",
+        .desc = {"The CPU plays your character, and max dash dances down",
+                 "the field until you turn it off. A controller shows its",
+                 "stick. It starts over at the end. The D-pad still moves",
+                 "you, and from the right end it goes left."},
+    },
+    {
+        .kind = OPTKIND_INFO,
         .name = "Pivot Fsmash",
         .desc = {"Dash, flick the stick back, and fsmash on the next",
                  "frame, before you dash back. Easier: let the stick go",
@@ -88,8 +100,17 @@ static EventMenu Menu_Help = {
     .options = Options_Help,
 };
 
-enum { OPT_OSDS, OPT_HELP, OPT_RETRY, OPT_EXIT, OPT_COUNT };
+enum { OPT_SHOW, OPT_OSDS, OPT_FUSE, OPT_HELP, OPT_RETRY, OPT_EXIT, OPT_COUNT };
 static EventOption Options_Main[OPT_COUNT] = {
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Show Max Dash Dance",
+        .desc = {"Let the CPU play your character, to show you a perfect",
+                 "max dash dance: forward until the last frame before",
+                 "you'd run, back for 1 frame, over and over. The OSDs",
+                 "count it too, if they're on. This isn't saved."},
+        .OnChange = ChangeShow,
+    },
     {
         .kind = OPTKIND_STRING,
         .name = "OSDs",
@@ -100,6 +121,15 @@ static EventOption Options_Main[OPT_COUNT] = {
                  "and how long you held the stick back.",
                  "Defaults Off. This setting is saved."},
         .OnChange = ChangeOSDs,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Dash Forward Fuse",
+        .desc = {"A fuse under you burns down as you dash forward. Cyan",
+                 "is the perfect frame to dash back on, and the rest are",
+                 "the Dash Forward OSD's colors for that frame.",
+                 "Defaults Off. This setting is saved."},
+        .OnChange = ChangeFuse,
     },
     {
         .kind = OPTKIND_MENU,
@@ -164,6 +194,11 @@ static const u8 longest_dash[FTKIND_ROY + 1] = {
     13, 12, 18, 10, 15, 15, 12, 10, 11, 13, 8, 15, 15,
 };
 #define SHORTEST_DASH 1
+/* The last frame you can dash back on with the stick let go, before you stand. The fuse goes this far. */
+static const u8 coasting_dash[FTKIND_ROY + 1] = {
+    20, 20, 27, 29, 22, 28, 29, 20, 24, 20, 20, 20, 21, 21,
+    25, 22, 28, 20, 26, 21, 29, 20, 20, 21, 16, 27, 26,
+};
 enum { DASH_FORWARD, DASH_BACK, DASH_OSD_COUNT };
 static struct {
     /* The dash dance in progress. */
@@ -171,6 +206,7 @@ static struct {
     int turning; /* In the turn out of a dash, which went `length` frames. */
     int length;
     int forward; /* The last dash forward's frames, or 0 with none yet. */
+    int burnt;   /* And what the fuse keeps until the next one. */
     /* What the OSDs show, 0 for nothing yet, and how far off each is. */
     int frames[DASH_OSD_COUNT], off[DASH_OSD_COUNT];
 } dash;
@@ -179,6 +215,11 @@ static struct {
 static void Dash_Clear(void) {
     dash.way = 0;
     dash.turning = dash.forward = 0;
+}
+/* How far off a dash forward this long is. */
+static int Dash_Off(int kind, int frames) {
+    int off = longest_dash[kind] - frames;
+    return off < 0 ? -off : off;
 }
 /* You dashed back out of a dash that went dash.length frames, and face the new way. */
 static void Dash_Back(FighterData *ft) {
@@ -193,11 +234,15 @@ static void Dash_Back(FighterData *ft) {
         dash.forward = length;
         return;
     }
-    int off = longest - dash.forward;
     dash.frames[DASH_FORWARD] = dash.forward;
-    dash.off[DASH_FORWARD] = off < 0 ? -off : off;
+    dash.off[DASH_FORWARD] = Dash_Off(ft->kind, dash.forward);
     dash.frames[DASH_BACK] = length;
     dash.off[DASH_BACK] = length - SHORTEST_DASH;
+}
+/* Whether the fuse is for the dash you're in, this far along: one forward, or too long to be a dash back. */
+#define LONGEST_BACK 6 /* Dash Back's last yellow frame. */
+static int Dash_Burns(FighterData *ft) {
+    return ft->facing_direction * dash.way > 0 || ft->TM.state_frame > LONGEST_BACK;
 }
 static void Dash_Left(FighterData *ft, int next) {
     int turning = dash.turning;
@@ -205,6 +250,7 @@ static void Dash_Left(FighterData *ft, int next) {
     if (ft->state_id == ASID_DASH && next == ASID_TURN && dash.way) {
         dash.turning = 1;
         dash.length = ft->TM.state_frame;
+        if (Dash_Burns(ft)) dash.burnt = dash.length;
     }
     else if (turning && next == ASID_DASH) Dash_Back(ft);
     else {
@@ -223,6 +269,39 @@ static void Dash_Show(int kind) {
     }
     /* The one that depends on your character. */
     if (kind <= FTKIND_ROY) Text_SetText(osd_text[OSD_LEFT], 2, "Max %df", longest_dash[kind]);
+}
+
+/* Dash Forward Fuse (T14): a dash forward's frames in the colors Dash Forward has for turning back on each, burning down
+ * as you dash. It stops where you turned back, and stays there until you dash forward again. */
+#define FUSE_FRAME 2.f /* Bigger than the other fuses: the camera's far back here, and it's the 1 cyan frame that matters. */
+#define FUSE_SIZE 2.f
+#define FUSE_PARTS 7   /* Red, yellow, green, cyan, and back. */
+static int Fuse_Parts(int kind, FusePart *parts) {
+    GXColor colors[] = {fuse_invulnerable_color, fuse_safe_color, fuse_yellow, fuse_red}; /* By OSDTimingRank. */
+    int count = 0, last = -1;
+    for (int frame = 1; frame <= coasting_dash[kind]; ++frame) {
+        int rank = OSD_TimingRank(OSD_1F_PER_COLOR, Dash_Off(kind, frame));
+        if (rank != last) parts[count++] = (FusePart){0, 0, colors[rank]};
+        parts[count - 1].end = frame;
+        last = rank;
+    }
+    return count;
+}
+/* The frame it's burnt to, or -1 with no dash to show. */
+static int Fuse_Frame(FighterData *ft) {
+    if (!Options_Main[OPT_FUSE].val || !dash.way || ft->kind > FTKIND_ROY) return -1;
+    if (ft->state_id == ASID_DASH) return Dash_Burns(ft) ? ft->TM.state_frame : dash.burnt;
+    return ft->state_id == ASID_TURN ? dash.burnt : -1;
+}
+static void Fuse_Draw(GOBJ *gobj, int pass) {
+    GOBJ *you = Fighter_GetGObj(0);
+    if (pass != LINES_GX_PASS || !you || FUSE_CameraFlag()) return;
+    FighterData *ft = you->userdata;
+    FusePart parts[FUSE_PARTS];
+    int frame = Fuse_Frame(ft);
+    if (frame < 0) return;
+    /* In the middle of its frame, so it stops inside the color you turned back on. */
+    DrawFuse(ft, parts, Fuse_Parts(ft->kind, parts), frame ? frame - .5f : 0, FUSE_FRAME, FUSE_SIZE);
 }
 
 /* Pivot Fsmash OSDs (T14): how far your fsmash press was from the pivot frame,
@@ -399,7 +478,7 @@ static void OSD_Timing(FighterData *ft, int phase, int next) {
     GOBJ *you = Fighter_GetGObj(0);
     int osds = Options_Main[OPT_OSDS].val;
     if (!you || ft != you->userdata || ft->kind > FTKIND_ROY) return;
-    if (osds == OSDS_DASH && phase == 2) Dash_Left(ft, next);
+    if ((osds == OSDS_DASH || Options_Main[OPT_FUSE].val) && phase == 2) Dash_Left(ft, next);
     if (osds == OSDS_PIVOT && phase == 0) Pivot_Frame(ft);
     if (osds == OSDS_PIVOT && phase == 2) Pivot_Left(ft, next);
 }
@@ -420,6 +499,10 @@ static void ChangeOSDs(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_MAX_DASH_DANCE, value == OSDS_DASH);
     TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_PIVOT_FSMASH, value == OSDS_PIVOT);
     OSD_Reset();
+}
+static void ChangeFuse(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_DASH_FUSE, value);
+    Dash_Clear(); /* It may not have been followed until now. */
 }
 static void OSD_Create(void) {
     int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
@@ -445,6 +528,35 @@ static void OSD_Show(int paused) {
     if (paused) return;
     if (osds == OSDS_DASH) Dash_Show(you ? ((FighterData *)you->userdata)->kind : FTKIND_ROY + 1);
     if (osds == OSDS_PIVOT) Pivot_Show();
+}
+
+/* Show Max Dash Dance: the CPU plays your character, and dashes forward for longest_dash, back for SHORTEST_DASH, and
+ * forward again. Nothing covers ground faster without running, for anyone (scripts/dash_dance.py). */
+#define SHOW_WAIT 30 // It stands there this long first.
+#define STICK_RIGHT 127 // All the way: the game divides a CPU's stick by 127 on this side
+#define STICK_LEFT -128 // and 128 on this one, and -127 makes a slower dash.
+#define INPUTS_X 22  // The controller, off to the side, in the HUD camera's units.
+#define INPUTS_Y -4
+static struct { int changed, waited, way, stick; } show; // way: the way it's going.
+static void ChangeShow(GOBJ *menu, int value) { show.changed = value; }
+static int Showing(FighterData *ft) { return Options_Main[OPT_SHOW].val && ft->kind <= FTKIND_ROY; }
+/* This is after the frame's animation and before its input, so a dash's count is already this frame's, and so is the
+ * stick. Turning takes a flick right from one side to the other, and holding it there dashes out of the turn. */
+static void Show_Think(FighterData *ft) {
+    int showing = Showing(ft), state = ft->state_id, facing = ft->facing_direction < 0 ? -1 : 1;
+    Fighter_SetSlotType(ft->ply, showing);
+    if (!showing) return;
+    ft->cpu.ai = 15;
+    Fighter_ZeroCPUInputs(ft);
+    show.waited = state == ASID_WAIT ? show.waited + 1 : 0;
+    if (state == ASID_DASH) show.stick = ft->TM.state_frame >= (facing == show.way ? longest_dash[ft->kind] : SHORTEST_DASH) ? -facing : facing;
+    else if (state != ASID_TURN) show.stick = show.waited > SHOW_WAIT ? show.way : 0;
+    ft->cpu.lstickX = show.stick > 0 ? STICK_RIGHT : show.stick ? STICK_LEFT : 0;
+}
+static void ThinkInputs(GOBJ *gobj) {
+    GOBJ *you = Fighter_GetGObj(0);
+    int shown = you && Showing(you->userdata) && Pause_CheckStatus(1) != 2;
+    InputDisplay_Update(gobj->userdata, shown ? you->userdata : 0);
 }
 
 /* The stage takes the camera off you every frame, since the contest follows the
@@ -554,6 +666,8 @@ static void GoTo(int at) {
     int facing = at == SPOT_LEFT ? 1 : at == SPOT_RIGHT ? -1 : ft->facing_direction < 0 ? -1 : 1;
     float x = SpotX(at);
     spot = at;
+    show.way = facing;
+    show.waited = show.stick = 0;
     Place(you, x, facing);
     // Zelda and Sheik's second GObj is a sleeping form; only Nana follows along.
     GOBJ *nana = ft->flags.has_follower ? Fighter_GetSubcharGObj(0, 1) : 0;
@@ -574,14 +688,25 @@ static bool OutOfBounds(FighterData *ft) {
     return ft->flags.dead || pos.X < left + WALL_REACH || pos.X > right + PAST_END || pos.Y < -FALL_DEPTH;
 }
 
+/* The CPU's dash danced as far as there's room to, either way. */
+static bool ShownItAll(FighterData *ft) {
+    float x = ft->phys.pos.X;
+    return Showing(ft) && (show.way > 0 ? x > SpotX(SPOT_RIGHT) : x < SpotX(SPOT_LEFT));
+}
+
 void Event_Init(GOBJ *gobj) {
     spot = SPOT_LEFT;
     Menu_Main.cursor = Menu_Main.scroll = 0;
     GObj_AddProc(GObj_Create(0, 7, 0), FollowPlayer, AFTER_STAGE_PRIORITY);
     GObj_AddProc(GObj_Create(0, STEADY_LINK, 0), SteadyCamera, STEADY_PRIORITY);
+    memset(&show, 0, sizeof(show));
+    Options_Main[OPT_SHOW].val = Options_Main[OPT_SHOW].val_prev = 0;
+    InputDisplay_Create(event_vars->event_archive, (Vec2){INPUTS_X, INPUTS_Y}, ThinkInputs);
     OSD_Reset();
     OSD_Create();
     Options_Main[OPT_OSDS].val = Options_Main[OPT_OSDS].val_prev = SavedOSDs();
+    Options_Main[OPT_FUSE].val = Options_Main[OPT_FUSE].val_prev = TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_DASH_FUSE);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), Fuse_Draw, LINES_GX_LINK, 255);
     event_vars->set_powershield_observer(0, OSD_Timing, OSD_Clear);
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
@@ -597,9 +722,12 @@ void Event_Think(GOBJ *event) {
         return;
     }
     FighterData *ft = you->userdata;
-    int down = ft->input.down;
+    // The CPU's buttons aren't yours.
+    int down = Showing(ft) ? PadGetEngine(ft->pad_index)->down : ft->input.down;
     if (down & HSD_BUTTON_DPAD_LEFT) GoTo(SPOT_LEFT);
     else if (down & HSD_BUTTON_DPAD_RIGHT) GoTo(SPOT_RIGHT);
     else if (down & HSD_BUTTON_DPAD_DOWN) GoTo(SPOT_CENTER);
-    else if (OutOfBounds(ft)) GoTo(spot);
+    else if (show.changed || OutOfBounds(ft) || ShownItAll(ft)) GoTo(spot);
+    show.changed = 0;
+    Show_Think(ft);
 }

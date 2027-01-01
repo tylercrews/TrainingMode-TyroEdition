@@ -733,7 +733,8 @@ static uint8_t *globals5(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS5
  * record owns. Byte 0's bits 0..3 are the air dodge's line color (T14, AIR_DODGE_BYTE), 0 for
  * Auto (line_stored), and bits 4..7 Edge Cancel Training's Target Edge
  * (event_bits). Byte 1 and byte 2's bits 0..3 and 5..7 are Fox Upthrow Followup Practice's, and byte 2's
- * bit 4 the global Double Jump Height (You) (event_bits). Byte 3 is free. */
+ * bit 4 the global Double Jump Height (You) (event_bits). Byte 3's bits 0..3 are Fox Upthrow Followup Practice's
+ * too, bit 4 Home Run Contest Field Play's Dash Forward Fuse, and bits 5..7 free. */
 static uint8_t *globals6(uint8_t *r) { return r-(TM_EXTENSION_OFFSET-TM_GLOBALS6_OFFSET); }
 #define AIR_DODGE_BYTE 0
 #define PS_FOLLOWUP_BYTE 0
@@ -755,12 +756,13 @@ static const EventBits juggle_bits[TM_JUGGLE_PREF_COUNT] = {
 static const EventBits uthrow_bits[TM_UT_PREF_COUNT] = { {6,1,0,1,1,2}, {6,1,1,1,1,2}, {6,1,2,1,1,2}, {6,1,3,15,0,TM_UT_POSITION_COUNT}, {6,2,0,15,0,TM_UT_CPU_COUNT}, {6,1,7,1,0,2}, {6,2,5,1,1,2},
     {6,2,6,1,1,2}, {6,2,7,1,1,2}, {6,3,0,7,TM_UT_TECH_MIX,TM_UT_TECH_COUNT}, {6,3,3,1,0,2} };
 static const EventBits jab_timer_bits={5,0,5,1,0,2}, edge_target_bits={6,0,4,15,TM_EC_MAIN_RIGHT,TM_EC_TARGET_COUNT},
-    samus_heights_bits={5,0,6,3,TM_TARGETS_SAMUS_BOTH,TM_TARGETS_SAMUS_COUNT}, double_jump_bits={6,2,4,1,0,2};
+    samus_heights_bits={5,0,6,3,TM_TARGETS_SAMUS_BOTH,TM_TARGETS_SAMUS_COUNT}, double_jump_bits={6,2,4,1,0,2}, dash_fuse_bits={6,3,4,1,0,2};
 typedef char TMExtension_SamusHeights[(TM_TARGETS_SAMUS_BOTH==0 && TM_TARGETS_SAMUS_COUNT<=4) ? 1 : -1];
 static const EventBits *event_bits(unsigned field,unsigned index) {
     return field==TM_SETTING_JUGGLE && index<TM_JUGGLE_PREF_COUNT?&juggle_bits[index]:
         field==TM_SETTING_UTHROW && index<TM_UT_PREF_COUNT?&uthrow_bits[index]:
         field==TM_SETTING_FLAG && index==TM_FLAG_DOUBLE_JUMP?&double_jump_bits:
+        field==TM_SETTING_FLAG && index==TM_FLAG_DASH_FUSE?&dash_fuse_bits:
         field==TM_SETTING_JAB_RESET && index==TM_JR_TIMER?&jab_timer_bits:
         field==TM_SETTING_TARGETS && index==TM_TARGETS_SAMUS?&samus_heights_bits:
         field==TM_SETTING_EDGE_CANCEL && index==TM_EC_TARGET?&edge_target_bits:0; }
