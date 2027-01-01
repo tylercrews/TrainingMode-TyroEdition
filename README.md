@@ -318,7 +318,8 @@ This section summarizes implemented Tyro-specific changes, newest version first.
 
     - **Up-B Sweetspot**
         - **Wallriding for Fox and Falco**: ticks beside the stage's wall have the angle to hold from each height to ride it up to the ledge. Fox needs it on Yoshi's Story, since his spot straight below the ledge is under the blast zone. While you charge, the lines and Held / Need go up the wall too. They follow B0XX Angles, and only show where the stage's underside won't stop you.
-        - **Help** is its own menu now, with what a wall does to your up-B.
+        - **Pikachu's and Pichu's white line bends** when it takes [both zips](docs/RECOVERY-SWEETSPOTS.md#aiming-both-zips) to reach the ledge. It went straight there, twice as long as a zip, which is the only path that can never work, since the second zip can't go the same way as the first. Now it shows a first zip and a second that really make it. Once the first is out it shows where to aim the second from where you ended up, and Held / Need goes by whichever zip you're aiming.
+        - **Help** is its own menu now, with what a wall does to your up-B and how to aim both zips.
 
 - **Program changes**
     - The save record is now version 35, which gives 32 more bytes to settings (mostly the new CPUs' rows, 12 for Ledgechase's and 8 for Powershield Training's), and older saves update on their own. A T13 or earlier build can't read it afterward, so it uses default settings there.

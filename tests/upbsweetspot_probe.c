@@ -292,6 +292,51 @@ int TestUpBWallInfo(int key) {
     const WallMark *mark = &marks->mark[i / 3];
     return i % 3 == 0 ? mark->y * 100 : i % 3 == 1 ? mark->degrees : mark->plain;
 }
+/* Pikachu or Pichu with their own attributes, aerial friction, gravity and most drift (ten-thousandths) and grab box (hundredths). */
+void TestUpBZips(int kind, void *attributes, int friction, int gravity, int drift, int width, int y_offset, int height) {
+    ft[HMN].special_attributes = attributes;
+    ft[HMN].attr.aerial_friction = friction / 10000.f;
+    ft[HMN].attr.gravity = gravity / 10000.f;
+    ft[HMN].attr.aerial_drift_max = drift / 10000.f;
+    ft[HMN].coll_data.ecbCurr_right.X = 2;
+    ft[HMN].coll_data.ecbCurr_left.X = -2;
+    TestUpBKind(kind);
+    TestUpBBox(width, y_offset, height);
+    ft[HMN].coll_data.cliffgrab_width = width / 100.f;
+    ft[HMN].coll_data.cliffgrab_y_offset = y_offset / 100.f;
+    ft[HMN].coll_data.cliffgrab_height = height / 100.f;
+    SetTargets(&ft[HMN]);
+}
+/* A frame of a zip or its coast, positions and speeds in thousandths. */
+void TestUpBFly(int state, int frame, int x, int y, int vx, int vy) {
+    ft[HMN].phys.pos_prev = ft[HMN].phys.pos;
+    ft[HMN].state_id = state;
+    ft[HMN].TM.state_frame = frame;
+    ft[HMN].phys.pos.X = x / 1000.f;
+    ft[HMN].phys.pos.Y = y / 1000.f;
+    ft[HMN].phys.self_vel = (Vec3){ vx / 1000.f, vy / 1000.f, 0 };
+}
+int TestUpBZipInfo(int key) {
+    GXColor color;
+    switch (key) {
+    case 0: return upb.zip;
+    case 1: return upb.has_need;
+    case 2: return Degrees(upb.need);
+    case 3: return upb.bend.X * 1000;
+    case 4: return upb.bend.Y * 1000;
+    case 5: {
+        ZipLedge ledge = Zip_Ledge(&ft[HMN]);
+        Stick stick = GetStick();
+        return Degrees(Zip_Second(&ft[HMN], &stick, &ledge, upb.bend, upb.need, 0).aim);
+    }
+    case 6: color = AimColor(&ft[HMN]); break;
+    case 7: color = upb.first_color; break;
+    case 8: { Vec2 end; color = SecondZipColor(&ft[HMN], &end); break; }
+    case 9: { Vec2 end; SecondZipColor(&ft[HMN], &end); return end.X * 1000; }
+    case 10: { Vec2 end; SecondZipColor(&ft[HMN], &end); return end.Y * 1000; }
+    }
+    return color.r << 16 | color.g << 8 | color.b;
+}
 int TestUpBInfo(int key) {
     switch (key) {
     case 0: return swings;

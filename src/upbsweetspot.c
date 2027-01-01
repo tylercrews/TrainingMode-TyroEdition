@@ -1,6 +1,7 @@
 #include "events.h"
 #include "stage_swap.h"
 #include "upb_guides.h"
+#include "quick_attack.h"
 #include "wallride.h"
 #include "zoom_camera.h"
 
@@ -337,6 +338,14 @@ static EventOption Options_Help[] = {
     },
     {
         .kind = OPTKIND_INFO,
+        .name = "Pikachu and Pichu: Both Zips",
+        .desc = {"The second zip can't go the same way as the first. Far",
+                 "out, the white line bends: hold along it, then along",
+                 "the second part before the first zip ends. Let go of",
+                 "down after that, or you won't grab the ledge."},
+    },
+    {
+        .kind = OPTKIND_INFO,
         .name = "Wallriding: Myth",
         .desc = {"Up-B into a wall doesn't take you any higher than",
                  "the same angle in open air. You rise just as far and",
@@ -528,6 +537,16 @@ static struct upb {
     // and whether the ledge needs a ride, and which way, with where each meets it.
     bool rides, needs_ride;
     Vec2 contact, need, need_contact;
+    // Pikachu and Pichu (quick_attack.h): which zip you're aiming, when one isn't enough, and then whether the
+    // second came out. The launch, the aim and the tilt are that zip's. need is the way it has to go, if there's
+    // one that works (with one zip, only where the stick can't aim straight at the ledge). bend is where the
+    // first one ends: the first to take while you're choosing it, and the one you took after that.
+    enum { ZIP_ONLY, ZIP_FIRST, ZIP_SECOND, ZIP_OUT, ZIP_MISSED } zip;
+    int first_frames;        // upb.frames as the first one started.
+    bool has_need, no_aim;   // no_aim: the stick's let go, so there'd be no second zip.
+    float tilt;
+    Vec2 first_launch, first_aim, bend, need_end; // need_end: where the white line's second zip grabs or stops.
+    GXColor first_color;
 } upb = { 0 };
 
 // The stage's side on this ledge, and the angles up it, for each of B0XX Angles'
@@ -793,10 +812,13 @@ static void AimFromStick(FighterData *ft) {
     if (aimed && length > 0) {
         upb.aim = (Vec2) { x / length, y / length };
         upb.distance = AimedDistance(ft, tilt);
+        upb.tilt = tilt;
     } else {
         upb.aim = (Vec2) { 0, 1 };
         upb.distance = AimedDistance(ft, 1);
+        upb.tilt = 1;
     }
+    upb.no_aim = !aimed;
 }
 
 /* Fox and Falco: whether the stick sends the travel up the stage's side, and
@@ -813,7 +835,82 @@ static void TrackWall(FighterData *ft) {
                          && Wall_Rides(&wall, ft, upb.launch, upb.need, &upb.need_contact);
 }
 
+static ZipLedge Zip_Ledge(FighterData *ft) {
+    float x = attempt.reach * 0.5f;
+    return (ZipLedge) { attempt.target, attempt.snap, x - ZIP_FRONT, ft->coll_data.cliffgrab_width - ATTR_F(ft, 0xE8) - x,
+                        ft->coll_data.cliffgrab_height * 0.5f, Outward() };
+}
+
+// As the first zip's aimed: whether it takes both, and if so, the first to take.
+static void TrackFirstZip(FighterData *ft) {
+    if (!UpB_HasTwoZips(ft))
+        return;
+    ZipLedge ledge = Zip_Ledge(ft);
+    Stick stick = GetStick();
+    bool planned = upb.zip == ZIP_FIRST && upb.has_need, far;
+    upb.has_need = false;
+    upb.zip = ZIP_ONLY;
+    ZipAim beside;
+    if (Zip_OneMakesIt(ft, &stick, &ledge, upb.launch, &far, &beside)) {
+        upb.has_need = beside.miss <= 1;
+        upb.need = beside.aim;
+        upb.need_end = beside.at;
+        return;
+    }
+    upb.has_need = Zip_Plan(ft, &ledge, upb.launch, planned, &upb.need);
+    if (far || upb.has_need)
+        upb.zip = ZIP_FIRST;
+    if (!upb.has_need)
+        return;
+    upb.bend = Zip_Bend(ft, upb.launch, upb.need, 1);
+    upb.need_end = Zip_Second(ft, &stick, &ledge, upb.bend, upb.need, 0).at;
+}
+
+// The second zip, from where the first ends: the way it has to go, and where the stick would send it.
+static void AimSecondZip(FighterData *ft, Vec2 from) {
+    ZipLedge ledge = Zip_Ledge(ft);
+    upb.launch = upb.bend = from;
+    Stick stick = GetStick();
+    ZipAim second = Zip_Second(ft, &stick, &ledge, from, upb.first_aim, 0);
+    upb.has_need = second.miss <= 1;
+    upb.need = second.aim;
+    upb.need_end = second.at;
+}
+
+// The tilt a zip at this speed came from.
+static float ZipTilt(FighterData *ft, float speed) {
+    float tilt = (speed - ATTR_F(ft, 0x94)) / ATTR_F(ft, 0x90);
+    return tilt < 0 ? 0 : tilt > 1 ? 1 : tilt;
+}
+
+static GXColor AimColor(FighterData *ft);
+/* From the first zip on. A first zip that gets there by itself is an attempt at that, so it gets no second. */
+static void TrackSecondZip(FighterData *ft) {
+    Vec2 pos = { ft->phys.pos.X, ft->phys.pos.Y }, vel = { ft->phys.self_vel.X, ft->phys.self_vel.Y };
+    int left = ZIP_COAST + 1 - ft->TM.state_frame; // Its first frame is still where the zip ended.
+    if (upb.zip != ZIP_SECOND)
+        return;
+    if (ft->state_id == ZIP_END_STATE && left >= 0)
+        AimSecondZip(ft, Zip_Coast(ft, pos, vel, left));
+    else if (ft->state_id == ZIP_STATE && ft->TM.state_frame < upb.frames - upb.first_frames) {
+        float speed = sqrtf(vel.X * vel.X + vel.Y * vel.Y);
+        upb.zip = ZIP_OUT;
+        if (speed < 0.01f)
+            return;
+        upb.launch = (Vec2) { ft->phys.pos_prev.X, ft->phys.pos_prev.Y };
+        upb.aim = (Vec2) { vel.X / speed, vel.Y / speed };
+        upb.tilt = ZipTilt(ft, speed / ATTR_F(ft, 0x98));
+        return;
+    } else if (ft->state_id != ZIP_STATE) {
+        upb.zip = ZIP_MISSED;
+        return;
+    }
+    AimFromStick(ft);
+}
+
 static void TrackAim(FighterData *ft, const UpBInfo *info) {
+    if (info->guide == GUIDE_AIMED && upb.locked && UpB_HasTwoZips(ft))
+        TrackSecondZip(ft);
     if (info->guide != GUIDE_AIMED || upb.locked)
         return;
     int state = ft->state_id;
@@ -822,6 +919,7 @@ static void TrackAim(FighterData *ft, const UpBInfo *info) {
         upb.launch = PredictLaunch(ft);
         AimFromStick(ft);
         TrackWall(ft);
+        TrackFirstZip(ft);
         return;
     }
     // The charge has ended: the travel's velocity is the direction it took.
@@ -834,6 +932,25 @@ static void TrackAim(FighterData *ft, const UpBInfo *info) {
     upb.aim = (Vec2) { vel.X / speed, vel.Y / speed };
     upb.distance = IsSpacie(ft) ? AimedDistance(ft, 1) : TravelFrames(ft) * speed;
     TrackWall(ft);
+    if (!UpB_HasTwoZips(ft))
+        return;
+    upb.tilt = ZipTilt(ft, speed);
+    // One that gets there by itself is green, or its coast stops in the grab box.
+    ZipLedge ledge = Zip_Ledge(ft);
+    GXColor color = AimColor(ft);
+    if (upb.zip == ZIP_ONLY && ((color.g == 0xff && !color.r)
+                                || Zip_Off(&ledge, Zip_Stop(ft, upb.launch, upb.aim, upb.tilt, false)) <= 1))
+        return;
+    upb.zip = ZIP_FIRST;
+    upb.first_color = AimColor(ft);
+    upb.zip = ZIP_SECOND;
+    upb.first_launch = upb.launch;
+    upb.first_aim = upb.aim;
+    upb.first_frames = upb.frames;
+    float coast = ATTR_F(ft, 0xA4);
+    AimSecondZip(ft, Zip_Coast(ft, (Vec2) { upb.launch.X + upb.aim.X * upb.distance, upb.launch.Y + upb.aim.Y * upb.distance },
+                               (Vec2) { vel.X * coast, vel.Y * coast }, ZIP_COAST));
+    AimFromStick(ft);
 }
 
 /* The angle the up-B set out at, taken once from where it started, and then left
@@ -1012,11 +1129,36 @@ static Vec2 AimTarget(void) {
     return upb.launch.Y > attempt.snap.Y ? attempt.snap : attempt.target;
 }
 
+static GXColor ZipColor(float miss) { return miss <= 1 ? Green : miss <= ZIP_CLOSE ? Yellow : Red; }
+
+/* A first zip that needs another: how close the best second one from its end gets, and that one. */
+static GXColor FirstZipColor(FighterData *ft, Vec2 *end, ZipAim *second) {
+    ZipLedge ledge = Zip_Ledge(ft);
+    Stick stick = GetStick();
+    *end = Zip_Bend(ft, upb.launch, upb.aim, upb.tilt);
+    *second = Zip_Second(ft, &stick, &ledge, *end, upb.aim, 0);
+    return ZipColor(second->miss);
+}
+
+// The second zip along the stick, or the one that came out. Red if the game won't take it.
+static GXColor SecondZipColor(FighterData *ft, Vec2 *end) {
+    ZipLedge ledge = Zip_Ledge(ft);
+    Vec2 at;
+    *end = Zip_Stop(ft, upb.launch, upb.aim, upb.tilt, true);
+    if (upb.zip == ZIP_SECOND && (upb.no_aim || !Zip_Turns(ft, upb.first_aim, upb.aim, 0)))
+        return Red;
+    return ZipColor(Zip_Misses(ft, &ledge, upb.launch, upb.aim, upb.tilt, true, &at));
+}
+
 /* Green when the travel crosses the grab box on its way down, or, level or
  * rising, ends with the ledge in reach; yellow when close (coming down, that
  * includes ending just above the box and falling into it); red otherwise. Up
  * the stage's side, only the height it ends at matters. */
 static GXColor AimColor(FighterData *ft) {
+    Vec2 zip_end;
+    ZipAim second;
+    if (upb.zip == ZIP_FIRST)
+        return FirstZipColor(ft, &zip_end, &second);
     if (upb.rides) {
         float over = upb.launch.Y + upb.aim.Y * upb.distance - Wall_AimY(attempt.target.Y);
         return fabs(over) <= WALL_AIM_ROOM ? Green : over > -WALL_AIM_LOWEST && over <= WALL_AIM_ROOM * 2 ? Yellow : Red;
@@ -1117,6 +1259,38 @@ static void DrawRide(Vec2 contact, Vec2 end, GXColor color, int width) {
     DrawLine(contact, end, color, width, true);
 }
 
+/* Quick Attack when it takes both zips. In white, the way to go: the first zip, the bend and the second, and nothing if
+ * none makes it. Along the stick, the zip you're aiming, and as you aim the first, a thin line for the second it would
+ * need. The first one you took stays. */
+static void DrawZips(FighterData *ft) {
+    Vec2 end;
+    ZipAim second;
+    if (upb.zip == ZIP_FIRST) {
+        if (upb.has_need) {
+            DrawLine(upb.launch, upb.bend, White, 8, false);
+            DrawLine(upb.bend, upb.need_end, White, 8, false);
+            DrawDot(upb.bend, White, false);
+        }
+        GXColor color = FirstZipColor(ft, &end, &second);
+        if (color.g)
+            DrawLine(end, second.at, color, 6, false);
+        DrawLine(upb.launch, end, color, 12, false);
+        DrawDot(end, color, false);
+        return;
+    }
+    DrawLine(upb.first_launch, upb.bend, upb.first_color, 12, false);
+    DrawDot(upb.bend, upb.first_color, false);
+    if (upb.zip == ZIP_MISSED)
+        return;
+    if (upb.has_need)
+        DrawLine(upb.bend, upb.need_end, White, 8, false);
+    if (upb.zip == ZIP_SECOND && upb.no_aim)
+        return;
+    GXColor color = SecondZipColor(ft, &end);
+    DrawLine(upb.launch, end, color, 12, false);
+    DrawDot(end, color, false);
+}
+
 static void DrawAimedGuide(FighterData *ft) {
     // Fox and Falco can recover from under the stage, so their marks carry on
     // under it, drawn over the stage. The rest get the offstage half.
@@ -1133,10 +1307,14 @@ static void DrawAimedGuide(FighterData *ft) {
     Wall_DrawMarks(&wall_marks[b0xx], &wall, b0xx);
     if (!upb.aiming)
         return;
+    if (upb.zip != ZIP_ONLY) {
+        DrawZips(ft);
+        return;
+    }
     if (upb.needs_ride)
         DrawRide(upb.need_contact, Wall_At(&wall, upb.need_contact, Wall_AimY(target.Y)), White, 8);
     else
-        DrawLine(upb.launch, AimTarget(), White, 8, spacie);
+        DrawLine(upb.launch, upb.has_need ? upb.need_end : AimTarget(), White, 8, spacie);
     Vec2 end = { upb.launch.X + upb.aim.X * upb.distance, upb.launch.Y + upb.aim.Y * upb.distance };
     GXColor color = AimColor(ft);
     if (upb.rides) {
@@ -1210,7 +1388,12 @@ static void DrawHUD(GOBJ *gobj, int pass) {
     if (upb.aiming && attempt.has_target) {
         Vec2 at = AimTarget();
         Vec2 need = upb.needs_ride ? upb.need : (Vec2) { at.X - upb.launch.X, at.Y - upb.launch.Y };
-        sprintf(angle_text, "%d / %d", Degrees(upb.aim), Degrees(need));
+        if (upb.has_need)
+            need = upb.need;
+        if (upb.zip == ZIP_ONLY || upb.has_need)
+            sprintf(angle_text, "%d / %d", Degrees(upb.aim), Degrees(need));
+        else
+            sprintf(angle_text, "%d / -", Degrees(upb.aim));
     } else {
         sprintf(angle_text, "-");
     }

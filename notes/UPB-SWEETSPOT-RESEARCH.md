@@ -503,8 +503,20 @@ The ring is the first zip's 49.5 around the X (Pichu's 35.2). The line outside i
 - **He has to face the ledge**, so the last zip that isn't straight up or down goes toward the stage. From right under the ledge the first one goes out, and the second back in.
 - **The limit, not the middle.** The ring is for ending at the X, the middle of the box. This is as far as any part of the box still holds the ledge, since it's for how far away he can be.
 - **No gaps.** Some pair works every way around, though it dips where the best one would need an angle the stick can't aim.
+- **Two mistakes fixed.** Until the two-zip guide was checked against these, no second zip straight down was ever flown, and a level one counted as falling from its first frame (it drops a millionth of a unit). The line moved out by up to 3 units at 10 of its 92 points.
 - **Only drawn with the ring.** B0XX Angles leaves it out, since those are dots for each angle the controller has.
 - **Checks:** `tests/test_recovery_spots.py` measures it again, and `tests/test_edgeguard.py` flies its pairs on all six stages with their real walls: they grab from half a unit inside the line, and nothing near them does from 2 outside.
+
+## Aiming both zips (T14)
+
+Up-B Sweetspot's white line used to go straight to the ledge however far it was, which past one zip is the only way that can't work. [quick_attack.h](../src/quick_attack.h) works out a pair that does, each frame of the startup, from the attributes.
+
+- **A zip** is `x60` frames at `x90 * tilt + x94` (the second at `x98` of that), then 8 frames from `xA4` of its speed. Each of those takes a ninth off the speed up and `aerial_friction` off the speed across. Pikachu's first goes 57 in all level and 54 straight up.
+- **The second** starts on the frame after those 8, the 9th of state 358 (`state_frame` 1 to 8 show in the think first, and on 1 he's still where the zip ended). The stick has to be past `x8C` and more than `xA8` degrees off the first's.
+- **Without one** he falls: the speed across is cut to `x9C` of `aerial_drift_max`, and gravity takes 3 to 10 frames to turn a zip up around. A zip up only grabs there, so its aim allows for that drift.
+- **On the way down** it's checked frame by frame, since a zip goes 9 units a frame and can skip the corner of the box.
+- **Which pair:** of every whole degree for the first, the one that turns the least, as long as it ends near the X and a degree off either way still works. It keeps the one it had unless another is a lot better, so it doesn't jump around as he falls.
+- **Checks:** `tests/test_upbsweetspot.py` holds every pair it shows to `zip_grabs`. In Dolphin, a pad that followed the white line from 20 spots for each grabbed 39 times out of 40. The one it missed, 60 out and 60 under with Pikachu, only has one pair, and it has to be exact.
 
 ## The farthest and the drop (T14)
 

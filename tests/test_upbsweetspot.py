@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import unittest
 import test_settings as fixtures  # Puts build/test-deps on sys.path first.
 from unicorn import UC_HOOK_MEM_WRITE
@@ -14,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location('upb_overlay_numbers', ROOT / 'scripts/upb_overlay_numbers.py')
 numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import recovery_spots as spots  # noqa: E402
 DPAD_LEFT = 1
 FSMASH_FRAME, DTILT_FRAME = 13, 7  # MARTH_FSMASH_FRAME, MARTH_DTILT_FRAME
 FSMASH, DTILT, OFF = 0, 1, 2  # TMUpBMarth
@@ -846,6 +849,223 @@ class UpBLineTests(unittest.TestCase):
         self.move(-100, -5)
         self.drawn(YELLOW)
         self.assertEqual(self.on_top(), 0)
+
+
+ZIP, ZIP_END, ZIP_CHARGE = 357, 358, 356
+ZIP_ONLY, ZIP_FIRST, ZIP_SECOND, ZIP_OUT, ZIP_MISSED = range(5)
+RED = (0xff, 0x00, 0x00, 0xff)
+
+
+class TwoZipTests(unittest.TestCase):
+    """The guide for both of Quick Attack's zips, with Pikachu's and Pichu's own attributes, against every pair flown by
+    the game (recovery_spots.zip_grabs). Spots are how far out from the left ledge and up from it; angles are degrees up
+    from toward the stage."""
+    KINDS = {'Pk': FTKIND_PIKACHU, 'Pc': 23}
+    LEDGE, SPECIAL = -85, 0x700000
+    COST = 1500000  # Instructions for a think, with the probe's slow square roots and trigonometry.
+
+    @classmethod
+    def setUpClass(cls):
+        build()
+        cls.game = {}
+        for name in cls.KINDS:
+            with open(ROOT / 'melee.iso', 'rb') as iso:
+                fighter = spots.sim.Sim(iso, name)
+            box, flown = spots.Box(fighter), spots.zips(fighter)
+            special = b''.join(fighter.ft.attribute(o, lambda b, at: bytes(b[at:at + 4])) for o in range(0, 0x100, 4))
+            cls.game[name] = (box, special, spots.air.attributes(fighter.ft.archive),
+                              struct.unpack_from('>i', special, 0xA8)[0], flown,
+                              list(spots.zip_grabs(name, box, fighter, *flown)))
+
+    def start(self, name):
+        self.box, special, common, self.apart, self.flown, self.grabs = self.game[name]
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'upbsweetspot-probe.elf', 'TestUpBLoaded')
+        self.m.cpu.mem_map(GX_PIPE & ~0xFFF, 0x1000)
+        self.writes = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, UpBLineTests.pipe_write.__get__(self), begin=GX_PIPE, end=GX_PIPE + 3)
+        self.m.cpu.mem_map(self.SPECIAL, 0x1000)
+        self.m.cpu.mem_write(self.SPECIAL, special)
+        self.m.CALL_LIMIT = self.COST
+        self.m.call('TestUpBInit', OFF)
+        self.m.call('TestUpBThink', 1)
+        self.m.call('TestUpBStart', ZIP_CHARGE)
+        self.m.call('TestUpBZips', self.KINDS[name], self.SPECIAL,
+                    *(round(common[k] * 10000) for k in ('friction', 'gravity', 'drift_max')),
+                    *(round(v * 100) for v in (self.box.width, self.box.y, self.box.height)))
+
+    drawn = UpBLineTests.drawn
+
+    def info(self, key):
+        value = self.m.call('TestUpBZipInfo', key)
+        return value - (1 << 32) if value >> 31 else value
+
+    def color(self, key): return (*self.info(key).to_bytes(3, 'big'), 0xff)
+
+    def stick(self, angle, tilt=1):
+        a = math.radians(angle)
+        self.m.call('TestUpBStick', round(math.cos(a) * 1000 * tilt), round(math.sin(a) * 1000 * tilt))
+
+    def charge(self, out, up, angle):
+        """A frame of the start-up there, holding that way."""
+        self.stick(angle)
+        self.m.call('TestUpBFly', ZIP_CHARGE, 5, (self.LEDGE - out) * 1000, up * 1000, 0, 0)
+        self.m.call('TestUpBThink', 1)
+
+    def fly(self, state, frame, at, vel=(0, 0)):
+        self.m.call('TestUpBFly', state, frame, *(round(v * 1000) for v in (*at, *vel)))
+        self.m.call('TestUpBThink', 1)
+
+    def really_grab(self, out, up):
+        return [g for g in self.grabs if g[0] <= out <= g[1] and g[2] <= up <= g[3]]
+
+    def test_every_pair_it_shows_really_sweetspots_the_ledge_and_turns_enough(self):
+        for name in self.KINDS:
+            self.start(name)
+            shown = missing = 0
+            for out in range(4, 118, 9):
+                for up in range(-105, 106, 10):
+                    if not 40 < math.hypot(out - self.box.reach / 2, up + self.box.y) < 115:
+                        continue
+                    self.charge(out, up, 0)
+                    if self.info(0) != ZIP_FIRST:
+                        continue
+                    if not self.info(1):
+                        missing += len(self.really_grab(out, up)) > 10  # Of some 10,000 pairs: fewer takes a perfect stick.
+                        continue
+                    shown += 1
+                    first, second = self.info(2), self.info(5)
+                    self.assertGreater(abs(spots.turn(first - second)), self.apart, (name, out, up))
+                    self.assertTrue([g for g in self.grabs if abs(spots.turn(g[4] - first)) <= 1
+                                     and abs(spots.turn(g[5] - second)) <= 1 and g[0] - 1 <= out <= g[1] + 1
+                                     and g[2] - 1 <= up <= g[3] + 1], (name, out, up, first, second))
+            self.assertGreater(shown, 80, name)
+            self.assertLess(missing, shown / 20, name)
+
+    def test_within_one_zip_its_still_one_line(self):
+        for name, out in (('Pk', 50), ('Pc', 50)):
+            self.start(name)
+            self.charge(out, round(-self.box.y), 0)
+            self.assertEqual(self.info(0), ZIP_ONLY)
+            self.assertIn((self.LEDGE - self.box.reach / 2, -self.box.y), self.drawn(WHITE))
+
+    def test_near_enough_for_one_but_at_an_angle_the_stick_cant_aim_it_takes_both(self):
+        self.start('Pk')
+        self.charge(65, -20, 0)  # 9 degrees up.
+        self.assertEqual((self.info(0), self.info(1)), (ZIP_FIRST, 1))
+
+    def test_one_zip_points_at_the_nearest_way_the_stick_can_aim(self):
+        self.start('Pk')
+        self.charge(20, -65, 0)  # 75 degrees up, where the steepest is 73.
+        self.assertEqual((self.info(0), self.info(1), self.info(2)), (ZIP_ONLY, 1, 73))
+        white = self.drawn(WHITE)
+        x, y = white[white.index((self.LEDGE - 20, -65)) + 1]
+        self.assertAlmostEqual(math.degrees(math.atan2(y + 65, x - self.LEDGE + 20)), 73, delta=4)
+
+    def test_past_it_the_white_line_bends_and_never_goes_straight_to_the_ledge(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        self.assertEqual((self.info(0), self.info(1)), (ZIP_FIRST, 1))
+        white = self.drawn(WHITE)
+        launch, bend = (self.LEDGE - 85, -11), (self.info(3) / 1000, self.info(4) / 1000)
+        at = white.index(launch)
+        for got, want in zip(white[at + 1], bend):
+            self.assertAlmostEqual(got, want, 2)
+        self.assertEqual(white[at + 2], white[at + 1])
+        end = white[at + 3]
+        self.assertLessEqual(math.hypot(end[0] - self.LEDGE + 5.5, end[1] + 11), 9)  # In the grab box.
+        self.assertNotIn(launch, white[at + 1:])
+
+    def test_the_first_zips_line_is_green_when_a_second_can_finish_it(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        need = self.info(2)
+        self.charge(85, -11, need)
+        self.assertEqual(self.color(6), GREEN)
+        self.assertEqual(self.drawn(GREEN)[0], self.drawn(GREEN)[3])  # The thin second starts where the thick first ends.
+        self.charge(85, -11, 180)
+        self.assertEqual(self.color(6), RED)
+        self.charge(95, -11, 0)  # Straight at it, where the second would have to go the same way.
+        self.assertEqual(self.color(6), RED)
+
+    def test_the_way_to_go_doesnt_jump_around_as_you_fall(self):
+        self.start('Pk')
+        self.charge(85, 20, 0)
+        ways = [self.info(2)]
+        for up in range(19, -24, -1):
+            self.charge(85, up, 0)
+            ways.append(self.info(2))
+        jumps = [(a, b) for a, b in zip(ways, ways[1:]) if abs(spots.turn(b - a)) > 4]
+        self.assertEqual(len(jumps), 1, ways)  # Over the gap beside level, which the stick can't aim in.
+        self.assertEqual(jumps[0][0], 0)
+
+    def zip(self, first):
+        """The first zip from (85, -11), and the coast after it, as the game flies them. Leaves it 5 frames from the second."""
+        path = self.flown[0][first]
+        at = lambda i: (self.LEDGE - 85 + path[i][0], -11 + path[i][1])  # noqa: E731
+        steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(path, path[1:])]
+        zips = [i for i, v in enumerate(steps) if math.hypot(*v) > 9]
+        self.charge(85, -11, first)
+        self.m.call('TestUpBFly', ZIP_CHARGE, 9, *(round(v * 1000) for v in at(zips[0])), 0, 0)
+        for n, i in enumerate(zips):
+            self.fly(ZIP, n, at(i + 1), steps[i])
+        for n in range(4):
+            i = zips[-1] + 1 + n  # Its first frame is still where the zip ended, with the speed it's about to slow from.
+            slow = steps[i][0] + math.copysign(.01, steps[i][0]), steps[i][1] * 9 / 8
+            self.fly(ZIP_END, n + 1, at(i), slow)
+        return at(len(path) - 1)
+
+    def test_between_the_zips_it_shows_the_second_from_where_the_first_ends(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        first = self.info(2)
+        end = self.zip(first)
+        self.assertEqual((self.info(0), self.info(1)), (ZIP_SECOND, 1))
+        for key, want in ((3, end[0]), (4, end[1])):
+            self.assertAlmostEqual(self.info(key) / 1000, want, delta=.3)
+        self.fly(ZIP_END, 9, end)
+        need = self.info(2)
+        self.assertGreater(abs(spots.turn(first - need)), self.apart)
+        self.stick(need)
+        self.fly(ZIP_END, 9, end)
+        self.assertEqual(self.color(8), GREEN)
+
+    def test_the_same_way_twice_is_red(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        first = self.info(2)
+        end = self.zip(first)
+        for off in (0, 30, -30):
+            self.stick(first + off)
+            self.fly(ZIP_END, 5, end, (.5, 0))
+            self.assertEqual(self.color(8), RED, off)
+
+    def test_letting_go_of_the_stick_shows_no_second_zip(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        end = self.zip(self.info(2))
+        self.m.call('TestUpBStick', 0, 0)
+        self.fly(ZIP_END, 5, end, (.5, 0))
+        self.assertEqual(self.drawn(RED), [])
+        self.assertEqual(len(self.drawn(GREEN)), 3)  # The first one, and its dot.
+        self.fly(35, 0, end)
+        self.assertEqual(self.info(0), ZIP_MISSED)
+
+    def test_the_second_one_stays_once_its_out(self):
+        self.start('Pk')
+        self.charge(85, -11, 0)
+        end = self.zip(self.info(2))
+        need = math.radians(self.info(2))
+        way = math.cos(need) * 8.906, math.sin(need) * 8.906
+        for n in range(5, 10):
+            self.fly(ZIP_END, n, end, (.5, 0))
+        self.fly(ZIP, 0, (end[0] + way[0], end[1] + way[1]), way)
+        self.assertEqual(self.info(0), ZIP_OUT)
+        self.assertEqual(self.color(8), GREEN)
+        self.stick(0, 0)
+        was = self.info(9), self.info(10)
+        self.fly(ZIP, 1, (end[0] + way[0] * 2, end[1] + way[1] * 2), way)
+        self.assertEqual((self.info(9), self.info(10)), was)
 
 
 if __name__ == '__main__':

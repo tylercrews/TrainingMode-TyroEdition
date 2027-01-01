@@ -339,8 +339,7 @@ def zips(fighter):
     first, second = {}, {}
     joints = lambda s: s.uc.mem_write(sim.PARTS, struct.pack('>I', sim.JOBJ) * 64)  # noqa: E731
     way = lambda a: (math.cos(math.radians(a)), math.sin(math.radians(a)))  # noqa: E731
-    for a in aims:
-        b = turn(a + 90) if turn(a + 90) in aims else turn(a - 90)
+    for a, b in [*((a, turn(a + 90) if turn(a + 90) in aims else turn(a - 90)) for a in aims), (0, -90)]:
 
         def stick(n):
             ends = sum(state == ZIP_END for _, state, _ in fighter.names)
@@ -372,11 +371,12 @@ def zip_grabs(prefix, box, fighter, first, second):
             far = max(x for x, _ in one)  # The side of the stage is in the way of anything past the ledge.
             for n, ((px, py), (x, y)) in enumerate(zip(two, two[1:]), 1):
                 far = max(far, x1 + x)
-                if y < py:
+                falls = y < py - 1e-4  # A level zip drops a millionth as it starts.
+                if falls:
                     reach = zip_reach if n <= frames else end_reach
                     yield (far + ZIP_FRONT[prefix], x1 + max(x, px) + reach, -box.top - y1 - py,
                            box.height - box.top - y1 - y, a, b)
-                if (b >= 0 and y < py) or (b < 0 and n >= frames + ZIP_COAST):
+                if (b >= 0 and falls) or (b < 0 and n >= frames + ZIP_COAST):
                     break
 
 

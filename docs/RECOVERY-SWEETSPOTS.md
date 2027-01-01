@@ -60,6 +60,18 @@ Some of Pikachu's farthest spots, and how he makes it from them (degrees up from
 - **The second zip** has to be more than 38 degrees off the first (Pichu's 5), or it doesn't come out. That's what keeps the line short of twice the ring.
 - **Blast zones:** on Yoshi's Story, Battlefield and Pokemon Stadium the bottom of the line is under the blast zone, so over that stretch he can make it from as low as he can be alive.
 
+### Aiming both zips
+
+In Up-B Sweetspot, the white line shows the way to go as you up-B. When one zip is enough, it goes straight to the ledge. When it takes both, it bends: the first zip, a dot where it ends, and the second from there. It's never one long straight line, since the second zip can't go the same way as the first.
+
+- **The first zip:** hold along the white line. Your own line is green when some second zip can finish it from where it ends, with a thin line for that one, yellow when it's close, and red when none can.
+- **The second zip:** the first one's line stays up, and the white line is where the second has to go from where you really ended up, so you can still save a first zip that was a little off. Yours is red if it's too close to the first one's angle to come out, and there isn't one while the stick is let go.
+- **Held / Need** is for whichever zip you're aiming.
+- **Let go of down** once the second zip is out. Holding the stick far enough down keeps you from grabbing the ledge, and a lot of second zips are aimed that way.
+- **No white line** means no pair makes it from there, or only ones too exact to be worth trying. Most of those spots are right by the outer line.
+- It shows the straightest pair that leaves a little room for error, at full tilt. Others can work too, and your line turns green for them.
+- **Up close**, some angles are in the gap next to level or straight up that the stick can't aim. There the white line goes the nearest way that still grabs, or bends if only two zips can do it.
+
 ## The farthest up-B
 
 The ring is for going straight at the ledge. Fox and Falco get there from farther out if they aim up a little, since they coast up over it and fall helpless down to it. The dot is the farthest out that works with your feet level with the stage, and the arrow is the angle:

@@ -1,4 +1,4 @@
-$Pichu Recovery Sweetspots v7 (Slippi NTSC 1.02)
+$Pichu Recovery Sweetspots v8 (Slippi NTSC 1.02)
 *Where to start Pichu's recoveries from to grab the ledge, in
 *blue if they're yours (or a teammate's) and red if an opponent's.
 *Ring: up-B. Thick bar: side-B.
@@ -171,9 +171,9 @@ B00A2E01 00000000
 42D81AD4 423012A3
 42E07014 42147803
 42E7D5DD 41EF03E4
-42E5B46E 41AA1DE7
-42EE4B36 41609FBE
-42F0BC29 40C25604
+42E6ACCD 41AB15B5
+42EF4752 41620347
+42F1BABA 40C40275
 42EDA993 C002B6AE
 42EEA96C C11F9A02
 42F3EADB C191EC22
