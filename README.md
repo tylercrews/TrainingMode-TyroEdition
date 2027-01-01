@@ -134,6 +134,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - The timer at the top of the screen counts up forever.
         - The camera stays steady while you dash dance instead of swinging back and forth every time you turn, which was jarring.
         - **Help** has its own menu, with the parts of a dash, max dash dancing and pivot fsmashes.
+        - **Player Character** at the top of the start menu switches characters without going back to the character select. It's right on the menu instead of in its own submenu, since there's no CPU or stage to switch.
         - **Show Max Dash Dance** lets the CPU take over your character and do a perfect max dash dance down the field until you turn it off, so you can see what it's supposed to look like: forward until the last frame before they'd run, back for 1 frame, then forward again. A controller on the right shows its stick. That's [simulated for every character](docs/HOME-RUN-FIELD.md#show-max-dash-dance) to be the fastest way to go without running.
         - **[Dash Forward Fuse](docs/HOME-RUN-FIELD.md#dash-forward-fuse)** (saved, Off by default) is a fuse under you for the whole length of your character's dash, so you can see the timing. Cyan is the perfect frame to start dashing back, and the green, yellow and red around it match the Dash Forward OSD.
         - **OSDs** (saved, Off by default) picks which set you want up, like Slalom's:

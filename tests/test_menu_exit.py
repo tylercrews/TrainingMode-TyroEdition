@@ -263,10 +263,11 @@ class MenuExitTests(unittest.TestCase):
                     root = word(public[3])
                 callback = callback_pointer(root + 48)
                 self.assertNotEqual(callback, 0)
-                options = word(root + 8)
+                options, rows = word(root + 8), word(root + 20)
                 exits = []
                 for i in range(payload[root + 4]):
-                    option = options + i * 44
+                    # EventMenu.rows lists options from different arrays (homerun.c).
+                    option = word(rows + i * 8) if root + 20 in pointer_relocations else options + i * 44
                     text = payload[word(option + 12):].split(b'\0', 1)[0]
                     if text == b'Exit': exits.append(callback_pointer(option + 40))
                 self.assertEqual(exits, [callback])

@@ -169,6 +169,12 @@ Techchase Training's menu starts with **Change Characters/Stage**, one row inste
 
 **Still to check in Dolphin:** a combined character and stage restart, its reload time, and the carried clock and percentages after it.
 
+## Implemented in T14: a character row on the main menu
+
+Home Run Contest Field Play has fighter_swap.h's **Player Character** as the first row of its pause menu, with no submenu, since it has no CPU or stage to change. The main menu lists it and the event's own options through `EventMenu.rows`, with `.row_hooks` on that menu. The one thing carried is Show Max Dash Dance, which isn't saved.
+
+**Checked in Dolphin:** Fox to a red Marth, then to Jigglypuff while the CPU was dash dancing, with Show Max Dash Dance still on after both.
+
 ## Why Training Lab needs a carry
 
 Lab's `.dat` is re-read from disc for every match (`LoadRELDAT.asm` calls `0x80016c64`, then relocates). Its statics therefore start from their compiled defaults, and `Event_Init` also copies default tables over Info Display, Advanced Counter and Action Log. Only settings loaded through `TM_GetSetting` survive a plain restart: Input Display, Controls, overlays, OSD colors/layout, trail flags and Randall. `eventMenu.dat` is different. It's loaded once at boot into its own heap (`Load eventMenu.dat.asm` at `0x803753b0`), so its statics, like the carry buffer, live for the whole session.

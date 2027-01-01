@@ -12,7 +12,8 @@ Up is still your taunt. Popo brings Nana along, a few units behind him.
 
 - **Going off either end** puts you back at the last spot you picked. On the right, that's 30 units down after you fall off. On the left there's an invisible wall on the ground behind the pillar, so it's when you get to that. A KO does the same.
 - **The timer** counts up at the top of the screen and never runs out. From an hour on it shows the hours. Respawning and the D-pad don't touch it, and it stops while you're paused.
-- **The pause menu** has [Show Max Dash Dance](#show-max-dash-dance), [OSDs](#osds) and the [Dash Forward Fuse](#dash-forward-fuse) (both Off by default and saved), [Help](#the-parts-of-a-dash) (the D-pad, the parts of a dash, max dash dancing and pivot fsmashes), Retry (the timer starts over; Z while paused does the same) and Exit.
+- **Player Character**, at the top of the pause menu, switches your character without going back to the character select. Left/Right picks one, X/Y changes the costume and A restarts with it, at the start of the field with the timer at 0:00. Show Max Dash Dance stays on if it was, so you can go from one character's to the next.
+- **The rest of the pause menu** is [Show Max Dash Dance](#show-max-dash-dance), [OSDs](#osds) and the [Dash Forward Fuse](#dash-forward-fuse) (both Off by default and saved), [Help](#the-parts-of-a-dash) (the D-pad, the parts of a dash, max dash dancing and pivot fsmashes), Retry (the timer starts over; Z while paused does the same) and Exit.
 
 The contest's bat is still on top of the pillar.
 

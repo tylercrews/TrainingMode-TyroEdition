@@ -102,6 +102,37 @@ static void SetObserver(void (*contact)(FighterData *, int, int, int, int), void
     observer_timing = timing;
     observer_clear = clear;
 }
+/* The character switch: you're Fox in slot 0, and slot 1 is empty (0x21), as CSS_InitPlayerData leaves it. */
+static int menu_sfx, fighter_restarts, restart_args[4], carried, carry_tag;
+int Fighter_GetExternalID(int ply) { return ply ? 0x21 : CKIND_FOX; }
+int Fighter_GetCostumeID(int ply) { return 0; }
+int SFX_PlayCommon(int sfx) { menu_sfx = sfx; return 0; }
+int sprintf(char *out, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    char *start = out;
+    for (; *format; ++format) {
+        if (format[0] == '%' && format[1] == 's') {
+            for (const char *s = va_arg(args, const char *); *s; ++s) *out++ = *s;
+            ++format;
+        } else *out++ = *format;
+    }
+    *out = 0;
+    va_end(args);
+    return out - start;
+}
+static int RestartOnFighters(int hmn_kind, int hmn_costume, int cpu_kind, int cpu_costume) {
+    ++fighter_restarts;
+    restart_args[0] = hmn_kind; restart_args[1] = hmn_costume;
+    restart_args[2] = cpu_kind; restart_args[3] = cpu_costume;
+    return 1;
+}
+static void *CarryStore(u32 tag, u32 size) { carry_tag = tag; return size == sizeof(carried) ? &carried : 0; }
+static const void *CarryTake(u32 tag, u32 size) {
+    if (!tag || tag != carry_tag) return 0;
+    carry_tag = 0;
+    return &carried;
+}
 int Text_CreateCanvas(int sis, GOBJ *cam, int entity, int plink, int priority, int gxlink, int gxpri, int cobjpri) { return 1; }
 Text *Text_CreateText(int sis, int canvas) { return &texts[text_count++ % OSD_SPOTS]; }
 static void Draw(Text *text, int row, const char *fmt, va_list args) {
@@ -153,6 +184,9 @@ void TestInit(void) {
     vars.settings = &api;
     vars.set_powershield_observer = SetObserver;
     vars.GFX_Start = GFXStart;
+    vars.restart_on_fighters = RestartOnFighters;
+    vars.carry_store = CarryStore;
+    vars.carry_take = CarryTake;
     fighters[0].userdata = &ft[0]; fighters[1].userdata = &ft[1];
     for (int i = 0; i < 2; ++i) {
         fighters[i].hsd_object = &joints[i];
@@ -248,6 +282,22 @@ int TestShowInfo(int key) {
     return ft[0].cpu.held | ft[0].cpu.lstickY | ft[0].cpu.cstickX | ft[0].cpu.cstickY;
 }
 void TestMenu(int row) { Options_Main[row].OnSelect(0); }
+/* The pause menu as the menu code reads it. */
+int TestRowName(int row) { EventOption *option = EventMenu_GetOption(Event_Menu, row); return option ? (int)option->name : 0; }
+void TestSwapPick(int index) { FighterSwap_Options[0].val = index; FighterSwap_Options[0].OnChange(0, index); }
+int TestSwapPress(int x) {
+    return Event_Menu->row_hooks->input(0, EventMenu_GetOption(Event_Menu, 0), x ? HSD_BUTTON_X : HSD_BUTTON_A);
+}
+int TestSwapText(int line) { return (int)FighterSwap_Options[0].desc[line]; }
+int TestSwap(int key) {
+    if (key < 4) return restart_args[key];
+    if (key == 4) return fighter_restarts;
+    if (key == 5) return menu_sfx;
+    if (key == 6) return FighterSwap_Options[0].val;
+    if (key == 7) return FighterSwap_Options[0].disable;
+    return FighterSwap_Options[0].value_num;
+}
+void TestRestarted(void) { Event_Init(&event); }
 int TestInfo(int key) {
     int count = 0;
     switch (key) {

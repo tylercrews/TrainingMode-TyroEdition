@@ -3,6 +3,7 @@
 #include "../MexTK/mex.h"
 #include "events.h"
 #include "event_fuse.h"
+#include "fighter_swap.h"
 #include "input_display.h"
 #include "osd_timing.h"
 #include "stage_points.h"
@@ -152,11 +153,22 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnSelect = Exit,
     },
 };
+/* fighter_swap.h's row, right on this menu: with no CPU or stage to change, it doesn't need its own. */
+static EventMenuRow Rows_Main[] = {
+    {.option = &FighterSwap_Options[0]},
+    {.option = &Options_Main[OPT_SHOW]},
+    {.option = &Options_Main[OPT_OSDS]},
+    {.option = &Options_Main[OPT_FUSE]},
+    {.option = &Options_Main[OPT_HELP]},
+    {.option = &Options_Main[OPT_RETRY]},
+    {.option = &Options_Main[OPT_EXIT]},
+};
 static EventMenu Menu_Main = {
     .on_exit = Exit,
     .name = "Home Run Contest Field Play",
-    .option_num = OPT_COUNT,
-    .options = Options_Main,
+    .option_num = countof(Rows_Main),
+    .rows = Rows_Main,
+    .row_hooks = &FighterSwap_RowHooks,
 };
 EventMenu *Event_Menu = &Menu_Main;
 
@@ -694,13 +706,25 @@ static bool ShownItAll(FighterData *ft) {
     return Showing(ft) && (show.way > 0 ? x > SpotX(SPOT_RIGHT) : x < SpotX(SPOT_LEFT));
 }
 
+/* A new character restarts the match, which reloads this .dat. Show Max Dash Dance isn't saved, so it's carried over, to
+ * go from one character's to the next. */
+#define HOMERUN_CARRY_TAG 0x48724631 /* "HrF1" */
+static void FighterSwap_BeforeRestart(void) {
+    event_vars->set_powershield_observer(0, 0, 0);
+    int *showing = event_vars->carry_store(HOMERUN_CARRY_TAG, sizeof(int));
+    if (showing) *showing = Options_Main[OPT_SHOW].val;
+}
+
 void Event_Init(GOBJ *gobj) {
+    const int *showing = event_vars->carry_take(HOMERUN_CARRY_TAG, sizeof(int));
     spot = SPOT_LEFT;
     Menu_Main.cursor = Menu_Main.scroll = 0;
     GObj_AddProc(GObj_Create(0, 7, 0), FollowPlayer, AFTER_STAGE_PRIORITY);
     GObj_AddProc(GObj_Create(0, STEADY_LINK, 0), SteadyCamera, STEADY_PRIORITY);
     memset(&show, 0, sizeof(show));
-    Options_Main[OPT_SHOW].val = Options_Main[OPT_SHOW].val_prev = 0;
+    Options_Main[OPT_SHOW].val = Options_Main[OPT_SHOW].val_prev = showing ? *showing : 0;
+    FighterSwap_Init();
+    FighterSwap_Options[0].desc[2] = "Left/Right: character. X/Y: costume color. A: restart the match.";
     InputDisplay_Create(event_vars->event_archive, (Vec2){INPUTS_X, INPUTS_Y}, ThinkInputs);
     OSD_Reset();
     OSD_Create();

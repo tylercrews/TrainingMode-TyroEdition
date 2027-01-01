@@ -220,6 +220,46 @@ class HomeRunFieldTests(unittest.TestCase):
         self.assertEqual(self.info(16), 2)
         self.assertNotEqual(self.info(17), 0)
 
+    def string(self, address):
+        return bytes(self.m.cpu.mem_read(address, 96)).split(b'\0', 1)[0].decode() if address else None
+    def swap(self, key):
+        value = self.m.call('TestSwap', key)
+        return value if value < 0x80000000 else value - 0x100000000
+
+    def test_the_character_switch_is_the_menus_first_row(self):
+        names = [self.string(self.m.call('TestRowName', row)) for row in range(8)]
+        self.assertEqual(names, ['Player Character', 'Show Max Dash Dance', 'OSDs', 'Dash Forward Fuse', 'Help',
+                                 'Retry', 'Exit', None])
+
+    def test_a_restarts_as_the_character_and_costume_picked(self):
+        # Fox is first of all 26, and the row isn't greyed out.
+        self.assertEqual((self.swap(6), self.swap(7), self.swap(8)), (0, 0, 26))
+        self.assertEqual(self.string(self.m.call('TestSwapText', 2)),
+                         'Left/Right: character. X/Y: costume color. A: restart the match.')
+        # A with nothing picked buzzes.
+        self.m.call('TestSwapPress', 0)
+        self.assertEqual((self.swap(4), self.swap(5)), (0, 4))
+        self.assertEqual(self.m.call('TestDashInfo', 10), 1)
+        self.m.call('TestSwapPick', 1)
+        self.m.call('TestSwapPress', 1)
+        self.assertEqual(self.string(self.m.call('TestSwapText', 0)), 'Selected: Marth, Red.')
+        self.m.call('TestSwapPress', 0)
+        marth = 9
+        self.assertEqual([self.swap(key) for key in range(6)], [marth, 1, -1, 0, 1, 1])
+        # The observer points into this .dat, which the restart reloads.
+        self.assertEqual(self.m.call('TestDashInfo', 10), 0)
+
+    def test_show_max_dash_dance_stays_on_through_a_switch_only(self):
+        for on in (1, 0):
+            self.setUp()
+            self.m.call('TestShow', on)
+            self.m.call('TestSwapPick', 1)
+            self.m.call('TestSwapPress', 0)
+            self.m.call('TestRestarted')
+            self.assertEqual(self.m.call('TestShowInfo', 3), on)
+            self.m.call('TestRestarted')  # A retry after it starts with it off, as always.
+            self.assertEqual(self.m.call('TestShowInfo', 3), 0)
+
 
 # FTKIND_*, and each one's longest dash as the OSD has it.
 FOX, FALCON, SHEIK, MEWTWO, KINDS = 1, 2, 7, 16, 27
