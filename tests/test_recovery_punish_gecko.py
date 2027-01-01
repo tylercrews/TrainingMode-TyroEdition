@@ -15,6 +15,7 @@ import test_fox_up_b_fuse_gecko as fox
 from test_fox_up_b_fuse_gecko import CODES, FT, HOOK, WAIT, expected_fuse, expected_invincibility
 from test_invincibility_gecko import BLUE, gpr, reg
 from test_ledge_timing import CASES, OPTIONS, drawn
+from test_throw_timing import THROWS, played, rates
 
 FOLDER = CODES / "recovery-punish-timing"
 GCT, TEXT = FOLDER / "recovery-punish-timing.gct", FOLDER / "recovery-punish-timing.txt"
@@ -245,17 +246,36 @@ class InvincibilityFuseTests(ThisCode, unittest.TestCase):
         self.assertEqual(len(m.batches()), 1)
         self.assertEqual(m.colors[-1][3], len(m.calls))
 
-    def test_a_throws_8_frames_show_nothing(self):
+    def test_every_throw_is_a_fuse_with_no_tint(self):
+        """At its slowest and fastest. tests/test_throw_timing.py has every speed."""
         m = Machine()
-        for state in (219, 220, 221, 222):
-            for count in range(8):
-                m.fox(state=state, frame=count)
-                m.ledge(0, respawn=8 - count)
-                m.draw()
-                self.assertEqual(m.fifo, [])
-                m.ledge(0, respawn=50 - count)
-                m.draw()
-                self.assertBatch(m.batches()[0], expected_invincibility(*AT, 50 - count, 60))
+        for kind, throw in THROWS:
+            for rate in {max(rates(kind, throw)), min(rates(kind, throw))}:
+                frames, windows = played(kind, throw, rate)
+                m.w(FT + 0x89C, rate, "f")
+                for i, at in enumerate(frames):
+                    m.fox(state=219 + throw, kind=kind, frame=at)
+                    m.ledge(0, respawn=max(8 - i, 0))
+                    self.assertEqual(m.draw(), 0)
+                    batch, = m.batches()  # Its 8 invincible frames are in it, not a fuse of their own.
+                    self.assertBatch(batch, model.expected_move(*AT, len(frames), windows, i))
+
+    def test_a_respawns_invincibility_still_shows_over_a_throw(self):
+        m = Machine()
+        frames, windows = played(1, 2, 1.0)
+        for i in range(12):
+            m.fox(state=221, frame=frames[i])
+            m.ledge(0, respawn=50 - i)
+            m.draw()
+            throw, left = m.batches()
+            self.assertBatch(throw, model.expected_move(*AT, len(frames), windows, i))
+            self.assertBatch(left, expected_invincibility(*AT, 50 - i, 60, i, len(frames)))
+
+    def test_nothing_for_a_throw_while_kirbys_out_of_sight(self):
+        m = Machine()
+        m.fox(state=221, kind=4, frame=40)
+        m.b(FT + 0x221E, 0x80)
+        self.assertEqual((m.draw(), m.fifo), (0, []))
 
     def test_nothing_for_a_dead_sleeping_or_invisible_fighter(self):
         m = Machine()

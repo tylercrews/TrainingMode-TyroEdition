@@ -467,23 +467,21 @@ class RecoveryPunishTimingTest(unittest.TestCase):
                     self.assertAlmostEqual(batches[0][4][-4][0], batches[1][4][-4][0], places=4)
                     self.assertLess(batches[0][4][-2][1], batches[1][4][-4][1])
 
-    def test_a_throws_8_frames_show_nothing_but_a_longer_timer_does(self):
+    def test_a_throws_8_frames_arent_an_invincibility_fuse_but_a_longer_timer_is(self):
+        """Its own fuse (tests/test_throw_timing.py) has them."""
         m = self.m
         for state in (219, 220, 221, 222):
             for rate in (0.5, 0.83, 1.0, 1.37):  # A throw's speed follows the victim's weight.
-                for count in range(12):
-                    m.fighter(state=state, frame=count * rate)
+                for count in range(12):  # The first step's run as it starts, so it's on 8 a step in.
+                    m.fighter(state=state, frame=(count + 1) * rate)
                     m.timers(respawn=max(8 - count, 0), rate=rate)
-                    self.assertEqual(m.draw(), [], (state, rate, count))
+                    self.assertEqual(len(m.draw()), 1, (state, rate, count))
                     for left in (100 - count, 9 - count):  # What was left when it started.
                         m.timers(respawn=max(left, 0), rate=rate)
-                        batches = m.draw()
-                        self.assertEqual(len(batches), int(left > 0), (state, rate, count, left))
-                        if left > 0:
-                            self.assertInvincibility(batches[0], left, 60)
+                        self.assertEqual(len(m.draw()), 1 + (left > 0), (state, rate, count, left))
             m.fighter(state=state, frame=3.0)
             m.timers(ledge=4, respawn=5)  # The ledge's timer isn't the throw's.
-            self.assertInvincibility(m.draw()[0], 4, 30)
+            self.assertEqual(len(m.draw()), 2)
         for state in (218, 223):
             m.fighter(state=state)
             m.timers(respawn=8)

@@ -8,7 +8,7 @@ It only reads the game and draws, so it can't cause a desync. Your opponent does
 
 Over any character, yours and your opponents':
 
-- **Its recovery, its getup, attack, roll or jump from the ledge, or its smash attack:** a fuse that burns through the move from left to right. [The recoveries](../../docs/RECOVERY-PUNISH-TIMING.md#the-moves), [the ledge options](../../docs/RECOVERY-PUNISH-TIMING.md#ledge-options) and [the smash attacks](../../docs/SMASH-ATTACK-TIMING.md#the-frames).
+- **Its recovery, its getup, attack, roll or jump from the ledge, its throw, or its smash attack:** a fuse that burns through the move from left to right. [The recoveries](../../docs/RECOVERY-PUNISH-TIMING.md#the-moves), [the ledge options](../../docs/RECOVERY-PUNISH-TIMING.md#ledge-options), [the throws](../../docs/RECOVERY-PUNISH-TIMING.md#throws) and [the smash attacks](../../docs/SMASH-ATTACK-TIMING.md#the-frames).
   - **Thick and magenta** is where it would hit you back.
   - **Thin and green** is where it's safe to hit.
   - **Thin and cyan** is where it can't be hit.
@@ -31,7 +31,7 @@ It hooks `80080E20`, and runs alongside every other code here.
 
 ## How it works
 
-It wraps the fighter GX callback at the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works)'s hook, and draws the fuses just before the character's model, once a frame. The moves and the drawing are [src/recovery_punish.h](../../src/recovery_punish.h)'s, [src/ledge_timing.h](../../src/ledge_timing.h)'s and [src/smash_timing.h](../../src/smash_timing.h)'s, which Training Mode and the other two codes share. It never touches the character's colors.
+It wraps the fighter GX callback at the [Fox Up-B Fuse](../fox-up-b-fuse/README.md#how-it-works)'s hook, and draws the fuses just before the character's model, once a frame. The moves and the drawing are [src/recovery_punish.h](../../src/recovery_punish.h)'s, [src/ledge_timing.h](../../src/ledge_timing.h)'s, [src/throw_timing.h](../../src/throw_timing.h)'s and [src/smash_timing.h](../../src/smash_timing.h)'s, which Training Mode and the other two codes share. It never touches the character's colors.
 
 ## Rebuild the text code
 
@@ -43,7 +43,7 @@ It writes `timing-fuses-only.txt` and `.gct`. Rebuild it after a change to any o
 
 ## Tests
 
-[tests/test_timing_fuses_only_gecko.py](../../tests/test_timing_fuses_only_gecko.py) runs it in a PowerPC emulator and draws every frame of every recovery, ledge option and smash attack in the tables: each fuse vertex by vertex, and never a tint. It also checks every frame of both invincibility timers, how they line up with a move's fuse, that other codes' colors still show, and that nothing on the character changes.
+[tests/test_timing_fuses_only_gecko.py](../../tests/test_timing_fuses_only_gecko.py) runs it in a PowerPC emulator and draws every frame of every recovery, ledge option, throw and smash attack in the tables: each fuse vertex by vertex, and never a tint. It also checks every frame of both invincibility timers, how they line up with a move's fuse, that other codes' colors still show, and that nothing on the character changes.
 
 ## Known limits
 

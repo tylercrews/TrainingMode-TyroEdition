@@ -44,6 +44,7 @@ static void begin(int count) {
 }
 #define FUSE_BEGIN(count) begin(count)
 #include "../../src/ledge_timing.h"
+#include "../../src/throw_timing.h"
 #include "../../src/smash_timing.h"
 
 extern void native_draw(GOBJ *, int);
@@ -56,6 +57,7 @@ void gecko_draw(GOBJ *obj, int pass) {
         RecoveryMove storage;
         RecoveryNow now = Recovery_Now(ft);
         if (!now.move) now = Ledge_Now(ft, &storage);
+        if (!now.move) now = Throw_Now(ft, &storage);
         if (!now.move) now = Smash_Now(ft, &storage);
         if (now.move) RecoveryFuse_Draw(ft, now);
         InvFuse inv = InvFuse_Left(ft, now);

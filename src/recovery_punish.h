@@ -641,9 +641,9 @@ typedef struct InvFuse { int left, width; } InvFuse;
  * platform), left is 0. A move's own invincibility isn't on either: that's the
  * recovery fuse's.
  *
- * A throw's 8 frames don't count, but a longer timer running through a throw
- * does. The throw starts its 8 on its first frame, so by its nth it can't have
- * put more than 8 - n there. */
+ * A throw's 8 frames don't count, since they're in its own fuse
+ * (throw_timing.h), but a longer timer running through a throw does. The throw
+ * starts at 8 on its first frame, so on its nth it's put 9 - n there. */
 static inline InvFuse InvFuse_Left(FighterData *ft, RecoveryNow now) {
     int ledge = ft->hurt.intang_frames.ledge, respawn = ft->hurt.intang_frames.respawn;
     /* An invisible fighter shows it only when Recovery_Now shows its move. */
@@ -651,7 +651,7 @@ static inline InvFuse InvFuse_Left(FighterData *ft, RecoveryNow now) {
     if (ft->state_id >= INV_THROW_FIRST && ft->state_id <= INV_THROW_LAST) {
         float rate = ft->state.rate, frame = ft->state.frame;
         int since = rate > 0 && frame > 0 ? (int)(frame / rate + 0.5f) : 0;
-        if (respawn <= INV_THROW_FRAMES - since) respawn = 0;
+        if (respawn <= INV_THROW_FRAMES + 1 - since) respawn = 0;
     }
     if (ledge > 0 && ledge >= respawn)
         return (InvFuse){ledge, ledge > INV_LEDGE_FRAMES ? INV_FRAMES : INV_LEDGE_FRAMES};

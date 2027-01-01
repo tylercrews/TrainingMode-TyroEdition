@@ -47,6 +47,7 @@ static void begin(int count) {
 }
 #define FUSE_BEGIN(count) begin(count)
 #include "../../src/ledge_timing.h"
+#include "../../src/throw_timing.h"
 
 /* The Invincibility Overlay's whole-body invincibility or intangibility. */
 static int protected(GOBJ *obj) {
@@ -63,17 +64,18 @@ extern void native_draw(GOBJ *, int);
 void gecko_draw(GOBJ *obj, int pass) {
     FighterData *ft = obj->userdata;
     if (!ft) { native_draw(obj, pass); return; }
-    RecoveryMove ledge;
+    RecoveryMove storage;
     RecoveryNow now = Recovery_Now(ft);
-    if (!now.move) now = Ledge_Now(ft, &ledge);
-    InvFuse inv = InvFuse_Left(ft, now);
-    if (!now.move && inv.left <= 0) { native_draw(obj, pass); return; }
+    if (!now.move) now = Ledge_Now(ft, &storage);
+    RecoveryNow fuse = now.move ? now : Throw_Now(ft, &storage); /* A throw has no tint. */
+    InvFuse inv = InvFuse_Left(ft, fuse);
+    if (!fuse.move && inv.left <= 0) { native_draw(obj, pass); return; }
     /* Before the fighter's own model, so it draws over them. The game draws the
      * model only on the calls with the camera's flag at 0, so this is once a
      * frame. */
     if (pass == FUSE_GX_PASS && FUSE_CameraFlag() == 0) {
-        if (now.move) RecoveryFuse_Draw(ft, now);
-        if (inv.left > 0) InvFuse_Draw(ft, inv, now);
+        if (fuse.move) RecoveryFuse_Draw(ft, fuse);
+        if (inv.left > 0) InvFuse_Draw(ft, inv, fuse);
     }
     /* The invincibility has no tint of its own, so the Invincibility Overlay's
      * and Stoplight's still show. */

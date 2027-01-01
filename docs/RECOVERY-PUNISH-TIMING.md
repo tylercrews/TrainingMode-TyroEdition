@@ -171,6 +171,42 @@ Each one has a quick version, and a slow one from 100% damage. A cell is the fir
 - **Going over 100%** in the middle of one changes nothing: the game picks the version when it starts.
 - **Edgeguard's and Ledgechase's hit messages** don't use these. Ledgechase already shows which option you hit and how long it had been open.
 
+## Throws
+
+A throw shows a fuse over whoever's throwing, with the same colors: cyan for its 8 invincible frames, magenta while the throw itself would hit you (if you aren't the one being thrown), and green while you can hit them. It ends on the first frame they can act. Unlike the recoveries, it has no color over the character, since throws happen all the time. It used to show nothing, or a sliver of the invincibility. It's part of Recovery Punish Timing, so it has no setting of its own, and it's in both Gecko codes.
+
+**How long a throw lasts goes by the weight of whoever's being thrown, and never their percent.** It takes its frames x their weight / 100, so Fox is stuck in his up throw for 21 frames on Pichu (55) and 45 on Bowser (117). Percent only changes how far they fly and how long they're in hitstun.
+
+Some throws have a set speed and take the same time on everyone: Bowser's up; Falcon's, Ganondorf's, Link's and Young Link's forward, back and up; Fox's and Jigglypuff's forward and down; the Ice Climbers' forward and up; all of Kirby's, Peach's and Sheik's; Mewtwo's, Ness's and Zelda's down; and Pikachu's and Pichu's forward, up and down.
+
+The throws' frames, and the ones they hit on, before the weight:
+
+| Character | Forward | Back | Up | Down |
+|---|---|---|---|---|
+| Bowser | 60 | 40 | 70, hits 20-51 | 85, hits 47 |
+| Captain Falcon, Ganondorf | 40, hits 11-17 | 50, hits 12-19 | 44, hits 11-28 | 40 |
+| Donkey Kong | 20 | 40 | 44 | 60 |
+| Dr. Mario, Luigi, Mario | 28 | 67 | 40 | 40 |
+| Falco, Fox | 34, hits 10 | 39 | 39 | 44 |
+| Ice Climbers | 50, hits 24-27 | 40 | 60, hits 25-30 | 50 |
+| Jigglypuff | 36, hits 10 | 50 | 42 | 85, hits 10-12, 23-25, 36-38, 49-51, 62 |
+| Kirby | 62 | 50 | 80 | 88, hits 56 |
+| Link, Young Link | 40, hits 12-15 | 40, hits 11-15 | 50, hits 26 | 50, hits 22-23 |
+| Marth, Roy | 32 | 45 | 45 | 43 |
+| Mewtwo | 75 | 50 | 70 | 50, hits 15-24 |
+| Mr. Game & Watch | 70 | 70 | 70 | 70 |
+| Ness | 53 | 53 | 56 | 50, hits 10-29 |
+| Peach | 34, hits 14 | 50, hits 20 | 50, hits 20-24 | 65 |
+| Pichu, Pikachu | 44, hits 10-25 | 50 | 44, hits 14-19 | 48, hits 12-19 |
+| Samus | 42 | 42 | 42 | 42 |
+| Sheik | 48, hits 20-23 | 48, hits 15-19 | 58, hits 19-22 | 58, hits 31-35 |
+| Yoshi | 40 | 44 | 44 | 44 |
+| Zelda | 50 | 50 | 50 | 65, hits 24-25, 30-31, 36-37, 42-43 |
+
+- **Fox's and Falco's lasers** during their throws are items, not part of the throw, so they aren't magenta.
+- **Donkey Kong's forward throw** ends with them on his shoulder, when he can move. What he does from there has no fuse.
+- **Kirby** is out of sight for a few frames of some of his throws. The fuse stays in Training Mode, and the Gecko codes hide it with him.
+
 ## Fox's up-B charge
 
 The charge's fire doesn't hit from its first frame to its last: there are frames at the start, and more at the end before he launches, where he's on fire but has no hitbox. While a Fox charges, on the ground or in the air:
@@ -199,7 +235,7 @@ Every character, Nana included, gets a cyan fuse for the invincibility they have
 - **By itself**, it's centered over the character and burns from left to right. The ledge's is 30 frames wide, the whole of its invincibility.
 - **The respawn's** is 120 frames, so it burns through a 60-frame fuse twice. The first time, a spark crosses the fuse but it stays full: time is passing, and there's another pass to come. The second time it burns away, and they can be hit when it's gone. It starts when they leave the platform, since nothing counts down while they stand on it.
 - **During a recovery**, it starts at the recovery fuse's spark, with the same width a frame, so its end sits right over the point in the move where they can be hit again. On the respawn's first pass, the end isn't that point yet.
-- **Other invincibility** on the same two timers shows too, like a walljump's 14 frames. A throw's 8 don't, since it would flash on every throw. The Invincibility Overlay still shows those.
+- **Other invincibility** on the same two timers shows too, like a walljump's 14 frames. A throw's 8 are part of [the throw's own fuse](#throws).
 - **No tint of its own**: without a recovery move only the fuse shows, so the Invincibility Overlay's and Invincibility Stoplight's colors stay visible.
 
 A move's own invincibility, a roll's or a spotdodge's isn't on this fuse. It's read from the game's two timers every frame, so a savestate load needs nothing done. They keep running in hitlag, so the fuse does too.

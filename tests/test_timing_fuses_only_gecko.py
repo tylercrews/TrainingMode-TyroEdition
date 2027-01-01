@@ -18,6 +18,7 @@ from test_invincibility_gecko import BLUE, gpr, reg
 from test_ledge_timing import CASES, OPTIONS, drawn
 from test_recovery_punish_gecko import Machine as PunishMachine
 from test_smash_timing import DOWN, MARTH, ROWS, UP, row
+from test_throw_timing import THROWS, played, rates
 
 FOLDER = CODES / "timing-fuses-only"
 GCT, TEXT = FOLDER / "timing-fuses-only.gct", FOLDER / "timing-fuses-only.txt"
@@ -81,6 +82,19 @@ class FuseTests(unittest.TestCase):
                 self.assertBatch(batch, model.expected_move(*AT, frames, windows, at))
             m.fox(state=state, kind=kind, frame=frame + 1)
             self.assertEqual((m.draw(), m.fifo), (0, []))
+
+    def test_every_throw(self):
+        m = Machine()
+        for kind, throw in THROWS:
+            for rate in {max(rates(kind, throw)), min(rates(kind, throw))}:
+                frames, windows = played(kind, throw, rate)
+                m.w(FT + 0x89C, rate, "f")
+                for i, at in enumerate(frames):
+                    m.fox(state=219 + throw, kind=kind, frame=at)
+                    m.ledge(0, respawn=max(8 - i, 0))
+                    self.assertEqual(m.draw(), 0, (kind, throw, i))
+                    batch, = m.batches()
+                    self.assertBatch(batch, model.expected_move(*AT, len(frames), windows, i))
 
     # All three tables, in parts so they can run side by side, at two allocations.
     def test_every_recovery_1(self): self.recoveries(model.STATES[0::6], 0x81700000)

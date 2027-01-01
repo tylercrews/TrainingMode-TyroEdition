@@ -94,6 +94,14 @@ enum {
 static EventOption Options_Help[] = {
     {
         .kind = OPTKIND_INFO,
+        .name = "How Long the Up Throw Lasts",
+        .desc = {"It goes by the weight of who you throw: 21 frames on",
+                 "Pichu, 29 on Fox, 38 on Mario and 45 on Bowser. Their",
+                 "percent doesn't change it. It only keeps them in hitstun",
+                 "longer, about 1 more frame for every 8%."},
+    },
+    {
+        .kind = OPTKIND_INFO,
         .name = "D-Pad",
         .desc = {"Down: start over from the Start Percent.",
                  "Left/Right: next position.",

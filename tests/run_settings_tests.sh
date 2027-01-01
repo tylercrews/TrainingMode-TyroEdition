@@ -71,6 +71,7 @@ python tests/test_techchase_distances.py -v
 python tests/test_kb_trajectory.py -v
 python tests/test_recovery_punish.py -v
 python tests/test_ledge_timing.py -v
+python tests/test_throw_timing.py -v
 python tests/test_smash_timing.py -v
 python tests/test_recovery_spots.py -v
 python tests/test_edge_cancels.py -v
@@ -81,6 +82,7 @@ python tests/test_recovery_sweetspots_gecko.py -v
 python tests/test_recovery_punish_gecko.py -v
 python tests/test_smash_timing_gecko.py -v
 python tests/test_timing_fuses_only_gecko.py -v
+python tests/test_fox_upthrow_fuse_gecko.py -v
 python tests/test_boost_grab_gecko.py -v
 python tests/test_run_turnaround_gecko.py -v
 python tests/test_translucent_ready_go_gecko.py -v

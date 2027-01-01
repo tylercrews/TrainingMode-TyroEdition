@@ -124,6 +124,33 @@ Every frame but Upair Start's counts from 1 on the first one Fox can act on. CPU
 
 **Best Possible Upair** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
+## How long the up throw lasts
+
+**It goes by the weight of the character you're throwing, and their percent doesn't matter.** The game plays the throw at 100 / their weight, so Fox is stuck in it longer on a heavier character:
+
+| Frames | Thrown |
+|---|---|
+| 21 | Pichu |
+| 23 | Jigglypuff, Mr. Game & Watch |
+| 27 | Kirby |
+| 29 | Fox |
+| 31 | Falco, Pikachu |
+| 33 | Marth, Mewtwo, Roy, Young Link |
+| 34 | Ice Climbers |
+| 35 | Peach, Sheik, Zelda |
+| 36 | Ness |
+| 38 | Dr. Mario, Luigi, Mario |
+| 40 | Captain Falcon, Link |
+| 42 | Ganondorf, Samus, Yoshi |
+| 44 | Donkey Kong |
+| 45 | Bowser |
+
+Percent changes what comes after: how far they fly, and how long they're in hitstun, about 1 more frame for every 8%. So at a higher percent you have longer to hit them, but you can't act any sooner.
+
+It's the same for anyone's throw, except the ones with a set speed, like Fox's own forward and down throws ([all of them](RECOVERY-PUNISH-TIMING.md#throws)).
+
+The event's fuse for it is also a Slippi Gecko code, [Fox Upthrow Fuse](../slippi-gecko-codes/fox-upthrow-fuse/README.md).
+
 ## The overlays
 
 They color Fox, so you can watch him instead of the OSDs. Each has its own On/Off, and neither needs a global setting.
