@@ -396,6 +396,7 @@ void TestCPUAt(u32 x) { ft[1].phys.pos.X = *(float *)&x; }
 /* The up air's frame. */
 void TestAttackFrame(int frame) { ft[0].state.frame = frame; }
 void TestStick(int y) { PadGetEngine(0)->fstickY = y * .01f; }
+void TestCStick(int y) { PadGetEngine(0)->fsubstickY = y * .01f; }
 int TestInfo(int key) {
     switch (key) {
         case 0: return attempt.phase;
@@ -433,6 +434,8 @@ int TestInfo(int key) {
     }
     return 0;
 }
+/* How long ago its tech says it was pressed, its stick across and its buttons. */
+int TestTech(int what) { return what == 0 ? ft[1].input.timer_LR : what == 1 ? ft[1].cpu.lstickX : ft[1].cpu.held; }
 int TestPressed(int what) { return ((int *)&pressed)[what]; }
 void TestGun(void) { plinks[MATCHPLINK_ITEM] = &item; gun_out = 1; gun_lost = 0; }
 int TestGunLost(void) { return gun_lost; }

@@ -69,9 +69,9 @@ The dash's number is how many frames of it before the jump. Turning around is on
 
 The real ones that landed the strong hit, by the event's Connected colors:
 
-| Color | Frames past the Punish Window | How many |
+| Color | Frames after the CPU could act | How many |
 | --- | --- | --- |
-| Cyan | inside it | 11% |
+| Cyan | before it could | 11% |
 | Green | 1 to 4 | 10% |
 | Yellow | 5 to 8 | 41% |
 | Red | 9 or more | 39% |
@@ -86,8 +86,8 @@ The two still disagree sometimes. 22% were too late, but within 4 frames of the 
 
 ## In the event
 
-- **Best Possible** is the frame the strong hit lands on, for the throw you're on or about to do. It's yellow when even the best is too late, and None when nothing hits within 48 frames, or before they land.
-- **Jump** goes by the best one's jump. That's frame 1 unless it dashes or turns around first. Then a few jump frames often tie, and any of them is cyan. **Upair Start** only counts from your own jump, so it doesn't use this.
+- **Best Possible Upair** is the frame the strong hit lands on, for the throw you're on or about to do. It's yellow when even the best is too late, and None when nothing hits within 48 frames, or before they land.
+- **Jump/Attack** goes by the best one's jump, when you jump. That's frame 1 unless it dashes or turns around first. Then a few jump frames often tie, and any of them is cyan. **Upair Start** only counts from your own jump, so it doesn't use this.
 - **Show Best Uair** plays it. The table has one set of inputs for each: the frame to jump on, a short or full hop, the double jump, the up air, and where Fox should be under them when it first hits. The event steers him there by the frame, and after a weak hit it follows them for the strong one.
 - **It takes about 450 KB** on the disc and in memory during the event, as runs of percents that stay the same. Nothing's saved.
 

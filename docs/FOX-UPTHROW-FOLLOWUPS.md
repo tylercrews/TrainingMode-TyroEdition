@@ -29,6 +29,7 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | --- | --- | --- |
 | Show Best Uair | On or **Off**. [The CPU plays your Fox](#show-best-uair) and shows you the best up air | No |
 | Start Percent | **0%** to 200% | No |
+| Start at First True Upair | On or **Off**. On: sets the Start Percent to this character's first percent where the [best possible up air](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md)'s strong hit lands before the CPU can act, and keeps it there when you change the DI Angle or the character. With Random DI it goes by no DI. Turning it off goes back to 0%, and changing the Start Percent turns it off | Yes |
 | End Percent | 0% to 200%, or No End. After it, it goes back to the Start Percent | No |
 | End at Last Followup | **On**: sets the End Percent to this character's first percent where a perfect full hop, double jump up air can't hit in time. Off: No End, unless you pick one. Changing the End Percent turns it off | Yes |
 | Repeat | 1 to 100 throws at each percent. 10% to 15% with a Repeat of 5 goes 10, 10, 10, 10, 10, 11... | No |
@@ -36,6 +37,7 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 | CPU DI | **Set Angle**, or Random: a new angle for every throw | No |
 | DI Angle | -90 (left) to 90 (right). **0** is straight up, which is no DI | No |
 | CPU Behavior | What it does as soon as it can act: **None**, Jump, Air Dodge, Neutral, Forward, Back, Up or Down Air, Down B, or Up B | Yes |
+| CPU Platform Tech | What it does when it [lands on a platform over you](#platforms): **Mix**, Tech in Place, Tech Left, Tech Right, Missed Tech, or Miss > Attack | Yes |
 | DI Display | **On** or Off | Yes |
 | Event OSDs | **On** or Off | Yes |
 | Upthrow Overlay | **On** or Off. [Fox's colors and the fuse](#the-overlays) for when the up throw ends | Yes |
@@ -45,6 +47,33 @@ D-pad and C-stick left/right change a number by 10, and the stick by 1.
 
 What isn't saved lasts until you leave the event, **Change Characters/Stage** included. That one changes the CPU and the stage with one restart. **Reset Stats** starts the score and the timer over.
 
+### The first true up airs
+
+Where Start at First True Upair puts the Start Percent, with no DI and with the most DI each way:
+
+| Character | No DI | 90 in front of Fox | 90 behind him |
+| --- | --- | --- | --- |
+| Pichu | 0% | 0% | 0% |
+| Mr. Game & Watch | 0% | 0% | 7% |
+| Kirby | 1% | 13% | 15% |
+| Jigglypuff | 6% | 5% | 16% |
+| Pikachu | 29% | 54% | 52% |
+| Fox | 32% | 44% | 72% |
+| Falco | 40% | 64% | 93% |
+| Marth | 40% | 50% | 72% |
+| Mewtwo | 43% | none | none |
+| Ice Climbers | 48% | none | none |
+| Roy | 48% | 56% | 87% |
+| Young Link | 53% | 72% | 72% |
+| Sheik | 65% | 77% | 84% |
+| Link | 72% | none | none |
+| Captain Falcon | 96% | 148% | 121% |
+| Donkey Kong | 97% | none | none |
+| Ganondorf | 102% | none | none |
+| Bowser | 113% | none | none |
+
+**Mario, Dr. Mario, Luigi, Ness, Peach, Samus, Yoshi and Zelda never have one.** Even the best up air lands after they can act, at every percent up to 200. With none, it starts at 0%.
+
 ## CPU Behavior
 
 It comes out on the first frame the CPU can act, once. If you hit it again, it does it again once that hitstun is over.
@@ -53,6 +82,18 @@ It comes out on the first frame the CPU can act, once. If you hit it again, it d
 - **Jump** is its double jump.
 - **Down B** is each character's own. Peach and Donkey Kong don't have one in the air, so they do nothing. Zelda and Sheik start to transform, and the next throw comes before they finish.
 - **Up B** is each character's own, straight up. The next throw can come before a long one's over.
+
+## Platforms
+
+When the CPU lands on a platform over where you threw it, the throw isn't over. It does its **CPU Platform Tech**, and you have until it's done to go up and punish it. Connected is cyan for a hit any time before it can act, since a tech is a punish too.
+
+- **Left and right** are the stage's, not away from or toward you.
+- **Missed Tech** stays down. It can get up once it's done bouncing, so it's over 30 frames after that, like when it can act in the air.
+- **Miss > Attack** does its getup attack as soon as it can, so look out.
+- **Mix** picks one of the others for each landing, and again after each hit.
+- **A floaty character** can often act for 30 frames before it comes down to the platform, and then the throw's over while it's still in the air.
+
+Landing on the floor you're on still ends it.
 
 ## The DI angle
 
@@ -67,21 +108,21 @@ Two rows: the throw's on top, and yours under it.
 | OSD | Says |
 | --- | --- |
 | DI | The next throw's DI, as above |
-| Punish Window | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands |
-| Best Possible | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
-| Jump | The frame you jumped on, and the best one's in brackets if it isn't 1, like `7f (5f)` |
+| CPU Actionable | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands. It doesn't count how long the CPU's own move would take to come out, or its tech |
+| Best Possible Upair | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
+| Jump/Attack | The frame you jumped on, or started an attack on the ground, whichever's first. It says Up Tilt, Up Smash or Attack under it. A jump has the best one's in brackets if it isn't 1, like `7f (5f)` |
 | Upair Start | The frame **of your jump** you pressed your up air on. 1f is as soon as you leave the ground, like the global Act OoJump OSD counts. After a double jump it counts from that one instead, and says Double Jump under it. It's when you pressed it, not when it hits: the weak hit's out 7 frames later, and the strong one 10 |
-| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is inside the Punish Window, green is 1 to 4 frames past it, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
+| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is before the CPU can act, green is 1 to 4 frames after, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
 
-Every frame but Upair Start's counts from 1 on the first one Fox can act on. Punish Window and Best Possible are for the throw you're on, or the one you're about to do. Jump, Upair Start and Connected are your last throw's, and stay up until the next one.
+Every frame but Upair Start's counts from 1 on the first one Fox can act on. CPU Actionable and Best Possible Upair are for the throw you're on, or the one you're about to do. Jump/Attack, Upair Start and Connected are your last throw's, and stay up until the next one.
 
-**Jump** uses the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. A few frames often tie, and any of them is cyan. **Upair Start** is only a number, with no color. A late jump doesn't change it, so between the two you can see where you lost the frames. They're only for your first ones, before you hit it.
+**Jump/Attack** uses the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. A few frames often tie for a jump, and any of them is cyan. An attack's best is always frame 1. An up smash out of your jump squat goes by the frame you pressed the jump. **Upair Start** is only a number, with no color. A late jump doesn't change it, so between the two you can see where you lost the frames. They're only for your first ones, before you hit it.
 
-**If you press jump too early**, in the last 10 frames of the up throw, Jump says how early in red, like `3f Early`. The game ignores that press. If you still jump on frame 1, it just says 1f.
+**If you press jump, A or the C-stick too early**, in the last 10 frames of the up throw, it says how early in red, like `3f Early`. The game ignores that press. If you still get it on frame 1, it just says 1f.
 
 **The up air has two hits**, a weak one (5%) and a strong one (13%), and the strong one is what counts. The fastest way to land it is often to have the weak one miss on the way up, so the best up air can start sooner than you'd think. If the weak one does hit, both of you freeze for 3 frames, and the strong one comes 5 to 9 frames after it. The colors only go by the strong one's frame, even when the weak one kept the CPU from acting.
 
-**Best Possible** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
+**Best Possible Upair** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
 ## The overlays
 
@@ -100,7 +141,7 @@ A controller on the right shows what it presses, like the Training Lab's Input D
 
 Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 6, and the strong hit lands on 17.
 
-Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Possible says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
+Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Possible Upair says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -114,7 +155,8 @@ To check in Dolphin:
 
 - [ ] **A standing grab reaches** every character without moving, Captain Falcon and Young Link especially.
 - [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
-- [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump's frame.
+- [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump/Attack's frame, for an up tilt and an up smash too.
+- [ ] **CPU Platform Tech** on the other stages' platforms, Fountain of Dreams' and Randall especially.
 - [ ] **The two rows of OSDs** fit between the global OSDs' top three rows, and don't get in the way of the throw.
 - [ ] **Upair Start's frame** matches a frame advance, off the ground and out of a double jump.
 - [ ] **The overlays** at full speed: the 4 yellow frames are enough warning, the fade is easy to read, and the up air's fuse gives you time to react.
@@ -126,5 +168,5 @@ To check in Dolphin:
 - [ ] **The CPU's percent** comes back after it dies.
 - [ ] **D-pad down in the middle of a grab or a throw** puts you both back cleanly.
 - [ ] **Up and left/right on the D-pad** are comfortable to press together, and the angle turns at a good speed.
-- [ ] **CPU Behavior**: each one comes out, a hit on the last frame of the Punish Window beats them all, and Link's and Samus' bombs are gone on the next throw.
+- [ ] **CPU Behavior**: each one comes out, a hit on CPU Actionable's frame beats them all, and Link's and Samus' bombs are gone on the next throw.
 - [ ] **The platforms**, Fountain of Dreams' moving ones especially.

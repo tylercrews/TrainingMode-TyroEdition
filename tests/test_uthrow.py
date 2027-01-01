@@ -29,14 +29,15 @@ ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
  TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED, OVERLAY, LEFT_OF_THROW, OVERLAID, UP_AIR_IN, WAITED) = range(32)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
-(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, THROW_OVERLAY, UPAIR_OVERLAY, DOUBLE_JUMP,
- SUPPRESS, RESET, HELP, EXIT) = range(19)
-SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS, SAVED_DOUBLE_JUMP, SAVED_THROW, SAVED_UPAIR = range(9)
+(SWAP, SHOW, START, FIRST, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, TECH, DISPLAY, OSDS, THROW_OVERLAY, UPAIR_OVERLAY, DOUBLE_JUMP,
+ SUPPRESS, RESET, HELP, EXIT) = range(21)
+SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS, SAVED_DOUBLE_JUMP, SAVED_THROW, SAVED_UPAIR, SAVED_TECH, SAVED_FIRST = range(11)
 DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0, SAVED_DOUBLE_JUMP: 1,
-            SAVED_THROW: 1, SAVED_UPAIR: 1}
+            SAVED_THROW: 1, SAVED_UPAIR: 1, SAVED_TECH: 0, SAVED_FIRST: 0}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
-KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING, JUMPING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27, 25
+KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING, JUMPING, JAB, UP_TILT, UP_SMASH = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27, 25, 44, 56, 63
+DOWN_BOUND, DOWN_WAIT, DOWN_ATTACK, TECH_IN_PLACE, TECH_ROLL = 183, 184, 187, 199, 200
 LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
@@ -151,6 +152,19 @@ class Event(crouch.Probe):
         hit, which is the weak one if it lands), or None past the percents there are."""
         out = [self.call('TestBest', percent, angle, facing, what) for what in range(11)]
         return None if out[0] == -1 else [n - (n > 1 << 31) * (1 << 32) for n in out]
+
+    def attack(self, frame, state):
+        """The same for an attack on the ground."""
+        self.think(frame - 1)
+        self.call('TestState', 0, state)
+        return self.think()
+
+    def tech(self, state, above=27.2):
+        """It lands on something that far over the floor, into this state."""
+        x, _ = self.at(1)
+        self.call('TestFlown', bits(x), bits(above), 0, 0, 0)
+        self.call('TestAir', 0), self.call('TestState', 1, state), self.call('TestHitstun', 0)
+        return self.think()
 
     def land(self):
         self.call('TestAir', 0)
@@ -278,13 +292,40 @@ class Best(unittest.TestCase):
         for frame, color in (1, CYAN), (2, GREEN), (3, GREEN), (4, YELLOW), (6, YELLOW), (7, RED), (12, RED):
             p = Event()
             p.row(START, 50), p.think()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Possible', '17f', '']))
+            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump/Attack', '-', ''], ['Best Possible Upair', '17f', '']))
             p.throw()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump', '-', ''], ['Best Possible', '17f', '']))
+            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump/Attack', '-', ''], ['Best Possible Upair', '17f', '']))
             p.jump(frame)
-            self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump', f'{frame}f', ''], color))
+            self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump/Attack', f'{frame}f', ''], color))
             p.think(3).jump(3)  # Only the first.
             self.assertEqual(p.lines(JUMP)[1], f'{frame}f')
+
+    def test_an_attack_on_the_ground_counts_too(self):
+        for state, name in (UP_TILT, 'Up Tilt'), (UP_SMASH, 'Up Smash'), (JAB, 'Attack'):
+            for frame, color in (1, CYAN), (3, GREEN), (6, YELLOW), (7, RED):
+                p = Event()
+                p.row(START, 50), p.think()
+                p.throw().attack(frame, state)
+                self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump/Attack', f'{frame}f', name], color))
+                p.think(20).jump(3)  # Only the first.
+                self.assertEqual(p.lines(JUMP)[1:], [f'{frame}f', name])
+        p = Event()
+        percent = next(percent for percent in range(201) if p.best(percent, 90)[1] > 6)  # You'd dash before the best jump,
+        p.row(START, percent), p.row(ANGLE, 90), p.think()
+        p.throw().attack(1, UP_TILT)
+        self.assertEqual((p.lines(JUMP)[1], p.color(JUMP)), ('1f', CYAN))  # but not before this.
+
+    def test_an_up_smash_out_of_a_jump(self):
+        p = Event()
+        p.think()
+        p.throw().jump(2).attack(1, UP_SMASH)
+        self.assertEqual(p.lines(JUMP), ['Jump/Attack', '2f', 'Up Smash'])
+        p = Event()  # But not once you've left the ground.
+        p.think()
+        p.throw().jump(2).think(2)
+        p.call('TestState', 0, JUMPING), p.think(30)
+        p.attack(1, UP_SMASH)
+        self.assertEqual(p.lines(JUMP), ['Jump/Attack', '2f', ''])
 
     def test_when_you_should_dash_first_it_goes_by_that(self):
         p = Event()
@@ -333,7 +374,7 @@ class Best(unittest.TestCase):
         self.assertEqual(p.lines(UP_AIR), ['Upair Start', '-', ''])  # Off a platform, there's no jump to count from.
 
     def test_a_jump_pressed_before_you_can_act(self):
-        def pressed(early, then=0, stick=False):
+        def pressed(early, then=0, stick=False, pad=0x400, c=False):
             """Pressed `early` frames before the first you can act on, then jumping on frame `then`."""
             p = Event()
             p.think()
@@ -346,9 +387,9 @@ class Best(unittest.TestCase):
             p.call('TestHurt', 2, 1, 0), p.call('TestAir', 1), p.call('TestState', 1, FLY_TOP), p.call('TestHitstun', 1)
             for n in range(free - lets_go, 0, -1):
                 if n == early:
-                    p.call('TestStick', 100) if stick else p.call('TestPad', 0x400)
+                    p.call('TestStick', 100) if stick else p.call('TestCStick', 100) if c else p.call('TestPad', pad)
                 p.think()
-                p.call('TestStick', 0), p.call('TestPad', 0)
+                p.call('TestStick', 0), p.call('TestCStick', 0), p.call('TestPad', 0)
             p.call('TestState', 0, WAIT)
             if not early:
                 p.call('TestPad', 0x800)
@@ -356,10 +397,12 @@ class Best(unittest.TestCase):
             return p.jump(then) if then else p
         for early, stick in (1, False), (3, True), (10, False):
             p = pressed(early, stick=stick)
-            self.assertEqual((p.lines(JUMP), p.color(JUMP, 2)), (['Jump', '-', f'{early}f Early'], RED))
+            self.assertEqual((p.lines(JUMP), p.color(JUMP, 2)), (['Jump/Attack', '-', f'{early}f Early'], RED))
         self.assertEqual([pressed(n).lines(JUMP)[2] for n in (0, 11)], ['', ''])  # On time, or too long before to have been for this.
-        self.assertEqual(pressed(2, 3).lines(JUMP), ['Jump', '3f', '2f Early'])
-        self.assertEqual(pressed(2, 1).lines(JUMP), ['Jump', '1f', ''])  # You pressed it again in time.
+        self.assertEqual(pressed(2, 3).lines(JUMP), ['Jump/Attack', '3f', '2f Early'])
+        self.assertEqual(pressed(2, 1).lines(JUMP), ['Jump/Attack', '1f', ''])  # You pressed it again in time.
+        for how in {'pad': 0x100}, {'c': True}:  # An attack's the same.
+            self.assertEqual(pressed(3, **how).lines(JUMP), ['Jump/Attack', '-', '3f Early'])
 
     def test_yours_stay_up_and_the_throws_are_the_next_ones(self):
         p = Event()
@@ -392,6 +435,51 @@ class Best(unittest.TestCase):
         p.round()
         p.throw().jump(1)
         self.assertEqual((p.info(PERCENT), p.lines(BEST)[1], p.lines(JUMP)[1], p.color(JUMP)), (201, '-', '1f', CYAN))
+
+
+class FirstTrue(unittest.TestCase):
+    def first(self, p, kind, angle, facing=1):
+        for percent in range(201):
+            best = p.best(percent, angle, facing)
+            if best and 0 < best[0] <= u.window(kind, percent, math.copysign(18, angle) if angle else 0)[0]:
+                return percent
+        return 0
+
+    def test_it_starts_at_the_first_percent_with_a_true_up_air(self):
+        for kind in FOX, FALCO, FALCON, PUFF, MARIO:
+            for angle in 0, 90, -90:
+                p = Event(kind, floors=[(-1000, 1000, 0, 0)])
+                p.row(ANGLE, angle)
+                self.assertEqual((p.value(FIRST), p.value(START)), (0, 0))  # Off to start.
+                p.row(FIRST, 1), p.think()
+                want = self.first(p, kind, angle)
+                self.assertEqual((p.value(START), p.info(PERCENT), p.call('TestSaved', SAVED_FIRST)), (want, want, 1), (kind, angle))
+                if want:  # It's the one where Best Possible Upair turns white.
+                    self.assertEqual((p.color(BEST), int(p.lines(BEST)[1][:-1]) <= p.info(WINDOW)), (0xFFFFFFFF, True))
+                    p.row(START, want - 1), p.think()
+                    self.assertEqual(p.color(BEST), YELLOW)
+
+    def test_it_follows_the_di_and_goes_off_with_your_own_start(self):
+        p = Event(saved={SAVED_FIRST: 1})
+        straight = self.first(p, FALCO, 0)
+        self.assertEqual((p.value(FIRST), p.value(START), p.info(PERCENT)), (1, straight, straight))  # Saved, so it loads with it.
+        p.row(ANGLE, 90)
+        self.assertEqual(p.value(START), self.first(p, FALCO, 90))
+        p.row(CPU_DI, 1)  # Random goes by no DI.
+        self.assertEqual(p.value(START), straight)
+        p.row(START, 7), p.think()
+        self.assertEqual((p.value(FIRST), p.value(START), p.info(PERCENT), p.call('TestSaved', SAVED_FIRST)), (0, 7, 7, 0))
+        p.row(FIRST, 1), p.row(FIRST, 0), p.think()
+        self.assertEqual((p.value(START), p.info(PERCENT)), (0, 0))
+
+    def test_it_comes_back_to_it_after_the_end(self):
+        p = Event()
+        p.row(FIRST, 1)
+        first = p.value(START)
+        p.row(END, first + 1), p.think()
+        self.assertEqual([p.info(PERCENT), p.round(), p.round()], [first, first + 1, first])
+        p.row(END, first - 2), p.think()  # Never past the end.
+        self.assertEqual((p.value(START), p.info(PERCENT)), (first - 2, first - 2))
 
 
 class ShowBest(unittest.TestCase):
@@ -807,11 +895,11 @@ class Throws(unittest.TestCase):
         p.think()
         window = p.info(WINDOW)
         self.assertEqual(window, u.window(FALCO, 1)[0])
-        self.assertEqual(p.lines(PUNISH), ['Punish Window', f'{window}f', ''])
+        self.assertEqual(p.lines(PUNISH), ['CPU Actionable', f'{window}f', ''])
         self.assertEqual(p.lines(CONNECTED), ['Connected', '-', ''])
         # Two rows of three, the DI Display's first.
         self.assertEqual([(p.call('TestAt', text, 0), p.call('TestAt', text, 1)) for text in (PUNISH, BEST, JUMP, UP_AIR, CONNECTED, DI_TEXT)],
-                         [(320, 30), (460, 30), (180, 96), (320, 96), (460, 96), (180, 63)])
+                         [(320, 30), (484, 30), (156, 96), (320, 96), (484, 96), (156, 63)])
         hits = (1, CYAN), (window, CYAN), (window + 1, GREEN), (window + 4, GREEN), (window + 5, YELLOW), (window + 8, YELLOW), (window + 9, RED)
         for frame, color in hits:
             p.row(START, 1)
@@ -886,6 +974,65 @@ class Throws(unittest.TestCase):
                 p.call('TestHitstun', 0)
                 p.think(2)
                 self.assertEqual(count(p), 2 * before)  # and again after another hit.
+
+    def test_a_tech_on_a_platform_over_you_goes_on(self):
+        def over(p):
+            """Frames until the next throw."""
+            return next(n for n in range(200) if p.info(PHASE) != READY and p.think() and p.info(PHASE) == READY) + 1
+        for state in TECH_IN_PLACE, TECH_ROLL, DOWN_ATTACK:
+            p = Event()
+            p.think()
+            p.throw().think(20)
+            p.tech(state).think(39)
+            self.assertEqual(p.info(PHASE), FOLLOW)
+            p.hit(1)  # Inside its window until it can act,
+            self.assertEqual((p.info(HIT), p.color(CONNECTED)), (1, CYAN))
+            p = Event()
+            p.think()
+            p.throw().think(20)
+            p.tech(state).think(39)
+            p.call('TestState', 1, WAIT)
+            p.think()
+            self.assertEqual(p.info(PHASE), DONE)  # and over once it can.
+            p = Event()
+            p.think()
+            p.throw().think(20)
+            p.tech(state, above=0.)  # On the floor you're on, it's over, as ever.
+            self.assertEqual(p.info(PHASE), DONE)
+        p = Event()
+        p.think()
+        p.throw().think(20)
+        p.tech(DOWN_BOUND)
+        p.call('TestAir', 1), p.think(25)  # Its bounce counts as in the air.
+        p.call('TestAir', 0)
+        p.call('TestState', 1, DOWN_WAIT)
+        p.think(29)
+        self.assertEqual(p.info(PHASE), FOLLOW)  # Lying there it could get up, so that's like any other 30.
+        p.think()
+        self.assertNotEqual(p.info(PHASE), FOLLOW)
+
+    def test_what_it_does_on_a_platform(self):
+        names = ['Mix', 'Tech in Place', 'Tech Left', 'Tech Right', 'Missed Tech', 'Miss > Attack']
+        for option, name in enumerate(names):
+            picked = set()
+            for seed in range(1, 40 if not option else 3):
+                p = Event(seed=seed * 999983)
+                p.row(TECH, option)
+                self.assertEqual((p.shown(TECH), p.call('TestSaved', SAVED_TECH)), (name, option))
+                p.think()
+                p.throw().think(5)
+                x = p.at(1)[0]
+                p.call('TestFlown', bits(x), bits(90.), bits(-2.), 0, 0), p.think()
+                timer, far = p.call('TestTech', 0), p.call('TestTech', 1)
+                p.call('TestFlown', bits(x), bits(57.), bits(-2.), 0, 0), p.think()
+                near = p.call('TestTech', 1)
+                p.tech(DOWN_BOUND)
+                up = p.call('TestTech', 2)
+                self.assertEqual(far, 0)  # Nothing until it's about to land.
+                got = names.index({(10, 0, 0): 'Tech in Place', (10, -40, 0): 'Tech Left', (10, 40, 0): 'Tech Right', (255, 0, 0): 'Missed Tech',
+                                   (255, 0, 0x100): 'Miss > Attack'}[timer, near, up])
+                picked.add(got)
+            self.assertEqual(picked, {option} if option else {1, 2, 3, 4, 5})
 
     def test_its_own_hitlag_isnt_a_new_hit_and_its_bomb_goes(self):
         p = Event()
