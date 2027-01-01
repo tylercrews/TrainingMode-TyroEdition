@@ -19,6 +19,8 @@ static float top;
 static u32 values[TM_UT_PREF_COUNT], writes;
 static int slot_type;
 static const s16 *suppressed;
+static u32 overlay;
+static int overlaid;
 
 // Engine ----------------------------------------------------------------------
 
@@ -80,6 +82,9 @@ void EnvironmentCollision_WaitLanding(GOBJ *object) {}
 void JOBJ_SetMtxDirtySub(JOBJ *object) {}
 void Fighter_SetSlotType(int ply, int kind) { if (!ply) slot_type = kind; }
 int Fighter_GetSlotType(int ply) { return slot_type; }
+static void Overlay(GOBJ *object, const GXColor *color) {
+    if (object == &fighters[0]) { overlay = color ? *(u32 *)color : 0; overlaid = color != 0; }
+}
 static void Suppress(const s16 *on) { suppressed = on; }
 int GrColl_CheckIfLineEnabled(int line) { return 1; }
 int GrColl_RaycastGround(Vec3 *pos, int *index, int *kind, Vec3 *slope, int a, int b, int c, void *cb,
@@ -223,6 +228,12 @@ int TestInputs(int what) {
 
 // Test ------------------------------------------------------------------------
 
+/* What 0x80031060 returns, the camera's flag: li r3,flag; blr. */
+void TestCameraFlag(int flag) {
+    u32 *code = (u32 *)0x80031060;
+    code[0] = 0x38600000 | flag; code[1] = 0x4E800020;
+    asm volatile("dcbst 0,%0; sync; icbi 0,%0; isync" : : "r"(code));
+}
 /* The CPU's FTKIND_* and CKIND_*, and its gravity and terminal velocity by TestFall. */
 void TestStart(int cpu, int cpu_ckind, int random) {
     float gravity = ft[1].attr.gravity, terminal = ft[1].attr.terminal_velocity;
@@ -240,6 +251,9 @@ void TestStart(int cpu, int cpu_ckind, int random) {
     vars.carry_take = CarryTake;
     vars.restart_on_fighters = Restart;
     vars.set_osd_suppression = Suppress;
+    vars.set_timing_overlay = Overlay;
+    overlay = 0;
+    TestCameraFlag(0);
     for (int i = 0; i < 2; ++i) {
         fighters[i].userdata = &ft[i]; fighters[i].hsd_object = &joints[i];
         nanas[i].userdata = &nana_ft[i]; nanas[i].hsd_object = &joints[i];
@@ -400,6 +414,9 @@ int TestInfo(int key) {
         case 24: return ft[0].cpu.lstickY;
         case 25: return ft[0].cpu.cstickY;
         case 26: return suppressed ? *suppressed : -1;
+        case 27: return overlay;
+        case 28: return attempt.left;
+        case 29: return overlaid;
     }
     return 0;
 }

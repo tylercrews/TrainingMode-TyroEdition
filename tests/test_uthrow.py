@@ -27,12 +27,13 @@ import uthrow_followups as u  # noqa: E402
 
 ELF = ROOT / 'build/uthrow-probe.elf'
 (PHASE, PERCENT, REP, DI, HITS, ATTEMPTS, HIT, FRAME, WINDOW, STICK_X, STICK_Y, PLACED, WRITES, ENDED, NANA_OUT, HELD, CHOICES, STALE, CARD,
- TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED) = range(27)
+ TEXTS, CPU_SET, SLOT, SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C, SUPPRESSED, OVERLAY, LEFT_OF_THROW, OVERLAID) = range(30)
 READY, THROWN, FOLLOW, DONE = 1, 2, 3, 4
-(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, DOUBLE_JUMP, SUPPRESS, RESET, HELP,
- EXIT) = range(17)
-SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS, SAVED_DOUBLE_JUMP = range(7)
-DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0, SAVED_DOUBLE_JUMP: 1}
+(SWAP, SHOW, START, END, CAP, REPEAT, POSITION, CPU_DI, ANGLE, BEHAVIOR, DISPLAY, OSDS, THROW_OVERLAY, UPAIR_OVERLAY, DOUBLE_JUMP,
+ SUPPRESS, RESET, HELP, EXIT) = range(19)
+SAVED_DISPLAY, SAVED_OSDS, SAVED_CAP, SAVED_POSITION, SAVED_CPU, SAVED_SUPPRESS, SAVED_DOUBLE_JUMP, SAVED_THROW, SAVED_UPAIR = range(9)
+DEFAULTS = {SAVED_DISPLAY: 1, SAVED_OSDS: 1, SAVED_CAP: 1, SAVED_POSITION: 0, SAVED_CPU: 0, SAVED_SUPPRESS: 0, SAVED_DOUBLE_JUMP: 1,
+            SAVED_THROW: 1, SAVED_UPAIR: 1}
 FOX, FALCON, POPO, PUFF, FALCO, MARIO = 1, 2, 10, 15, 22, 0
 CKINDS = {FOX: 2, FALCON: 0, POPO: 14, PUFF: 15, FALCO: 20, MARIO: 8}
 KNEE_BEND, WAIT, FALL, LANDING, FLY_TOP, FLY_N, THROW_HI, CATCH_WAIT, CAPTURE_WAIT, THROWN_HI, THROWN_F, SHINE, UP_AIRING, DOUBLE_JUMPING, JUMPING = 24, 14, 29, 42, 90, 88, 221, 216, 224, 241, 239, 360, 68, 27, 25
@@ -110,7 +111,7 @@ class Event(crouch.Probe):
         self.grab()
         self.call('TestState', 0, THROW_HI)
         self.call('TestState', 1, THROWN_HI)
-        self.think(lets_go)
+        self.think(lets_go - 1)  # It starts after a think, and each frame's animation is before the next one's.
         self.call('TestHurt', 2, 1, 0)
         self.call('TestAir', 1)
         self.call('TestState', 1, FLY_TOP)
@@ -537,6 +538,132 @@ class ShowBest(unittest.TestCase):
         for _ in range(20):
             self.assertEqual([p.info(key) for key in (SHOW_HELD, SHOW_X, SHOW_Y, SHOW_C)], [0] * 4)
             p.think()
+
+
+class Overlays(unittest.TestCase):
+    YELLOW, GREEN, GLOW = 0xFFF000DC, 0x50FF5ADC, 0xFF50FF
+
+    def frames(self, p, count):
+        """(the overlay, as it's drawn) on each of some frames."""
+        out = []
+        for _ in range(count):
+            p.think()
+            out.append(p.info(OVERLAY) & 0xFFFFFFFF)
+        return out
+
+    def throwing(self, p, kind):
+        """An up throw by the frame, up to the one before you can act."""
+        lets_go, _, free = u.timing(kind)
+        p.grab()
+        p.call('TestState', 0, THROW_HI), p.call('TestState', 1, THROWN_HI)
+        seen = []
+        for n in range(1, free):
+            if n == lets_go:
+                p.call('TestHurt', 2, 1, 0), p.call('TestAir', 1), p.call('TestState', 1, FLY_TOP), p.call('TestHitstun', 1)
+            seen += self.frames(p, 1)
+            self.assertEqual(p.info(LEFT_OF_THROW), free - n)
+            self.assertEqual(p.info(OVERLAID), p.value(THROW_OVERLAY))  # With no color, it still hides the global ones.
+        p.call('TestState', 0, WAIT)
+        return seen
+
+    def test_four_yellow_then_green_as_you_can_act(self):
+        for kind in (PUFF, FALCO, MARIO, 3, 5):
+            p = Event(kind)
+            p.row(UPAIR_OVERLAY, 0), p.think()
+            seen = self.throwing(p, kind)
+            self.assertEqual(seen, [0] * (len(seen) - 4) + [self.YELLOW] * 4)
+            self.assertEqual(self.frames(p, 2), [self.GREEN] * 2)
+            p.call('TestState', 0, KNEE_BEND)
+            self.assertEqual((self.frames(p, 20), p.info(OVERLAID)), ([0] * 20, 0))
+
+    def test_green_even_if_it_has_landed_by_then(self):
+        p = Event()
+        p.row(UPAIR_OVERLAY, 0), p.think(), p.grab()
+        p.call('TestState', 0, THROW_HI), p.call('TestState', 1, THROWN_HI), p.think(5)
+        p.call('TestState', 1, FLY_TOP), p.call('TestAir', 1), p.call('TestHitstun', 1), p.think(18)
+        p.land()
+        self.assertEqual(p.info(PHASE), DONE)
+        self.assertEqual(self.frames(p, 6), [0, 0] + [self.YELLOW] * 4)
+        p.call('TestState', 0, WAIT)
+        self.assertEqual(self.frames(p, 3), [self.GREEN] * 2 + [0])
+
+    def test_the_glow_bursts_on_the_first_up_air_that_works_and_fades(self):
+        for kind, percent, angle in (PUFF, 24, 0), (FALCO, 50, 0), (FALCO, 105, 90), (MARIO, 70, -90):
+            p = Event(kind)
+            p.row(CAP, 0), p.row(START, percent), p.row(ANGLE, angle), p.row(THROW_OVERLAY, 0), p.think()
+            first = p.best(percent, angle)[3]
+            self.assertEqual(set(self.throwing(p, kind)), {0})
+            p.call('TestState', 0, WAIT)
+            seen = self.frames(p, first + 25)  # The first is frame 1.
+            self.assertEqual(seen[:first - 1], [0] * (first - 1))
+            self.assertEqual(seen[first - 1], self.GLOW << 8 | 255)
+            alphas = [color & 255 for color in seen[first - 1:first + 19]]
+            self.assertEqual(alphas, [255 * n // 20 for n in range(20, 0, -1)])
+            self.assertEqual({color >> 8 for color in seen[first - 1:first + 19]}, {self.GLOW})
+            self.assertEqual(seen[first + 19:], [0] * 6)
+
+    def test_the_up_air_or_a_hit_ends_the_glow_and_an_early_one_never_starts_it(self):
+        def glowing(what, frame):
+            p = Event()
+            p.row(START, 50), p.think()
+            p.throw()
+            self.frames(p, frame - 1)
+            before = p.info(OVERLAY) & 0xFFFFFFFF
+            what(p)
+            return before >> 8 == self.GLOW, [color >> 8 == self.GLOW for color in self.frames(p, 15)]
+        first = Event().best(50)[3]
+        up_air = lambda p: p.call('TestState', 0, UP_AIRING)
+        self.assertEqual(glowing(lambda p: None, first + 2)[1], [True] * 15)
+        self.assertEqual(glowing(up_air, first + 2), (True, [False] * 15))
+        self.assertEqual(glowing(lambda p: p.grab(), first + 2), (True, [False] * 15))
+        self.assertEqual(glowing(up_air, first - 2), (False, [False] * 15))
+
+    def test_no_glow_when_no_up_air_works(self):
+        for kind, percent in (FALCO, 0), (PUFF, 200):
+            p = Event(kind)
+            p.row(CAP, 0), p.row(START, percent), p.row(THROW_OVERLAY, 0), p.think()
+            p.throw()
+            self.assertEqual(set(self.frames(p, 29)), {0})
+
+    def test_the_fuse_burns_down_to_the_frame_you_can_act(self):
+        p = Event()
+        link = p.call('TestLinesPass')
+        drawn = lambda: [p.call('TestDrawLines', pass_) for pass_ in range(3)]
+        on, off = [int(pass_ == link) for pass_ in range(3)], [0] * 3
+        p.row(DOUBLE_JUMP, 0), p.think()
+        self.assertEqual(drawn(), off)
+        free = u.timing(FALCO)[2]
+        p.grab(), p.call('TestState', 0, THROW_HI), p.call('TestState', 1, THROWN_HI)
+        for left in range(free - 1, 0, -1):
+            p.think()
+            self.assertEqual((p.info(LEFT_OF_THROW), drawn()), (left, on))
+        p.call('TestCameraFlag', 1)
+        self.assertEqual(drawn(), off)  # The camera's other time through.
+        p.call('TestCameraFlag', 0), p.row(THROW_OVERLAY, 0)
+        self.assertEqual(drawn(), off)
+        p.row(THROW_OVERLAY, 1)
+        self.assertEqual(drawn(), on)
+        p.call('TestState', 0, WAIT), p.think()
+        self.assertEqual(drawn(), off)
+
+    def test_the_rows_change_it_while_paused_and_save(self):
+        p = Event()
+        self.assertEqual((p.value(THROW_OVERLAY), p.value(UPAIR_OVERLAY)), (1, 1))
+        p.think(), self.throwing(p, FALCO)
+        p.call('TestPause', 1), p.think()
+        self.assertEqual(p.info(OVERLAY) & 0xFFFFFFFF, self.YELLOW)
+        p.row(THROW_OVERLAY, 0)
+        self.assertEqual((p.info(OVERLAY), p.call('TestSaved', SAVED_THROW), p.call('TestSaved', SAVED_UPAIR)), (0, 0, 1))
+        p.row(THROW_OVERLAY, 1), p.row(UPAIR_OVERLAY, 0)
+        self.assertEqual((p.info(OVERLAY) & 0xFFFFFFFF, p.call('TestSaved', SAVED_THROW), p.call('TestSaved', SAVED_UPAIR)), (self.YELLOW, 1, 0))
+        p = Event(saved={SAVED_THROW: 0, SAVED_UPAIR: 0})
+        self.assertEqual((p.value(THROW_OVERLAY), p.value(UPAIR_OVERLAY)), (0, 0))
+
+    def test_starting_over_clears_it(self):
+        p = Event()
+        p.think(), self.throwing(p, FALCO)
+        p.press(DOWN)
+        self.assertEqual((p.info(PHASE), p.info(OVERLAY), p.info(LEFT_OF_THROW)), (READY, 0, 0))
 
 
 class Percents(unittest.TestCase):

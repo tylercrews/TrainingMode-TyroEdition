@@ -9,6 +9,8 @@
 #include "practice_clock.h"
 #include "input_display.h"
 #include "jump_lines.h"
+#include "action_cues.h"
+#include "recovery_punish.h" // The fuse's size and colors.
 #include "uthrow_data.h"
 #include "uthrow_best.h"
 
@@ -38,6 +40,10 @@ static void OfferFox(void);
 #define EARLY_FRAMES 10    // A jump pressed this long before you can act counts as trying to.
 #define TAP_JUMP .6625f    // How far up the stick jumps.
 #define SHOW_WAIT 30       // Before the CPU, playing Fox, grabs.
+#define YELLOW_FRAMES 4    // Before you can act. It's the last of the fuse too.
+#define GREEN_FRAMES 2     // As long as Actionable Yellow>Green's.
+#define FUSE_DROP 5.f        // The fuse is under his feet: his lasers and the CPU would cover it over him.
+#define FADE_FRAMES 20     // The up air's glow is gone this long after its first frame.
 #define SHOW_HOLD 6        // It holds what it presses this long, or you'd never see it.
 #define DPAD_SIDES (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT)
 #define DPAD_BUTTONS (DPAD_SIDES | HSD_BUTTON_DPAD_DOWN | HSD_BUTTON_DPAD_UP)
@@ -55,6 +61,7 @@ static void ChangeAngle(GOBJ *menu, int value);
 static void ChangeDisplay(GOBJ *menu, int value);
 static void ChangeCPU(GOBJ *menu, int value);
 static void ChangeShow(GOBJ *menu, int value);
+static void ShowOverlay(void);
 
 // Menu -----------------------------------------------------------------------
 
@@ -71,7 +78,7 @@ static const char *di_names[] = {"Set Angle", "Random"};
 static const char *cpu_names[TM_UT_CPU_COUNT] = {"None", "Jump", "Air Dodge", "Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air", "Down B"};
 enum {
     OPT_SWAP, OPT_SHOW, OPT_START, OPT_END, OPT_CAP, OPT_REPEAT, OPT_POSITION, OPT_DI, OPT_ANGLE, OPT_CPU, OPT_DISPLAY, OPT_OSDS,
-    OPT_DOUBLE_JUMP, OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
+    OPT_THROW_OVERLAY, OPT_UPAIR_OVERLAY, OPT_DOUBLE_JUMP, OPT_SUPPRESS, OPT_RESET, OPT_HELP, OPT_EXIT, OPT_COUNT
 };
 static EventOption Options_Help[] = {
     {
@@ -252,6 +259,25 @@ static EventOption Options_Main[OPT_COUNT] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
+        .name = "Upthrow Overlay",
+        .val = 1,
+        .OnChange = ChangeDisplay,
+        .desc = {"Fox turns yellow for the last 4 frames of his up throw,",
+                 "then green when you can act. The fuse under him burns",
+                 "down to that frame. This setting is saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Upair Overlay",
+        .val = 1,
+        .OnChange = ChangeDisplay,
+        .desc = {"Fox glows magenta, brightest on the first frame you",
+                 "could start a perfect up air for this percent and DI,",
+                 "and fades the longer you take. Your up air ends it.",
+                 "This setting is saved."},
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
         .name = "Double Jump Height",
         .val = 1,
         .OnChange = ChangeDisplay,
@@ -313,6 +339,11 @@ static struct {
     int tried;      // Frames since you last pressed jump during the throw.
     int late;       // Frames it could have acted,
     int did;        // and whether it's done its CPU Behavior.
+    int throwing;   // Frames of your up throw so far,
+    int left;       // how many until you can act, and
+    int green;      // how many you've been green for since.
+    int glow;       // The frames of the up air's glow you have left, FADE_FRAMES at its brightest.
+    int aired;      // You've started an up air.
 } attempt;
 static struct { int percent, rep, di; } next; // The throw you're on, or about to do. rep counts from 0.
 static struct { int frames, floor; } window;  // For the throw you're on.
@@ -411,6 +442,9 @@ static void ChangeDisplay(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_OSDS, On(OPT_OSDS));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS, On(OPT_SUPPRESS));
     TM_SetSetting(TM_SETTING_UTHROW, TM_UT_DOUBLE_JUMP, On(OPT_DOUBLE_JUMP));
+    TM_SetSetting(TM_SETTING_UTHROW, TM_UT_THROW_OVERLAY, On(OPT_THROW_OVERLAY));
+    TM_SetSetting(TM_SETTING_UTHROW, TM_UT_UPAIR_OVERLAY, On(OPT_UPAIR_OVERLAY));
+    ShowOverlay(); // The game's paused.
 }
 static void ChangeCPU(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_UTHROW, TM_UT_CPU, value); }
 static void ChangeShow(GOBJ *menu, int value) { place_again = 1; }
@@ -438,6 +472,8 @@ static void LoadSettings(void) {
     SetRow(OPT_OSDS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_OSDS));
     SetRow(OPT_SUPPRESS, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_SUPPRESS));
     SetRow(OPT_DOUBLE_JUMP, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_DOUBLE_JUMP));
+    SetRow(OPT_THROW_OVERLAY, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_THROW_OVERLAY));
+    SetRow(OPT_UPAIR_OVERLAY, TM_GetSetting(TM_SETTING_UTHROW, TM_UT_UPAIR_OVERLAY));
     SetRow(OPT_SHOW, carry && carry->show);
     event_vars->set_osd_suppression(&Options_Main[OPT_SUPPRESS].val);
     if (On(OPT_CAP)) ApplyCap();
@@ -907,6 +943,60 @@ static void ShowBest(FighterData *you, FighterData *ft) {
     if (now >= press && now < press + SHOW_HOLD) you->cpu.cstickY = STICK;
 }
 
+// Fox's overlays --------------------------------------------------------------
+
+/* When you can act, then when to up air, on the frame you'd press it: this frame's buttons are
+ * read after the think, and it's drawn after both. */
+static void TrackOverlay(FighterData *you) {
+    int following = attempt.phase == PHASE_FOLLOW;
+    attempt.left = attempt.glow = 0;
+    if (you->state_id == ASID_THROWHI && (attempt.phase == PHASE_THROWN || attempt.throwing)) {
+        attempt.left = Numbers()->free - ++attempt.throwing;
+        if (attempt.left < 1) attempt.left = 1;
+    }
+    else if (attempt.throwing && attempt.green <= GREEN_FRAMES) ++attempt.green;
+    if (following && you->state_id == ASID_ATTACKAIRHI) attempt.aired = 1;
+    if (!following || !attempt.acted || attempt.aired || result.hit || !result.best || !result.best->hit) return;
+    // From the first frame the fastest one's strong hit still lands from.
+    int late = attempt.free + 1 - (UTHROW_LAST_PRESS(result.best->hit) - (int)UThrow_Ways[result.best->way].start);
+    if (late >= 0 && late < FADE_FRAMES) attempt.glow = FADE_FRAMES - late;
+}
+/* It goes over the global ones. He's his own color for the rest of the throw, or Invincibility Stoplight
+ * would turn him yellow near the start of it. */
+static void ShowOverlay(void) {
+    static const GXColor yellow = TM_CUE_YELLOW_COLOR, green = TM_CUE_GREEN_COLOR, none = {0, 0, 0, 0};
+    GOBJ *hmn = Fighter_GetGObj(0);
+    GXColor glow = {255, 80, 255, 255 * attempt.glow / FADE_FRAMES};
+    const GXColor *color = 0;
+    if (!hmn) return;
+    if (On(OPT_UPAIR_OVERLAY) && attempt.glow) color = &glow;
+    if (On(OPT_THROW_OVERLAY)) {
+        if (attempt.left) color = attempt.left <= YELLOW_FRAMES ? &yellow : &none;
+        else if (attempt.green && attempt.green <= GREEN_FRAMES) color = &green;
+    }
+    event_vars->set_timing_overlay(hmn, color);
+}
+static void FuseBar(float x0, float x1, float y, float half, float z, GXColor color) {
+    GFX_AddVtx(x0, y - half, z, color);
+    GFX_AddVtx(x1, y - half, z, color);
+    GFX_AddVtx(x1, y + half, z, color);
+    GFX_AddVtx(x0, y + half, z, color);
+}
+/* How much of the up throw's left, a fuse like Recovery Punish Timing's: red, then yellow for as
+ * long as he is. */
+static void DrawFuse(FighterData *you) {
+    static const GXColor red = {230, 50, 50, 230}, yellow = {230, 216, 0, 230};
+    if (!attempt.left || !On(OPT_THROW_OVERLAY)) return;
+    float whole = (Numbers()->free - 1) * FUSE_UNIT, end = you->phys.pos.X + whole / 2, spark = end - attempt.left * FUSE_UNIT;
+    float last = end - (attempt.left < YELLOW_FRAMES ? attempt.left : YELLOW_FRAMES) * FUSE_UNIT;
+    float y = you->phys.pos.Y - FUSE_DROP, z = you->phys.pos.Z;
+    event_vars->GFX_Start(16, (GFX_Params){.shape = GX_QUADS, .no_depth = true});
+    FuseBar(end - whole - FUSE_PAD, end + FUSE_PAD, y, FUSE_SAFE_HALF + FUSE_PAD, z, fuse_backing);
+    FuseBar(spark, last, y, FUSE_SAFE_HALF, z, red);
+    FuseBar(last, end, y, FUSE_SAFE_HALF, z, yellow);
+    FuseBar(spark - FUSE_SPARK_HALF_W, spark + FUSE_SPARK_HALF_W, y, FUSE_SPARK_HALF_H, z, fuse_spark);
+}
+
 // The D-pad ------------------------------------------------------------------
 
 /* What's held counts as already held, so up never taunts and a restart isn't a new press. */
@@ -1111,8 +1201,8 @@ static void CreateInputs(void) {
     GObj_AddGXLink(gobj, GXLink_Common, INPUT_GXLINK, INPUT_GXPRI);
 }
 
-/* Double Jump Height: where your jump in the air peaks, as Grabs-ercise has it. It's
- * followed once the fighters have moved, which this event's think runs before. */
+/* What's drawn behind the fighters: the fuse, and Double Jump Height, where your jump in the
+ * air peaks, as Grabs-ercise has it. The jump's followed once the fighters have moved, which this event's think runs before. */
 static JumpLines jump_lines;
 static void TrackLines(GOBJ *gobj) {
     GOBJ *hmn = Fighter_GetGObj(0);
@@ -1122,7 +1212,9 @@ static void TrackLines(GOBJ *gobj) {
 }
 static void DrawLines(GOBJ *gobj, int pass) {
     GOBJ *hmn = Fighter_GetGObj(0);
-    if (pass != LINES_GX_PASS || !hmn || jump_lines.kind < 0 || !On(OPT_DOUBLE_JUMP)) return;
+    if (pass != LINES_GX_PASS || !hmn) return;
+    if (!FUSE_CameraFlag()) DrawFuse(hmn->userdata); // The camera draws this pass twice, and it's see-through.
+    if (jump_lines.kind < 0 || !On(OPT_DOUBLE_JUMP)) return;
     JumpLines_DrawDoubleJump(&jump_lines, hmn->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
 }
 static void CreateLines(void) {
@@ -1173,6 +1265,8 @@ static void Step(void) {
     }
     start_over = place_again = 0;
     if (attempt.phase == PHASE_READY) WorkOut(you, ft, next.di, attempt.percent);
+    TrackOverlay(you);
+    ShowOverlay();
     ShowBest(you, ft);
     SetCPUInputs(ft);
     Behave(cpu);
