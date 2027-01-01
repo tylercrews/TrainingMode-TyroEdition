@@ -41,8 +41,11 @@ DOWN_BOUND, DOWN_WAIT, DOWN_ATTACK, TECH_IN_PLACE, TECH_ROLL = 183, 184, 187, 19
 LEFT, RIGHT, DOWN, UP = 1, 2, 4, 8
 NO_END = 201
 FACING, POS = 0x2C, 0xB0
-# Events OSDs' texts, then the score's and the DI Display's, after the timer's.
-HEADER, _, PUNISH, BEST, JUMP, UP_AIR, CONNECTED, CLOCK, SCORE, DI_TEXT = range(10)
+# Events OSDs' texts, the table's five columns being the last of them, then the score's and the DI Display's, after the timer's.
+HEADER, PUNISH, NAMES, JUMP, DOUBLE, UP_AIR, CONNECTED, CLOCK, SCORE, DI_TEXT = range(10)
+COLUMNS = JUMP, DOUBLE, UP_AIR, CONNECTED
+TITLE, BEST, YOURS, NOTE = range(4)  # A column's lines.
+WHITE = 0xFFFFFFFF
 RED, CYAN, GREEN, YELLOW = 0xFFA2BAFF, 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF
 BATTLEFIELD = [(-68.4, 68.4, 0, 0), (-57.6, -20, 27.2, 1), (20, 57.6, 27.2, 1), (-18.8, 18.8, 54.4, 1)]
 
@@ -144,7 +147,15 @@ class Event(crouch.Probe):
         self.call('TestState', 0, UP_AIRING)
         return self.think()
 
-    def color(self, text, line=1):
+    def table(self, row):
+        """That row's four cells."""
+        return [self.lines(text, 4)[row] for text in COLUMNS]
+
+    def yours(self, text):
+        """(your cell, its color)."""
+        return self.lines(text, 4)[YOURS], self.color(text)
+
+    def color(self, text, line=YOURS):
         return self.call('TestColor', text, line) & 0xFFFFFFFF
 
     def best(self, percent, angle=0, facing=1):
@@ -292,13 +303,29 @@ class Best(unittest.TestCase):
         for frame, color in (1, CYAN), (2, GREEN), (3, GREEN), (4, YELLOW), (6, YELLOW), (7, RED), (12, RED):
             p = Event()
             p.row(START, 50), p.think()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump/Attack', '-', ''], ['Best Possible Upair', '17f', '']))
+            self.assertEqual((p.lines(JUMP, 4), p.lines(CONNECTED)), (['Jump/Attack', '1f', '-', ''], ['Connected', '17f', '-']))
             p.throw()
-            self.assertEqual((p.lines(JUMP), p.lines(BEST)), (['Jump/Attack', '-', ''], ['Best Possible Upair', '17f', '']))
+            self.assertEqual((p.lines(JUMP, 4), p.lines(CONNECTED)), (['Jump/Attack', '1f', '-', ''], ['Connected', '17f', '-']))
             p.jump(frame)
-            self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump/Attack', f'{frame}f', ''], color))
+            self.assertEqual((p.lines(JUMP, 4), p.color(JUMP)), (['Jump/Attack', '1f', f'{frame}f', ''], color))
             p.think(3).jump(3)  # Only the first.
-            self.assertEqual(p.lines(JUMP)[1], f'{frame}f')
+            self.assertEqual(p.yours(JUMP)[0], f'{frame}f')
+
+    def test_the_best_row_is_show_best_uairs_frames(self):
+        """Its jump, its double jump if it does one, its up air and its strong hit, all from the first frame you can act on."""
+        seen = set()
+        for kind in FALCO, PUFF, MARIO, FOX:
+            p = Event(kind, floors=[(-1000, 1000, 0, 0)])
+            p.row(CAP, 0)
+            for percent in range(0, 201, 8):
+                for angle in 0, 90, -55:
+                    p.row(START, percent), p.row(ANGLE, angle), p.think()
+                    hit, jump, _, _, _, double, _, _, press, _, _ = p.best(percent, angle)
+                    want = [f'{jump}f', f'{jump + u.SQUAT + double - 1}f' if double else '-', f'{press}f', f'{hit}f'] if hit else ['-', '-', '-', 'None']
+                    self.assertEqual(p.table(BEST), want, (kind, percent, angle))
+                    self.assertEqual(p.table(YOURS), ['-'] * 4)
+                    seen.add((bool(hit), bool(double), jump > 1))
+        self.assertGreaterEqual(len(seen), 4, seen)
 
     def test_an_attack_on_the_ground_counts_too(self):
         for state, name in (UP_TILT, 'Up Tilt'), (UP_SMASH, 'Up Smash'), (JAB, 'Attack'):
@@ -306,26 +333,26 @@ class Best(unittest.TestCase):
                 p = Event()
                 p.row(START, 50), p.think()
                 p.throw().attack(frame, state)
-                self.assertEqual((p.lines(JUMP), p.color(JUMP)), (['Jump/Attack', f'{frame}f', name], color))
+                self.assertEqual((p.lines(JUMP, 4), p.color(JUMP)), (['Jump/Attack', '1f', f'{frame}f', name], color))
                 p.think(20).jump(3)  # Only the first.
-                self.assertEqual(p.lines(JUMP)[1:], [f'{frame}f', name])
+                self.assertEqual(p.lines(JUMP, 4)[YOURS:], [f'{frame}f', name])
         p = Event()
         percent = next(percent for percent in range(201) if p.best(percent, 90)[1] > 6)  # You'd dash before the best jump,
         p.row(START, percent), p.row(ANGLE, 90), p.think()
         p.throw().attack(1, UP_TILT)
-        self.assertEqual((p.lines(JUMP)[1], p.color(JUMP)), ('1f', CYAN))  # but not before this.
+        self.assertEqual(p.yours(JUMP), ('1f', CYAN))  # but not before this.
 
     def test_an_up_smash_out_of_a_jump(self):
         p = Event()
         p.think()
         p.throw().jump(2).attack(1, UP_SMASH)
-        self.assertEqual(p.lines(JUMP), ['Jump/Attack', '2f', 'Up Smash'])
+        self.assertEqual(p.lines(JUMP, 4)[YOURS:], ['2f', 'Up Smash'])
         p = Event()  # But not once you've left the ground.
         p.think()
         p.throw().jump(2).think(2)
         p.call('TestState', 0, JUMPING), p.think(30)
         p.attack(1, UP_SMASH)
-        self.assertEqual(p.lines(JUMP), ['Jump/Attack', '2f', ''])
+        self.assertEqual(p.lines(JUMP, 4)[YOURS:], ['2f', ''])
 
     def test_when_you_should_dash_first_it_goes_by_that(self):
         p = Event()
@@ -335,43 +362,56 @@ class Best(unittest.TestCase):
             p = Event()
             p.row(START, percent), p.row(ANGLE, 90), p.think()
             p.throw().jump(frame)
-            self.assertEqual((p.lines(JUMP)[1], p.color(JUMP)), (f'{frame}f ({first}f)', color))
+            self.assertEqual((p.lines(JUMP)[BEST], *p.yours(JUMP)), (f'{first}f', f'{frame}f', color))
 
-    def test_which_frame_of_your_jump_you_pressed_the_up_air_on(self):
-        """The frame it's input, 1 being the one you leave the ground on, however late you jumped, and with no
-        color, since the best one isn't shown."""
-        for jump in 1, 9:
+    def test_the_up_airs_frame_counts_from_the_throw(self):
+        """The frame it's input, so a late jump makes it late too, by how far that is from the best one's."""
+        p = Event(PUFF)
+        first, last = p.best(24)[3:5]
+        for jump in 1, 3, 9:
             for frame in 1, 2, 8:
                 p = Event(PUFF)
                 p.row(START, 24), p.think()
-                self.assertEqual(p.lines(UP_AIR), ['Upair Start', '-', ''])
-                p.throw().jump(jump).think(2)  # The rest of the jump squat.
-                self.assertEqual(p.lines(UP_AIR)[1], '-')
+                self.assertEqual(p.lines(UP_AIR, 4), ['Upair Start', f'{p.best(24)[8]}f', '-', ''])
+                p.throw().jump(jump).think(1)  # The rest of the jump squat.
+                self.assertEqual(p.yours(UP_AIR), ('-', WHITE))
                 for _ in range(frame):  # Seen from the frame you leave the ground on, before what you press on it.
                     p.call('TestState', 0, JUMPING), p.think()
                 p.call('TestState', 0, UP_AIRING), p.think()
-                want = ['Upair Start', f'{frame}f', '']
-                self.assertEqual((p.lines(UP_AIR), p.color(UP_AIR)), (want, 0xFFFFFFFF), (jump, frame))
+                at = jump + u.SQUAT + frame - 1
+                off = max(first - at, at - last, 0)
+                want = f'{at}f', CYAN if not off else GREEN if off <= 2 else YELLOW if off <= 5 else RED
+                self.assertEqual((p.yours(UP_AIR), p.yours(JUMP)[0], p.yours(DOUBLE)), (want, f'{jump}f', ('-', WHITE)), (jump, frame))
                 p.think(12)  # Its hits don't change it, and
                 p.call('TestState', 0, FALL), p.think(), p.call('TestState', 0, UP_AIRING), p.think()
-                self.assertEqual(p.lines(UP_AIR), want)  # it's only the first.
+                self.assertEqual(p.yours(UP_AIR), want)  # it's only the first.
 
-    def test_an_up_air_after_a_double_jump_counts_from_that_one(self):
-        for frame in 1, 2, 6:
+    def test_the_double_jumps_frame_counts_from_the_throw(self):
+        p = Event()
+        percent, double = next((percent, best[1] + u.SQUAT + best[5] - 1) for percent in range(201) for best in [p.best(percent)] if best[5] > 1)
+        for late, color in (0, CYAN), (-1, GREEN), (2, GREEN), (5, YELLOW), (6, RED):
             p = Event()
-            p.think()
+            p.row(CAP, 0), p.row(START, percent), p.think()
             p.throw().jump(1).think(2)
-            p.call('TestState', 0, JUMPING), p.think(5)
-            for _ in range(frame):  # It can't come on the frame you double jump.
-                p.call('TestState', 0, DOUBLE_JUMPING), p.think()
+            p.call('TestState', 0, JUMPING)
+            p.think(double + late - 1 - u.SQUAT)
+            self.assertEqual(p.lines(DOUBLE), ['Double Jump', f'{double}f', '-'])
+            p.call('TestState', 0, DOUBLE_JUMPING), p.think()
+            self.assertEqual(p.yours(DOUBLE), (f'{double + late}f', color))
+            p.think(3)
             p.call('TestState', 0, UP_AIRING), p.think()
-            self.assertEqual(p.lines(UP_AIR), ['Upair Start', f'{frame}f', 'Double Jump'])
+            self.assertEqual((p.yours(DOUBLE), p.yours(UP_AIR)[0]), ((f'{double + late}f', color), f'{double + late + 4}f'))
+        p = Event()  # White when the best one doesn't double jump.
+        p.row(START, next(percent for percent in range(201) for best in [p.best(percent)] if best[0] and not best[5])), p.think()
+        p.throw().jump(1).think(2)
+        p.call('TestState', 0, DOUBLE_JUMPING), p.think()
+        self.assertEqual((p.lines(DOUBLE)[BEST], p.yours(DOUBLE)), ('-', ('4f', WHITE)))
         p = Event()
         p.think()
         p.throw()
-        p.call('TestState', 0, FALL), p.think(3)
+        p.call('TestState', 0, FALL), p.think(3)  # Off a platform, without a jump.
         p.call('TestState', 0, UP_AIRING), p.think()
-        self.assertEqual(p.lines(UP_AIR), ['Upair Start', '-', ''])  # Off a platform, there's no jump to count from.
+        self.assertEqual((p.yours(JUMP)[0], p.yours(UP_AIR)[0]), ('-', '4f'))
 
     def test_a_jump_pressed_before_you_can_act(self):
         def pressed(early, then=0, stick=False, pad=0x400, c=False):
@@ -397,44 +437,57 @@ class Best(unittest.TestCase):
             return p.jump(then) if then else p
         for early, stick in (1, False), (3, True), (10, False):
             p = pressed(early, stick=stick)
-            self.assertEqual((p.lines(JUMP), p.color(JUMP, 2)), (['Jump/Attack', '-', f'{early}f Early'], RED))
-        self.assertEqual([pressed(n).lines(JUMP)[2] for n in (0, 11)], ['', ''])  # On time, or too long before to have been for this.
-        self.assertEqual(pressed(2, 3).lines(JUMP), ['Jump/Attack', '3f', '2f Early'])
-        self.assertEqual(pressed(2, 1).lines(JUMP), ['Jump/Attack', '1f', ''])  # You pressed it again in time.
+            self.assertEqual((p.lines(JUMP, 4)[YOURS:], p.color(JUMP, NOTE)), (['-', f'{early}f Early'], RED))
+        self.assertEqual([pressed(n).lines(JUMP, 4)[NOTE] for n in (0, 11)], ['', ''])  # On time, or too long before to have been for this.
+        self.assertEqual(pressed(2, 3).lines(JUMP, 4)[YOURS:], ['3f', '2f Early'])
+        self.assertEqual(pressed(2, 1).lines(JUMP, 4)[YOURS:], ['1f', ''])  # You pressed it again in time.
         for how in {'pad': 0x100}, {'c': True}:  # An attack's the same.
-            self.assertEqual(pressed(3, **how).lines(JUMP), ['Jump/Attack', '-', '3f Early'])
+            self.assertEqual(pressed(3, **how).lines(JUMP, 4)[YOURS:], ['-', '3f Early'])
 
-    def test_yours_stay_up_and_the_throws_are_the_next_ones(self):
+    def test_both_rows_stay_on_your_last_throw_until_the_next(self):
+        def frames(percent, angle=0, facing=1):
+            hit, jump, _, _, _, double, _, _, press, _, _ = p.best(percent, angle, facing)
+            return [f'{jump}f', f'{jump + u.SQUAT + double - 1}f' if double else '-', f'{press}f', f'{hit}f']
         p = Event()
-        p.row(START, 100), p.row(CPU_DI, 1), p.think()
+        percent = next(n for n in range(50, 200) if frames(n) != frames(n + 1))
+        p.row(START, percent), p.think()
         p.throw().jump(2).think(2)
         p.call('TestState', 0, JUMPING)
         p.up_air(4).hit(8)
-        shown = [p.lines(text)[1] for text in (JUMP, UP_AIR, CONNECTED)]
-        self.assertEqual((shown[0][:2], shown[1][:2], shown[2]), ('2f', '3f', '16f'))
+        shown = ['2f', '-', '8f', '16f']
+        self.assertEqual((p.table(YOURS), p.table(BEST)), (shown, frames(percent)))
         p.land().think(60)
         p.call('TestState', 0, KNEE_BEND)
         p.think(3)
-        self.assertEqual((p.info(PHASE), [p.lines(text)[1] for text in (JUMP, UP_AIR, CONNECTED)]), (READY, shown))
-        for angle in 0, 90:
-            p.row(ANGLE, angle), p.think()
-            facing = 1 if p.read(p.you + FACING, 'f')[0] > 0 else -1
-            self.assertEqual((p.lines(BEST)[1], p.lines(PUNISH)[1]), (f'{p.best(101, angle, facing)[0]}f', f'{p.info(WINDOW)}f'))
+        self.assertEqual((p.info(PHASE), p.info(PERCENT), p.table(YOURS), p.table(BEST)), (READY, percent + 1, shown, frames(percent)))
+        self.assertEqual(p.lines(PUNISH)[1], f'{p.info(WINDOW)}f')  # The top row's already for the next one.
         p.call('TestState', 0, WAIT)
-        p.throw().hit(3).jump(1)  # That jump's for the next hit.
-        self.assertEqual([p.lines(text)[1] for text in (JUMP, CONNECTED)], ['-', '3f'])
+        p.throw()
+        self.assertEqual((p.table(YOURS), p.table(BEST)), (['-'] * 4, frames(percent + 1)))
+        p.hit(3).jump(1)  # That jump's for the next hit.
+        self.assertEqual(p.table(YOURS), ['-', '-', '-', '3f'])
+        # Changing what you're about to do puts up that one's.
+        for change in (lambda: p.row(ANGLE, 90)), (lambda: p.row(ANGLE, 0)), (lambda: p.press(DOWN)), (lambda: p.row(POSITION, 1)):
+            p.land().think(60)
+            self.assertEqual((p.info(PHASE), p.table(YOURS) == ['-'] * 4), (READY, False))
+            change(), p.think()
+            facing = 1 if p.read(p.you + FACING, 'f')[0] > 0 else -1
+            self.assertEqual((p.table(YOURS), p.table(BEST)), (['-'] * 4, frames(p.info(PERCENT), p.info(DI), facing)))
+            p.throw().hit(3)
+        p.row(ANGLE, 90), p.think()  # In the middle of one, that's for the next.
+        self.assertEqual(p.table(YOURS)[3], '3f')
 
     def test_when_even_the_best_is_late_or_there_isnt_one(self):
         for kind, percent, text, color in ((FALCO, 50, '17f', 0xFFFFFFFF), (MARIO, 50, '16f', YELLOW), (FALCO, 0, 'None', YELLOW), (PUFF, 200, 'None', YELLOW)):
             p = Event(kind)
             p.row(CAP, 0), p.row(START, percent), p.think()
             p.throw().jump(2)
-            self.assertEqual((p.lines(BEST)[1], p.color(BEST), p.lines(JUMP)[1], p.color(JUMP)), (text, color, '2f', GREEN), (kind, percent))
+            self.assertEqual((p.lines(CONNECTED)[BEST], p.color(CONNECTED, BEST), *p.yours(JUMP)), (text, color, '2f', GREEN), (kind, percent))
         p = Event()
         p.row(CAP, 0), p.row(START, 200), p.think()
         p.round()
         p.throw().jump(1)
-        self.assertEqual((p.info(PERCENT), p.lines(BEST)[1], p.lines(JUMP)[1], p.color(JUMP)), (201, '-', '1f', CYAN))
+        self.assertEqual((p.info(PERCENT), p.table(BEST), *p.yours(JUMP)), (201, ['-'] * 4, '1f', CYAN))
 
 
 class FirstTrue(unittest.TestCase):
@@ -454,10 +507,10 @@ class FirstTrue(unittest.TestCase):
                 p.row(FIRST, 1), p.think()
                 want = self.first(p, kind, angle)
                 self.assertEqual((p.value(START), p.info(PERCENT), p.call('TestSaved', SAVED_FIRST)), (want, want, 1), (kind, angle))
-                if want:  # It's the one where Best Possible Upair turns white.
-                    self.assertEqual((p.color(BEST), int(p.lines(BEST)[1][:-1]) <= p.info(WINDOW)), (0xFFFFFFFF, True))
+                if want:  # It's the one where the best one's Connected turns white.
+                    self.assertEqual((p.color(CONNECTED, BEST), int(p.lines(CONNECTED)[BEST][:-1]) <= p.info(WINDOW)), (0xFFFFFFFF, True))
                     p.row(START, want - 1), p.think()
-                    self.assertEqual(p.color(BEST), YELLOW)
+                    self.assertEqual(p.color(CONNECTED, BEST), YELLOW)
 
     def test_it_follows_the_di_and_goes_off_with_your_own_start(self):
         p = Event(saved={SAVED_FIRST: 1})
@@ -533,7 +586,7 @@ class ShowBest(unittest.TestCase):
                 self.assertEqual((c, held_c), (127, 0 if pressed is None else n - pressed))
                 pressed, held_c = n if pressed is None else pressed, held_c + 1
             if pressed is not None and n == pressed + 1 and leapt:  # Seen the frame after.
-                self.start_shown = p.lines(UP_AIR)[1:], [f'{pressed + 2 - leapt[0]}f', leapt[1]]
+                self.start_shown = p.table(YOURS)[:3], [f'{jumped}f', f'{leapt[0] - 1}f' if leapt[1] else '-', f'{pressed + 1}f'], p.table(BEST)[:3], leapt[1]
             if frozen:
                 continue
             was = np.array((fox.get(fastest.game.POS), fox.get(fastest.game.POS + 4), 0))
@@ -577,8 +630,9 @@ class ShowBest(unittest.TestCase):
             want = Event(kind).best(percent, angle)
             hit, jumped, pressed, first = self.play(kind, percent, angle)
             self.assertEqual((jumped, pressed), (want[1], want[8]), (kind, percent, angle, want))
-            self.assertEqual(*self.start_shown, (kind, percent, angle, want))  # Upair Start, against the game's own jump.
-            starts.add(self.start_shown[1][1])
+            yours, his, best, doubled = self.start_shown  # Your row is what the game's Fox did, and that's the best row.
+            self.assertEqual((yours, best), (his, his), (kind, percent, angle, want))
+            starts.add(doubled)
             burst = next((n + 1 for n, (_, color) in enumerate(self.seen) if color), None)
             glowed.append((bool(burst and burst <= pressed), self.seen[pressed - 1][0] == 1, angle))  # The Upair Overlay by then.
             # The table leaves some room, so he can be a frame sooner. He's never late, and never lands only the weak one.
@@ -607,7 +661,7 @@ class ShowBest(unittest.TestCase):
         self.assertEqual((p.info(SHOW_HELD), p.info(SHOW_Y)), (0, 127))
         p.row(REPEAT, 2)
         self.assertEqual([p.round(hit=9) for _ in range(4)], [40, 41, 41, 42])
-        self.assertEqual((p.info(HITS), p.info(ATTEMPTS), p.lines(CONNECTED)[1], p.info(WRITES)), (0, 0, '9f', 0))  # But they aren't your hits.
+        self.assertEqual((p.info(HITS), p.info(ATTEMPTS), p.yours(CONNECTED)[0], p.info(WRITES)), (0, 0, '9f', 0))  # But they aren't your hits.
         p.press(UP).press(UP | RIGHT).press(0, 6)
         self.assertEqual(p.info(DI), 1)
         p.row(SHOW, 0), p.think()
@@ -896,28 +950,32 @@ class Throws(unittest.TestCase):
         window = p.info(WINDOW)
         self.assertEqual(window, u.window(FALCO, 1)[0])
         self.assertEqual(p.lines(PUNISH), ['CPU Actionable', f'{window}f', ''])
-        self.assertEqual(p.lines(CONNECTED), ['Connected', '-', ''])
-        # Two rows of three, the DI Display's first.
-        self.assertEqual([(p.call('TestAt', text, 0), p.call('TestAt', text, 1)) for text in (PUNISH, BEST, JUMP, UP_AIR, CONNECTED, DI_TEXT)],
-                         [(320, 30), (484, 30), (156, 96), (320, 96), (484, 96), (156, 63)])
+        self.assertEqual(p.yours(CONNECTED), ('-', WHITE))
+        # The DI Display in the middle and CPU Actionable right of it, then the table under them.
+        at = lambda text: (p.call('TestAt', text, 0), p.call('TestAt', text, 1))
+        self.assertEqual((at(DI_TEXT), at(PUNISH)), ((320, 63), (484, 30)))
+        self.assertEqual(len({at(text)[1] for text in (NAMES, *COLUMNS)}), 1)
+        self.assertEqual(len({at(b)[0] - at(a)[0] for a, b in zip(COLUMNS, COLUMNS[1:])}), 1)  # As far apart as each other.
+        self.assertEqual(p.lines(NAMES, 4), ['', 'Simulated Best Upair', 'Your Attempt', ''])
+        self.assertEqual(p.table(TITLE), ['Jump/Attack', 'Double Jump', 'Upair Start', 'Connected'])
+        for text in NAMES, *COLUMNS:  # Its rows line up.
+            self.assertEqual([p.call('TestLineAt', text, row) for row in range(4)], [p.call('TestLineAt', JUMP, 1) * row for row in range(4)])
         hits = (1, CYAN), (window, CYAN), (window + 1, GREEN), (window + 4, GREEN), (window + 5, YELLOW), (window + 8, YELLOW), (window + 9, RED)
         for frame, color in hits:
             p.row(START, 1)
             p.think()
             p.throw().hit(frame)
             self.assertEqual((p.info(HIT), p.info(FRAME)), (1, frame))
-            self.assertEqual(p.lines(CONNECTED), ['Connected', f'{frame}f', ''])
-            self.assertEqual(p.call('TestColor', CONNECTED, 1) & 0xFFFFFFFF, color)
+            self.assertEqual(p.yours(CONNECTED), (f'{frame}f', color))
             p.hit(3)  # Only the first one's counted.
             self.assertEqual((p.info(FRAME), p.info(HITS) - p.info(ATTEMPTS)), (frame, 1))
             p.land()
         p.think(60)  # It's still up for the next one, until you throw it.
-        self.assertEqual((p.info(PHASE), p.lines(CONNECTED)[1]), (READY, f'{window + 9}f'))
+        self.assertEqual((p.info(PHASE), p.yours(CONNECTED)[0]), (READY, f'{window + 9}f'))
         p.throw()
-        self.assertEqual(p.lines(CONNECTED)[1], '-')
+        self.assertEqual(p.yours(CONNECTED)[0], '-')
         p.land()
-        self.assertEqual(p.lines(CONNECTED), ['Connected', 'MISS', ''])
-        self.assertEqual(p.call('TestColor', CONNECTED, 1) & 0xFFFFFFFF, RED)
+        self.assertEqual(p.yours(CONNECTED), ('MISS', RED))
         self.assertEqual((p.info(HITS), p.info(ATTEMPTS)), (len(hits), len(hits) + 1))
 
     def test_lasers_arent_followups_and_a_regrab_is(self):
@@ -1079,19 +1137,19 @@ class Throws(unittest.TestCase):
         window = p.info(WINDOW)
         p.throw()
         weak(p, 5)
-        self.assertEqual((p.info(HIT), p.info(HITS), p.lines(CONNECTED)), (0, 0, ['Connected', '-', '']))
+        self.assertEqual((p.info(HIT), p.info(HITS), p.yours(CONNECTED)[0]), (0, 0, '-'))
         strong(p, 1)
-        self.assertEqual((p.info(HIT), p.info(HITS), p.lines(CONNECTED), p.color(CONNECTED)), (1, 1, ['Connected', '10f', ''], CYAN))
+        self.assertEqual((p.info(HIT), p.info(HITS), *p.yours(CONNECTED)), (1, 1, '10f', CYAN))
         # It goes by the strong one's frame, even if the weak one was in time.
         p = Event()
         p.row(START, 50), p.think()
         strong(weak(p.throw(), window), 1)
-        self.assertEqual((p.lines(CONNECTED)[1], p.color(CONNECTED)), (f'{window + 5}f', YELLOW))
+        self.assertEqual(p.yours(CONNECTED), (f'{window + 5}f', YELLOW))
         # Alone it isn't a followup.
         p = Event()
         p.row(START, 50), p.think()
         weak(p.throw(), 5).land()
-        self.assertEqual((p.info(PHASE), p.info(HITS), p.info(ATTEMPTS), p.lines(CONNECTED), p.color(CONNECTED)), (DONE, 0, 1, ['Connected', 'Weak', ''], RED))
+        self.assertEqual((p.info(PHASE), p.info(HITS), p.info(ATTEMPTS), *p.yours(CONNECTED)), (DONE, 0, 1, 'Weak', RED))
         # Late for the strong one by itself.
         p = Event()
         p.row(START, 50), p.think()

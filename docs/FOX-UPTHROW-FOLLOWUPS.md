@@ -103,26 +103,33 @@ It always shows the **next** throw's, so with Random you can see where it's goin
 
 ## What it shows
 
-Two rows: the throw's on top, and yours under it.
+The next throw's numbers are on top: the **DI** in the middle, as above, and **CPU Actionable** to the right of it. That's how many frames you have, from the first one Fox can act on, until the CPU can act or lands. It doesn't count how long the CPU's own move would take to come out, or its tech.
 
-| OSD | Says |
+Under them is a table of your last throw next to the best there was for it:
+
+| | Jump/Attack | Double Jump | Upair Start | Connected |
+| --- | --- | --- | --- | --- |
+| **Simulated Best Upair** | 1f | 8f | 10f | 21f |
+| **Your Attempt** | 3f | 11f | 14f | 25f |
+
+**Every frame counts from 1 on the first one Fox can act on after the up throw**, all the way across, so you can follow both up airs through and see where you lost time. In this one you jumped 2 frames late, double jumped another frame later than that, and the up air was one more.
+
+| Column | Says |
 | --- | --- |
-| DI | The next throw's DI, as above |
-| CPU Actionable | How many frames you have on this throw, from the first one Fox can act on, until the CPU can act or lands. It doesn't count how long the CPU's own move would take to come out, or its tech |
-| Best Possible Upair | The frame a simulated perfect up air's **strong hit** lands on. It's yellow if even that's too late, and None if nothing hits within 48 frames, or before it lands |
-| Jump/Attack | The frame you jumped on, or started an attack on the ground, whichever's first. It says Up Tilt, Up Smash or Attack under it. A jump has the best one's in brackets if it isn't 1, like `7f (5f)` |
-| Upair Start | The frame **of your jump** you pressed your up air on. 1f is as soon as you leave the ground, like the global Act OoJump OSD counts. After a double jump it counts from that one instead, and says Double Jump under it. It's when you pressed it, not when it hits: the weak hit's out 7 frames later, and the strong one 10 |
-| Connected | The frame you hit it on, which for an up air is the strong hit's. Cyan is before the CPU can act, green is 1 to 4 frames after, yellow is 5 to 8, and red is later than that, a **MISS**, or **Weak** if only the up air's first hit landed |
+| Jump/Attack | The frame you jumped on, or started an attack on the ground, whichever's first. It says Up Tilt, Up Smash or Attack under it |
+| Double Jump | The frame you double jumped on. The best one's is `-` when it doesn't need to |
+| Upair Start | The frame you pressed your up air on, not when it hits: the weak hit's out 7 frames later, and the strong one 10 |
+| Connected | The frame you hit it on, which for an up air is the strong hit's. The best one's is yellow if even that's too late, and **None** if nothing hits within 48 frames, or before it lands. Yours is a **MISS**, or **Weak** if only the up air's first hit landed |
 
-Every frame but Upair Start's counts from 1 on the first one Fox can act on. CPU Actionable and Best Possible Upair are for the throw you're on, or the one you're about to do. Jump/Attack, Upair Start and Connected are your last throw's, and stay up until the next one.
+**Both rows are for the same throw.** They're your last one's and stay up until you throw again, and then both go to the new one. Before your first throw, or after you change the DI, the percent or the position, the best row is for the throw you're about to do. Each column is only your first one, before you hit it.
 
-**Jump/Attack** uses the more forgiving colors: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. A few frames often tie for a jump, and any of them is cyan. An attack's best is always frame 1. An up smash out of your jump squat goes by the frame you pressed the jump. **Upair Start** is only a number, with no color. A late jump doesn't change it, so between the two you can see where you lost the frames. They're only for your first ones, before you hit it.
+**Your colors** for the first three columns are how far you were from the best one's frame, early or late: cyan is as good as it gets, green is 1 or 2 frames off, yellow 3 to 5, and red more. A few frames often tie for a jump or an up air, and any of them is cyan, even if it isn't the one in the row above. An attack's best is always frame 1, and an up smash out of your jump squat goes by the frame you pressed the jump. It's white when there's nothing to compare it to. **Connected** goes by the CPU instead: cyan is before it can act, green is 1 to 4 frames after, yellow is 5 to 8, and red is later than that or a miss.
 
-**If you press jump, A or the C-stick too early**, in the last 10 frames of the up throw, it says how early in red, like `3f Early`. The game ignores that press. If you still get it on frame 1, it just says 1f.
+**If you press jump, A or the C-stick too early**, in the last 10 frames of the up throw, it says how early in red under Your Attempt, like `3f Early`. The game ignores that press. If you still get it on frame 1, it just says 1f.
 
 **The up air has two hits**, a weak one (5%) and a strong one (13%), and the strong one is what counts. The fastest way to land it is often to have the weak one miss on the way up, so the best up air can start sooner than you'd think. If the weak one does hit, both of you freeze for 3 frames, and the strong one comes 5 to 9 frames after it. The colors only go by the strong one's frame, even when the weak one kept the CPU from acting.
 
-**Best Possible Upair** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
+**Simulated Best Upair** knows the character, the percent and the DI, on flat ground. It doesn't know about platforms or ledges, or that a CPU Behavior moves the CPU, and it stops at 200%. [How it's worked out, and what the best ones do](../notes/FOX-UPTHROW-FASTEST-UP-AIR.md).
 
 ## How long the up throw lasts
 
@@ -168,7 +175,7 @@ A controller on the right shows what it presses, like the Training Lab's Input D
 
 Here it is on [Jigglypuff at 24%](../notes/fox-uthrow/jigglypuff-24-best-up-air.mp4), at full speed and then at a quarter of it: jump on 1, up air on 6, and the strong hit lands on 17.
 
-Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Best Possible Upair says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
+Over 323 throws in the game, it landed the strong hit 99% of the time, and on the frame Simulated Best Upair says 93% of the time. The rest were nearly all a frame or two off, when the up air only just reaches. If it misses, or only the weak hit lands, that's why.
 
 The bottom left has your followups out of your throws, and the timer.
 
@@ -184,8 +191,8 @@ To check in Dolphin:
 - [ ] **Connected's frame** matches a frame advance, and a hit on the last frame is a true combo.
 - [ ] **Jumping as soon as you can** says 1f, and a frame advance agrees with Jump/Attack's frame, for an up tilt and an up smash too.
 - [ ] **CPU Platform Tech** on the other stages' platforms, Fountain of Dreams' and Randall especially.
-- [ ] **The two rows of OSDs** fit between the global OSDs' top three rows, and don't get in the way of the throw.
-- [ ] **Upair Start's frame** matches a frame advance, off the ground and out of a double jump.
+- [ ] **The table** is easy to read on every stage, fits between the global OSDs' top three rows, and doesn't get in the way of the throw.
+- [ ] **Double Jump's and Upair Start's frames** match a frame advance from the end of the throw.
 - [ ] **The overlays** at full speed: the 4 yellow frames are enough warning, the fade is easy to read, and the up air's fuse gives you time to react.
 - [ ] **The fuse** is easy to see on every stage, and on the platforms.
 - [ ] **Pressing jump early** shows how early, with the buttons and with tap jump.

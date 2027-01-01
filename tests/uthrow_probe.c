@@ -168,6 +168,8 @@ int Text_AddSubtext(Text *text, float x, float y, char *fmt, ...) {
 void Text_SetText(Text *text, int line, const char *fmt, ...) {
     va_list args; va_start(args, fmt); Format(drawn[text - texts][line], fmt, args); va_end(args);
 }
+static float line_y[TEXTS][LINES];
+void Text_SetPosition(Text *text, int line, float x, float y) { line_y[text - texts][line] = y; }
 void Text_SetScale(Text *text, int line, float x, float y) {}
 void Text_SetColor(Text *text, int line, GXColor *color) { colors[text - texts][line] = *(u32 *)color; }
 static void (*display)(GOBJ *, int), (*draw_lines)(GOBJ *, int);
@@ -341,6 +343,7 @@ int TestDescription(int option, int line) { return (int)Options_Main[option].des
 int TestSaved(int id) { return values[id]; }
 int TestText(int text, int line) { return (int)drawn[text][line]; }
 int TestAt(int text, int y) { return y ? texts[text].trans.Y : texts[text].trans.X; }
+int TestLineAt(int text, int line) { return line_y[text][line]; }
 int TestHidden(int text) { return texts[text].hidden; }
 int TestColor(int text, int line) { return colors[text][line]; }
 void TestRestart(void) { MatchSwap_BeforeRestart(); }
